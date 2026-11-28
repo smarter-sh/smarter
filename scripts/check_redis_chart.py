@@ -58,8 +58,12 @@ WRITABLE_PATHS = (
 
 RUN_AS = "1001:1001"
 DEFAULT_PASSWORD = "DefaultCheckPassword1"
-USER_PASSWORDS = {"tools": "ToolsCheckPassword1", "extensions": "ExtensionsCheckPassword1"}
-"""The throwaway password of each worker's ACL user: the tool worker's, and the Extension worker's (issue #1077)."""
+USER_PASSWORDS = {
+    "tools": "ToolsCheckPassword1",
+    "extensions": "ExtensionsCheckPassword1",
+    "keda": "KedaCheckPassword1",
+}
+"""The throwaway password of each ACL user: the tool worker's, the Extension worker's (issue #1077), and KEDA's (issue #1097)."""
 CONTAINER_PREFIX = "smarter-redis-chart-check"
 READY_LINE = "Ready to accept connections"
 READY_TIMEOUT_SECONDS = 60
@@ -107,11 +111,37 @@ REFUSED_TO_EXTENSIONS = REFUSED_TO_BOTH + (
 )
 """What the Extension worker's user must be refused: the tool worker's queue above all."""
 
+ALLOWED_TO_KEDA = (
+    ("read the operational queue's length", ("LLEN", "default_celery_task_queue")),
+    ("read the infrastructure queue's length", ("LLEN", "infrastructure_celery_task_queue")),
+    ("read the tools queue's length", ("LLEN", "tools_celery_task_queue")),
+    ("read the Extensions queue's length", ("LLEN", "extensions_celery_task_queue")),
+    ("ping", ("PING",)),
+    ("say hello", ("HELLO", "3")),
+    ("name its connection", ("CLIENT", "SETNAME", "keda")),
+)
+"""What KEDA's user must be allowed: the queues' lengths, and what a client needs to connect."""
+
+REFUSED_TO_KEDA = (
+    ("read the tool calls waiting in the tools queue", ("LRANGE", "tools_celery_task_queue", "0", "-1")),
+    ("take a message", ("LPOP", "infrastructure_celery_task_queue")),
+    ("push to the infrastructure queue", ("RPUSH", "infrastructure_celery_task_queue", "x")),
+    ("read the length of another list", ("LLEN", "tools_celery_task_queue.check")),
+    ("read the shared unacked messages", ("HLEN", "unacked")),
+    ("read a session", ("-n", "2", "EXISTS", ":1:django.contrib.sessions.cachecheck")),
+    ("read a key", ("GET", "celery-task-meta-check")),
+    ("list the keys with KEYS", ("KEYS", "*")),
+    ("list the clients", ("CLIENT", "LIST")),
+    ("list the pub/sub channels", ("PUBSUB", "CHANNELS")),
+)
+"""What KEDA's user must be refused with NOPERM: every message, and everything but a queue's length."""
+
 USER_CHECKS = (
     ("tools", ALLOWED_TO_TOOLS, REFUSED_TO_TOOLS),
     ("extensions", ALLOWED_TO_EXTENSIONS, REFUSED_TO_EXTENSIONS),
+    ("keda", ALLOWED_TO_KEDA, REFUSED_TO_KEDA),
 )
-"""Each worker's user, what it may do, and what it must be refused."""
+"""Each user, what it may do, and what it must be refused."""
 
 
 def run(command: list[str], cwd: Path | None = None) -> str:

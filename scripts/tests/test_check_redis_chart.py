@@ -137,7 +137,22 @@ class TestChecks(unittest.TestCase):
         self.assertIn("Extensions queue", tools)
         extensions = " ".join(description for description, _ in check_redis_chart.REFUSED_TO_EXTENSIONS)
         self.assertIn("tools queue", extensions)
-        self.assertEqual(sorted(check_redis_chart.USER_PASSWORDS), ["extensions", "tools"])
+        self.assertEqual(sorted(check_redis_chart.USER_PASSWORDS), ["extensions", "keda", "tools"])
+
+    def test_keda_reads_only_the_queues_lengths(self):
+        """KEDA's user may read each queue's length, and is refused every message and every other key (#1097)."""
+        allowed = " ".join(description for description, _ in check_redis_chart.ALLOWED_TO_KEDA)
+        for queue in ("operational", "infrastructure", "tools", "Extensions"):
+            with self.subTest(queue=queue):
+                self.assertIn(f"{queue} queue's length", allowed)
+        for _, arguments in check_redis_chart.ALLOWED_TO_KEDA:
+            self.assertIn(arguments[0], ("LLEN", "PING", "HELLO", "CLIENT"))
+        refused = " ".join(description for description, _ in check_redis_chart.REFUSED_TO_KEDA)
+        for what in ("tool calls waiting", "take a message", "push", "another list", "session", "KEYS", "clients"):
+            with self.subTest(what=what):
+                self.assertIn(what, refused)
+        users = [user for user, _, _ in check_redis_chart.USER_CHECKS]
+        self.assertEqual(sorted(users), sorted(check_redis_chart.USER_PASSWORDS))
 
     def test_the_escalations_are_refused(self):
         refused = " ".join(description for description, _ in check_redis_chart.REFUSED_TO_TOOLS)
