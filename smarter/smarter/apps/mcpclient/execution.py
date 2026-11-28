@@ -43,7 +43,7 @@ It matches ``MCPFunction.kind``.
 """
 
 DISCOVER: Final = "discover"
-"""The operation that lists the server's identity, instructions, capabilities and tools: the MCPClient's catalog."""
+"""The operation that lists the MCPClient's catalog, which is the server's identity, instructions, capabilities and tools."""
 
 MCPOperation = Literal["tool", "read_resource", "discover"]
 """The operations of an :class:`MCPToolCall`."""
