@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.5](https://github.com/smarter-sh/smarter/compare/v1.0.4...v1.0.5) (2026-11-28)
+
+### Bug Fixes
+
+* **account:** say the data export link works for one hour ([ede19ec](https://github.com/smarter-sh/smarter/commit/ede19ec79bd6610bc4957e3e0a7b6ebbd2f7f30e))
+
 ## [1.0.5-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.4...v1.0.5-alpha.1) (2026-11-28)
 
 ### Bug Fixes
