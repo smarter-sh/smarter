@@ -385,10 +385,10 @@ msgstr ""
 
 #: smarter/templates/account/email/data-export.html
 #, python-format
-msgid ""
-"The link works for %(hours)s hours. After that, the file is deleted, and you "
-"can ask for a new one from the user menu."
-msgstr ""
+msgid "The link works for %(hours)s hour. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgid_plural "The link works for %(hours)s hours. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgstr[0] ""
+msgstr[1] ""
 
 #: smarter/templates/account/email/data-export.html
 msgid "What's inside"

@@ -30,7 +30,7 @@ Kubernetes manifest, an email, a Slack message, a private file.
     infrastructure.kubernetes.apply_manifest(manifest)
     infrastructure.email.send_email(subject="Welcome!", body="<p>Hello</p>", to="user@example.com", html=True)
     infrastructure.slack.post_message("smarter", "*Deployed*")
-    url = infrastructure.storage.presigned_url("data-exports/42/7/export.zip", expires_in=86400)
+    url = infrastructure.storage.presigned_url("data-exports/42/7/export.zip", expires_in=3600)
 
 Smarter runs on :doc:`Amazon Web Services <aws>` today. Because the platform depends only on
 the infrastructure services, supporting another cloud, such as Microsoft Azure, Google Cloud
@@ -53,7 +53,9 @@ The Services
   user's :doc:`data export <../developer-reference/smarter-dashboard/views/authentication/data_export>`.
   The environment's public bucket serves the web console and the chat widget through the CDN, so
   nothing private can go there. An object is shared with a presigned url, which works without
-  credentials until it expires, at most seven days later. On AWS, it is S3, in the environment's
+  credentials until it expires, at most seven days later, and no later than the credentials that
+  signed it: an IAM role's temporary credentials last an hour, so the url is signed with ones fetched
+  for it. On AWS, it is S3, in the environment's
   private ``exports.<environment bucket>`` bucket, ``smarter_settings.aws_s3_exports_bucket_name``,
   which smarter-infrastructure creates: it blocks all public access, encrypts its objects, refuses
   requests without TLS, and deletes data exports a day after they were saved.

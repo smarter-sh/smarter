@@ -126,6 +126,11 @@ class TestDataExport(TestAccountMixin):
         self.assertEqual(sent.bcc, [])
         self.assertIn("storage.memory.example", sent.body)
         self.assertIn(".zip", sent.body)
+        # the link is signed for one hour, and the email says so, in the singular (#1102).
+        self.assertEqual(DATA_EXPORT_LINK_SECONDS, 3600)
+        self.assertIn("expires_in=3600", sent.body)
+        self.assertIn("The link works for 1 hour.", sent.body)
+        self.assertNotIn("1 hours", sent.body)
 
     def test_secret_values_are_redacted(self):
         """A Secret's value is never in the zip file."""
@@ -240,7 +245,7 @@ class TestDataExport(TestAccountMixin):
         """The overview names the address, the link's lifetime, the limit, and the latest export."""
         overview = DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.email, self.user.email)
-        self.assertEqual(overview.link_hours, 24)
+        self.assertEqual(overview.link_hours, 1)
         self.assertEqual(overview.exports_left_today, DATA_EXPORTS_PER_DAY)
         self.assertIsNone(overview.latest)
 

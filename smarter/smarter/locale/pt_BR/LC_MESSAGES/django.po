@@ -418,12 +418,10 @@ msgstr "Baixar seus dados (%(size)s)"
 
 #: smarter/templates/account/email/data-export.html
 #, python-format
-msgid ""
-"The link works for %(hours)s hours. After that, the file is deleted, and you "
-"can ask for a new one from the user menu."
-msgstr ""
-"O link funciona por %(hours)s horas. Depois disso, o arquivo é excluído, e "
-"você pode pedir um novo no menu do usuário."
+msgid "The link works for %(hours)s hour. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgid_plural "The link works for %(hours)s hours. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgstr[0] "O link funciona por %(hours)s hora. Depois disso, o arquivo é excluído, e você pode pedir um novo no menu do usuário."
+msgstr[1] "O link funciona por %(hours)s horas. Depois disso, o arquivo é excluído, e você pode pedir um novo no menu do usuário."
 
 #: smarter/templates/account/email/data-export.html
 msgid "What's inside"
