@@ -53,8 +53,14 @@ from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
-DATA_EXPORT_LINK_SECONDS = 24 * 60 * 60
-"""How long the emailed link to a data export works: 24 hours."""
+DATA_EXPORT_LINK_SECONDS = 60 * 60
+"""
+How long the emailed link to a data export works: one hour.
+
+No longer: a presigned url stops working when the credentials that signed it expire, and the worker's
+are its IAM role's temporary ones, which last an hour (issue #1102). The storage service signs with
+freshly fetched credentials, so the link works for the whole hour.
+"""
 
 DATA_EXPORTS_PER_DAY = 5
 """The most data exports that a user may start in 24 hours."""

@@ -62,7 +62,7 @@ REJECTED_STATUS = 422
 """The ``status_code`` of a failure because the database refused the request, and would refuse it again."""
 
 CONNECTION_STATUS = 503
-"""The ``status_code`` of any other failure: the database couldn't be reached, or failed, which may pass."""
+"""The ``status_code`` of any other failure, e.g. the database couldn't be reached, or failed, which may pass."""
 
 QDRANT_TIMEOUT = 30
 QDRANT_DISTANCES = {

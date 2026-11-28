@@ -76,7 +76,10 @@
                 </tr>
               </table>
               <p style="margin:14px 0 0 0; color:#7E8299; font-size:13px">
-                {% blocktranslate with hours=data_export.hours trimmed %}
+                {% blocktranslate count hours=data_export.hours trimmed %}
+                  The link works for {{ hours }} hour. After that, the file is deleted, and you can ask for a new one
+                  from the user menu.
+                {% plural %}
                   The link works for {{ hours }} hours. After that, the file is deleted, and you can ask for a new one
                   from the user menu.
                 {% endblocktranslate %}</p>

@@ -7,11 +7,19 @@ provider's boto3 session. Its bucket, ``smarter_settings.aws_s3_exports_bucket_n
 smarter-infrastructure: it blocks all public access, encrypts its objects, and deletes them after a
 day. A presigned url is signed with Signature Version 4, which AWS requires for urls that last
 longer than an hour.
+
+A presigned url stops working when the credentials that signed it expire, whatever its expiry says. In
+a pod those are its IAM role's temporary credentials (IRSA), which last an hour, and which botocore
+refreshes only when about 15 minutes remain: signed with them, a url could stop working after a quarter
+of an hour. So a url is signed with credentials fetched for it (:meth:`S3StorageService.signing_client`),
+which have their whole lifetime left (issue #1102).
 """
 
 from typing import TYPE_CHECKING, Any, Optional
 
+import boto3
 from botocore.config import Config
+from botocore.credentials import RefreshableCredentials
 
 from smarter.common.conf import smarter_settings
 
@@ -41,6 +49,7 @@ class S3StorageService(StorageService):
         self.provider = provider
         self._bucket = bucket
         self._client = client
+        self._client_was_given = client is not None
 
     @property
     def ready(self) -> bool:
@@ -64,10 +73,43 @@ class S3StorageService(StorageService):
             session = self.provider.session
             if session is None:
                 raise self.error_class("AWS is not configured, so there is no S3 client.")
-            config = Config(signature_version="s3v4")
-            self._client = session.client("s3", region_name=smarter_settings.aws_region, config=config)
+            self._client = self.client_of(session)
             self.connection_state(True)
         return self._client
+
+    @staticmethod
+    def client_of(session: boto3.Session) -> Any:
+        """
+        Return an S3 client of a boto3 session, which signs with Signature Version 4.
+
+        :param session: The session.
+        :returns: The client.
+        """
+        config = Config(signature_version="s3v4")
+        return session.client("s3", region_name=smarter_settings.aws_region, config=config)
+
+    def signing_client(self) -> Any:
+        """
+        Return the S3 client that signs a presigned url: one whose credentials have their whole lifetime left.
+
+        Temporary credentials, e.g. an IAM role's in a pod, are fetched again, with a new session, so that
+        a url signed for an hour works for the hour. Credentials that don't expire, e.g. an access key
+        pair, and a client that was given, sign with the service's own client.
+
+        :returns: The client.
+        """
+        client = self.client
+        if self._client_was_given:
+            return client
+        session = self.provider.session
+        if session is None:
+            return client
+        credentials = session.get_credentials()
+        if not isinstance(credentials, RefreshableCredentials):
+            return client
+        profile_name = self.provider.base.aws_profile or None
+        fresh_session = boto3.Session(region_name=session.region_name, profile_name=profile_name)
+        return self.client_of(fresh_session)
 
     def _put_object(self, key: str, content: bytes, content_type: str) -> None:
         self.client.put_object(
@@ -82,7 +124,8 @@ class S3StorageService(StorageService):
         params = {"Bucket": self.bucket, "Key": key}
         if filename:
             params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
-        url = self.client.generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
+        client = self.signing_client()
+        url = client.generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
         return str(url)
 
     def _delete_object(self, key: str) -> None:
