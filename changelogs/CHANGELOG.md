@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.6](https://github.com/smarter-sh/smarter/compare/v1.0.5...v1.0.6) (2026-11-28)
+
+### Bug Fixes
+
+* **helm:** scale the Celery workers on their queue length with KEDA ([12c016b](https://github.com/smarter-sh/smarter/commit/12c016b47d8d39e01dba9a35ca51fa12d480f185))
+
 ## [1.0.6-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.5...v1.0.6-alpha.1) (2026-11-28)
 
 ### Bug Fixes
