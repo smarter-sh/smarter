@@ -12,16 +12,21 @@ Each setting value originates from one of a few places: in Kubernetes, the GitHu
 Secrets that `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__ creates, and
 the Helm chart's values. Locally these originate from ``.env`` and ``overrides/settings.yaml``.
 The deploy action and the Helm release, or Docker Compose, turn these into the process's environment
-variables. ``smarter_settings`` reads each of its fields from its environment variable, else uses the default
-declared on the field, then validates and freezes its final settings. Django's settings modules derive their settings from
-``smarter_settings`` where possible. Last, the deployment's overrides overwrite them: the
-``overrides/settings.yaml`` file locally, then ``DJANGO_*`` environment variables.
+variables. Each kind of pod gets a Secret of its own, with only the settings and credentials that its code
+uses (:doc:`ADR-038 <../adr/038-tool-isolation-and-egress>`), and the tool workers get no credential but
+their own Redis user's. The LLM providers' and services' api keys never become environment variables: they
+are bootstrap secrets, files that only the init Job reads, and that it turns into Smarter Secrets
+(``bootstrapSecrets``, below). ``smarter_settings`` reads each of its fields from its environment variable,
+else uses the default declared on the field, then validates and freezes its final settings. Django's settings
+modules derive their settings from ``smarter_settings`` where possible. Last, the deployment's overrides
+overwrite them: the ``overrides/settings.yaml`` file locally, then ``DJANGO_*`` environment variables.
 
 .. image:: ../_static/settings-data-flow.svg
    :alt: Sources (GitHub Actions secrets, the Kubernetes Secrets mysql-smarter, mysql-root, smarter-admin,
-         aws-ses-config, smarter-django-secret-key and smarter-redis-password, the Helm chart's values, .env and
-         overrides/settings.yaml) become environment variables through the deploy action and the Helm
-         release's env Secret, or Docker Compose. smarter_settings reads each of its fields from its
+         aws-ses-config, smarter-django-secret-key, smarter-redis-password and smarter-redis-users, the Helm
+         chart's values, .env and overrides/settings.yaml) become environment variables through the deploy
+         action and the Helm release's Secret for each kind of pod, or Docker Compose. The api keys go to the
+         Secret smarter-bootstrap-secrets, which only the init Job mounts, as files. smarter_settings reads each of its fields from its
          variable, else uses the default declared on the field, and validates them. Django's settings modules,
          base.py, base_aws.py and the environment's module, derive from smarter_settings; the overrides
          file and DJANGO_* variables overwrite them. The startup logs, the initialize commands and the web
@@ -31,32 +36,32 @@ declared on the field, then validates and freezes its final settings. Django's s
 1. AWS Infrastructure Configuration
 -----------------------------------
 
-See `Cloud Infrastructure <../system-management/cloud-infrastructure.html>`__ for details on configuring the necessary AWS resources using Smarter-supported Terraform modules.
+See :doc:`cloud-infrastructure` for details on configuring the necessary AWS resources using Smarter-supported Terraform modules.
 The official Smarter Terraform modules favor simplicity, paradoxically making them conducive to customization.
 You should be able to fork and modify these modules to suit your specific infrastructure requirements.
 
 2. Django Settings
 ------------------
 
-In certain cases, Smarter uses a `superseding singleton settings module <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/conf.py>`_ (hereon, smarter_settings) to establish configuration values.
+In certain cases, Smarter uses a `superseding singleton settings module <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf>`_ (hereon, smarter_settings; see :doc:`../smarter-framework/developer-reference/smarter-settings`) to establish configuration values.
 This module leverages Pydantic to implement enhanced validation and type checking for configuration settings. You are **STRONGLY** recommended to avoid
 modifying this module directly unless you are fully aware of the implications. Many of Smarter's configuration settings are programmatically derived from environment variables
 set in the Docker container or Kubernetes pod. Modifying this logic can lead to unexpected behavior.
 
 .. note::
 
-  The smarter_settings module also leverages Pydantics' `SecretStr <https://docs.pydantic.dev/latest/api/types/#pydantic.types.SecretStr>`_ type
+  The smarter_settings module also leverages Pydantic's `SecretStr <https://docs.pydantic.dev/latest/api/types/#pydantic.types.SecretStr>`_ type
   to securely handle sensitive configuration values such as API keys, tokens, and passwords. This ensures that sensitive information is not inadvertently exposed in logs or error messages.
 
 Usage:
 
 .. code-block:: python
 
-   from smarter.apps.common.conf import settings as smarter_settings
+   from smarter.common.conf import smarter_settings
 
    print(smarter_settings.environment_cdn_domain)
-   smarter_settings.openai_api_key.get_secret_value()
-   smarter_settings.dump()
+   smarter_settings.subsystem_smtp_password.get_secret_value()  # a SecretStr, None where this pod doesn't hold it
+   smarter_settings.dump
 
 In all other cases, Smarter uses standard Django settings located in `smarter/settings/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/settings>`_:
 ``base.py`` for every environment, ``base_aws.py`` for the environments on AWS, and one module per environment
@@ -195,13 +200,13 @@ about each such reference to a type that is off (``smarter.W003``), from the mod
 4. Asynchronous Task Queue Configuration
 ----------------------------------------
 
-Smarter uses Celery as its asynchronous task queue. Celery configuration settings can be found in `smarter/settings/celery.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/celery.py>`_.
+Smarter uses Celery as its asynchronous task queue. Celery's settings are the ``CELERY_*`` settings in `smarter/settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`_.
 Celery relies on a message broker and result backend, both of which can be configured via environment variables. By default, Smarter is configured to use Redis as both the message broker and result backend.
 This is known to work well for most use cases. However, you can configure Celery to use other brokers and backends as needed.
 
 **If you are not running at scale then the default Celery configuration should suffice.**
 
-See `Celery configuration <https://github.com/smarter-sh/smarter/blob/alpha/smarter/smarter/workers/celery.py>`_ for more details on how Celery is configured in Smarter.
+See `smarter/workers/celery.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/workers/celery.py>`_ for more details on how Celery is configured in Smarter.
 
 5. Beat Scheduler Configuration
 -------------------------------
@@ -240,7 +245,7 @@ This Docker image favors simplicity over configurability, hence, there are limit
 ---------------------------------------
 
 If you intend to use the provided GitHub Actions workflows for CI/CD, you will need to a.) fork the repository, and b.) configure several GitHub Secrets in your repository.
-See `GitHub Actions CI/CD <../developers/ci-cd.html>`_ for details on the required secrets and their configuration.
+See :doc:`../smarter-framework/developer-reference/devops/ci-cd` for details on the required secrets and their configuration.
 
 See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/settings/secrets/actions>`_ for the list of currently configured GitHub Secrets in the main Smarter repository.
 
@@ -249,133 +254,97 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
 
    * - Secret Name
      - Description
-   * - AWS_ACCESS_KEY_ID
-     - AWS access key for CI/CD and deployment automation
+   * - AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+     - The deploy IAM user's access key, with which the workflows push the image and run helm and kubectl in the environment's namespace. No pod receives it where the environment has IAM roles
    * - AWS_REGION
-     - AWS region for resource provisioning
-   * - AWS_SECRET_ACCESS_KEY
-     - AWS secret access key for CI/CD and deployment automation
+     - The AWS region of the environment
+   * - AWS_IAM_ROLE_ARN
+     - The naming base of the pods' IAM roles, ``<namespace>-smarter-irsa``: the deploy derives each kind of pod's role, ``<namespace>-smarter-<pod>-irsa``, from it
+   * - AWS_BACKUP_IAM_ROLE_ARN
+     - The IAM role of the nightly backup, which may only write backups
+   * - EKS_CLUSTER_NAME
+     - The EKS cluster that the deploy runs helm against
+   * - DOCKERHUB_USERNAME, DOCKERHUB_PAT
+     - The Docker Hub login of the image-pull Secret. No pod's environment holds them
    * - FERNET_ENCRYPTION_KEY
-     - Key for encrypting/decrypting Pydantic Secrets data in smarter_settings
-   * - GEMINI_API_KEY
-     - API key for Gemini AI integrations
-   * - GOOGLE_AI_STUDIO_KEY
-     - API key for Google AI Studio services
-   * - GOOGLE_MAPS_API_KEY
-     - API key for Google Maps integrations (for getweather() LLM tool)
-   * - TAVILY_API_KEY
-     - API key for Tavily web search, stored as the Secret tavily_api_key, which WebsearchPlugins such as the sample smarter_project_websearch use. See :doc:`Tavily <../smarter-framework/technologies/tavily>`
-   * - BRAVE_SEARCH_API_KEY
-     - API key for the Brave Search API, stored as the Secret brave_search_api_key, which ImageSearchPlugins and the Brave WebsearchPlugin samples use. See :doc:`ImageSearchPlugin <../smarter-resources/llmtool/plugin/image-search>`
-   * - GOOGLE_SERVICE_ACCOUNT_B64
-     - Base64-encoded Google service account credentials. The deploy action decodes them into the Secret google_service_account, which holds the service account's JSON
-   * - LLAMA_API_KEY
-     - API key for Llama AI integrations
-   * - OPENAI_API_KEY
-     - API key for OpenAI integrations
-   * - PAT
-     - Personal Access Token for GitHub or other services
-   * - PINECONE_API_KEY
-     - (optional) API key for Pinecone vector database
-   * - SLACK_BOT_TOKEN
-     - (optional) A Slack app's bot token, ``xoxb-...``, with the scopes ``chat:write`` and ``files:write``. The init Job and the nightly backup post their outcome and log to Slack with it. See :doc:`Smarter on Kubernetes <../smarter-framework/smarter-on-kubernetes>`
+     - The key that encrypts Smarter Secrets in the database. The app, the workers and the init Job hold it
+   * - AUTHENTICATION_BACKENDS
+     - Django's ``AUTHENTICATION_BACKENDS``, which turn the social sign-ins on
+   * - SOCIAL_AUTH_GITHUB_KEY, SOCIAL_AUTH_GITHUB_SECRET, SOCIAL_AUTH_GOOGLE_OAUTH2_KEY, SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET, SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY, SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET
+     - The OAuth clients of the GitHub, Google and LinkedIn sign-ins. Only the app holds them
+   * - SMARTER_EMAIL_ADMIN, DEPLOY_NOTIFY_EMAILS
+     - The platform administrator's address, and the addresses that the deploy notifies
+   * - SMARTER_LOGO, SMARTER_BRANDING_*
+     - The platform's branding: name, address, contacts, support hours, currency and time zone
+   * - SMARTER_EXTENSION_REGISTRY_PUBLIC_KEY
+     - The public key that verifies the signed Extension registry
    * - SMARTER_MYSQL_BACKUP_PASSWORD
      - (optional) Password of the read-only MariaDB account, ``smarter_backup``, that the nightly backup dumps the database with. Unset: the backup dumps as root
-   * - SMTP_PASSWORD
-     - SMTP server password for outgoing email
-   * - SMTP_USERNAME
-     - SMTP server username for outgoing email
-   * - SOCIAL_AUTH_GITHUB_KEY
-     - OAuth client ID for GitHub social login
-   * - SOCIAL_AUTH_GITHUB_SECRET
-     - OAuth client secret for GitHub social login
-   * - SOCIAL_AUTH_GOOGLE_OAUTH2_KEY
-     - OAuth client ID for Google social login
-   * - SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET
-     - OAuth client secret for Google social login
-   * - SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY
-     - OAuth client ID for LinkedIn social login
-   * - SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET
-     - OAuth client secret for LinkedIn social login
+   * - SLACK_BOT_TOKEN
+     - (optional) A Slack app's bot token, ``xoxb-...``, with the scopes ``chat:write`` and ``files:write``. The init Job and the nightly backup post their outcome and log to Slack with it. See :doc:`Smarter on Kubernetes <../smarter-framework/smarter-on-kubernetes>`
+   * - DEBUG_MODE, SMARTER_SETTINGS_OUTPUT
+     - ``SMARTER_DEBUG_MODE``, and whether the pods log their settings when they start
+   * - ANTHROPIC_API_KEY, COHERE_API_KEY, FIREWORKS_API_KEY, GEMINI_API_KEY, LLAMA_API_KEY, MISTRAL_API_KEY, OPENAI_API_KEY, TOGETHERAI_API_KEY
+     - The built-in LLM providers' api keys. Bootstrap secrets: each becomes the Smarter Secret of its name in lower case, e.g. ``openai_api_key``
+   * - TAVILY_API_KEY, BRAVE_SEARCH_API_KEY
+     - The search plugins' api keys, bootstrap secrets ``tavily_api_key`` and ``brave_search_api_key``. See :doc:`Tavily <../smarter-framework/technologies/tavily>` and :doc:`ImageSearchPlugin <../smarter-resources/llmtool/plugin/image-search>`
+   * - GOOGLE_MAPS_API_KEY, GOOGLE_SERVICE_ACCOUNT_B64
+     - Google's: the weather Extension's key, and a service account, base64 encoded, whose json becomes the bootstrap secret ``google_service_account``
+   * - PINECONE_API_KEY
+     - (optional) The Pinecone managed vector database's key, bootstrap secret ``pinecone_api_key``
+
+The SMTP credentials and the database's are not GitHub secrets: they are Kubernetes Secrets that smarter-infrastructure
+creates (``aws-ses-config``, ``mysql-smarter``, ``mysql-root``), which the chart and the deploy read.
 
 9. Secrets Management
 ---------------------
 
-One of Smarter's broader challenges is secure secrets management. Smarter uses many kinds of secrets, including API keys, database credentials, and encryption keys.
-These secrets obviously have to be stored somewhere, and securely passed around for purposes of normal CI/CD, deployment, and runtime operation of the application.
+Smarter uses many kinds of secrets: api keys, database and Redis passwords, and encryption keys. Each is stored
+in one place, and each pod receives only the ones that its code uses.
 
-Smarter currently relies on four primary mechanisms for secrets management:
-
-- **GitHub Actions Secrets:** For CI/CD workflows, as described above.
-- **Kubernetes Secrets:** For storing secrets in the Kubernetes cluster where Smarter is deployed. See `Kubernetes Secrets <https://kubernetes.io/docs/concepts/configuration/secret/>`_.
-  These are excluvisively generated by Terraform during infrastructure provisioning, and, with modest effort can be made to rotate on demand.
-  Kubernetes Secrets are used primarily for AWS cloud based deployments, using the following GitHub Actions workflow code pattern:
-
-  .. code-block:: yaml
-
-    - name: Install kubectl
-      id: kubectl-install
-      shell: bash
-      run: |-
-        sudo snap install kubectl --classic
-
-    # setup kubeconfig using the aws eks helper command, 'update-kubeconfig'
-    - name: Configure kubectl
-      id: kubectl-configure
-      shell: bash
-      run: |-
-        aws eks --region ${{ inputs.aws-region }} update-kubeconfig --name ${{ env.EKS_CLUSTER_NAME }} --alias ${{ env.EKS_CLUSTER_NAME }}
-        echo "kubectl version and diagnostic info:"
-        echo "------------------------------------"
-        kubectl version
-      env:
-        EKS_CLUSTER_NAME: apps-hosting-service
-
-    # install jq, which k8s-get-secret will use to parse the Kubernetes secret
-    # and set the environment variables
-    - name: Install jq
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y jq
-
-    - name: Configure MariaDB from Kubernetes secret
-      id: get-mysql-secret
-      uses: ./.github/actions/k8s-get-secret
-      with:
-        eks-namespace: ${{ env.NAMESPACE }}
-        eks-secret-name: mysql-smarter
-
-  See `actions/k8s-get-secret <https://github.com/smarter-sh/smarter/blob/main/.github/actions/k8s-get-secret/action.yml>`_ for more details on this custom GitHub Action.
-
-- **.env Files:** For local development and testing environments. These are used for local Docker Compose deployments
-  and local Kubernetes deployments using tools like Minikube or Kind.
-  See `example-dot-env <https://github.com/smarter-sh/smarter/blob/main/docs/example-dot-env>`_ file is provided in the repository for reference
-  and can be automatically initialized for you by running `make` on the command line from the root of the repository.
+- **GitHub Actions secrets,** in each GitHub environment, for the deploy workflow, as described above.
+- **Kubernetes Secrets that smarter-infrastructure generates** with Terraform: ``mysql-smarter``, ``mysql-root``,
+  ``smarter-admin``, ``smarter-django-secret-key``, ``aws-ses-config``, ``smarter-redis-password`` and
+  ``smarter-redis-users``. The Helm chart reads them when it is installed or upgraded
+  (``infrastructureSecrets`` in its ``values.yaml``), so they are never copied into a values file, and the deploy
+  action reads some of them with ``.github/actions/k8s-get-secret``. Rotate one by regenerating it in Terraform,
+  then deploying.
+- **A Secret for each kind of pod,** ``<appName>-env-<pod>``, which the chart builds from the two above and its
+  ``env``. Each holds only the settings and credentials that its kind of pod uses
+  (``helm/charts/smarter/files/credentials.json``, and the lists ``smarter.podKeys`` in ``_helpers.tpl``). The
+  tool and Extension workers have Secrets of their own, with no credential but their own Redis user's. See
+  :doc:`ADR-038 <../adr/038-tool-isolation-and-egress>`.
+- **Bootstrap secrets,** the LLM providers' and services' api keys (``bootstrapSecrets`` in ``values.yaml``,
+  filled by the deploy action from the GitHub secrets). The chart puts them in the Kubernetes Secret
+  ``smarter-bootstrap-secrets``, which only the init Job mounts, as files, and ``manage.py
+  initialize_bootstrap_secrets`` turns each file into the Smarter admin's :doc:`Secret <../smarter-resources/smarter-secret>`
+  of its name. Every service then reads the Smarter Secret, encrypted in the database with the Fernet key,
+  never an environment variable.
+- **Locally,** ``.env``, your own copy of `.env.example <https://github.com/smarter-sh/smarter/blob/main/.env.example>`_,
+  which ``make`` creates for you, and ``bootstrap-secrets/``, which ``make bootstrap-secrets`` fills from it.
+  Docker Compose reads ``.env`` into every container but the tool workers.
 
   .. danger::
 
-    .env files are intended for local development and testing purposes only. They should **NEVER** be used in production environments.
-    Storing sensitive information in plain text files poses significant security risks. Always use secure secrets management mechanisms,
-    such as Kubernetes Secrets, in production deployments.
+    ``.env`` is for local development only. Never use it in production, and never commit it.
 
-    **These files should never be committed to source control!!!**
-
-- **Pydantic SecretStr:** For securely handling sensitive configuration values within the application code. These
-  are used within the Python source code, inside Smarter's smarter_settings module described above
-  for handling any data considered sensitive, such as API keys, tokens, and passwords.
-
-*Less is more, and simpler is better, so the fewer secrets management mechanisms you have to deal with, the better.*
+- **Pydantic** ``SecretStr``, in the code: every credential setting of ``smarter_settings`` is one, which masks
+  it in dumps, logs and errors (:doc:`ADR-007 <../adr/007-settings>`).
 
 10. Logging Configuration
 -------------------------
 
-Smarter application logs are highly configurable. By default, Smarter uses Python's built-in logging module to log messages to an application log file that
-resides inside the running Kubernetes pod at `/var/log/???????????` (FIX NOTE: where in the heck are these???). This can be changed by modifying the logging configuration in `smarter/settings/base.py (logging config) <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py#L477>`_.
-See `Django Logging Documentation <https://docs.djangoproject.com/en/5.2/topics/logging/>`_ for more details on how logging is configured in Smarter.
+Every process logs to its standard output, with Python's logging module, configured in ``LOGGING`` in
+`smarter/settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`_.
+There are no log files in the pods. ``SMARTER_LOG_LEVEL`` sets the level. On Kubernetes, the Helm chart's Alloy
+collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for 72 hours
+(``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``), where the MCPServer's staff tools search it. See
+:doc:`../smarter-framework/smarter-on-kubernetes/operations`. A second handler streams each request's records,
+through Redis, to the web console's server logs and to Smarter Chat's sandbox mode.
 
-Smarter additionally provides more granular control over logging levels for specific application components via waffle switches. These are useful for real-time, in-flight
-debugging and trouble shooting without requiring application restarts or code changes.
+Smarter additionally provides more granular control over logging for specific application components via waffle
+switches. These are useful for real-time, in-flight debugging and troubleshooting without requiring application
+restarts or code changes. See :doc:`../smarter-framework/developer-reference/lib/logging`.
 
 .. raw:: html
 
@@ -387,67 +356,49 @@ debugging and trouble shooting without requiring application restarts or code ch
 11. Database Configuration
 -----------------------------
 
-Database configuration settings are ultimately controlled by `smarter/settings/base.py (database config) <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py#L336>`_
-for local development and testing environments, and by Kubernetes Secrets for AWS cloud based deployments, as described above. In both cases, the following orders of precedence are observed:
+The database's settings are ``smarter_settings``' ``SMARTER_SUBSYSTEM_SQL_*`` settings, from which ``DATABASES`` in
+`smarter/settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`_ and
+`base_aws.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base_aws.py>`_ is built. They
+follow the precedence of every setting, above: the field's default, then the environment variable. On Kubernetes, the
+host, port, database, user and password come from smarter-infrastructure's Kubernetes Secret ``mysql-smarter``, and the
+administrator's from ``mysql-root``, which only the init Job, the backup Job and the bastion hold. Locally, they come from ``.env``.
 
-1. Environment variables set in the Docker container or Kubernetes pod.
-   These are consumed and validated by the smarter_settings module, internally encrypted by Pydantic SecretStr where applicable, and passed down to Django settings.
-2. Kubernetes Secrets (for AWS cloud deployments) or .env files (for local development and testing). These in point of fact, are environment variables subject to the same treatment
-   as #1 above, albeit these take a more colorful route to get there.
-3. Default values hardcoded in `smarter/settings/base.py (local database config) <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py#L336>`_ for local development and testing environments,
-   and `settings/base_aws.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base_aws.py#L37>`_ for AWS cloud based deployments regardless of environment.
+.. code-block:: ini
 
-Regardless of how the configuration values were ingested, the final database configuration values are accessible via both Django settings and smarter_settings.
+   SMARTER_SUBSYSTEM_SQL_HOST: mysql.example.com
+   SMARTER_SUBSYSTEM_SQL_PORT: "3306"
+   SMARTER_SUBSYSTEM_SQL_DATABASE: smarter_platform_prod
+   SMARTER_SUBSYSTEM_SQL_USER: smarter_platform_prod
+   SMARTER_SUBSYSTEM_SQL_PASSWORD: <from the Kubernetes Secret mysql-smarter, or .env locally>
 
-  .. code-block:: ini
-
-      SMARTER_SUBSYSTEM_SQL_HOST: mysql.example.com
-      SMARTER_SUBSYSTEM_SQL_PORT: "3306"
-      SMARTER_SUBSYSTEM_SQL_DATABASE: smarter_platform_prod
-      SMARTER_SUBSYSTEM_SQL_PASSWORD: <A SECURE PASSWORD SET IN KUBERNETES SECRET OR .env FILE>
-      SMARTER_SUBSYSTEM_SQL_USER: smarter_platform_prod
-
-.. note::
-
-  Pydantic SecretStr and Kubernetes Secrets serve similar purposes in securely handling sensitive configuration values such as database and vendor api credentials.
-  However, they operate at different layers of the application stack. Kubernetes Secrets are used for securely storing and managing secrets at the infrastructure level,
-  while Pydantic SecretStr is used within the application code itself to ensure that sensitive information is not inadvertently exposed in logs or error messages.
+The password is a ``SecretStr``: ``smarter_settings`` masks it in every dump, log and error, and the tool workers
+don't receive it at all.
 
 12.   Email/Notification Configuration
 ---------------------------------------
 
-SMTP Email Services allow your system to send emails using an external SMTP server.
-Smarter uses `AWS Simple Email Service <https://aws.amazon.com/ses/>`_ (SES) by default, but you can configure it to use any SMTP server of your choice.
+Smarter sends email through `AWS Simple Email Service <https://aws.amazon.com/ses/>`_ (SES) by default, over SMTP on
+port 587, but you can configure it to use any SMTP server of your choice.
 
 .. tip::
 
-   It is highly recommended to use AWS Simple Email Service (SES) for sending emails as this is known to be both cost effective and reliable.
-   It is also recommended to use Smarter's provided Terraform scripts to set up the necessary SES resources as this is a more complex operation than might be expected, and the Terraform scripts will automate all of this for you. See `Cloud Infrastructure <cloud-infrastructure.html>`__ for more information.
+   Use smarter-infrastructure's Terraform to set up SES (see :doc:`cloud-infrastructure`). It verifies the domain,
+   creates an IAM user whose only permission is ``ses:SendRawEmail``, and writes its SMTP credentials to the
+   Kubernetes Secret ``aws-ses-config``, which the Helm chart reads.
 
-To configure SMTP Email Services, follow one of these two steps:
+The settings are ``SMARTER_SUBSYSTEM_SMTP_*``, from which Django's ``EMAIL_*`` settings are built. On Kubernetes they
+come from ``aws-ses-config`` (its keys ``SMTP_HOST``, ``SMTP_PORT``, ``SMTP_USE_SSL``, ``SMTP_USE_TLS``,
+``SMTP_USERNAME`` and ``SMTP_PASSWORD``), and only the pods that send email receive the username and password.
+Locally, set them in ``.env``:
 
-- (Recommended) Use the Smarter `Terraform scripts <cloud-infrastructure.html>`_ to automatically create the necessary SES resources, including verified domains and SMTP credentials. This will also generate a Kubernetes Secret containing the SMTP credentials to be used by Smarter's default GitHub Actions deployment workflow.
+.. code-block:: ini
 
-- In your Smarter settings for deployment ensure that your .env files includes all six SMTP variables (see below) for your SMTP service of choice.
-
-SMTP settings are ultimately controlled by `smarter/settings/base.py (smtp config) <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py#L527>`_
-for local development and testing environments, and by Kubernetes Secrets for AWS cloud based deployments, as described above. In both cases, the following orders of precedence are observed:
-
-1. Environment variables set in the Docker container or Kubernetes pod.
-   These are consumed and validated by the smarter_settings module, internally encrypted by Pydantic SecretStr where applicable, and passed down to Django settings.
-2. Kubernetes Secrets (for AWS cloud deployments) or .env files (for local development and testing). These in point of fact, are environment variables subject to the same treatment
-   as #1 above, albeit these take a more colorful route to get there.
-
-Regardless of how the configuration values were ingested, the final smtp configuration values are accessible via both Django settings and smarter_settings.
-
-   .. code-block:: ini
-
-      SMTP_HOST: email-smtp.us-east-1.amazonaws.com
-      SMTP_PASSWORD: <A CREDENTIAL GENERATED IN AWS SES>
-      SMTP_PORT: "587"
-      SMTP_USE_SSL: "false"
-      SMTP_USE_TLS: "true"
-      SMTP_USERNAME: <A USERNAME GENERATED IN AWS SES>
+   SMARTER_SUBSYSTEM_SMTP_HOST: email-smtp.us-east-1.amazonaws.com
+   SMARTER_SUBSYSTEM_SMTP_PORT: "587"
+   SMARTER_SUBSYSTEM_SMTP_USE_SSL: "false"
+   SMARTER_SUBSYSTEM_SMTP_USE_TLS: "true"
+   SMARTER_SUBSYSTEM_SMTP_USERNAME: <a username generated in AWS SES>
+   SMARTER_SUBSYSTEM_SMTP_PASSWORD: <a credential generated in AWS SES>
 
 You can test your SMTP configuration by sending a test email from the Django console:
 
@@ -484,7 +435,7 @@ See `Django Static Files Documentation <https://docs.djangoproject.com/en/5.2/ho
 14. Smarter Settings Class Reference
 ------------------------------------
 
-The Smarter settings system is implemented as an immutable singleton object called `smarter_settings <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/conf.py>`_.
+The Smarter settings system is implemented as an immutable singleton object called `smarter_settings <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf>`_.
 This object contains all validated, derived, and superseding configuration values for the platform.
 The ``smarter_settings`` class enforces a consistent set of rules for initializing configuration values from multiple sources,
 including environment variables, ``.env`` files, and class-defined defaults. All configuration
