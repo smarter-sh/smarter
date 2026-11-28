@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 860" width="1250" height="860" role="img" aria-labelledby="t d">
 <title id="t">How Smarter initializes its settings</title>
-<desc id="d">Deployment sources (GitHub Actions secrets, the Kubernetes Secrets that smarter-infrastructure creates, and the Helm chart's values) and local sources (.env and overrides/settings.yaml) become the process's environment variables, through the deploy action and the Helm release's env Secret, or Docker Compose. smarter_settings reads each of its fields from its variable, else uses the default declared on the field, and validates them. Django's settings modules derive their settings from smarter_settings, then the overrides file and DJANGO_* variables overwrite them. The startup logs, the initialize commands, and the web console read the result.</desc>
+<desc id="d">Sources: on Kubernetes, the GitHub Actions secrets, the Kubernetes Secrets that smarter-infrastructure creates (mysql-smarter, mysql-root, smarter-admin, smarter-django-secret-key, aws-ses-config, smarter-redis-password and smarter-redis-users) and the Helm chart's values; locally, .env and overrides/settings.yaml. The deploy action reads five of the Kubernetes Secrets, puts the settings in the release's env and the providers' and services' api keys in bootstrapSecrets, and runs helm upgrade. The Helm release gives each kind of pod a Secret with only the settings and credentials that it uses, read with envFrom; the tool workers get no credential but their own Redis user's; the api keys go to the Kubernetes Secret smarter-bootstrap-secrets, which only the init Job mounts, as files. Locally, Docker Compose reads .env into every container but the tool workers, and mounts overrides/ and, in smarter-api, bootstrap-secrets/. smarter_settings reads each of its fields from its variable, else uses the default declared on the field, and validates them. Django's settings modules, base.py, base_aws.py and the environment's module, derive from smarter_settings; the overrides file and DJANGO_* variables overwrite them. At startup, initialize_bootstrap_secrets turns the files into Fernet-encrypted Smarter Secrets, and the logs, the initialize commands and the web console read the result.</desc>
 <defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8C959F"/></marker></defs>
 <rect width="1250" height="860" rx="14" fill="#F6F8FA"/>
 <text x="625.0" y="34" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="bold" fill="#24292F" text-anchor="middle">How Smarter initializes its settings</text>
@@ -18,15 +18,15 @@
 <path d="M28,131 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
 <text x="40" y="140" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">GitHub Actions</text>
 <text x="40" y="164" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">.github/workflows/deploy.yml</text>
-<text x="40" y="182" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">repository secrets, e.g. OPENAI_API_KEY</text>
+<text x="40" y="182" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">settings, and the providers' api keys</text>
 <text x="40" y="199" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the deploy workflow's own env</text>
 <rect x="28" y="222" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M28,231 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
 <text x="40" y="240" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Kubernetes Secrets</text>
 <text x="40" y="264" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">Terraform: smarter-infrastructure</text>
-<text x="40" y="282" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">mysql-smarter · mysql-root</text>
-<text x="40" y="299" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-admin · smarter-django-secret-key</text>
-<text x="40" y="316" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">aws-ses-config · smarter-redis-password</text>
+<text x="40" y="282" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">mysql-smarter · mysql-root · smarter-admin</text>
+<text x="40" y="299" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-django-secret-key · aws-ses-config</text>
+<text x="40" y="316" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-redis-password · smarter-redis-users</text>
 <rect x="28" y="340" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M28,349 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
 <text x="40" y="358" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Helm chart values</text>
@@ -52,23 +52,25 @@
 <path d="M336,159 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
 <text x="348" y="168" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Deploy action</text>
 <text x="348" y="192" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">.github/actions/deploy</text>
-<text x="348" y="210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">reads the Kubernetes Secrets</text>
-<text x="348" y="227" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">merges them with the GitHub secrets</text>
-<text x="348" y="244" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">into the release's values</text>
+<text x="348" y="210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">reads five Kubernetes Secrets;</text>
+<text x="348" y="227" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">settings go to the values' env,</text>
+<text x="348" y="244" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">api keys to bootstrapSecrets</text>
 <text x="348" y="261" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">runs helm upgrade</text>
-<rect x="336" y="320" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<rect x="336" y="320" width="250" height="147" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M336,329 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
 <text x="348" y="338" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Helm release</text>
-<text x="348" y="362" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">templates/secret-env.yaml</text>
-<text x="348" y="380" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">a Secret per kind of pod, &lt;appName&gt;-env-&lt;pod&gt;,</text>
-<text x="348" y="397" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">holds env, without others' credentials;</text>
-<text x="348" y="414" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">each pod reads its own with envFrom</text>
+<text x="348" y="362" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">templates/secret-env*.yaml</text>
+<text x="348" y="380" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">a Secret per kind of pod, with only the</text>
+<text x="348" y="397" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">settings and credentials it uses (envFrom);</text>
+<text x="348" y="414" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">tool workers: no credential but Redis'.</text>
+<text x="348" y="431" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Api keys: smarter-bootstrap-secrets,</text>
+<text x="348" y="448" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">files in the init Job only</text>
 <rect x="336" y="500" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M336,509 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
 <text x="348" y="518" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Docker Compose</text>
 <text x="348" y="542" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">docker-compose.yml</text>
-<text x="348" y="560" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">env_file: .env, in every container</text>
-<text x="348" y="577" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">mounts overrides/ read-only</text>
+<text x="348" y="560" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">env_file: .env, not in the tool workers</text>
+<text x="348" y="577" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">overrides/; bootstrap-secrets/ in api</text>
 <rect x="644" y="112" width="280" height="130" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M644,121 a9,9 0 0 1 9,-9 h262 a9,9 0 0 1 9,9 v17 h-280 z" fill="#EAEEF2"/>
 <text x="656" y="130" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Environment variables</text>
@@ -113,8 +115,8 @@
 <text x="996" y="468" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the settings diagnostics, and</text>
 <text x="996" y="485" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">every SMARTER_PLATFORM_* value</text>
 <text x="996" y="502" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">each app: its SMARTER_APP_* values</text>
-<text x="996" y="519" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">initialize_*: api keys become</text>
-<text x="996" y="536" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Smarter Secrets, Fernet-encrypted</text>
+<text x="996" y="519" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">initialize_bootstrap_secrets: the files</text>
+<text x="996" y="536" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">become encrypted Smarter Secrets</text>
 <text x="996" y="553" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">web console: session api, branding</text>
 <path d="M278,170.0 L300,170.0 L300,193.0 L334,193.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M278,278.5 L300,278.5 L300,237.0 L334,237.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
