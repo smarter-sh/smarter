@@ -7,11 +7,13 @@ The S3 client is a real boto3 client, with fake credentials, whose requests boto
 so nothing reaches AWS. A presigned url is computed locally, without a request.
 """
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
 import boto3
 from botocore.config import Config
+from botocore.credentials import Credentials, RefreshableCredentials
 from botocore.stub import Stubber
 
 from smarter.apps.infrastructure.const import InfrastructureServiceNames
@@ -30,6 +32,7 @@ from .base import InfrastructureTestBase
 
 KEY = "data-exports/1/2/export.zip"
 BUCKET = "exports.test.example.com"
+STORAGE_MODULE = "smarter.apps.infrastructure.providers.aws.storage"
 
 
 def s3_client():
@@ -40,6 +43,22 @@ def s3_client():
         aws_access_key_id="testing",
         aws_secret_access_key="testing",
         config=Config(signature_version="s3v4"),
+    )
+
+
+def temporary_credentials() -> RefreshableCredentials:
+    """Return fake temporary credentials, like an IAM role's, which botocore refreshes before they expire."""
+    expiry = datetime.now(timezone.utc) + timedelta(minutes=20)
+    metadata = {
+        "access_key": "testing",
+        "secret_key": "testing",
+        "token": "testing",
+        "expiry_time": expiry.isoformat(),
+    }
+    return RefreshableCredentials.create_from_metadata(
+        metadata=metadata,
+        refresh_using=lambda: metadata,
+        method="assume-role-with-web-identity",
     )
 
 
@@ -178,6 +197,59 @@ class TestS3StorageService(InfrastructureTestBase):
         args, kwargs = session.client.call_args
         self.assertEqual(args, ("s3",))
         self.assertEqual(kwargs["config"].signature_version, "s3v4")
+
+    def test_presigned_url_signs_with_fresh_temporary_credentials(self):
+        """With an IAM role's temporary credentials, a url is signed by a client of a new session (#1102)."""
+        provider = AWSProvider(allow_in_tests=True)
+        session = MagicMock()
+        session.region_name = "us-east-1"
+        session.get_credentials.return_value = temporary_credentials()
+        fresh_session = MagicMock()
+        fresh_client = fresh_session.client.return_value
+        fresh_client.generate_presigned_url.return_value = "https://signed.example/export.zip"
+        with (
+            patch.object(AWSProvider, "session", new=session),
+            patch.object(AWSProvider, "ready", new=True),
+            patch.object(AWSProvider, "base", new=MagicMock(aws_profile="")),
+            patch(f"{STORAGE_MODULE}.boto3.Session", return_value=fresh_session) as new_session,
+        ):
+            storage = S3StorageService(provider, bucket=BUCKET)
+            url = storage.presigned_url(KEY, expires_in=3600)
+        self.assertEqual(url, "https://signed.example/export.zip")
+        new_session.assert_called_once_with(region_name="us-east-1", profile_name=None)
+        args, kwargs = fresh_session.client.call_args
+        self.assertEqual(args, ("s3",))
+        self.assertEqual(kwargs["config"].signature_version, "s3v4")
+        _, presign_kwargs = fresh_client.generate_presigned_url.call_args
+        self.assertEqual(presign_kwargs["ExpiresIn"], 3600)
+        session.client.return_value.generate_presigned_url.assert_not_called()
+
+    def test_presigned_url_with_lasting_credentials(self):
+        """With an access key pair, which doesn't expire, the url is signed by the service's own client."""
+        provider = AWSProvider(allow_in_tests=True)
+        session = MagicMock()
+        session.get_credentials.return_value = Credentials("testing", "testing")
+        own_client = session.client.return_value
+        own_client.generate_presigned_url.return_value = "https://signed.example/export.zip"
+        with (
+            patch.object(AWSProvider, "session", new=session),
+            patch.object(AWSProvider, "ready", new=True),
+            patch(f"{STORAGE_MODULE}.boto3.Session") as new_session,
+        ):
+            storage = S3StorageService(provider, bucket=BUCKET)
+            storage.presigned_url(KEY, expires_in=3600)
+            self.assertIs(storage.signing_client(), own_client)
+        new_session.assert_not_called()
+        own_client.generate_presigned_url.assert_called_once()
+
+    def test_signing_client_without_session(self):
+        """Without a session to ask, e.g. once the provider's is gone, the service's own client signs."""
+        provider = AWSProvider(allow_in_tests=True)
+        storage = S3StorageService(provider, bucket=BUCKET)
+        own_client = MagicMock()
+        storage._client = own_client  # pylint: disable=protected-access
+        with patch.object(AWSProvider, "session", new=None):
+            self.assertIs(storage.signing_client(), own_client)
 
     def test_client_without_session(self):
         """Without AWS credentials there is no client."""

@@ -44,7 +44,7 @@ class TestDataExportViews(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.OK)
         body = json.loads(response.content)
         self.assertEqual(body["email"], self.non_admin_user.email)
-        self.assertEqual(body["linkHours"], 24)
+        self.assertEqual(body["linkHours"], 1)
         self.assertEqual(body["exportsPerDay"], DATA_EXPORTS_PER_DAY)
         self.assertIsNone(body["latest"])
 
