@@ -83,7 +83,7 @@ Scaling out is immediate. Scaling in waits for 5 minutes of a shorter queue, and
   ``make redis-chart-check`` checks the user against the chart's Redis image.
 - **Turning it on.** smarter-infrastructure installs the KEDA operator, once per cluster
   (``install_keda``), generates the user's password, and lets KEDA's operator reach Redis. Then set
-  ``keda.enabled``, or, with smarter-sh's deploy action, the repository variable ``KEDA_ENABLED=true``.
+  ``keda.enabled``. smarter-sh's deploy workflow sets it from ``KEDA_ENABLED`` in its ``env``, which is ``true``.
   The worker's CPU-only HorizontalPodAutoscaler (``hpa-worker.yaml``) is then left out, and the workers'
   Deployments leave their replicas to KEDA.
 

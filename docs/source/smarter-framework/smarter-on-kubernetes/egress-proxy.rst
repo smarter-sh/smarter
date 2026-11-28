@@ -101,7 +101,7 @@ Turning It On
    platform's pods from reaching the proxy, and every outbound HTTP request fails.
 2. Set ``egressProxy.enabled: true`` in the environment's values, and deploy. smarter-sh's own deploy
    action, ``.github/actions/deploy``, sets it from its input ``egress-proxy-enabled``, ``false`` by
-   default, which the deploy workflow reads from the repository variable ``EGRESS_PROXY_ENABLED``.
+   default, which the deploy workflow sets from ``EGRESS_PROXY_ENABLED`` in its ``env``, ``true``.
 3. Watch its log: a chat's prompt appears as a ``CANONICAL-PROXY-DECISION`` for its LLM provider's host.
 
 To turn it off, set ``egressProxy.enabled: false`` and deploy: the pods reach the internet directly

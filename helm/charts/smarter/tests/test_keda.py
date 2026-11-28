@@ -173,9 +173,10 @@ class TestKedaDeployAction(unittest.TestCase):
         self.assertIn('default: "false"', match.group(0))
 
     def test_workflow_reads_the_variable(self):
-        """The deploy workflow passes the repository variable KEDA_ENABLED."""
+        """The deploy workflow turns KEDA on, from its env KEDA_ENABLED."""
         workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertIn("keda-enabled: ${{ vars.KEDA_ENABLED == 'true' }}", workflow)
+        self.assertIn("keda-enabled: ${{ env.KEDA_ENABLED }}", workflow)
+        self.assertIn('\n  KEDA_ENABLED: "true"\n', workflow)
 
 
 if __name__ == "__main__":
