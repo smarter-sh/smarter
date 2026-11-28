@@ -196,6 +196,10 @@ inputs:
   togetherai-api-key:
     description: "The TogetherAI API key"
     required: false
+  keda-enabled:
+    description: "Scale the Celery workers on their queues' length with KEDA (the chart's keda.enabled, issue #1097), rather than the worker's CPU-only HPA. It needs the KEDA operator on the cluster and smarter-infrastructure's Redis user keda, its Secret smarter-redis-keda and the network policy that admits KEDA to Redis. false: the CPU-only HPA and fixed replicas"
+    required: false
+    default: "false"
   egress-proxy-enabled:
     description: "Deploy the egress proxy, Smokescreen (the chart's egressProxy.enabled, ADR-038, phase 4), and send the app's, the workers', Beat's and the Jobs' HTTP and HTTPS requests through it, which logs every host they contact. It needs smarter-infrastructure's network policies for the application-group smarter-egress, or nothing reaches it, and every outbound request fails. false: the pods reach the internet directly"
     required: false
@@ -634,6 +638,7 @@ runs:
           --set serviceAccount.createClusterRole=false \
           --set workerTools.enabled=${{ inputs.tool-worker-enabled == 'true' }} \
           --set egressProxy.enabled=${{ inputs.egress-proxy-enabled == 'true' }} \
+          --set keda.enabled=${{ inputs.keda-enabled == 'true' }} \
           --set slackBot.enabled=${{ inputs.slack-bot-token != '' && inputs.slack-app-token != '' && inputs.slack-bot-agent-url != '' }} \
           --set slackBot.agentUrl="${{ inputs.slack-bot-agent-url }}" \
           --set databaseInit.notifySlackChannel="${{ inputs.slack-notify-channel }}" \

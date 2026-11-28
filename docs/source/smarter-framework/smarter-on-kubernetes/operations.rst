@@ -56,8 +56,36 @@ can carry many deployments in flight. Add replicas (``workerInfrastructure.repli
   cluster, when the init Job deploys every built-in LLMClient at once, or after restoring a database;
 - deployments take noticeably longer than the timeline in :doc:`llmclient-deploy`.
 
-The infrastructure worker has no HorizontalPodAutoscaler, on purpose: its work is bursty and bounded by
-the cloud's and cert-manager's speed, not by CPU.
+CPU doesn't show that this worker is behind: its work is bursty and bounded by the cloud's and
+cert-manager's speed, and a task that waits uses almost none. So without KEDA it has no
+HorizontalPodAutoscaler, and with KEDA it scales on its queue's length (below).
+
+
+Scaling the Workers on Their Queues
+-----------------------------------
+
+With ``keda.enabled`` (issue #1097), every Celery worker scales on the number of tasks waiting in its own
+queue, as well as on its pods' CPU: ``smarter-worker``, ``smarter-worker-infrastructure``, and, with the
+tool worker, ``smarter-worker-tools`` and ``smarter-worker-extensions``. Each gets a
+`KEDA <https://keda.sh/>`__ ScaledObject (``templates/scaledobject-workers.yaml``), which creates and owns
+its HorizontalPodAutoscaler. It adds a replica for every ``listLength`` waiting tasks, or when CPU passes
+``cpuUtilization``, between ``minReplicas`` and ``maxReplicas`` (``keda.workers`` in ``values.yaml``).
+Scaling out is immediate. Scaling in waits for 5 minutes of a shorter queue, and removes one pod a minute
+(``keda.behavior``). No worker scales to zero.
+
+- **The metric.** Celery's Redis transport keeps each queue as a list named after it, and with
+  ``CELERY_WORKER_PREFETCH_MULTIPLIER = 1`` a worker reserves only the task it runs, so the list's length
+  is the backlog. A task sent with a priority would go to a list of its own, which the metric would
+  miss; Smarter sends none.
+- **KEDA's access.** KEDA's operator reads the lengths as its own Redis user, ``keda``, which may run
+  ``LLEN`` on the four queues and nothing else: it can't read, take or add a message. Its password is in
+  the Secret ``smarter-redis-keda``, the only Secret that KEDA's operator may read.
+  ``make redis-chart-check`` checks the user against the chart's Redis image.
+- **Turning it on.** smarter-infrastructure installs the KEDA operator, once per cluster
+  (``install_keda``), generates the user's password, and lets KEDA's operator reach Redis. Then set
+  ``keda.enabled``, or, with smarter-sh's deploy action, the repository variable ``KEDA_ENABLED=true``.
+  The worker's CPU-only HorizontalPodAutoscaler (``hpa-worker.yaml``) is then left out, and the workers'
+  Deployments leave their replicas to KEDA.
 
 Delayed tasks wait in the broker (Redis) and in the workers that have reserved them. When a worker
 shuts down cleanly, Celery returns its reserved tasks to the queue; when it is killed, the Redis

@@ -43,6 +43,9 @@ One kind of pod per job, each with only the credentials, permissions and network
 | `smarter-mysql-backup` | the nightly database backup to S3 | `databaseScheduledBackup` |
 | `smarter-bastion` | an administrator's shell, with the MariaDB client and kubectl | |
 
+With `keda.enabled`, every Celery worker scales on the length of its own queue as well as on CPU, with a KEDA
+ScaledObject, once smarter-infrastructure has installed KEDA (`keda` in values.yaml).
+
 And the subcharts: MariaDB (`mariadb`, or `mysql`, or an external database), Redis (`redis`), Loki and Grafana
 Alloy (`loki`, `alloy`: 72 hours of the pods' logs, with credentials redacted), and optionally Prometheus,
 Grafana and the Slack bot (`prometheus`, `grafana`, `slackBot`).

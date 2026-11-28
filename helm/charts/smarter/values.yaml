@@ -618,6 +618,59 @@ hpa:
           value: 100
           periodSeconds: 60
 
+# KEDA (issue #1097): the Celery workers scale on the length of their own queue, as well as on CPU. CPU is
+# a poor signal for a queue worker: a task that waits on the network uses almost none, while hundreds of
+# tasks wait behind it. With enabled, each worker gets a KEDA ScaledObject (templates/scaledobject-workers.yaml),
+# which creates and owns its HorizontalPodAutoscaler, in place of hpa-worker.yaml, and the workers'
+# Deployments leave their replicas to it. Each scales out by one replica per listLength waiting tasks, or
+# when its pods' CPU passes cpuUtilization, between minReplicas and maxReplicas. Never to zero: Beat's
+# entries and the tool calls need a worker ready.
+#
+# It needs, from smarter-infrastructure: the KEDA operator on the cluster (install_keda), the Redis user keda,
+# whose password is in the Secret smarter-redis-users, and the Secret smarter-redis-keda, which the
+# TriggerAuthentication reads, and the network policy that lets KEDA's operator reach Redis. The user keda
+# may only run LLEN on the four queues (redis.master.preExecCmds). Celery's Redis transport keeps each queue
+# as a list named after it, and with CELERY_WORKER_PREFETCH_MULTIPLIER = 1 the list's length is the backlog.
+# A message sent with a priority would go to another list, which the metric would miss: Smarter sends none.
+keda:
+  enabled: false
+  # how often KEDA reads the queues, in seconds
+  pollingInterval: 15
+  # Rendered as the HorizontalPodAutoscaler's spec.behavior: scale out at once, scale in only after 5
+  # minutes of a shorter queue, one pod a minute, so that a pod isn't removed while the backlog drains.
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+  workers:
+    # hpa-worker.yaml's maximum, hpa.maxReplicas
+    worker:
+      minReplicas: 2
+      maxReplicas: 25
+      listLength: 10
+      cpuUtilization: 75
+    workerInfrastructure:
+      minReplicas: 1
+      maxReplicas: 4
+      listLength: 5
+      cpuUtilization: 75
+    # with workerTools.enabled
+    workerTools:
+      minReplicas: 2
+      maxReplicas: 10
+      listLength: 10
+      cpuUtilization: 75
+    workerExtensions:
+      minReplicas: 2
+      maxReplicas: 6
+      listLength: 5
+      cpuUtilization: 75
+
 # -----------------------------------------------------------------------------
 # Backing Services Configuration
 # -----------------------------------------------------------------------------
@@ -895,8 +948,12 @@ redis:
     # the tool worker could push a task to the infrastructure worker, which holds the Kubernetes Role and
     # the IAM role, or read every session.
     #
-    # The users' passwords are in smarter-infrastructure's Secret smarter-redis-users, keys tools and
-    # extensions, mounted
+    # KEDA's operator (keda above, issue #1097) is the user keda, which may run LLEN on the four Celery
+    # queues and nothing else, besides what a client needs to connect (PING, HELLO, SELECT, CLIENT SETINFO
+    # and SETNAME): it reads their lengths to scale the workers, and can read no message.
+    #
+    # The users' passwords are in smarter-infrastructure's Secret smarter-redis-users, keys tools,
+    # extensions and keda, mounted
     # whole at /opt/bitnami/redis/users. When Redis starts, the start script has copied master.conf to a
     # writable directory; this appends the user to that copy, which Redis includes, after a newline: the
     # copy doesn't end with one, and its last line is a comment, which would swallow the user. Not the subchart's
@@ -918,6 +975,10 @@ redis:
       - |
         if [[ -f /opt/bitnami/redis/users/tools ]]; then
           printf '\n%s\n' "user tools on >$(< /opt/bitnami/redis/users/tools) ~tools_celery_task_queue* ~celery-task-meta-* %R~django*:1:smarter:extension:archive:* ~tools_cache:* %W~stream:logs:* &logs:* &celery-task-meta-* +@all -@dangerous -@admin -scan -randomkey -pubsub -subscribe -psubscribe -ssubscribe" >> /opt/bitnami/redis/etc/master.conf
+        fi
+      - |
+        if [[ -f /opt/bitnami/redis/users/keda ]]; then
+          printf '\n%s\n' "user keda on >$(< /opt/bitnami/redis/users/keda) ~default_celery_task_queue ~infrastructure_celery_task_queue ~tools_celery_task_queue ~extensions_celery_task_queue -@all +llen +ping +hello +select +client|setinfo +client|setname" >> /opt/bitnami/redis/etc/master.conf
         fi
       - |
         if [[ -f /opt/bitnami/redis/users/extensions ]]; then
