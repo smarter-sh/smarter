@@ -42,7 +42,10 @@ metadata:
   namespace: {{ .Values.namespace }}
 spec:
   progressDeadlineSeconds: 600
+  {{- /* with keda.enabled, KEDA's ScaledObject sets the replicas (scaledobject-workers.yaml) */}}
+  {{- if not $.Values.keda.enabled }}
   replicas: {{ $extensions.replicaCount | default 2 }}
+  {{- end }}
   revisionHistoryLimit: 10
   selector:
     matchLabels:

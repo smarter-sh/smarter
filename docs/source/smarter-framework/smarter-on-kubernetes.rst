@@ -66,7 +66,8 @@ differs.
    * - Infrastructure Celery worker
      - ``smarter-worker-infrastructure``, queue ``infrastructure_celery_task_queue``.
      - Deployment ``smarter-worker-infrastructure``, same queue, a fixed number of replicas
-       (``workerInfrastructure.replicaCount``, 1 by default).
+       (``workerInfrastructure.replicaCount``, 1 by default), or, with ``keda.enabled``, as many as
+       its queue's length calls for.
    * - Tool Celery worker
      - ``smarter-worker-tools``, queue ``tools_celery_task_queue``, without a database. It takes
        calls when the app's ``SMARTER_APP_LLMTOOL_TOOL_RUNNER`` is ``remote``.
@@ -191,7 +192,9 @@ Docker and Kubernetes Compared
      - One container per service.
      - HorizontalPodAutoscalers for the app and the operational worker; the app's also scales
        on memory, measured against ``api.resources.requests.memory``, and follows
-       ``hpa.behavior``. Pods are stateless; all state is in the database, Redis, and the cloud.
+       ``hpa.behavior``. With ``keda.enabled``, every Celery worker scales on its queue's length
+       and its CPU instead (see :doc:`smarter-on-kubernetes/operations`). Pods are stateless; all
+       state is in the database, Redis, and the cloud.
    * - Health checks
      - None.
      - Startup and liveness probes on ``/healthz/``, which the ASGI application answers before
