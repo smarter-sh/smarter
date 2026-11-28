@@ -16,8 +16,10 @@ Network
          It passes TCP to Traefik in the private subnets, which terminates TLS with a certificate from Let's
          Encrypt, redirects HTTP to HTTPS, sets HSTS and CORS, and forwards plain HTTP to smarter-api on port 8000.
          Calico, on every node, enforces the platform namespace's network policies, so only the platform's pods
-         reach MariaDB and Redis. The pods leave through a NAT gateway, to LLM providers
-         and APIs, and reach S3 through a gateway endpoint.
+         reach MariaDB and Redis. Besides smarter-api, the namespace runs smarter-worker,
+         smarter-worker-infrastructure, beat, the init, migrate and backup Jobs, the bastion, and the tool
+         workers, smarter-worker-tools and smarter-worker-extensions. The pods leave through a NAT gateway, to LLM
+         providers and APIs, and reach S3 through a gateway endpoint.
    :width: 100%
 
 The VPC
@@ -86,18 +88,28 @@ the platform's namespace:
   a policy below allows it.
 - **Ingress to the application's pods** (the app, the Celery workers, beat, the init Job and the
   bastion) from pods in the same namespace, and from the Traefik namespace on the app's port only.
-- **MariaDB** accepts connections on 3306, and **Redis** on 6379, only from the application's pods.
-- **Egress from the application's pods** only to MariaDB, Redis and Loki in the namespace, DNS in
-  ``kube-system``, and to the internet on HTTPS (443), HTTP (80, for API plugins), SMTP (587, to
-  SES) and MySQL (3306, for SQL plugins' remote databases).
+- **MariaDB** accepts connections on 3306, and **Redis** on 6379, only from the application's pods
+  and the tool workers.
+- **Egress from the application's pods** only to MariaDB, Redis and Loki in the namespace, the egress
+  proxy on 4750, DNS in ``kube-system``, and to the internet on HTTPS (443), HTTP (80, for API
+  plugins), SMTP (587, to SES) and MySQL (3306, for SQL plugins' remote databases).
 - **The bastion pod** may also reach the internet on 80 and 443, for package updates.
+- **The tool workers** (application-group ``smarter-tools``: ``smarter-worker-tools`` and
+  ``smarter-worker-extensions``) may reach Redis, MariaDB's port, DNS, and the internet's public
+  addresses on 443, 80, 3306 and 6333 (Qdrant Cloud), but no private or link-local address. Nothing
+  may connect to them. See :doc:`/smarter-framework/smarter-on-kubernetes/tool-worker`.
+- **The egress proxy** (application-group ``smarter-egress``, off until ``egressProxy.enabled``)
+  accepts the application's pods on 4750, and may reach DNS and the internet's public addresses on
+  443 and 80. See :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`.
 
 .. image:: ../../../_static/security/pod-network-policies.svg
    :alt: In the platform's namespace, default-deny-all blocks all traffic. Traefik may reach the application's pods
          on port 8000 only. The application's pods (smarter-api, the Celery workers, beat, the Jobs and the bastion)
-         may reach each other, MariaDB on 3306, Redis on 6379, Loki on 3100 and 9095, DNS in kube-system, and the
-         internet on 443, 80, 587 and 3306. A pod in another namespace, or without the chart's labels, can
-         reach nothing.
+         may reach each other, MariaDB on 3306, Redis on 6379, Loki on 3100 and 9095, the egress proxy on 4750,
+         DNS in kube-system, and the internet on 443, 80, 587 and 3306. The egress proxy, off until it is
+         enabled, may reach DNS and the internet's public addresses on 443 and 80. The tool workers may reach
+         Redis, MariaDB's port, DNS and the internet's public addresses on 443, 80, 3306 and 6333, and nothing
+         may connect to them. A pod in another namespace, or without the chart's labels, can reach nothing.
    :width: 100%
 
 The policies select pods by their labels, ``app.kubernetes.io/application-group`` and
@@ -107,7 +119,8 @@ smarter-infrastructure's ``stack.hcl`` (the ``prod`` environment's); add the sam
 other environment's namespace that needs them.
 
 Because the application's pods may reach any address on port 443, the policies limit movement inside
-the cluster, but they don't stop code from sending data out over HTTPS. See
+the cluster, but they don't stop code from sending data out over HTTPS, until the egress proxy enforces
+its allowlist. See
 :doc:`supply-chain`.
 
 
@@ -121,7 +134,9 @@ AWS: roles, not access keys
    :alt: The platform's pods each run as their own ServiceAccount, smarter-<pod>, which assumes its own IAM
          role, <namespace>-smarter-<pod>-irsa. Only the infrastructure worker changes Route53, ACM and LLMHost node
          groups; the app and the init Job use the environment's bucket; the worker, the data exports bucket.
-         Celery Beat and the migrate Job have no role. Kubernetes permissions come from RBAC: a Role per kind of pod in the
+         Celery Beat and the migrate Job have no role. The bastion runs as the default ServiceAccount, without a
+         token or a role, and the tool workers, smarter-worker-tools and smarter-worker-extensions, as
+         smarter-tools, without a token, a role or an AWS key. Kubernetes permissions come from RBAC: a Role per kind of pod in the
          namespace, where only the infrastructure worker writes or reads Secrets, and each kind's own cluster-wide
          reads. The nightly backup runs as smarter-backup, whose role may only write to
          backups/sql/. Two IAM users still have access keys: the deploy user, which GitHub Actions uses to push the

@@ -154,7 +154,8 @@ Phase 0, inventory
    found:
 
    .. image:: ../_static/adr-038/credentials.svg
-      :alt: A matrix of the platform's credentials against its workloads. The LLM providers' and services'
+      :alt: A matrix of the platform's credentials against its workloads, as of 0.48.8, before phase 3
+            removed what each pod held but didn't use. The LLM providers' and services'
             keys, the MariaDB root password and the administrator's password are used only by the init Job
             (and the root password by the bastion), but every pod but the tool worker holds them. Every
             process with a database holds DJANGO_SECRET_KEY only because a startup check requires it. The
@@ -192,10 +193,10 @@ Phase 0, inventory
      token is read only by the separate Slack bot chart. ``DOCKERHUB_*`` is read by no Python.
 
    .. image:: ../_static/adr-038/cluster-writes.svg
-      :alt: The LLMClient broker hands its writes to tasks on the infrastructure queue, which
-            smarter-worker-infrastructure runs against the Kubernetes api, Route53, ACM and EKS. The LLMHost
-            and vectorstore brokers write to the Kubernetes api, and the LLMHostCompute broker to EKS, from
-            the app's own request. The app's status pages and tools read the Kubernetes api.
+      :alt: The LLMClient, LLMHost, vectorstore and LLMHostCompute brokers hand their writes to tasks on the
+            infrastructure queue, which smarter-worker-infrastructure runs against the Kubernetes api, Route53,
+            ACM and EKS, with the only Kubernetes Role that writes. The app's status pages and tools read the
+            Kubernetes api with a read-only Role.
 
    **Where the Kubernetes and AWS calls are made.** Part 2 gives the cluster and the cloud to
    ``smarter-worker-infrastructure`` alone. The code calls them from the app as well:
@@ -237,9 +238,10 @@ Phase 0, inventory
 
    .. image:: ../_static/adr-038/egress.svg
       :alt: For each process, the services in the cluster it reaches, the fixed hosts on the internet,
-            which seed phase 4's allowlist, and the hosts that a manifest author chooses. The app and the
-            default worker reach MCPClients' servers and vectorstores' ApiConnections, and the app custom
-            LLM endpoints, outside the tool worker. The tool worker reaches every host a tool call chooses.
+            which seed phase 4's allowlist, and the hosts that a manifest author chooses. The app still reaches
+            custom LLM endpoints outside the tool worker, and the default worker the providers' and LLM
+            prices' pages; MCPClient catalogs and vectorstores go through it (#1081). The tool worker reaches
+            every host a tool call chooses.
 
    **Which hosts each process contacts.** The fixed hosts, the seed of phase 4's allowlist:
 
