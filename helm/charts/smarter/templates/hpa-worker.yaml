@@ -7,7 +7,9 @@
 # - Purpose: Automatically scales the Celery Worker deployment based on CPU utilization.
 # - Usage: Managed via Helm; values are set in values.yaml.
 # - Notes: Adjust minReplicas, maxReplicas, and target utilization as needed.
+# - With keda.enabled, KEDA's ScaledObject (scaledobject-workers.yaml) owns the worker's HPA instead.
 # -----------------------------------------------------------------------------------
+{{- if not .Values.keda.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -35,3 +37,4 @@ spec:
         target:
           type: Utilization
           averageUtilization: {{ .Values.hpa.targetCPUUtilizationPercentage | default 75 }}
+{{- end }}
