@@ -10,10 +10,11 @@ Cloud collection, at its ApiConnection's url, is reached through the tool runner
 self-hosted server, which Smarter runs in the cluster, in process.
 """
 
-from typing import Optional
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from langchain_core.embeddings import Embeddings
-from qdrant_client import QdrantClient
 
 from smarter.apps.vectorstore.deployment import FALSE, SERVER, TRUE, VOLUME
 from smarter.apps.vectorstore.execution import (
@@ -32,6 +33,9 @@ from smarter.apps.vectorstore.manifest.models.vectorstore.status import (
 )
 from smarter.apps.vectorstore.models import VectorstoreMeta
 from smarter.lib.typing import SmarterDictType
+
+if TYPE_CHECKING:
+    from qdrant_client import QdrantClient
 
 from .base import (
     SearchResult,
@@ -78,9 +82,9 @@ class QdrantBackend(SmarterVectorstoreBackend):
     def __init__(
         self,
         vectorstore: VectorstoreMeta,
-        embeddings: Optional[Embeddings] = None,
-        client: Optional[QdrantClient] = None,
-        kubernetes: Optional[QdrantKubernetes] = None,
+        embeddings: Embeddings | None = None,
+        client: QdrantClient | None = None,
+        kubernetes: QdrantKubernetes | None = None,
     ):
         super().__init__(vectorstore, embeddings)
         self._client = client
@@ -108,10 +112,14 @@ class QdrantBackend(SmarterVectorstoreBackend):
                 raise VectorStoreBackendError(
                     f"Vectorstore {self.vectorstore.name} is Qdrant Cloud, which the tool runner reaches, not the app."
                 )
-            api_key: Optional[str] = None
+            api_key: str | None = None
             secret = self.vectorstore.api_key_secret
             if secret:
                 api_key = secret.get_secret()
+            from qdrant_client import (
+                QdrantClient,  # pylint: disable=import-outside-toplevel
+            )
+
             self._client = QdrantClient(url=self.kubernetes.endpoint, api_key=api_key, timeout=QDRANT_TIMEOUT)
         return self._client
 
@@ -129,7 +137,7 @@ class QdrantBackend(SmarterVectorstoreBackend):
             api_key = connection.api_key.get_secret() or ""
         return connection.base_url, api_key
 
-    def operation(self, name: str, params: Optional[SmarterDictType] = None, timeout: float = QDRANT_TIMEOUT):
+    def operation(self, name: str, params: SmarterDictType | None = None, timeout: float = QDRANT_TIMEOUT):
         """
         Run one of the collection's operations: in process on a self-hosted server, or through the tool runner for Qdrant Cloud.
 
@@ -274,10 +282,10 @@ class QdrantBackend(SmarterVectorstoreBackend):
         query: str,
         k: int = 4,
         search_type: str = "similarity",
-        score_threshold: Optional[float] = None,
-        fetch_k: Optional[int] = None,
-        lambda_mult: Optional[float] = None,
-        metadata_filter: Optional[SmarterDictType] = None,
+        score_threshold: float | None = None,
+        fetch_k: int | None = None,
+        lambda_mult: float | None = None,
+        metadata_filter: SmarterDictType | None = None,
     ) -> list[SearchResult]:
         """
         Find the chunks that are closest in meaning to a query, embedded here.
@@ -340,7 +348,7 @@ class QdrantBackend(SmarterVectorstoreBackend):
         location = f"file://{SNAPSHOTS_PATH}/{self.index_name}/{name}"
         self.operation("restore_snapshot", {"location": location}, timeout=RESTORE_TIMEOUT_SECONDS)
 
-    def logs(self, tail: int = 200) -> Optional[str]:
+    def logs(self, tail: int = 200) -> str | None:
         """
         Return the self-hosted Qdrant server's recent logs.
 

@@ -93,7 +93,7 @@ that it happens to create. What `load_from_github` does:
 - `--include_kind` (repeatable) applies only those kinds; `--exclude_kind` skips a kind, e.g.
   `Budget`, which only a superuser may apply.
 - `--skip_missing_references` skips, with a warning, a manifest whose broker raises
-  `SAMBrokerErrorNotFound` on apply: it names a resource this platform doesn't have, e.g. an
+  `SAMBrokerNotFoundError` on apply: it names a resource this platform doesn't have, e.g. an
   MCPClient's credentials Secret. `initialize_platform` and `initialize_account` pass it for
   example-manifests only; Stackademy brings its own Secrets, so it stays strict.
 - A Budget whose manifest has no `spec.resources` is created detached, once: if it exists, it is

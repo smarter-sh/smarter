@@ -157,7 +157,7 @@ class SAMJournalApiErrorBody(SAMJournalApiModel):
     The field names are the values of :class:`smarter.lib.journal.enum.SmarterJournalApiResponseErrorKeys`.
     """
 
-    errorClass: str = Field(..., description="The name of the exception's class, e.g. SAMBrokerErrorNotFound.")
+    errorClass: str = Field(..., description="The name of the exception's class, e.g. SAMBrokerNotFoundError.")
     stacktrace: Optional[str] = Field(
         None, description="The stack trace. Left out of the responses that a browser may receive."
     )

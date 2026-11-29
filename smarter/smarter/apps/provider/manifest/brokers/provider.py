@@ -33,9 +33,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -634,7 +634,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             try:
                 api_key = Secret.get_cached_object(invalidate=True, name=api_key_name, user_profile=self.user_profile)
             except Secret.DoesNotExist as e:
-                raise SAMBrokerErrorNotFound(
+                raise SAMBrokerNotFoundError(
                     f"Failed to apply {self.kind} {self.name}. Secret {api_key_name} not found",
                     thing=self.kind,
                     command=command,
@@ -668,7 +668,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
             this is not implemented for the Smarter API Provider manifest.
 
-        :raises: :class:`SAMBrokerErrorNotImplemented`
+        :raises: :class:`SAMBrokerNotImplementedError`
             Always raised to indicate that the prompt operation is not implemented for this manifest type.
 
         :param request: The Django `HttpRequest` object.
@@ -678,7 +678,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         :returns: Never returns; always raises an exception.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -694,7 +694,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
         :returns: A `SmarterJournaledJsonResponse` containing the user manifest data.
 
-        :raises: :class:`SAMBrokerErrorNotFound`
+        :raises: :class:`SAMBrokerNotFoundError`
            If the user may read no provider with the specified name.
         :raises: :class:`SAMProviderBrokerError`
            If serialization fails for the provider.
@@ -705,7 +705,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         owned = Provider.objects.filter(user_profile__account=self.account, name=name).first() if name else None
         self._provider = self.readable_by_name(Provider, owned, name=name)  # type: ignore[assignment]
         if not self._provider:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Failed to describe {self.kind} {name}. Not found", thing=self.kind, command=command
             )
 
@@ -717,7 +717,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 raise SAMProviderBrokerError(
                     f"Failed to describe {self.kind} {self.provider.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: Provider) -> SAMDependents:
@@ -829,7 +829,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
         :returns: A `SmarterJournaledJsonResponse` indicating the result of the delete operation.
 
-        :raises: :class:`SAMBrokerErrorNotFound`
+        :raises: :class:`SAMBrokerNotFoundError`
            If the provider with the specified name does not exist.
         :raises: :class:`SAMProviderBrokerError`
            If deletion fails for the provider.
@@ -850,12 +850,12 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             )
 
         if not isinstance(self.params, dict):
-            raise SAMBrokerErrorNotImplemented(message="Params must be a dictionary", thing=self.kind, command=command)
+            raise SAMBrokerNotImplementedError(message="Params must be a dictionary", thing=self.kind, command=command)
         name = self.params.get("name")
         try:
             provider = Provider.objects.get(user_profile=self.user_profile, name=name)
         except Provider.DoesNotExist as e:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Failed to delete {self.kind} {name}. Not found", thing=self.kind, command=command
             ) from e
 
@@ -869,7 +869,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 raise SAMProviderBrokerError(
                     f"Failed to delete {self.kind} {provider.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -885,7 +885,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         :returns: A `SmarterJournaledJsonResponse` indicating the result of the deploy operation.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Deploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -899,7 +899,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
            If undeployment fails for the user.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Undeploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """

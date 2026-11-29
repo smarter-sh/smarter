@@ -63,11 +63,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 LOCK_CACHE_TIMEOUT = 60  # seconds. Locks also invalidate it when they are created or removed.
 
 
-class SmarterChargeAuthorizationFailed(SmarterException):
+class SmarterChargeAuthorizationError(SmarterException):
     """Exception raised when a charge authorization fails."""
 
 
-class SmarterBudgetExceeded(SmarterChargeAuthorizationFailed):
+class SmarterBudgetExceededError(SmarterChargeAuthorizationError):
     """
     A budget's resource lock forbids charges to a resource.
 
@@ -680,7 +680,7 @@ def charge_authorization(resource_locator: Union[list[str], str], on_behalf_of: 
     :param resource_locator: A list of resource locators or a single resource locator that may be used by the custom implementation.
     :param on_behalf_of: An optional object representing the entity on whose behalf the charge is being authorized.
     :return: True if the charge is authorized.
-    :raises SmarterBudgetExceeded: if a budget's resource lock forbids charges to one of them.
+    :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to one of them.
     """
     if isinstance(resource_locator, str):
         resource_locator = [resource_locator]
@@ -691,7 +691,7 @@ def charge_authorization(resource_locator: Union[list[str], str], on_behalf_of: 
         message = get_resource_lock_message(resource)
         if message:
             charge_declined.send(sender=charge_authorization, record_locator=resource, charge=on_behalf_of)
-            raise SmarterBudgetExceeded(message, resource_locator=resource)
+            raise SmarterBudgetExceededError(message, resource_locator=resource)
         charge_authorized.send(sender=charge_authorization, record_locator=resource, charge=on_behalf_of)
     return True
 
@@ -745,8 +745,8 @@ __all__ = [
     "BudgetUnit",
     "ResourceConstraint",
     "ResourceLock",
-    "SmarterBudgetExceeded",
-    "SmarterChargeAuthorizationFailed",
+    "SmarterBudgetExceededError",
+    "SmarterChargeAuthorizationError",
     "charge_authorization",
     "evaluate_budgets",
     "evaluate_resource_constraints",

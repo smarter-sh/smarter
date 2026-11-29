@@ -60,9 +60,9 @@ import dns.resolver
 from smarter.apps.account.models import Account, AccountContact
 from smarter.apps.infrastructure.const import CertificateStatus
 from smarter.apps.infrastructure.exceptions import (
-    CertificateNotFound,
-    CertificateTimeout,
-    DNSRecordTimeout,
+    CertificateNotFoundError,
+    CertificateTimeoutError,
+    DNSRecordTimeoutError,
 )
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.infrastructure.services.dns import normalize_name
@@ -308,7 +308,7 @@ def _certificate_status(domain_name: str) -> str:
         return status
     try:
         certificates.create_validation_records(certificate_id, max_attempts=1)
-    except (CertificateNotFound, CertificateTimeout, DNSRecordTimeout) as e:
+    except (CertificateNotFoundError, CertificateTimeoutError, DNSRecordTimeoutError) as e:
         logger.info("the validation records of %s are not ready yet: %s", domain_name, e)
     return status
 

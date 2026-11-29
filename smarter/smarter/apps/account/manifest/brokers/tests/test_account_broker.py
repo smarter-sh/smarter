@@ -26,9 +26,9 @@ from smarter.lib import json, logging
 from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -384,7 +384,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         Verify that it returns a SmarterJournaledJsonResponse with expected structure
         (see user broker test for details)
         """
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
@@ -394,12 +394,12 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         Verify that it returns a SmarterJournaledJsonResponse with expected structure
         (see user broker test for details)
         """
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
         """Test prompt method raises not implemented."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_account_not_found(self):
@@ -408,7 +408,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(self.request)
 
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.delete(self.request, {"name": "nonexistent-account"})
 
     def test_describe_account_not_found(self):
@@ -417,7 +417,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(request)
-        # with self.assertRaises(SAMBrokerErrorNotFound):
+        # with self.assertRaises(SAMBrokerNotFoundError):
         #     self.broker.describe(request, {"name": "nonexistent-account"})
         self.skipTest(
             "Skipping test_describe_account_not_found bc of challenges with setupClass and setUp, that always find a way to get the manifest loaded."
@@ -595,9 +595,9 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
             _ = broker.manifest
         broker._manifest = None
         self.patch_property("brokered_account", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.manifest_to_django_orm()
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.django_orm_to_manifest_dict()
         self.patch_property("manifest", None)
         with self.assertRaises(SAMAccountBrokerError):
@@ -620,11 +620,11 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
         with patch.object(SAMAccountBroker, "brokered_account", new_callable=PropertyMock, return_value=None):
             # get lists the accounts, so it needs no account.
             self.assertEqual(broker.get(self.request).status_code, HTTPStatus.OK)
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 broker.describe(self.request)
             self.assertEqual(broker.dependencies(), [])
         with patch.object(SAMAccountBroker, "manifest", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.apply(self.request)
 
     def test_get_and_describe_failures(self):

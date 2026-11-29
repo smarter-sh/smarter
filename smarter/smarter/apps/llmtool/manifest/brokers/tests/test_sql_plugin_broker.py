@@ -26,7 +26,7 @@ from smarter.apps.llmtool.plugin.sql import SqlPlugin
 from smarter.apps.llmtool.signals import plugin_updated
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.unittest.narrowing import json_object
@@ -510,20 +510,20 @@ class TestSmarterSqlPluginBroker(PluginBrokerEdgeCasesMixin, TestSmarterPluginBr
 
     def test_deploy(self):
         """Test that deploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
         """Test that undeploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
         """Test that prompt() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_logs_returns_ok(self):
         """Test that logs() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)

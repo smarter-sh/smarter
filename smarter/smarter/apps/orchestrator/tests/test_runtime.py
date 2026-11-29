@@ -9,7 +9,7 @@ from typing import Optional
 from unittest.mock import patch
 
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient import prompting
@@ -212,7 +212,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
             with self.subTest(update=update):
                 Orchestrator.objects.filter(pk=self.orchestrator.pk).update(**update)
                 self.orchestrator.refresh_from_db()
-                with self.assertRaisesRegex(runtime.OrchestrationRefused, message) as refused:
+                with self.assertRaisesRegex(runtime.OrchestrationRefusedError, message) as refused:
                     runtime.check_may_run(self.orchestrator, self.admin_user)
                 self.assertEqual(refused.exception.status, HTTPStatus.BAD_REQUEST)
                 self.setUp()
@@ -220,7 +220,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
             name=f"test_runtime_empty_{self.hash_suffix}", user_profile=self.user_profile
         )
         self.addCleanup(empty.delete)
-        with self.assertRaisesRegex(runtime.OrchestrationRefused, "no active harness"):
+        with self.assertRaisesRegex(runtime.OrchestrationRefusedError, "no active harness"):
             runtime.check_may_run(empty, self.admin_user)
 
     def test_runner_may_use_every_harness(self):
@@ -229,7 +229,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
         outsider, outsider_account, _ = mortal_user_factory()
         self.addCleanup(outsider_account.delete)
         self.addCleanup(outsider.delete)
-        with self.assertRaises(runtime.OrchestrationRefused) as refused:
+        with self.assertRaises(runtime.OrchestrationRefusedError) as refused:
             runtime.check_may_run(self.orchestrator, outsider)
         self.assertEqual(refused.exception.status, HTTPStatus.FORBIDDEN)
         self.assertNotIn(self.llmclients["first"].name, str(refused.exception))
@@ -291,7 +291,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
     def test_budget_stops_a_step(self):
         """A budget that has run out fails the step, before its LLMClient is called."""
         handler = self.use(FakeHandler())
-        exceeded = SmarterBudgetExceeded("The budget is spent.", resource_locator="llmclient-x")
+        exceeded = SmarterBudgetExceededError("The budget is spent.", resource_locator="llmclient-x")
         with patch.object(runtime, "charge_authorization", side_effect=exceeded):
             run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.FAILED)
@@ -413,5 +413,5 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
             with self.subTest(strategy=strategy):
                 Orchestrator.objects.filter(pk=self.orchestrator.pk).update(strategy=strategy)
                 self.orchestrator.refresh_from_db()
-                with self.assertRaisesRegex(runtime.OrchestrationRefused, "needs an active harness with the role"):
+                with self.assertRaisesRegex(runtime.OrchestrationRefusedError, "needs an active harness with the role"):
                     runtime.check_may_run(self.orchestrator, self.admin_user)

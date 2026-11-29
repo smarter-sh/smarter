@@ -14,7 +14,7 @@ from smarter.apps.orchestrator.manifest.models.orchestrator.spec import (
     SAMOrchestratorHarnessConfig,
 )
 from smarter.apps.orchestrator.models import Orchestrator
-from smarter.lib.manifest.broker import SAMBrokerErrorNotReady
+from smarter.lib.manifest.broker import SAMBrokerNotReadyError
 from smarter.lib.unittest.broker_branches import BrokerBranchesTestMixin, api_test_data
 
 
@@ -30,7 +30,7 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
     def test_sync_harnesses_needs_a_manifest(self):
         """Sync_harnesses isn't ready without a manifest."""
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             self.broker.sync_harnesses()
 
     def test_sync_harnesses_needs_a_saved_orchestrator(self):

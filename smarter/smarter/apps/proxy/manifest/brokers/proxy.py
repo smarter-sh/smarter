@@ -25,7 +25,7 @@ from rest_framework.serializers import ModelSerializer
 from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
-from smarter.apps.proxy.exceptions import ProxyNotFound
+from smarter.apps.proxy.exceptions import ProxyNotFoundError
 from smarter.apps.proxy.manifest.models.proxy.const import MANIFEST_KIND
 from smarter.apps.proxy.manifest.models.proxy.metadata import SAMProxyMetadata
 from smarter.apps.proxy.manifest.models.proxy.model import SAMProxy
@@ -47,9 +47,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -181,13 +181,13 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             return None
         try:
             return resolve_proxy(self.name, self.user_profile)
-        except ProxyNotFound:
+        except ProxyNotFoundError:
             return None
 
     def resolve_provider(self, name: str) -> Provider:
         """The Provider named by spec.provider: the user's own, else the most recently updated one that they may read."""
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind)
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
         provider = Provider.objects.filter(name=name, user_profile=self.user_profile).first()
         if provider is None:
             provider = (
@@ -197,7 +197,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
                 .first()
             )
         if provider is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"spec.provider: Provider {name} not found, or not shared with {self.user_profile}.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -215,7 +215,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         if not name:
             return None
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind)
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
         secret = Secret.objects.filter(name=name, user_profile=self.user_profile).first()
         if secret is None:
             secret = (
@@ -224,7 +224,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
                 .first()
             )
         if secret is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"spec.apiKey: Secret {name} not found in the account of {self.user_profile}. A Proxy may only use "
                 "its own account's Secrets.",
                 thing=self.kind,
@@ -236,10 +236,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         """
         Convert the manifest into a dict of Django ORM Proxy fields.
 
-        :raises SAMBrokerErrorNotFound: if the Provider or Secret is not found.
+        :raises SAMBrokerNotFoundError: if the Provider or Secret is not found.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         spec = self.manifest.spec
         return {
             **super().manifest_to_django_orm(),
@@ -251,7 +251,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     def django_orm_to_manifest_dict(self, proxy: Optional[Proxy] = None) -> Optional[SmarterDictType]:
         """Convert a Proxy, by default the user's, into a manifest dict, with its status."""
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
             )
         proxy = proxy or self.proxy
@@ -375,7 +375,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         proxies = Proxy.objects.with_read_permission_for(self.user_profile.user).select_related(  # type: ignore[attr-defined]
             "provider", "api_key_secret", "user_profile__user", "user_profile__account"
         )
@@ -414,7 +414,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         data = self.manifest_to_django_orm()
@@ -444,10 +444,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         Not implemented: call the Proxy's URL with the provider's SDK instead.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"Prompt not implemented: call the {self.kind}'s URL with the provider's SDK.",
             thing=self.kind,
             command=command,
@@ -457,10 +457,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         """Return the Proxy as a manifest: the user's own, else their account's, else the built-in one."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         proxy = self.readable_proxy()
         if not proxy:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict(proxy)
         except Exception as e:
@@ -520,7 +520,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         command = SmarterJournalCliCommands(self.delete.__name__)
         proxy = self.proxy
         if self.name is None or not proxy:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         try:
             self.cache_invalidations()
@@ -537,10 +537,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         Not implemented: a Proxy works as soon as it is applied.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"Deploy not implemented: a {self.kind} works as soon as it is applied.",
             thing=self.kind,
             command=command,
@@ -551,10 +551,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         Not implemented: set the Proxy's ``spec.isActive`` to false instead.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"Undeploy not implemented: set the {self.kind}'s spec.isActive to false.",
             thing=self.kind,
             command=command,
@@ -565,10 +565,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         Not implemented for Proxies.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Logs not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)
 
 
 __all__ = [

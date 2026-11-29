@@ -12,7 +12,7 @@ from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.infrastructure.services.dns import DNSZone
 from smarter.apps.llmclient.models import LLMClientCustomDomain
-from smarter.apps.llmclient.tasks.exceptions import LLMClientCustomDomainExists
+from smarter.apps.llmclient.tasks.exceptions import LLMClientCustomDomainExistsError
 from smarter.apps.llmclient.tasks.register_custom_domain import register_custom_domain
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
@@ -117,7 +117,7 @@ class TestRegisterCustomDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
         LLMClientCustomDomain.objects.create(
             user_profile=other_user_profile, domain_name=self.domain_name, aws_hosted_zone_id="ZOTHER"
         )
-        with self.assertRaises(LLMClientCustomDomainExists):
+        with self.assertRaises(LLMClientCustomDomainExistsError):
             register_custom_domain(account_id=self.account.id, domain_name=self.domain_name)
         self.infrastructure.dns.get_or_create_zone.assert_not_called()
         self.assertEqual(self.llmclient_calls("verify_custom_domain"), [])

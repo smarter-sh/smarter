@@ -81,7 +81,7 @@ spec:
             - "0.0.0.0"
             - "--port"
             - "{{ $.Values.deployment.containerPort }}"
-            - "--workers={{ $.Values.api.workers | default 2 }}"
+            - "--workers={{ $.Values.api.workers | default 1 }}"
             {{- if $.Values.api.limitConcurrency }}
             - "--limit-concurrency={{ $.Values.api.limitConcurrency }}"
             {{- end }}

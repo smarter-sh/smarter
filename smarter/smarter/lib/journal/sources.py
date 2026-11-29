@@ -13,7 +13,7 @@ A source is registered by the app that owns its data, with :func:`register_journ
 ``AppConfig.ready()``, so that the journal never imports the app. A resolver raises
 :class:`JournalSourceNotReady` while the row has not been written yet, e.g. because another Celery
 task writes it, and the journal's task then retries, for as long as it takes, and
-:class:`JournalSourceGone` when the row can never be written, e.g. because its chat session was
+:class:`JournalSourceGoneError` when the row can never be written, e.g. because its chat session was
 deleted. A value that is gone is journaled as :data:`UNRESOLVED_KEY`, with its reference.
 
 **Example**::
@@ -79,7 +79,7 @@ class JournalSourceNotReady(SmarterException):
         return "Smarter Journal Source Not Ready"
 
 
-class JournalSourceGone(SmarterException):
+class JournalSourceGoneError(SmarterException):
     """A source's row can never be read, e.g. because it was deleted.
 
     Its reference is journaled instead.
@@ -118,7 +118,7 @@ def register_journal_source(name: str, resolver: JournalSourceResolver) -> None:
     both have it. Registering a name again replaces its resolver.
 
     :param name: The source's name, e.g. ``prompt.chat_history``.
-    :param resolver: Returns the value, or raises :class:`JournalSourceNotReady` or :class:`JournalSourceGone`.
+    :param resolver: Returns the value, or raises :class:`JournalSourceNotReady` or :class:`JournalSourceGoneError`.
     """
     _resolvers[name] = resolver
 
@@ -228,7 +228,7 @@ def resolve_source(reference: SAMJournalSourceReference) -> JsonValue:
         return unresolved
     try:
         value = resolver(dict(reference.lookup))
-    except JournalSourceGone as e:
+    except JournalSourceGoneError as e:
         logger.warning("journal source %s is gone: %s", reference.name, e)
         return unresolved
     if value_digest(value) != reference.digest:
@@ -254,7 +254,7 @@ def attach_sources(document: JsonValue, references: Sequence[SAMJournalSourceRef
 
 
 __all__ = [
-    "JournalSourceGone",
+    "JournalSourceGoneError",
     "JournalSourceNotReady",
     "SAMJournalSource",
     "SAMJournalSourceReference",

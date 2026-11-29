@@ -9,18 +9,18 @@ from asgiref.sync import async_to_sync
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 
-from smarter.apps.account.models.budget import SmarterChargeAuthorizationFailed
+from smarter.apps.account.models.budget import SmarterChargeAuthorizationError
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.proxy.exceptions import (
-    ProxyBudgetExceeded,
+    ProxyBudgetExceededError,
     ProxyConfigurationError,
-    ProxyInactive,
-    ProxyNotFound,
-    ProxyPathNotAllowed,
+    ProxyInactiveError,
+    ProxyNotFoundError,
+    ProxyPathNotAllowedError,
     ProxyUpstreamError,
-    ProxyUpstreamTimeout,
+    ProxyUpstreamTimeoutError,
 )
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.services import (
@@ -229,7 +229,7 @@ class TestResolveProxy(ProxyTestBase):
         self.assertEqual(resolve_proxy(name, self.non_admin_user_profile), account)
 
     def test_not_found(self):
-        with self.assertRaises(ProxyNotFound):
+        with self.assertRaises(ProxyNotFoundError):
             resolve_proxy("test_services_no_such_proxy", self.non_admin_user_profile)
 
     def test_other_account(self):
@@ -237,7 +237,7 @@ class TestResolveProxy(ProxyTestBase):
         _, other_account, other_user_profile = admin_user_factory()
         try:
             self.proxy("test_services_other_account", user_profile=other_user_profile)
-            with self.assertRaises(ProxyNotFound):
+            with self.assertRaises(ProxyNotFoundError):
                 resolve_proxy("test_services_other_account", self.non_admin_user_profile)
         finally:
             Proxy.objects.filter(user_profile=other_user_profile).delete()
@@ -377,15 +377,15 @@ class TestProxyForwarder(ProxyTestBase):
 
     def test_inactive(self):
         failed = self.connect(proxy_request_failed)
-        with self.assertRaises(ProxyInactive):
+        with self.assertRaises(ProxyInactiveError):
             self.forward(self.proxy("test_services_inactive", is_active=False))
         self.assertEqual(self.fake.requests, [])
-        self.assertIsInstance(failed.call_args.kwargs["error"], ProxyInactive)
+        self.assertIsInstance(failed.call_args.kwargs["error"], ProxyInactiveError)
 
     def test_path_not_allowed(self):
         proxy = self.proxy("test_services_path")
         for path in ("files", "fine_tuning/jobs", "../v2/chat/completions", "chat/completions/../../files"):
-            with self.subTest(path=path), self.assertRaises(ProxyPathNotAllowed):
+            with self.subTest(path=path), self.assertRaises(ProxyPathNotAllowedError):
                 self.forward(proxy, path=path)
         self.assertEqual(self.fake.requests, [])
 
@@ -428,9 +428,9 @@ class TestProxyForwarder(ProxyTestBase):
         proxy = self.proxy("test_services_budget")
         with patch(
             "smarter.apps.proxy.services.charge_authorization",
-            side_effect=SmarterChargeAuthorizationFailed("resource lock"),
+            side_effect=SmarterChargeAuthorizationError("resource lock"),
         ):
-            with self.assertRaises(ProxyBudgetExceeded) as context:
+            with self.assertRaises(ProxyBudgetExceededError) as context:
                 self.forward(proxy)
         self.assertEqual(context.exception.status, 402)
         self.assertEqual(self.fake.requests, [])
@@ -438,7 +438,7 @@ class TestProxyForwarder(ProxyTestBase):
     def test_upstream_timeout(self):
         proxy = self.proxy("test_services_timeout")
         self.fake.queue(httpx.ReadTimeout("timed out"))
-        with self.assertRaises(ProxyUpstreamTimeout) as context:
+        with self.assertRaises(ProxyUpstreamTimeoutError) as context:
             self.forward(proxy)
         self.assertEqual(context.exception.status, 504)
 

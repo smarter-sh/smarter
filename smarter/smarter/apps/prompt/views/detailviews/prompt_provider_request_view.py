@@ -13,8 +13,8 @@ from pydantic import ValidationError
 
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.contract.builders import (
-    PromptChatApiErrorInternal,
-    PromptChatApiErrorNotFound,
+    PromptChatApiInternalError,
+    PromptChatApiNotFoundError,
 )
 from smarter.apps.prompt.contract.models import PromptChatApiProviderRequest
 from smarter.apps.prompt.models import PromptHistory
@@ -209,15 +209,15 @@ class PromptProviderRequestView(PromptConfigView):
         :rtype: Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]
         """
         if not self.full_config:
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         try:
             body = self.provider_request()
         except ValidationError as e:
             logger.error("the provider request breaks the contract: %s", e)
             return self.error_response(
-                request, PromptChatApiErrorInternal("The chat's provider request could not be built.")
+                request, PromptChatApiInternalError("The chat's provider request could not be built.")
             )
         if body is None:
-            return self.error_response(request, PromptChatApiErrorNotFound("Chat session not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("Chat session not found."))
         data = {"data": body.model_dump(mode="json", exclude_none=True)}
         return SmarterJournaledJsonResponse(request=request, data=data, thing=self.thing, command=self.command)

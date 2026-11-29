@@ -64,7 +64,7 @@ a third party until the organization enables third-party data sharing. The model
 """
 
 
-class ProviderModelVerificationInconclusive(Exception):
+class ProviderModelVerificationInconclusiveError(Exception):
     """
     Raised by a check when its provider's error says nothing about the model.
 
@@ -76,16 +76,16 @@ class ProviderModelVerificationInconclusive(Exception):
 
 def raise_if_inconclusive(error: Exception) -> None:
     """
-    Raise :class:`ProviderModelVerificationInconclusive` if ``error`` is about the account or the provider, not the model.
+    Raise :class:`ProviderModelVerificationInconclusiveError` if ``error`` is about the account or the provider, not the model.
 
     Anthropic, for example, reports an account without credit as a 400 ``invalid_request_error``,
     so the error's text is checked as well as its status code.
 
     :param error: The exception that a check's call to the provider raised.
-    :raises ProviderModelVerificationInconclusive: if the error does not show that the model fails the check.
+    :raises ProviderModelVerificationInconclusiveError: if the error does not show that the model fails the check.
     """
     if isinstance(error, APIConnectionError):
-        raise ProviderModelVerificationInconclusive(str(error)) from error
+        raise ProviderModelVerificationInconclusiveError(str(error)) from error
     if isinstance(error, APIStatusError):
         message = str(error).lower()
         if (
@@ -94,7 +94,7 @@ def raise_if_inconclusive(error: Exception) -> None:
             or any(marker in message for marker in BILLING_ERROR_MARKERS)
             or any(marker in message for marker in ACCOUNT_POLICY_ERROR_MARKERS)
         ):
-            raise ProviderModelVerificationInconclusive(str(error)) from error
+            raise ProviderModelVerificationInconclusiveError(str(error)) from error
 
 
 def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exception) -> None:
@@ -656,7 +656,7 @@ def verify_provider_model(provider_model_id, **kwargs):
             success = success and verify_model_translation(provider_model=provider_model)
         if provider_model.supports_summarization:
             success = success and verify_model_summarization(provider_model=provider_model)
-    except ProviderModelVerificationInconclusive as e:
+    except ProviderModelVerificationInconclusiveError as e:
         logger.warning(
             "verification of provider model %s is inconclusive, so it remains %s. The provider said: %s",
             provider_model.name,

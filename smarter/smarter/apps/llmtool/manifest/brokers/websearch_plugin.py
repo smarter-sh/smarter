@@ -34,9 +34,9 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 
 from . import SAMPluginBrokerError
@@ -672,7 +672,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
         command = SmarterJournalCliCommands(self.describe.__name__)
 
         if not self.manifest:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
         data = json.loads(self.manifest.model_dump_json())
         return self.json_response_ok(command=command, data=data)
@@ -701,7 +701,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
 
         :raises SAMPluginBrokerError:
             If the plugin or plugin metadata is not initialized
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the plugin is not ready after creation
 
         .. seealso::
@@ -769,10 +769,10 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
             self.cache_invalidations()
             return self.json_response_ok(command=command, data=self.command_result())
         try:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.formatted_class_name} {self.plugin_meta.name} not ready", thing=self.kind, command=command
             )
-        except SAMBrokerErrorNotReady as err:
+        except SAMBrokerNotReadyError as err:
             logger.error(
                 "failed to save %s %s",
                 self.kind,
@@ -785,7 +785,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
         """
         Prompt with the websearch plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -798,7 +798,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         super().prompt(request, kwargs)
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="prompt() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="prompt() not implemented", thing=self.kind, command=command)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -855,7 +855,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
         """
         Deploy the websearch plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -867,13 +867,13 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented("deploy() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("deploy() not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Undeploy the websearch plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -890,13 +890,13 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
             self.user_profile,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented("undeploy() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("undeploy() not implemented", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Retrieve logs for the websearch plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -908,4 +908,4 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented("logs() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("logs() not implemented", thing=self.kind, command=command)

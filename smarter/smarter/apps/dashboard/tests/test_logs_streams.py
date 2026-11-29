@@ -208,6 +208,20 @@ class TestLogStreams(TestAccountMixin):
         self.assertEqual(chunks, ["retry: 3000\n\n", "data: hello\n", "\n", ": keepalive\n\n"])
         fake_pubsub.close.assert_called_once()
 
+    def test_lost_redis_connection_ends_the_stream(self):
+        """Test that losing Redis while waiting for live messages ends the stream, without raising (#1115)."""
+        fake_cache = MagicMock()
+        fake_cache.xrevrange.return_value = []
+        fake_pubsub = fake_cache.pubsub.return_value
+        fake_pubsub.get_message.side_effect = RedisError("Connection refused")
+        with patch.object(streams, "logger") as logger:
+            _, chunks = self._stream(fake_cache, limit=5)
+        # the stream ends after the retry hint and the (empty) replay, rather than raising.
+        self.assertEqual(chunks, ["retry: 3000\n\n", "event: bulk\ndata: []\n\n"])
+        fake_pubsub.close.assert_called_once()
+        logger.warning.assert_called_once()
+        logger.exception.assert_not_called()
+
     def test_min_log_level(self):
         """Test that the minimum log level is the level query parameter, or else the server's log level."""
         factory = RequestFactory()

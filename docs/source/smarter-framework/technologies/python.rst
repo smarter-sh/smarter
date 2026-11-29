@@ -31,7 +31,6 @@ Type Hinting
 Smarter Framework uses Python type hinting extensively throughout the codebase. This helps improve code readability,
 provides better support for IDEs, and enables static type checking with tools like mypy.
 
-- `pandas-stubs <https://github.com/VirtusLab/pandas-stubs>`__ for pandas type annotations.
 - `types-lxml <https://pypi.org/project/types-lxml/>`__ for lxml type annotations.
 - `types-Markdown <https://pypi.org/project/types-Markdown/>`__ for Markdown type annotations.
 - `types-paramiko <https://pypi.org/project/types-paramiko/>`__ for paramiko type annotations.

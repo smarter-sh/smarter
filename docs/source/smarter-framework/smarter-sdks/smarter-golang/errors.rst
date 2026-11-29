@@ -37,7 +37,7 @@ rule (:doc:`ADR-012 </adr/012-error-handling>`), becomes Go's sentinel errors an
 
 An ``*APIStatusError`` carries the response's ``StatusCode``, a readable ``Message``, the ``Body``,
 the ``Header``, and, when the platform sent a journaled error, its ``JournalError``, whose
-``ErrorClass()`` is the name of the platform's exception, e.g. ``SAMBrokerErrorNotFound``. The checks
+``ErrorClass()`` is the name of the platform's exception, e.g. ``SAMBrokerNotFoundError``. The checks
 keep working through your own ``fmt.Errorf("...: %w", err)``.
 
 .. code-block:: go

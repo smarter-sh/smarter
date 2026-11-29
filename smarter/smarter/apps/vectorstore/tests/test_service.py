@@ -437,7 +437,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         runner.run.return_value = ToolCallResult(value=True)
         with (
             patch("smarter.apps.vectorstore.execution.get_tool_runner", return_value=runner),
-            patch("smarter.apps.vectorstore.backends.qdrant.QdrantClient") as client,
+            patch("qdrant_client.QdrantClient") as client,
         ):
             backend = service.backend
             assert isinstance(backend, QdrantBackend)

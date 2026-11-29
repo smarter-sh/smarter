@@ -21,9 +21,9 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from ..const import CertificateStatus, InfrastructureServiceNames
 from ..exceptions import (
-    CertificateNotFound,
+    CertificateNotFoundError,
     CertificateServiceError,
-    CertificateTimeout,
+    CertificateTimeoutError,
 )
 from .base import InfrastructureService
 from .dns import DNSRecord, DNSService, normalize_name
@@ -74,7 +74,7 @@ class CertificateService(InfrastructureService):
     """
 
     validation_wait_attempts: int = 120
-    """How many times to look for a new certificate's validation records, before :class:`CertificateTimeout`."""
+    """How many times to look for a new certificate's validation records, before :class:`CertificateTimeoutError`."""
 
     validation_wait_seconds: float = 5
     """Seconds between the attempts.
@@ -127,13 +127,13 @@ class CertificateService(InfrastructureService):
         Return a certificate.
 
         :param certificate_id: The provider's id of the certificate.
-        :raises CertificateNotFound: If the certificate does not exist.
+        :raises CertificateNotFoundError: If the certificate does not exist.
         """
         self.require_ready()
         with self.operation("get_certificate"):
             certificate = self._describe_certificate(certificate_id)
         if certificate is None:
-            raise CertificateNotFound(f"Certificate {certificate_id} does not exist.")
+            raise CertificateNotFoundError(f"Certificate {certificate_id} does not exist.")
         return certificate
 
     def get_or_create_certificate(self, domain_name: str) -> tuple[str, bool]:
@@ -171,8 +171,8 @@ class CertificateService(InfrastructureService):
         :param max_attempts: How many times to look, :attr:`validation_wait_seconds` apart. A Celery task
             passes 1, so that it never sleeps, and checks again later itself (ADR-030, rule 2). By default
             :attr:`validation_wait_attempts`, e.g. for a management command.
-        :raises CertificateTimeout: If the records are not generated in time.
-        :raises CertificateNotFound: If the certificate does not exist, after the last attempt.
+        :raises CertificateTimeoutError: If the records are not generated in time.
+        :raises CertificateNotFoundError: If the certificate does not exist, after the last attempt.
         """
         attempts = max_attempts or self.validation_wait_attempts
         for attempt in range(1, attempts + 1):
@@ -180,13 +180,13 @@ class CertificateService(InfrastructureService):
                 certificate = self.get_certificate(certificate_id)
                 if certificate.validation_records:
                     return certificate
-            except CertificateNotFound:
+            except CertificateNotFoundError:
                 # a new certificate can take a few seconds to exist.
                 if attempt >= attempts:
                     raise
             if attempt < attempts:
                 self._sleep(self.validation_wait_seconds)
-        raise CertificateTimeout(f"Timed out waiting for the validation records of certificate {certificate_id}.")
+        raise CertificateTimeoutError(f"Timed out waiting for the validation records of certificate {certificate_id}.")
 
     def create_validation_records(self, certificate_id: str, max_attempts: Optional[int] = None) -> list[DNSRecord]:
         """
@@ -201,8 +201,8 @@ class CertificateService(InfrastructureService):
             (:meth:`~smarter.apps.infrastructure.services.dns.DNSService.get_or_create_record`). A Celery task
             passes 1. By default, each wait's own.
         :returns: The validation records.
-        :raises CertificateTimeout: If the validation records are not generated in time.
-        :raises DNSRecordTimeout: If a record does not appear in the zone in time.
+        :raises CertificateTimeoutError: If the validation records are not generated in time.
+        :raises DNSRecordTimeoutError: If a record does not appear in the zone in time.
         """
         certificate = self.wait_for_validation_records(certificate_id, max_attempts=max_attempts)
         zone, _ = self.dns.get_or_create_zone(certificate.domain_name)

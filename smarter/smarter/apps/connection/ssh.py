@@ -22,17 +22,22 @@ never learned on first use: the connection's owner adds it, once, to the manifes
 
 The tunnel needs no database and no Smarter Secret of its own: the SSH password comes with its
 settings, decrypted by the app, so it runs wherever the query runs (ADR-038).
+
+paramiko is imported by the functions that use it, not with this module, which every Smarter process imports, since
+only a ``tcpip_ssh`` connection needs it (issue #1118).
 """
+
+from __future__ import annotations
 
 import select
 import socket
 import threading
-from typing import Any, Optional
-
-import paramiko
-from paramiko.hostkeys import HostKeyEntry, InvalidHostKey
+from typing import TYPE_CHECKING, Any
 
 from smarter.common.exceptions import SmarterValueError
+
+if TYPE_CHECKING:
+    import paramiko
 
 DEFAULT_SSH_PORT = 22
 LOOPBACK = "127.0.0.1"
@@ -44,7 +49,7 @@ class SshTunnelError(SmarterValueError):
     """The SSH tunnel couldn't be opened: the server can't be reached, its host key isn't known, or the login was refused."""
 
 
-def host_keys_from_text(known_hosts: Optional[str]) -> paramiko.HostKeys:
+def host_keys_from_text(known_hosts: str | None) -> paramiko.HostKeys:
     """
     Parse ``known_hosts`` text into paramiko's host keys.
 
@@ -53,6 +58,10 @@ def host_keys_from_text(known_hosts: Optional[str]) -> paramiko.HostKeys:
     :param known_hosts: The text, e.g. the output of ``ssh-keyscan``.
     :returns: The host keys.
     """
+    # pylint: disable=import-outside-toplevel
+    import paramiko
+    from paramiko.hostkeys import HostKeyEntry, InvalidHostKey
+
     host_keys = paramiko.HostKeys()
     for line in (known_hosts or "").splitlines():
         stripped = line.strip()
@@ -97,9 +106,9 @@ class SshTunnel:
         self,
         ssh_host: str,
         ssh_port: int,
-        username: Optional[str],
-        password: Optional[str],
-        known_hosts: Optional[str],
+        username: str | None,
+        password: str | None,
+        known_hosts: str | None,
         remote_host: str,
         remote_port: int,
         timeout: float = 30,
@@ -112,8 +121,8 @@ class SshTunnel:
         self.remote_host = remote_host
         self.remote_port = remote_port
         self.timeout = timeout
-        self.client: Optional[paramiko.SSHClient] = None
-        self.server_socket: Optional[socket.socket] = None
+        self.client: paramiko.SSHClient | None = None
+        self.server_socket: socket.socket | None = None
         self.local_port: int = 0
         self.closed = threading.Event()
         self.threads: list[threading.Thread] = []
@@ -121,7 +130,7 @@ class SshTunnel:
     def __repr__(self) -> str:
         return f"<SshTunnel {self.ssh_host}:{self.ssh_port} -> {self.remote_host}:{self.remote_port}>"
 
-    def open(self) -> "SshTunnel":
+    def open(self) -> SshTunnel:
         """
         Connect to the SSH server, and start forwarding :attr:`local_port`.
 
@@ -135,6 +144,8 @@ class SshTunnel:
                 f"sshKnownHosts has no host key for the SSH server {self.ssh_host}. Add its key, e.g. the output "
                 f"of: ssh-keyscan -p {self.ssh_port} {self.ssh_host}"
             )
+        import paramiko  # pylint: disable=import-outside-toplevel
+
         client = paramiko.SSHClient()
         known = client.get_host_keys()
         for hostname, keys in host_keys.items():
@@ -208,6 +219,8 @@ class SshTunnel:
 
         :param local: The accepted local connection.
         """
+        import paramiko  # pylint: disable=import-outside-toplevel
+
         transport = self.client.get_transport() if self.client else None
         if transport is None or not transport.is_active():
             local.close()
@@ -263,7 +276,7 @@ class SshTunnel:
             thread.join(timeout=SELECT_TIMEOUT_SECONDS * 2)
         self.threads = []
 
-    def __enter__(self) -> "SshTunnel":
+    def __enter__(self) -> SshTunnel:
         return self.open()
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:

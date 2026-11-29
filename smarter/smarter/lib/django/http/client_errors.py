@@ -21,10 +21,18 @@ from django.db import IntegrityError
 from django.db.models import ProtectedError, RestrictedError
 from rest_framework.exceptions import ParseError, UnsupportedMediaType
 
-from smarter.common.exceptions import SmarterBusinessRuleViolation, SmarterValueError
+from smarter.common.exceptions import (
+    SmarterBusinessRuleViolationError,
+    SmarterValueError,
+)
 from smarter.lib.manifest.exceptions import SAMBadRequestError, SAMValidationError
 
-SMARTER_CLIENT_ERROR_TYPES = (SmarterValueError, SmarterBusinessRuleViolation, SAMValidationError, SAMBadRequestError)
+SMARTER_CLIENT_ERROR_TYPES = (
+    SmarterValueError,
+    SmarterBusinessRuleViolationError,
+    SAMValidationError,
+    SAMBadRequestError,
+)
 """
 Smarter's exceptions whose message is written for the client: a value, a policy or a manifest.
 

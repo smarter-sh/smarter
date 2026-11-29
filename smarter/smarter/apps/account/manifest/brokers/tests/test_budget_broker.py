@@ -24,9 +24,9 @@ from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -154,7 +154,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         self.assertTrue(self.validate_get(response))
         self.broker.delete(self.request, **self.kwargs)
         self.assertFalse(Budget.objects.filter(name=self.budget_name).exists())
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker_for(self.manifest_text()).describe(self.request, **self.kwargs)
 
     def test_example_manifest(self):
@@ -266,7 +266,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
             _ = broker.manifest
         broker._manifest = None  # pylint: disable=protected-access
         with patch.object(SAMBudgetBroker, "user_profile", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.get(request)
 
     def test_not_implemented_commands_and_logs(self):
@@ -274,7 +274,7 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         request = required(broker.request, "broker.request")
         for command in (broker.prompt, broker.deploy, broker.undeploy):
             with self.subTest(command=command.__name__):
-                with self.assertRaises(SAMBrokerErrorNotImplemented):
+                with self.assertRaises(SAMBrokerNotImplementedError):
                     command(request)
         self.assertEqual(broker.logs(request).status_code, 200)
 
@@ -283,15 +283,15 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         broker = self.broker_for(self.manifest_text())
         request = required(broker.request, "broker.request")
         with patch.object(SAMBudgetBroker, "manifest", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.apply(request)
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.manifest_to_django_orm()
         with patch.object(SAMBudgetBroker, "name", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.describe(request)
         with patch.object(SAMBudgetBroker, "budget", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 broker.delete(request)
 
     def test_describe_and_delete_failures(self):

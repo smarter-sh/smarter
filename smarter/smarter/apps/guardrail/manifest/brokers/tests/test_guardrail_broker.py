@@ -19,10 +19,10 @@ from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
+    SAMBrokerDependenciesError,
     SAMBrokerError,
-    SAMBrokerErrorDependencies,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -162,7 +162,7 @@ class TestSmarterGuardrailBroker(TestSAMBrokerBaseClass):
 
     def test_describe_not_found(self):
         """Test that describe() fails for a Guardrail that does not exist."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request, **self.kwargs)
 
     def test_get(self):
@@ -179,7 +179,7 @@ class TestSmarterGuardrailBroker(TestSAMBrokerBaseClass):
         response = self.broker_for("guardrail.yaml").delete(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
         self.assertFalse(Guardrail.objects.filter(user_profile=self.user_profile, name=GUARDRAIL_NAME).exists())
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker_for("guardrail.yaml").delete(self.request, **self.kwargs)
 
     def attach_to_llmclient(self, name: str = "test_guardrail_dependency") -> LLMClient:
@@ -221,7 +221,7 @@ class TestSmarterGuardrailBroker(TestSAMBrokerBaseClass):
         broker = self.broker_for("guardrail.yaml")
         self.assertEqual(broker.dependencies(), [])
         self.attach_to_llmclient()
-        with self.assertRaises(SAMBrokerErrorDependencies):
+        with self.assertRaises(SAMBrokerDependenciesError):
             broker.delete(self.request, **self.kwargs)
 
     def test_describe_dependencies(self):
@@ -239,7 +239,7 @@ class TestSmarterGuardrailBroker(TestSAMBrokerBaseClass):
         """Test that delete() refuses to delete a Guardrail that an LLMClient uses, and names the LLMClient."""
         self.broker.apply(self.request, **self.kwargs)
         llmclient = self.attach_to_llmclient()
-        with self.assertRaises(SAMBrokerErrorDependencies) as context:
+        with self.assertRaises(SAMBrokerDependenciesError) as context:
             self.broker_for("guardrail.yaml").delete(self.request, **self.kwargs)
         self.assertIn(f"LLMClient {llmclient.name}", str(context.exception))
         self.assertTrue(Guardrail.objects.filter(user_profile=self.user_profile, name=GUARDRAIL_NAME).exists())
@@ -249,6 +249,6 @@ class TestSmarterGuardrailBroker(TestSAMBrokerBaseClass):
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.prompt):
             with (
                 self.subTest(method=method.__name__),
-                self.assertRaises((SAMBrokerErrorNotImplemented, SAMBrokerError)),
+                self.assertRaises((SAMBrokerNotImplementedError, SAMBrokerError)),
             ):
                 method(self.request, **self.kwargs)

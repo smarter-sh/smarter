@@ -248,7 +248,7 @@ services:
     pull_policy: never
     # no -E: task events would copy each call's arguments, which hold its credentials.
     # without mingle, gossip, heartbeats or remote control, whose keys its Redis user can't reach.
-    command: celery -A smarter.workers.celery.app worker --concurrency=4 --loglevel=info -Q tools_celery_task_queue -n tools@%h --without-mingle --without-gossip --without-heartbeat
+    command: celery -A smarter.workers.celery.app worker --pool threads --concurrency=4 --loglevel=info -Q tools_celery_task_queue -n tools@%h --without-mingle --without-gossip --without-heartbeat
     depends_on:
       - smarter-redis
     # no env_file: only the settings that it needs, never .env's credentials.

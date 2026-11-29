@@ -14,8 +14,8 @@ from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.lib import json
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import parse_manifest
@@ -118,12 +118,12 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         self.assertEqual((proxy.secret, proxy.upstream_base_url), (self.secret, BASE_URL))
 
     def test_apply_unknown_provider(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.fresh_broker(self.changed_manifest(provider="test_proxy_no_such_provider")).apply(self.request)
         self.assertFalse(Proxy.objects.filter(user_profile=self.user_profile, name=PROXY_NAME).exists())
 
     def test_apply_unknown_secret(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.fresh_broker(self.changed_manifest(apiKey="test_proxy_no_such_secret")).apply(self.request)
 
     def test_apply_account_secret(self):
@@ -138,7 +138,7 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         _, other_account, other_user_profile = admin_user_factory()
         try:
             secret = secret_factory(other_user_profile, "test_broker_other_secret", "test", "sk-other")
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 self.fresh_broker(self.changed_manifest(apiKey=secret.name)).apply(self.request)
         finally:
             Secret.objects.filter(user_profile=other_user_profile).delete()
@@ -184,7 +184,7 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
             self.assertEqual(getattr(after, field), getattr(before, field), field)
 
     def test_describe_not_found(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request)
 
     def test_get(self):
@@ -204,12 +204,12 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         self.assertFalse(Proxy.objects.filter(user_profile=self.user_profile, name=PROXY_NAME).exists())
         # the Provider and Secret are not deleted.
         self.assertTrue(Secret.objects.filter(pk=self.secret.pk).exists())
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             SAMProxyBroker(request=self.request, manifest=self.manifest_data).delete(self.request)
 
     def test_not_implemented(self):
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.logs, self.broker.prompt):
-            with self.subTest(method=method.__name__), self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.subTest(method=method.__name__), self.assertRaises(SAMBrokerNotImplementedError):
                 method(self.request)
 
     def test_invalid_manifest(self):

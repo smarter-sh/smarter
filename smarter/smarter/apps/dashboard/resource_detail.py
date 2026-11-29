@@ -358,7 +358,7 @@ def delete_with_broker(kind: str, instance: models.Model, reader) -> str:
         if broker is None or request is None:
             return error
         broker.delete(request)
-    # the broker's refusal, e.g. SAMBrokerErrorDependencies, or any failure of the delete. pylint: disable=W0718
+    # the broker's refusal, e.g. SAMBrokerDependenciesError, or any failure of the delete. pylint: disable=W0718
     except Exception as e:
         logger.warning("could not delete %s %s: %s", kind, name, e)
         return str(e)

@@ -190,7 +190,7 @@ class TestDestinations(SmarterTestBase):
         """Qdrant Cloud's port, 6333, is permitted, and the client gets the url and the key."""
         with (
             patch("smarter.apps.vectorstore.execution.safe_http.validate_destination_url") as validate,
-            patch("smarter.apps.vectorstore.execution.QdrantClient") as qdrant,
+            patch("qdrant_client.QdrantClient") as qdrant,
         ):
             client_for(call("exists", url="https://xyz.cloud.qdrant.io:6333"))
         validate.assert_called_once_with("https://xyz.cloud.qdrant.io:6333", require_https=False)
@@ -210,7 +210,7 @@ class TestThroughTheRunner(SmarterTestBase):
         runner.run.return_value = ToolCallResult(value={"vector_count": 3})
         with (
             patch(RUNNER_PATCH, return_value=runner),
-            patch("smarter.apps.vectorstore.execution.QdrantClient") as qdrant,
+            patch("qdrant_client.QdrantClient") as qdrant,
             patch("smarter.apps.vectorstore.execution.Pinecone") as pinecone,
         ):
             value = run_vectorstore_operation(

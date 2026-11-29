@@ -21,7 +21,7 @@ from smarter.apps.connection.models import ApiConnection
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.typing import required
 
@@ -188,7 +188,7 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
     def test_not_implemented(self):
         """Test that deploy(), undeploy(), prompt() and logs() are not implemented."""
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.prompt, self.broker.logs):
-            with self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.assertRaises(SAMBrokerNotImplementedError):
                 method(self.request, **self.kwargs)
 
     def test_base_class_abstract_properties(self):

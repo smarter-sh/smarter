@@ -105,7 +105,7 @@ Configuration, errors, the http transport, logging, Server-Sent Events, and type
 
    .. js:attribute:: errorClass
 
-      The name of the server-side exception class, e.g. ``SAMBrokerErrorNotFound``, when the platform sent it.
+      The name of the server-side exception class, e.g. ``SAMBrokerNotFoundError``, when the platform sent it.
 
       :type: string | undefined
 

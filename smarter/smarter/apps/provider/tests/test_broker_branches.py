@@ -22,8 +22,8 @@ from smarter.apps.provider.models import Provider
 from smarter.common.conf import smarter_settings
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
     SAMDependencyReference,
 )
 
@@ -112,7 +112,7 @@ class TestProviderBrokerBranches(TestAccountMixin):
                         broker.apply(self.request)
 
     def test_prompt_is_not_implemented(self):
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker().prompt(self.request)
 
     def test_describe_failure(self):
@@ -132,7 +132,7 @@ class TestProviderBrokerBranches(TestAccountMixin):
                     with self.assertRaises(SAMProviderBrokerError):
                         broker.delete(self.request)
         with patch.object(SAMProviderBroker, "params", new_callable=PropertyMock, return_value="not a dict"):
-            with self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.assertRaises(SAMBrokerNotImplementedError):
                 broker.delete(self.request)
 
     def test_delete_failure(self):
@@ -196,5 +196,5 @@ class TestProviderBrokerBranches(TestAccountMixin):
         self.assertEqual(broker.provider, built_in)
 
     def test_describe_an_unknown_provider(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker().describe(self.request, name=f"no_such_provider_{self.hash_suffix}")

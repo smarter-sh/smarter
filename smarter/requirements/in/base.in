@@ -57,7 +57,6 @@ smarter-types>=0.3.0                    # SAMKinds and the journal enumerations,
 
 # Manifest support, and for working with data
 # ------------
-pandas                                  # Data manipulation for data science stuff
 pathspec                                # gitignore-style patterns: a repository's .smarterignore, for load_from_github
 pydantic                                # best data validation library ever!
 pydantic-settings                       # settings management

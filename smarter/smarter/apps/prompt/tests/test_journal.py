@@ -23,7 +23,7 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.sources import (
     UNRESOLVED_KEY,
-    JournalSourceGone,
+    JournalSourceGoneError,
     JournalSourceLookup,
     get_at_path,
     value_digest,
@@ -113,7 +113,7 @@ class TestPromptJournal(TestAccountMixin):
         """Test that the resolver reads the row, and reports a deleted row as gone, never as not ready."""
         lookup: JournalSourceLookup = {PROMPT_HISTORY_ID: self.row.pk, PROMPT_ID: self.prompt.pk}
         self.assertTrue(resolve_chat_history(lookup))
-        with self.assertRaises(JournalSourceGone):
+        with self.assertRaises(JournalSourceGoneError):
             resolve_chat_history({PROMPT_HISTORY_ID: self.row.pk + 1000000, PROMPT_ID: self.prompt.pk})
 
     def test_deleted_row_is_journaled_as_its_reference(self):

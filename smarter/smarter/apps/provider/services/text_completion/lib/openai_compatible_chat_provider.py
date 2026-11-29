@@ -20,7 +20,7 @@ from pydantic import JsonValue
 
 from smarter.apps.account.models import (
     ChargeTypes,
-    SmarterBudgetExceeded,
+    SmarterBudgetExceededError,
     UserProfile,
     charge_authorization,
 )
@@ -1031,7 +1031,7 @@ class OpenAISmarterClient(SmarterChatProviderBase):
         The user is :attr:`billed_user_profile`: the LLMClient's owner, or in the web console's
         workbench, the person who is prompting.
 
-        :raises SmarterBudgetExceeded: if a budget's resource lock forbids charges to the provider,
+        :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to the provider,
             the llmclient, the user, or their account.
         """
         billed_user_profile = self.billed_user_profile
@@ -1163,7 +1163,7 @@ class OpenAISmarterClient(SmarterChatProviderBase):
             return None
         try:
             charge_authorization(resource.record_locator, self.__class__.__name__)
-        except SmarterBudgetExceeded as e:
+        except SmarterBudgetExceededError as e:
             return json.dumps({"error": "budget_exceeded", "message": e.message})
         return None
 
@@ -2247,7 +2247,7 @@ class OpenAISmarterClient(SmarterChatProviderBase):
             self.append_openai_response(self.first_response)
 
         # a budget forbids more charges, so the LLM is not called, and the person is told why.
-        except SmarterBudgetExceeded as exceeded:
+        except SmarterBudgetExceededError as exceeded:
             created_time = int(time.time())
             self.iteration = 1
             self.first_response = ChatCompletion(

@@ -30,7 +30,7 @@ from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.api.v1.manifests.version import SMARTER_API_VERSION
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     SmarterConfigurationError,
     SmarterException,
     SmarterIlligalInvocationError,
@@ -49,10 +49,10 @@ from smarter.lib.journal.http import SmarterJournaledJsonErrorResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMBrokerReadOnlyError,
 )
 from smarter.lib.manifest.exceptions import SAMBadRequestError, SAMValidationError
@@ -78,7 +78,7 @@ class APIV1CLIViewError(SmarterException):
         return "Smarter api v1 command-line interface error"
 
 
-class SmarterAPIV1CLIViewErrorNotAuthenticated(APIV1CLIViewError):
+class SmarterAPIV1CLIViewNotAuthenticatedError(APIV1CLIViewError):
     """Error class for not authenticated errors."""
 
     @property
@@ -114,7 +114,7 @@ CLIENT_ERRORS: tuple[Type[BaseException], ...] = (
     SAMBadRequestError,
     SmarterValueError,
     SmarterIlligalInvocationError,
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     APIV1CLIViewBadRequestError,
 )
 MAX_INPUT_LENGTH = 80
@@ -167,11 +167,11 @@ def http_status_for_exception(e: BaseException) -> int:
     """
     if isinstance(e, SAMBrokerInternalError):
         return HTTPStatus.INTERNAL_SERVER_ERROR.value
-    if isinstance(e, SAMBrokerErrorNotImplemented):
+    if isinstance(e, SAMBrokerNotImplementedError):
         return HTTPStatus.NOT_IMPLEMENTED.value
-    if isinstance(e, SAMBrokerErrorNotReady):
+    if isinstance(e, SAMBrokerNotReadyError):
         return HTTPStatus.SERVICE_UNAVAILABLE.value
-    if isinstance(e, (SAMBrokerErrorNotFound, APIV1CLIViewNotFoundError)):
+    if isinstance(e, (SAMBrokerNotFoundError, APIV1CLIViewNotFoundError)):
         return HTTPStatus.NOT_FOUND.value
     if isinstance(e, SAMBrokerReadOnlyError):
         return HTTPStatus.METHOD_NOT_ALLOWED.value
@@ -179,7 +179,7 @@ def http_status_for_exception(e: BaseException) -> int:
         isinstance(
             e,
             (
-                SmarterAPIV1CLIViewErrorNotAuthenticated,
+                SmarterAPIV1CLIViewNotAuthenticatedError,
                 SmarterInvalidApiKeyError,
                 SmarterTokenError,
                 NotAuthenticated,
@@ -620,7 +620,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
 
         Raises
         ------
-        SmarterAPIV1CLIViewErrorNotAuthenticated
+        SmarterAPIV1CLIViewNotAuthenticatedError
             If the request is not authenticated and is not an internal API request,
             this exception is raised to indicate authentication failure.
 
@@ -707,7 +707,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                         "the session is signed in, but the request failed the CSRF check: %s",
                         csrf_failure,
                     )
-                    raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+                    raise SmarterAPIV1CLIViewNotAuthenticatedError(
                         f"Smarter api v1 command-line interface error: {csrf_failure} Reload the page and try again."
                     ) from e
                 # a rejected request is the client's error, answered with 403: a WARNING,
@@ -718,14 +718,14 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                         mask_string(auth_header),
                         e,
                     )
-                    raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+                    raise SmarterAPIV1CLIViewNotAuthenticatedError(
                         "Smarter api v1 command-line interface error: authentication failed"
                     ) from e
                 logger.warning(
                     "the request has no Authorization header: %s",
                     e,
                 )
-                raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+                raise SmarterAPIV1CLIViewNotAuthenticatedError(
                     "Smarter api v1 command-line interface error: authentication failed. The request has no "
                     "Authorization header. Add one of the form 'Authorization: Token <your Smarter API key>'."
                 ) from e
@@ -736,7 +736,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                 e,
                 exc_info=True,
             )
-            raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+            raise SmarterAPIV1CLIViewNotAuthenticatedError(
                 "Smarter api v1 command-line interface error: authentication failed due to an unexpected error"
             ) from e
 
