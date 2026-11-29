@@ -1,9 +1,11 @@
 """Tests of each worker's task registry, in :mod:`smarter.lib.celery_conf`."""
 
+import gc
 from unittest import mock
 
 from celery import Celery
 from celery.exceptions import NotRegistered
+from celery.signals import worker_init
 from django.apps import apps
 
 from smarter.apps.infrastructure.startup import TOOL_WORKER_CHECKS, WORKER_CHECKS
@@ -18,6 +20,7 @@ from smarter.lib.celery_conf import (
     TOOL_WORKER_TASKS,
     configure_tool_worker,
     consumed_queue_names,
+    freeze_imported_objects,
     keep_only_queue_tasks,
     keep_only_tasks,
     keep_only_tool_worker_tasks,
@@ -278,6 +281,29 @@ class TestQueueTasks(SmarterTestBase):
         """Outside the tool worker, the platform's app still has other workers' tasks."""
         self.assertIn(run_tool_call.name, APP.tasks)
         self.assertIn(OTHER_TASK, APP.tasks)
+
+
+class TestFreezeImportedObjects(SmarterTestBase):
+    """The worker's main process freezes what it imported, so that its pool's forked processes keep sharing it."""
+
+    def test_freezes_the_objects(self):
+        """Every object is moved out of the collector's reach, and the count is returned and logged."""
+        self.addCleanup(gc.unfreeze)
+        with self.assertLogs("smarter.lib.celery_conf", level="INFO") as logs:
+            frozen = freeze_imported_objects(sender=None)
+        self.assertGreater(frozen, 0)
+        # a frozen object is still freed when its last reference goes, so the count can only fall.
+        self.assertLessEqual(gc.get_freeze_count(), frozen)
+        self.assertGreater(gc.get_freeze_count(), 0)
+        self.assertIn(f"froze {frozen} objects", logs.output[0])
+
+    def test_connected_last_to_worker_init(self):
+        """It runs after the other worker_init receivers, so that it freezes what they imported too."""
+        receivers = []
+        for _key, receiver in worker_init.receivers:
+            receivers.append(receiver)
+        self.assertIs(receivers[-1], freeze_imported_objects)
+        self.assertIn(run_worker_startup_checks, receivers)
 
 
 class TestPrefetch(SmarterTestBase):
