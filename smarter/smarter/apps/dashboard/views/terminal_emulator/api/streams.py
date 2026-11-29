@@ -30,6 +30,8 @@ Behavior
     this way.
 - Emits a retry hint and keepalive comments to keep long-lived connections
     healthy through intermediate proxies.
+- Ends the stream when its Redis connection is lost, e.g. when Redis restarts,
+    so that the browser reconnects after the retry hint.
 - Closes the Redis Pub/Sub connection when the stream terminates.
 
 SSE payload format
@@ -496,6 +498,11 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
         SSE frames. If no message is received within the Pub/Sub timeout, a keepalive
         comment is emitted to maintain the connection.
 
+        When the Pub/Sub connection is lost, e.g. because Redis restarted, the
+        generator logs a warning and ends the stream, rather than raising: the
+        browser then reconnects after the ``retry`` hint, and gets a 503 while
+        Redis is still unavailable.
+
         The generator ensures that the Redis Pub/Sub connection is properly closed
         when the stream is terminated, even if exceptions occur during streaming.
 
@@ -515,11 +522,21 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
                 logger.exception("Failed to replay Redis stream history for log streaming.")
 
             while True:
-                message = await asyncio.to_thread(
-                    pubsub.get_message,
-                    ignore_subscribe_messages=True,
-                    timeout=15.0,
-                )
+                try:
+                    message = await asyncio.to_thread(
+                        pubsub.get_message,
+                        ignore_subscribe_messages=True,
+                        timeout=15.0,
+                    )
+                except RedisError as e:
+                    # Redis restarted, or can't be reached: end the stream, and let the
+                    # browser reconnect after the retry hint. The exception's message names
+                    # Redis's host, so only its class is logged.
+                    logger.warning(
+                        "lost the Redis connection (%s): ending the stream, so that the browser reconnects.",
+                        type(e).__name__,
+                    )
+                    return
 
                 if message and message.get("type") == "message":
                     raw = message.get("data", "")
