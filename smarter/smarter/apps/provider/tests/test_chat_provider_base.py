@@ -21,6 +21,7 @@ from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.models import Prompt, PromptHistory
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib import (
     chat_provider_base as module,
@@ -37,11 +38,7 @@ CREATE_PATCH = (
 )
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 SYSTEM_ROLE = "You are the operator's assistant. Answer questions about gardening only."
 WELCOME_MESSAGE = "Welcome to the gardening assistant!"
@@ -229,7 +226,7 @@ class TestGetMessageThread(SmarterTestBase):
         self.assertEqual(module.llmclient_example_prompts(self.llmclient), [])
 
 
-class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin):
+class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
     """Test that a new session's first request sends the LLM the LLMClient's system role, and no client history."""
 
     llmclient: LLMClient

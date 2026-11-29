@@ -59,6 +59,7 @@ from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.tests.base_classes import mock_mcp_server
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.const import PROJECT_ROOT
 from smarter.lib import json
@@ -99,11 +100,7 @@ GUARDRAIL_MANIFEST = os.path.join(
 )
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while the test deletes the prompt.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 
 def refs(value) -> list[str]:
@@ -254,7 +251,9 @@ class TestOpenApiDocument(ApiV1CliTestBase):
             self.assertEqual(len(examples), len(sam_models()))
 
 
-class TestOpenApiResponses(OpenApiResponseMixin, ApiV1CliTestBase, TestAccountQueuedTasksMixin):
+class TestOpenApiResponses(
+    OpenApiResponseMixin, ApiV1CliTestBase, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin
+):
     """Test that the api's real responses are valid under the document's response schemas."""
 
     name = "test_openapi_guardrail"

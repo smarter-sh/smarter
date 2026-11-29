@@ -24,6 +24,7 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginPrompt
 from smarter.apps.prompt.models import Prompt
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib import (
     openai_compatible_chat_provider as module,
@@ -42,11 +43,7 @@ CREATE_PATCH = (
 )
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 TOOLS = [{"type": "function", "function": {"name": "get_current_weather", "parameters": {}}}]
 UNKNOWN_MODEL = "test-reasoning-model"
 
@@ -376,7 +373,7 @@ def model_not_found(model: str) -> openai.NotFoundError:
     return openai.NotFoundError("not found", response=response, body=body)
 
 
-class TestHandlerProviderErrors(TestAccountMixin, TestAccountQueuedTasksMixin):
+class TestHandlerProviderErrors(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
     """Test that the handler returns the LLM provider's error status and message."""
 
     llmclient: LLMClient
