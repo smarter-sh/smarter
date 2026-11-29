@@ -114,7 +114,7 @@ class TestLLMClientApi(ResourceApiTestMixin, ApiV1TestBase):
         LLMClient.objects.filter(pk=llmclient.pk).update(deployed=True)
         url = self.url(Names.llmclient_custom_domain_view_by_id, llmclient_id=llmclient.pk, customdomain_id=domain.pk)
 
-        with patch("smarter.apps.llmclient.api.v1.views.views.deploy_custom_api") as deploy_custom_api:
+        with patch("smarter.apps.llmclient.tasks.queue.deploy_custom_api") as deploy_custom_api:
             response = self.api_client.post(url)
         self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:300])
         deploy_custom_api.delay.assert_called_once_with(llmclient_id=llmclient.pk)

@@ -18,12 +18,12 @@ from smarter.apps.infrastructure.services import (
     configure_kubernetes,
 )
 from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
-from smarter.apps.llmclient.tasks import (
+from smarter.apps.llmclient.tasks.create_custom_domain_dns_record import (
     create_custom_domain_dns_record,
-    deploy_default_api,
-    undeploy_default_api,
-    verify_domain,
 )
+from smarter.apps.llmclient.tasks.deploy_default_api import deploy_default_api
+from smarter.apps.llmclient.tasks.undeploy_default_api import undeploy_default_api
+from smarter.apps.llmclient.tasks.verify_domain import verify_domain
 from smarter.common.conf import smarter_settings
 
 # python stuff

@@ -326,7 +326,7 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin):
         with (
             override_settings(ALLOWED_HOSTS=["*"]),
             patch(HARNESS) as harness,
-            patch("smarter.apps.llmclient.receivers.create_llmclient_request"),
+            patch("smarter.apps.llmclient.tasks.queue.create_llmclient_request"),
         ):
             harness.get_smarter_harness.return_value = handler
             response = DefaultLLMClientApiView.as_view()(request)
@@ -438,7 +438,7 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin):
         with (
             override_settings(ALLOWED_HOSTS=["*"]),
             patch(HARNESS) as harness,
-            patch("smarter.apps.llmclient.receivers.create_llmclient_request"),
+            patch("smarter.apps.llmclient.tasks.queue.create_llmclient_request"),
         ):
             harness.get_smarter_harness.return_value = MagicMock(side_effect=handler)
             response = DefaultLLMClientApiView.as_view()(request)

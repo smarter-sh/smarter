@@ -50,7 +50,7 @@ class TestLLMClientMCPClients(TestSAMBrokerBaseClass, MCPClientTestBase):
         if mcpclients is not None:
             data["spec"]["mcpClients"] = mcpclients
         broker = SAMLLMClientBroker(request=self.request, manifest=parse_manifest(yaml.safe_dump(data)))
-        with mock.patch("smarter.apps.llmclient.receivers.deploy_default_api", create=True):
+        with mock.patch("smarter.apps.llmclient.tasks.queue.deploy_default_api"):
             broker.apply(self.request, **self.kwargs)
         return broker
 

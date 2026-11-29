@@ -7,6 +7,8 @@ Accepted. Rules 1 and 3 hold in the code as of 0.48.8, and rule 4 since ADR-038'
 the tasks that the inventory below listed as sleeping (issue #1076), with one exception left, listed there. Of the security rules, 5 to 9, rules 5 and 8 are implemented,
 for the tool worker: each takes effect when smarter-infrastructure has created its Secret and the chart is
 deployed. Rule 6 is implemented for every worker. Rule 7 is declined (issue #1074). Rule 9 is proposed.
+Rule 10, which came after the security rules and is numbered after them so that references to rules 5 to 9
+stay valid, holds for the llmclient app (issue #1098); the other apps that queue tasks follow it one by one.
 
 Context
 -------
@@ -28,6 +30,14 @@ the built-in LLMClients occupied every worker for half an hour, until Celery's t
 them, while the operational tasks waited behind them. Conversations lost their history, and failed
 on their next prompt.
 
+Each app also queued its tasks in its own way. llmhost checked, then queued, in one module,
+``tasks/queue.py`` (issue #1080); vectorstore did it in methods of its service; llmclient in its receivers,
+a broker, a view and its commands; and every other app called ``<task>.delay()`` wherever it needed to,
+sometimes inside ``transaction.on_commit``, sometimes not (issue #1098). Finding what queued a task meant
+searching for ``.delay(``, a task could run before the row it reads was committed, and each test had to
+patch each place that queued: a place it missed sent a real message to a worker that holds real
+credentials.
+
 :doc:`ADR-038 <038-tool-isolation-and-egress>` later added a third kind: **tool calls**, which reach
 hosts that a manifest author or the LLM chooses, and run in a worker that holds no credentials. That
 made the queues a security boundary, which this ADR did not consider when it was written. Every
@@ -42,8 +52,8 @@ Decision
    ``smarter_settings.app_infrastructure_tasks_celery_task_queue`` (``infrastructure_celery_task_queue``),
    served by its own ``smarter-worker-infrastructure``. A deployment can never block an operational task.
 2. **Never wait in a task.** A task that waits for something outside Smarter checks once, and if it
-   is not ready, schedules itself to check again later, with ``apply_async(countdown=...)``, passing the
-   number of attempts made. It does not ``time.sleep()``, so it holds a worker only while it works.
+   is not ready, schedules itself to check again later, through its ``queue_*`` function with a
+   ``countdown`` (rule 10), passing the number of attempts made. It does not ``time.sleep()``, so it holds a worker only while it works.
    This includes the waits inside the services that a task calls, such as
    ``infrastructure.certificates.wait_for_validation_records()``: each takes ``max_attempts``, which a
    task passes as 1, while a management command keeps the service's own count.
@@ -54,6 +64,33 @@ Decision
    (``tools_celery_task_queue``), served by ``smarter-worker-tools`` (ADR-038). It is the only queue
    whose sender waits for the result: the app's request waits, never a task. Its worker registers
    ``run_tool_call`` alone, so it rejects any other task.
+
+10. **Each app queues its tasks in one place.** Every Celery task of an app is queued by a function of the
+    app's ``tasks/queue.py``, named ``queue_<task>``, and by nothing else: never by ``<task>.delay()`` or
+    ``<task>.apply_async()`` in a view, a broker, a receiver, a service, an admin action, a management
+    command or another app, nor in a task, including one that continues another or checks again later
+    (rule 2). A ``queue_*`` function:
+
+    - checks, with reads alone, what can be checked now, so that a mistake is an error to its caller, not a
+      failure in a worker;
+    - records what it queued, e.g. a status message, when the resource has one;
+    - reads now what the task needs, and passes ids and values, never model instances (rule 9);
+    - takes a ``countdown`` when its task checks again later (rule 2);
+    - queues the task with ``transaction.on_commit``, so that the task never runs before the row it reads is
+      committed, and a request that rolls back queues nothing. Outside a transaction, e.g. in a worker or a
+      management command, ``on_commit`` queues at once.
+
+    The tasks package exports the ``queue_*`` functions, never the tasks. It still imports every task's
+    module, so that Celery registers the task. Code that runs a task synchronously, such as a management
+    command's ``--foreground``, or a test, imports the task from its own module. A task module imports
+    ``queue`` inside the function that queues, because ``queue.py`` imports every task module. Celery Beat,
+    which sends a task by its name (rule 3), is the one sender outside ``queue.py``.
+
+    Tests patch the tasks where ``queue.py`` holds them, and a guard test fails on any ``.delay(`` or
+    ``.apply_async(`` outside ``queue.py``. A test that patches a task where it is defined misses the call
+    that goes through ``queue.py``, which then sends a real message to a real worker, and the workers hold
+    the platform's credentials (see `Security`_). :mod:`smarter.apps.llmclient.tasks.queue` and its guard
+    tests, in ``apps/llmclient/tests/tasks/test_task_queue.py``, are the reference.
 
 Inventory
 ---------
@@ -265,6 +302,11 @@ Alternatives Considered
   the app would still hold every Redis's url. Signed messages and ACLs do the same with one Redis.
 - **TLS to Redis.** It protects the traffic on the cluster's network, which Calico already limits. It
   doesn't tell one client from another.
+- **Queueing at each call site**, with ``transaction.on_commit`` where it matters, as the apps did. Each
+  caller then decides on its own when the task runs and what to check first, and each test has to find
+  every place that queues.
+- **Allowing a task to re-queue itself directly**, as issue #1098 first proposed. It leaves a second place
+  that queues each such task, and a second place to patch, which is how tests sent real messages.
 
 Consequences
 ------------
@@ -274,6 +316,8 @@ Consequences
   - A deployment that waits hours for DNS holds no worker, and is not killed by the task time limit.
   - The kinds of task can be scaled, monitored and restarted independently.
   - Tool calls run where a compromise finds no credentials of the platform's.
+  - Everything that queues an app's tasks is in one module, which is where to look, and where a test patches,
+    so that no test sends a real message to a worker (rule 10).
 
 - **Negative:**
 
@@ -283,6 +327,8 @@ Consequences
     of checks rather than a loop.
   - A client that holds Redis's default password can still send any task to the queue its worker
     consumes. Every such client is a pod that holds the platform's credentials already.
+  - Every task gets a ``queue_*`` function, even a record that has nothing to check, and a task module imports
+    ``queue`` inside a function rather than at the top (rule 10).
 
 Related ADRs
 ------------

@@ -2,7 +2,8 @@
 Test :mod:`smarter.apps.llmclient.receivers`, the signal receivers of the llmclient app.
 
 Each receiver is called directly, as a signal would call it, without and with the keyword
-arguments that the signals send. The Celery tasks that some receivers queue are mocked.
+arguments that the signals send. The Celery tasks that some receivers queue, through
+:mod:`smarter.apps.llmclient.tasks.queue`, are mocked there.
 """
 
 import inspect
@@ -10,6 +11,7 @@ import logging
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.llmclient import receivers
+from smarter.apps.llmclient.tasks import queue
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
@@ -19,7 +21,7 @@ TASKS = ("create_llmclient_request", "delete_default_api", "deploy_default_api",
 
 def signal_kwargs() -> SmarterDictType:
     """The keyword arguments that the llmclient signals send."""
-    llmclient = MagicMock(id=1, deployed=False)
+    llmclient = MagicMock(id=1, pk=1, deployed=False)
     llmclient.name = "test_llmclient"
     return {
         "llmclient": llmclient,
@@ -56,7 +58,7 @@ class TestLLMClientReceivers(SmarterTestBase):
         super().setUp()
         self.tasks = {}
         for name in TASKS:
-            patcher = patch.object(receivers, name)
+            patcher = patch.object(queue, name)
             self.tasks[name] = patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -149,7 +151,7 @@ class TestLLMClientTaskLogging(SmarterTestBase):
         self.capture = WrappedLoggerCapture(self, receivers.logger)
         self.tasks = {}
         for name in TASKS + ("deploy_custom_api",):
-            patcher = patch.object(receivers, name)
+            patcher = patch.object(queue, name)
             self.tasks[name] = patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -204,7 +206,7 @@ class TestLLMClientTaskLogging(SmarterTestBase):
         self.assertEqual(self.capture.count(logging.WARNING), 3)
 
     def test_deployed_logs_the_default_host_and_deploys_the_custom_host(self):
-        llmclient = MagicMock(id=1, default_host="sales.example.com", custom_host="chat.example.org")
+        llmclient = MagicMock(id=1, pk=1, default_host="sales.example.com", custom_host="chat.example.org")
         llmclient.name = "sales"
         receivers.handle_llmclient_deployed(sender=None, llmclient=llmclient, task_id="t")
         info = self.capture.text(logging.INFO)

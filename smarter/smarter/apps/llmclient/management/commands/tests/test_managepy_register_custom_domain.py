@@ -39,11 +39,14 @@ class TestRegisterCustomDomain(TestAccountMixin):
         for target, value in (
             ("is_taskable", MagicMock(return_value=True)),
             ("infrastructure", infrastructure),
-            ("verify_custom_domain", MagicMock()),
         ):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
+        # the task queues the verification through the queue module, the one place that queues it.
+        verify_patcher = patch("smarter.apps.llmclient.tasks.queue.queue_verify_custom_domain")
+        self.verify_custom_domain = verify_patcher.start()
+        self.addCleanup(verify_patcher.stop)
 
     def test_register_new_domain(self):
         """A new domain gets a DNS zone and a certificate, and its verification starts."""
@@ -55,7 +58,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
         self.infrastructure.certificates.create_validation_records.assert_called_once_with(
             "arn:certificate", max_attempts=1
         )
-        self.verify_custom_domain.delay.assert_called_once_with(hosted_zone_id="ZREGISTERED")
+        self.verify_custom_domain.assert_called_once_with("ZREGISTERED")
 
     def test_register_applied_domain(self):
         """A domain applied with smarter apply is registered as it is, whoever in the account owns it."""
@@ -67,7 +70,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
         applied.refresh_from_db()
         self.assertEqual(applied.aws_hosted_zone_id, "ZREGISTERED")
         self.assertEqual(applied.user_profile, self.non_admin_user_profile)
-        self.verify_custom_domain.delay.assert_called_once_with(hosted_zone_id="ZREGISTERED")
+        self.verify_custom_domain.assert_called_once_with("ZREGISTERED")
 
     def test_registered_domain_is_verified_again(self):
         """A registered domain whose certificate is issued, but that is not verified, is verified again."""
@@ -78,7 +81,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
         self.infrastructure.certificates.is_issued.return_value = True
         self.assertTrue(register_custom_domain(account_id=self.account.id, domain_name=self.domain_name))
         self.infrastructure.dns.get_or_create_zone.assert_not_called()
-        self.verify_custom_domain.delay.assert_called_once_with(hosted_zone_id="ZEXISTING")
+        self.verify_custom_domain.assert_called_once_with("ZEXISTING")
         self.assertEqual(
             LLMClientCustomDomain.objects.get(domain_name=self.domain_name).verification_status, Status.VERIFYING
         )
@@ -91,7 +94,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
         self.infrastructure.certificates.get_certificate_id.return_value = "arn:certificate"
         self.infrastructure.certificates.is_issued.return_value = True
         register_custom_domain(account_id=self.account.id, domain_name=self.domain_name)
-        self.verify_custom_domain.delay.assert_not_called()
+        self.verify_custom_domain.assert_not_called()
         self.assertEqual(
             LLMClientCustomDomain.objects.get(domain_name=self.domain_name).verification_status, Status.VERIFIED
         )
@@ -115,4 +118,4 @@ class TestRegisterCustomDomain(TestAccountMixin):
         with self.assertRaises(LLMClientCustomDomainExists):
             register_custom_domain(account_id=self.account.id, domain_name=self.domain_name)
         self.infrastructure.dns.get_or_create_zone.assert_not_called()
-        self.verify_custom_domain.delay.assert_not_called()
+        self.verify_custom_domain.assert_not_called()

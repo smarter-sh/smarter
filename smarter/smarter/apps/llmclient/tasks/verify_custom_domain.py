@@ -40,7 +40,9 @@ Celery task behavior (retries, backoff, queue) is controlled by `smarter_setting
 Usage
 -----
 
-    verify_custom_domain.delay(hosted_zone_id, sleep_interval, max_attempts)
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_verify_custom_domain`, never with ``.delay()`` (issue #1098):
+
+    queue_verify_custom_domain(hosted_zone_id, sleep_interval, max_attempts)
 
 Raises
 ------
@@ -129,6 +131,10 @@ def verify_custom_domain(
         True if the domain is verified, False if it is not after max_attempts checks, and None
         if it will be checked again.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     task_id = task_id or verify_custom_domain.request.id
     if not hosted_zone_id:
         custom_domain = None
@@ -205,14 +211,12 @@ def verify_custom_domain(
         if custom_domain and not custom_domain.is_verified:
             custom_domain.set_verification_status(Status.VERIFYING, blocker)
         # check again later, without blocking this worker while DNS changes.
-        verify_custom_domain.apply_async(
-            kwargs={
-                "hosted_zone_id": hosted_zone_id,
-                "sleep_interval": sleep_interval,
-                "max_attempts": max_attempts,
-                "attempt": attempt + 1,
-                "task_id": task_id,
-            },
+        queue.queue_verify_custom_domain(
+            hosted_zone_id,
+            sleep_interval=sleep_interval,
+            max_attempts=max_attempts,
+            attempt=attempt + 1,
+            task_id=task_id,
             countdown=sleep_interval,
         )
         return None
@@ -312,11 +316,11 @@ def _certificate_status(domain_name: str) -> str:
 def _deploy_llmclient_on(custom_domain: LLMClientCustomDomain) -> None:
     """Deploy the llmclient that uses the custom domain, if it is deployed, on its custom host."""
     # pylint: disable=import-outside-toplevel
-    from .deploy_custom_api import deploy_custom_api
+    from smarter.apps.llmclient.tasks import queue
 
     llmclient = LLMClient.objects.filter(custom_domain=custom_domain, deployed=True).first()
     if llmclient:
-        deploy_custom_api.delay(llmclient_id=llmclient.id)
+        queue.queue_deploy_custom_api(llmclient)
 
 
 def _account_for(custom_domain: LLMClientCustomDomain) -> Optional[Account]:

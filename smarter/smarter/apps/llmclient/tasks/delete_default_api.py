@@ -28,9 +28,9 @@ Task execution and resource deletion are logged using the smarter logging librar
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously delete llmclient API resources:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_delete_default_api`, never with ``.delay()`` (issue #1098):
 
-    delete_default_api.delay(name=name, api_url=api_url, account_number=account_number)
+    queue_delete_default_api(llmclient)
 
 Raises
 ------

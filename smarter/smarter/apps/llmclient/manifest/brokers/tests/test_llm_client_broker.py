@@ -303,8 +303,8 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         # update(), rather than save(), which would queue a real deployment.
         LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=True)
         with (
-            patch("smarter.apps.llmclient.receivers.deploy_default_api") as deploy_task,
-            patch("smarter.apps.llmclient.receivers.undeploy_default_api") as undeploy_task,
+            patch("smarter.apps.llmclient.tasks.queue.deploy_default_api") as deploy_task,
+            patch("smarter.apps.llmclient.tasks.queue.undeploy_default_api") as undeploy_task,
         ):
             broker.apply(self.request, **self.kwargs)
         self.deploy_task = deploy_task

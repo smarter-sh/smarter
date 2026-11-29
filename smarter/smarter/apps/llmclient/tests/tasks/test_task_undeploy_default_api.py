@@ -12,7 +12,8 @@ from django.db import connection
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.tasks import deploy_default_api, undeploy_default_api
+from smarter.apps.llmclient.tasks.deploy_default_api import deploy_default_api
+from smarter.apps.llmclient.tasks.undeploy_default_api import undeploy_default_api
 from smarter.common.conf import smarter_settings
 
 MODULE = "smarter.apps.llmclient.tasks.undeploy_default_api"
@@ -116,6 +117,8 @@ class TestUndeployDeployRace(TestAccountMixin):
             patch(f"{DEPLOY_MODULE}.smarter_settings", settings),
             patch(f"{DEPLOY_MODULE}.apply_ingress_manifest"),
             patch(f"{DEPLOY_MODULE}.continue_default_api_deployment"),
+            # deploy_default_api queues its next check through the queue module.
+            patch("smarter.apps.llmclient.tasks.queue.continue_default_api_deployment"),
         ):
             target.start()
             self.addCleanup(target.stop)

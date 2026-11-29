@@ -56,7 +56,7 @@ from smarter.apps.account.utils import (
 )
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.tasks import deploy_default_api
+from smarter.apps.llmclient.tasks.queue import queue_deploy_default_api
 from smarter.apps.llmtool.models import Extension
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
@@ -636,7 +636,7 @@ class Command(SmarterCommand):
                         "Deploying it again."
                     )
                 )
-                deploy_default_api.delay(llmclient_id=llmclient.id)
+                queue_deploy_default_api(llmclient)
             else:
                 self.stdout.write(f"LLMClient {name} is deployed.")
             return True

@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from smarter.apps.account.models import Account
 from smarter.apps.llmclient import receivers
+from smarter.apps.llmclient.tasks import queue
 from smarter.apps.llmclient.tasks.delete_default_api import delete_default_api
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
@@ -104,8 +105,8 @@ class TestLLMClientDeletedReceiver(SmarterTestBase):
         llmclient.default_url = "http://example.3141-5926-5359.api.localhost:9357/"
         llmclient.user_profile.account.account_number = ACCOUNT_NUMBER
         with (
-            patch.object(receivers, "delete_default_api") as task,
-            patch.object(receivers.transaction, "on_commit", side_effect=lambda func: func()) as on_commit,
+            patch.object(queue, "delete_default_api") as task,
+            patch.object(queue.transaction, "on_commit", side_effect=lambda func: func()) as on_commit,
         ):
             receivers.llmclient_deleted(sender=None, instance=llmclient)
         on_commit.assert_called_once()

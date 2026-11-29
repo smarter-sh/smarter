@@ -109,12 +109,12 @@ class TestDeployCustomApi(TestAccountMixin):
     # -------------------------------------------------------------------------
     def test_deployed_llmclient_with_verified_domain_is_deployed_on_its_custom_host(self):
         self.verify()
-        with patch("smarter.apps.llmclient.receivers.deploy_custom_api") as task:
+        with patch("smarter.apps.llmclient.tasks.queue.deploy_custom_api") as task:
             llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
         task.delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
 
     def test_deployed_llmclient_without_verified_domain_is_not(self):
-        with patch("smarter.apps.llmclient.receivers.deploy_custom_api") as task:
+        with patch("smarter.apps.llmclient.tasks.queue.deploy_custom_api") as task:
             llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
         task.delay.assert_not_called()
 

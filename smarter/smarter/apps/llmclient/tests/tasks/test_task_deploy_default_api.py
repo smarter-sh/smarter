@@ -206,6 +206,13 @@ class TestDeployDefaultApi(TestAccountMixin):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
+        # the task queues the next check through the queue module: the same mock there, so that nothing reaches a
+        # real worker.
+        queue_patcher = patch(
+            "smarter.apps.llmclient.tasks.queue.continue_default_api_deployment", self.continue_default_api_deployment
+        )
+        queue_patcher.start()
+        self.addCleanup(queue_patcher.stop)
 
     def set_certificate_status(self, status):
         # update(), rather than save(), which would queue a real deployment.
@@ -281,7 +288,7 @@ class TestDeployDefaultApi(TestAccountMixin):
         self.continue_default_api_deployment.apply_async.assert_called_once()
         call = self.continue_default_api_deployment.apply_async.call_args
         self.assertEqual(call.kwargs["kwargs"]["stage"], STAGE_CERTIFICATE)
-        self.assertNotIn("countdown", call.kwargs)
+        self.assertEqual(call.kwargs["countdown"], 0)
 
     def test_reads_state_under_lock(self):
         """

@@ -17,6 +17,7 @@ from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
 from smarter.common.exceptions import SmarterValueError
 
 COMMANDS = "smarter.apps.llmclient.management.commands"
+QUEUE = "smarter.apps.llmclient.tasks.queue"
 
 
 class DeploymentCommandTestBase(TestAccountMixin):
@@ -78,9 +79,12 @@ class TestUndeployLLMClient(DeploymentCommandTestBase):
     def setUp(self):
         super().setUp()
         self.llmclient = self.create_llmclient(f"test_undeploy_cmd_{self.hash_suffix}", deployed=True)
-        patcher = patch(f"{COMMANDS}.undeploy_llmclient.undeploy_default_api")
-        self.undeploy_default_api = patcher.start()
-        self.addCleanup(patcher.stop)
+        # one mock for the task, which the command calls in the foreground and queues otherwise.
+        self.undeploy_default_api = MagicMock()
+        for target in (f"{COMMANDS}.undeploy_llmclient.undeploy_default_api", f"{QUEUE}.undeploy_default_api"):
+            patcher = patch(target, self.undeploy_default_api)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_undeploy_in_foreground(self):
         output = self.run_command(
@@ -140,9 +144,12 @@ class TestCustomDomainCommands(DeploymentCommandTestBase):
         register_patcher = patch(f"{COMMANDS}.register_custom_domain.register_custom_domain")
         self.register_custom_domain = register_patcher.start()
         self.addCleanup(register_patcher.stop)
-        verify_patcher = patch(f"{COMMANDS}.verify_custom_domain.verify_custom_domain")
-        self.verify_custom_domain = verify_patcher.start()
-        self.addCleanup(verify_patcher.stop)
+        # one mock for the task, which the command calls in the foreground and queues otherwise.
+        self.verify_custom_domain = MagicMock()
+        for target in (f"{COMMANDS}.verify_custom_domain.verify_custom_domain", f"{QUEUE}.verify_custom_domain"):
+            verify_patcher = patch(target, self.verify_custom_domain)
+            verify_patcher.start()
+            self.addCleanup(verify_patcher.stop)
         self.domain = f"test-{self.hash_suffix}.example.com".lower()
 
     def test_register_when_the_cloud_is_unavailable(self):
@@ -185,16 +192,21 @@ class TestCustomDomainCommands(DeploymentCommandTestBase):
         self.verify_custom_domain.assert_called_once_with(
             hosted_zone_id="ZTESTCOMMANDS", sleep_interval=1800, max_attempts=48
         )
-        self.verify_custom_domain.delay.assert_not_called()
+        self.verify_custom_domain.apply_async.assert_not_called()
         infrastructure.dns.get_name_servers.assert_called_once_with("ZTESTCOMMANDS")
 
     def test_verify_as_celery_task(self):
         self.create_custom_domain()
         with patch(f"{COMMANDS}.verify_custom_domain.infrastructure"):
             self.run_command("verify_custom_domain", self.domain)
-        self.verify_custom_domain.delay.assert_called_once_with(
-            hosted_zone_id="ZTESTCOMMANDS", sleep_interval=1800, max_attempts=48
-        )
+        expected = {
+            "hosted_zone_id": "ZTESTCOMMANDS",
+            "sleep_interval": 1800,
+            "max_attempts": 48,
+            "attempt": 0,
+            "task_id": None,
+        }
+        self.verify_custom_domain.apply_async.assert_called_once_with(kwargs=expected, countdown=0)
         self.verify_custom_domain.assert_not_called()
 
     def test_verify_unknown_domain(self):
@@ -202,5 +214,5 @@ class TestCustomDomainCommands(DeploymentCommandTestBase):
             with self.assertRaises(SystemExit):
                 self.run_command("verify_custom_domain", self.domain)
         self.verify_custom_domain.assert_not_called()
-        self.verify_custom_domain.delay.assert_not_called()
+        self.verify_custom_domain.apply_async.assert_not_called()
         self.assertFalse(LLMClientCustomDomain.objects.filter(domain_name=self.domain).exists())

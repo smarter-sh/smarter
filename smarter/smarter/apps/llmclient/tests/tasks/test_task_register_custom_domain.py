@@ -47,7 +47,8 @@ class TestRegisterCustomDomain(TestAccountMixin):
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
-        verify_patcher = patch(f"{MODULE}.verify_custom_domain.delay")
+        # the task queues verify_custom_domain through the queue module, the one place that queues it.
+        verify_patcher = patch("smarter.apps.llmclient.tasks.queue.queue_verify_custom_domain")
         self.verify = verify_patcher.start()
         self.addCleanup(verify_patcher.stop)
         again_patcher = patch.object(register_custom_domain, "apply_async")
@@ -63,7 +64,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
         certificates.create_validation_records.assert_called_once_with("arn:register", max_attempts=1)
         custom_domain = LLMClientCustomDomain.objects.get(domain_name=self.domain_name)
         self.assertEqual(custom_domain.aws_hosted_zone_id, "Z0000000000REGISTER")
-        self.verify.assert_called_once_with(hosted_zone_id="Z0000000000REGISTER")
+        self.verify.assert_called_once_with("Z0000000000REGISTER")
         self.again.assert_not_called()
 
     def test_records_not_ready_are_looked_for_again(self):
