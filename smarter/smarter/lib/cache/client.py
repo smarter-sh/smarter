@@ -406,10 +406,22 @@ class CircuitBreakerClient(DefaultClient):
 
     def __init__(self, server, params: dict[str, Any], backend) -> None:
         super().__init__(server, params, backend)
-        open_seconds = float(self._options.get("CIRCUIT_BREAKER_SECONDS", DEFAULT_CIRCUIT_BREAKER_SECONDS))
-        primary_location = self._server[0]
-        self.breaker = get_breaker(primary_location, open_seconds)
-        """The breaker of this cache's Redis server, shared with every other client of the same server."""
+        self.breaker_seconds = float(self._options.get("CIRCUIT_BREAKER_SECONDS", DEFAULT_CIRCUIT_BREAKER_SECONDS))
+        self.breaker_location = self._server[0]
+
+    @property
+    def breaker(self) -> CircuitBreaker:
+        """
+        Return the breaker of this cache's Redis server, shared with every other client of the same server.
+
+        It is looked up on each command, rather than kept, so that :func:`reset_breakers`, after a fork or between
+        tests, reaches the clients that already exist: Django keeps a cache client for each thread for as long as
+        the thread lives.
+
+        :returns: The breaker.
+        """
+        breaker = get_breaker(self.breaker_location, self.breaker_seconds)
+        return breaker
 
 
 for _command_name in GUARDED_COMMANDS:
