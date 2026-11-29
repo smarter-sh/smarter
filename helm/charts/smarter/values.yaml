@@ -302,13 +302,9 @@ global:
   # The replicas of the platform's scalable Deployments: the api, the Celery worker, the tool worker,
   # the Extension worker and the egress proxy each start with this many pods, and their autoscalers
   # (hpa, keda) never scale them below it. Their maximums are their own (hpa.maxReplicas,
-  # keda.workers.<worker>.maxReplicas), so load still scales them out.
-  #   1: lite, the default. Long idle periods, at the lowest cost: one pod of each, which serves the
-  #      first request after a quiet week at once, and a burst waits for the autoscalers to add pods.
-  #      The api's rolling update then starts the new pod before it stops the old one.
-  #   3: production. Responsive under varying load, idle periods included: a class can arrive at
-  #      once without waiting for new pods, and a spot node's replacement leaves pods on other nodes.
-  # Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount.
+  # keda.workers.<worker>.maxReplicas), so load still scales them out. Suggested values:
+  #   1: (default) Good for environments with expected long idle periods. Ensures the lowest cost.
+  #   3: production. Guaranteed responsiveness under varying load conditions.
   replicaCount: 1
   image:
     pullPolicy: Always
