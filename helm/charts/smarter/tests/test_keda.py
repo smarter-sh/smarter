@@ -101,7 +101,7 @@ class TestKeda(unittest.TestCase):
                 self.assertGreaterEqual(int(maximum.group(1)), int(minimum.group(1)))
 
     def test_keda_owns_the_hpa(self):
-        """The worker's CPU-only HPA is left out, and KEDA names its own, so the two never collide."""
+        """The worker's CPU-only HPA is left out, and KEDA names its own, keda-hpa-<name>."""
         self.assertNotIn(f"{APP_NAME}-worker", documents_of_kind(self.documents, "HorizontalPodAutoscaler"))
         self.assertIn(f"{APP_NAME}-api", documents_of_kind(self.documents, "HorizontalPodAutoscaler"))
         for document in self.scaled_objects.values():
@@ -154,10 +154,12 @@ class TestKedaRedisUser(unittest.TestCase):
         self.assertEqual(keys, sorted(f"~{queue}" for queue in QUEUES.values()))
 
     def test_only_llen_and_connecting(self):
-        """Every command is removed, then LLEN and what a client needs to connect are added back."""
+        """Every command is removed, then LLEN, TYPE, EVAL (KEDA's scaler is a script) and connecting are added back."""
         self.assertEqual(self.rules[len(QUEUES)], "-@all")
         added = {rule for rule in self.rules if rule.startswith("+")}
-        self.assertEqual(added, {"+llen", "+ping", "+hello", "+select", "+client|setinfo", "+client|setname"})
+        self.assertEqual(
+            added, {"+llen", "+type", "+eval", "+ping", "+hello", "+select", "+client|setinfo", "+client|setname"}
+        )
         self.assertFalse([rule for rule in self.rules if rule.startswith("&")], "no pub/sub channel")
 
 
@@ -173,9 +175,10 @@ class TestKedaDeployAction(unittest.TestCase):
         self.assertIn('default: "false"', match.group(0))
 
     def test_workflow_reads_the_variable(self):
-        """The deploy workflow passes the repository variable KEDA_ENABLED."""
+        """The deploy workflow turns KEDA on, from its env KEDA_ENABLED."""
         workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertIn("keda-enabled: ${{ vars.KEDA_ENABLED == 'true' }}", workflow)
+        self.assertIn("keda-enabled: ${{ env.KEDA_ENABLED }}", workflow)
+        self.assertIn('\n  KEDA_ENABLED: "true"\n', workflow)
 
 
 if __name__ == "__main__":
