@@ -316,16 +316,16 @@ def record_charges(proxy: Proxy, user_profile: UserProfile, usage: Usage) -> Non
     The charges are created by a Celery task. A failure is logged, and never fails the request.
     """
     # pylint: disable=C0415
-    from smarter.apps.account.tasks import create_charge
+    from smarter.apps.account.tasks.queue import queue_create_charge
 
     for resource_locator in budget_resource_locators(proxy, user_profile):
         try:
-            create_charge.delay(
-                resource_locator=resource_locator,
-                charge_type=ChargeTypes.PROMPT_COMPLETION.value,
-                prompt_tokens=usage.prompt_tokens,
-                completion_tokens=usage.completion_tokens,
-                total_tokens=usage.total_tokens,
+            queue_create_charge(
+                resource_locator,
+                ChargeTypes.PROMPT_COMPLETION.value,
+                usage.prompt_tokens,
+                usage.completion_tokens,
+                usage.total_tokens,
                 provider=proxy.provider.name if proxy.provider_id else None,  # type: ignore[attr-defined]
                 model=usage.model,
             )

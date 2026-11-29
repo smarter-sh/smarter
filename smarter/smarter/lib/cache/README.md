@@ -40,6 +40,11 @@ settings. The package can't depend on those, so the `CACHE_RESULTS` setting in
 - `logging_enabled()` follows the `CACHE_LOGGING` waffle switch.
 - `verbose_logging()` follows `smarter_settings.verbose_logging`.
 
+`client.py` has `CircuitBreakerClient`, the django-redis client that both
+caches use (`CACHE_OPTIONS["CLIENT_CLASS"]`). While Redis can't be reached,
+its commands fail at once instead of each waiting out a socket timeout
+(issue #1096).
+
 ## Changing the decorator
 
 Make the change in the cache-results repository (`../cache-results`), and

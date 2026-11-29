@@ -31,5 +31,5 @@ Consequences
 
 Related ADRs
 ------------
-- [ADR-000: Introduction](000-intro)
-- [ADR-002: Docker](002-docker)
+- :doc:`ADR-000: Introduction <000-intro>`
+- :doc:`ADR-002: Docker <002-docker>`

@@ -17,12 +17,13 @@ from smarter.apps.llmclient.models import (
     LLMClientHelper,
     LLMClientPlugin,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.llmtool.models import Extension, PluginMeta
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.unittest.resource_api import ResourceApiTestMixin
 
 
-class TestLLMClientApi(ResourceApiTestMixin, ApiV1TestBase):
+class TestLLMClientApi(ResourceApiTestMixin, ApiV1TestBase, TestLLMClientQueuedTasksMixin):
     """Test the LLMClient api."""
 
     resource: LLMClient
@@ -114,10 +115,9 @@ class TestLLMClientApi(ResourceApiTestMixin, ApiV1TestBase):
         LLMClient.objects.filter(pk=llmclient.pk).update(deployed=True)
         url = self.url(Names.llmclient_custom_domain_view_by_id, llmclient_id=llmclient.pk, customdomain_id=domain.pk)
 
-        with patch("smarter.apps.llmclient.api.v1.views.views.deploy_custom_api") as deploy_custom_api:
-            response = self.api_client.post(url)
+        response = self.api_client.post(url)
         self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:300])
-        deploy_custom_api.delay.assert_called_once_with(llmclient_id=llmclient.pk)
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=llmclient.pk)
 
     def test_plugin_view(self):
         """Test that an LLMClient's plugin is returned, refuses invalid data, and is removed."""

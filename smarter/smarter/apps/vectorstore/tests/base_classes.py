@@ -6,19 +6,19 @@ Nothing reaches a real cluster or service:
 - :class:`FakeKubernetes` replaces the Kubernetes service, with :func:`configure_kubernetes`. The
   smarter-api container's kubeconfig is a real cluster's, so a self-hosted vectorstore must never
   be deployed without it.
-- No Celery task is queued: ``deploy_vectorstore.delay``, ``load_vectorstore_document.delay``,
-  ``delete_vectorstore_document.delay``, ``provision_vectorstore.delay``, ``undeploy_vectorstore.delay``
-  and ``delete_vectorstore.delay`` are patched for each test (as ``deploy_task``, ``load_task``,
-  ``delete_task``, ``provision_task``, ``undeploy_task`` and ``delete_vectorstore_task``), and
-  :meth:`VectorstoreTestBase.deploy_now` runs its checks in the test instead. A queued task would
-  run in a worker, which has neither the fake cluster nor the in-memory database.
+- No Celery task is queued: :class:`TestVectorstoreQueuedTasksMixin` records every task that
+  :mod:`smarter.apps.vectorstore.tasks.queue` queues, for the whole test class, and
+  :meth:`VectorstoreTestBase.deploy_now` runs the deploy's checks in the test instead. A queued task would
+  run in a worker, which has neither the fake cluster nor the in-memory database. The ``.delay`` of the
+  tasks that tests check most are also attributes: ``deploy_task``, ``load_task``, ``delete_task``,
+  ``provision_task``, ``undeploy_task`` and ``delete_vectorstore_task``.
 - The Qdrant backend uses an in-memory QdrantClient, which supports everything but snapshots.
 - Embeddings are LangChain's deterministic fake.
 """
 
 import os
 from typing import Optional
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import yaml
 from langchain_core.embeddings import DeterministicFakeEmbedding
@@ -34,7 +34,10 @@ from smarter.apps.vectorstore.deployment import VectorstoreDeploymentState
 from smarter.apps.vectorstore.kubernetes import QdrantKubernetes, configure_kubernetes
 from smarter.apps.vectorstore.models import VectorstoreMeta
 from smarter.apps.vectorstore.service import VectorstoreService
+from smarter.apps.vectorstore.tasks import queue
 from smarter.lib.typing import SmarterDictType
+from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 DATA_PATH = os.path.join(HERE, "data")
@@ -84,7 +87,55 @@ class FakeKubernetes:
         return f"logs of {selector}"
 
 
-class VectorstoreTestBase(TestAccountMixin):
+class TestVectorstoreQueuedTasksMixin(SmarterTestBase):
+    """
+    Keep every vectorstore task from reaching a worker, for a whole test class (ADR-030, rule 10).
+
+    It patches ``delay`` and ``apply_async`` on every task that :mod:`smarter.apps.vectorstore.tasks.queue` holds,
+    from ``setUpClass`` to ``tearDownClass``, with :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`.
+    :attr:`vectorstore_tasks` holds a stand-in for each task, by its function's name, which :meth:`setUp` resets.
+
+    List it last among a test class's bases, so that it comes just before :class:`SmarterTestBase`. A test must not
+    stop every patch (``patch.stopall``), which would stop these too: stop its own patchers.
+    """
+
+    vectorstore_tasks: dict[str, MagicMock]
+    _vectorstore_tasks_patcher: QueuedTasksPatcher
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._vectorstore_tasks_patcher = QueuedTasksPatcher(queue)
+        cls.vectorstore_tasks = cls._vectorstore_tasks_patcher.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._vectorstore_tasks_patcher.stop()
+
+    def setUp(self):
+        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        super().setUp()
+        self.forget_vectorstore_tasks()
+
+    def forget_vectorstore_tasks(self) -> None:
+        """Forget every call recorded so far, e.g. those that a test's own fixture queued, before what it tests."""
+        self._vectorstore_tasks_patcher.forget()
+
+    def vectorstore_calls(self, name: str) -> list[SmarterDictType]:
+        """
+        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+
+        :param name: The task's function's name, e.g. ``deploy_vectorstore``.
+        :returns: The arguments of each call, in order.
+        """
+        calls = queued_calls(self.vectorstore_tasks[name])
+        return calls
+
+
+class VectorstoreTestBase(TestAccountMixin, TestVectorstoreQueuedTasksMixin):
     """Fixtures of the vectorstore app's tests: a Provider, an ApiConnection, and a fake cluster."""
 
     kubernetes: FakeKubernetes
@@ -138,25 +189,12 @@ class VectorstoreTestBase(TestAccountMixin):
     def setUp(self):
         super().setUp()
         self.kubernetes.reset()
-        # patched for each test, since some tests' cleanups stop every patch.
-        patcher = patch("smarter.apps.vectorstore.tasks.deploy_vectorstore.delay")
-        self.deploy_task = patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = patch("smarter.apps.vectorstore.tasks.load_vectorstore_document.delay")
-        self.load_task = patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = patch("smarter.apps.vectorstore.tasks.delete_vectorstore_document.delay")
-        self.delete_task = patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = patch("smarter.apps.vectorstore.tasks.provision_vectorstore.delay")
-        self.provision_task = patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = patch("smarter.apps.vectorstore.tasks.undeploy_vectorstore.delay")
-        self.undeploy_task = patcher.start()
-        self.addCleanup(patcher.stop)
-        patcher = patch("smarter.apps.vectorstore.tasks.delete_vectorstore.delay")
-        self.delete_vectorstore_task = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.deploy_task = self.vectorstore_tasks["deploy_vectorstore"].delay
+        self.load_task = self.vectorstore_tasks["load_vectorstore_document"].delay
+        self.delete_task = self.vectorstore_tasks["delete_vectorstore_document"].delay
+        self.provision_task = self.vectorstore_tasks["provision_vectorstore"].delay
+        self.undeploy_task = self.vectorstore_tasks["undeploy_vectorstore"].delay
+        self.delete_vectorstore_task = self.vectorstore_tasks["delete_vectorstore"].delay
 
     def spec(self, **overrides) -> SmarterDictType:
         """A self-hosted Qdrant spec, with overrides."""
@@ -215,7 +253,7 @@ class VectorstoreTestBase(TestAccountMixin):
 
         :returns: The deploy's state.
         """
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         for _ in range(max_checks):
             if service.deployment_step(state.id) is None:
                 break

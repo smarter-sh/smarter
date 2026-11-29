@@ -10,13 +10,14 @@ from smarter.apps.account.management.commands.delete_retired_examples import (
 )
 from smarter.apps.llmclient.models import LLMClient, LLMClientMCPClients
 from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMixin
 
 from .base import CommandTestBase
 
 MODULE = "smarter.apps.account.management.commands.delete_retired_examples"
 
 
-class TestDeleteRetiredExamples(CommandTestBase):
+class TestDeleteRetiredExamples(CommandTestBase, TestMCPClientQueuedTasksMixin):
     """Test that the retired example resources of the Smarter admin are deleted, and nothing else."""
 
     def setUp(self):
@@ -36,14 +37,14 @@ class TestDeleteRetiredExamples(CommandTestBase):
 
     def mcpclient(self, user_profile) -> MCPClient:
         """Create an MCPClient of the retired name, without connecting to its MCP server."""
-        with mock.patch("smarter.apps.mcpclient.receivers.refresh_mcpclient"):
-            obj = MCPClient.objects.create(
-                user_profile=user_profile,
-                name=self.name,
-                description="A retired example.",
-                version="1.0.0",
-                endpoint_url="https://mcp.example.com/mcp/",
-            )
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        obj = MCPClient.objects.create(
+            user_profile=user_profile,
+            name=self.name,
+            description="A retired example.",
+            version="1.0.0",
+            endpoint_url="https://mcp.example.com/mcp/",
+        )
         self.created.append(obj)
         return obj
 

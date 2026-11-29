@@ -1,8 +1,9 @@
 """
 Download My Data: a zip file of the manifest of every resource that a user owns, emailed to them.
 
-The user menu's Download My Data starts an export with :func:`start_data_export`, which queues the
-Celery task :func:`smarter.apps.account.tasks.create_data_export`. The task calls
+The user menu's Download My Data starts an export with
+:func:`smarter.apps.account.tasks.queue.queue_create_data_export`, which queues the Celery task
+:func:`smarter.apps.account.tasks.data_exports.create_data_export`. The task calls
 :func:`run_data_export`, which takes these steps, and records each one in the export's
 :class:`~smarter.apps.account.models.DataExport`, from which the web console shows its progress:
 
@@ -28,7 +29,7 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 from django.conf import settings
-from django.db import models, transaction
+from django.db import models
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
 from django.utils.text import slugify
@@ -256,39 +257,6 @@ def exports_started_today(user: User) -> int:
     """
     since = timezone.now() - timedelta(days=1)
     return DataExport.objects.filter(user=user, created_at__gte=since).count()
-
-
-def start_data_export(user: User) -> tuple[DataExport, bool]:
-    """
-    Start a data export for the user, unless one is already in progress.
-
-    The Celery task is queued once the export's row is committed, so that the worker finds it.
-
-    :param user: The user.
-    :returns: The export, and True if it was started now, or False if it was already in progress.
-    :raises DataExportStartRefused: If the user has no email address, or started
-        :data:`DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.tasks import create_data_export
-
-    latest = latest_data_export(user)
-    if latest is not None and latest.is_in_progress:
-        logger.info("export %s of %s is in progress", latest.pk, user)
-        return latest, False
-    if not user.email:
-        raise DataExportStartRefused(_("Your account has no email address to send the download link to."))
-    if exports_started_today(user) >= DATA_EXPORTS_PER_DAY:
-        message = _("You can download your data %(count)s times a day. Please try again tomorrow.") % {
-            "count": DATA_EXPORTS_PER_DAY
-        }
-        raise DataExportStartRefused(message)
-
-    export = DataExport.objects.create(user=user)
-    export_id = export.pk
-    transaction.on_commit(lambda: create_data_export.delay(export_id))
-    logger.info("started export %s for %s", export_id, user)
-    return export, True
 
 
 # ------------------------------------------------------------------------------
@@ -619,5 +587,4 @@ __all__ = [
     "latest_data_export",
     "owned_resources",
     "run_data_export",
-    "start_data_export",
 ]

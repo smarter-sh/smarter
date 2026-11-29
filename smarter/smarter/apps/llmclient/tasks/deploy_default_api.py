@@ -34,9 +34,9 @@ Task execution, resource creation, and deployment status are logged using the sm
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously deploy an llmclient default API domain:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_deploy_default_api`, never with ``.delay()`` (issue #1098):
 
-    deploy_default_api.delay(llmclient_id, with_domain_verification=True)
+    queue_deploy_default_api(llmclient)
 
 Raises
 ------
@@ -150,6 +150,10 @@ def deploy_default_api(llmclient_id: int, with_domain_verification: bool = True)
     Exception
         Any exception raised during the deployment process will trigger a retry according to Celery settings.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     if not is_taskable():
         return
 
@@ -279,25 +283,18 @@ def deploy_default_api(llmclient_id: int, with_domain_verification: bool = True)
                 "checking in %s seconds that the ingress resources were created and that the certificate was issued",
                 CERTIFICATE_FIRST_CHECK_SECONDS,
             )
-            continue_default_api_deployment.apply_async(
-                kwargs={
-                    "llmclient_id": llmclient_id,
-                    "with_domain_verification": with_domain_verification,
-                    "task_id": task_id,
-                    "stage": STAGE_CERTIFICATE,
-                },
+            queue.queue_continue_default_api_deployment(
+                llmclient_id,
+                with_domain_verification,
+                task_id,
+                STAGE_CERTIFICATE,
                 countdown=CERTIFICATE_FIRST_CHECK_SECONDS,
             )
             return
         # the certificate was issued before, e.g. for a redeployment. kubectl takes seconds, so
         # its verification runs as its own task, rather than holding this worker for longer.
-        continue_default_api_deployment.apply_async(
-            kwargs={
-                "llmclient_id": llmclient_id,
-                "with_domain_verification": with_domain_verification,
-                "task_id": task_id,
-                "stage": STAGE_CERTIFICATE,
-            },
+        queue.queue_continue_default_api_deployment(
+            llmclient_id, with_domain_verification, task_id, STAGE_CERTIFICATE, countdown=0
         )
         return
 
@@ -363,15 +360,17 @@ def continue_default_api_deployment(
     domain_name = llmclient.default_host
 
     def check_again(next_stage: str, next_attempt: int, countdown: int) -> None:
-        continue_default_api_deployment.apply_async(
-            kwargs={
-                "llmclient_id": llmclient_id,
-                "with_domain_verification": with_domain_verification,
-                "task_id": task_id,
-                "stage": next_stage,
-                "attempt": next_attempt,
-            },
+        from smarter.apps.llmclient.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        queue.queue_continue_default_api_deployment(
+            llmclient_id,
+            with_domain_verification,
+            task_id,
+            next_stage,
             countdown=countdown,
+            attempt=next_attempt,
         )
 
     if stage == STAGE_CERTIFICATE:

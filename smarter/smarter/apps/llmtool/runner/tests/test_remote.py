@@ -9,7 +9,6 @@ from unittest import mock
 from cache_results import lazy_cache
 from celery.exceptions import TimeoutError as CeleryTimeoutError
 
-from smarter.apps.llmtool import tasks
 from smarter.apps.llmtool.extension.loader import archive_cache_key
 from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
@@ -38,7 +37,8 @@ from smarter.apps.llmtool.runner.runner import (
     call_timeout,
     remote_timeout,
 )
-from smarter.apps.llmtool.tasks import (
+from smarter.apps.llmtool.tasks import tool_calls
+from smarter.apps.llmtool.tasks.tool_calls import (
     describe_tool_call_label,
     describe_tool_call_outcome,
     run_tool_call,
@@ -163,7 +163,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         call = HttpToolCall(url=URL, headers={"X-Subscription-Token": "the-credential"})
         with (
             mock.patch.object(run_tool_call, "apply_async", side_effect=eager_apply_async) as apply_async,
-            mock.patch.object(tasks, "tool_worker_logger") as tool_worker_logger,
+            mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger,
             mock_web_host(host),
             labeled_tool_calls(LABEL),
         ):
@@ -181,7 +181,7 @@ class TestRemoteToolRunner(SmarterTestBase):
 
     def test_failed_call_is_a_warning_without_its_failure_text(self):
         """A call that couldn't be made is logged as a warning, by its outcome only, and unlabeled calls say so."""
-        with mock.patch.object(tasks, "tool_worker_logger") as tool_worker_logger:
+        with mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger:
             run_tool_call("http", HttpToolCall(url="https://10.0.0.1/?key=k", timeout=1).model_dump_json())
         level, template, *args = tool_worker_logger.log.call_args.args
         line = template % tuple(args)

@@ -1,9 +1,9 @@
 """
-Celery tasks of the Smarter Journal.
+The Celery task that saves a journal entry, and the record that it is queued with.
 
 A journaled response doesn't write its journal entry: it queues :func:`create_journal_entry`, with a
-:class:`SAMJournalEntryRecord`, and returns. Encoding and saving the entry's documents happens in a
-Celery worker, off the request's thread.
+:class:`SAMJournalEntryRecord`, through :func:`smarter.lib.journal.tasks.queue.queue_journal_entry`, and returns.
+Encoding and saving the entry's documents happens in a Celery worker, off the request's thread.
 
 The parts of a response that Smarter has already saved, e.g. an LLMClient configuration's chat
 thread, are not queued: the record names them with references (see :mod:`smarter.lib.journal.sources`),
@@ -15,8 +15,7 @@ The entry's key is chosen before it is queued, so that the response can return i
 The task is idempotent: a retry of an entry that was saved does nothing.
 """
 
-from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional
 
 from django.db import DataError
@@ -25,22 +24,18 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.workers.celery import app
-
-from .contract.const import JOURNAL_KEY_PATTERN
-from .models import BLOB_PRUNE_GRACE, SAMJournal, SAMJournalBlob
-from .signals import journal_entry_created, journal_entry_failed
-from .sources import (
+from smarter.lib.journal.const import TASK_NAME_PREFIX
+from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.journal.models import SAMJournal
+from smarter.lib.journal.signals import journal_entry_created, journal_entry_failed
+from smarter.lib.journal.sources import (
     JournalSourceNotReady,
-    SAMJournalSource,
     SAMJournalSourceReference,
     attach_sources,
-    detach_sources,
 )
+from smarter.workers.celery import app
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
-error_logger = logging.getSmarterLogger(__name__)
-"""Logs whatever the waffle switches, for a journal entry that could not be saved."""
 
 NOT_RETRYABLE = (DataError,)
 """Errors that fail the same way on every retry, e.g. a value too long for its column."""
@@ -116,6 +111,7 @@ def write_journal_entry(record: SAMJournalEntryRecord) -> Optional[SAMJournal]:
 
 
 @app.task(
+    name=f"{TASK_NAME_PREFIX}.create_journal_entry",
     bind=True,
     autoretry_for=(Exception,),
     dont_autoretry_for=NOT_RETRYABLE,
@@ -163,56 +159,11 @@ def create_journal_entry(self, record: dict[str, JsonValue]) -> None:
         raise
 
 
-def queue_journal_entry(record: SAMJournalEntryRecord, sources: Sequence[SAMJournalSource] = ()) -> None:
-    """
-    Queue a journal entry, to be saved by a Celery worker.
-
-    The values of the response's sources are left out of the queued entry, which names them instead,
-    so that data that Smarter has already saved doesn't pass through the broker.
-
-    If the entry can't be queued, e.g. because the broker is down, the whole entry is saved now
-    instead: the response is slower, but the journal has no gap.
-
-    :param record: The entry, with its whole response.
-    :param sources: The parts of the response that the worker reads from the database.
-    :raises Exception: Whatever saving the entry raised, if it couldn't be queued nor saved.
-    """
-    response, references = detach_sources(record.response, sources)
-    queued = record.model_copy(update={"response": response, "sources": references})
-    payload = queued.model_dump(mode="json")
-    try:
-        create_journal_entry.delay(payload)
-    except Exception as e:  # pylint: disable=broad-exception-caught
-        error_logger.warning(
-            "could not queue journal entry %s, and is saving it now: %s",
-            record.key,
-            type(e).__name__,
-        )
-        write_journal_entry(record)
-        return
-    logger.debug("queued journal entry %s", record.key)
-
-
-@app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
-def prune_journal_blobs(grace_days: int = BLOB_PRUNE_GRACE.days) -> int:
-    """
-    Celery task: delete the journal's blobs that no entry references.
-
-    Celery Beat runs it weekly.
-
-    :param grace_days: How many days an unreferenced blob is kept after its last use.
-    :returns: The number of blobs deleted.
-    """
-    grace = timedelta(days=grace_days)
-    deleted = SAMJournalBlob.objects.prune(grace=grace)
-    return deleted
-
-
 __all__ = [
+    "NOT_RETRYABLE",
     "SAMJournalEntryRecord",
-    "prune_journal_blobs",
     "SOURCE_RETRY_MAX_COUNTDOWN",
     "create_journal_entry",
-    "queue_journal_entry",
+    "source_retry_countdown",
     "write_journal_entry",
 ]

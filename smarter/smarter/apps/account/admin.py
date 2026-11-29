@@ -297,7 +297,7 @@ class DataExportAdmin(SmarterSuperUserOnlyModelAdmin):
     """
     DataExport model admin: who downloaded their data, and when.
 
-    Read-only, because the Celery task :func:`smarter.apps.account.tasks.create_data_export` writes it.
+    Read-only, because the Celery task :func:`smarter.apps.account.tasks.data_exports.create_data_export` writes it.
     """
 
     model = DataExport

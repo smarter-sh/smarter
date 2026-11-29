@@ -37,7 +37,7 @@ from smarter.apps.llmclient.serializers import (
     LLMClientPluginSerializer,
     LLMClientSerializer,
 )
-from smarter.apps.llmclient.tasks.deploy_custom_api import deploy_custom_api
+from smarter.apps.llmclient.tasks.queue import queue_deploy_custom_api
 from smarter.apps.llmtool.manifest.controller import SAMPluginControllerError
 from smarter.lib import json, logging
 from smarter.lib.django.http.client_errors import (
@@ -567,8 +567,8 @@ class LLMClientCustomDomainView(ViewBase):
         """
         Attach the custom domain to the LLMClient, through LLMClient.custom_domain.
 
-        If the LLMClient is deployed and the domain is verified, queues
-        :func:`~smarter.apps.llmclient.tasks.deploy_custom_api` to serve it on its custom host.
+        If the LLMClient is deployed and the domain is verified, it is then served on its custom host
+        (:func:`~smarter.apps.llmclient.tasks.queue.queue_deploy_custom_api`).
 
         :param request: The request.
         :param llmclient_id: The id of the LLMClient, which must belong to the user's account.
@@ -586,8 +586,7 @@ class LLMClientCustomDomainView(ViewBase):
         llmclient.custom_domain = custom_domain
         llmclient.save(update_fields=["custom_domain"])
         # a deployed llmclient is served on its custom host once its custom domain is verified.
-        if llmclient.deployed and custom_domain.is_verified:
-            deploy_custom_api.delay(llmclient_id=llmclient.id)
+        queue_deploy_custom_api(llmclient)
         return HttpResponseRedirect(request.path_info)
 
     def delete(self, request: Request, llmclient_id: int, customdomain_id: int):

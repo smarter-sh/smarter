@@ -17,21 +17,19 @@ from smarter.apps.provider.models import (
     ProviderVerification,
     ProviderVerificationTypes,
 )
+from smarter.apps.provider.tests.base_classes import TestProviderQueuedTasksMixin
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 
 
-class ProviderTestBase(TestAccountMixin):
+class ProviderTestBase(TestAccountMixin, TestProviderQueuedTasksMixin):
     """Create a throwaway Provider for each test."""
 
     def setUp(self):
         super().setUp()
-        # creating a ProviderModel queues verify_provider_model. Celery is not eager in tests, so,
-        # unpatched, it runs in the live worker, which writes ProviderModelVerifications while the test
-        # deletes the model, and the delete fails. Tests that verify a model call the checks themselves.
-        patcher = patch("smarter.apps.provider.tasks.verify_provider_model")
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # creating a ProviderModel queues verify_provider_model, which TestProviderQueuedTasksMixin records, so that
+        # no worker writes ProviderModelVerifications while the test deletes the model. Tests that verify a model
+        # call the checks themselves.
         self.provider = self.new_provider("test_provider_models")
 
     def new_provider(self, name: str, **kwargs) -> Provider:
@@ -124,10 +122,9 @@ class TestProviderStatus(ProviderTestBase):
 
     def test_verify(self):
         """Test that verify() sets the status, and requests the verification task."""
-        with patch("smarter.apps.provider.tasks.verify_provider.delay") as delay:
-            self.provider.verify()
+        self.provider.verify()
         self.assertEqual(Provider.objects.get(pk=self.provider.pk).status, ProviderStatus.VERIFYING)
-        delay.assert_called_once_with(provider_id=self.provider.id)
+        self.provider_tasks["verify_provider"].delay.assert_called_once_with(provider_id=self.provider.id)
 
 
 class TestProviderApiKeys(ProviderTestBase):

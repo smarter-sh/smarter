@@ -2,20 +2,20 @@ Security
 ========
 
 Smarter applies one principle at every level of its stack: each part gets only the access, capabilities
-and credentials that its work needs, and nothing more. The network does this with security groups and
-Calico's policies between pods. The cloud does it with an IAM role per workload. Kubernetes does it with
-a ServiceAccount and Role per kind of pod. The application does it with accounts, permissions, api keys
-and guardrails. The compute layer is designed for it too. Rather than one general-purpose worker, the
-platform's work is divided among pods that each do one kind of job: the app, the operational worker,
-the infrastructure worker, the only one that changes the cluster and DNS, Celery Beat, the Jobs, and
-the tool and Extension workers, which run what manifest authors and the LLM choose. Each kind's
-credentials, permissions and network access are then matched to that one job. The tool and Extension
-workers, for example, hold no credentials at all. The cloud infrastructure, which
-`smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__ builds with Terraform
-on AWS, controls who and what can reach the cluster, its pods and its data. The application and its Helm
-chart control what each request, user, API key and LLM tool can do. These pages describe both, as they
-are configured when you install as :doc:`../installation/production-deployment` describes, the risk that
-Smarter's dependencies carry, and what Smarter leaves to you.
+and credentials that its work needs, and nothing more.
+
+.. image:: ../../_static/security/least-privilege.svg
+   :alt: Every level of the stack limits each part to what its work needs: the network, with security groups and
+         Calico's policies between pods; the cloud, with an IAM role per workload; Kubernetes, with a
+         ServiceAccount and a Role per kind of pod; and the application, with accounts, permissions, api keys and
+         guardrails. smarter-infrastructure builds the network and the cloud with Terraform on AWS; Smarter and its
+         Helm chart configure the rest. The platform's work is divided among kinds of pod that each do one job:
+         the app, the operational worker, the infrastructure worker, which alone changes the cluster and DNS,
+         Celery Beat, the Jobs, and the tool and Extension workers, which hold no credentials.
+
+These pages describe each level as it is configured when you install as
+:doc:`../installation/production-deployment` describes, the risk that Smarter's dependencies carry, and what
+Smarter leaves to you.
 
 Smarter's security design follows :doc:`ADR-016 <../../adr/016-security>`: use Django's and Kubernetes'
 well-maintained protections, and add Smarter's own only where an AI platform needs more. Several other

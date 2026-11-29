@@ -12,6 +12,7 @@ from typing import Optional
 
 from django.db import transaction
 
+from smarter.apps.llmhost.const import RECONCILE_INTERVAL_SECONDS
 from smarter.apps.llmhost.manifest.enum import SAMLLMHostQueuedMessage
 from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
 from smarter.apps.llmhost.services import LLMHostService
@@ -98,6 +99,22 @@ def queue_reconcile(compute: LLMHostCompute) -> None:
     transaction.on_commit(lambda: reconcile_llmhost_compute.delay(compute_id))
 
 
+def queue_reconcile_compute_later(compute_id: int, attempt: int = 1) -> None:
+    """
+    Queue :func:`~smarter.apps.llmhost.tasks.compute.reconcile_llmhost_compute` to run again after :data:`~smarter.apps.llmhost.const.RECONCILE_INTERVAL_SECONDS`.
+
+    The tasks call it, rather than wait (ADR-030, rule 2): the reconciliation, while its node group isn't settled,
+    with its next attempt, and launch, destroy and delete, so that the node group follows what they changed, e.g. a
+    node that was still starting when an LLMHost was destroyed is removed once it joins.
+
+    :param compute_id: The LLMHostCompute's id.
+    :param attempt: Which attempt of the reconciliation this is.
+    """
+    transaction.on_commit(
+        lambda: reconcile_llmhost_compute.apply_async((compute_id, attempt), countdown=RECONCILE_INTERVAL_SECONDS)
+    )
+
+
 def queue_nodegroup_deletion(compute: LLMHostCompute) -> None:
     """
     Queue :func:`~smarter.apps.llmhost.tasks.compute.delete_llmhost_nodegroup`, which deletes the compute's node group.
@@ -118,4 +135,5 @@ __all__ = [
     "queue_launch",
     "queue_nodegroup_deletion",
     "queue_reconcile",
+    "queue_reconcile_compute_later",
 ]

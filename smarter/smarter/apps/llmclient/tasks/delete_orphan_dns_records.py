@@ -33,9 +33,8 @@ The task deletes real DNS records, so it is conservative:
 Usage
 -----
 
-Queue the Celery task, or call it directly to run it synchronously:
+Celery Beat runs it (``smarter.workers.celerybeat``). Call it directly to run it synchronously:
 
-    delete_orphan_dns_records.delay()
     delete_orphan_dns_records(dry_run=True)
 
 ``python manage.py delete_orphan_dns_records --dry-run`` lists the orphans without deleting them.

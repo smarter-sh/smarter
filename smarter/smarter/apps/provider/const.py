@@ -34,3 +34,11 @@ The key's only source is that Secret (issue #1099): the init Job creates it from
 (``manage.py initialize_bootstrap_secrets``), an admin may set it in the web console or with ``smarter apply``, and
 ``initialize_providers`` gives it to the Provider. No service reads the key from its environment.
 """
+
+TASK_NAME_PREFIX = "smarter.apps.provider.tasks"
+"""
+The start of every provider task's Celery name, e.g. ``smarter.apps.provider.tasks.verify_provider``.
+
+The tasks were one module, ``tasks.py``, and are now a package. Each task names itself with this prefix and its
+function's name, whatever its module, because any message already waiting in Redis uses those names.
+"""

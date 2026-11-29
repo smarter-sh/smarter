@@ -24,7 +24,7 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiProviderRequestResponse,
 )
 from smarter.apps.prompt.models import Prompt, PromptHistory
-from smarter.apps.prompt.tasks import create_prompt_history
+from smarter.apps.prompt.tasks.history import create_prompt_history
 from smarter.apps.prompt.views.detailviews import prompt_provider_request_view as module
 from smarter.apps.prompt.views.detailviews.prompt_provider_request_view import (
     PromptProviderRequestView,

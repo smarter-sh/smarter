@@ -232,9 +232,10 @@ Phase 0, inventory
    alone, e.g. budgets, the spec, Secrets and whether the cluster is reachable, record the queued change
    as the status message, and queue ``launch_llmhost``, ``destroy_llmhost``, ``delete_llmhost``,
    ``reconcile_llmhost_compute`` or ``delete_llmhost_nodegroup``. The vectorstore broker, its REST api
-   and the console's delete call ``VectorstoreService.queue_provision()``, ``queue_undeploy()`` and
-   ``queue_delete()``, which queue ``provision_vectorstore``, ``undeploy_vectorstore`` and
-   ``delete_vectorstore``, as ``deploy()`` already queued ``deploy_vectorstore``.
+   and the console's delete call :mod:`smarter.apps.vectorstore.tasks.queue`'s
+   ``queue_provision_vectorstore()``, ``queue_undeploy_vectorstore()``, ``queue_delete_vectorstore()`` and
+   ``queue_deploy_vectorstore()``, which queue ``provision_vectorstore``, ``undeploy_vectorstore``,
+   ``delete_vectorstore`` and ``deploy_vectorstore`` (:doc:`ADR-030 <030-task-queues>`, rule 10).
 
    .. image:: ../_static/adr-038/egress.svg
       :alt: For each process, the services in the cluster it reaches, the fixed hosts on the internet,

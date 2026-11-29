@@ -36,8 +36,11 @@ registry's public key, which is not a secret. The one credential that broke the 
 password: there was no setting for it, and ``smarter.settings.base_aws`` used
 ``platform_shared_resource_identifier`` (``smarter`` by default) in its place. It is now
 ``subsystem_redis_password``, which smarter-infrastructure generates for each environment
-(:doc:`ADR-030 <030-task-queues>`, rule 5). Nothing tests the rules yet: a test that every field whose name
-says it is a credential is a ``SecretStr``, with the public key as its one exception, would keep them.
+(:doc:`ADR-030 <030-task-queues>`, rule 5). A test keeps rule 1:
+:func:`smarter.common.conf.credentials.misdeclared_credentials` fails any setting whose name says it is a
+credential (a word such as ``password``, ``secret`` or ``token``, or a trailing ``_key``) and whose type can
+be plain text, and any setting whose default or value is a url that embeds a password, unless it is a
+``SecretStr``. Its one exception, in ``NOT_CREDENTIALS``, is the public key.
 
 Alternatives Considered
 -----------------------

@@ -22,7 +22,7 @@ up to date with its branch:
 4. It replaces the repository's files in one transaction, so that a search never sees a
    partial index.
 
-The Celery task :func:`smarter.apps.mcpserver.tasks.index_repository` calls it, on a schedule and
+The Celery task :func:`smarter.apps.mcpserver.tasks.indexing.index_repository` calls it, on a schedule and
 when a tool finds a repository that is not indexed yet. The blog is indexed the same way, from
 WordPress instead of GitHub, by :mod:`smarter.apps.mcpserver.services.indexing.blog`, which reuses
 :class:`ArchiveFile`, :func:`markdown_image` and :func:`store_files`.

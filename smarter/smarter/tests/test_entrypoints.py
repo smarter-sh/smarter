@@ -392,11 +392,13 @@ class TestApplicationEntryPoints(SmarterTestBase):
             self.assertEqual(schedule["sync-infrastructure-inventory"]["options"], module.INFRASTRUCTURE)
             self.assertEqual(schedule["aggregate-charges"]["options"], module.OPERATIONAL)
             # beat sends a task by its registered name, which a typo would silently break.
-            from smarter.apps.llmclient.tasks import delete_orphan_dns_records
+            from smarter.apps.llmclient.tasks.delete_orphan_dns_records import (
+                delete_orphan_dns_records,
+            )
 
             self.assertEqual(schedule["delete-orphan-dns-records"]["task"], delete_orphan_dns_records.name)
             self.assertEqual(schedule["delete-orphan-dns-records"]["options"], module.INFRASTRUCTURE)
-            from smarter.lib.journal.tasks import prune_journal_blobs
+            from smarter.lib.journal.tasks.blobs import prune_journal_blobs
 
             self.assertEqual(schedule["prune-journal-blobs"]["task"], prune_journal_blobs.name)
             self.assertEqual(schedule["prune-journal-blobs"]["options"], module.OPERATIONAL)

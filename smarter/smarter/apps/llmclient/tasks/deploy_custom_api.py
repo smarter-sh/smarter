@@ -30,7 +30,9 @@ Signals
 Usage
 -----
 
-    deploy_custom_api.delay(llmclient_id)
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_deploy_custom_api`, never with ``.delay()`` (issue #1098):
+
+    queue_deploy_custom_api(llmclient)
 
 Raises
 ------

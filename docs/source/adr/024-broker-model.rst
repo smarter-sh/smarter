@@ -30,5 +30,5 @@ Consequences
 
 Related ADRs
 ------------
-- [ADR-000: Introduction](000-intro)
-- [ADR-005: Manifests](005-manifests)
+- :doc:`ADR-000: Introduction <000-intro>`
+- :doc:`ADR-005: Manifests <005-manifests>`

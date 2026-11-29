@@ -6,3 +6,4 @@ Smarter Unit Test Library
    :caption: Technical References
 
    unittest/base-classes
+   unittest/queued-tasks
