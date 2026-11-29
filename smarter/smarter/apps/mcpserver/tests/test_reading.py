@@ -67,7 +67,7 @@ class TestReadingService(MCPServerTestBase):
         """A repository that is not indexed is a service error, and is queued for indexing."""
         with self.assertRaisesRegex(SmarterMCPServerServiceError, "has not been indexed yet"):
             read_file(self.unindexed_repository, "README.md")
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_list_files(self):
         """A folder's entries are its folders, with their files, then its files, with their sizes."""
@@ -106,7 +106,7 @@ class TestReadingService(MCPServerTestBase):
         self.assertTrue(by_name[self.docs_repository.name].is_indexed)
         self.assertEqual(by_name[self.docs_repository.name].commit_sha, COMMIT_SHA)
         self.assertFalse(by_name[self.unindexed_repository.name].is_indexed)
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_read_blog_post(self):
         """A post is read by its path or its url."""

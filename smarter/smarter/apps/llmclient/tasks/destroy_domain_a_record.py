@@ -28,9 +28,10 @@ Task execution and resource destruction are logged using the smarter logging lib
 Usage
 -----
 
-Queue the Celery task, or call it directly to run it synchronously:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_destroy_domain_A_record`, never with ``.delay()`` (issue #1098), or call
+it directly to run it synchronously:
 
-    destroy_domain_A_record.delay(hostname, api_host_domain)
+    queue_destroy_domain_A_record(hostname)
     destroy_domain_A_record(hostname, api_host_domain)
 
 Raises
@@ -69,7 +70,7 @@ def destroy_domain_A_record(hostname: str, api_host_domain: str, task_id: Option
     """
     Destroy the A record for a given domain name in the cloud provider's DNS.
 
-    A Celery task, e.g. ``destroy_domain_A_record.delay(...)``, which can also be called directly, to
+    A Celery task, queued with :func:`~smarter.apps.llmclient.tasks.queue.queue_destroy_domain_A_record`, which can also be called directly, to
     run synchronously, as delete_default_api does. This function locates the DNS zone of the specified parent domain, and deletes the A record of the given
     hostname from it. It sends pre- and post-destroy signals and logs all actions.
 

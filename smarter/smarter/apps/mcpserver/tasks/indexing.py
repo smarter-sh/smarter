@@ -10,7 +10,8 @@ Celery tasks of the MCPServer app, which keep the MCPServer's index of the repos
   request to the GitHub api, and the blog one request per 100 posts.
 
 A repository that cannot be indexed is recorded in its index's ``error``. It is not an error
-of the task, so the tasks do not retry.
+of the task, so the tasks do not retry. Each is queued by a function of
+:mod:`smarter.apps.mcpserver.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
 
 .. note::
 
@@ -19,6 +20,7 @@ of the task, so the tasks do not retry.
     be documented.
 """
 
+from smarter.apps.mcpserver.const import TASK_NAME_PREFIX
 from smarter.apps.mcpserver.services.indexing import blog, github
 from smarter.apps.mcpserver.services.repositories import repository_names
 from smarter.common.conf import smarter_settings
@@ -31,7 +33,7 @@ logger = logging.getSmarterLogger(
 )
 
 
-@app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
+@app.task(name=f"{TASK_NAME_PREFIX}.index_repository", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def index_repository(name: str, force: bool = False) -> str:
     """
     Bring a repository's index up to date with the latest commit of its branch.
@@ -60,7 +62,7 @@ def index_repository(name: str, force: bool = False) -> str:
     return status
 
 
-@app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
+@app.task(name=f"{TASK_NAME_PREFIX}.index_blog", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def index_blog(force: bool = False) -> str:
     """
     Bring the blog's index up to date with its published posts.
@@ -86,7 +88,7 @@ def index_blog(force: bool = False) -> str:
     return status
 
 
-@app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
+@app.task(name=f"{TASK_NAME_PREFIX}.index_repositories", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def index_repositories(force: bool = False) -> int:
     """
     Queue :func:`index_repository` for every repository of The Smarter Project, and :func:`index_blog`.
@@ -99,10 +101,14 @@ def index_repositories(force: bool = False) -> int:
     :returns: The number of repositories queued, not counting the blog.
     :rtype: int
     """
+    from smarter.apps.mcpserver.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     names = repository_names()
     for name in names:
-        index_repository.delay(name, force=force)
-    index_blog.delay(force=force)
+        queue.queue_index_repository(name, force=force)
+    queue.queue_index_blog(force=force)
     return len(names)
 
 

@@ -3,7 +3,7 @@
 from smarter.apps.account.models import Account
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.llmclient.models import LLMClientCustomDomain
-from smarter.apps.llmclient.tasks import register_custom_domain
+from smarter.apps.llmclient.tasks.register_custom_domain import register_custom_domain
 from smarter.lib.django.management.base import SmarterCommand
 
 

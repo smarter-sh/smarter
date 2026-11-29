@@ -2,7 +2,6 @@
 """Test SAMCustomDomainBroker."""
 
 import os
-from unittest.mock import patch
 
 from smarter.apps.llmclient.manifest.brokers.custom_domain import (
     SAMCustomDomainBroker,
@@ -15,6 +14,7 @@ from smarter.apps.llmclient.models import (
     LLMClientCustomDomain,
     LLMClientCustomDomainDNS,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
@@ -31,7 +31,7 @@ CUSTOM_DOMAIN_NAME = "test_custom_domain"
 DOMAIN_NAME = "test-custom-domain-broker.example.com"
 
 
-class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass):
+class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTasksMixin):
     """Test the Smarter SAMCustomDomainBroker."""
 
     @classmethod
@@ -186,16 +186,16 @@ class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass):
     def test_deploy(self):
         """Deploy() queues the register_custom_domain task, which registers the domain with AWS."""
         self.broker.apply(self.request, **self.kwargs)
-        with patch("smarter.apps.llmclient.tasks.register_custom_domain") as register_custom_domain:
-            response = self.new_broker().deploy(self.request, **self.kwargs)
+        response = self.new_broker().deploy(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
-        register_custom_domain.delay.assert_called_once_with(account_id=self.account.id, domain_name=DOMAIN_NAME)
+        self.llmclient_tasks["register_custom_domain"].apply_async.assert_called_once_with(
+            kwargs={"account_id": self.account.id, "domain_name": DOMAIN_NAME, "attempt": 1}, countdown=0
+        )
 
     def test_deploy_not_found(self):
-        with patch("smarter.apps.llmclient.tasks.register_custom_domain") as register_custom_domain:
-            with self.assertRaises(SAMBrokerErrorNotFound):
-                self.broker.deploy(self.request, **self.kwargs)
-        register_custom_domain.delay.assert_not_called()
+        with self.assertRaises(SAMBrokerErrorNotFound):
+            self.broker.deploy(self.request, **self.kwargs)
+        self.llmclient_tasks["register_custom_domain"].apply_async.assert_not_called()
 
     def test_not_implemented(self):
         """Undeploy and prompt are not implemented."""

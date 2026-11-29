@@ -28,9 +28,9 @@ Task execution and DNS record creation are logged using the smarter logging libr
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously create or update DNS records for llmclient custom domains:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_create_custom_domain_dns_record`, never with ``.delay()`` (issue #1098):
 
-    create_custom_domain_dns_record.delay(llmclient_custom_domain_id, record_name, record_type, record_value, record_ttl)
+    queue_create_custom_domain_dns_record(llmclient_custom_domain_id, record_name, record_type, record_value, record_ttl, attempt, countdown)
 
 Raises
 ------
@@ -125,6 +125,10 @@ def create_custom_domain_dns_record(
     Exception
         Any exception raised during the creation process will trigger a retry according to Celery settings.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     if not is_taskable():
         return
 
@@ -160,15 +164,13 @@ def create_custom_domain_dns_record(
             raise
         countdown = infrastructure.dns.record_wait_seconds
         logger.info("%s Checking again in %s seconds, attempt %s. task_id: %s", e, countdown, attempt + 1, task_id)
-        create_custom_domain_dns_record.apply_async(
-            kwargs={
-                "llmclient_custom_domain_id": llmclient_custom_domain_id,
-                "record_name": record_name,
-                "record_type": record_type,
-                "record_value": record_value,
-                "record_ttl": record_ttl,
-                "attempt": attempt + 1,
-            },
+        queue.queue_create_custom_domain_dns_record(
+            llmclient_custom_domain_id,
+            record_name,
+            record_type,
+            record_value,
+            record_ttl,
+            attempt=attempt + 1,
             countdown=countdown,
         )
         return

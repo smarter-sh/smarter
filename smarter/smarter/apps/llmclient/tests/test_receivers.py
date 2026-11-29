@@ -2,7 +2,8 @@
 Test :mod:`smarter.apps.llmclient.receivers`, the signal receivers of the llmclient app.
 
 Each receiver is called directly, as a signal would call it, without and with the keyword
-arguments that the signals send. The Celery tasks that some receivers queue are mocked.
+arguments that the signals send. :class:`~smarter.apps.llmclient.tests.base_classes.TestLLMClientQueuedTasksMixin`
+records the Celery tasks that some receivers queue, so that none reaches a worker.
 """
 
 import inspect
@@ -10,16 +11,15 @@ import logging
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.llmclient import receivers
+from smarter.apps.llmclient.tasks import queue
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
-
-TASKS = ("create_llmclient_request", "delete_default_api", "deploy_default_api", "undeploy_default_api")
 
 
 def signal_kwargs() -> SmarterDictType:
     """The keyword arguments that the llmclient signals send."""
-    llmclient = MagicMock(id=1, deployed=False)
+    llmclient = MagicMock(id=1, pk=1, deployed=False)
     llmclient.name = "test_llmclient"
     return {
         "llmclient": llmclient,
@@ -49,16 +49,8 @@ def signal_kwargs() -> SmarterDictType:
     }
 
 
-class TestLLMClientReceivers(SmarterTestBase):
+class TestLLMClientReceivers(TestLLMClientQueuedTasksMixin):
     """Test that each receiver handles its signal, with and without the signal's arguments."""
-
-    def setUp(self):
-        super().setUp()
-        self.tasks = {}
-        for name in TASKS:
-            patcher = patch.object(receivers, name)
-            self.tasks[name] = patcher.start()
-            self.addCleanup(patcher.stop)
 
     def handlers(self):
         for name, function in inspect.getmembers(receivers, inspect.isfunction):
@@ -80,32 +72,33 @@ class TestLLMClientReceivers(SmarterTestBase):
     def test_deploy_and_undeploy_queue_tasks(self):
         kwargs = signal_kwargs()
         receivers.handle_llmclient_deploy(sender=None, **kwargs)
-        self.tasks["deploy_default_api"].delay.assert_called_once_with(llmclient_id=1)
+        self.llmclient_tasks["deploy_default_api"].delay.assert_called_once_with(llmclient_id=1)
         receivers.handle_llmclient_undeploy(sender=None, **kwargs)
-        self.tasks["undeploy_default_api"].delay.assert_called_once_with(llmclient_id=1)
+        self.llmclient_tasks["undeploy_default_api"].delay.assert_called_once_with(llmclient_id=1)
 
     def test_llmclient_called_with_a_body_queues_the_request(self):
         """A call with a request body queues the task that records it."""
         kwargs = signal_kwargs()
         receivers.handle_llmclient_called(sender=None, **kwargs)
-        self.tasks["create_llmclient_request"].delay.assert_called_once_with(1, {"messages": []})
+        self.llmclient_tasks["create_llmclient_request"].delay.assert_called_once_with(1, {"messages": []})
 
     def test_llmclient_called_without_a_body_is_not_an_error(self):
         """A request without a body, e.g. a GET that the view answers with a 405, is logged at DEBUG, not ERROR."""
         kwargs = signal_kwargs()
         kwargs["data"] = None
-        with patch.object(receivers, "logger") as logger:
+        with patch.object(receivers, "logger") as logger, patch.object(queue, "logger") as queue_logger:
             receivers.handle_llmclient_called(sender=None, **kwargs)
         logger.error.assert_not_called()
-        logger.debug.assert_called_once()
-        self.tasks["create_llmclient_request"].delay.assert_not_called()
+        # the queue function, which decides that there is nothing to record, says so.
+        queue_logger.debug.assert_called_once()
+        self.llmclient_tasks["create_llmclient_request"].delay.assert_not_called()
 
     def test_llmclient_called_without_an_llmclient_is_an_error(self):
         """A call without an LLMClient is a programming error, logged at ERROR."""
         with patch.object(receivers, "logger") as logger:
             receivers.handle_llmclient_called(sender=None, data={"messages": []})
         logger.error.assert_called_once()
-        self.tasks["create_llmclient_request"].delay.assert_not_called()
+        self.llmclient_tasks["create_llmclient_request"].delay.assert_not_called()
 
     def test_model_saved_receivers(self):
         """Test the post_save receivers of the llmclient models, for a created and an updated instance."""
@@ -141,17 +134,12 @@ class TestLLMClientReceivers(SmarterTestBase):
         self.assertEqual(request_data["session_key"], session_key)
 
 
-class TestLLMClientTaskLogging(SmarterTestBase):
+class TestLLMClientTaskLogging(TestLLMClientQueuedTasksMixin):
     """Test the lines that the task receivers log for the llmclient tasks: one per signal, at the task's level."""
 
     def setUp(self):
         super().setUp()
         self.capture = WrappedLoggerCapture(self, receivers.logger)
-        self.tasks = {}
-        for name in TASKS + ("deploy_custom_api",):
-            patcher = patch.object(receivers, name)
-            self.tasks[name] = patcher.start()
-            self.addCleanup(patcher.stop)
 
     def test_deploy_failed_logs_why_at_error(self):
         receivers.handle_llmclient_deploy_failed(sender=None, llmclient_id=7, reason="it was not found", task_id="t")
@@ -204,13 +192,15 @@ class TestLLMClientTaskLogging(SmarterTestBase):
         self.assertEqual(self.capture.count(logging.WARNING), 3)
 
     def test_deployed_logs_the_default_host_and_deploys_the_custom_host(self):
-        llmclient = MagicMock(id=1, default_host="sales.example.com", custom_host="chat.example.org")
+        llmclient = MagicMock(
+            id=1, pk=1, deployed=True, default_host="sales.example.com", custom_host="chat.example.org"
+        )
         llmclient.name = "sales"
         receivers.handle_llmclient_deployed(sender=None, llmclient=llmclient, task_id="t")
         info = self.capture.text(logging.INFO)
         self.assertIn("LLMClient sales has been deployed to sales.example.com task_id: t", info)
         self.assertIn("deploying llmclient sales on chat.example.org", info)
-        self.tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=1)
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=1)
 
     def test_pre_deploy_custom_api_names_the_custom_host(self):
         receivers.handle_pre_deploy_custom_api(

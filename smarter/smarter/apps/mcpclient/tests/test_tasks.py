@@ -15,7 +15,7 @@ from unittest import mock
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.mcpclient.models import MCPClient, MCPConnectionStatus
-from smarter.apps.mcpclient.tasks import refresh_mcpclient, refresh_mcpclients
+from smarter.apps.mcpclient.tasks.refresh import refresh_mcpclient, refresh_mcpclients
 
 from .base_classes import TEST_SERVER_NAME, MCPClientTestBase, mock_mcp_server
 
@@ -55,8 +55,8 @@ class TestMCPClientTasks(MCPClientTestBase):
     def test_refresh_mcpclients(self):
         """Test that refresh_mcpclients() queues a refresh of every active MCPClient."""
         inactive = self.new_mcpclient("test_mcpclient_tasks_inactive", is_active=False)
-        with mock.patch("smarter.apps.mcpclient.tasks.refresh_mcpclient") as task:
-            count = refresh_mcpclients()
+        task = self.mcpclient_tasks["refresh_mcpclient"]
+        count = refresh_mcpclients()
         queued = [call.args[0] for call in task.delay.call_args_list]
         self.assertEqual(count, len(queued))
         self.assertIn(self.mcpclient.pk, queued)

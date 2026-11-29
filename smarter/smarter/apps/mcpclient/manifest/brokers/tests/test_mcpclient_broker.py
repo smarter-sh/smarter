@@ -21,6 +21,7 @@ from smarter.apps.mcpclient.manifest.brokers.mcpclient import (
 )
 from smarter.apps.mcpclient.manifest.models.mcpclient.model import SAMMCPClient
 from smarter.apps.mcpclient.models import MCPClient, MCPConnectionStatus
+from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMixin
 from smarter.apps.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
@@ -37,11 +38,10 @@ logger = logging.getSmarterLogger(__name__)
 TOKEN_SECRET_NAME = "test_mcpclient_token"
 """The credentials Secret named by ./data/mcpclient-bearer.yaml."""
 TOKEN_VALUE = "test-mcpclient-token-value"
-REFRESH_PATCH = "smarter.apps.mcpclient.receivers.refresh_mcpclient"
 
 
 # pylint: disable=too-many-public-methods
-class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass):
+class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     """
     Test the Smarter SAMMCPClientBroker.
 
@@ -71,9 +71,7 @@ class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass):
         self._broker_class = SAMMCPClientBroker
         self._here = os.path.abspath(os.path.dirname(__file__))
         self._manifest_filespec = self.get_data_full_filepath("mcpclient.yaml")
-        patcher = mock.patch(REFRESH_PATCH)
-        self.refresh = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.refresh = self.mcpclient_tasks["refresh_mcpclient"]
         self.addCleanup(MCPClient.objects.filter(user_profile=self.user_profile).delete)
 
     @property

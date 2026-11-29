@@ -69,7 +69,7 @@ returns:
 
 ``remote``
     :class:`~smarter.apps.llmtool.runner.runner.RemoteToolRunner` sends each call, as JSON, in the Celery
-    task ``run_tool_call`` (:mod:`smarter.apps.llmtool.tasks`), on the queue
+    task ``run_tool_call`` (:mod:`smarter.apps.llmtool.tasks.tool_calls`), on the queue
     ``SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE`` (``tools_celery_task_queue``), and waits for its result
     in the result backend, the broker's Redis. The tool worker rebuilds the call with its kind's model,
     registered in ``TOOL_CALL_MODELS``, runs it in process, and returns its result. The app waits four

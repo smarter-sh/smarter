@@ -6,7 +6,7 @@ from django.db.models.query import QuerySet
 
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.tasks import create_charge
+from smarter.apps.account.tasks.queue import queue_create_charge
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.prompt.models import (
     Prompt,
@@ -14,9 +14,9 @@ from smarter.apps.prompt.models import (
     PromptPluginUsage,
     PromptToolCall,
 )
-from smarter.apps.prompt.tasks import (
-    create_prompt_plugin_usage,
-    create_prompt_tool_call_history,
+from smarter.apps.prompt.tasks.queue import (
+    queue_create_prompt_plugin_usage,
+    queue_create_prompt_tool_call_history,
 )
 from smarter.apps.provider.models import (
     Provider,
@@ -507,7 +507,7 @@ class ChatDbMixin(AccountMixin):
         function_args = kwargs.get("function_args", None)
         request = kwargs.get("request", None)
         response = kwargs.get("response", None)
-        create_prompt_tool_call_history.delay(prompt_id, plugin_id, function_name, function_args, request, response)
+        queue_create_prompt_tool_call_history(prompt_id, plugin_id, function_name, function_args, request, response)
 
     def db_insert_chat_plugin_usage(self, *args, **kwargs):
         """
@@ -546,7 +546,7 @@ class ChatDbMixin(AccountMixin):
         plugin = kwargs.get("plugin", None)
         plugin_id = plugin.id if plugin else None
         input_text = kwargs.get("input_text", None)
-        create_prompt_plugin_usage.delay(prompt_id=prompt_id, plugin_id=plugin_id, input_text=input_text)
+        queue_create_prompt_plugin_usage(prompt_id, plugin_id, input_text)
 
     def db_insert_charge(
         self,
@@ -614,12 +614,12 @@ class ChatDbMixin(AccountMixin):
         provider_name = getattr(self, "provider_name", None)
         model = getattr(self, "model", None)
         for resource_locator in resource_locators:
-            create_charge.delay(
-                resource_locator=resource_locator,
-                charge_type=charge_type,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
+            queue_create_charge(
+                resource_locator,
+                charge_type,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
                 provider=provider_name,
                 model=model,
             )

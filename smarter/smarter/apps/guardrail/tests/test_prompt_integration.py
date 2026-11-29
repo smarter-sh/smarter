@@ -21,10 +21,12 @@ from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.guardrail.services import GuardrailBlockedError
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.apps.prompt.models import Prompt
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
@@ -41,12 +43,7 @@ CREATE_PATCH = (
 )
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 
 def completion(content: str) -> ChatCompletion:
@@ -63,7 +60,7 @@ def completion(content: str) -> ChatCompletion:
     )
 
 
-class TestGuardrailPromptIntegration(GuardrailTestBase):
+class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
     """Test the protection of prompts by guardrails."""
 
     llmclient: LLMClient

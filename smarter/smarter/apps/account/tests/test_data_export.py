@@ -28,7 +28,6 @@ from smarter.apps.account.data_export import (
     owned_resources,
     redact_secret,
     run_data_export,
-    start_data_export,
 )
 from smarter.apps.account.models import (
     DataExport,
@@ -36,12 +35,14 @@ from smarter.apps.account.models import (
     DataExportStep,
     User,
 )
-from smarter.apps.account.tasks import (
+from smarter.apps.account.tasks.data_exports import (
     create_data_export,
 )
-from smarter.apps.account.tasks import (
+from smarter.apps.account.tasks.data_exports import (
     delete_expired_data_exports as delete_expired_data_exports_task,
 )
+from smarter.apps.account.tasks.queue import queue_create_data_export
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.connection.tests.factories import secret_factory
 from smarter.apps.infrastructure.providers import configure_provider
@@ -53,10 +54,9 @@ from smarter.apps.infrastructure.services import (
 from smarter.apps.secret.models import Secret
 
 SECRET_VALUE = "sk-data-export-test-value-1234567890"
-TASK = "smarter.apps.account.tasks.create_data_export"
 
 
-class TestDataExport(TestAccountMixin):
+class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     """Export a user's manifests, zip them, save them to private storage, and email the link."""
 
     secret_name: str
@@ -201,13 +201,12 @@ class TestDataExport(TestAccountMixin):
     # --------------------------------------------------------------------------
     def test_start_queues_the_task_once(self):
         """Starting an export queues its task; starting again while it runs returns the same export."""
-        with patch(TASK) as task:
-            export, started = start_data_export(self.user)
-            again, started_again = start_data_export(self.user)
+        export, started = queue_create_data_export(self.user)
+        again, started_again = queue_create_data_export(self.user)
         self.assertTrue(started)
         self.assertFalse(started_again)
         self.assertEqual(again.pk, export.pk)
-        task.delay.assert_called_once_with(export.pk)
+        self.account_tasks["create_data_export"].delay.assert_called_once_with(export.pk)
 
     def test_start_after_a_stale_export(self):
         """An export that was abandoned doesn't keep the user from starting another."""
@@ -217,8 +216,7 @@ class TestDataExport(TestAccountMixin):
         stale.refresh_from_db()
         self.assertTrue(stale.is_stale)
         self.assertFalse(stale.is_in_progress)
-        with patch(TASK):
-            export, started = start_data_export(self.user)
+        export, started = queue_create_data_export(self.user)
         self.assertTrue(started)
         self.assertNotEqual(export.pk, stale.pk)
 
@@ -226,9 +224,9 @@ class TestDataExport(TestAccountMixin):
         """A user may start only a few exports a day."""
         for _ in range(DATA_EXPORTS_PER_DAY):
             DataExport.objects.create(user=self.user, status=DataExportStatus.SUCCEEDED)
-        with patch(TASK) as task, self.assertRaises(DataExportStartRefused):
-            start_data_export(self.user)
-        task.delay.assert_not_called()
+        with self.assertRaises(DataExportStartRefused):
+            queue_create_data_export(self.user)
+        self.account_tasks["create_data_export"].delay.assert_not_called()
         overview = DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.exports_left_today, 0)
 
@@ -236,10 +234,11 @@ class TestDataExport(TestAccountMixin):
         """A user without an email address can't be sent the link."""
         user = User(username=f"no_email_{self.hash_suffix}", email="")
         with (
-            patch.object(data_export, "latest_data_export", return_value=None),
+            # the queue function reads the latest export, with the name it imported.
+            patch("smarter.apps.account.tasks.queue.latest_data_export", return_value=None),
             self.assertRaises(DataExportStartRefused),
         ):
-            start_data_export(user)
+            queue_create_data_export(user)
 
     def test_overview(self):
         """The overview names the address, the link's lifetime, the limit, and the latest export."""

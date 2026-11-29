@@ -28,9 +28,9 @@ Task execution and domain registration are logged using the smarter logging libr
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously register an llmclient custom domain:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_register_custom_domain`, never with ``.delay()`` (issue #1098):
 
-    register_custom_domain.delay(account_id, domain_name)
+    queue_register_custom_domain(account_id, domain_name)
 
 Raises
 ------
@@ -66,7 +66,6 @@ from smarter.workers.celery import app
 
 from .exceptions import LLMClientCustomDomainExists
 from .utils import is_taskable
-from .verify_custom_domain import verify_custom_domain
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
@@ -99,6 +98,10 @@ def already_registered(account: Account, account_id: int, domain_name: str, task
     :param task_id: The task's id, for logging and the signal.
     :returns: True if the domain is already registered.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     try:
         existing = LLMClientCustomDomain.objects.get(user_profile__account=account, domain_name=domain_name)
         certificate_id = infrastructure.certificates.get_certificate_id(domain_name)
@@ -112,7 +115,7 @@ def already_registered(account: Account, account_id: int, domain_name: str, task
             existing.set_verification_status(
                 LLMClientCustomDomain.VerificationStatusChoices.VERIFYING, "Verification has started."
             )
-            verify_custom_domain.delay(hosted_zone_id=existing.aws_hosted_zone_id)
+            queue.queue_verify_custom_domain(existing.aws_hosted_zone_id)
         post_register_custom_domain.send(
             sender=register_custom_domain,
             account_id=account_id,
@@ -163,6 +166,10 @@ def create_validation_records(
     :raises CertificateTimeout: If its records are still not generated after the last attempt.
     :raises DNSRecordTimeout: If a record is still not in the zone after the last attempt.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     try:
         infrastructure.certificates.create_validation_records(certificate_id, max_attempts=1)
     except (CertificateNotFound, CertificateTimeout, DNSRecordTimeout) as e:
@@ -178,10 +185,7 @@ def create_validation_records(
             attempt + 1,
             task_id,
         )
-        register_custom_domain.apply_async(
-            kwargs={"account_id": account_id, "domain_name": domain_name, "attempt": attempt + 1},
-            countdown=countdown,
-        )
+        queue.queue_register_custom_domain(account_id, domain_name, attempt=attempt + 1, countdown=countdown)
         return False
     return True
 
@@ -237,6 +241,10 @@ def register_custom_domain(account_id: int, domain_name: str, attempt: int = 1) 
     Exception
         Any exception raised during the registration process will trigger a retry according to Celery settings.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     if not is_taskable():
         return False
 
@@ -293,7 +301,7 @@ def register_custom_domain(account_id: int, domain_name: str, attempt: int = 1) 
     if not create_validation_records(certificate_id, account_id, domain_name, attempt, task_id):
         return None
     host.set_verification_status(LLMClientCustomDomain.VerificationStatusChoices.VERIFYING, "Verification has started.")
-    verify_custom_domain.delay(hosted_zone_id=host.aws_hosted_zone_id)
+    queue.queue_verify_custom_domain(host.aws_hosted_zone_id)
     post_register_custom_domain.send(
         sender=register_custom_domain, account_id=account_id, domain_name=domain_name, task_id=task_id
     )

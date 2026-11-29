@@ -8,7 +8,9 @@ so each test sees what the request itself did: it checks, records a message, and
 
 from unittest.mock import MagicMock
 
+from smarter.apps.llmhost import tasks
 from smarter.apps.llmhost.admin import LLMHostComputeAdmin
+from smarter.apps.llmhost.const import RECONCILE_INTERVAL_SECONDS
 from smarter.apps.llmhost.manifest.brokers.llmhost_compute import (
     compute_spec_to_django_orm,
 )
@@ -23,11 +25,15 @@ from smarter.apps.llmhost.services import (
     LLMHostConfigurationError,
 )
 from smarter.apps.llmhost.tasks import (
+    queue,
     queue_delete,
     queue_destroy,
     queue_launch,
     queue_reconcile,
+    queue_reconcile_compute_later,
 )
+from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueueConventionTests
 
 from .base_classes import LLMHostTestBase
 
@@ -134,3 +140,34 @@ class TestQueue(LLMHostTestBase):
             admin.reconcile(request, LLMHostCompute.objects.filter(pk=compute.pk))
         queued["reconcile_llmhost_compute"].assert_called_once_with(compute.pk)
         admin.message_user.assert_called_once_with(request, f"{compute}: {SAMLLMHostQueuedMessage.RECONCILE.value}")
+
+
+PREFIX = "smarter.apps.llmhost.tasks."
+
+QUEUED_TASKS = {
+    "delete_llmhost": f"{PREFIX}delete_llmhost",
+    "delete_llmhost_nodegroup": f"{PREFIX}delete_llmhost_nodegroup",
+    "destroy_llmhost": f"{PREFIX}destroy_llmhost",
+    "launch_llmhost": f"{PREFIX}launch_llmhost",
+    "reconcile_llmhost_compute": f"{PREFIX}reconcile_llmhost_compute",
+}
+"""The Celery name of each task that queue.py queues, which waiting messages use."""
+
+
+class TestLLMHostQueueConvention(SmarterTestBase, QueueConventionTests):
+    """Every llmhost task is queued by queue.py, or sent by Celery Beat, and nothing else (ADR-030, rule 10)."""
+
+    queue_module = queue
+    tasks_package = tasks
+    task_name_prefix = PREFIX
+    queued_task_names = QUEUED_TASKS
+    # Celery Beat sends them, by their names.
+    not_queued = frozenset({"charge_llmhost_computes", "reconcile_llmhost_computes", "refresh_llmhost_status"})
+
+
+class TestQueueReconcileLater(LLMHostTestBase):
+    """A task that waits for a node group queues the reconciliation again, after the interval, rather than sleep."""
+
+    def test_reconcile_again_later(self):
+        queue_reconcile_compute_later(7, attempt=3)
+        self.requeued.assert_called_once_with((7, 3), countdown=RECONCILE_INTERVAL_SECONDS)

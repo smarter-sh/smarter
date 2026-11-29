@@ -2,7 +2,8 @@
 
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.llmclient.models import LLMClientCustomDomain
-from smarter.apps.llmclient.tasks import verify_custom_domain
+from smarter.apps.llmclient.tasks.queue import queue_verify_custom_domain
+from smarter.apps.llmclient.tasks.verify_custom_domain import verify_custom_domain
 from smarter.lib.django.management.base import SmarterCommand
 
 
@@ -56,9 +57,7 @@ class Command(SmarterCommand):
             )
         else:
             print(f"Verifying {domain} as a Celery task.")
-            verify_custom_domain.delay(
-                hosted_zone_id=custom_domain.aws_hosted_zone_id, sleep_interval=1800, max_attempts=48
-            )
+            queue_verify_custom_domain(custom_domain.aws_hosted_zone_id, sleep_interval=1800, max_attempts=48)
             ns_records = infrastructure.dns.get_name_servers(custom_domain.aws_hosted_zone_id)
 
             self.handle_completed_success(

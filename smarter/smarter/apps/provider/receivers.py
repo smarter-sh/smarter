@@ -61,9 +61,9 @@ def handle_model_verification_requested(sender, instance: ProviderModel, **kwarg
     logger.info("Model verification requested for model: %s", instance.name)
 
     # pylint: disable=C0415
-    from .tasks import verify_provider_model
+    from smarter.apps.provider.tasks.queue import queue_verify_provider_model
 
-    verify_provider_model.delay(provider_model_id=instance.id)
+    queue_verify_provider_model(instance)
 
 
 @receiver(model_verification_success, dispatch_uid="model_verification_success_receiver")
@@ -147,9 +147,9 @@ def handle_provider_verification_requested(sender, instance: Provider, **kwargs)
     logger.info("Test requested for provider: %s", instance.name)
 
     # pylint: disable=C0415
-    from .tasks import verify_provider
+    from smarter.apps.provider.tasks.queue import queue_verify_provider
 
-    verify_provider.delay(provider_id=instance.id)
+    queue_verify_provider(instance)
 
 
 @receiver(provider_verification_success, dispatch_uid="verification_success_receiver")

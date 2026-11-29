@@ -28,9 +28,9 @@ Task execution and request data are logged using the smarter logging library, wi
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously create llmclient request records:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_llmclient_request`, never with ``.delay()`` (issue #1098):
 
-    create_llmclient_request.delay(llmclient_id, request_data)
+    queue_llmclient_request(llmclient, request_data)
 
 Raises
 ------

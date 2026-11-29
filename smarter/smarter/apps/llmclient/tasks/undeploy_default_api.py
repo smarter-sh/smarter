@@ -28,9 +28,9 @@ Task execution and undeployment actions are logged using the smarter logging lib
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously undeploy an llmclient default API domain:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_undeploy_default_api`, never with ``.delay()`` (issue #1098):
 
-    undeploy_default_api.delay(llmclient_id)
+    queue_undeploy_default_api(llmclient)
 
 Raises
 ------

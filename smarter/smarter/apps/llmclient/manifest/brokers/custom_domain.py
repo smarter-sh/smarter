@@ -437,14 +437,14 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
         domain's DNS settings.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmclient.tasks import register_custom_domain
+        from smarter.apps.llmclient.tasks.queue import queue_register_custom_domain
 
         command = SmarterJournalCliCommands(self.deploy.__name__)
         if self.name is None or not self.custom_domain:
             raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.account:
             raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} has no account.", thing=self.kind, command=command)
-        register_custom_domain.delay(account_id=self.account.id, domain_name=self.custom_domain.domain_name)
+        queue_register_custom_domain(self.account.pk, self.custom_domain.domain_name)
         return self.json_response_ok(
             command=command,
             data={"message": f"{self.kind} {self.name} ({self.custom_domain.domain_name}) is being registered."},

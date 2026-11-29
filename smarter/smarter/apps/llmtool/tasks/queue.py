@@ -1,0 +1,71 @@
+"""
+The one place that queues the llmtool app's Celery tasks.
+
+Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
+``<task>.apply_async()`` anywhere else (ADR-030, rule 10, issue #1098). So this module is where to look for what
+queues a task, and the one place that a test patches so that nothing reaches a real worker. Celery Beat sends
+``check_extension_updates`` by its name.
+"""
+
+from typing import Optional
+
+from celery.result import AsyncResult
+from django.db import transaction
+
+from smarter.lib.typing import SmarterDictType
+
+from .plugins import create_plugin_selector_history
+from .tool_calls import run_tool_call
+
+
+def queue_create_plugin_selector_history(
+    plugin_id: int,
+    user_id: Optional[int],
+    input_text: Optional[str],
+    messages: Optional[list[SmarterDictType]],
+    search_term: str,
+) -> None:
+    """
+    Queue :func:`~smarter.apps.llmtool.tasks.plugins.create_plugin_selector_history`, which records why a plugin was selected.
+
+    The ``plugin_selected`` receiver calls it. It is a record, so there is nothing to check. It is queued once the
+    current transaction commits.
+
+    :param plugin_id: The plugin's id.
+    :param user_id: The id of the user whose prompt selected it, if any.
+    :param input_text: The text that selected it, if any.
+    :param messages: The conversation that selected it, if there is no input text.
+    :param search_term: The search term that matched.
+    """
+    kwargs = {
+        "plugin_id": plugin_id,
+        "user_id": user_id,
+        "input_text": input_text,
+        "messages": messages,
+        "search_term": search_term,
+    }
+    transaction.on_commit(lambda: create_plugin_selector_history.delay(**kwargs))
+
+
+def queue_run_tool_call(
+    kind: str, call_json: str, label_json: Optional[str], queue_name: str, expires: float
+) -> AsyncResult:
+    """
+    Send :func:`~smarter.apps.llmtool.tasks.tool_calls.run_tool_call` to the worker that runs a kind of tool call.
+
+    The tool runner (:mod:`smarter.apps.llmtool.runner`) calls it, and waits for the result. Unlike every other queue
+    function, it sends the task at once, not when the transaction commits: its caller waits for the result in the
+    same request, so it can't wait for a commit that comes after it.
+
+    :param kind: The call's ``kind``, e.g. ``http``.
+    :param call_json: The call, as JSON.
+    :param label_json: What the call is for, as JSON, or None.
+    :param queue_name: The queue of the worker that runs the kind of call: the tool worker's, or the Extensions'.
+    :param expires: Seconds after which a worker drops the call rather than run it, since nobody waits for it then.
+    :returns: The task's result, which the caller waits for.
+    """
+    async_result = run_tool_call.apply_async(args=(kind, call_json, label_json), queue=queue_name, expires=expires)
+    return async_result
+
+
+__all__ = ["queue_create_plugin_selector_history", "queue_run_tool_call"]

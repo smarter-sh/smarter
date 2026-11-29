@@ -413,7 +413,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         """
         Create or update the MCPClient from the manifest.
 
-        Saving the MCPClient queues :func:`~smarter.apps.mcpclient.tasks.refresh_mcpclient`,
+        Saving the MCPClient queues :func:`~smarter.apps.mcpclient.tasks.refresh.refresh_mcpclient`,
         which connects to the MCP server and records the result in the MCPClient's status.
 
         .. note::

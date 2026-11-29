@@ -109,7 +109,7 @@ class TestSearchServices(MCPServerTestBase):
         for hit in results.hits:
             self.assertEqual(hit.kind, RepositoryFileKind.DOCUMENTATION)
         self.assertEqual(results.not_indexed, [self.unindexed_repository.name])
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_search_code_under_a_folder(self):
         """Only code under the folder is searched."""

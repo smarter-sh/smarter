@@ -32,11 +32,11 @@ forwarded. Its name, description and other settings are kept, so that its manife
 once its value is set. Other resources refer to Secrets by name, and their manifests hold no credentials.
 
 The user can close the dialog at any time: the export runs in the Celery task
-:func:`smarter.apps.account.tasks.create_data_export`, and the email comes anyway. Opening the dialog
+:func:`smarter.apps.account.tasks.data_exports.create_data_export`, and the email comes anyway. Opening the dialog
 again while an export runs follows it from where it is. A user may start five exports a day. Each one is
 recorded in a :class:`~smarter.apps.account.models.DataExport`, which the Django admin lists, read-only,
 as a record of who exported their data, and when. Private storage deletes each zip file a day after it
-was saved, and the Celery Beat task :func:`smarter.apps.account.tasks.delete_expired_data_exports`
+was saved, and the Celery Beat task :func:`smarter.apps.account.tasks.data_exports.delete_expired_data_exports`
 deletes any whose link has expired, every six hours: within about seven hours of the email.
 
 The dialog calls the console's account api: ``GET /api/web/account/data-export/`` for what it says before
