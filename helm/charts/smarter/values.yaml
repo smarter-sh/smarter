@@ -299,6 +299,17 @@ infrastructureSecrets:
 # -----------------------------------------------------------------------------
 global:
   appName: smarter
+  # The replicas of the platform's scalable Deployments: the api, the Celery worker, the tool worker,
+  # the Extension worker and the egress proxy each start with this many pods, and their autoscalers
+  # (hpa, keda) never scale them below it. Their maximums are their own (hpa.maxReplicas,
+  # keda.workers.<worker>.maxReplicas), so load still scales them out.
+  #   1: lite, the default. Long idle periods, at the lowest cost: one pod of each, which serves the
+  #      first request after a quiet week at once, and a burst waits for the autoscalers to add pods.
+  #      The api's rolling update then starts the new pod before it stops the old one.
+  #   3: production. Responsive under varying load, idle periods included: a class can arrive at
+  #      once without waiting for new pods, and a spot node's replacement leaves pods on other nodes.
+  # Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount.
+  replicaCount: 1
   image:
     pullPolicy: Always
     repository: mcdaniel0073/smarter
@@ -347,7 +358,6 @@ global:
 # Smarter api (uvicorn web server) Configuration
 # -----------------------------------------------------------------------------
 api:
-  replicaCount: 2
   # The number of uvicorn worker processes in each app pod (uvicorn --workers). Each worker
   # is a separate Python process that loads all of Django, about 300 MB at rest, and runs
   # Python on at most one core at a time, so give resources.limits.cpu at least one core per
@@ -389,7 +399,7 @@ api:
       # HorizontalPodAutoscaler measures CPU against it, so with
       # hpa.targetCPUUtilizationPercentage at 75 it adds pods when they average about
       # 0.19 vCPU each, well before a uvicorn worker saturates its one core. A whole core
-      # per pod, times hpa.minReplicas, reserved more than one node's CPU for pods that
+      # per pod, times global.replicaCount, reserved more than one node's CPU for pods that
       # sat idle.
       cpu: "250m"
       # About 300 MB for the uvicorn worker (api.workers) at rest, plus headroom for the
@@ -407,7 +417,8 @@ api:
   # node (spot capacity, a node group at its max size), the new pod stays Pending and the
   # deploy never finishes. maxUnavailable: 1 lets it stop one old pod to make room, so the
   # deploy always completes, with one pod fewer than replicas for a minute or so at worst.
-  # Keep it at or below api.podDisruptionBudget.maxUnavailable, and hpa.minReplicas above it.
+  # Keep it at or below api.podDisruptionBudget.maxUnavailable. With global.replicaCount 1, the
+  # Deployment ignores it, and uses maxSurge 1 and maxUnavailable 0 (templates/deployment-api.yaml).
   rollingUpdate:
     maxSurge: 1
     maxUnavailable: 1
@@ -442,7 +453,6 @@ service:
 # use the most memory above their requests. Each Celery worker process loads Django;
 # the infrastructure worker used about 1.1Gi with 4 of them, and beat about 380Mi.
 worker:
-  replicaCount: 2
   # How the worker runs its tasks (celery worker --pool), and how many at once (--concurrency).
   # prefork runs each task in a process of its own, forked from the worker's main process, which
   # freezes its objects first so that the processes share their memory (issue #1118). threads runs
@@ -493,9 +503,9 @@ workerInfrastructure:
 # templates/deployment-worker-tools.yaml.
 workerTools:
   enabled: false
-  replicaCount: 2
   # concurrent tool calls per pod, threads of one process (pool). Tool calls wait on the network, rarely
-  # on the cpu, so scale with replicaCount rather than past what resources.limits.memory holds.
+  # on the cpu, so scale with replicas (global.replicaCount, keda) rather than past what
+  # resources.limits.memory holds.
   concurrency: 4
   # threads or prefork (celery worker --pool), as worker.pool describes. threads by default: tool calls
   # wait on the network, each kind of call has a timeout of its own, and the app stops waiting for a call
@@ -518,7 +528,6 @@ workerTools:
   # Redis user extensions' password, from smarter-infrastructure's smarter-redis-users. See
   # templates/deployment-worker-extensions.yaml.
   extensions:
-    replicaCount: 2
     # concurrent Extension calls per pod, each in a process forked for it from the worker's loaded parent,
     # and discarded after it.
     concurrency: 2
@@ -555,7 +564,6 @@ egressProxy:
   enabled: false
   # ghcr.io/stripe/smokescreen, Stripe's own image (distroless, non-root), pinned by digest.
   image: "ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8"
-  replicaCount: 2
   port: 4750
   # report: allow every host, and log the ones that allowedDomains doesn't list (stage 1, a week of
   # the live traffic's inventory). enforce: refuse them (stage 2).
@@ -617,12 +625,11 @@ deployment:
 # -----------------------------------------------------------------------------
 # Horizontal Pod Autoscaler Configuration
 # ----------------------------------------------------------------------------
-# minReplicas, targetMemoryUtilizationPercentage and behavior apply to the app's
+# targetMemoryUtilizationPercentage and behavior apply to the app's
 # HorizontalPodAutoscaler (templates/hpa-api.yaml); maxReplicas and
 # targetCPUUtilizationPercentage apply to it and to the Celery worker's
-# (templates/hpa-worker.yaml).
+# (templates/hpa-worker.yaml). Their minimum is global.replicaCount.
 hpa:
-  minReplicas: 3
   maxReplicas: 25
   targetCPUUtilizationPercentage: 75
   # Measured against api.resources.requests.memory. The uvicorn worker of an idle pod
@@ -653,8 +660,8 @@ hpa:
 # tasks wait behind it. When enabled, each worker gets a KEDA ScaledObject (templates/scaledobject-workers.yaml),
 # which creates and owns its HorizontalPodAutoscaler, in place of hpa-worker.yaml, and the workers'
 # Deployments leave their replicas to it. Each scales out by one replica per listLength waiting tasks, or
-# when its pods' CPU passes cpuUtilization, between minReplicas and maxReplicas. Never to zero: Beat's
-# entries and the tool calls need a worker ready.
+# when its pods' CPU passes cpuUtilization, between global.replicaCount and maxReplicas (the infrastructure
+# worker from its own minReplicas). Never to zero: Beat's entries and the tool calls need a worker ready.
 #
 # It needs, from smarter-infrastructure: the KEDA operator on the cluster (install_keda), the Redis user keda,
 # whose password is in the Secret smarter-redis-users, and the Secret smarter-redis-keda, which the
@@ -680,7 +687,6 @@ keda:
   workers:
     # hpa-worker.yaml's maximum, hpa.maxReplicas
     worker:
-      minReplicas: 2
       maxReplicas: 25
       listLength: 10
       cpuUtilization: 75
@@ -691,12 +697,10 @@ keda:
       cpuUtilization: 75
     # with workerTools.enabled
     workerTools:
-      minReplicas: 2
       maxReplicas: 10
       listLength: 10
       cpuUtilization: 75
     workerExtensions:
-      minReplicas: 2
       maxReplicas: 6
       listLength: 5
       cpuUtilization: 75

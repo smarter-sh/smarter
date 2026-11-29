@@ -28,7 +28,7 @@ metadata:
   name: "{{ .Values.global.appName }}-egress-proxy"
   namespace: "{{ .Release.Namespace }}"
 spec:
-  replicas: {{ .Values.egressProxy.replicaCount | default 2 }}
+  replicas: {{ include "smarter.replicaCount" . }}
   revisionHistoryLimit: 10
   selector:
     matchLabels:

@@ -66,6 +66,10 @@ env:
   # KEDA (issue #1097): the Celery workers scale on their queues' length as well as on CPU. It needs
   # smarter-infrastructure's KEDA operator, and Redis restarted once with the user keda.
   KEDA_ENABLED: "true"
+  # The replicas of the api, the Celery worker, the tool worker, the Extension worker and the egress proxy, and
+  # their autoscalers' minimum (the chart's global.replicaCount). 1: lite, for long idle periods at the lowest
+  # cost. 3: production, responsive under varying load.
+  REPLICA_COUNT: "1"
 
 jobs:
   #----------------------------------------------------------------------------
@@ -175,9 +179,10 @@ jobs:
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-pat: ${{ secrets.DOCKERHUB_PAT }}
           dockerhub-tag: ${{ env.VERSION }}
-          # the egress proxy and KEDA, from env above
+          # the egress proxy, KEDA and the replicas, from env above
           egress-proxy-enabled: ${{ env.EGRESS_PROXY_ENABLED }}
           keda-enabled: ${{ env.KEDA_ENABLED }}
+          replica-count: ${{ env.REPLICA_COUNT }}
           fernet-encryption-key: ${{ secrets.FERNET_ENCRYPTION_KEY }}
           fireworks-api-key: ${{ secrets.FIREWORKS_API_KEY }}
           google-service-account-b64: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_B64 }}

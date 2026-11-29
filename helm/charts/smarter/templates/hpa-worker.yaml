@@ -28,7 +28,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: "{{ .Values.global.appName }}-worker"
-  minReplicas: 1
+  minReplicas: {{ include "smarter.replicaCount" . }}
   maxReplicas: {{ .Values.hpa.maxReplicas | default 25 }}
   metrics:
     - type: Resource
