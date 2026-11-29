@@ -10,7 +10,6 @@ Django Signal Receivers for mcpclient.
 
 # pylint: disable=W0613,C0115
 
-from django.db import transaction
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
@@ -30,7 +29,7 @@ from .signals import (
     mcpclient_tool_failed,
     mcpclient_tool_responded,
 )
-from .tasks import refresh_mcpclient
+from .tasks.queue import queue_refresh_mcpclient
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
@@ -46,9 +45,7 @@ def mcpclient_saved(sender, instance: MCPClient, created: bool, **kwargs):
     """
     action = "created" if created else "updated"
     logger.info("%s %s (id %s)", action, instance, instance.pk)
-    if instance.is_active and instance.endpoint_url:
-        mcpclient_id = instance.pk
-        transaction.on_commit(lambda: refresh_mcpclient.delay(mcpclient_id))
+    queue_refresh_mcpclient(instance)
 
 
 @receiver(pre_delete, sender=MCPClient)

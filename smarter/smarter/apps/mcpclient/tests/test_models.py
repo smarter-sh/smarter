@@ -8,8 +8,6 @@ Test :mod:`smarter.apps.mcpclient.models`.
     be documented.
 """
 
-from unittest import mock
-
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -101,15 +99,15 @@ class TestMCPClientModel(MCPClientTestBase):
         MCPClient.objects.filter(pk=mcpclient.pk).update(**connected)
         mcpclient.refresh_from_db()
 
-        with mock.patch("smarter.apps.mcpclient.receivers.refresh_mcpclient"):
-            mcpclient.description = "a new description"
-            mcpclient.save()
-            mcpclient.refresh_from_db()
-            self.assertEqual(mcpclient.status, MCPConnectionStatus.CONNECTED)
-            self.assertEqual(mcpclient.tools, ["old_tool"])
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        mcpclient.description = "a new description"
+        mcpclient.save()
+        mcpclient.refresh_from_db()
+        self.assertEqual(mcpclient.status, MCPConnectionStatus.CONNECTED)
+        self.assertEqual(mcpclient.tools, ["old_tool"])
 
-            mcpclient.endpoint_url = "https://new.example.com/mcp"
-            mcpclient.save(update_fields=["endpoint_url"])
+        mcpclient.endpoint_url = "https://new.example.com/mcp"
+        mcpclient.save(update_fields=["endpoint_url"])
         mcpclient.refresh_from_db()
         self.assertEqual(mcpclient.status, MCPConnectionStatus.UNCONFIGURED)
         self.assertEqual(mcpclient.tools, [])

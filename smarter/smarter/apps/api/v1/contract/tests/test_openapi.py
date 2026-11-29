@@ -58,7 +58,10 @@ from smarter.apps.mcpclient.caching import invalidate_cached_catalog
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.mcpclient.models import MCPClient
-from smarter.apps.mcpclient.tests.base_classes import mock_mcp_server
+from smarter.apps.mcpclient.tests.base_classes import (
+    TestMCPClientQueuedTasksMixin,
+    mock_mcp_server,
+)
 from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.const import PROJECT_ROOT
@@ -252,7 +255,11 @@ class TestOpenApiDocument(ApiV1CliTestBase):
 
 
 class TestOpenApiResponses(
-    OpenApiResponseMixin, ApiV1CliTestBase, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin
+    OpenApiResponseMixin,
+    ApiV1CliTestBase,
+    TestAccountQueuedTasksMixin,
+    TestPromptQueuedTasksMixin,
+    TestMCPClientQueuedTasksMixin,
 ):
     """Test that the api's real responses are valid under the document's response schemas."""
 
@@ -395,14 +402,14 @@ class TestOpenApiResponses(
 
     def test_mcpclient_reads(self):
         """The MCPClients' reads, tools, reconnection and tool call, with an in-process MCP server, against the document."""
-        with mock.patch("smarter.apps.mcpclient.receivers.refresh_mcpclient"):
-            mcpclient = MCPClient.objects.create(
-                name=self.name,
-                user_profile=self.user_profile,
-                transport="http",
-                endpoint_url="https://mcp.example.com/mcp",
-                auth_type="none",
-            )
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        mcpclient = MCPClient.objects.create(
+            name=self.name,
+            user_profile=self.user_profile,
+            transport="http",
+            endpoint_url="https://mcp.example.com/mcp",
+            auth_type="none",
+        )
         self.addCleanup(MCPClient.objects.filter(pk=mcpclient.pk).delete)
         self.addCleanup(invalidate_cached_catalog, mcpclient)
         client = APIClient()
