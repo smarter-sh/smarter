@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.7](https://github.com/smarter-sh/smarter/compare/v1.0.6...v1.0.7) (2026-11-29)
+
+### Bug Fixes
+
+* **helm:** let KEDA's Redis user run its length script ([c54d5ff](https://github.com/smarter-sh/smarter/commit/c54d5ffb950d314ea2b9636bed06e1ac43ecaaaf))
+
 ## [1.0.7-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.6...v1.0.7-alpha.1) (2026-11-29)
 
 ### Bug Fixes
