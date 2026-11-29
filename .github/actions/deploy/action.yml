@@ -196,6 +196,10 @@ inputs:
   togetherai-api-key:
     description: "The TogetherAI API key"
     required: false
+  replica-count:
+    description: "The replicas of the platform's scalable Deployments, the api, the Celery worker, the tool worker, the Extension worker and the egress proxy (the chart's global.replicaCount), and their autoscalers' minimum. 1: lite, for long idle periods at the lowest cost. 3: production, responsive under varying load. Beat and the infrastructure worker keep one replica"
+    required: false
+    default: "1"
   keda-enabled:
     description: "Scale the Celery workers on their queues' length with KEDA (the chart's keda.enabled, issue #1097), rather than the worker's CPU-only HPA. It needs the KEDA operator on the cluster and smarter-infrastructure's Redis user keda, its Secret smarter-redis-keda and the network policy that admits KEDA to Redis. false: the CPU-only HPA and fixed replicas"
     required: false
@@ -639,6 +643,7 @@ runs:
           --set workerTools.enabled=${{ inputs.tool-worker-enabled == 'true' }} \
           --set egressProxy.enabled=${{ inputs.egress-proxy-enabled == 'true' }} \
           --set keda.enabled=${{ inputs.keda-enabled == 'true' }} \
+          --set global.replicaCount=${{ inputs.replica-count }} \
           --set slackBot.enabled=${{ inputs.slack-bot-token != '' && inputs.slack-app-token != '' && inputs.slack-bot-agent-url != '' }} \
           --set slackBot.agentUrl="${{ inputs.slack-bot-agent-url }}" \
           --set databaseInit.notifySlackChannel="${{ inputs.slack-notify-channel }}" \
