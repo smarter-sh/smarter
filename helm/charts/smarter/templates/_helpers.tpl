@@ -401,6 +401,19 @@ initContainers:
 {{- end }}
 
 {{/*
+The replicas of each of the platform's scalable Deployments, global.replicaCount: the api, the Celery
+worker, the tool worker, the Extension worker and the egress proxy each start with this many pods, and
+their autoscalers (hpa-api.yaml, hpa-worker.yaml, scaledobject-workers.yaml) never go below it. 1, the
+default, is the lite deployment, for long idle periods at the lowest cost; 3 is the production one.
+Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount.
+
+  replicas: {{ include "smarter.replicaCount" . }}
+*/}}
+{{- define "smarter.replicaCount" -}}
+{{- .Values.global.replicaCount | default 1 | int -}}
+{{- end }}
+
+{{/*
 The names of the api's Deployments, and of their Services, HorizontalPodAutoscalers and
 PodDisruptionBudgets, comma-separated: <appName>-api, and while api.legacyName.enabled is true,
 <appName> too, the name that they had before.

@@ -87,6 +87,16 @@ spec:
                   MYSQL_PWD="$SMARTER_SUBSYSTEM_SQL_ROOT_PASSWORD" mariadb --default-character-set=utf8mb4 --skip-ssl-verify-server-cert \
                     -u "$SMARTER_SUBSYSTEM_SQL_ROOT_USERNAME" --host "$SMARTER_SUBSYSTEM_SQL_HOST" --port "${SMARTER_SUBSYSTEM_SQL_PORT:-3306}" -e "$1"
                 }
+                # A new pod's network can take a few seconds to work: its first lookup of the database's host
+                # has failed with "Unknown server host", and every statement after it succeeded. So the Job
+                # waits, up to 2 minutes, until the server answers, rather than failing on that first lookup.
+                # A database that is still unreachable then fails the first statement below, as before.
+                attempt=1
+                until db "SELECT 1;" > /dev/null 2>&1 || [ "$attempt" -ge 24 ]; do
+                  echo "Waiting for the database at $SMARTER_SUBSYSTEM_SQL_HOST (attempt $attempt of 24)..."
+                  attempt=$((attempt + 1))
+                  sleep 5
+                done
                 db "CREATE DATABASE IF NOT EXISTS $SMARTER_SUBSYSTEM_SQL_DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || status=1
                 db "ALTER DATABASE $SMARTER_SUBSYSTEM_SQL_DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" || status=1
                 db "CREATE USER IF NOT EXISTS '$SMARTER_SUBSYSTEM_SQL_USER'@'%' IDENTIFIED BY '$SMARTER_SUBSYSTEM_SQL_PASSWORD';" || status=1
