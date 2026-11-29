@@ -1,6 +1,6 @@
 {% load i18n smarter_email %}{% get_current_language as LANGUAGE_CODE %}{% comment %}
   The email that a user's data export sends them, with the link to the zip file of their manifests.
-  See smarter.apps.account.data_export.send_data_export_email. Mail clients strip <style> blocks,
+  See smarter.apps.account.utils.data_export.send_data_export_email. Mail clients strip <style> blocks,
   scripts and external stylesheets, so the layout is tables with inline styles, and the images
   are PNGs. It is sent because the user asked for it, so it has no unsubscribe link.
   Context: branding, environment_platform_domain, first_name, data_export (url, manifest_count,

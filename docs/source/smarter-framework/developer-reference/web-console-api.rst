@@ -226,7 +226,7 @@ sign-in stays a redirect flow, through ``/social-auth/``. The emailed links keep
 console serves: ``/account/activate/<uidb64>/<token>/`` and ``/password-reset-link/<uidb64>/<token>/``.
 
 A user who signs up with a password proves that the email address is theirs by following the activation
-link (:mod:`smarter.apps.account.activation`). Users that social sign-in creates are inactive too, but an
+link (:mod:`smarter.apps.account.auth.activation`). Users that social sign-in creates are inactive too, but an
 administrator activates them, and they can't ask for an activation link: see ``SOCIAL_AUTH_CREATE_USERS``
 in ``settings/base.py``. The pipeline sends them to ``/account/inactive/`` meanwhile, which the console
 serves, as it does ``/account/already-associated/``, for a social account that belongs to another user.
@@ -315,14 +315,14 @@ Technical Reference
 .. automodule:: smarter.apps.account.api.web.views
     :members:
 
-.. automodule:: smarter.apps.account.sign_in
+.. automodule:: smarter.apps.account.auth.sign_in
     :members:
 
-.. automodule:: smarter.apps.account.activation
+.. automodule:: smarter.apps.account.auth.activation
     :members:
 
-.. automodule:: smarter.apps.account.password_reset
+.. automodule:: smarter.apps.account.auth.password_reset
     :members:
 
-.. automodule:: smarter.apps.account.email_links
+.. automodule:: smarter.apps.account.auth.email_links
     :members:

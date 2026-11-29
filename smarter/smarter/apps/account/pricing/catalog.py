@@ -8,7 +8,7 @@ is stored at its blended price, :func:`blended_price`.
 
 ``manage.py initialize_llm_prices``, which ``initialize_platform`` runs, calls :func:`seed_llm_prices`.
 The catalog only starts a platform's prices: they live in the database, where the Smarter LLM Price
-Checker, :mod:`smarter.apps.account.llm_price_checker`, keeps them up to date every week, and a
+Checker, :mod:`smarter.apps.account.pricing.checker`, keeps them up to date every week, and a
 person may change them in the Django admin.
 """
 
@@ -18,11 +18,10 @@ from decimal import Decimal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from smarter.apps.account.const import LLM_PRICES_PATH
+from smarter.apps.account.models import ChargeTypes, LLMPrices, LLMPriceSource
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-
-from .const import LLM_PRICES_PATH
-from .models import ChargeTypes, LLMPrices, LLMPriceSource
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

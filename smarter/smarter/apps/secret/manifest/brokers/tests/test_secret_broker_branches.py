@@ -4,7 +4,7 @@ import os
 from http import HTTPStatus
 from unittest.mock import MagicMock, PropertyMock, patch
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.secret.manifest.brokers.secret import (
     SAMSecretBroker,
     SAMSecretBrokerError,

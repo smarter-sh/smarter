@@ -8,9 +8,9 @@ from django.forms.models import model_to_dict
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.manifest.enum import SAMUserSpecKeys
 from smarter.apps.account.models import User
-from smarter.apps.account.utils import get_cached_admin_user_for_account
 from smarter.apps.llmtool.manifest.models.static_plugin.const import MANIFEST_KIND
 from smarter.apps.llmtool.manifest.models.static_plugin.model import SAMStaticPlugin
 from smarter.apps.llmtool.models import (

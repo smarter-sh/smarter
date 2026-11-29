@@ -15,7 +15,12 @@ PACKAGE = "smarter.apps.account.migrations"
 class TestMigrations(SmarterTestBase):
     def test_migrations_import(self):
         package = importlib.import_module(PACKAGE)
-        names = [module.name for module in pkgutil.iter_modules(package.__path__)]
+        # Django's migration loader skips packages, e.g. migrations/utils, which holds code that migrations run.
+        names = []
+        for module_info in pkgutil.iter_modules(package.__path__):
+            if module_info.ispkg:
+                continue
+            names.append(module_info.name)
         self.assertTrue(names)
         for name in names:
             with self.subTest(migration=name):

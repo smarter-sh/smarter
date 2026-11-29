@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 
-from smarter.apps.account import utils as account_utils
+from smarter.apps.account import caching
 from smarter.apps.account.models import Account, UserProfile
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib.drf.models import SmarterAuthToken
@@ -99,12 +99,12 @@ class TestCreateSmarterAdmin(CommandTestBase):
         self.addCleanup(SmarterAuthToken.objects.filter(user__username=username).delete)
         with (
             patch.object(
-                account_utils,
+                caching,
                 "smarter_settings",
-                account_utils.smarter_settings.model_copy(update={"platform_admin_username": username}),
+                caching.smarter_settings.model_copy(update={"platform_admin_username": username}),
             ),
-            patch.object(account_utils.smarter_cached_objects, "_admin_user", None),
+            patch.object(caching.smarter_cached_objects, "_admin_user", None),
         ):
             self.run_command("create_smarter_admin", username=username)
-            self.assertEqual(account_utils.smarter_cached_objects.admin_user.username, username)
+            self.assertEqual(caching.smarter_cached_objects.admin_user.username, username)
         self.assertTrue(User.objects.get(username=username).is_superuser)

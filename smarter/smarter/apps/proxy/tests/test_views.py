@@ -5,7 +5,7 @@ from http import HTTPStatus
 from django.test import Client
 from django.urls import reverse
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.proxy.api.web.urls import ProxyApiWebReverseNames as WebNames
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
 from smarter.apps.proxy.models import Proxy

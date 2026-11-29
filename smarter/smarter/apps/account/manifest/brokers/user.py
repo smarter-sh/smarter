@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, List, Optional, Type
 from django.core import serializers
 from django.db import transaction
 
-from smarter.apps.account.hierarchy import resolve_by_name
 from smarter.apps.account.manifest.models.user.const import MANIFEST_KIND
 from smarter.apps.account.manifest.models.user.metadata import SAMUserMetadata
 from smarter.apps.account.manifest.models.user.model import SAMUser
@@ -25,6 +24,7 @@ from smarter.apps.account.models import (
     user_administers_account,
 )
 from smarter.apps.account.serializers import UserSerializer
+from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.apps.secret.models import Secret
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import json, logging

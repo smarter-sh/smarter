@@ -1,7 +1,7 @@
 Repository Scripts
 ==================
 
-.. automodule:: smarter.apps.account.repository_scripts
+.. automodule:: smarter.apps.account.repositories.scripts
     :members:
     :undoc-members:
     :show-inheritance:

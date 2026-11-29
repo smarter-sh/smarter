@@ -6,9 +6,9 @@ from typing import Optional
 
 from django.test import tag
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.infrastructure.providers import configure_provider
 from smarter.apps.infrastructure.providers.aws import AWSProvider
 from smarter.apps.infrastructure.providers.aws.certificates import ACMCertificateService

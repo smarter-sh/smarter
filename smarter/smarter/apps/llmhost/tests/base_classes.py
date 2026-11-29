@@ -172,7 +172,7 @@ def builtin_compute_models() -> list[LLMHostCompute]:
 def smarter_admin_user_profile():
     """The Smarter admin's UserProfile, the owner of the example resources."""
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.utils import smarter_cached_objects
+    from smarter.apps.account.caching import smarter_cached_objects
 
     return smarter_cached_objects.smarter_admin_user_profile
 

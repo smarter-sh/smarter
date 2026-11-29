@@ -5,10 +5,10 @@ from datetime import datetime, timedelta
 
 from django.utils.timezone import now
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User, UserProfile
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.secret.models import Secret, SecretQuerySet
 from smarter.apps.secret.signals import secret_edited
 from smarter.common.exceptions import SmarterValueError

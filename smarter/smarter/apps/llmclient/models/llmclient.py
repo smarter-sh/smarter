@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.models import (
     Account,
     MetaDataWithOwnershipModel,
@@ -17,10 +18,7 @@ from smarter.apps.account.models import (
     User,
     UserProfile,
 )
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-    is_platform_staff,
-)
+from smarter.apps.account.utils import is_platform_staff
 from smarter.apps.llmclient.signals import (
     llmclient_deploy,
     llmclient_deploy_failed,

@@ -43,10 +43,8 @@ Exception
 
 from typing import Optional
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.models import Account, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-)
 from smarter.apps.infrastructure.exceptions import (
     CertificateNotFoundError,
     CertificateNotIssuedError,

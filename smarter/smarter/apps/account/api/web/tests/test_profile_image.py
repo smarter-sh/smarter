@@ -17,13 +17,13 @@ from PIL import Image
 
 from smarter.apps.account.api.web import profile_image
 from smarter.apps.account.api.web.profile_image import ProfileImageView
+from smarter.apps.account.caching import get_cached_avatar_url
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.models.user_profile import (
     DEFAULT_PROFILE_IMAGE,
     profile_image_upload_to,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import get_cached_avatar_url
 from smarter.lib import json
 
 OAUTH_IMAGE = "https://example.com/oauth-picture.png"

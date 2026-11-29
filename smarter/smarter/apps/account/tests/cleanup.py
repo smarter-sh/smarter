@@ -23,8 +23,8 @@ The Smarter account is never deleted, nor an account or user that still has a pr
 import re
 from dataclasses import dataclass, field
 
+from smarter.apps.account.caching import ACCOUNT_ADMIN_USERNAME_SUFFIX
 from smarter.apps.account.models import Account, AccountContact, User, UserProfile
-from smarter.apps.account.utils import ACCOUNT_ADMIN_USERNAME_SUFFIX
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches

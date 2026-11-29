@@ -39,13 +39,13 @@ from django.db import models
 from django.http import HttpResponse, StreamingHttpResponse
 from django.http.response import HttpResponseBase
 
-from smarter.apps.account.hierarchy import resolve_by_name
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.models.budget import (
     SmarterChargeAuthorizationError,
     charge_authorization,
 )
 from smarter.apps.account.models.charge import ChargeTypes
+from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest import running_unit_tests
@@ -151,7 +151,7 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
 
     Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
     built-in ones, which the Smarter admin owns. Ties go to the most recently updated. See
-    :func:`smarter.apps.account.hierarchy.resolve_by_name`.
+    :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
 
     :raises ProxyNotFoundError: if the caller may read no Proxy of that name.
     """

@@ -11,8 +11,8 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpRequest, QueryDict
 from django.test import Client, RequestFactory
 
+from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import get_cached_smarter_admin_user_profile
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError

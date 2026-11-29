@@ -12,16 +12,16 @@ from cache_results import cache_results
 from django.conf import settings
 from django.db import models
 
+from smarter.apps.account.caching import (
+    get_cached_account_for_user,
+    get_cached_user_for_username,
+    smarter_cached_objects,
+)
 from smarter.apps.account.models import (
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
     User,
     UserProfile,
-)
-from smarter.apps.account.utils import (
-    get_cached_account_for_user,
-    get_cached_user_for_username,
-    smarter_cached_objects,
 )
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import (

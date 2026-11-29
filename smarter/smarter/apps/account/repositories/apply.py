@@ -9,8 +9,9 @@ A user gives the Apply page a repository's url, e.g. ``https://github.com/smarte
 applies them one by one, recording each one's result. The page polls the run, and shows each manifest's
 state, and for a manifest that failed, why, what applying it printed, and its file on GitHub.
 
-The manifests are found, ordered and applied by ``manage.py load_from_github``'s own code: the
-:class:`RepositoryLoader` here is its command, with only what a web user may do. Everything is applied
+The manifests are found, ordered and applied by the same loader as ``manage.py load_from_github``'s:
+:class:`RepositoryApplyLoader` is a :class:`~smarter.apps.account.repositories.loader.RepositoryLoader`,
+with only what a web user may do. Everything is applied
 as the user, in their account, through the same brokers and permission checks as the Apply page's
 single manifest, and:
 
@@ -40,10 +41,6 @@ from django.utils.translation import gettext as _
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from smarter.apps.account.management.commands.load_from_github import (
-    Command as LoadFromGithubCommand,
-)
-from smarter.apps.account.management.commands.load_from_github import RepositoryManifest
 from smarter.apps.account.models import (
     RepositoryApply,
     RepositoryApplyManifest,
@@ -51,7 +48,11 @@ from smarter.apps.account.models import (
     RepositoryApplyStatus,
     UserProfile,
 )
-from smarter.apps.account.repository_owners import load_owners_config
+from smarter.apps.account.repositories.loader import (
+    RepositoryLoader,
+    RepositoryManifest,
+)
+from smarter.apps.account.repositories.owners import load_owners_config
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -141,11 +142,11 @@ def without_location(failure: str, item: RepositoryManifest) -> str:
 
 
 # pylint: disable=too-many-ancestors
-class RepositoryLoader(LoadFromGithubCommand):
+class RepositoryApplyLoader(RepositoryLoader):
     """
-    ``manage.py load_from_github``, as a web user may run it: see the module's docstring.
+    The :class:`~smarter.apps.account.repositories.loader.RepositoryLoader`, as a web user may run it: see the module's docstring.
 
-    It finds, orders and applies the manifests with the command's own methods, and records each one's
+    It finds, orders and applies the manifests with the loader's own methods, and records each one's
     result in a :class:`~smarter.apps.account.models.RepositoryApplyManifest`, rather than writing it to
     the console.
     """
@@ -212,7 +213,7 @@ class RepositoryLoader(LoadFromGithubCommand):
 
     def apply(self, filespec: str, user_profile: UserProfile, manifest: Optional[str] = None) -> Optional[str]:
         """
-        Apply one manifest, with the command's :meth:`~LoadFromGithubCommand.apply`, and remember whether it was.
+        Apply one manifest, with :meth:`RepositoryLoader.apply() <smarter.apps.account.repositories.loader.RepositoryLoader.apply>`, and remember whether it was.
 
         :param filespec: The manifest's path.
         :param user_profile: The owner of the resource.
@@ -451,7 +452,7 @@ def save_run(run: RepositoryApply, **fields) -> None:
 
 
 def discover(
-    loader: RepositoryLoader, run: RepositoryApply, local_path: str
+    loader: RepositoryApplyLoader, run: RepositoryApply, local_path: str
 ) -> list[tuple[RepositoryApplyManifest, RepositoryManifest]]:
     """
     Find the repository's manifests, in the order in which to apply them, and record each one, pending.
@@ -481,7 +482,7 @@ def discover(
     return pairs
 
 
-def apply_all(loader: RepositoryLoader, pairs: list[tuple[RepositoryApplyManifest, RepositoryManifest]]) -> None:
+def apply_all(loader: RepositoryApplyLoader, pairs: list[tuple[RepositoryApplyManifest, RepositoryManifest]]) -> None:
     """
     Apply the manifests, in order, recording each one's result as soon as it is known.
 
@@ -511,7 +512,7 @@ def run_repository_apply(run_id: int) -> RepositoryApply:
     if run.is_finished:
         logger.warning("batch apply %s already finished.", run_id)
         return run
-    loader = RepositoryLoader(run.url, run.user_profile)
+    loader = RepositoryApplyLoader(run.url, run.user_profile)
     local_path = tempfile.mkdtemp(prefix="repository_apply-")
     try:
         save_run(run, status=RepositoryApplyStatus.CLONING)
@@ -544,7 +545,7 @@ __all__ = [
     "RepositoryApplyManifestResponse",
     "RepositoryApplyRefusedError",
     "RepositoryApplyResponse",
-    "RepositoryLoader",
+    "RepositoryApplyLoader",
     "normalize_repository_url",
     "recent_runs",
     "run_repository_apply",

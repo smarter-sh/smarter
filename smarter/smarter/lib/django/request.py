@@ -31,12 +31,10 @@ from django.http.request import RawPostDataException
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request as RestFrameworkRequest
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.mixins import AccountMixin, UserType
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import (
-    account_number_from_url,
-    get_cached_admin_user_for_account,
-)
+from smarter.apps.account.utils import account_number_from_url
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_IS_INTERNAL_API_REQUEST

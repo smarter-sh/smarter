@@ -10,8 +10,8 @@ import requests
 from django.core.files.base import ContentFile
 from django.utils import timezone
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.provider.const import (
     BUILTIN_PROVIDER_API_KEY_SECRET_NAMES,
     GOOGLE_MAPS_API_KEY_SECRET_NAME,

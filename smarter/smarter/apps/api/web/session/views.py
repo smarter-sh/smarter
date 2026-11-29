@@ -23,6 +23,8 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
+from smarter.apps.account.auth.oauth import github_oauth_enabled, google_oauth_enabled
+from smarter.apps.account.caching import get_cached_avatar_url
 from smarter.apps.account.models import (
     User,
     UserProfile,
@@ -30,8 +32,6 @@ from smarter.apps.account.models import (
     user_administers_account,
 )
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
-from smarter.apps.account.oauth import github_oauth_enabled, google_oauth_enabled
-from smarter.apps.account.utils import get_cached_avatar_url
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.api.web.session.contract import (
     ConsoleAccount,
@@ -192,7 +192,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
 
 def selected_user_profile(user: User) -> Optional[UserProfile]:
     """
-    The profile that the console acts as, chosen by :class:`smarter.apps.account.middleware.SmarterUserProfileSelectionMiddleware`.
+    The profile that the console acts as, chosen by :class:`smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware`.
 
     :param user: The signed-in user.
     :returns: The profile, or None for a user who has none.
