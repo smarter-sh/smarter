@@ -46,32 +46,85 @@ permissions:
   contents: read
 
 env:
+  # The AWS region of the cluster, ECR and the platform's other AWS resources. As an environment variable it is
+  # only the default region of an AWS CLI or SDK call in this workflow that names none: the deploy action and the
+  # send-mail action are given the repository secret AWS_REGION (aws-region:) instead. Keep the two the same.
   AWS_REGION: ca-central-1
+  # true: the platform's debug mode, smarter_settings.debug_mode (common/conf/settings/features.py), which the
+  # deploy action's debug-mode input passes to the pods as SMARTER_DEBUG_MODE: verbose logging and other debug
+  # features, and the web console shows Smarter's log to its users. It applies to alpha, beta and next. On main,
+  # the Set environment variable step replaces it with the repository secret DEBUG_MODE, so prod's comes from there.
   DEBUG_MODE: "true"
-  ENVIRONMENT: "alpha"
-  NAMESPACE_BASE: "smarter-ubc"
-  PLATFORM_SUBDOMAIN: "ubc"
-  ROOT_DOMAIN: "smarter.sh"
-  SMARTER_SUBSYSTEM_CACHE_EXPIRATION: "60"
-  SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE: "true"
-  # true: each deployment uploads the static files to the environment's S3 bucket, and pages load them from its
-  # CDN, cdn.<platform>. See smarter.lib.django.static_storage.
-  SMARTER_PLATFORM_STATIC_FILES_ON_CDN: "true"
-  VERSION: "latest"
-  SLACK_CHANNEL: "smarter"
   # the egress proxy, Smokescreen, in report mode (ADR-038, phase 4): the app's, the workers', Beat's and the
   # Jobs' requests go through it, and it logs every host they contact. It needs smarter-infrastructure's network
   # policies for smarter-egress. See docs/source/smarter-framework/smarter-on-kubernetes/egress-proxy.rst.
   EGRESS_PROXY_ENABLED: "true"
+  # The environment to deploy. One of: alpha, beta, next, prod (SmarterEnvironments.aws_environments in
+  # smarter/common/const.py; local is the docker-compose one, never deployed). "alpha" is only a placeholder:
+  # the deploy job's Set environment variable step replaces it from the branch, main to prod, and alpha, beta
+  # and next to their own, and stops on any other branch. It names the Kubernetes namespace,
+  # <NAMESPACE_BASE>-<ENVIRONMENT> (smarter-ubc-prod), and the ECR repository; selects the Django settings module,
+  # smarter.settings.<ENVIRONMENT>; is the pods' SMARTER_ENVIRONMENT; and makes the platform's domain,
+  # <PLATFORM_SUBDOMAIN>.<ROOT_DOMAIN> in prod, <ENVIRONMENT>.<PLATFORM_SUBDOMAIN>.<ROOT_DOMAIN> elsewhere.
+  # Only prod deploys the Slack bot.
+  ENVIRONMENT: "alpha"
   # KEDA (issue #1097): the Celery workers scale on their queues' length as well as on CPU. It needs
   # smarter-infrastructure's KEDA operator, and Redis restarted once with the user keda.
   KEDA_ENABLED: "true"
+  # The first part of the names of the environment's Kubernetes namespace and ECR repository, both
+  # <NAMESPACE_BASE>-<ENVIRONMENT>, e.g. smarter-ubc-prod. The deploy action's namespace-base input makes the
+  # namespace that helm upgrade deploys to, that the database's, admin's, SES and Django secret key's Secrets
+  # are read from, and that the pods see as SMARTER_SUBSYSTEM_K8S_NAMESPACE, and the ECR repository whose image
+  # it deploys. The Build workflow pushes the image to smarter-<PLATFORM_SUBDOMAIN>-<ENVIRONMENT> (build.yml,
+  # AWS_ECR_REPO), so keep this smarter-<PLATFORM_SUBDOMAIN>, or the deploy action won't find the image. The
+  # notify job's Slack post names it.
+  NAMESPACE_BASE: "smarter-ubc"
+  # The platform's own subdomain of ROOT_DOMAIN, which names this installation: ubc gives ubc.smarter.sh in prod,
+  # and <ENVIRONMENT>.ubc.smarter.sh elsewhere. The deploy action's platform-subdomain input sets the pods'
+  # SMARTER_PLATFORM_SUBDOMAIN (smarter_settings.platform_subdomain, which builds the platform's domain and
+  # every host under it, in common/conf/settings/domains.py) and the static files' S3 bucket,
+  # [<ENVIRONMENT>.]<PLATFORM_SUBDOMAIN>.<ROOT_DOMAIN>. build.yml has its own PLATFORM_SUBDOMAIN, which names
+  # the ECR repository, smarter-<PLATFORM_SUBDOMAIN>-<ENVIRONMENT>: keep the two, and NAMESPACE_BASE, the same.
+  PLATFORM_SUBDOMAIN: "ubc"
   # The number of idle state replicas of the api, the Celery worker, the tool worker,
   # the Extension worker and the egress proxy, and
   # their autoscalers' minimum (the chart's global.replicaCount).
   # - Set this to 1 for environments with long idle periods, to minimize cost.
   # - Set this to 3 for production, to be responsive during cold startups.
   REPLICA_COUNT: "1"
+  # The domain that every host of the platform is under. With PLATFORM_SUBDOMAIN, it makes the platform's
+  # domain: <PLATFORM_SUBDOMAIN>.<ROOT_DOMAIN> in prod (ubc.smarter.sh), and
+  # <ENVIRONMENT>.<PLATFORM_SUBDOMAIN>.<ROOT_DOMAIN> elsewhere. The deploy action's root-domain input sets the pods' SMARTER_PLATFORM_ROOT_DOMAIN,
+  # the marketing site's url, https://<ROOT_DOMAIN>, the email sender, no-reply@<ROOT_DOMAIN>, and the static
+  # files' S3 bucket. The deploy email and the notify job's Slack post name the platform's domain with it.
+  ROOT_DOMAIN: "smarter.sh"
+  # The Slack channel, without its #, that deployments report to: the notify job posts each deploy's outcome there
+  # (scripts/slack_post.py), and the deploy action's slack-notify-channel input makes the init Job and the nightly
+  # MySQL backup post their logs there too (databaseInit and databaseScheduledBackup.notifySlackChannel).
+  SLACK_CHANNEL: "smarter"
+  # true: the web console's Terminal, a bash shell inside an api pod, for superusers only (its console page
+  # and its WebSocket, /ws/terminal/, in smarter/apps/dashboard/views/terminal_emulator). It is
+  # smarter_settings.app_dashboard_web_console_terminal_enable, which the deploy action's
+  # smarter-enable-web-console-terminal input passes to the pods; the chart's default is false. The shell runs
+  # with the server's environment, so with every credential it has: the database's, AWS's and the LLM
+  # providers'. Keep it false where you don't need it; the bastion pod (kubectl exec) is the other way in.
+  SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE: "true"
+  # true: each deployment uploads the static files to the environment's S3 bucket, and pages load them from its
+  # CDN, cdn.<platform>. See smarter.lib.django.static_storage.
+  SMARTER_PLATFORM_STATIC_FILES_ON_CDN: "true"
+  # The default lifetime, in seconds, of the platform's cached data in Redis: 60 means a cached value is used for
+  # up to one minute, so a change can take that long to show. It is smarter_settings.subsystem_cache_expiration
+  # (common/conf/settings/cache.py), which the deploy action's smarter-cache-expiration input passes to the pods.
+  # It is the default timeout of @cache_results (CACHE_RESULTS in settings/base.py), how long get_cached_object()
+  # keeps a database row (TimestampedModel.cache_expiration), and the page cache and Cache-Control max-age of
+  # SmarterAuthenticatedCachedWebView (lib/django/views.py). Higher means fewer queries, and staler pages.
+  SMARTER_SUBSYSTEM_CACHE_EXPIRATION: "60"
+  # The release to deploy, i.e. the tag of the Docker image in ECR. "latest" is only a placeholder: the deploy
+  # job's Get Version step replaces it with the newest git tag (git describe --tags), e.g. v1.0.11, before the
+  # Deploy step passes it to the deploy action as dockerhub-tag. There it names the image,
+  # <registry>/<namespace>:<tag>, which the action checks is in ECR before helm upgrade. The deploy email, the
+  # Slack post and the release info use it too.
+  VERSION: "latest"
 
 jobs:
   #----------------------------------------------------------------------------
