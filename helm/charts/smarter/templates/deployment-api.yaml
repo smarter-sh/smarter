@@ -44,15 +44,22 @@ metadata:
   namespace: "{{ $.Values.namespace }}"
 spec:
   progressDeadlineSeconds: 600
-  replicas: {{ $.Values.api.replicaCount }}
+  replicas: {{ include "smarter.replicaCount" $ }}
   revisionHistoryLimit: 10
   selector:
     matchLabels:
       app.kubernetes.io/name: "{{ $name }}"
   # api.rollingUpdate in values.yaml. Its maxUnavailable must stay above 0: see the comment there.
+  # With a single pod (global.replicaCount 1), maxUnavailable 1 would stop the only pod before its
+  # replacement is ready, an outage on every deploy, so the new pod starts first.
   strategy:
     rollingUpdate:
+      {{- if eq (include "smarter.replicaCount" $) "1" }}
+      maxSurge: 1
+      maxUnavailable: 0
+      {{- else }}
       {{- toYaml $.Values.api.rollingUpdate | nindent 6 }}
+      {{- end }}
     type: RollingUpdate
   template:
     metadata:

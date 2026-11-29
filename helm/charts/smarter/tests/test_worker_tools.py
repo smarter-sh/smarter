@@ -171,12 +171,13 @@ class TestExtensionWorker(unittest.TestCase):
     """
 
     def test_deployed_with_the_tool_worker(self):
-        """It exists only with workerTools.enabled, and is sized by workerTools.extensions."""
+        """It exists only with workerTools.enabled, is sized by workerTools.extensions, and scaled by global.replicaCount."""
         text = EXTENSIONS_DEPLOYMENT_PATH.read_text(encoding="utf-8")
         self.assertIn("{{- $extensions := $tools.extensions | default dict }}", text)
         self.assertIn("{{- if $tools.enabled }}", text)
+        self.assertIn('replicas: {{ include "smarter.replicaCount" $ }}', text)
         values = VALUES_PATH.read_text(encoding="utf-8")
-        self.assertIn("\n  extensions:\n    replicaCount: 2\n", values)
+        self.assertIn("\n  extensions:\n    # concurrent Extension calls per pod", values)
 
     def test_a_process_per_call_on_its_own_queue(self):
         """It consumes the Extensions queue, with a fresh process per call, and no remote control."""

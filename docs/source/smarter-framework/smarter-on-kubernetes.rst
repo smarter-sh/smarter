@@ -55,14 +55,16 @@ differs.
        load instead of running out of memory. Each worker runs at most 32 streamed chat prompts
        at once, in a thread pool of their own (``api.promptThreads``,
        ``SMARTER_PROMPT_THREADS``), and queues the next ones. A HorizontalPodAutoscaler scales
-       it on CPU and memory (3 to 25 pods by default, ``hpa.*``), and a PodDisruptionBudget lets
+       it on CPU and memory, from ``global.replicaCount`` pods (1 by default, 3 for production; see
+       :doc:`smarter-on-kubernetes/operations`) to 25 (``hpa.*``), and a PodDisruptionBudget lets
        node drains evict only one app pod at a time (``api.podDisruptionBudget``). A deploy
-       replaces one app pod at a time, and may stop an old pod before its replacement is ready
-       (``api.rollingUpdate``), so that it finishes even when no node has room for an extra
-       pod and the cluster can't add one.
+       replaces one app pod at a time, and with more than one pod may stop an old pod before its
+       replacement is ready (``api.rollingUpdate``), so that it finishes even when no node has room
+       for an extra pod and the cluster can't add one. With a single pod, it starts the new pod first.
    * - Operational Celery worker
      - ``smarter-worker``, queue ``default_celery_task_queue``.
-     - Deployment ``smarter-worker``, same queue, with its own HorizontalPodAutoscaler.
+     - Deployment ``smarter-worker``, same queue, with its own HorizontalPodAutoscaler, from
+       ``global.replicaCount`` pods (1 by default; see :doc:`smarter-on-kubernetes/operations`).
    * - Infrastructure Celery worker
      - ``smarter-worker-infrastructure``, queue ``infrastructure_celery_task_queue``.
      - Deployment ``smarter-worker-infrastructure``, same queue, a fixed number of replicas

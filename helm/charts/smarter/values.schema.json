@@ -13,6 +13,7 @@
             "tag": { "type": "string" }
           }
         },
+        "replicaCount": { "type": "integer", "minimum": 1 },
         "affinity": { "type": "object" },
         "imagePullSecrets": {
           "type": "array",
@@ -29,7 +30,6 @@
     "app": {
       "type": "object",
       "properties": {
-        "replicaCount": { "type": "integer", "minimum": 1 },
         "workers": { "type": "integer", "minimum": 1 },
         "limitConcurrency": { "type": ["integer", "null"], "minimum": 1 },
         "databaseReadTimeout": { "type": ["integer", "null"], "minimum": 0 },
@@ -57,7 +57,6 @@
     "hpa": {
       "type": "object",
       "properties": {
-        "minReplicas": { "type": "integer", "minimum": 1 },
         "maxReplicas": { "type": "integer", "minimum": 1 },
         "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1 },
         "targetMemoryUtilizationPercentage": {
@@ -70,7 +69,6 @@
     "worker": {
       "type": "object",
       "properties": {
-        "replicaCount": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object" }
       }
     },
@@ -85,13 +83,11 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "replicaCount": { "type": "integer", "minimum": 1 },
         "concurrency": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object" },
         "extensions": {
           "type": "object",
           "properties": {
-            "replicaCount": { "type": "integer", "minimum": 1 },
             "concurrency": { "type": "integer", "minimum": 1 },
             "resources": { "type": "object" }
           }

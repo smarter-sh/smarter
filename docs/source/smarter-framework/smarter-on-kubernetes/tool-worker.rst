@@ -47,7 +47,8 @@ What the Chart Deploys
 
 ``workerTools.enabled`` adds:
 
-- the Deployment ``smarter-worker-tools``, ``workerTools.replicaCount`` pods (2 by default), each
+- the Deployment ``smarter-worker-tools``, ``global.replicaCount`` pods (1 by default, see
+  :doc:`operations`), each
   running ``workerTools.concurrency`` calls at once (4 by default), in threads of one process with
   ``workerTools.pool: threads``, the default, or each in a process of its own with ``prefork`` (see
   :doc:`operations`), on the queue

@@ -27,7 +27,8 @@ What the Chart Deploys
 
 ``egressProxy.enabled`` adds:
 
-- the Deployment ``smarter-egress-proxy``, ``egressProxy.replicaCount`` pods (2 by default), running
+- the Deployment ``smarter-egress-proxy``, ``global.replicaCount`` pods (1 by default, see
+  :doc:`operations`), running
   Stripe's own image, ``ghcr.io/stripe/smokescreen``, pinned by digest in ``egressProxy.image``. Its pods
   have no ServiceAccount token, no Secret and no environment, and run as the platform's non-root user
   from a read-only root filesystem;

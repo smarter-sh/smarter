@@ -41,6 +41,51 @@ Ingresses outlive undeployments (see :doc:`llmclient-deploy`), so their number f
 LLMClients that were ever deployed and not yet deleted, not the ones deployed now.
 
 
+Lite and Production
+-------------------
+
+One setting, ``global.replicaCount``, sizes the platform for the way it is used. The api
+(``smarter-api``), the Celery worker (``smarter-worker``), the tool worker (``smarter-worker-tools``),
+the Extension worker (``smarter-worker-extensions``) and the egress proxy (``smarter-egress-proxy``) each
+start with that many pods, and their autoscalers, the HorizontalPodAutoscalers or, with
+``keda.enabled``, KEDA's ScaledObjects, never scale them below it. Their maximums are their own
+(``hpa.maxReplicas``, ``keda.workers.<worker>.maxReplicas``), so load still scales them out.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 15 70
+
+   * - Deployment
+     - ``global.replicaCount``
+     - For
+   * - Lite, the default
+     - 1
+     - Long idle periods, at the lowest cost: a platform that is quiet for days at a time, such as a
+       course between its classes. One pod of each serves the first request after a quiet week at once;
+       a burst waits a minute or two for the autoscalers to add pods, longer when the cluster autoscaler
+       must add a node. With one api pod, a deploy starts the new pod before it stops the old one. If no
+       node has room for it, the deploy fails at helm's timeout while the old pod keeps serving.
+   * - Production
+     - 3
+     - Responsiveness under varying load, idle periods included: a class can arrive at once without
+       waiting for new pods, and when a spot node is replaced, the pods on the other nodes keep serving.
+
+``smarter-beat`` always runs exactly one pod, since a second scheduler would send every scheduled task
+twice. ``smarter-worker-infrastructure`` keeps its own ``workerInfrastructure.replicaCount`` and, with
+KEDA, ``keda.workers.workerInfrastructure.minReplicas`` (see below).
+
+The deploy workflow sets it with ``REPLICA_COUNT`` in ``.github/workflows/deploy.yml``, which the deploy
+action's ``replica-count`` input passes to the chart. With ``helm`` itself:
+
+.. code-block:: bash
+
+   helm upgrade --install smarter oci://ghcr.io/smarter-sh/charts/smarter --set global.replicaCount=3 ...
+
+The saving is in nodes, not pods: the cluster autoscaler removes a node once the pods' requests fit on
+fewer nodes. With the chart's default requests, the api's, the workers', Beat's and the egress proxy's
+pods request about 1.25 vCPU and 5.3 GiB at 1, and about 3 vCPU and 12.4 GiB at 3.
+
+
 Sizing the Infrastructure Worker
 --------------------------------
 
@@ -69,7 +114,9 @@ queue, as well as on its pods' CPU: ``smarter-worker``, ``smarter-worker-infrast
 tool worker, ``smarter-worker-tools`` and ``smarter-worker-extensions``. Each gets a
 `KEDA <https://keda.sh/>`__ ScaledObject (``templates/scaledobject-workers.yaml``), which creates and owns
 its HorizontalPodAutoscaler. It adds a replica for every ``listLength`` waiting tasks, or when CPU passes
-``cpuUtilization``, between ``minReplicas`` and ``maxReplicas`` (``keda.workers`` in ``values.yaml``).
+``cpuUtilization``, between ``global.replicaCount`` (see `Lite and Production`_) and ``maxReplicas``
+(``keda.workers`` in ``values.yaml``); the infrastructure worker between its own ``minReplicas`` and
+``maxReplicas``.
 Scaling out is immediate. Scaling in waits for 5 minutes of a shorter queue, and removes one pod a minute
 (``keda.behavior``). No worker scales to zero.
 

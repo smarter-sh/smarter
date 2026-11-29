@@ -6,13 +6,19 @@ management command passes on. This module turns that text into a dict, and nothi
 Whether the dict is a valid manifest, i.e. whether it has an ``apiVersion``, a ``kind``,
 ``metadata`` and a ``spec`` of the right types, is decided by the kind's Pydantic model.
 
-YAML is a superset of JSON, so one parser reads both.
+YAML is a superset of JSON, but JSON text is read with the JSON parser all the same. A JSON
+encoder writes a character outside the Basic Multilingual Plane, such as the emoji 🌧, as a
+pair of escapes, ``"\\ud83c\\udf27"``. The JSON parser joins the pair into the one character,
+while PyYAML reads each escape on its own, as a lone surrogate, which is not valid Unicode, and
+which Pydantic rejects ("unable to parse raw data as a unicode string"). Text that isn't JSON
+is read as YAML.
 """
 
 from typing import Union
 
 import yaml
 
+from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 from .exceptions import SAMValidationError
@@ -37,9 +43,12 @@ def parse_manifest(manifest: Union[str, SmarterDictType]) -> SmarterDictType:
     if not isinstance(manifest, str):
         raise SAMValidationError(f"A manifest must be YAML or JSON text, not a {type(manifest).__name__}.")
     try:
-        data = yaml.safe_load(manifest)
-    except yaml.YAMLError as e:
-        raise SAMValidationError(f"The manifest is not valid YAML or JSON: {e}") from e
+        data = json.loads(manifest)
+    except json.JSONDecodeError:
+        try:
+            data = yaml.safe_load(manifest)
+        except yaml.YAMLError as e:
+            raise SAMValidationError(f"The manifest is not valid YAML or JSON: {e}") from e
     if not isinstance(data, dict):
         raise SAMValidationError(
             f"A manifest must be a YAML object with apiVersion, kind, metadata and spec, not a {type(data).__name__}."

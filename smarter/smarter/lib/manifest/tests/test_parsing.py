@@ -39,6 +39,20 @@ class TestParseManifest(SmarterTestBase):
         """JSON text is parsed into the same dict."""
         self.assertEqual(parse_manifest(json.dumps(EXPECTED)), EXPECTED)
 
+    def test_json_with_an_emoji(self):
+        """
+        An emoji outside the Basic Multilingual Plane survives JSON's escapes as one character.
+
+        ``json.dumps`` writes 🌧 as ``"\\ud83c\\udf27"``, which PyYAML would read as two lone
+        surrogates, as RepositoryLoader.apply_manifest() passes every example manifest.
+        """
+        prompt = "Begin with a weather emoji, such as ☀️, 🌧️ or ❄️."
+        manifest = {**EXPECTED, "spec": {"config": {"provider": "openai", "prompt": prompt}}}
+        text = json.dumps(manifest, ensure_ascii=True)
+        self.assertIn("\\ud83c\\udf27", text)
+        data = parse_manifest(text)
+        self.assertEqual(data["spec"]["config"]["prompt"], prompt)
+
     def test_dict(self):
         """A dict is returned as is."""
         self.assertIs(parse_manifest(EXPECTED), EXPECTED)
