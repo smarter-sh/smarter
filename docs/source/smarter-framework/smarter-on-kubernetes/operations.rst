@@ -78,7 +78,8 @@ Scaling out is immediate. Scaling in waits for 5 minutes of a shorter queue, and
   is the backlog. A task sent with a priority would go to a list of its own, which the metric would
   miss; Smarter sends none.
 - **KEDA's access.** KEDA's operator reads the lengths as its own Redis user, ``keda``, which may run
-  ``LLEN`` on the four queues and nothing else: it can't read, take or add a message. Its password is in
+  ``LLEN`` and ``TYPE`` on the four queues, through ``EVAL`` (below), and nothing else: it can't read,
+  take or add a message. Its password is in
   the Secret ``smarter-redis-keda``, the only Secret that KEDA's operator may read.
   ``make redis-chart-check`` checks the user against the chart's Redis image.
 - **Turning it on.** smarter-infrastructure installs the KEDA operator, once per cluster
@@ -86,6 +87,14 @@ Scaling out is immediate. Scaling in waits for 5 minutes of a shorter queue, and
   ``keda.enabled``. smarter-sh's deploy workflow sets it from ``KEDA_ENABLED`` in its ``env``, which is ``true``.
   The worker's CPU-only HorizontalPodAutoscaler (``hpa-worker.yaml``) is then left out, and the workers'
   Deployments leave their replicas to KEDA.
+- **The first deploy with KEDA.** KEDA refuses a ScaledObject for a Deployment that another
+  HorizontalPodAutoscaler already scales, and Helm creates the ScaledObjects before it deletes the old
+  HPA, so that deploy fails with ``the workload 'smarter-worker' ... is already managed by the hpa
+  'smarter-worker'``. Delete the old HPA first, ``kubectl delete hpa smarter-worker -n <namespace>``, then
+  deploy. ``smarter-worker`` keeps its replicas in between.
+- **KEDA's Redis user.** KEDA's Redis scaler reads a queue's length with a Lua script (``EVAL``) that runs
+  ``TYPE``, then ``LLEN``. So the user ``keda`` may run ``EVAL``, ``TYPE`` and ``LLEN``, on the four queues
+  only: Redis checks every command that a script runs against the user's ACL.
 
 Delayed tasks wait in the broker (Redis) and in the workers that have reserved them. When a worker
 shuts down cleanly, Celery returns its reserved tasks to the queue; when it is killed, the Redis
