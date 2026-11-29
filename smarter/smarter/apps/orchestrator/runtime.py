@@ -1,5 +1,7 @@
 """
-The orchestration runtime: start an Orchestrator's run, then execute it, one step at a time (ADR-037).
+The orchestration runtime: check that an Orchestrator's run may start, then execute it, one step at a time (ADR-037).
+
+:func:`smarter.apps.orchestrator.tasks.queue.queue_execute_orchestration_run` starts a run.
 
 A step is a prompt. It calls its harness LLMClient in-process, with
 :func:`smarter.apps.llmclient.prompting.send_message`, through the same handler as the LLMClient prompt api, as the
@@ -9,8 +11,8 @@ servers learn of.
 
 .. code-block:: python
 
-    run = start_run(orchestrator, user_profile, "Prepare the board pack for Q4 2025.")
-    # a Celery task executes it: execute_orchestration_run.delay(run.pk)
+    run = queue_execute_orchestration_run(orchestrator, user_profile, "Prepare the board pack for Q4 2025.")
+    # the Celery task execute_orchestration_run executes it, with execute_run(run.pk).
     run.refresh_from_db()
     run.status, run.result
 
@@ -25,10 +27,9 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import Optional
 
-from django.db import transaction
 from django.utils import timezone
 
-from smarter.apps.account.models import User, UserProfile
+from smarter.apps.account.models import User
 from smarter.apps.account.models.budget import (
     SmarterBudgetExceeded,
     charge_authorization,
@@ -52,7 +53,6 @@ from smarter.apps.orchestrator.models.orchestration_run import OrchestrationRunS
 from smarter.apps.orchestrator.models.orchestrator import OrchestrationStrategy
 from smarter.apps.orchestrator.signals import (
     orchestration_run_finished,
-    orchestration_run_queued,
     orchestration_run_started,
     orchestration_step_finished,
 )
@@ -205,27 +205,6 @@ def check_may_run(orchestrator: Orchestrator, user: User) -> None:
         raise OrchestrationRefused(
             f"You may not use every LLMClient of the Orchestrator {orchestrator.name}.", status=HTTPStatus.FORBIDDEN
         )
-
-
-def start_run(orchestrator: Orchestrator, user_profile: UserProfile, objective: str) -> OrchestrationRun:
-    """
-    Start a run of the Orchestrator: check that it may start, record it, and queue its execution.
-
-    :param orchestrator: The Orchestrator.
-    :param user_profile: The profile of the user who starts it.
-    :param objective: What the run is to achieve, e.g. "Prepare the board pack for Q4 2025."
-    :returns: The run, ``pending``.
-    :raises OrchestrationRefused: If the run may not start.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.orchestrator.tasks import execute_orchestration_run
-
-    check_may_run(orchestrator, user_profile.user)
-    run = OrchestrationRun.objects.create(orchestrator=orchestrator, objective=objective, started_by=user_profile)
-    run_id = run.pk
-    transaction.on_commit(lambda: execute_orchestration_run.delay(run_id))
-    orchestration_run_queued.send(sender=start_run, run=run)
-    return run
 
 
 def step_message(objective: str, earlier: list[StepOutput], instructions: Optional[str]) -> str:
@@ -613,6 +592,5 @@ __all__ = [
     "check_may_run",
     "execute_run",
     "plan_run",
-    "start_run",
     "step_message",
 ]

@@ -32,10 +32,11 @@ from smarter.apps.orchestrator.models import (
     OrchestrationRun,
     Orchestrator,
 )
-from smarter.apps.orchestrator.runtime import OrchestrationRefused, start_run
+from smarter.apps.orchestrator.runtime import OrchestrationRefused
 from smarter.apps.orchestrator.serializers import (
     OrchestratorSerializer,
 )
+from smarter.apps.orchestrator.tasks.queue import queue_execute_orchestration_run
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -414,7 +415,7 @@ class OrchestrationRunsView(SmarterAuthenticatedAPIView):
             raise ParseError("The body must be a JSON object with an objective.") from e
         user_profile = runner_profile(user, orchestrator, self.user_profile)  # type: ignore[arg-type]
         try:
-            run = start_run(orchestrator, user_profile, body.objective)
+            run = queue_execute_orchestration_run(orchestrator, user_profile, body.objective)
         except OrchestrationRefused as e:
             if e.status == HTTPStatus.FORBIDDEN:
                 raise PermissionDenied(str(e)) from e

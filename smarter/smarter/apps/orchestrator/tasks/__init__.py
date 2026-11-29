@@ -1,24 +1,15 @@
-"""Celery tasks for orchestrator app."""
+"""
+Celery tasks of the orchestrator app, and how everything else queues them.
 
-from smarter.common.conf import smarter_settings
-from smarter.workers.celery import app
+- :mod:`~smarter.apps.orchestrator.tasks.execute`: execute an Orchestrator's run.
+- :mod:`~smarter.apps.orchestrator.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
+  (ADR-030, rule 10, issue #1098).
 
+The package exports the ``queue_*`` functions, never a task. Importing ``queue`` imports the task module, so that
+Celery registers its task, which names itself ``smarter.apps.orchestrator.tasks.<function>``
+(:data:`~smarter.apps.orchestrator.const.TASK_NAME_PREFIX`), the name it had when it was defined in this module.
+"""
 
-@app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
-def execute_orchestration_run(run_id: int) -> None:
-    """
-    Execute an Orchestrator's run, one step at a time (ADR-037).
+from .queue import queue_execute_orchestration_run
 
-    It is never retried: each step calls an LLM, and is charged, so a retry would repeat them. A run that fails
-    records why, and a run that isn't pending, e.g. one that a retry or a duplicate message delivers again, is left
-    as it is.
-
-    :param run_id: The ``OrchestrationRun``'s id.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.orchestrator.runtime import execute_run
-
-    execute_run(run_id)
-
-
-__all__ = ["execute_orchestration_run"]
+__all__ = ["queue_execute_orchestration_run"]

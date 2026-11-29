@@ -2,7 +2,7 @@
 Signals of the orchestrator app.
 
 They announce the Orchestrator's api calls and each step of a run's lifecycle: a run is queued
-by :func:`smarter.apps.orchestrator.runtime.start_run`, then started, stepped and finished by
+by :func:`smarter.apps.orchestrator.tasks.queue.queue_execute_orchestration_run`, then started, stepped and finished by
 :func:`smarter.apps.orchestrator.runtime.execute_run`, in a Celery worker. A run's signals let the
 platform observe it, e.g. to notify the user who started it, or to meter its steps, without
 polling its status.
@@ -43,7 +43,7 @@ Arguments:
 
 Example::
 
-    orchestration_run_queued.send(sender=start_run, run=run)
+    orchestration_run_queued.send(sender=queue_execute_orchestration_run, run=run)
 """
 
 orchestration_run_started = Signal()
