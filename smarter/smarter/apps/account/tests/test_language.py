@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.account.language` and SmarterLocaleMiddleware, which remember a user's language."""
+"""Test :mod:`smarter.apps.account.console.language` and SmarterLocaleMiddleware, which remember a user's language."""
 
 from http import HTTPStatus
 
@@ -9,12 +9,12 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import translation
 
-from smarter.apps.account.language import (
+from smarter.apps.account.console.language import (
     chosen_console_language,
     console_language_code,
     remember_console_language,
 )
-from smarter.apps.account.middleware import SmarterLocaleMiddleware
+from smarter.apps.account.console.middleware import SmarterLocaleMiddleware
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.tests.mixins import TestAccountMixin
 

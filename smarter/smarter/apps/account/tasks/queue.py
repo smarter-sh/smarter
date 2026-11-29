@@ -17,18 +17,18 @@ from typing import Optional
 from django.db import transaction
 from django.utils.translation import gettext as _
 
-from smarter.apps.account.data_export import (
-    DATA_EXPORTS_PER_DAY,
-    DataExportStartRefusedError,
-    exports_started_today,
-    latest_data_export,
-)
 from smarter.apps.account.models import DataExport, RepositoryApply, User, UserProfile
-from smarter.apps.account.repository_apply import (
+from smarter.apps.account.repositories.apply import (
     REPOSITORY_APPLIES_PER_DAY,
     RepositoryApplyRefusedError,
     normalize_repository_url,
     runs_started_today,
+)
+from smarter.apps.account.utils.data_export import (
+    DATA_EXPORTS_PER_DAY,
+    DataExportStartRefusedError,
+    exports_started_today,
+    latest_data_export,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -89,7 +89,7 @@ def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
     :param user: The user.
     :returns: The export, and True if it was started now, or False if one was already in progress.
     :raises DataExportStartRefusedError: If the user has no email address, or started
-        :data:`~smarter.apps.account.data_export.DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
+        :data:`~smarter.apps.account.utils.data_export.DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
     """
     latest = latest_data_export(user)
     if latest is not None and latest.is_in_progress:
@@ -121,7 +121,7 @@ def queue_apply_repository(user_profile: UserProfile, url: str) -> tuple[Reposit
     :param url: The repository's url.
     :returns: The run, and True if it was started now, or False if one was already in progress.
     :raises RepositoryApplyRefusedError: If the url isn't a public GitHub repository's, or the user started
-        :data:`~smarter.apps.account.repository_apply.REPOSITORY_APPLIES_PER_DAY` runs in the last 24 hours.
+        :data:`~smarter.apps.account.repositories.apply.REPOSITORY_APPLIES_PER_DAY` runs in the last 24 hours.
     """
     normalized = normalize_repository_url(url)
     latest = RepositoryApply.objects.filter(user_profile=user_profile).order_by("-created_at", "-pk").first()

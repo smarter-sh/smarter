@@ -1,7 +1,7 @@
 """
 Password reset links: making one, emailing it, and reading it back.
 
-A link is ``/password-reset-link/<uidb64>/<token>/``, which expires: see :mod:`smarter.apps.account.email_links`.
+A link is ``/password-reset-link/<uidb64>/<token>/``, which expires: see :mod:`smarter.apps.account.auth.email_links`.
 The console serves the link's page, and its account api, :mod:`smarter.apps.account.api.web.views`, uses these
 functions. Emails that were sent before the console served it keep working: the link's path is the same.
 """
@@ -9,7 +9,7 @@ functions. Emails that were sent before the console served it keep working: the 
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
-from smarter.apps.account.email_links import (
+from smarter.apps.account.auth.email_links import (
     email_link,
     render_email,
     user_from_email_link,

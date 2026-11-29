@@ -1,6 +1,6 @@
 """Store the api keys of the llmtool app's plugins as Secrets: Tavily's, for web search, and Brave Search's."""
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.const import (
     BRAVE_SEARCH_API_KEY_SECRET_NAME,
     TAVILY_API_KEY_SECRET_NAME,

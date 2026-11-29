@@ -78,13 +78,13 @@ from django.conf import settings
 from django.templatetags.static import static
 from pydantic import HttpUrl
 
+from smarter.apps.account.caching import get_cached_avatar_url
 from smarter.apps.account.models import (
     Account,
     UserProfile,
     get_resolved_user,
 )
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
-from smarter.apps.account.utils import get_cached_avatar_url
 from smarter.apps.account.views.budget.urls import BudgetReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
 from smarter.apps.dashboard.views.dropzone.urls import DropzoneReverseNames

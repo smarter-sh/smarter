@@ -1,7 +1,7 @@
 LLM Price Catalog
 =================
 
-.. automodule:: smarter.apps.account.llm_price_catalog
+.. automodule:: smarter.apps.account.pricing.catalog
     :members:
     :undoc-members:
     :show-inheritance:

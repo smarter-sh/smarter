@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.10](https://github.com/smarter-sh/smarter/compare/v1.0.9...v1.0.10) (2026-11-29)
+
+### Refactoring
+
+* **account:** group the app's modules into subpackages ([4076d6a](https://github.com/smarter-sh/smarter/commit/4076d6a4a8ae38b96dc477605dd1352aaf9932cb))
+
+### Performance
+
+* **helm:** request 250m CPU per api pod, and document node sizing ([4a6839b](https://github.com/smarter-sh/smarter/commit/4a6839b5cbb19b83585cf5b9f33b20484045aaba))
+
+## [1.0.10-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.9...v1.0.10-alpha.1) (2026-11-29)
+
+### Refactoring
+
+* **account:** group the app's modules into subpackages ([4076d6a](https://github.com/smarter-sh/smarter/commit/4076d6a4a8ae38b96dc477605dd1352aaf9932cb))
+
+### Performance
+
+* **helm:** request 250m CPU per api pod, and document node sizing ([4a6839b](https://github.com/smarter-sh/smarter/commit/4a6839b5cbb19b83585cf5b9f33b20484045aaba))
+
 ## [1.0.9](https://github.com/smarter-sh/smarter/compare/v1.0.8...v1.0.9) (2026-11-29)
 
 ### Bug Fixes

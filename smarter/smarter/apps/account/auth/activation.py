@@ -3,7 +3,7 @@ Account activation: a user who signs up with an email address and a password is 
 
 link that the platform emails them, which proves that the address is theirs.
 
-The link is ``/account/activate/<uidb64>/<token>/``: see :mod:`smarter.apps.account.email_links`. The console
+The link is ``/account/activate/<uidb64>/<token>/``: see :mod:`smarter.apps.account.auth.email_links`. The console
 serves its page, which activates the user and signs them in through the account api,
 :mod:`smarter.apps.account.api.web.views`. Signing in uses the link, so it can't be used twice.
 
@@ -16,12 +16,12 @@ from django.contrib.auth import login
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
-from smarter.apps.account.email_links import (
+from smarter.apps.account.auth.email_links import (
     email_link,
     render_email,
     user_from_email_link,
 )
-from smarter.apps.account.login_audit import login_identity
+from smarter.apps.account.auth.login_audit import login_identity
 from smarter.apps.account.models import User
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.lib import logging

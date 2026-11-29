@@ -172,7 +172,7 @@ APIs and Identity
        and a middleware for the errors that the pipeline raises.
      - `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
        (``AUTHENTICATION_BACKENDS``, ``SOCIAL_AUTH_PIPELINE``),
-       `apps/account/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/pipeline.py>`__,
+       `apps/account/auth/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/auth/pipeline.py>`__,
        `lib/social_core/backends/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/social_core/backends>`__
    * - 15. Mixins, enums and data helpers
      - Mixins shared by views, models and middleware; enumerated classes; a singleton

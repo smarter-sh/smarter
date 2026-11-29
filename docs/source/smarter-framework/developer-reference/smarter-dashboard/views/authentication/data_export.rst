@@ -49,7 +49,7 @@ starts, ``200`` with the export that is already in progress, ``429`` when the us
 now), and ``GET /api/v1/accounts/data-exports/<id>/`` for its progress. The link is still emailed to
 the user, never returned in a response. See :doc:`/smarter-framework/smarter-api/api-contract`.
 
-.. automodule:: smarter.apps.account.data_export
+.. automodule:: smarter.apps.account.utils.data_export
     :members:
     :show-inheritance:
 

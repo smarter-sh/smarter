@@ -9,10 +9,10 @@ from asgiref.sync import async_to_sync
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models.budget import SmarterChargeAuthorizationError
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.factories import admin_user_factory
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.proxy.exceptions import (
     ProxyBudgetExceededError,
     ProxyConfigurationError,

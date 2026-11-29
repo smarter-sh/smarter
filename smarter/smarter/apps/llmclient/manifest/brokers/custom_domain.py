@@ -15,7 +15,7 @@ from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmclient.manifest.models.custom_domain.const import MANIFEST_KIND
 from smarter.apps.llmclient.manifest.models.custom_domain.metadata import (
     SAMCustomDomainMetadata,

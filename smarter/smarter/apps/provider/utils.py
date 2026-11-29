@@ -6,7 +6,7 @@ import requests
 from google.auth.exceptions import GoogleAuthError
 from google.oauth2 import service_account
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.secret.models import Secret
 from smarter.common.conf.env import is_missing_value
 from smarter.lib import json, logging

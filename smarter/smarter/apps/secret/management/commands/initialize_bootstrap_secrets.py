@@ -19,7 +19,7 @@ list of names: whatever the folder holds becomes a Secret. Only names are logged
 import os
 from typing import Optional
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.secret.models import Secret
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.env import is_missing_value

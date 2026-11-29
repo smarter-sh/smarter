@@ -7,8 +7,8 @@ from urllib.parse import urljoin
 
 from django.test import RequestFactory
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.llmtool.manifest.models.static_plugin.model import SAMStaticPlugin
 from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
 from smarter.apps.llmtool.plugin.static import StaticPlugin

@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.account.password_reset: password reset links and their email."""
+"""Tests of smarter.apps.account.auth.password_reset: password reset links and their email."""
 
 from http import HTTPStatus
 from unittest import mock
@@ -6,8 +6,8 @@ from unittest import mock
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account import email_links, password_reset
-from smarter.apps.account.email_links import EmailLinkError
+from smarter.apps.account.auth import email_links, password_reset
+from smarter.apps.account.auth.email_links import EmailLinkError
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.common.exceptions import SmarterValueError
 

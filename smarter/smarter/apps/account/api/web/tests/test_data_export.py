@@ -10,10 +10,10 @@ from django.test import Client
 from django.urls import reverse
 
 from smarter.apps.account.api.web.urls import AccountApiWebReverseNames
-from smarter.apps.account.data_export import DATA_EXPORTS_PER_DAY
 from smarter.apps.account.models import DataExport, DataExportStatus
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.account.utils.data_export import DATA_EXPORTS_PER_DAY
 from smarter.lib import json
 
 

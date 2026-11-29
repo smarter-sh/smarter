@@ -12,7 +12,7 @@ resource's name against it.
 
 .. code-block:: python
 
-    from smarter.apps.account.hierarchy import readable_account_ids, resolve_by_name
+    from smarter.apps.account.utils.hierarchy import readable_account_ids, resolve_by_name
 
     account_ids = readable_account_ids(user_profile.account_id)
     connection = resolve_by_name(SqlConnection.objects, "stackademy_hr", user_profile)

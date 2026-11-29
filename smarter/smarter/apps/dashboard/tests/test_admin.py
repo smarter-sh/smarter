@@ -585,7 +585,7 @@ class TestDashboardAdmin(TestAccountMixin):
 
         guardrail_admin = SmarterSuperUserOnlyModelAdmin(Guardrail, RestrictedAdminSite())
         guardrail_admin.message_user = MagicMock()  # type: ignore[method-assign]
-        with patch("smarter.apps.account.data_export.manifest_file", return_value=(None, "broken")):
+        with patch("smarter.apps.account.utils.data_export.manifest_file", return_value=(None, "broken")):
             result = guardrail_admin.export_manifests(request, Guardrail.objects.filter(pk=self.guardrail.pk))
         self.assertIsNone(result)
         guardrail_admin.message_user.assert_called_once()

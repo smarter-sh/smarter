@@ -104,7 +104,7 @@ class RepositoryOwnersConfig(BaseModel):
     """
     A repository's ``owners.yaml``: which user applies the manifests of each of its folders.
 
-    See the scheme in :mod:`smarter.apps.account.repository_owners`.
+    See the scheme in :mod:`smarter.apps.account.repositories.owners`.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)

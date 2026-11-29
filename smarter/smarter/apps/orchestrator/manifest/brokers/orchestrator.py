@@ -10,8 +10,8 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 from taggit.managers import TaggableManager, _TaggableManager
 
-from smarter.apps.account.hierarchy import resolve_by_name
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.apps.llmclient.models import LLMClient  # adjust to actual location
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.apps.orchestrator.enum import HarnessRole, OrchestrationStrategy
@@ -276,7 +276,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
         With ``accountNumber``, the LLMClient of that name in that account, e.g. a department's assistant for an
         organization's executives. Without it, the nearest LLMClient of that name in the owner's account tree
-        (:func:`smarter.apps.account.hierarchy.resolve_by_name`). See ADR-037.
+        (:func:`smarter.apps.account.utils.hierarchy.resolve_by_name`). See ADR-037.
 
         :param harness_config: The harness, from the manifest.
         :returns: The LLMClient.

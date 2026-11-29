@@ -4,9 +4,9 @@ from http import HTTPStatus
 
 from rest_framework.test import APIClient
 
-from smarter.apps.account.data_export import DATA_EXPORTS_PER_DAY
 from smarter.apps.account.models import DataExport, DataExportStatus
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
+from smarter.apps.account.utils.data_export import DATA_EXPORTS_PER_DAY
 from smarter.apps.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.api.v1.tests.base_class import ApiV1TestBase
 

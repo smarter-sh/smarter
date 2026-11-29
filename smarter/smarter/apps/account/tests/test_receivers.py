@@ -4,16 +4,16 @@ from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 
+from smarter.apps.account.caching import (
+    get_cached_user_for_user_id,
+    get_cached_user_for_username,
+)
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.receivers import (
     account_post_delete,
     user_logged_in_receiver,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import (
-    get_cached_user_for_user_id,
-    get_cached_user_for_username,
-)
 
 CACHE_INVALIDATIONS = "smarter.apps.dashboard.context_processors.cache_invalidations"
 RECEIVERS_LOGGER = "smarter.apps.account.receivers.logger"

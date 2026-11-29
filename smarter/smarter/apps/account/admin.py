@@ -490,7 +490,7 @@ class RepositoryApplyAdmin(SmarterSuperUserOnlyModelAdmin):
     """
     The batch applies that users started from the Apply page, read-only, for superusers who investigate one.
 
-    See :mod:`smarter.apps.account.repository_apply`.
+    See :mod:`smarter.apps.account.repositories.apply`.
     """
 
     model = RepositoryApply

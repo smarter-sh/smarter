@@ -1,5 +1,5 @@
 """
-Test Download My Data: :mod:`smarter.apps.account.data_export`, the.
+Test Download My Data: :mod:`smarter.apps.account.utils.data_export`, the.
 
 :class:`~smarter.apps.account.models.DataExport` model, and its Celery tasks.
 
@@ -14,21 +14,6 @@ from unittest.mock import patch
 
 from django.utils import timezone
 
-from smarter.apps.account import data_export
-from smarter.apps.account.data_export import (
-    DATA_EXPORT_LINK_SECONDS,
-    DATA_EXPORTS_PER_DAY,
-    REDACTED_SECRET_VALUE,
-    DataExportOverviewResponse,
-    DataExportStartRefusedError,
-    DataExportStatusResponse,
-    ExportResource,
-    delete_expired_data_exports,
-    manifest_path,
-    owned_resources,
-    redact_secret,
-    run_data_export,
-)
 from smarter.apps.account.models import (
     DataExport,
     DataExportStatus,
@@ -44,6 +29,21 @@ from smarter.apps.account.tasks.data_exports import (
 from smarter.apps.account.tasks.queue import queue_create_data_export
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.account.utils import data_export
+from smarter.apps.account.utils.data_export import (
+    DATA_EXPORT_LINK_SECONDS,
+    DATA_EXPORTS_PER_DAY,
+    REDACTED_SECRET_VALUE,
+    DataExportOverviewResponse,
+    DataExportStartRefusedError,
+    DataExportStatusResponse,
+    ExportResource,
+    delete_expired_data_exports,
+    manifest_path,
+    owned_resources,
+    redact_secret,
+    run_data_export,
+)
 from smarter.apps.connection.tests.factories import secret_factory
 from smarter.apps.infrastructure.providers import configure_provider
 from smarter.apps.infrastructure.providers.memory import InMemoryProvider

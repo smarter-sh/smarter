@@ -160,7 +160,7 @@ class ConnectionBase(MetaDataWithOwnershipModel):
 
         - :class:`SqlConnection`
         - :class:`ApiConnection`
-        - :func:`smarter.apps.account.utils.get_cached_account_for_user`
+        - :func:`smarter.apps.account.caching.get_cached_account_for_user`
         """
 
         if user is None:

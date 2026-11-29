@@ -21,14 +21,14 @@ def check_llm_prices() -> int:
     """
     Top-level Celery task for keeping the LLM prices up to date, from the providers' pricing pages.
 
-    Calls :func:`smarter.apps.account.llm_price_checker.check_llm_prices`, which the Smarter LLM Price
+    Calls :func:`smarter.apps.account.pricing.checker.check_llm_prices`, which the Smarter LLM Price
     Checker, an LLMClient, does. Scheduled every week via Celery Beat. It isn't retried: a page or a
     price that fails is kept as it was, and checked again the next week.
 
     :returns: How many models' prices changed.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.llm_price_checker import check_llm_prices as check_prices
+    from smarter.apps.account.pricing.checker import check_llm_prices as check_prices
 
     results = check_prices()
     changed = 0

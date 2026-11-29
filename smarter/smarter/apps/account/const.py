@@ -16,14 +16,14 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 LLM_PRICES_PATH = os.path.join(HERE, "data", "llm_prices.yaml")
 """The prices that a new platform starts with.
 
-See :mod:`smarter.apps.account.llm_price_catalog`.
+See :mod:`smarter.apps.account.pricing.catalog`.
 """
 
 LLM_PRICE_CHECKER_LLMCLIENT = "smarter_llm_price_checker"
 """
 The staff-only LLMClient of the Smarter account that reads providers' pricing pages, from example-manifests.
 
-See :mod:`smarter.apps.account.llm_price_checker`.
+See :mod:`smarter.apps.account.pricing.checker`.
 """
 
 LLM_PRICE_CHECKER_MAX_CHANGE = 3

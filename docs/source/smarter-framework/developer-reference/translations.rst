@@ -17,7 +17,7 @@ docs.smarter.sh, and the Smarter api's responses, are not translated.
 How a Page Chooses Its Language
 -------------------------------
 
-``SmarterLocaleMiddleware`` (``smarter.apps.account.middleware``), Django's ``LocaleMiddleware`` with
+``SmarterLocaleMiddleware`` (``smarter.apps.account.console.middleware``), Django's ``LocaleMiddleware`` with
 one addition, activates a language for each request: the one in the language cookie, which the
 language menu sets, or else, for a signed-in user, the language they last chose in the language menu,
 or else the best match for the browser's ``Accept-Language`` header, or else ``settings.LANGUAGE_CODE``,
@@ -46,7 +46,7 @@ through the ``<html lang>`` attribute of ``base.html``. See
 
 The language menu, in the user menu of the console's navbar (the ``@smarter/dashboard-user-menu``
 React app), lists each language in its own name, and posts the choice to ``/i18n/setlang/``,
-``smarter.apps.account.language.set_language``. It is shown only when ``settings.LANGUAGES`` has more
+``smarter.apps.account.console.language.set_language``. It is shown only when ``settings.LANGUAGES`` has more
 than one language. The view is Django's ``set_language``, which stores the choice in the language
 cookie for a year (``LANGUAGE_COOKIE_AGE``), plus a copy in ``UserProfile.console_language`` and
 ``UserProfile.language``, on each of a signed-in user's profiles. When a signed-in user's browser has no

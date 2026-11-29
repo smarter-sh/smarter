@@ -29,7 +29,7 @@ from django.http import HttpRequest
 from django.utils.datastructures import MultiValueDict
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.api.v1.contract.models import CliApiDocuments
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError

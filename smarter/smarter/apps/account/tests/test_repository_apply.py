@@ -1,5 +1,5 @@
 """
-Test the Apply page's batch apply of a GitHub repository, :mod:`smarter.apps.account.repository_apply`,.
+Test the Apply page's batch apply of a GitHub repository, :mod:`smarter.apps.account.repositories.apply`,.
 
 its Celery task, and its web api, :mod:`smarter.apps.account.api.web.repository_apply`.
 
@@ -20,7 +20,6 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from smarter.apps.account import repository_apply
 from smarter.apps.account.api.web.urls import AccountApiWebReverseNames
 from smarter.apps.account.models import (
     RepositoryApply,
@@ -28,17 +27,18 @@ from smarter.apps.account.models import (
     RepositoryApplyManifestStatus,
     RepositoryApplyStatus,
 )
-from smarter.apps.account.repository_apply import (
+from smarter.apps.account.repositories import apply as repository_apply
+from smarter.apps.account.repositories.apply import (
     REPOSITORY_APPLIES_PER_DAY,
+    RepositoryApplyLoader,
     RepositoryApplyRefusedError,
     RepositoryApplyResponse,
-    RepositoryLoader,
     normalize_repository_url,
     recent_runs,
     run_repository_apply,
     tail,
 )
-from smarter.apps.account.repository_owners import OWNERS_CONFIG
+from smarter.apps.account.repositories.owners import OWNERS_CONFIG
 from smarter.apps.account.tasks.queue import queue_apply_repository
 from smarter.apps.account.tasks.repositories import apply_repository
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
@@ -88,9 +88,9 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
     def use_repo(self, root: str) -> None:
         """Make the loader copy ``root`` in place of cloning the repository."""
         patches = (
-            patch.object(RepositoryLoader, "head_commit", return_value=COMMIT),
+            patch.object(RepositoryApplyLoader, "head_commit", return_value=COMMIT),
             patch.object(
-                RepositoryLoader,
+                RepositoryApplyLoader,
                 "clone_repo",
                 side_effect=lambda local_path: shutil.copytree(root, local_path, dirs_exist_ok=True),
             ),
@@ -154,7 +154,7 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
     # ---------------------------------------------------------------------------------------------
 
     def test_clone_repo_never_prompts(self):
-        loader = RepositoryLoader(URL, self.user_profile)
+        loader = RepositoryApplyLoader(URL, self.user_profile)
         result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
         with patch.object(repository_apply.subprocess, "run", return_value=result) as run:
             loader.clone_repo(CLONE)
@@ -166,7 +166,7 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertEqual(run.call_args.kwargs["timeout"], repository_apply.CLONE_TIMEOUT_SECONDS)
 
     def test_clone_repo_failures(self):
-        loader = RepositoryLoader(URL, self.user_profile)
+        loader = RepositoryApplyLoader(URL, self.user_profile)
         failed = subprocess.CompletedProcess(args=[], returncode=128, stdout="", stderr="Repository not found.")
         with patch.object(repository_apply.subprocess, "run", return_value=failed):
             with self.assertRaisesRegex(SmarterValueError, "public"):
@@ -215,14 +215,14 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
     def test_run_skips_what_the_command_skips(self):
         """A manifest that load_from_github skips, e.g. of a disabled kind, is skipped, with the command's reason."""
         self.use_repo(self.repo({"secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n")}))
-        with patch.object(RepositoryLoader, "apply_manifest", return_value=[]):
+        with patch.object(RepositoryApplyLoader, "apply_manifest", return_value=[]):
             run = run_repository_apply(self.new_run().pk)
         row = RepositoryApplyManifest.objects.get(repository_apply=run)
         self.assertEqual(row.status, RepositoryApplyManifestStatus.SKIPPED)
 
     def test_run_survives_an_exception(self):
         self.use_repo(self.repo({"secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n")}))
-        with patch.object(RepositoryLoader, "apply_manifest", side_effect=RuntimeError("boom")):
+        with patch.object(RepositoryApplyLoader, "apply_manifest", side_effect=RuntimeError("boom")):
             run = run_repository_apply(self.new_run().pk)
         self.assertEqual(run.status, RepositoryApplyStatus.FINISHED)
         row = RepositoryApplyManifest.objects.get(repository_apply=run)
@@ -249,7 +249,7 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
                 self.assertEqual(run.status, RepositoryApplyStatus.FAILED)
                 self.assertIn(message, run.error)
         failed_clone = SmarterValueError("The repository could not be cloned.")
-        with patch.object(RepositoryLoader, "clone_repo", side_effect=failed_clone):
+        with patch.object(RepositoryApplyLoader, "clone_repo", side_effect=failed_clone):
             run = run_repository_apply(self.new_run().pk)
         self.assertEqual(run.status, RepositoryApplyStatus.FAILED)
         self.assertEqual(run.error, "The repository could not be cloned.")
@@ -257,7 +257,7 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
 
     def test_a_finished_run_is_not_run_again(self):
         run = self.new_run(status=RepositoryApplyStatus.FINISHED)
-        with patch.object(RepositoryLoader, "clone_repo") as clone:
+        with patch.object(RepositoryApplyLoader, "clone_repo") as clone:
             run_repository_apply(run.pk)
         clone.assert_not_called()
 

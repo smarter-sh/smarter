@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.account.sign_in: signing in with an email address, and signing up."""
+"""Tests of smarter.apps.account.auth.sign_in: signing in with an email address, and signing up."""
 
 from unittest import mock
 
@@ -6,8 +6,8 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account import sign_in
-from smarter.apps.account.login_audit import LoginFailure
+from smarter.apps.account.auth import sign_in
+from smarter.apps.account.auth.login_audit import LoginFailure
 from smarter.apps.account.models import User
 from smarter.apps.account.tests.mixins import TestAccountMixin
 

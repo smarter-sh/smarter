@@ -2,9 +2,9 @@
 Middleware of the account app.
 
 - :class:`SmarterUserProfileSelectionMiddleware` applies the UserProfile that a signed-in user chose for
-  their web console session. See :mod:`smarter.apps.account.profile_selection`.
+  their web console session. See :mod:`smarter.apps.account.console.profile_selection`.
 - :class:`SmarterLocaleMiddleware` restores the language that a signed-in user chose, when their browser
-  has no language cookie. See :mod:`smarter.apps.account.language`.
+  has no language cookie. See :mod:`smarter.apps.account.console.language`.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ from django.http import HttpRequest, HttpResponseBase
 from django.middleware.locale import LocaleMiddleware
 from django.utils import translation
 
-from smarter.apps.account.language import chosen_console_language
-from smarter.apps.account.profile_selection import (
+from smarter.apps.account.console.language import chosen_console_language
+from smarter.apps.account.console.profile_selection import (
     SELECTED_USER_PROFILE_SESSION_KEY,
     selected_user_profile_id,
 )
@@ -31,10 +31,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SmarterUserProfileSelectionMiddleware(SmarterMiddlewareMixin):
     """
-    Sets :data:`~smarter.apps.account.profile_selection.selected_user_profile_id` for each request.
+    Sets :data:`~smarter.apps.account.console.profile_selection.selected_user_profile_id` for each request.
 
     The id is the one that the user menu's **Change Profile** item stored in the session, under
-    :data:`~smarter.apps.account.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`, or ``None``.
+    :data:`~smarter.apps.account.console.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`, or ``None``.
     A request that authenticates with an api key, in its ``Authorization: Token ...`` header, gets
     ``None``: an api key acts as its own user, whatever a browser session chose.
 
@@ -124,7 +124,7 @@ class SmarterLocaleMiddleware(LocaleMiddleware):
     Django activates the language of the language cookie, or else the best match for the browser's
     ``Accept-Language`` header. When a signed-in user's browser has no language cookie, e.g. on another
     device, or after the cookie was cleared, this activates the language that they last chose in the
-    language menu, :func:`~smarter.apps.account.language.chosen_console_language`, and sets the cookie
+    language menu, :func:`~smarter.apps.account.console.language.chosen_console_language`, and sets the cookie
     again on the response, so that the lookup happens once. A request that authenticates with an api
     key is left to Django: it has no browser, and so no cookie.
 
