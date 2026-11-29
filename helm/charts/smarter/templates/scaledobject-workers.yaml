@@ -2,7 +2,8 @@
 # KEDA ScaledObjects for the Celery workers (issue #1097)
 #
 # With keda.enabled, each worker scales on the length of its own queue, a Redis list, and on
-# its pods' CPU, between keda.workers.<worker>.minReplicas and maxReplicas. KEDA creates and
+# its pods' CPU, between global.replicaCount and keda.workers.<worker>.maxReplicas (the infrastructure
+# worker from its own keda.workers.workerInfrastructure.minReplicas). KEDA creates and
 # owns each worker's HorizontalPodAutoscaler; hpa-worker.yaml is left out, and the workers'
 # Deployments leave out replicas. See keda in values.yaml.
 #
@@ -55,7 +56,8 @@ metadata:
 spec:
   scaleTargetRef:
     name: "{{ $.Values.global.appName }}-{{ $worker.name }}"
-  minReplicaCount: {{ $settings.minReplicas }}
+  {{- /* global.replicaCount (smarter.replicaCount), except the infrastructure worker's own minimum */}}
+  minReplicaCount: {{ $settings.minReplicas | default (include "smarter.replicaCount" $) }}
   maxReplicaCount: {{ $settings.maxReplicas }}
   pollingInterval: {{ $keda.pollingInterval | default 15 }}
   advanced:

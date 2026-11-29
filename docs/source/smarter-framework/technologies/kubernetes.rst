@@ -58,8 +58,9 @@ Examples
 .. code-block:: yaml
 
   # Example values.yaml
+  global:
+    replicaCount: 3        # pods of the api, the workers and the egress proxy, and their autoscalers' minimum: 1 lite, 3 production
   api:
-    replicaCount: 2
     workers: 1             # uvicorn worker processes per pod, about 290 MB each; scale with pods, not workers
     limitConcurrency: 100  # per worker; uvicorn answers 503 above it
     resources:
