@@ -8,8 +8,8 @@ them synchronously, in this process.
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
-from smarter.apps.account.llm_price_checker import LLMPriceCheckerResult
 from smarter.apps.account.models import Charge, ChargeTypes
+from smarter.apps.account.pricing.checker import LLMPriceCheckerResult
 from smarter.apps.account.tasks.billing import (
     aggregate_records,
     create_charge,
@@ -118,10 +118,10 @@ class TestCheckLLMPricesTask(SmarterTestBase):
             LLMPriceCheckerResult(url="https://example.com/b", checked=1, changed=1, refused=["x: y"]),
             LLMPriceCheckerResult(url="https://example.com/c", error="HTTP 503"),
         ]
-        with patch("smarter.apps.account.llm_price_checker.check_llm_prices", return_value=results) as check:
+        with patch("smarter.apps.account.pricing.checker.check_llm_prices", return_value=results) as check:
             self.assertEqual(check_llm_prices(), 2)
         check.assert_called_once_with()
 
     def test_nothing_to_check(self):
-        with patch("smarter.apps.account.llm_price_checker.check_llm_prices", return_value=[]):
+        with patch("smarter.apps.account.pricing.checker.check_llm_prices", return_value=[]):
             self.assertEqual(check_llm_prices(), 0)

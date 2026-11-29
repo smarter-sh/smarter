@@ -96,7 +96,7 @@ def platform_staff_profile_factory(user: User) -> UserProfile:
     :returns: The user's new profile in the Smarter account.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.utils import smarter_cached_objects
+    from smarter.apps.account.caching import smarter_cached_objects
 
     user_profile = UserProfile.objects.create(
         name=user.username,

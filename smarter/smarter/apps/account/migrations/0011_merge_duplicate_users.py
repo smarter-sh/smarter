@@ -2,14 +2,14 @@
 """
 Merge the users that share an email address, so that 0012 can make the address unique.
 
-See :mod:`smarter.apps.account.user_merge`. The merge follows every relation to ``auth.User`` and
+See :mod:`smarter.apps.account.migrations.utils.user_merge`. The merge follows every relation to ``auth.User`` and
 ``account.UserProfile``, so this migration depends on the latest migration, at the time of writing,
 of every app that has one: their models must be in the historical state that it receives.
 """
 
 from django.db import migrations
 
-from smarter.apps.account.user_merge import merge_duplicate_users
+from smarter.apps.account.migrations.utils.user_merge import merge_duplicate_users
 
 
 def forward(apps, schema_editor):

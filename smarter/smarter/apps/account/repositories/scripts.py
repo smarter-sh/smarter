@@ -134,7 +134,7 @@ class RepositoryScriptsConfig(BaseModel):
     """
     A repository's ``scripts/scripts.yaml``: the scripts that ``load_from_github --run_scripts`` runs.
 
-    See the scheme in :mod:`smarter.apps.account.repository_scripts`.
+    See the scheme in :mod:`smarter.apps.account.repositories.scripts`.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -251,7 +251,7 @@ def run_script(local_path: str, script: RepositoryScript, env: dict[str, str]) -
 
     .. code-block:: text
 
-        smarter.apps.account.repository_scripts.run_script() scripts/create-course-database.sh: checked: stackademy.courses has 48 courses
+        smarter.apps.account.repositories.scripts.run_script() scripts/create-course-database.sh: checked: stackademy.courses has 48 courses
 
     :param local_path: The repository's clone.
     :param script: The script's configuration.

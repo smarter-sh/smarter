@@ -10,7 +10,7 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 from taggit.managers import TaggableManager, _TaggableManager
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.apps.secret.models import Secret
 from smarter.apps.vectorsearch.manifest.models.vectorsearch.const import MANIFEST_KIND

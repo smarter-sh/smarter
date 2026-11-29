@@ -8,16 +8,16 @@ from django.conf import settings
 from django.db import models
 from django.db.models import QuerySet
 
+from smarter.apps.account.caching import (
+    get_cached_admin_user_for_account,
+    smarter_cached_objects,
+)
 from smarter.apps.account.models import (
     Account,
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
     User,
     UserProfile,
-)
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-    smarter_cached_objects,
 )
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmtool.manifest.enum import (

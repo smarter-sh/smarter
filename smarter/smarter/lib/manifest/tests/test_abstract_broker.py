@@ -13,9 +13,9 @@ from unittest.mock import patch
 from django.db.models import QuerySet
 from django.utils.crypto import get_random_string
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, Budget, User, UserProfile
 from smarter.apps.account.tests.factories import admin_user_factory
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.manifests.enum import SAMKinds, sam_kind_icon
 from smarter.apps.connection.models import ApiConnection, SqlConnection

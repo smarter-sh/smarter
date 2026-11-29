@@ -53,11 +53,14 @@ def class_definitions() -> list[tuple[str, str, list[str]]]:
     """
     Return every class that the ``smarter`` package defines, outside the migrations.
 
+    A migration is a module directly in a ``migrations`` package. A package inside it, e.g. the account app's
+    ``migrations/utils``, holds code that migrations run, whose classes are checked like any other.
+
     :returns: The ``path:line``, the name and the bases' names of each class.
     """
     classes = []
     for path in sorted(SMARTER_PACKAGE.rglob("*.py")):
-        if "migrations" in path.parts:
+        if path.parent.name == "migrations":
             continue
         text = path.read_text(encoding="utf-8")
         tree = ast.parse(text, filename=str(path))

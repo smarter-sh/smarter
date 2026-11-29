@@ -350,8 +350,8 @@ api:
   replicaCount: 2
   # The number of uvicorn worker processes in each app pod (uvicorn --workers). Each worker
   # is a separate Python process that loads all of Django, about 300 MB at rest, and runs
-  # Python on at most one core at a time, so match it to resources.requests.cpu (one worker
-  # per core) and grow resources.requests.memory with it. uvicorn starts each worker as a
+  # Python on at most one core at a time, so give resources.limits.cpu at least one core per
+  # worker, and grow resources.requests.memory with it. uvicorn starts each worker as a
   # new interpreter, so its workers share no memory (issue #1118). Django's synchronous
   # code runs on a thread pool inside each worker, so a worker that waits on an LLM
   # provider keeps serving other requests. Capacity beyond that comes from more pods (hpa),
@@ -384,8 +384,14 @@ api:
   promptThreads: 32
   resources:
     requests:
-      # One core per uvicorn worker (api.workers).
-      cpu: "1"
+      # What the scheduler reserves for each pod, not what it may use: an idle pod uses
+      # under 0.01 vCPU, and limits.cpu lets a busy one use up to two cores. The
+      # HorizontalPodAutoscaler measures CPU against it, so with
+      # hpa.targetCPUUtilizationPercentage at 75 it adds pods when they average about
+      # 0.19 vCPU each, well before a uvicorn worker saturates its one core. A whole core
+      # per pod, times hpa.minReplicas, reserved more than one node's CPU for pods that
+      # sat idle.
+      cpu: "250m"
       # About 300 MB for the uvicorn worker (api.workers) at rest, plus headroom for the
       # threads and buffers of requests in flight. The scheduler only places a pod on a
       # node with this much memory free, and the HorizontalPodAutoscaler measures memory
@@ -1105,7 +1111,7 @@ grafana:
 #   and two releases would each claim the same cluster-wide objects.
 # - Alloy redacts email addresses, IP addresses, tokens, api keys and passwords
 #   before a line is stored (loki.process "redact"). A failed sign-in is logged
-#   with a hash of the email address instead (smarter.apps.account.login_audit).
+#   with a hash of the email address instead (smarter.apps.account.auth.login_audit).
 # - Both pods carry the application-group label, so the namespace's network
 #   policies admit them. The application group's egress policy must allow TCP 3100
 #   to Loki (smarter-infrastructure, aws/terraform/kubernetes/network_policy.tf).

@@ -164,7 +164,7 @@ skipped or failed. For a manifest that failed or was skipped, it shows why, what
 the file on GitHub, at the commit that was applied, so that you can fix it and apply the repository again: applying
 is idempotent, and updates what exists. The repository's ``scripts/`` never run from the console, the folders that
 its ``owners.yaml`` gives to other users are skipped, and no LLMClient is deployed. You can apply 20 repositories a
-day, one at a time. See :mod:`smarter.apps.account.repository_apply`.
+day, one at a time. See :mod:`smarter.apps.account.repositories.apply`.
 
 .. raw:: html
 

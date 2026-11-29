@@ -1,4 +1,4 @@
-"""Test smarter.apps.account.user_merge: merging the users that share an email address."""
+"""Test smarter.apps.account.migrations.utils.user_merge: merging the users that share an email address."""
 
 from datetime import timedelta
 from unittest import mock
@@ -12,10 +12,7 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 from social_django.models import UserSocialAuth
 
-from smarter.apps.account.models import AccountContact, User, UserProfile
-from smarter.apps.account.tests.factories import admin_user_factory
-from smarter.apps.account.tests.mixins import DuplicateUsersMixin
-from smarter.apps.account.user_merge import (
+from smarter.apps.account.migrations.utils.user_merge import (
     MERGED_NAME_SUFFIX,
     UserMergeReport,
     clear_cache,
@@ -27,10 +24,13 @@ from smarter.apps.account.user_merge import (
     merge_duplicate_users,
     merge_user_fields,
 )
+from smarter.apps.account.models import AccountContact, User, UserProfile
+from smarter.apps.account.tests.factories import admin_user_factory
+from smarter.apps.account.tests.mixins import DuplicateUsersMixin
 from smarter.apps.dashboard.models import OnboardingHint, OnboardingHints
 from smarter.apps.secret.models import Secret
 
-MODULE = "smarter.apps.account.user_merge"
+MODULE = "smarter.apps.account.migrations.utils.user_merge"
 
 
 class TestUserMerge(DuplicateUsersMixin):
@@ -80,7 +80,7 @@ class TestUserMerge(DuplicateUsersMixin):
                         "0001_initial", "an_uninstalled_app"
                     )
 
-        with mock.patch("smarter.apps.account.user_merge.MigrationLoader", LoaderWithUninstalledApp):
+        with mock.patch("smarter.apps.account.migrations.utils.user_merge.MigrationLoader", LoaderWithUninstalledApp):
             apps = historical_apps()
         self.assertTrue(apps.get_model("account", "UserProfile"))
 

@@ -60,7 +60,7 @@ Accounts form a tree, and each account decides separately who may read its resou
    profile's account tree counts, never what its user may read otherwise: a superuser reads every account,
    and a user with several profiles reads all of their accounts, but a plugin that an HR member wrote must
    find the same Connection as one that the CEO wrote, or HR's members would read, through the plugin,
-   whatever its author can. One helper, ``smarter.apps.account.hierarchy.resolve_by_name()``, does this for
+   whatever its author can. One helper, ``smarter.apps.account.utils.hierarchy.resolve_by_name()``, does this for
    every kind (:doc:`ADR-033 <033-dry>`), and replaces the per-kind lookups of ``SqlPlugin``, ``ApiPlugin``
    and the Proxy precedence in ``smarter.apps.proxy.services``.
 6. **Who may change the tree.**
@@ -76,7 +76,7 @@ Accounts form a tree, and each account decides separately who may read its resou
    others change the tree, such as a web console page, must enforce them.
 
 7. **Caching.** The read rule runs on nearly every request, and the tree changes a few times a year. For each
-   account, ``smarter.apps.account.hierarchy.readable_account_ids()`` computes the ids of the accounts it may
+   account, ``smarter.apps.account.utils.hierarchy.readable_account_ids()`` computes the ids of the accounts it may
    read, nearest first, and caches them with ``@cache_results`` (:doc:`ADR-018 <018-caching>`) for an hour.
    ``Account.save()`` and ``Account.delete()`` invalidate every account's entry when ``parent`` or
    ``share_scope`` changes, so the hour only bounds a direct database edit that bypasses them. The read rule

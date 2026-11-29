@@ -8,6 +8,7 @@ from django.db.models import Count
 from django.db.utils import IntegrityError
 from django.test.utils import CaptureQueriesContext
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, AccountContact
 from smarter.apps.account.models.user_profile import (
     SmarterBaseModelManager,
@@ -16,7 +17,6 @@ from smarter.apps.account.models.user_profile import (
     user_administers_account,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 

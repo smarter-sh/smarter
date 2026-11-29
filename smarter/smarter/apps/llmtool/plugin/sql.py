@@ -25,7 +25,7 @@ from typing import Optional, Type, Union
 
 from cache_results import cache_results
 
-from smarter.apps.account.hierarchy import resolve_by_name
+from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.apps.connection.models import SqlConnection
 from smarter.apps.llmtool.const import PluginCacheTtl
 from smarter.apps.llmtool.manifest.enum import (

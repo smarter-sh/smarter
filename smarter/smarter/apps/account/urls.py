@@ -2,6 +2,7 @@
 
 from django.urls import path
 
+from smarter.apps.account.auth.password_reset import PASSWORD_RESET_LINK_NAME
 from smarter.apps.dashboard.views.console_app import ConsoleAppView
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
@@ -9,7 +10,6 @@ from smarter.common.utils import to_snake_case
 from smarter.lib import logging
 
 from .const import namespace
-from .password_reset import PASSWORD_RESET_LINK_NAME
 from .views.email import EmailSlackInvitationView, EmailWelcomeView
 from .views.unsubscribe import AccountUnsubscribeView
 

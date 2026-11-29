@@ -5,10 +5,8 @@ import os
 import secrets
 from pathlib import Path
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.models import Account, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-)
 from smarter.apps.llmclient.models import LLMClient, LLMClientPlugin
 from smarter.apps.prompt.const import SMARTER_EXAMPLE_LLM_CLIENT_NAME
 from smarter.apps.prompt.models import Prompt

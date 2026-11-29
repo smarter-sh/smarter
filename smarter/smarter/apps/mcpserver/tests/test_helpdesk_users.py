@@ -6,7 +6,7 @@ from unittest import mock
 
 from social_django.models import UserSocialAuth
 
-from smarter.apps.account.login_audit import login_identity
+from smarter.apps.account.auth.login_audit import login_identity
 from smarter.apps.account.models import User
 from smarter.apps.infrastructure.services import (
     InMemoryLogService,
@@ -71,7 +71,7 @@ class HelpdeskTestBase(OperationsTestBase):
     def add_sign_in_failure(self, email: str, reason: str, minutes_ago: int):
         """Add the log line that a failed sign-in writes, with the address's identity, never the address."""
         line = (
-            "[2026-11-02 13:50:00 +0000] - WARNING - MainProcess - smarter.apps.account.login_audit."
+            "[2026-11-02 13:50:00 +0000] - WARNING - MainProcess - smarter.apps.account.auth.login_audit."
             f"log_login_failure() sign-in failed: reason={reason} identity={login_identity(email)}"
         )
         self.logs.lines.append(

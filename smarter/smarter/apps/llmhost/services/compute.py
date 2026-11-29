@@ -188,7 +188,7 @@ def computes_for(user_profile: UserProfile) -> QuerySet:
 def builtin_computes() -> QuerySet:
     """The built-in LLMHostComputes: those that the Smarter admin owns, which every account may use."""
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.utils import smarter_cached_objects
+    from smarter.apps.account.caching import smarter_cached_objects
 
     return LLMHostCompute.objects.filter(user_profile=smarter_cached_objects.smarter_admin_user_profile)
 

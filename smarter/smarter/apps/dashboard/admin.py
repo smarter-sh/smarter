@@ -453,7 +453,7 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
         :returns: The file, or None, to show the list again, if no resource had a manifest.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.account.data_export import (
+        from smarter.apps.account.utils.data_export import (
             ExportResource,
             manifest_file,
             zip_files,

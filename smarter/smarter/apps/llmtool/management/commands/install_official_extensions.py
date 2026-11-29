@@ -1,6 +1,6 @@
 """Install the official Smarter Extensions from the registry."""
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.const import OFFICIAL_EXTENSIONS
 from smarter.apps.llmtool.extension import registry
 from smarter.apps.llmtool.extension.exceptions import SmarterExtensionInstallError

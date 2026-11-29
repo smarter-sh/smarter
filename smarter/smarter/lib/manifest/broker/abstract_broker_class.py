@@ -35,6 +35,10 @@ from requests import PreparedRequest
 from rest_framework.request import Request
 from rest_framework.serializers import ModelSerializer
 
+from smarter.apps.account.caching import (
+    get_cached_admin_user_for_account,
+    smarter_cached_objects,
+)
 from smarter.apps.account.models import (
     Account,
     MetaDataWithOwnershipModel,
@@ -42,10 +46,6 @@ from smarter.apps.account.models import (
     UserProfile,
 )
 from smarter.apps.account.signals import cache_invalidate
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-    smarter_cached_objects,
-)
 from smarter.apps.secret.models import Secret
 from smarter.common.api import SmarterApiVersions
 from smarter.common.exceptions import SmarterValueError

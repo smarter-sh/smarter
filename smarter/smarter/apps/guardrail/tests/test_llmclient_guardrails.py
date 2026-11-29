@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import (
     LLMClient,

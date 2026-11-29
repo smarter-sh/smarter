@@ -16,7 +16,7 @@ from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.apps.mcpclient.caching import (
     invalidate_all_cached_mcpclients_for_user_profile,

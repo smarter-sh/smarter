@@ -7,6 +7,10 @@ makes the leftovers that it purges, as a test that stopped halfway would have le
 
 from unittest import mock
 
+from smarter.apps.account.caching import (
+    account_admin_username,
+    get_cached_admin_user_for_account,
+)
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.cleanup import (
     ACCOUNT_ADMIN_USERNAME_PATTERN,
@@ -19,10 +23,6 @@ from smarter.apps.account.tests.cleanup import (
 from smarter.apps.account.tests.factories import (
     admin_user_factory,
     mortal_user_factory,
-)
-from smarter.apps.account.utils import (
-    account_admin_username,
-    get_cached_admin_user_for_account,
 )
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib.unittest.base_classes import SmarterTestBase
