@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from smarter.apps.account.models import Charge, ChargeTypes
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
-from smarter.apps.llmhost import tasks
 from smarter.apps.llmhost.const import (
     RECONCILE_INTERVAL_SECONDS,
     RECONCILE_MAX_ATTEMPTS,
@@ -18,15 +17,18 @@ from smarter.apps.llmhost.const import (
 from smarter.apps.llmhost.manifest.enum import SAMLLMHostEventType
 from smarter.apps.llmhost.models import LLMHost, LLMHostCompute, LLMHostEvent
 from smarter.apps.llmhost.services.compute import builtin_computes
-from smarter.apps.llmhost.tasks import (
+from smarter.apps.llmhost.tasks import dns
+from smarter.apps.llmhost.tasks.compute import (
     charge_llmhost_computes,
-    delete_llmhost,
     delete_llmhost_nodegroup,
-    destroy_llmhost,
-    launch_llmhost,
-    managed_hostname,
     reconcile_llmhost_compute,
     reconcile_llmhost_computes,
+)
+from smarter.apps.llmhost.tasks.dns import managed_hostname
+from smarter.apps.llmhost.tasks.llmhost import (
+    delete_llmhost,
+    destroy_llmhost,
+    launch_llmhost,
     refresh_llmhost_status,
 )
 from smarter.lib.typing import required
@@ -49,7 +51,7 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
         self.assertIsNotNone(self.cluster.get("deployment", self.base_name(llmhost)))
         llmhost.refresh_from_db()
         compute = required(llmhost.compute, "llmhost.compute")
-        self.requeued.assert_called_once_with((compute.pk,), countdown=RECONCILE_INTERVAL_SECONDS)
+        self.requeued.assert_called_once_with((compute.pk, 1), countdown=RECONCILE_INTERVAL_SECONDS)
         self.assertEqual(destroy_llmhost(llmhost.pk, purge=True), "inactive")
         self.assertEqual(self.cluster.resources, {})
         self.assertEqual(self.requeued.call_count, 2)
@@ -145,7 +147,7 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
         self.assertTrue(delete_llmhost(llmhost.pk))
         self.assertFalse(LLMHost.objects.filter(pk=llmhost.pk).exists())
         self.assertEqual(self.cluster.resources, {})
-        self.requeued.assert_called_once_with((compute.pk,), countdown=RECONCILE_INTERVAL_SECONDS)
+        self.requeued.assert_called_once_with((compute.pk, 1), countdown=RECONCILE_INTERVAL_SECONDS)
 
     def test_delete_failure_keeps_the_llmhost(self):
         """A deployed LLMHost whose cluster can't be reached is kept, with why, so that it can be deleted again."""
@@ -176,10 +178,10 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
             destroy_llmhost,
             delete_llmhost,
             delete_llmhost_nodegroup,
-            tasks.refresh_llmhost_status,
-            tasks.reconcile_llmhost_compute,
-            tasks.reconcile_llmhost_computes,
-            tasks.charge_llmhost_computes,
+            refresh_llmhost_status,
+            reconcile_llmhost_compute,
+            reconcile_llmhost_computes,
+            charge_llmhost_computes,
         ):
             with self.subTest(task=task.name):
                 self.assertTrue(task.name.startswith("smarter.apps.llmhost.tasks."))
@@ -212,15 +214,15 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
         llmhost = self.new_llmhost("test_tasks_dns")
         infrastructure = MagicMock()
         with (
-            patch.object(tasks.dns, "dns_enabled", return_value=True),
-            patch.object(tasks.dns, "infrastructure", infrastructure),
+            patch.object(dns, "dns_enabled", return_value=True),
+            patch.object(dns, "infrastructure", infrastructure),
         ):
-            tasks.create_dns_record(llmhost)
+            dns.create_dns_record(llmhost)
             infrastructure.dns.create_domain_a_record.assert_called_once()
             self.assertEqual(
                 infrastructure.dns.create_domain_a_record.call_args.kwargs["hostname"], managed_hostname(llmhost)
             )
-            tasks.destroy_dns_record(llmhost)
+            dns.destroy_dns_record(llmhost)
             # TestLLMClientQueuedTasksMixin patches the real task's delay: a stand-in for the task would have a delay
             # even if the task did not.
             delay = self.llmclient_tasks["destroy_domain_A_record"].delay
@@ -228,6 +230,6 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
             self.assertEqual(delay.call_args.kwargs["hostname"], managed_hostname(llmhost))
         # disabled by the test base class.
         infrastructure.reset_mock()
-        with patch.object(tasks.dns, "infrastructure", infrastructure):
-            tasks.create_dns_record(llmhost)
+        with patch.object(dns, "infrastructure", infrastructure):
+            dns.create_dns_record(llmhost)
         infrastructure.dns.create_domain_a_record.assert_not_called()
