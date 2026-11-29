@@ -2,11 +2,11 @@
 
 import os
 
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.utils import (
+from smarter.apps.account.caching import (
     get_cached_user_for_username,
     smarter_cached_objects,
 )
+from smarter.apps.account.models import UserProfile
 from smarter.apps.vectorstore.extract import EXTENSIONS
 from smarter.apps.vectorstore.models import (
     VectorstoreDocumentSource,

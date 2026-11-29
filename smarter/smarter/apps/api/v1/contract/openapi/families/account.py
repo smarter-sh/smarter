@@ -9,11 +9,11 @@ from smarter.apps.account.contract.models import (
     AccountApiProfile,
     AccountApiUserDetail,
 )
-from smarter.apps.account.data_export import (
+from smarter.apps.account.pricing.token_usage import TokenUsageSeries, TokenUsageWindow
+from smarter.apps.account.utils.data_export import (
     DataExportOverviewResponse,
     DataExportStatusResponse,
 )
-from smarter.apps.account.token_usage import TokenUsageSeries, TokenUsageWindow
 from smarter.apps.api.v1.contract.models import (
     OpenApiPathItem,
     OpenApiSchema,

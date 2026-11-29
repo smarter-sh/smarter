@@ -115,7 +115,7 @@ database. They are in its top-level ``scripts/`` folder, which its ``.smarterign
 manifests are applied, or ``post``, after they are applied and the LLMClients deployed. A script
 receives the platform's database server and its administrator, the owner's account and username,
 and the repository, in its environment, and none of the platform's own credentials. See
-:mod:`smarter.apps.account.repository_scripts`.
+:mod:`smarter.apps.account.repositories.scripts`.
 
 - ``manage.py initialize_platform`` loads the Stackademy repository for the Smarter admin, with
   ``--run_scripts``, so that its ``pre`` script creates the course database, as

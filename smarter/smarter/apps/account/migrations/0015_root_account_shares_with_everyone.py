@@ -5,7 +5,7 @@ The Smarter account, the root of the account tree, shares its resources with eve
 Before 0014, every account could read the Smarter account's resources because the read rule named it. Now an
 account's ``share_scope`` decides, so the root's must be itself for every user to read what they read before.
 Every other account keeps a null ``parent`` (directly under the root) and a null ``share_scope`` (shares
-nothing), as before. See ADR-036 and :mod:`smarter.apps.account.hierarchy`.
+nothing), as before. See ADR-036 and :mod:`smarter.apps.account.utils.hierarchy`.
 """
 
 from django.db import migrations

@@ -95,5 +95,5 @@
 <path d="M735,415 C757.5,415 757.5,595 780,595" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
 <circle cx="735" cy="415" r="5" fill="#FFC50C"/>
 <circle cx="780" cy="595" r="5" fill="#FFC50C"/>
-<text x="50" y="678" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: smarter-sh/stackademy; smarter.apps.account.repository_owners. owners.yaml is generated from the back office.</text>
+<text x="50" y="678" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: smarter-sh/stackademy; smarter.apps.account.repositories.owners. owners.yaml is generated from the back office.</text>
 </svg>

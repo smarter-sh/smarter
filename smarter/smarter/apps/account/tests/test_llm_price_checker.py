@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.apps.account.llm_price_checker`, the Smarter LLM Price Checker.
+Test :mod:`smarter.apps.account.pricing.checker`, the Smarter LLM Price Checker.
 
 The pricing page is a trimmed copy of a real provider's page, ``data/llm_price_checker/``, which
 the code under test fetches with ``safe_http.fetch`` patched. The LLMClient's prompt is patched
@@ -14,9 +14,10 @@ from unittest.mock import MagicMock, patch
 
 from waffle.testutils import override_switch
 
-from smarter.apps.account import llm_price_checker
-from smarter.apps.account.llm_price_catalog import SEEDED_CHARGE_TYPES, blend
-from smarter.apps.account.llm_price_checker import (
+from smarter.apps.account.models import LLMPrices, LLMPriceSource
+from smarter.apps.account.pricing import checker as llm_price_checker
+from smarter.apps.account.pricing.catalog import SEEDED_CHARGE_TYPES, blend
+from smarter.apps.account.pricing.checker import (
     LLMPriceCheckerCurrentPrice,
     LLMPriceCheckerPrice,
     LLMPriceCheckerRequest,
@@ -30,7 +31,6 @@ from smarter.apps.account.llm_price_checker import (
     page_markdown,
     parse_answer,
 )
-from smarter.apps.account.models import LLMPrices, LLMPriceSource
 from smarter.apps.llmclient.prompting import SmarterLLMClientPromptError
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError, SafeResponse
 from smarter.apps.prompt.contract.models import (

@@ -23,7 +23,7 @@ from django.db.models import ProtectedError
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmhost.manifest.models.llmhost_compute.const import MANIFEST_KIND
 from smarter.apps.llmhost.manifest.models.llmhost_compute.metadata import (
     SAMLLMHostComputeMetadata,

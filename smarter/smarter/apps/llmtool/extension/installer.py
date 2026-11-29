@@ -26,8 +26,8 @@ from typing import Optional, Union
 
 from django.db import transaction
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User, UserProfile
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.llmtool.models import (
     Extension,
     ExtensionResource,

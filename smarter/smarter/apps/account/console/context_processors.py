@@ -2,12 +2,11 @@
 
 from django.conf import settings
 
+from smarter.apps.account.models import UserProfile
 from smarter.apps.account.urls import AccountReverseNames
 from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
-
-from .models import UserProfile
 
 logger = logging.getSmarterLogger(__name__)
 

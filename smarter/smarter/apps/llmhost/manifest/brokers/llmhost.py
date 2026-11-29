@@ -21,7 +21,7 @@ from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmhost.caching import invalidate_all_cached_llmhosts_for_user_profile
 from smarter.apps.llmhost.manifest.models.llmhost.const import MANIFEST_KIND
 from smarter.apps.llmhost.manifest.models.llmhost.metadata import (

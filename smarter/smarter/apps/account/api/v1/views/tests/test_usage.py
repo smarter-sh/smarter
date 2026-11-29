@@ -4,7 +4,10 @@ from http import HTTPStatus
 
 from rest_framework.test import APIClient
 
-from smarter.apps.account.token_usage import TokenUsageWindow, token_usage_series
+from smarter.apps.account.pricing.token_usage import (
+    TokenUsageWindow,
+    token_usage_series,
+)
 from smarter.apps.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.api.v1.tests.base_class import ApiV1TestBase
 

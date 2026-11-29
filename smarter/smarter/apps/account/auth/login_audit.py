@@ -13,7 +13,7 @@ email address, and searches the logs for it:
 
 .. code-block:: python
 
-    from smarter.apps.account.login_audit import login_identity
+    from smarter.apps.account.auth.login_audit import login_identity
 
     login_identity("user@example.com")  # e.g. 'a3f09c41d27e5b18'
 
@@ -32,7 +32,7 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
-LOGIN_IDENTITY_SALT = "smarter.apps.account.login_audit.login_identity"
+LOGIN_IDENTITY_SALT = "smarter.apps.account.auth.login_audit.login_identity"
 """The salt of :func:`login_identity`'s hash.
 
 Changing it changes every identity.

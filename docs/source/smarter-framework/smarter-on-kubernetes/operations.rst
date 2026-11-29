@@ -285,12 +285,12 @@ e.g. the errors of the Celery workers in the last hour:
 A failed sign-in to the web console is logged at WARNING, with why it failed (``wrong_password``,
 ``unknown_account``, ``inactive_account``, ``no_password``, ``invalid_form`` or ``error``) and a
 keyed hash of the email address instead of the address
-(:py:mod:`smarter.apps.account.login_audit`). To find a user's failed sign-ins, compute the hash of
+(:py:mod:`smarter.apps.account.auth.login_audit`). To find a user's failed sign-ins, compute the hash of
 their email address in ``python manage.py shell``:
 
 .. code-block:: python
 
-   from smarter.apps.account.login_audit import login_identity
+   from smarter.apps.account.auth.login_audit import login_identity
 
    login_identity("user@example.com")
 

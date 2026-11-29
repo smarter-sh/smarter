@@ -73,7 +73,7 @@ class LLMPriceSource(models.TextChoices):
     """
     Who set an :class:`LLMPrices` row's price.
 
-    The Smarter LLM Price Checker, :mod:`smarter.apps.account.llm_price_checker`, keeps the prices
+    The Smarter LLM Price Checker, :mod:`smarter.apps.account.pricing.checker`, keeps the prices
     of the catalog and its own up to date, and never changes a person's.
     """
 

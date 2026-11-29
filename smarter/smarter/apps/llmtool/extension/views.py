@@ -30,8 +30,8 @@ from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ValidationError
 from waffle import get_waffle_switch_model
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, User
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.dashboard.views.console_app import ConsoleAppView
 from smarter.apps.llmtool.models import Extension, ExtensionVersion
 from smarter.apps.secret.models import Secret

@@ -6,11 +6,11 @@ a student who is enrolled in two courses at once. Unless they choose otherwise, 
 their newest one. The user menu's **Change Profile** item lists their profiles, and choosing one stores
 its id in the Django session, under :data:`SELECTED_USER_PROFILE_SESSION_KEY`.
 
-:class:`~smarter.apps.account.middleware.SmarterUserProfileSelectionMiddleware` copies that id into
+:class:`~smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware` copies that id into
 :data:`selected_user_profile_id` for the length of each request, and the functions that resolve a
 user's profile or account from the user alone, :meth:`UserProfile.get_cached_object(user=...)
 <smarter.apps.account.models.UserProfile.get_cached_object>` and
-:func:`~smarter.apps.account.utils.get_cached_account_for_user`, return the chosen profile, through
+:func:`~smarter.apps.account.caching.get_cached_account_for_user`, return the chosen profile, through
 :meth:`UserProfile.get_selected_object() <smarter.apps.account.models.UserProfile.get_selected_object>`.
 
 This module imports nothing from Django's models, so that the models and the middleware can both
@@ -27,7 +27,7 @@ selected_user_profile_id: ContextVar[Optional[int]] = ContextVar("smarter_select
 """
 The id of the UserProfile that the request's user chose, or ``None``.
 
-:class:`~smarter.apps.account.middleware.SmarterUserProfileSelectionMiddleware` sets it for each request.
+:class:`~smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware` sets it for each request.
 
 It is only a preference: :meth:`UserProfile.get_selected_object()
 <smarter.apps.account.models.UserProfile.get_selected_object>` ignores an id whose profile doesn't

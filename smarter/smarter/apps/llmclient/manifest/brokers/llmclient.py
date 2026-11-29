@@ -11,13 +11,10 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 from taggit.managers import TaggableManager, _TaggableManager
 
-from smarter.apps.account.hierarchy import resolve_by_name
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User
-from smarter.apps.account.utils import (
-    is_platform_staff,
-    smarter_cached_objects,
-    valid_resource_owners_for_user,
-)
+from smarter.apps.account.utils import is_platform_staff, valid_resource_owners_for_user
+from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
 from smarter.apps.llmclient.manifest.models.llmclient.metadata import (
@@ -1273,7 +1270,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
         Their own, else their account's, else that of the nearest account that shares with theirs, e.g. an
         organization's IT department, ending with the built-in guardrails of the Smarter admin user. See
-        :func:`smarter.apps.account.hierarchy.resolve_by_name`: only the profile's account tree counts, so an
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`: only the profile's account tree counts, so an
         LLMClient's guardrails don't depend on who wrote it.
 
         :param name: The name of the Guardrail.

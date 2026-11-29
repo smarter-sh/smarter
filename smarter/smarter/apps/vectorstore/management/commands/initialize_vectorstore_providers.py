@@ -2,8 +2,8 @@
 
 from typing import Optional
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.secret.models import Secret

@@ -31,11 +31,9 @@ from typing import Optional
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_smarter_admin_user_profile,
-    set_account_admin,
-)
+from smarter.apps.account.utils import set_account_admin
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.const import (
     EXAMPLE_MANIFESTS_REPOSITORY_URL,

@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.account.repository_owners`, the owners of a repository's folders."""
+"""Test :mod:`smarter.apps.account.repositories.owners`, the owners of a repository's folders."""
 
 import os
 import shutil
@@ -6,7 +6,7 @@ import tempfile
 
 from pydantic import ValidationError
 
-from smarter.apps.account.repository_owners import (
+from smarter.apps.account.repositories.owners import (
     OWNERS_CONFIG,
     RepositoryOwner,
     RepositoryOwnersConfig,

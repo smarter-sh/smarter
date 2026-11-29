@@ -3,7 +3,7 @@
 from pydantic import ValidationError
 
 from smarter.apps.account.const import LLM_PRICES_PATH
-from smarter.apps.account.llm_price_catalog import (
+from smarter.apps.account.pricing.catalog import (
     load_llm_price_catalog,
     seed_llm_prices,
 )

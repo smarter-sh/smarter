@@ -4,10 +4,13 @@ Merge the users that share an email address into one.
 Migration ``account.0011_merge_duplicate_users`` does this once on every platform, before
 ``account.0012_unique_user_email`` makes the address unique. Run this command with ``--dry-run``
 first, to see what the migration will merge, rename and delete. Without it, it merges, which is
-only needed on a database that is still behind 0012. See :mod:`smarter.apps.account.user_merge`.
+only needed on a database that is still behind 0012. See :mod:`smarter.apps.account.migrations.utils.user_merge`.
 """
 
-from smarter.apps.account.user_merge import historical_apps, merge_duplicate_users
+from smarter.apps.account.migrations.utils.user_merge import (
+    historical_apps,
+    merge_duplicate_users,
+)
 from smarter.lib.django.management.base import SmarterCommand
 
 

@@ -10,11 +10,11 @@ from typing import Optional
 from django.contrib.auth import authenticate, login
 from django.http import HttpRequest
 
-from smarter.apps.account.activation import (
+from smarter.apps.account.auth.activation import (
     can_activate_by_email,
     send_activation_email,
 )
-from smarter.apps.account.login_audit import (
+from smarter.apps.account.auth.login_audit import (
     LoginFailure,
     log_login_failure,
     login_identity,
@@ -34,7 +34,7 @@ def sign_in_with_email(request: HttpRequest, email: str, password: str) -> Optio
     Sign in the user who has this email address and password, in the request's session.
 
     A failure is recorded in the login audit, with its reason: an unknown address, or the password
-    failure of :func:`smarter.apps.account.login_audit.password_failure`. The caller answers every
+    failure of :func:`smarter.apps.account.auth.login_audit.password_failure`. The caller answers every
     failure alike, so that the response doesn't reveal which addresses have accounts.
 
     :param request: The request, whose session the user is signed in to.
@@ -89,7 +89,7 @@ def sign_up(request: HttpRequest, email: str, password: str) -> User:
     Create an inactive user whose username and email address are ``email``, and email them an activation link.
 
     The user can sign in once they follow the link, which proves that the address is theirs. See
-    :mod:`smarter.apps.account.activation`. The caller checks first that the address is free and that the
+    :mod:`smarter.apps.account.auth.activation`. The caller checks first that the address is free and that the
     password is acceptable.
 
     :param request: The request, for the link's host and the email's template context.

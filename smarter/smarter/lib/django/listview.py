@@ -436,8 +436,8 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
         :returns: ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``.
         """
         # pylint: disable=C0415
+        from smarter.apps.account.caching import smarter_cached_objects
         from smarter.apps.account.serializers import UserProfileSerializer
-        from smarter.apps.account.utils import smarter_cached_objects
         from smarter.lib.annotation.models import prefetch_annotations
 
         objects, pagination = paginate_queryset(

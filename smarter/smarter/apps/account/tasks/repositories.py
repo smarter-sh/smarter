@@ -21,7 +21,7 @@ def apply_repository(run_id: int) -> str:
     """
     Top-level Celery task for the Apply page's batch apply of a GitHub repository.
 
-    Runs :func:`smarter.apps.account.repository_apply.run_repository_apply`, which clones the repository and
+    Runs :func:`smarter.apps.account.repositories.apply.run_repository_apply`, which clones the repository and
     applies each of its manifests as the user who started it, recording each one's result in the run's rows for
     the web console. It is not retried: a failure is recorded in the run, and the user can start another.
 
@@ -31,7 +31,7 @@ def apply_repository(run_id: int) -> str:
     Queued by :func:`~smarter.apps.account.tasks.queue.queue_apply_repository`.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.repository_apply import run_repository_apply
+    from smarter.apps.account.repositories.apply import run_repository_apply
 
     logger.info("batch apply %s", run_id)
     run = run_repository_apply(run_id)

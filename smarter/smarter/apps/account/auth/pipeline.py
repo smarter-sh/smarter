@@ -2,7 +2,7 @@
 """Authentication pipeline functions for account management."""
 
 from collections.abc import Awaitable, Callable
-from typing import cast
+from typing import Optional, cast
 
 import requests
 from django.http import HttpRequest, HttpResponse, HttpResponseBase
@@ -10,9 +10,9 @@ from django.shortcuts import redirect
 from social_core.exceptions import AuthAlreadyAssociated
 from social_django.middleware import SocialAuthExceptionMiddleware
 
+from smarter.apps.account.caching import get_cached_avatar_url, smarter_cached_objects
 from smarter.apps.account.models import UserProfile, active_language
 from smarter.apps.account.urls import AccountReverseNames
-from smarter.apps.account.utils import get_cached_avatar_url, smarter_cached_objects
 from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
 
@@ -123,18 +123,13 @@ def create_user(strategy, details, backend, *args, user=None, **kwargs):
     }
 
 
-def user_details(strategy, details, backend, *args, user=None, **kwargs):
+def update_user_names(user, details) -> None:
     """
-    Custom user details update function to replace the default one in the social auth pipeline.
+    Copy the first name, last name and email address that the provider sent onto the user, and save any change.
 
-    This allows for updating additional fields during user details update if needed.
+    :param user: The signed-in user.
+    :param details: The details that the social auth pipeline collected from the provider.
     """
-    if user is None:
-        logger.debug("No user provided to update.")
-        return
-
-    user_profile: UserProfile
-
     changed = False
     if details.get("first_name") and user.first_name != details["first_name"]:
         user.first_name = details["first_name"]
@@ -152,9 +147,18 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
     else:
         logger.debug("No changes detected for user: %s", user)
 
-    # Google and LinkedIn (OpenID Connect) send the image as `picture`, GitHub as `avatar_url`.
-    # The user's own uploaded image, UserProfile.profile_image, takes precedence over this one.
-    response = kwargs.get("response") or {}
+
+def provider_profile_image_url(response) -> Optional[str]:
+    """
+    Return the url of the profile image that the provider sent, if it answers a HEAD request.
+
+    Google and LinkedIn (OpenID Connect) send the image as ``picture``, GitHub as ``avatar_url``.
+
+    :param response: The provider's response, or None.
+    :returns: The url, or None if the provider sent none, or it doesn't answer 200.
+    :rtype: Optional[str]
+    """
+    response = response or {}
     profile_image_url = response.get("picture") or response.get("avatar_url")
     if not profile_image_url:
         return None
@@ -164,17 +168,6 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
     # Validate the profile image URL by making a HEAD request
     try:
         head = requests.head(profile_image_url, timeout=1)
-        if head.status_code != 200:
-            logger.error(
-                "Failed to fetch profile image from URL: %s. Status code: %s",
-                profile_image_url,
-                head.status_code,
-            )
-            return None
-        logger.debug(
-            "Successfully validated profile image URL: %s",
-            profile_image_url,
-        )
     except requests.RequestException as e:
         logger.error(
             "Exception occurred while fetching profile image from URL: %s. Exception: %s",
@@ -182,7 +175,28 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
             e,
         )
         return None
+    if head.status_code != 200:
+        logger.error(
+            "Failed to fetch profile image from URL: %s. Status code: %s",
+            profile_image_url,
+            head.status_code,
+        )
+        return None
+    logger.debug(
+        "Successfully validated profile image URL: %s",
+        profile_image_url,
+    )
+    return profile_image_url
 
+
+def save_profile_image_url(user, profile_image_url: str) -> None:
+    """
+    Save the provider's profile image url in the user's profile, if it changed.
+
+    :param user: The signed-in user.
+    :param profile_image_url: The url, from :func:`provider_profile_image_url`.
+    """
+    user_profile: UserProfile
     try:
         user_profile = UserProfile.objects.get(user=user)
     except UserProfile.DoesNotExist:
@@ -196,6 +210,28 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
         user_profile.save()
         get_cached_avatar_url(user_id=user.id, invalidate=True)
         logger.info("Updated profile image URL for user: %s", user)
+
+
+def user_details(strategy, details, backend, *args, user=None, **kwargs):
+    """
+    Custom user details update function to replace the default one in the social auth pipeline.
+
+    It updates the user's names and email address from the provider's details, and their profile's
+    image url from the provider's image. The user's own uploaded image, ``UserProfile.profile_image``,
+    takes precedence over that one.
+    """
+    if user is None:
+        logger.debug("No user provided to update.")
+        return None
+
+    update_user_names(user, details)
+
+    profile_image_url = provider_profile_image_url(kwargs.get("response"))
+    if not profile_image_url:
+        return None
+
+    save_profile_image_url(user, profile_image_url)
+    return None
 
 
 def redirect_inactive_account(strategy, details, *args, user=None, **kwargs):

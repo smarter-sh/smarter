@@ -10,10 +10,8 @@ from typing import Optional
 
 from cache_results import cache_results
 
+from smarter.apps.account.caching import get_cached_user_for_user_id
 from smarter.apps.account.models import User, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_user_for_user_id,
-)
 from smarter.apps.llmtool.const import TASK_NAME_PREFIX
 from smarter.apps.llmtool.manifest.controller import PluginController
 from smarter.apps.llmtool.models import PluginMeta, PluginSelectorHistory

@@ -8,6 +8,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 from rest_framework.exceptions import AuthenticationFailed
 
+from smarter.apps.account.caching import get_cached_account_for_user
 from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
@@ -24,7 +25,6 @@ from .serializers import (
     UserMiniSerializer,
     UserProfileSerializer,
 )
-from .utils import get_cached_account_for_user
 
 UserType = Union[AnonymousUser, User, None]
 AccountNumberType = Optional[str]

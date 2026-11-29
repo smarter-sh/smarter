@@ -1,4 +1,4 @@
-"""Test the scripts of a repository that load_from_github loads, :mod:`smarter.apps.account.repository_scripts`."""
+"""Test the scripts of a repository that load_from_github loads, :mod:`smarter.apps.account.repositories.scripts`."""
 
 import os
 import shutil
@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from pydantic import SecretStr, ValidationError
 
-from smarter.apps.account.repository_scripts import (
+from smarter.apps.account.repositories.scripts import (
     SCRIPT_DEFAULT_TIMEOUT,
     SCRIPT_MAX_TIMEOUT,
     SCRIPT_STAGE_POST,
@@ -25,7 +25,7 @@ from smarter.apps.account.repository_scripts import (
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-MODULE = "smarter.apps.account.repository_scripts"
+MODULE = "smarter.apps.account.repositories.scripts"
 
 
 class TestRepositoryScripts(SmarterTestBase):

@@ -9,12 +9,12 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from smarter.apps.account.models import AggregatedCharges, Charge, ChargeTypes
-from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.token_usage import (
+from smarter.apps.account.pricing.token_usage import (
     TokenUsageWindow,
     build_token_usage_series,
     token_usage_series,
 )
+from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.dashboard.views.views.api.charges import requested_periodicity
 from smarter.apps.dashboard.views.views.api.urls import DashboardApiReverseNames
 from smarter.lib import json

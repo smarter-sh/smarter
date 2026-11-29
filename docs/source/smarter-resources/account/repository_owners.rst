@@ -1,7 +1,7 @@
 Repository Owners
 =================
 
-.. automodule:: smarter.apps.account.repository_owners
+.. automodule:: smarter.apps.account.repositories.owners
     :members:
     :undoc-members:
     :show-inheritance:

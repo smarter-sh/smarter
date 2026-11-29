@@ -7,20 +7,20 @@ The user menu's Download My Data, under the console's account api, ``/api/web/ac
   :func:`smarter.apps.account.tasks.queue.queue_create_data_export`.
 - ``GET data-export/<id>/``: an export's progress, which the dialog polls.
 
-Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.data_export`.
+Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.utils.data_export`.
 """
 
 from http import HTTPStatus
 
 from django import http
 
-from smarter.apps.account.data_export import (
+from smarter.apps.account.models import DataExport
+from smarter.apps.account.tasks.queue import queue_create_data_export
+from smarter.apps.account.utils.data_export import (
     DataExportOverviewResponse,
     DataExportStartRefusedError,
     DataExportStatusResponse,
 )
-from smarter.apps.account.models import DataExport
-from smarter.apps.account.tasks.queue import queue_create_data_export
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -41,7 +41,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
         Return the overview of the user's data exports.
 
         :param request: The request.
-        :returns: A json response, see :class:`~smarter.apps.account.data_export.DataExportOverviewResponse`.
+        :returns: A json response, see :class:`~smarter.apps.account.utils.data_export.DataExportOverviewResponse`.
         """
         overview = DataExportOverviewResponse.for_user(request.user)
         return http.JsonResponse(status=HTTPStatus.OK.value, data=overview.model_dump(mode="json"))
@@ -52,7 +52,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
 
         :param request: The request.
         :returns: A json response with the export's progress, see
-            :class:`~smarter.apps.account.data_export.DataExportStatusResponse`.
+            :class:`~smarter.apps.account.utils.data_export.DataExportStatusResponse`.
         """
         try:
             export, started = queue_create_data_export(request.user)

@@ -454,7 +454,7 @@ The components are ``smarter`` (the web app and api), ``smarter-worker`` and
 Grafana Alloy redacts email addresses, IP addresses, tokens, api keys and passwords before a line is
 stored. See :doc:`../../../smarter-framework/smarter-on-kubernetes/operations`. A failed sign-in is logged
 with a keyed hash of the email address, not the address: see
-:py:mod:`smarter.apps.account.login_audit`.
+:py:mod:`smarter.apps.account.auth.login_audit`.
 
 While the platform has no log store, for example in local development, where ``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL`` is
 empty, the log tools answer that they are not available.

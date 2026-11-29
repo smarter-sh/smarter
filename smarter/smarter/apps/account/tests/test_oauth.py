@@ -1,9 +1,9 @@
 # pylint: disable=W0613
-"""Test smarter.apps.account.oauth: whether the console offers sign-in with Google and with GitHub."""
+"""Test smarter.apps.account.auth.oauth: whether the console offers sign-in with Google and with GitHub."""
 
 from unittest.mock import patch
 
-from smarter.apps.account.oauth import github_oauth_enabled, google_oauth_enabled
+from smarter.apps.account.auth.oauth import github_oauth_enabled, google_oauth_enabled
 from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -11,20 +11,20 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 class TestOAuthProviders(SmarterTestBase):
     """Each provider is offered only with the switch, its key and secret, and one of its backends."""
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_google_oauth_enabled_key_missing(self, mock_switch, mock_settings, mock_smarter_settings, mock_logger):
         mock_smarter_settings.subsystem_social_auth_google_oauth2_key.get_secret_value.return_value = ""
         mock_smarter_settings.subsystem_social_auth_google_oauth2_secret.get_secret_value.return_value = "secret"
         self.assertFalse(google_oauth_enabled(), "Expected is_google_oauth_enabled to be False when key is missing.")
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_google_oauth_enabled_secret_missing(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -33,10 +33,10 @@ class TestOAuthProviders(SmarterTestBase):
         self.assertFalse(google_oauth_enabled(), "Expected is_google_oauth_enabled to be False when secret is missing.")
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_google_oauth_enabled_key_missing_placeholder(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -50,10 +50,10 @@ class TestOAuthProviders(SmarterTestBase):
         )
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_google_oauth_enabled_secret_missing_placeholder(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -67,10 +67,10 @@ class TestOAuthProviders(SmarterTestBase):
         )
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_google_oauth_enabled_backend_found(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -82,10 +82,10 @@ class TestOAuthProviders(SmarterTestBase):
         ]
         self.assertTrue(google_oauth_enabled(), "Expected is_google_oauth_enabled to be True when backend is found.")
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_google_oauth_enabled_backend_not_found(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -99,20 +99,20 @@ class TestOAuthProviders(SmarterTestBase):
         )
         mock_logger.warning.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_github_oauth_enabled_key_missing(self, mock_switch, mock_settings, mock_smarter_settings, mock_logger):
         mock_smarter_settings.subsystem_social_auth_github_key.get_secret_value.return_value = ""
         mock_smarter_settings.subsystem_social_auth_github_secret.get_secret_value.return_value = "secret"
         self.assertFalse(github_oauth_enabled(), "Expected is_github_oauth_enabled to be False when key is missing.")
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_github_oauth_enabled_secret_missing(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -121,9 +121,9 @@ class TestOAuthProviders(SmarterTestBase):
         self.assertFalse(github_oauth_enabled(), "Expected is_github_oauth_enabled to be False when secret is missing.")
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
     def test_is_github_oauth_enabled_key_missing_placeholder(self, mock_settings, mock_smarter_settings, mock_logger):
         mock_smarter_settings.subsystem_social_auth_github_key.get_secret_value.return_value = DEFAULT_MISSING_VALUE
         mock_smarter_settings.subsystem_social_auth_github_secret.get_secret_value.return_value = "secret"
@@ -133,9 +133,9 @@ class TestOAuthProviders(SmarterTestBase):
         )
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
     def test_is_github_oauth_enabled_secret_missing_placeholder(
         self, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -147,10 +147,10 @@ class TestOAuthProviders(SmarterTestBase):
         )
         mock_logger.debug.assert_called()
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_github_oauth_enabled_backend_found(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):
@@ -162,10 +162,10 @@ class TestOAuthProviders(SmarterTestBase):
         ]
         self.assertTrue(github_oauth_enabled(), "Expected is_github_oauth_enabled to be True when backend is found.")
 
-    @patch("smarter.apps.account.oauth.logger")
-    @patch("smarter.apps.account.oauth.smarter_settings")
-    @patch("smarter.apps.account.oauth.settings")
-    @patch("smarter.apps.account.oauth.waffle.switch_is_active", return_value=True)
+    @patch("smarter.apps.account.auth.oauth.logger")
+    @patch("smarter.apps.account.auth.oauth.smarter_settings")
+    @patch("smarter.apps.account.auth.oauth.settings")
+    @patch("smarter.apps.account.auth.oauth.waffle.switch_is_active", return_value=True)
     def test_is_github_oauth_enabled_backend_not_found(
         self, mock_switch, mock_settings, mock_smarter_settings, mock_logger
     ):

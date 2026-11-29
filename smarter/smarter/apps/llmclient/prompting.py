@@ -32,8 +32,8 @@ from typing import Optional
 from pydantic import ValidationError
 from rest_framework.test import APIClient
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User, UserProfile
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import LLMClient, LLMClientPlugin
 from smarter.apps.mcpserver.services.acting_user import acting_user

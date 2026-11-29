@@ -1,11 +1,11 @@
-"""Test smarter.apps.account.login_audit."""
+"""Test smarter.apps.account.auth.login_audit."""
 
 from unittest.mock import patch
 
 from django.test import override_settings
 
-from smarter.apps.account import login_audit
-from smarter.apps.account.login_audit import (
+from smarter.apps.account.auth import login_audit
+from smarter.apps.account.auth.login_audit import (
     LOGIN_IDENTITY_LENGTH,
     LoginFailure,
     log_login_failure,

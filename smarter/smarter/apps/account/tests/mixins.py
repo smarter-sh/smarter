@@ -7,13 +7,13 @@ from django.db import connection
 from django.test import RequestFactory
 from django.utils.crypto import get_random_string
 
-from smarter.apps.account.models import Account, AccountContact, User, UserProfile
-from smarter.apps.account.tests.cleanup import purge_test_artifacts
-from smarter.apps.account.user_merge import (
+from smarter.apps.account.migrations.utils.user_merge import (
     UNIQUE_EMAIL_INDEX,
     create_unique_email_index,
     drop_unique_email_index,
 )
+from smarter.apps.account.models import Account, AccountContact, User, UserProfile
+from smarter.apps.account.tests.cleanup import purge_test_artifacts
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
 

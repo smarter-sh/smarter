@@ -1,5 +1,5 @@
 """
-Test the social auth pipeline and middleware, :mod:`smarter.apps.account.pipeline`.
+Test the social auth pipeline and middleware, :mod:`smarter.apps.account.auth.pipeline`.
 
 The profile image is never fetched: requests.head is mocked.
 """
@@ -15,13 +15,13 @@ from django.http import HttpResponse
 from django.test import RequestFactory
 from social_core.exceptions import AuthAlreadyAssociated
 
-from smarter.apps.account import pipeline
+from smarter.apps.account.auth import pipeline
+from smarter.apps.account.caching import get_cached_avatar_url
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import get_cached_avatar_url
 from smarter.lib.unittest.narrowing import http_response
 
-MODULE = "smarter.apps.account.pipeline"
+MODULE = "smarter.apps.account.auth.pipeline"
 IMAGE = "https://example.com/picture.png"
 
 

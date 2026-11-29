@@ -2,10 +2,8 @@
 
 from typing import Optional
 
+from smarter.apps.account.caching import get_cached_user_for_username
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_user_for_username,
-)
 from smarter.apps.llmtool.manifest.controller import PluginController
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.lib.django.management.base import SmarterCommand

@@ -26,7 +26,6 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from pydantic import ValidationError
 
-from smarter.apps.account.activation import activate, resend_activation_email
 from smarter.apps.account.api.web.contract import (
     AccountErrors,
     AccountMessage,
@@ -36,18 +35,19 @@ from smarter.apps.account.api.web.contract import (
     SignInRequest,
     SignUpRequest,
 )
-from smarter.apps.account.email_links import EmailLinkError
-from smarter.apps.account.models import User
-from smarter.apps.account.password_reset import (
+from smarter.apps.account.auth.activation import activate, resend_activation_email
+from smarter.apps.account.auth.email_links import EmailLinkError
+from smarter.apps.account.auth.password_reset import (
     send_password_reset_email,
     user_from_reset_link,
 )
-from smarter.apps.account.sign_in import (
+from smarter.apps.account.auth.sign_in import (
     awaits_activation,
     email_is_taken,
     sign_in_with_email,
     sign_up,
 )
+from smarter.apps.account.models import User
 from smarter.apps.api.web.session.contract import ConsoleSessionModel
 from smarter.apps.api.web.session.views import console_session
 from smarter.lib import json, logging
