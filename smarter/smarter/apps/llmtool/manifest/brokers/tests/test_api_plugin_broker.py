@@ -22,7 +22,7 @@ from smarter.apps.llmtool.plugin.api import ApiPlugin
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import read_manifest_file
 from smarter.lib.typing import required
@@ -250,5 +250,5 @@ class TestSmarterApiPluginBroker(PluginBrokerEdgeCasesMixin, TestSmarterConnecti
     def test_not_implemented(self):
         """Test that deploy(), undeploy(), prompt() and logs() are not implemented."""
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.prompt, self.broker.logs):
-            with self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.assertRaises(SAMBrokerNotImplementedError):
                 method(self.request, **self.kwargs)

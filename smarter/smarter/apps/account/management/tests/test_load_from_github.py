@@ -39,7 +39,7 @@ from smarter.lib.annotation.const import (
     SOURCE_REPOSITORY_ANNOTATION,
 )
 from smarter.lib.annotation.selectors import filter_by_annotations
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.template import manifest_template_values
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.sam_apps import disabled_sam_apps
@@ -732,11 +732,11 @@ class TestLoadFromGithubApply(TestAccountMixin):
     def test_missing_reference_fails_or_is_skipped(self):
         """Test that a manifest that names a resource that doesn't exist fails, or with --skip_missing_references is skipped."""
         filespec = self.write("m.yaml", manifest("MCPClient", self.secret_name))
-        missing = SAMBrokerErrorNotFound(message="Secret nope not found.", thing="MCPClient")
+        missing = SAMBrokerNotFoundError(message="Secret nope not found.", thing="MCPClient")
         with patch(f"{MODULE}.call_command", side_effect=missing):
             failure = self.command.apply(filespec, self.user_profile)
             assert failure is not None
-            self.assertRegex(failure, "^m.yaml: SAMBrokerErrorNotFound: ")
+            self.assertRegex(failure, "^m.yaml: SAMBrokerNotFoundError: ")
             self.assertEqual(self.command.skipped, set())
             self.command.skip_missing_references = True
             self.assertIsNone(self.command.apply(filespec, self.user_profile))

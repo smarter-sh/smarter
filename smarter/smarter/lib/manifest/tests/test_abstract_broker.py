@@ -48,8 +48,8 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
     SAMBrokerInternalError,
+    SAMBrokerNotImplementedError,
     SAMDependencyReference,
     dependents_exist,
 )
@@ -227,9 +227,9 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     def test_dependents_not_implemented(self):
         """Test that a broker that does not implement dependents() says so, rather than having none."""
         guardrail = self.create_guardrail(self.user_profile)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.dependents(guardrail)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.has_dependents(guardrail)
 
     def test_every_broker_implements_dependents(self):
@@ -445,7 +445,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     def test_references_not_implemented(self):
         """Test that a broker that does not implement references() says so, rather than using nothing."""
         guardrail = self.create_guardrail(self.user_profile)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.references(guardrail)
 
     def test_every_broker_implements_references(self):

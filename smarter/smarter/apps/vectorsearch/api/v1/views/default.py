@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.vectorsearch.contract.models import VectorsearchApiRun
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorsearch.run import combined_metadata_filter, run_vectorsearch
@@ -131,7 +131,7 @@ class DefaultVectorsearchApiView(SmarterAuthenticatedAPIView):
                 budget_locators=budget_locators,
                 sender=self.__class__,
             )
-        except SmarterBudgetExceeded as e:
+        except SmarterBudgetExceededError as e:
             return error(e.message, HTTPStatus.PAYMENT_REQUIRED)
         except (SmarterException, ValueError, TypeError) as e:
             return error(str(e))

@@ -10,7 +10,7 @@ from smarter.apps.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.common.exceptions import SmarterBusinessRuleViolation
+from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
 from smarter.lib.drf.token_authentication import (
     SmarterAnonymousUser,
@@ -82,17 +82,17 @@ class TestAccountMixinProperties(TestAccountMixin):
 
         # resolve self.mixin's account, which is lazily set from its user
         self.assertEqual(self.mixin.account, self.account)
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             self.mixin.account_number = self.account.account_number
 
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             self.mixin.account_number = None
 
     def test_user_setter_and_getter(self):
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             self.mixin.user = self.non_admin_user
 
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             self.mixin.user = None
 
         mixin = AccountMixin()
@@ -102,10 +102,10 @@ class TestAccountMixinProperties(TestAccountMixin):
         self.assertEqual(mixin.user_profile, self.user_profile)
 
     def test_user_profile_setter_and_getter(self):
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             self.mixin.user_profile = self.non_admin_user_profile
 
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             self.mixin.user_profile = None
 
     def test_is_accountmixin_ready(self):
@@ -209,5 +209,5 @@ class TestAccountMixinMethods(TestAccountMixin):
         self.addCleanup(other_account.delete)
         self.addCleanup(other_user.delete)
         mixin = AccountMixin(user=self.admin_user)
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             mixin.account = other_account

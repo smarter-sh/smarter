@@ -519,7 +519,7 @@ A failed prompt has the error envelope beside ``data``, and its ``messages`` inc
       "plugins": [],
       "tools": []
     },
-    "error": { "errorClass": "PromptChatApiErrorLLMProvider", "description": "Incorrect API key provided.", "status": 401 },
+    "error": { "errorClass": "PromptChatApiLLMProviderError", "description": "Incorrect API key provided.", "status": 401 },
     "api": "smarter.sh/v1",
     "metadata": { "command": "prompt", "thing": "LLMClient" }
   }
@@ -613,7 +613,7 @@ Every error of both apis, in both versions, is one envelope,
 .. code-block:: json
 
   {
-    "error": { "errorClass": "PromptChatApiErrorNotFound", "description": "LLMClient not found.", "status": 404 },
+    "error": { "errorClass": "PromptChatApiNotFoundError", "description": "LLMClient not found.", "status": 404 },
     "api": "smarter.sh/v1",
     "metadata": { "command": "prompt_config", "thing": "PromptConfig" }
   }
@@ -628,23 +628,23 @@ It never includes a stack trace: errors are logged with theirs, and the response
    * - ``errorClass``
      - Status
      - When
-   * - ``PromptChatApiErrorBadRequest``
+   * - ``PromptChatApiBadRequestError``
      - 400
      - The prompt's body is empty, or isn't a JSON object.
-   * - ``PromptChatApiErrorNotFound``
+   * - ``PromptChatApiNotFoundError``
      - 404
      - The LLMClient doesn't exist, the user can't read it, it isn't deployed (to an anonymous client,
        or on its own host), or the chat session can't be found.
-   * - ``PromptChatApiErrorForbidden``
+   * - ``PromptChatApiForbiddenError``
      - 403
      - The LLMClient has an active api key, and the request isn't authenticated.
-   * - ``PromptChatApiErrorNotReady``
+   * - ``PromptChatApiNotReadyError``
      - 400
      - The LLMClient can't be initialized.
-   * - ``PromptChatApiErrorLLMProvider``
+   * - ``PromptChatApiLLMProviderError``
      - provider's
      - The LLM provider rejected the prompt (version 2; version 1 keeps its Lambda style failure).
-   * - ``PromptChatApiErrorInternal``
+   * - ``PromptChatApiInternalError``
      - 500
      - Anything unexpected, including a configuration that breaks the contract. The description is
        generic.

@@ -10,7 +10,7 @@ from smarter.apps.connection.manifest.brokers.api_connection import (
 from smarter.apps.connection.manifest.brokers.connection_base import (
     SAMConnectionBaseBroker,
 )
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound, SAMBrokerErrorNotReady
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotReadyError
 
 from .base_classes.connection_base import TestSmarterConnectionBrokerBase
 
@@ -44,7 +44,7 @@ class TestApiConnectionBrokerBranches(TestSmarterConnectionBrokerBase):
         self.patch_property("manifest_data", None)
         self.patch_property("connection", MagicMock())
         with patch.object(SAMApiConnectionBroker, "sam_connection_metadata", return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 _ = broker.manifest
 
     def test_manifest_to_django_orm_guards(self):
@@ -77,13 +77,13 @@ class TestApiConnectionBrokerBranches(TestSmarterConnectionBrokerBase):
             patch.object(SAMApiConnectionBroker, "administers_account", new_callable=PropertyMock, return_value=True),
             patch.object(SAMApiConnectionBroker, "connection", new_callable=PropertyMock, return_value=None),
         ):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.apply(self.request)
 
     def test_describe_guards(self):
         broker = self.broker
         with patch.object(SAMApiConnectionBroker, "manifest", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 broker.describe(self.request)
         manifest = MagicMock()
         manifest.model_dump.side_effect = RuntimeError("bad manifest")

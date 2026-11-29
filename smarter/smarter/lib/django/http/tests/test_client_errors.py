@@ -6,7 +6,7 @@ from django.db.models import ProtectedError, RestrictedError
 from rest_framework.exceptions import ParseError
 
 from smarter.common.exceptions import (
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     SmarterConfigurationError,
     SmarterValueError,
 )
@@ -44,8 +44,8 @@ class TestClientErrorMessage(SmarterTestBase):
         self.assertEqual(client_error_message(e, FALLBACK), "Version '1' is not a valid semantic version.")
 
     def test_business_rule_violation_gives_its_message(self):
-        """A SmarterBusinessRuleViolation gives its message."""
-        e = SmarterBusinessRuleViolation("The account has too many users.")
+        """A SmarterBusinessRuleViolationError gives its message."""
+        e = SmarterBusinessRuleViolationError("The account has too many users.")
         self.assertEqual(client_error_message(e, FALLBACK), "The account has too many users.")
 
     def test_integrity_error_gives_a_fixed_message(self):

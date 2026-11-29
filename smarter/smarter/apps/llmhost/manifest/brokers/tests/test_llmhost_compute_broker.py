@@ -21,8 +21,8 @@ from smarter.apps.llmhost.tests.base_classes import (
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -211,11 +211,11 @@ class TestSmarterLLMHostComputeBroker(TestSAMBrokerBaseClass, InMemoryLLMHostInf
         """Test that commands on an LLMHostCompute that does not exist raise not found."""
         for command in ("describe", "delete", "deploy"):
             with self.subTest(command=command):
-                with self.assertRaises(SAMBrokerErrorNotFound):
+                with self.assertRaises(SAMBrokerNotFoundError):
                     getattr(self.fresh_broker(), command)(self.request, **self.kwargs)
 
     def test_not_implemented(self):
         for command in ("prompt", "undeploy", "logs"):
             with self.subTest(command=command):
-                with self.assertRaises(SAMBrokerErrorNotImplemented):
+                with self.assertRaises(SAMBrokerNotImplementedError):
                     getattr(self.broker, command)(self.request, **self.kwargs)

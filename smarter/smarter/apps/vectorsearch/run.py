@@ -61,7 +61,7 @@ def run_vectorsearch(  # pylint: disable=too-many-arguments
     :param sender: The ``vectorsearch_called`` signal's sender.
     :returns: The Vectorsearch's name, its Vectorstore's name and the results.
     :raises SmarterValueError: If the Vectorsearch is disabled, or the query is empty.
-    :raises smarter.apps.account.models.budget.SmarterBudgetExceeded: If a budget forbids the run.
+    :raises smarter.apps.account.models.budget.SmarterBudgetExceededError: If a budget forbids the run.
     :raises smarter.common.exceptions.SmarterException: If the search fails, e.g. the Vectorstore isn't ready.
     """
     if not vectorsearch.is_enabled:

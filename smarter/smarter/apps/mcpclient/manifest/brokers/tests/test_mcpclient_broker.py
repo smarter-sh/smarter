@@ -26,9 +26,9 @@ from smarter.apps.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -153,7 +153,7 @@ class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTask
             secret_filter.return_value.with_read_permission_for.return_value.order_by.return_value.first.return_value = (
                 None
             )
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 broker.apply(self.request, **self.kwargs)
         self.assertFalse(MCPClient.objects.filter(name="test_mcpclient_bearer").exists())
 
@@ -187,7 +187,7 @@ class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTask
 
     def test_describe_not_found(self):
         """Test that describe() fails for an MCPClient that does not exist."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request, **self.kwargs)
 
     def test_get(self):
@@ -209,14 +209,14 @@ class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTask
 
     def test_delete_not_found(self):
         """Test that delete() fails for an MCPClient that does not exist."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.delete(self.request, **self.kwargs)
 
     def test_not_implemented(self):
         """Test that deploy, undeploy and prompt are not implemented."""
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.prompt):
             with self.subTest(method=method.__name__):
-                with self.assertRaises((SAMBrokerErrorNotImplemented, SAMBrokerError)):
+                with self.assertRaises((SAMBrokerNotImplementedError, SAMBrokerError)):
                     method(self.request, **self.kwargs)
 
     def patch_property(self, name: str, value) -> None:
@@ -248,16 +248,16 @@ class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTask
         broker._manifest = None
         broker._mcpclient = None
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.manifest_to_django_orm()
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.apply(self.request, **self.kwargs)
         self.patch_property("user_profile", None)
         self.assertIsNone(broker.mcpclient)
         self.assertIsNone(broker.resolve_secret(None))
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.resolve_secret("any_secret")
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.get(self.request)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.django_orm_to_manifest_dict()

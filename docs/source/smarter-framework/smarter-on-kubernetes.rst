@@ -45,7 +45,7 @@ differs.
      - Kubernetes (Helm chart)
    * - Web application and REST API
      - ``smarter-api``: one container, uvicorn with auto-reload, on port 9357.
-     - Deployment ``smarter-api``: uvicorn with 2 workers per pod (``api.workers``), on port 8000,
+     - Deployment ``smarter-api``: uvicorn with 1 worker per pod (``api.workers``), on port 8000,
        behind the ClusterIP Service ``smarter-api``. Before v0.43.0 both were named ``smarter``. An
        install that upgrades from an older release sets ``api.legacyName.enabled`` for one upgrade,
        which also runs a Deployment and a Service under the old name, both Services reaching both

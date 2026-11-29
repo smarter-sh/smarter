@@ -33,7 +33,7 @@ which follows the platform's own rule (:doc:`ADR-012 </adr/012-error-handling>`)
 An ``APIStatusError`` carries the response's ``statusCode``, a readable ``message``, the parsed
 ``body``, the ``headers``, and, when the platform sent a journaled error, its ``error``, whose
 ``errorClass`` (also on the error itself) is the name of the platform's exception, e.g.
-``SAMBrokerErrorNotFound``.
+``SAMBrokerNotFoundError``.
 
 .. code-block:: typescript
 

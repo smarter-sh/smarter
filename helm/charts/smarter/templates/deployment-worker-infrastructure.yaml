@@ -66,7 +66,7 @@ spec:
       containers:
         - name: "{{ .Values.global.appName }}-worker-infrastructure"
           image: '{{ .Values.env.SMARTER_DOCKER_IMAGE | default (printf "%s:%s" .Values.global.image.repository .Values.global.image.tag) }}'
-          command: ["celery", "-A", "smarter.workers.celery.app", "worker", "--concurrency=4", "--loglevel=info", "-Q", "{{ .Values.env.SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE | default "infrastructure_celery_task_queue" }}", "-E", "-n", "infrastructure@%h"]
+          command: ["celery", "-A", "smarter.workers.celery.app", "worker", "--pool={{ .Values.workerInfrastructure.pool | default "prefork" }}", "--concurrency={{ .Values.workerInfrastructure.concurrency | default 4 }}", "--loglevel=info", "-Q", "{{ .Values.env.SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE | default "infrastructure_celery_task_queue" }}", "-E", "-n", "infrastructure@%h"]
           imagePullPolicy: {{ .Values.global.image.pullPolicy | default "Always" }}
           resources:
             {{- toYaml ($infra.resources | default .Values.worker.resources) | nindent 12 }}

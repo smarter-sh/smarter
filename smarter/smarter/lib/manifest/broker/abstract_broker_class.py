@@ -80,12 +80,12 @@ from smarter.lib.manifest.record_locator import console_url
 from smarter.lib.typing import SmarterDictType
 
 from .error_classes import (
+    SAMBrokerDependenciesError,
     SAMBrokerError,
-    SAMBrokerErrorDependencies,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMBrokerReadOnlyError,
 )
 from .result import SAMBrokerCommandResult
@@ -306,7 +306,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     The cli api's ``resources`` command reports it as each kind's ``Deployable``,
     and the smarter cli offers ``deploy`` and ``undeploy`` commands for those kinds.
     A broker that sets it must override :meth:`deploy`; :meth:`undeploy` may still
-    raise :class:`SAMBrokerErrorNotImplemented`, as CustomDomain's and
+    raise :class:`SAMBrokerNotImplementedError`, as CustomDomain's and
     LLMHostCompute's do.
     """
     _created: bool = False
@@ -501,7 +501,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         Every reason why a broker is not ready is logged at DEBUG. A broker that is not ready is
         normal for a command that needs no single resource, e.g. ``get`` (a list). A command that
-        does need one fails with :class:`SAMBrokerErrorNotReady`, which the cli view logs.
+        does need one fails with :class:`SAMBrokerNotReadyError`, which the cli view logs.
 
         :return: True if the AbstractBroker is ready for operations.
         """
@@ -770,13 +770,13 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :returns: A dictionary containing the user profile and all metadata fields, to create or update the Django ORM model.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded, or the broker has no user profile.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded, or the broker has no user profile.
         :raises SAMBrokerError: If the manifest metadata cannot be converted to a dictionary.
         """
         if not isinstance(self.manifest, AbstractSAMBase):
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} not found", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind)
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="No user profile set for the broker",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -982,7 +982,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :return: The serializer class definition for the broker.
         """
-        raise SAMBrokerErrorNotImplemented(message="", thing=self.thing, command=None)
+        raise SAMBrokerNotImplementedError(message="", thing=self.thing, command=None)
 
     @property
     @abstractmethod
@@ -992,7 +992,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :return: The Django ORM meta model class definition for the broker.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="Subclasses must implement the MetaModelClass", thing=self.thing, command=None
         )
 
@@ -1004,7 +1004,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :return: The Django ORM model class definition for the broker.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="Subclasses must implement the ModelClass", thing=self.thing, command=None
         )
 
@@ -1045,7 +1045,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         meta_model_class = self.ORMMetaModelClass
         if not issubclass(meta_model_class, MetaDataModel):
-            raise SAMBrokerErrorNotImplemented(
+            raise SAMBrokerNotImplementedError(
                 message=f"{meta_model_class.__name__} is not a MetaDataModel, so {self.__class__.__name__} must override orm_meta_instance_setter()",
                 thing=self.thing,
                 command=None,
@@ -1145,7 +1145,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         model_class = self.ORMModelClass
         if not issubclass(model_class, MetaDataModel):
-            raise SAMBrokerErrorNotImplemented(
+            raise SAMBrokerNotImplementedError(
                 message=f"{model_class.__name__} is not a MetaDataModel, so {self.__class__.__name__} must override orm_instance",
                 thing=self.thing,
                 command=None,
@@ -1181,7 +1181,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :return: The Pydantic model representing the manifest.
         """
-        raise SAMBrokerErrorNotImplemented("Subclasses must implement the manifest property.")
+        raise SAMBrokerNotImplementedError("Subclasses must implement the manifest property.")
 
     def manifest_setter(self, value: Optional[Union[AbstractSAMBase, SmarterDictType]]) -> None:
         """
@@ -1325,7 +1325,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse if implemented, otherwise None.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="apply() not implemented", thing=self.thing, command=SmarterJournalCliCommands.APPLY
         )
 
@@ -1342,7 +1342,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the prompt response.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="prompt() not implemented", thing=self.thing, command=SmarterJournalCliCommands.PROMPT
         )
 
@@ -1355,7 +1355,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the description of the resource.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="describe() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DESCRIBE
         )
 
@@ -1385,7 +1385,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             :meth:`dependency_broker` for the :class:`SAMDependencyReference` it returns in place of a
             broker that fails to initialize.
         """
-        raise SAMBrokerErrorNotImplemented(message="dependencies() not implemented", thing=self.thing)
+        raise SAMBrokerNotImplementedError(message="dependencies() not implemented", thing=self.thing)
 
     @classmethod
     def dependents(cls, instance: MetaModelT) -> SAMDependents:
@@ -1412,9 +1412,9 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :param instance: The resource's Django ORM instance, e.g. a Guardrail.
         :return: The kinds and rows of the resources that depend on it, or an empty list.
-        :raises SAMBrokerErrorNotImplemented: If the broker does not implement it.
+        :raises SAMBrokerNotImplementedError: If the broker does not implement it.
         """
-        raise SAMBrokerErrorNotImplemented(message=f"{cls.__name__}.dependents() not implemented")
+        raise SAMBrokerNotImplementedError(message=f"{cls.__name__}.dependents() not implemented")
 
     @classmethod
     def has_dependents(cls, instance: MetaModelT) -> bool:
@@ -1432,7 +1432,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         :param instance: The resource's Django ORM instance, e.g. a Guardrail.
         :return: Whether any resource depends on it.
-        :raises SAMBrokerErrorNotImplemented: If the broker does not implement :meth:`dependents`.
+        :raises SAMBrokerNotImplementedError: If the broker does not implement :meth:`dependents`.
         """
         for _, rows in cls.dependents(instance):
             if dependents_exist(rows):
@@ -1462,9 +1462,9 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param instance: The resource's Django ORM instance, e.g. an LLMClient.
         :return: The kinds and rows of the resources that it uses, or an empty list. A kind of None
             means that each row has its own kind, in its ``kind`` field, as a plugin's PluginMeta does.
-        :raises SAMBrokerErrorNotImplemented: If the broker does not implement it.
+        :raises SAMBrokerNotImplementedError: If the broker does not implement it.
         """
-        raise SAMBrokerErrorNotImplemented(message=f"{cls.__name__}.references() not implemented")
+        raise SAMBrokerNotImplementedError(message=f"{cls.__name__}.references() not implemented")
 
     @property
     def dependency_tree_instance(self) -> Optional[models.Model]:
@@ -1507,7 +1507,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             #                "children": [{"kind": "SqlConnection", ..., "children": [{"kind": "Secret", ...}]}]}]}
 
         :return: The tree, or None if the resource does not exist.
-        :raises SAMBrokerErrorNotImplemented: If a broker in the tree does not implement :meth:`references`.
+        :raises SAMBrokerNotImplementedError: If a broker in the tree does not implement :meth:`references`.
         """
         instance = self.dependency_tree_instance
         if instance is None:
@@ -1800,7 +1800,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         Call this in :meth:`delete`, before deleting anything.
 
         :param command: The command that is being processed.
-        :raises SAMBrokerErrorDependencies: If :meth:`dependency_references` returns any.
+        :raises SAMBrokerDependenciesError: If :meth:`dependency_references` returns any.
         """
         # the current dependencies, not those memoized by @memoized_dependencies.
         dependencies = self.dependency_references()
@@ -1812,7 +1812,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
                 names.append(
                     f"{hidden} {inflect_engine.plural('resource', hidden)} in other accounts"  # type: ignore[arg-type]
                 )
-            raise SAMBrokerErrorDependencies(
+            raise SAMBrokerDependenciesError(
                 f"Cannot delete {self.kind} {self.name}, because these resources depend on it: {', '.join(names)}. "
                 "Delete them, or remove their references to it, first.",
                 thing=self.kind,
@@ -1863,7 +1863,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the result of the delete operation.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="delete() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DELETE
         )
 
@@ -1876,7 +1876,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the result of the deploy operation.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="deploy() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DEPLOY
         )
 
@@ -1889,7 +1889,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the example manifest.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="example_manifest() not implemented",
             thing=self.thing,
             command=SmarterJournalCliCommands.MANIFEST_EXAMPLE,
@@ -1904,7 +1904,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the result of the get operation.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="get() not implemented", thing=self.thing, command=SmarterJournalCliCommands.GET
         )
 
@@ -1917,7 +1917,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the logs for the resource.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="logs() not implemented", thing=self.thing, command=SmarterJournalCliCommands.LOGS
         )
 
@@ -1930,9 +1930,9 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse with the resource's documents.
-        :raises SAMBrokerErrorNotImplemented: For every other kind.
+        :raises SAMBrokerNotImplementedError: For every other kind.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="documents() not implemented", thing=self.thing, command=SmarterJournalCliCommands.DOCUMENTS
         )
 
@@ -1945,7 +1945,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param kwargs: Additional keyword arguments.
         :return: A SmarterJournaledJsonResponse containing the result of the undeploy operation.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="undeploy() not implemented", thing=self.thing, command=SmarterJournalCliCommands.UNDEPLOY
         )
 
@@ -2139,7 +2139,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         It has the same keys as the error of a response to a raised exception, without the stack trace,
         args, cause and context, which only an exception has.
 
-        :param error_class: The class of the error, e.g. :class:`SAMBrokerErrorNotFound`.
+        :param error_class: The class of the error, e.g. :class:`SAMBrokerNotFoundError`.
         :param message: The error's description.
         :returns: The error.
         """
@@ -2223,7 +2223,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         request = self._request_or_raise(command)
         message = f"command not implemented for {self.kind} resources"
-        error = self._error_without_exception(SAMBrokerErrorNotImplemented, message)
+        error = self._error_without_exception(SAMBrokerNotImplementedError, message)
         retval = self._retval(error=error, message=message)
         return SmarterJournaledJsonResponse(
             request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.NOT_IMPLEMENTED
@@ -2238,7 +2238,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         request = self._request_or_raise(command)
         message = f"{self.kind} {self.name} not ready"
-        error = self._error_without_exception(SAMBrokerErrorNotReady, message)
+        error = self._error_without_exception(SAMBrokerNotReadyError, message)
         retval = self._retval(error=error, message=message)
         return SmarterJournaledJsonResponse(
             request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.BAD_REQUEST
@@ -2256,7 +2256,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         request = self._request_or_raise(command)
         message = message or f"{self.kind} {self.name} not found"
-        error = self._error_without_exception(SAMBrokerErrorNotFound, message)
+        error = self._error_without_exception(SAMBrokerNotFoundError, message)
         retval = self._retval(error=error, message=message)
         return SmarterJournaledJsonResponse(
             request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.NOT_FOUND
@@ -2477,7 +2477,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         only when it will be logged: it reads the broker's ready state and ORM instance, which
         would otherwise cost every broker queries that its caller may never need. A broker that
         is not ready is logged at DEBUG too: a command that needs no single resource, e.g. ``get``,
-        never makes it ready, and one that does fails with :class:`SAMBrokerErrorNotReady`, which
+        never makes it ready, and one that does fails with :class:`SAMBrokerNotReadyError`, which
         the cli view logs.
         """
         if not logger.should_log(logging.DEBUG):
@@ -2516,7 +2516,7 @@ class BrokerNotImplemented(AbstractBroker):
         url=None,
     ):
 
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="No broker class has been implemented for this kind of manifest.",
             thing=None,
             command=None,
@@ -2527,9 +2527,9 @@ class BrokerNotImplemented(AbstractBroker):
         """
         Not implemented.
 
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="Subclasses must implement the ORMModelClass", thing=self.thing, command=None
         )
 
@@ -2538,9 +2538,9 @@ class BrokerNotImplemented(AbstractBroker):
         """
         Not implemented.
 
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message="Subclasses must implement the SerializerClass", thing=self.thing, command=None
         )
 
@@ -2549,9 +2549,9 @@ class BrokerNotImplemented(AbstractBroker):
         """
         Not implemented.
 
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
-        raise SAMBrokerErrorNotImplemented("Subclasses must implement the manifest property.")
+        raise SAMBrokerNotImplementedError("Subclasses must implement the manifest property.")
 
     def prompt(self, request: SmarterRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """

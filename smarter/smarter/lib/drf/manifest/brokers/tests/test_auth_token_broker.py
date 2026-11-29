@@ -27,9 +27,9 @@ from smarter.lib.drf.manifest.models.auth_token.spec import (
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.parsing import parse_manifest, read_manifest_file
@@ -342,13 +342,13 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
 
     def test_chat_not_implemented(self):
         """Test prompt method raises not implemented."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)  # type: ignore
 
     def test_logs_returns_ok(self):
         """Stub: test logs method returns ok response."""
 
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)  # type: ignore
 
     def test_deploy(self):
@@ -373,7 +373,7 @@ class TestSmarterAuthTokenBroker2(TestSmarterAuthTokenBrokerBase):
         self.request._body = None  # type: ignore
         self._broker = self.SAMBrokerClass(self.request)
 
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             self.broker.delete(self.request, {"name": "nonexistent-smarter_auth_token"})  # type: ignore
 
 
@@ -385,7 +385,7 @@ class TestSmarterAuthTokenBroker3(TestSmarterAuthTokenBrokerBase):
         request = self.request
         request._body = None  # type: ignore
         self._broker = self.SAMBrokerClass(request)
-        with self.assertRaises((SAMBrokerErrorNotFound, SAMBrokerErrorNotReady)):
+        with self.assertRaises((SAMBrokerNotFoundError, SAMBrokerNotReadyError)):
             self.broker.describe(request, {"name": "nonexistent-smarter_auth_token"})  # type: ignore
 
 
@@ -528,7 +528,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
     def test_django_orm_to_manifest_dict_needs_a_manifest(self):
         self.patch_property("smarter_auth_token", MagicMock(spec=SmarterAuthToken))
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.django_orm_to_manifest_dict()
 
     def test_invalid_manifest_from_the_manifest_data(self):
@@ -574,7 +574,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
     def test_apply_needs_a_manifest(self):
         kwargs = self.kwargs
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             self.broker.apply(self.request, **kwargs)
 
     def test_apply_for_an_unknown_user(self):
@@ -618,9 +618,9 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         token.refresh_from_db()
         self.assertTrue(token.is_active)
         self.patch_property("smarter_auth_token", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             self.broker.deploy(self.request, **self.kwargs)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             self.broker.undeploy(self.request, **self.kwargs)
 
 

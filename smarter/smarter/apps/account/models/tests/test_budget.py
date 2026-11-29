@@ -17,7 +17,7 @@ from smarter.apps.account.models import (
     LLMPrices,
     ResourceConstraint,
     ResourceLock,
-    SmarterBudgetExceeded,
+    SmarterBudgetExceededError,
     charge_authorization,
     evaluate_budgets,
     get_actuals,
@@ -90,7 +90,7 @@ class TestBudget(TestAccountMixin):
         return charge
 
     def assertLocked(self, locator: str = "", message: str = ""):
-        with self.assertRaises(SmarterBudgetExceeded) as cm:
+        with self.assertRaises(SmarterBudgetExceededError) as cm:
             charge_authorization(locator or self.locator, "test")
         if message:
             self.assertEqual(cm.exception.message, message)

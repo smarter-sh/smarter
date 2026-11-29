@@ -17,9 +17,9 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalTh
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMBrokerReadOnlyError,
 )
 from smarter.lib.manifest.models import AbstractSAMBase
@@ -104,12 +104,12 @@ class TestAbstractBrokerClass(TestAccountMixin):
 
     def test_SAMBrokerErrorNotImplemented(self) -> None:
         try:
-            raise SAMBrokerErrorNotImplemented(
+            raise SAMBrokerNotImplementedError(
                 message="Test error message",
                 thing=SmarterJournalThings.STATIC_PLUGIN,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             msg = e.get_formatted_err_message
             self.assertEqual(
                 msg, "Smarter API Plugin manifest broker: apply() not implemented error.  Test error message"
@@ -118,24 +118,24 @@ class TestAbstractBrokerClass(TestAccountMixin):
     def test_SAMBrokerErrorNotReady(self) -> None:
         # 91-94,
         try:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="Test error message",
                 thing=SmarterJournalThings.STATIC_PLUGIN,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        except SAMBrokerErrorNotReady as e:
+        except SAMBrokerNotReadyError as e:
             msg = e.get_formatted_err_message
             self.assertEqual(msg, "Smarter API Plugin manifest broker: apply() not ready error.  Test error message")
 
     def test_SAMBrokerErrorNotFound(self) -> None:
         # 102-105,
         try:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 message="Test error message",
                 thing=SmarterJournalThings.STATIC_PLUGIN,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        except SAMBrokerErrorNotFound as e:
+        except SAMBrokerNotFoundError as e:
             msg = e.get_formatted_err_message
             self.assertEqual(msg, "Smarter API Plugin manifest broker: apply() not found error.  Test error message")
 
@@ -232,7 +232,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.ORMModelClass
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message, "Smarter API Plugin manifest broker: None() not implemented error."
             )
@@ -250,7 +250,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.apply(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertIn("apply() not implemented", e.get_formatted_err_message)
 
     def test_chat(self) -> None:
@@ -259,7 +259,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.prompt(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: prompt() not implemented error.  prompt() not implemented",
@@ -280,7 +280,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
 
         try:
             self.broker.describe(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertIn(
                 "Smarter API Plugin manifest broker: describe() not implemented error.", e.get_formatted_err_message
             )
@@ -291,7 +291,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.delete(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: delete() not implemented error.  delete() not implemented",
@@ -303,7 +303,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.deploy(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: deploy() not implemented error.  deploy() not implemented",
@@ -315,7 +315,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.example_manifest(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: example_manifest() not implemented error.  example_manifest() not implemented",
@@ -327,7 +327,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.get(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: get() not implemented error.  get() not implemented",
@@ -339,7 +339,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.logs(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: logs() not implemented error.  logs() not implemented",
@@ -351,7 +351,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
             raise ValueError("Broker is not initialized")
         try:
             self.broker.undeploy(request=self.broker.request, kwargs=None)  # type: ignore[arg-type]
-        except SAMBrokerErrorNotImplemented as e:
+        except SAMBrokerNotImplementedError as e:
             self.assertEqual(
                 e.get_formatted_err_message,
                 "Smarter API Plugin manifest broker: undeploy() not implemented error.  undeploy() not implemented",
@@ -375,7 +375,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
         self.assertIsInstance(response, SmarterJournaledJsonResponse)
         response_dict = json.loads(response.content)
         self.assertIn("error", response_dict.keys())
-        self.assertEqual(response_dict["error"]["errorClass"], "SAMBrokerErrorNotImplemented")
+        self.assertEqual(response_dict["error"]["errorClass"], "SAMBrokerNotImplementedError")
 
     def test_json_response_err_notready(self) -> None:
         # 421-432,
@@ -385,7 +385,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
         self.assertIsInstance(response, SmarterJournaledJsonResponse)
         response_dict = json.loads(response.content)
         self.assertIn("error", response_dict.keys())
-        self.assertEqual(response_dict["error"]["errorClass"], "SAMBrokerErrorNotReady")
+        self.assertEqual(response_dict["error"]["errorClass"], "SAMBrokerNotReadyError")
 
     def test_json_response_err_notfound(self) -> None:
         # 440-451,
@@ -395,7 +395,7 @@ class TestAbstractBrokerClass(TestAccountMixin):
         self.assertIsInstance(response, SmarterJournaledJsonResponse)
         response_dict = json.loads(response.content)
         self.assertIn("error", response_dict.keys())
-        self.assertEqual(response_dict["error"]["errorClass"], "SAMBrokerErrorNotFound")
+        self.assertEqual(response_dict["error"]["errorClass"], "SAMBrokerNotFoundError")
 
     def test_json_response_err(self) -> None:
         # 460,

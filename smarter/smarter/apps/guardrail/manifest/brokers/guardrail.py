@@ -53,9 +53,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -177,10 +177,10 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         The strategy's fields, e.g. ``keywords`` or ``judgePrompt``, are stored in ``config``,
         with their manifest names. The other strategies' fields are not stored.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         config = self.manifest.spec.config
         retval = {**super().manifest_to_django_orm()}
         for manifest_field, orm_field in CONFIG_FIELDS.items():
@@ -210,7 +210,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """Convert the Guardrail into a manifest dict, with its status."""
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
             )
         guardrail = self.guardrail
@@ -332,7 +332,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         guardrails = Guardrail.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             guardrails = guardrails.filter(name=name)
@@ -365,7 +365,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         data = self.manifest_to_django_orm()
@@ -401,19 +401,19 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the Guardrail as a manifest, with its status."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self._guardrail = self.readable_by_name(Guardrail, self.guardrail)  # type: ignore[assignment]
         if not self._guardrail:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -474,7 +474,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.guardrail:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         try:
             self.cache_invalidations()
@@ -493,10 +493,10 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -507,10 +507,10 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 

@@ -14,7 +14,7 @@ An Extension runs inside the platform, so it can import:
 
 - the Python standard library;
 - Smarter itself: ``smarter.common``, ``smarter.lib`` and ``smarter.apps``;
-- every library that the platform already installs, such as Pydantic, requests, pandas, NumPy,
+- every library that the platform already installs, such as Pydantic, requests, NumPy,
   Pint, ``googlemaps`` and ``openmeteo_requests``.
 
 An Extension cannot install libraries. It declares the ones it needs in its ``pyproject.toml``'s

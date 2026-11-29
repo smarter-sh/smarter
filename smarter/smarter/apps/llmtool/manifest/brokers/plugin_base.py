@@ -89,7 +89,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         A broker with no manifest data, manifest or plugin is normal for a command that needs no
         resource, e.g. ``example-manifest``, ``json-schema`` or ``get`` of a list, so that case is
         logged at DEBUG. A command that does need a ready broker still fails later with
-        ``SAMBrokerErrorNotReady``. The manifest data's kind was checked when it was set.
+        ``SAMBrokerNotReadyError``. The manifest data's kind was checked when it was set.
 
         :param manifest_class: The Pydantic manifest model of this broker's kind, e.g. ``SAMStaticPlugin``.
         """
