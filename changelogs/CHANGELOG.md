@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.9](https://github.com/smarter-sh/smarter/compare/v1.0.8...v1.0.9) (2026-11-29)
+
+### Bug Fixes
+
+* **dashboard:** end the server log stream, rather than crash, when Redis is lost ([2d401f7](https://github.com/smarter-sh/smarter/commit/2d401f7b9cd653bcb15bded704b74d56c622abe6)), closes [#1115](https://github.com/smarter-sh/smarter/issues/1115)
+
+### Refactoring
+
+* end the name of every exception class in Error ([625d50e](https://github.com/smarter-sh/smarter/commit/625d50e89c04c95dc6e3ad7b6e292ca7c420119f))
+
+### Performance
+
+* **celery:** freeze the worker's objects before the pool forks ([e4fa111](https://github.com/smarter-sh/smarter/commit/e4fa1112ecb079cab3513a2162c3e0c0ae974c5a))
+* **helm:** run the tool worker on threads, and one app worker per pod ([eeb6ec2](https://github.com/smarter-sh/smarter/commit/eeb6ec2bf3be589c9eba7e6eb9843a7932bcc7f7)), closes [#1118](https://github.com/smarter-sh/smarter/issues/1118)
+* import heavy packages where they are used, and drop pandas ([d54f33b](https://github.com/smarter-sh/smarter/commit/d54f33b83146e2b1efd8e4bcea07eb86e2c55ccd))
+
 ## [1.0.9-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.9-alpha.1...v1.0.9-alpha.2) (2026-11-29)
 
 ### Bug Fixes
