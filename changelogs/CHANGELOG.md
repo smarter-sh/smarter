@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.11-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.10...v1.0.11-alpha.1) (2026-11-29)
+
+### Bug Fixes
+
+* **helm:** size the scalable deployments with one global.replicaCount ([67e51b8](https://github.com/smarter-sh/smarter/commit/67e51b83f66d87d231702712949b8331acb913e0))
+* init job waits for the database; manifests keep their emoji ([d2a48e7](https://github.com/smarter-sh/smarter/commit/d2a48e7852d30204fb17e234a6ac2715e402dc7a))
+
 ## [1.0.10](https://github.com/smarter-sh/smarter/compare/v1.0.9...v1.0.10) (2026-11-29)
 
 ### Refactoring
