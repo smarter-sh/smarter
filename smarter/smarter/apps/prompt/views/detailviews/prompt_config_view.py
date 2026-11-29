@@ -31,9 +31,9 @@ from smarter.apps.llmtool.models import (
 )
 from smarter.apps.prompt.contract.builders import (
     PromptChatApiError,
-    PromptChatApiErrorForbidden,
-    PromptChatApiErrorInternal,
-    PromptChatApiErrorNotFound,
+    PromptChatApiForbiddenError,
+    PromptChatApiInternalError,
+    PromptChatApiNotFoundError,
     chat_error_response,
     requested_contract,
 )
@@ -649,7 +649,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
                     "LLMClient with id=%s does not exist. Returning 404.",
                     llmclient_id,
                 )
-                return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+                return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         else:
             self.llmclient_name = kwargs.get("name")
             try:
@@ -668,7 +668,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
                         user_profile=self.user_profile,
                     )
             except LLMClient.DoesNotExist:
-                return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+                return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
 
         # Initialize the prompt session for this request. session_key is generated
         # and managed by the /config/ endpoint for the llmclient
@@ -683,10 +683,10 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         # for the device.
         if not self.llmclient:
             # before the session, which requires an LLMClient.
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         if self.llmclient.staff_only and not is_platform_staff(get_resolved_user(request.user)):
             # a 404, as for an LLMClient that doesn't exist, so that it can't be discovered.
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         self.session = SmarterPromptSession(request, session_key=self.session_key, llmclient=self.llmclient)
         # a new chat's session key is created here, so the request's later log records carry it,
         # for the workbench's Console. dispatch() restores the log context after the request.
@@ -702,7 +702,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         ):
             return self.error_response(
                 request,
-                PromptChatApiErrorForbidden(
+                PromptChatApiForbiddenError(
                     "Authentication failed. This LLMClient requires a Smarter api key, or a logged-in user."
                 ),
             )
@@ -715,7 +715,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
         if not (self.resolved_by_id or self.include_diagnostics) and not self.llmclient.deployed:
             # a host that isn't a workbench or platform api url serves deployed LLMClients only.
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
 
         # the session key is a credential for the chat, so only its masked form is logged.
         masked_session_key = mask_identifier(self.session.session_key) if self.session else "(Missing session)"
@@ -753,7 +753,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         except ValidationError as e:
             logger.error("the configuration breaks the contract: %s", e)
             return self.error_response(
-                request, PromptChatApiErrorInternal("The LLMClient's configuration could not be built.")
+                request, PromptChatApiInternalError("The LLMClient's configuration could not be built.")
             )
         # the thread is in the journal's database already: the journal reads it from its row, rather
         # than receive it with every configuration it journals.

@@ -25,9 +25,9 @@ from smarter.apps.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -208,11 +208,11 @@ class TestSmarterLLMHostBroker(TestSAMBrokerBaseClass, InMemoryLLMHostInfrastruc
         """Test that commands on an LLMHost that does not exist raise not found."""
         for command in ("describe", "delete", "deploy", "undeploy", "logs"):
             with self.subTest(command=command):
-                with self.assertRaises(SAMBrokerErrorNotFound):
+                with self.assertRaises(SAMBrokerNotFoundError):
                     getattr(self.fresh_broker(), command)(self.request, **self.kwargs)
 
     def test_prompt(self):
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def patched(self, **properties) -> ExitStack:
@@ -229,18 +229,18 @@ class TestSmarterLLMHostBroker(TestSAMBrokerBaseClass, InMemoryLLMHostInfrastruc
             self.assertIsNone(broker.llmhost)
             with self.assertRaises(SAMLLMHostBrokerError):
                 broker.manifest_to_django_orm()
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.get(self.request)
-        with self.patched(account=None), self.assertRaises(SAMBrokerErrorNotReady):
+        with self.patched(account=None), self.assertRaises(SAMBrokerNotReadyError):
             broker.django_orm_to_manifest_dict()
         with self.patched(llmhost=None):
             self.assertIsNone(broker.django_orm_to_manifest_dict())
         with self.patched(manifest=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.manifest_to_django_orm()
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.apply(self.request)
-        with self.patched(name=None), self.assertRaises(SAMBrokerErrorNotReady):
+        with self.patched(name=None), self.assertRaises(SAMBrokerNotReadyError):
             broker.describe(self.request)
         broker._manifest = {"kind": "Wrong"}  # type: ignore[assignment]
         with self.assertRaises(SAMLLMHostBrokerError):

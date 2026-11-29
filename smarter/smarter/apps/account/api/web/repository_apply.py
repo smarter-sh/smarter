@@ -15,7 +15,7 @@ from django import http
 
 from smarter.apps.account.models import RepositoryApply, UserProfile, get_resolved_user
 from smarter.apps.account.repository_apply import (
-    RepositoryApplyRefused,
+    RepositoryApplyRefusedError,
     RepositoryApplyResponse,
     recent_runs,
 )
@@ -87,7 +87,7 @@ class RepositoryApplyView(SmarterAuthenticatedNeverCachedWebView):
         user_profile = request_user_profile(request)
         try:
             run, started = queue_apply_repository(user_profile, requested_url(request))
-        except RepositoryApplyRefused as e:
+        except RepositoryApplyRefusedError as e:
             logger.info("refused a batch apply for user profile %s: %s", user_profile.pk, e)
             return http.JsonResponse(status=HTTPStatus.BAD_REQUEST.value, data={"error": str(e)})
         status = HTTPStatus.ACCEPTED if started else HTTPStatus.OK

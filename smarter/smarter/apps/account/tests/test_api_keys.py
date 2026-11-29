@@ -1,7 +1,7 @@
 # pylint: disable=wrong-import-position
 """Test SmarterAuthToken."""
 
-from smarter.common.exceptions import SmarterBusinessRuleViolation
+from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
 from smarter.lib.drf.models import SmarterAuthToken
 
@@ -32,7 +32,7 @@ class TestSmarterAuthToken(TestAccountMixin):
     def test_create_auth_token_non_admin_user(self):
         """Test create auth token."""
 
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             SmarterAuthToken.objects.create(
                 name="testToken",
                 user=self.non_admin_user,

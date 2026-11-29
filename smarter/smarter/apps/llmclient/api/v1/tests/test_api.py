@@ -241,7 +241,7 @@ class TestLLMClientApi(ResourceApiTestMixin, ApiV1TestBase, TestLLMClientQueuedT
         with patch("smarter.apps.llmclient.api.v1.views.base.is_authenticated_request", return_value=False):
             response = self.api_client.post(url, data={}, format="json")
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND, response.content[:300])
-        self.assertEqual(response.json()["error"]["errorClass"], "PromptChatApiErrorNotFound")
+        self.assertEqual(response.json()["error"]["errorClass"], "PromptChatApiNotFoundError")
 
     def test_list(self):
         super().test_list()

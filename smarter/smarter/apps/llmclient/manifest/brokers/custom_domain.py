@@ -43,9 +43,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -138,10 +138,10 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
         """
         Convert the manifest into a dict of Django ORM LLMClientCustomDomain fields.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         retval = {**super().manifest_to_django_orm()}
         retval["domain_name"] = self.manifest.spec.config.domainName
         return retval
@@ -149,7 +149,7 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """Convert the CustomDomain into a manifest dict, with its status."""
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
             )
         custom_domain = self.custom_domain
@@ -268,7 +268,7 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         custom_domains = LLMClientCustomDomain.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             custom_domains = custom_domains.filter(name=name)
@@ -306,7 +306,7 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         data = self.manifest_to_django_orm()
@@ -348,19 +348,19 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the CustomDomain as a manifest, with its status."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self._custom_domain = self.readable_by_name(LLMClientCustomDomain, self.custom_domain)  # type: ignore[assignment]
         if not self._custom_domain:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -417,7 +417,7 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.custom_domain:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         try:
             self.cache_invalidations()
@@ -441,9 +441,9 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
 
         command = SmarterJournalCliCommands(self.deploy.__name__)
         if self.name is None or not self.custom_domain:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.account:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} has no account.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} has no account.", thing=self.kind, command=command)
         queue_register_custom_domain(self.account.pk, self.custom_domain.domain_name)
         return self.json_response_ok(
             command=command,
@@ -457,10 +457,10 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 

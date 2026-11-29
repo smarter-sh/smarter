@@ -82,7 +82,7 @@ MANIFEST_PROGRESS_INTERVAL = 10
 """How many manifests are written between the updates of an export's ``manifest_count``."""
 
 
-class DataExportStartRefused(Exception):
+class DataExportStartRefusedError(Exception):
     """A user may not start a data export now, e.g. because they started too many today."""
 
 
@@ -579,7 +579,7 @@ __all__ = [
     "DATA_EXPORTS_PER_DAY",
     "DATA_EXPORT_LINK_SECONDS",
     "DataExportOverviewResponse",
-    "DataExportStartRefused",
+    "DataExportStartRefusedError",
     "DataExportStatusResponse",
     "ExportFile",
     "ExportResource",

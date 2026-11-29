@@ -98,7 +98,7 @@ def email_or_none(email: object) -> Optional[str]:
     return stripped
 
 
-class SubscriptionStatusUnavailable(Exception):
+class SubscriptionStatusUnavailableError(Exception):
     """The Account Manager's subscription status endpoint answered with a server error."""
 
 
@@ -116,7 +116,7 @@ def subscription_status_code(username: str, email: Optional[str] = None) -> int:
     :param email: The user's email address, or None. Also part of the cache key.
     :returns: The http status code, 200 or a 4xx.
     :raises requests.RequestException: If the endpoint can't be reached.
-    :raises SubscriptionStatusUnavailable: If the endpoint answers with a 5xx status.
+    :raises SubscriptionStatusUnavailableError: If the endpoint answers with a 5xx status.
     """
     headers = subscription_status_headers(username, email)
     response = requests.get(SUBSCRIPTION_STATUS_API_URL, headers=headers, timeout=5)
@@ -127,7 +127,7 @@ def subscription_status_code(username: str, email: Optional[str] = None) -> int:
         status_code,
     )
     if status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
-        raise SubscriptionStatusUnavailable(f"subscription status api answered {status_code}")
+        raise SubscriptionStatusUnavailableError(f"subscription status api answered {status_code}")
     return status_code
 
 
@@ -166,7 +166,7 @@ def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
     except Timeout as timeout_err:
         log_status_error("Timeout", username, timeout_err)
         return True
-    except (RequestException, SubscriptionStatusUnavailable) as request_err:
+    except (RequestException, SubscriptionStatusUnavailableError) as request_err:
         log_status_error(type(request_err).__name__, username, request_err, stack_info=True)
         return True
     # pylint: disable=broad-except

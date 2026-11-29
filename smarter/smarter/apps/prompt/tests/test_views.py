@@ -699,7 +699,7 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
         response = self.client.post(self.url("config_by_hashed_id", hashed_id=unknown.hashed_id))
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
         error = PromptChatApiErrorResponse.model_validate(response.json()).error
-        self.assertEqual(error.errorClass, "PromptChatApiErrorNotFound")
+        self.assertEqual(error.errorClass, "PromptChatApiNotFoundError")
         self.assertEqual(error.description, "LLMClient not found.")
         self.assertNotIn("stacktrace", response.json()["error"])
 
@@ -927,14 +927,14 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         response = self.post()
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND, response.content[:500])
         error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
-        self.assertEqual(error.errorClass, "PromptChatApiErrorNotFound")
+        self.assertEqual(error.errorClass, "PromptChatApiNotFoundError")
 
     def test_llmclient_with_an_api_key_requires_authentication(self):
         with patch.object(LLMClientHelper, "is_authentication_required", new_callable=PropertyMock, return_value=True):
             response = self.post()
             self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN, response.content[:500])
             error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
-            self.assertEqual(error.errorClass, "PromptChatApiErrorForbidden")
+            self.assertEqual(error.errorClass, "PromptChatApiForbiddenError")
             # an api key's user may use it.
             self.assertEqual(self.post(user=self.non_admin_user).status_code, HTTPStatus.OK)
 

@@ -11,7 +11,7 @@ broker with every request: the journal's task reads it back here. See
 from pydantic import JsonValue, TypeAdapter
 
 from smarter.lib.journal.sources import (
-    JournalSourceGone,
+    JournalSourceGoneError,
     JournalSourceLookup,
     SAMJournalSource,
     register_journal_source,
@@ -66,7 +66,7 @@ def resolve_chat_history(lookup: JournalSourceLookup) -> JsonValue:
 
     :param lookup: The source's lookup, from :func:`chat_history_source`.
     :returns: The thread, as the client received it.
-    :raises JournalSourceGone: If the row was deleted.
+    :raises JournalSourceGoneError: If the row was deleted.
 
     The lookup is the id of a row that the configuration read, so the row was written before the entry
     was queued, and a missing row was deleted, e.g. with its chat session. It is never
@@ -78,7 +78,7 @@ def resolve_chat_history(lookup: JournalSourceLookup) -> JsonValue:
         messages = chat_history_messages(row)
         return messages
     prompt_id = lookup.get(PROMPT_ID)
-    raise JournalSourceGone(f"PromptHistory {prompt_history_id} of Prompt {prompt_id} was deleted.")
+    raise JournalSourceGoneError(f"PromptHistory {prompt_history_id} of Prompt {prompt_id} was deleted.")
 
 
 def register() -> None:

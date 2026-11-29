@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.infrastructure.exceptions import (
-    CertificateTimeout,
-    DNSRecordTimeout,
+    CertificateTimeoutError,
+    DNSRecordTimeoutError,
 )
 from smarter.apps.llmclient.models import LLMClientCustomDomain
 from smarter.apps.llmclient.tasks.register_custom_domain import (
@@ -67,7 +67,10 @@ class TestRegisterCustomDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     def test_records_not_ready_are_looked_for_again(self):
         """Each wait that isn't over queues the next look, with its own service's interval."""
         certificates = self.infrastructure.certificates
-        for error, countdown in ((CertificateTimeout("not generated"), 5), (DNSRecordTimeout("not in the zone"), 15)):
+        for error, countdown in (
+            (CertificateTimeoutError("not generated"), 5),
+            (DNSRecordTimeoutError("not in the zone"), 15),
+        ):
             with self.subTest(error=type(error).__name__):
                 self.again.reset_mock()
                 # a new domain each time: an existing one, with an issued certificate, is already registered.
@@ -80,7 +83,9 @@ class TestRegisterCustomDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
         self.assertEqual(self.llmclient_calls("verify_custom_domain"), [])
 
     def test_out_of_attempts_fails_as_before(self):
-        self.infrastructure.certificates.create_validation_records.side_effect = CertificateTimeout("not generated")
-        with self.assertRaises(CertificateTimeout):
+        self.infrastructure.certificates.create_validation_records.side_effect = CertificateTimeoutError(
+            "not generated"
+        )
+        with self.assertRaises(CertificateTimeoutError):
             self.register(attempt=120)
         self.again.assert_not_called()

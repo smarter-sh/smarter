@@ -58,9 +58,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -403,11 +403,11 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :returns: A dictionary containing all fields required to create or update a Django ORM LLMClient model.
         :rtype: dict
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded or cannot be found.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded or cannot be found.
         :raises SAMLLMClientBrokerError: If the manifest configuration cannot be converted to a dictionary.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded for {self.kind} broker. Cannot convert to Django ORM.", thing=self.kind
             )
         metadata = super().manifest_to_django_orm()
@@ -474,12 +474,12 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         - :py:class:`smarter.apps.llmclient.manifest.models.llmclient.status.SAMLLMClientStatus`
         """
         if not self.account:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"User profile not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
@@ -955,13 +955,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.manifest.spec:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} manifest spec not found", thing=self.kind, command=command
             )
         if self.manifest.spec.config.prompt.staffOnly and not is_platform_staff(self.user):
@@ -1079,7 +1079,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 except SmarterAuthToken.DoesNotExist as e:
                     # the client's error, answered with a 404: not an error of the platform's.
                     logger.warning("did not find an API Key named %s", self.manifest.spec.apiKey)
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"API Key {self.manifest.spec.apiKey} not found", thing=self.kind, command=command
                     ) from e
                 for key in LLMClientAPIKey.objects.filter(llmclient=llmclient):
@@ -1117,7 +1117,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                     except PluginMeta.DoesNotExist as e:
                         # the client's error, answered with a 404: not an error of the platform's.
                         logger.warning("did not find a Plugin named %s", plugin_name)
-                        raise SAMBrokerErrorNotFound(
+                        raise SAMBrokerNotFoundError(
                             f"Plugin {plugin_name} not found for account {self.account.account_number if self.account else 'unknown'}",
                             thing=self.kind,
                             command=command,
@@ -1146,7 +1146,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             for extension_slug in extension_slugs:
                 extension = self.resolve_extension(extension_slug)
                 if extension is None:
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"Extension {extension_slug} is not installed, or not available to {self.user_profile}",
                         thing=self.kind,
                         command=command,
@@ -1175,7 +1175,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             for guardrail_name in guardrail_names:
                 guardrail = self.resolve_guardrail(guardrail_name)
                 if guardrail is None:
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"Guardrail {guardrail_name} not found, or not shared with {self.user_profile}",
                         thing=self.kind,
                         command=command,
@@ -1204,7 +1204,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             for mcpclient_name in mcpclient_names:
                 mcpclient = self.resolve_mcpclient(mcpclient_name)
                 if mcpclient is None:
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"MCPClient {mcpclient_name} not found, or not shared with {self.user_profile}",
                         thing=self.kind,
                         command=command,
@@ -1341,7 +1341,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
         :param command: The journal command, for errors.
         :returns: True if a Vectorsearch was linked or unlinked.
-        :raises SAMBrokerErrorNotFound: If a listed Vectorsearch doesn't exist, or isn't shared with the user.
+        :raises SAMBrokerNotFoundError: If a listed Vectorsearch doesn't exist, or isn't shared with the user.
         """
         changed = False
         vectorsearch_names = []
@@ -1356,7 +1356,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         for vectorsearch_name in vectorsearch_names:
             vectorsearch = self.resolve_vectorsearch(vectorsearch_name)
             if vectorsearch is None:
-                raise SAMBrokerErrorNotFound(
+                raise SAMBrokerNotFoundError(
                     f"Vectorsearch {vectorsearch_name} not found, or not shared with {self.user_profile}",
                     thing=self.kind,
                     command=command,
@@ -1376,10 +1376,10 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1389,13 +1389,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A response whose data is the LLMClient's manifest dict.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.llmclient:
             try:
                 data = self.django_orm_to_manifest_dict()
@@ -1410,7 +1410,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to describe {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: LLMClient) -> SAMDependents:
@@ -1494,13 +1494,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A successful response with empty data.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the delete fails.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         if self.llmclient:
             try:
@@ -1518,7 +1518,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to delete {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1531,13 +1531,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A successful response with empty data.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the save fails.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.llmclient:
             try:
                 self.llmclient.deployed = True
@@ -1554,7 +1554,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to deploy {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1567,13 +1567,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A successful response with empty data.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the save fails.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.llmclient:
             try:
                 self.llmclient.deployed = False
@@ -1590,7 +1590,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to undeploy {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """

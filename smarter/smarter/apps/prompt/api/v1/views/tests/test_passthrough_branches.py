@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from django.test import Client
 from openai.types.chat.chat_completion import ChatCompletion
 
-from smarter.apps.account.models import SmarterBudgetExceeded, UserProfile
+from smarter.apps.account.models import SmarterBudgetExceededError, UserProfile
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.prompt.api.v1.views import passthrough
 from smarter.apps.prompt.api.v1.views.tests.test_passthrough import namespace
@@ -83,7 +83,7 @@ class TestPassthroughViewBranches(TestAccountMixin):
         self.assertGreaterEqual(response.status_code, 400)
 
     def test_budget_exceeded_is_payment_required(self):
-        with patch(f"{MODULE}.charge_authorization", side_effect=SmarterBudgetExceeded("over budget")):
+        with patch(f"{MODULE}.charge_authorization", side_effect=SmarterBudgetExceededError("over budget")):
             response = self.post(handler=MagicMock())
         self.assertEqual(response.status_code, HTTPStatus.PAYMENT_REQUIRED)
         self.assertEqual(response.json()["error"], "budget_exceeded")

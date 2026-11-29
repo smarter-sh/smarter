@@ -56,7 +56,7 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         return self._username
 
     def apply(self, request, *args, **kwargs):
-        """Not implemented: the abstract broker's apply() raises SAMBrokerErrorNotImplemented."""
+        """Not implemented: the abstract broker's apply() raises SAMBrokerNotImplementedError."""
         return super().apply(request, *args, **kwargs)
 
     def manifest_to_django_orm(self) -> SmarterDictType:

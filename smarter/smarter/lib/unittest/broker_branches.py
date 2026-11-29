@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 
@@ -76,7 +76,7 @@ class BrokerBranchesTestMixin:
         """Describe and delete aren't ready without a name."""
         self.patch_property("name", None)
         for command in ("describe", "delete"):
-            with self.subTest(command=command), self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+            with self.subTest(command=command), self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
                 getattr(self.broker, command)(self.request)
 
     def test_describe_and_delete_need_the_resource(self):
@@ -85,7 +85,7 @@ class BrokerBranchesTestMixin:
         self.patch_property(self.resource_property, None)
         self.patch_method("verify_no_dependencies")
         for command in ("describe", "delete"):
-            with self.subTest(command=command), self.assertRaises(SAMBrokerErrorNotFound):  # type: ignore[attr-defined]
+            with self.subTest(command=command), self.assertRaises(SAMBrokerNotFoundError):  # type: ignore[attr-defined]
                 getattr(self.broker, command)(self.request)
 
     def test_describe_and_delete_failures(self):
@@ -112,11 +112,11 @@ class BrokerBranchesTestMixin:
     def test_conversions_need_a_manifest_account_and_user_profile(self):
         """The ORM conversions need a manifest, an account, a user profile and the resource."""
         with patch.object(self.broker_class, "manifest", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+            with self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
                 self.broker.manifest_to_django_orm()
         for name in ("account", "user_profile"):
             with patch.object(self.broker_class, name, new_callable=PropertyMock, return_value=None):
-                with self.subTest(missing=name), self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+                with self.subTest(missing=name), self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
                     self.broker.django_orm_to_manifest_dict()
         self.patch_property(self.resource_property, None)
         self.assertIsNone(self.broker.django_orm_to_manifest_dict())  # type: ignore[attr-defined]
@@ -130,16 +130,16 @@ class BrokerBranchesTestMixin:
     def test_apply_guards(self):
         """Apply needs a ready broker, a manifest with a spec, and the resource."""
         with patch.object(self.broker_class, "ready", new_callable=PropertyMock, return_value=False):
-            with self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+            with self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
                 self.broker.apply(self.request)
         self.patch_property("ready", True)
         with patch.object(self.broker_class, "manifest", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+            with self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
                 self.broker.apply(self.request)
         without_spec = MagicMock()
         without_spec.spec = None
         with patch.object(self.broker_class, "manifest", new_callable=PropertyMock, return_value=without_spec):
-            with self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+            with self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
                 self.broker.apply(self.request)
         self.patch_property(self.resource_property, None)
         with self.assertRaises(self.error_class):  # type: ignore[attr-defined]
@@ -156,7 +156,7 @@ class BrokerBranchesTestMixin:
     def test_get_needs_a_user_profile(self):
         """Get isn't ready without a user profile."""
         self.patch_property("user_profile", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):  # type: ignore[attr-defined]
+        with self.assertRaises(SAMBrokerNotReadyError):  # type: ignore[attr-defined]
             self.broker.get(self.request)
 
 

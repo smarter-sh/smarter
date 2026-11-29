@@ -10,12 +10,12 @@ from .abstract_broker_class import (
     rows_with_pk,
 )
 from .error_classes import (
+    SAMBrokerDependenciesError,
     SAMBrokerError,
-    SAMBrokerErrorDependencies,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMBrokerReadOnlyError,
 )
 
@@ -29,9 +29,9 @@ __all__ = [
     "rows_with_pk",
     "SAMBrokerError",
     "SAMBrokerReadOnlyError",
-    "SAMBrokerErrorNotImplemented",
-    "SAMBrokerErrorNotReady",
-    "SAMBrokerErrorNotFound",
-    "SAMBrokerErrorDependencies",
+    "SAMBrokerNotImplementedError",
+    "SAMBrokerNotReadyError",
+    "SAMBrokerNotFoundError",
+    "SAMBrokerDependenciesError",
     "SAMBrokerInternalError",
 ]

@@ -36,9 +36,9 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -87,7 +87,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
     **Raises:**
 
-        - SAMBrokerErrorNotReady: If required parameters (e.g., user profile, manifest) are missing.
+        - SAMBrokerNotReadyError: If required parameters (e.g., user profile, manifest) are missing.
         - SAMConnectionBrokerError: For invalid connection data or failed operations.
 
     .. important::
@@ -301,20 +301,20 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         elif self.connection:
             metadata = self.sam_connection_metadata()
             if not metadata:
-                raise SAMBrokerErrorNotImplemented(
+                raise SAMBrokerNotImplementedError(
                     f"{self.formatted_class_name} manifest cannot be constructed without connection metadata.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
                 )
             status = self.sam_connection_status()
             if not status:
-                raise SAMBrokerErrorNotImplemented(
+                raise SAMBrokerNotImplementedError(
                     f"{self.formatted_class_name} manifest cannot be constructed without connection status.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
                 )
             if self.connection is None:
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"{self.formatted_class_name} manifest cannot be constructed without connection.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
@@ -325,7 +325,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                 or self.connection.pool_size is None
                 or self.connection.max_overflow is None
             ):
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"{self.kind} {self.connection.name} has no db engine, use ssl, pool size or max overflow. Cannot build manifest.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
@@ -378,7 +378,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         :returns: A dictionary representing the ORM model fields and values.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the user profile or manifest/connection spec is not set.
         :raises SAMConnectionBrokerError:
             If the manifest data is invalid or cannot be converted.
@@ -410,7 +410,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         )
         metadata = super().manifest_to_django_orm()
         if self.manifest is None or self.manifest.spec.connection is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="Manifest or connection spec is not set",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -835,7 +835,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         This method fetches SqlConnection objects from the database that match the provided
         search parameters (e.g., name) and returns their serialized representations in a JSON response.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the required parameters (e.g., name) are not provided.
         :raises SAMConnectionBrokerError:
             If there is an error during data retrieval or serialization.
@@ -923,7 +923,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         :param kwargs: Additional keyword arguments (unused).
         :returns: A `SmarterJournaledJsonResponse` with the result of the apply operation.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If no connection is found or required data is missing.
         :raises SAMConnectionBrokerError:
             If saving the model fails or data is invalid.
@@ -959,7 +959,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         readonly_fields = ["id", "created_at", "updated_at", "tags"]
 
         if self.connection is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="No connection found. Cannot apply manifest.",
                 thing=self.kind,
                 command=command,
@@ -993,7 +993,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as prompt functionality is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1012,7 +1012,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1028,7 +1028,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         :param kwargs: Additional keyword arguments (e.g., name).
         :returns: A `SmarterJournaledJsonResponse` containing the manifest and connection status.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the user is not authenticated or the connection cannot be found.
         :raises SAMConnectionBrokerError:
             If serialization or data transformation fails.
@@ -1060,14 +1060,14 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         command = SmarterJournalCliCommands(self.describe.__name__)
         self.set_and_verify_name_param(command, *args, **kwargs)
         if self.user is None or not self.user.is_authenticated:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="User is not authenticated or is not set. Cannot describe.",
                 thing=self.kind,
                 command=command,
             )
 
         if self.manifest is None:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
         model = self.manifest.model_dump()
         return self.json_response_ok(command=command, data=model)
@@ -1129,7 +1129,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         :param kwargs: Additional keyword arguments (unused).
         :returns: A `SmarterJournaledJsonResponse` indicating the result of the delete operation.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If no connection is found to delete.
         :raises SAMConnectionBrokerError:
             If an error occurs during deletion.
@@ -1166,7 +1166,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1174,7 +1174,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as deploy functionality is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1193,7 +1193,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Deploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1201,7 +1201,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as undeploy functionality is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1220,7 +1220,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Undeploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1228,7 +1228,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as log retrieval is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1247,4 +1247,4 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Logs not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

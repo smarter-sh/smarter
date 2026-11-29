@@ -13,7 +13,7 @@ from smarter.apps.guardrail.serializers import GuardrailSerializer
 from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.lib import logging
-from smarter.lib.manifest.broker import SAMBrokerErrorNotImplemented
+from smarter.lib.manifest.broker import SAMBrokerNotImplementedError
 
 from ..serializers import (
     AccountMiniSerializer,
@@ -146,7 +146,7 @@ class TestCanDelete(TestAccountMixin):
 
     def test_user_can_delete_when_dependents_fail(self):
         """Test that a resource whose dependents cannot be checked may not be deleted."""
-        with patch.object(SAMGuardrailBroker, "has_dependents", side_effect=SAMBrokerErrorNotImplemented("no")):
+        with patch.object(SAMGuardrailBroker, "has_dependents", side_effect=SAMBrokerNotImplementedError("no")):
             self.assertIs(user_can_delete(self.guardrail, "Guardrail", self.admin_user), False)
 
     def test_every_subclass_has_can_delete(self):

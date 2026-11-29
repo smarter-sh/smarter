@@ -308,7 +308,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
 
         {
             "error": {
-                "errorClass": "SAMBrokerErrorNotFound",
+                "errorClass": "SAMBrokerNotFoundError",
                 "stacktrace": "...",
                 "description": "Guardrail example not found",
                 "status": 404,

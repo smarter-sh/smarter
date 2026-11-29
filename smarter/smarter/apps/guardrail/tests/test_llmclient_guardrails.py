@@ -22,7 +22,7 @@ from smarter.apps.llmclient.models import (
     LLMClientGuardrails,
 )
 from smarter.lib import json
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -113,7 +113,7 @@ class TestLLMClientGuardrails(TestSAMBrokerBaseClass, GuardrailTestBase):
 
     def test_apply_unknown_guardrail(self):
         """Test that applying an LLMClient with an unknown Guardrail fails."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.apply(["no_such_guardrail"])
 
     def test_resolve_own_first(self):

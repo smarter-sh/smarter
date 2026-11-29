@@ -7,7 +7,7 @@ from smarter.apps.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.llmhost.models import LLMHost, LLMHostEvent
 from smarter.apps.llmhost.services import (
     HealthProber,
-    LLMHostBudgetExceeded,
+    LLMHostBudgetExceededError,
     LLMHostClusterError,
     LLMHostConfigurationError,
     LLMHostService,
@@ -190,7 +190,7 @@ class TestLLMHostService(LLMHostTestBase):
             total_cost=Decimal("2.00"),
         )
         self.addCleanup(charge.delete)
-        with self.assertRaisesRegex(LLMHostBudgetExceeded, "Over budget."):
+        with self.assertRaisesRegex(LLMHostBudgetExceededError, "Over budget."):
             self.service.launch(llmhost)
         self.assertEqual(self.cluster.applied, [])
         llmhost.refresh_from_db()

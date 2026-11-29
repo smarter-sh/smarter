@@ -45,7 +45,7 @@ Sizing the Infrastructure Worker
 --------------------------------
 
 Every deployment, undeployment and deletion runs in the ``smarter-worker-infrastructure`` Deployment.
-Each pod runs 4 concurrent tasks (``--concurrency=4``), and each task shells out to ``kubectl`` and the
+Each pod runs 4 concurrent tasks by default (``workerInfrastructure.concurrency``), and each task shells out to ``kubectl`` and the
 AWS CLI, which are CPU bound while they start. That is why the chart gives this worker a CPU limit of 2.
 
 A deployment holds a worker only while it works: its waits (10 minutes for the certificate, up to 4
@@ -100,6 +100,35 @@ Delayed tasks wait in the broker (Redis) and in the workers that have reserved t
 shuts down cleanly, Celery returns its reserved tasks to the queue; when it is killed, the Redis
 transport redelivers them after its visibility timeout. Restarting the infrastructure worker in the
 middle of deployments delays them, but does not lose them.
+
+
+The Workers' Memory
+-------------------
+
+Every Celery worker process loads Django, every installed app and every task module, about 290 MiB.
+The packages that only a few code paths use, such as the Qdrant client and paramiko, are imported by
+the functions that use them, so that they aren't in every process (issue #1118).
+
+Each worker's pool is a chart value: ``worker.pool``, ``workerInfrastructure.pool`` and
+``workerTools.pool``, with its ``concurrency`` beside it.
+
+- ``prefork``, the default of the operational and infrastructure workers, runs each task in a process of its own. The processes are forked from the
+  worker's main process after it has frozen its objects (``gc.freeze()``), so that they go on sharing
+  its memory pages: four idle processes use about 360 MiB in all rather than about 1 GiB. A process
+  that runs tasks grows from there.
+- ``threads``, the tool worker's default, runs the tasks in threads of one process, about 80 MiB less
+  per pod at rest with 4 tasks, and more under load. But Celery enforces ``CELERY_TASK_TIME_LIMIT``
+  (30 minutes) only with prefork, by killing the process. With threads, a task that hangs holds its
+  thread until the pod restarts. Tool calls wait on the network, each kind has a timeout of its own,
+  and the app stops waiting for one after at most 10 minutes, so the tool worker uses threads. Document
+  loads and data exports use the CPU and memory, and the infrastructure tasks run ``kubectl`` and the
+  AWS CLI, so those workers stay prefork, where the time limit stops a task that hangs.
+
+The Extension worker is always prefork, because each Extension call runs in a process of its own.
+The app's uvicorn workers (``api.workers``) don't fork: each is a new interpreter of its own, about
+300 MiB at rest, so the chart runs one per pod, and the HorizontalPodAutoscaler adds pods.
+Lower a worker's ``resources.requests.memory`` to what its pods use once they are running, which the
+scheduler places them by.
 
 
 Security

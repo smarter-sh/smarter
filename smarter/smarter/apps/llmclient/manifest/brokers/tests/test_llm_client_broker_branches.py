@@ -8,7 +8,7 @@ from smarter.apps.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBrokerError,
 )
 from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound, SAMBrokerErrorNotReady
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotReadyError
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 LIFECYCLE_COMMANDS = ("describe", "delete", "deploy", "undeploy")
@@ -49,7 +49,7 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.broker
         self.patch_property("name", None)
         for command in LIFECYCLE_COMMANDS:
-            with self.subTest(command=command), self.assertRaises(SAMBrokerErrorNotReady):
+            with self.subTest(command=command), self.assertRaises(SAMBrokerNotReadyError):
                 getattr(broker, command)(self.request)
 
     def test_lifecycle_commands_need_an_llmclient(self):
@@ -59,7 +59,7 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
         self.patch_property("llmclient", None)
         self.patch_method(broker, "verify_no_dependencies")
         for command in LIFECYCLE_COMMANDS:
-            with self.subTest(command=command), self.assertRaises(SAMBrokerErrorNotFound):
+            with self.subTest(command=command), self.assertRaises(SAMBrokerNotFoundError):
                 getattr(broker, command)(self.request)
 
     def test_lifecycle_command_failures(self):
@@ -107,19 +107,19 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
         """The ORM-to-manifest conversion needs an account and a user profile."""
         broker = self.broker
         with patch.object(SAMLLMClientBroker, "account", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.django_orm_to_manifest_dict()
         with patch.object(SAMLLMClientBroker, "user_profile", new_callable=PropertyMock, return_value=None):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.django_orm_to_manifest_dict()
 
     def test_manifest_required(self):
         """The manifest-to-ORM conversion and apply() need a manifest."""
         broker = self.broker
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.manifest_to_django_orm()
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.apply(self.request)
 
     def test_manifest_of_the_wrong_type(self):
@@ -193,12 +193,12 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
         """Apply needs a ready broker and a manifest spec."""
         broker = self.broker
         with patch.object(SAMLLMClientBroker, "ready", new_callable=PropertyMock, return_value=False):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.apply(self.request)
         manifest = MagicMock(spec=None)
         manifest.spec = None
         with patch.object(SAMLLMClientBroker, "manifest", new_callable=PropertyMock, return_value=manifest):
-            with self.assertRaises(SAMBrokerErrorNotReady):
+            with self.assertRaises(SAMBrokerNotReadyError):
                 broker.apply(self.request)
 
     def test_apply_staff_only(self):

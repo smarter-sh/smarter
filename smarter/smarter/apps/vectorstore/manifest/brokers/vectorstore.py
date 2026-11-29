@@ -80,9 +80,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -198,7 +198,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
     def owned_vectorstore(self, command: SmarterJournalCliCommands) -> VectorstoreMeta:
         """The Vectorstore, if the user is staff and owns it."""
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind, command=command)
         if not (self.user_profile.user.is_staff or self.user_profile.user.is_superuser):
             raise SAMVectorstoreBrokerError(
                 f"Only account admins may {command.value} a {self.kind}.", thing=self.kind, command=command
@@ -208,7 +208,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             vectorstore.user_profile_id != self.user_profile.pk  # type: ignore[attr-defined]
             and not self.user_profile.user.is_superuser
         ):
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         return vectorstore
 
     # -------------------------------------------------------------------------
@@ -224,7 +224,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             .first()
         )
         if provider is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"spec.embeddings.provider: Provider {name} not found, or not shared with you.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -243,7 +243,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             .first()
         )
         if connection is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"spec.connection: ApiConnection {name} not found, or not shared with you.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -256,7 +256,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
     def manifest_to_django_orm(self) -> SmarterDictType:
         """The VectorstoreMeta fields of the manifest."""
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         spec = self.manifest.spec
         retval = {**super().manifest_to_django_orm()}
         retval.update(
@@ -431,7 +431,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         vectorstores = VectorstoreMeta.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             vectorstores = vectorstores.filter(name=name)
@@ -467,11 +467,11 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind, command=command)
         if not (self.user_profile.user.is_staff or self.user_profile.user.is_superuser):
             raise SAMVectorstoreBrokerError(
                 f"Only account admins may apply a {self.kind}.", thing=self.kind, command=command
@@ -556,18 +556,18 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         Not implemented: a Vectorstore cannot be prompted.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """The Vectorstore as a manifest, with its status."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if not self.vectorstore:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -727,7 +727,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         else:
             readable = self.vectorstore
             if readable is None:
-                raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+                raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
             vectorstore = readable
         service = VectorstoreService(vectorstore)
         added: Optional[DocumentsAdded] = None
