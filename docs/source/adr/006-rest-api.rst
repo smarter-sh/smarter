@@ -31,5 +31,5 @@ Consequences
 
 Related ADRs
 ------------
-- [ADR-000: Introduction](000-intro)
-- [ADR-024: Broker Model](024-broker-model)
+- :doc:`ADR-000: Introduction <000-intro>`
+- :doc:`ADR-024: Broker Model <024-broker-model>`
