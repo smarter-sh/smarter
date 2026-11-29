@@ -159,7 +159,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
                 response = self.post(data=data)
                 self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
                 error = json.loads(response.content)["error"]
-                self.assertEqual(error["errorClass"], "PromptChatApiErrorBadRequest")
+                self.assertEqual(error["errorClass"], "PromptChatApiBadRequestError")
 
     def test_chat_helper_requires_a_session_or_llmclient(self):
         view = self.view(session_key=None, llmclient=None, smarter_request=None, name=None, user_profile=None)
@@ -278,14 +278,14 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         payload = PromptChatApiPromptResponse.model_validate(json.loads(response.content))
         assert payload.error is not None
         self.assertEqual(payload.error.description, "Rate limit reached.")
-        self.assertEqual(payload.error.errorClass, "PromptChatApiErrorLLMProvider")
+        self.assertEqual(payload.error.errorClass, "PromptChatApiLLMProviderError")
         self.assertEqual(payload.data.messages[0].role, "smarter_error")
 
     def test_post_errors_share_one_envelope(self):
         response = self.post(llmclient=None)
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
         error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
-        self.assertEqual(error.errorClass, "PromptChatApiErrorNotFound")
+        self.assertEqual(error.errorClass, "PromptChatApiNotFoundError")
         self.assertNotIn("stacktrace", json.loads(response.content)["error"])
 
 

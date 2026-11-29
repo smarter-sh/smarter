@@ -173,7 +173,7 @@ view's data:
 
    {
      "error": {
-       "errorClass": "SAMBrokerErrorNotFound",
+       "errorClass": "SAMBrokerNotFoundError",
        "stacktrace": "Traceback (most recent call last): ...",
        "description": "Guardrail my-guardrail not found",
        "status": 404,

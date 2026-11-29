@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 from smarter.apps.infrastructure.const import CertificateStatus
 from smarter.apps.infrastructure.exceptions import (
-    CertificateNotFound,
+    CertificateNotFoundError,
     CertificateServiceError,
-    CertificateTimeout,
+    CertificateTimeoutError,
 )
 from smarter.apps.infrastructure.services.certificates import Certificate
 from smarter.apps.infrastructure.services.dns import DNSRecord
@@ -91,10 +91,10 @@ class TestCertificateService(InfrastructureTestBase):
         self.certificates.validation_wait_attempts = 2
         pending = Certificate(id="cert", domain_name="example.com", status="PENDING_VALIDATION")
         with patch.object(self.certificates, "_describe_certificate", return_value=pending):
-            with self.assertRaises(CertificateTimeout):
+            with self.assertRaises(CertificateTimeoutError):
                 self.certificates.wait_for_validation_records("cert")
         with patch.object(self.certificates, "_describe_certificate", return_value=None):
-            with self.assertRaises(CertificateNotFound):
+            with self.assertRaises(CertificateNotFoundError):
                 self.certificates.wait_for_validation_records("cert")
 
     def test_one_attempt_never_sleeps(self):
@@ -103,14 +103,14 @@ class TestCertificateService(InfrastructureTestBase):
             patch.object(self.certificates, "_describe_certificate", return_value=None),
             patch.object(self.certificates, "_sleep") as sleep,
         ):
-            with self.assertRaises(CertificateNotFound):
+            with self.assertRaises(CertificateNotFoundError):
                 self.certificates.wait_for_validation_records("cert", max_attempts=1)
-            with self.assertRaises(CertificateNotFound):
+            with self.assertRaises(CertificateNotFoundError):
                 self.certificates.create_validation_records("cert", max_attempts=1)
         sleep.assert_not_called()
 
     def test_unknown_certificate(self):
-        with self.assertRaises(CertificateNotFound):
+        with self.assertRaises(CertificateNotFoundError):
             self.certificates.get_certificate("nope")
         self.assertFalse(self.certificates.delete_certificate("nope"))
 

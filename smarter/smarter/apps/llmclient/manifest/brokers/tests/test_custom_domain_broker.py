@@ -17,10 +17,10 @@ from smarter.apps.llmclient.models import (
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
+    SAMBrokerDependenciesError,
     SAMBrokerError,
-    SAMBrokerErrorDependencies,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -143,7 +143,7 @@ class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedT
         self.assertEqual(data["status"]["username"], self.user_profile.user.username)
 
     def test_describe_not_found(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request, **self.kwargs)
 
     def test_get(self):
@@ -158,7 +158,7 @@ class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedT
         response = self.new_broker().delete(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
         self.assertFalse(LLMClientCustomDomain.objects.filter(user_profile=self.user_profile).exists())
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.new_broker().delete(self.request, **self.kwargs)
 
     def test_dependencies(self):
@@ -175,7 +175,7 @@ class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedT
         """Delete() refuses to delete a CustomDomain that an LLMClient uses, which would cascade to the LLMClient."""
         self.broker.apply(self.request, **self.kwargs)
         llmclient = self.use_in_llmclient()
-        with self.assertRaises(SAMBrokerErrorDependencies) as context:
+        with self.assertRaises(SAMBrokerDependenciesError) as context:
             self.new_broker().delete(self.request, **self.kwargs)
         self.assertIn(f"LLMClient {llmclient.name}", str(context.exception))
         self.assertTrue(LLMClient.objects.filter(pk=llmclient.pk).exists())
@@ -193,7 +193,7 @@ class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedT
         )
 
     def test_deploy_not_found(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.deploy(self.request, **self.kwargs)
         self.llmclient_tasks["register_custom_domain"].apply_async.assert_not_called()
 
@@ -202,6 +202,6 @@ class TestSmarterCustomDomainBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedT
         for method in (self.broker.undeploy, self.broker.prompt):
             with (
                 self.subTest(method=method.__name__),
-                self.assertRaises((SAMBrokerErrorNotImplemented, SAMBrokerError)),
+                self.assertRaises((SAMBrokerNotImplementedError, SAMBrokerError)),
             ):
                 method(self.request, **self.kwargs)

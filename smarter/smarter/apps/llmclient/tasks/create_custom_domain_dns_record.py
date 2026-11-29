@@ -35,13 +35,13 @@ Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_create_custom_doma
 Raises
 ------
 
-LLMClientCustomDomainNotFound
+LLMClientCustomDomainNotFoundError
     If the LLMClientCustomDomain with the given ID does not exist.
 Exception
     Any exception during task execution will trigger a retry according to Celery settings.
 """
 
-from smarter.apps.infrastructure.exceptions import DNSRecordTimeout
+from smarter.apps.infrastructure.exceptions import DNSRecordTimeoutError
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.llmclient.models import (
     LLMClientCustomDomain,
@@ -56,7 +56,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
-from .exceptions import LLMClientCustomDomainNotFound
+from .exceptions import LLMClientCustomDomainNotFoundError
 from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
@@ -120,7 +120,7 @@ def create_custom_domain_dns_record(
 
     Raises
     ------
-    LLMClientCustomDomainNotFound
+    LLMClientCustomDomainNotFoundError
         If the LLMClientCustomDomain with the given ID does not exist.
     Exception
         Any exception raised during the creation process will trigger a retry according to Celery settings.
@@ -148,7 +148,7 @@ def create_custom_domain_dns_record(
     except LLMClientCustomDomain.DoesNotExist as e:
         err = f"LLMClientCustomDomain {llmclient_custom_domain_id} not found. task_id: {task_id}"
         logger.error(err)
-        raise LLMClientCustomDomainNotFound(err) from e
+        raise LLMClientCustomDomainNotFoundError(err) from e
 
     try:
         record, _ = infrastructure.dns.get_or_create_record(
@@ -159,7 +159,7 @@ def create_custom_domain_dns_record(
             values=[record_value],
             max_attempts=1,
         )
-    except DNSRecordTimeout as e:
+    except DNSRecordTimeoutError as e:
         if attempt >= infrastructure.dns.record_wait_attempts:
             raise
         countdown = infrastructure.dns.record_wait_seconds

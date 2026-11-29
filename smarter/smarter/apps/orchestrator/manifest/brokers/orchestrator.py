@@ -37,9 +37,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -242,11 +242,11 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         :returns: A dictionary containing all fields required to create or update a Django ORM Orchestrator model.
         :rtype: dict
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded or cannot be found.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded or cannot be found.
         :raises SAMOrchestratorBrokerError: If the manifest configuration cannot be converted to a dictionary.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded for {self.kind} broker. Cannot convert to Django ORM.", thing=self.kind
             )
         metadata = super().manifest_to_django_orm()
@@ -327,12 +327,12 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         Must be called from within apply()'s transaction, after self.orchestrator
         has been saved.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         :raises SAMOrchestratorBrokerError: If the Orchestrator isn't saved yet, or
             a referenced LLMClient can't be resolved for this account.
         """
         if not self.manifest or not self.manifest.spec:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded for {self.kind} broker. Cannot sync harnesses.", thing=self.kind
             )
         if not isinstance(self.orchestrator, Orchestrator) or not self.orchestrator.pk:
@@ -380,12 +380,12 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         :raises SAMOrchestratorBrokerError: If the ORM model cannot be converted to a manifest dictionary.
         """
         if not self.account:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"User profile not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
@@ -625,7 +625,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
         :param request: The request.
         :returns: The response: the Orchestrators' column titles and camel-cased serialized rows.
-        :raises SAMBrokerErrorNotReady: when the broker has no user profile.
+        :raises SAMBrokerNotReadyError: when the broker has no user profile.
         :raises SAMOrchestratorBrokerError: when an Orchestrator cannot be serialized.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
@@ -634,7 +634,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         name = self.clean_cli_param(param=name, param_name="name", url=self.smarter_build_absolute_uri(request))
 
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
 
         if name:
             orchestrators = Orchestrator.objects.filter(user_profile__account=self.account, name=name)
@@ -696,13 +696,13 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.manifest.spec:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} manifest spec not found", thing=self.kind, command=command
             )
         if not isinstance(self.orchestrator, Orchestrator):
@@ -771,10 +771,10 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         Not implemented for Orchestrators.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -782,13 +782,13 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
         :param request: The request.
         :returns: The response, whose data is the manifest.
-        :raises SAMBrokerErrorNotReady: when the broker has no name.
-        :raises SAMBrokerErrorNotFound: when there is no such Orchestrator.
+        :raises SAMBrokerNotReadyError: when the broker has no name.
+        :raises SAMBrokerNotFoundError: when there is no such Orchestrator.
         :raises SAMOrchestratorBrokerError: when the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.orchestrator:
             try:
                 data = self.django_orm_to_manifest_dict()
@@ -803,7 +803,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
                 raise SAMOrchestratorBrokerError(
                     f"Failed to describe {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: Orchestrator) -> SAMDependents:
@@ -849,13 +849,13 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
         :param request: The request.
         :returns: The response, with empty data.
-        :raises SAMBrokerErrorNotReady: when the broker has no name.
-        :raises SAMBrokerErrorNotFound: when there is no such Orchestrator.
+        :raises SAMBrokerNotReadyError: when the broker has no name.
+        :raises SAMBrokerNotFoundError: when there is no such Orchestrator.
         :raises SAMOrchestratorBrokerError: when the delete fails.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         if self.orchestrator:
             try:
@@ -872,17 +872,17 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
                 raise SAMOrchestratorBrokerError(
                     f"Failed to delete {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Not implemented for Orchestrators.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -891,10 +891,10 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         Not implemented for Orchestrators.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 

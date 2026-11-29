@@ -35,7 +35,7 @@ Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_register_custom_do
 Raises
 ------
 
-LLMClientCustomDomainExists
+LLMClientCustomDomainExistsError
     If the domain is already registered to another account.
 Exception
     Any exception during task execution will trigger a retry according to Celery settings.
@@ -48,10 +48,10 @@ from smarter.apps.account.utils import (
     get_cached_admin_user_for_account,
 )
 from smarter.apps.infrastructure.exceptions import (
-    CertificateNotFound,
-    CertificateNotIssued,
-    CertificateTimeout,
-    DNSRecordTimeout,
+    CertificateNotFoundError,
+    CertificateNotIssuedError,
+    CertificateTimeoutError,
+    DNSRecordTimeoutError,
 )
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.llmclient.models import LLMClientCustomDomain
@@ -64,7 +64,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
-from .exceptions import LLMClientCustomDomainExists
+from .exceptions import LLMClientCustomDomainExistsError
 from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
@@ -80,7 +80,7 @@ def requeue_countdown(error: Exception) -> float:
         records, that don't exist yet.
     :returns: The DNS service's ``record_wait_seconds``, or the certificate service's ``validation_wait_seconds``.
     """
-    if isinstance(error, DNSRecordTimeout):
+    if isinstance(error, DNSRecordTimeoutError):
         return infrastructure.dns.record_wait_seconds
     return infrastructure.certificates.validation_wait_seconds
 
@@ -106,9 +106,9 @@ def already_registered(account: Account, account_id: int, domain_name: str, task
         existing = LLMClientCustomDomain.objects.get(user_profile__account=account, domain_name=domain_name)
         certificate_id = infrastructure.certificates.get_certificate_id(domain_name)
         if not certificate_id:
-            raise CertificateNotFound(f"{domain_name} has no certificate.")
+            raise CertificateNotFoundError(f"{domain_name} has no certificate.")
         if not infrastructure.certificates.is_issued(certificate_id):
-            raise CertificateNotIssued(f"The certificate of {domain_name} is not issued.")
+            raise CertificateNotIssuedError(f"The certificate of {domain_name} is not issued.")
 
         # we found the custom domain, and its certificate is issued. verify it, unless it is verified.
         if existing.aws_hosted_zone_id and not existing.is_verified:
@@ -132,14 +132,14 @@ def already_registered(account: Account, account_id: int, domain_name: str, task
             account.company_name,
             task_id,
         )
-    except CertificateNotFound:
+    except CertificateNotFoundError:
         # the certificate was not found, so we need to create it
         logger.info(
             "certificate for domain %s not found. Proceeding to create it. task_id: %s",
             domain_name,
             task_id,
         )
-    except CertificateNotIssued:
+    except CertificateNotIssuedError:
         # the certificate has not been verified, so we need to verify it
         logger.info(
             "certificate for domain %s is not verified. Proceeding to verify it. task_id: %s",
@@ -162,9 +162,9 @@ def create_validation_records(
     :param attempt: The number of this run of the task.
     :param task_id: The task's id, for logging.
     :returns: True if the records exist, False if the task was queued again.
-    :raises CertificateNotFound: If the certificate still doesn't exist after the last attempt.
-    :raises CertificateTimeout: If its records are still not generated after the last attempt.
-    :raises DNSRecordTimeout: If a record is still not in the zone after the last attempt.
+    :raises CertificateNotFoundError: If the certificate still doesn't exist after the last attempt.
+    :raises CertificateTimeoutError: If its records are still not generated after the last attempt.
+    :raises DNSRecordTimeoutError: If a record is still not in the zone after the last attempt.
     """
     from smarter.apps.llmclient.tasks import (
         queue,  # pylint: disable=import-outside-toplevel
@@ -172,7 +172,7 @@ def create_validation_records(
 
     try:
         infrastructure.certificates.create_validation_records(certificate_id, max_attempts=1)
-    except (CertificateNotFound, CertificateTimeout, DNSRecordTimeout) as e:
+    except (CertificateNotFoundError, CertificateTimeoutError, DNSRecordTimeoutError) as e:
         # the provider hasn't generated the records, or the zone doesn't show them, yet: look again later.
         if attempt >= infrastructure.certificates.validation_wait_attempts:
             raise
@@ -236,7 +236,7 @@ def register_custom_domain(account_id: int, domain_name: str, attempt: int = 1) 
 
     Raises
     ------
-    LLMClientCustomDomainExists
+    LLMClientCustomDomainExistsError
         If the domain is already registered to another account.
     Exception
         Any exception raised during the registration process will trigger a retry according to Celery settings.
@@ -275,7 +275,7 @@ def register_custom_domain(account_id: int, domain_name: str, attempt: int = 1) 
     if domain_record is not None:
         err = f"Account {account.company_name} attempted to register {domain_name} but it is already registered to {domain_record.user_profile.account.company_name} task_id: {task_id}"
         logger.error(err)
-        raise LLMClientCustomDomainExists(err)
+        raise LLMClientCustomDomainExistsError(err)
     logger.info(
         "domain %s is available to register. task_id: %s",
         domain_name,

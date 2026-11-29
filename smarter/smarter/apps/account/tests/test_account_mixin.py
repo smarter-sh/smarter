@@ -17,7 +17,7 @@ from smarter.apps.account.tests.factories import admin_user_factory, mortal_user
 from smarter.apps.account.utils import (
     get_cached_admin_user_for_account,
 )
-from smarter.common.exceptions import SmarterBusinessRuleViolation
+from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -180,7 +180,7 @@ class TestAccountMixin(SmarterTestBase):
 
         # unset the user but leave the account unchanged.
         # should reinitialize with the admin user.
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             instance.user = None
 
     def test_unset_account(self) -> None:
@@ -206,7 +206,7 @@ class TestAccountMixin(SmarterTestBase):
         self.assertEqual(instance.user_profile, self.user_profile)
 
         # unset the user_profile
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             instance.user_profile = None
 
     def test_set_account(self) -> None:

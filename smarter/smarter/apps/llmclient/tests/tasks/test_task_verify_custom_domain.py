@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 import dns.resolver
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.infrastructure.exceptions import CertificateTimeout
+from smarter.apps.infrastructure.exceptions import CertificateTimeoutError
 from smarter.apps.infrastructure.services.dns import DNSZone
 from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
 from smarter.apps.llmclient.tasks.exceptions import LLMClientTaskError
@@ -170,7 +170,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
         certificates = self.infrastructure.certificates
         certificates.get_or_create_certificate.return_value = ("arn:existing", False)
         certificates.certificate_status.return_value = "PENDING_VALIDATION"
-        certificates.create_validation_records.side_effect = CertificateTimeout("not generated yet")
+        certificates.create_validation_records.side_effect = CertificateTimeoutError("not generated yet")
         self.assertEqual(_certificate_status(self.domain_name), "PENDING_VALIDATION")
         certificates.create_validation_records.assert_called_once_with("arn:existing", max_attempts=1)
 

@@ -42,7 +42,7 @@ from django.http.response import HttpResponseBase
 from smarter.apps.account.hierarchy import resolve_by_name
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.models.budget import (
-    SmarterChargeAuthorizationFailed,
+    SmarterChargeAuthorizationError,
     charge_authorization,
 )
 from smarter.apps.account.models.charge import ChargeTypes
@@ -52,14 +52,14 @@ from smarter.lib.unittest import running_unit_tests
 
 from .const import DROPPED_REQUEST_HEADERS, DROPPED_RESPONSE_HEADERS
 from .exceptions import (
-    ProxyBudgetExceeded,
+    ProxyBudgetExceededError,
     ProxyConfigurationError,
     ProxyError,
-    ProxyInactive,
-    ProxyNotFound,
-    ProxyPathNotAllowed,
+    ProxyInactiveError,
+    ProxyNotFoundError,
+    ProxyPathNotAllowedError,
     ProxyUpstreamError,
-    ProxyUpstreamTimeout,
+    ProxyUpstreamTimeoutError,
 )
 from .models import Proxy
 from .signals import proxy_request_completed, proxy_request_failed
@@ -153,7 +153,7 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
     built-in ones, which the Smarter admin owns. Ties go to the most recently updated. See
     :func:`smarter.apps.account.hierarchy.resolve_by_name`.
 
-    :raises ProxyNotFound: if the caller may read no Proxy of that name.
+    :raises ProxyNotFoundError: if the caller may read no Proxy of that name.
     """
     queryset = Proxy.objects.select_related(  # type: ignore[attr-defined]
         "provider",
@@ -165,7 +165,7 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
     try:
         retval = resolve_by_name(queryset, name, user_profile)
     except Proxy.DoesNotExist as e:
-        raise ProxyNotFound(f"Proxy {name} does not exist, or is not shared with you.") from e
+        raise ProxyNotFoundError(f"Proxy {name} does not exist, or is not shared with you.") from e
     return retval
 
 
@@ -353,12 +353,12 @@ def check_budget(proxy: Proxy, user_profile: UserProfile) -> None:
     """
     Refuse the request if a budget's resource lock forbids charges to the Proxy, its Provider, the caller, or their account.
 
-    :raises ProxyBudgetExceeded: if one does.
+    :raises ProxyBudgetExceededError: if one does.
     """
     try:
         charge_authorization(budget_resource_locators(proxy, user_profile), ChargeTypes.PROMPT_COMPLETION.value)
-    except SmarterChargeAuthorizationFailed as e:
-        raise ProxyBudgetExceeded(f"Proxy {proxy.name}: a budget forbids more charges. {e.message}") from e
+    except SmarterChargeAuthorizationError as e:
+        raise ProxyBudgetExceededError(f"Proxy {proxy.name}: a budget forbids more charges. {e.message}") from e
 
 
 ###############################################################################
@@ -456,10 +456,10 @@ class ProxyForwarder:
         """
         proxy = self.proxy
         if not proxy.is_active:
-            raise ProxyInactive(f"Proxy {proxy.name} is inactive.")
+            raise ProxyInactiveError(f"Proxy {proxy.name} is inactive.")
         if not proxy.is_path_allowed(path):
             allowed = ", ".join(proxy.allowed_paths or [])
-            raise ProxyPathNotAllowed(f"Proxy {proxy.name} does not allow the path '{path}'. Allowed: {allowed}.")
+            raise ProxyPathNotAllowedError(f"Proxy {proxy.name} does not allow the path '{path}'. Allowed: {allowed}.")
         url = proxy.upstream_url(path)
         if not url or not proxy.upstream_base_url:
             raise ProxyConfigurationError(f"Proxy {proxy.name} has no base URL, and neither does its provider.")
@@ -501,7 +501,7 @@ class ProxyForwarder:
             )
         except httpx.TimeoutException as e:
             client.close()
-            error: ProxyError = ProxyUpstreamTimeout(
+            error: ProxyError = ProxyUpstreamTimeoutError(
                 f"Proxy {self.proxy.name}: the provider did not respond in time: {e}"
             )
             self._failed(method, path, error, started)

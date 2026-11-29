@@ -59,7 +59,7 @@
           "title": "Description"
         },
         "errorClass": {
-          "description": "The name of the exception's class, e.g. SAMBrokerErrorNotFound.",
+          "description": "The name of the exception's class, e.g. SAMBrokerNotFoundError.",
           "title": "Errorclass",
           "type": "string"
         },

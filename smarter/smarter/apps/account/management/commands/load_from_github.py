@@ -72,7 +72,7 @@ from smarter.lib.annotation.validation import (
 )
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.sam_apps import kind_is_enabled
 from smarter.lib.manifest.template import TEMPLATE_EXTENSION, render_manifest_template
 from smarter.lib.typing import SmarterDictType
@@ -169,7 +169,7 @@ class Command(SmarterCommand):
       than to one account.
     - ``--skip_missing_references`` skips, with a warning, a manifest that names a resource that this
       platform doesn't have, e.g. an MCPClient whose credentials Secret no operator has created: the
-      broker raises :class:`~smarter.lib.manifest.broker.SAMBrokerErrorNotFound`. It is applied by a
+      broker raises :class:`~smarter.lib.manifest.broker.SAMBrokerNotFoundError`. It is applied by a
       later load, once the resource exists. ``manage.py initialize_platform`` and ``manage.py
       initialize_account`` pass it for the example manifests, some of which need a Secret of a
       third-party service, and not for Stackademy, which brings its own Secrets.
@@ -509,7 +509,7 @@ class Command(SmarterCommand):
                     stderr=output,
                     **options,
                 )
-        except SAMBrokerErrorNotFound as exc:
+        except SAMBrokerNotFoundError as exc:
             if not self.skip_missing_references:
                 logger.error("failed to apply %s: %s", filespec, exc)
                 return f"{os.path.basename(filespec)}: {type(exc).__name__}: {exc}"

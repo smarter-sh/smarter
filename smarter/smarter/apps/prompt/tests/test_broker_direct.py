@@ -18,7 +18,7 @@ from smarter.apps.prompt.manifest.models.prompt.model import SAMPrompt
 from smarter.apps.prompt.models import Prompt
 from smarter.lib import json
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
+    SAMBrokerNotFoundError,
     SAMBrokerReadOnlyError,
 )
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -94,7 +94,7 @@ class TestSAMPromptBrokerDirect(TestSAMBrokerBaseClass):
 
     def test_describe(self):
         """Test that describe() returns the Prompt's manifest, and answers not found when there is none."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request)
 
         self.create_prompt()

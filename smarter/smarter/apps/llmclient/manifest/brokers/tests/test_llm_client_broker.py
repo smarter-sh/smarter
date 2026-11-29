@@ -22,8 +22,8 @@ from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMi
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -352,7 +352,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
     def assert_failed_apply_leaves_no_llmclient(self, broker: SAMLLMClientBroker, message: str):
         """Apply fails with a 404, logs no error, and doesn't leave the new LLMClient behind."""
         with self.assertNoLogs("smarter.apps.llmclient.manifest.brokers.llmclient", level="ERROR"):
-            with self.assertRaisesRegex(SAMBrokerErrorNotFound, message):
+            with self.assertRaisesRegex(SAMBrokerNotFoundError, message):
                 broker.apply(self.request, **self.kwargs)
         self.assertFalse(LLMClient.objects.filter(user_profile=self.user_profile, name=broker.name).exists())
         self.assertIsNone(broker.llmclient)
@@ -377,7 +377,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
         manifest["metadata"]["description"] = "changed by an apply that fails"
         manifest["spec"]["plugins"] = ["no_such_plugin"]
         failing_broker = SAMLLMClientBroker(self.request, manifest=parse_manifest(manifest))
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             failing_broker.apply(self.request, **self.kwargs)
         llmclient.refresh_from_db()
         self.assertEqual(llmclient.description, description)
@@ -605,7 +605,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
 
     def test_chat_not_implemented(self):
         """Test prompt method raises not implemented."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def not_found_broker(self) -> SAMLLMClientBroker:
@@ -617,14 +617,14 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
     def test_delete_not_found(self):
         """Test that delete() raises not found for an LLMClient that does not exist."""
         broker = self.not_found_broker()
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.delete(self.request, **self.kwargs)
         self.assertFalse(LLMClient.objects.filter(name="no_such_llmclient").exists())
 
     def test_describe_not_found(self):
         """Test that describe() raises not found for an LLMClient that does not exist."""
         broker = self.not_found_broker()
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request, **self.kwargs)
         self.assertFalse(LLMClient.objects.filter(name="no_such_llmclient").exists())
 

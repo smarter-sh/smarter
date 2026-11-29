@@ -522,7 +522,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         It is not called when the resource is looked up, or checked for readiness, so that a
         resource whose budget is exceeded can still be viewed and managed.
 
-        :raises SmarterBudgetExceeded: if a budget's resource lock forbids charges to it.
+        :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to it.
         """
         if not self.is_billable_resource:
             return None

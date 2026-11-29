@@ -19,14 +19,14 @@ from django.utils.translation import gettext as _
 
 from smarter.apps.account.data_export import (
     DATA_EXPORTS_PER_DAY,
-    DataExportStartRefused,
+    DataExportStartRefusedError,
     exports_started_today,
     latest_data_export,
 )
 from smarter.apps.account.models import DataExport, RepositoryApply, User, UserProfile
 from smarter.apps.account.repository_apply import (
     REPOSITORY_APPLIES_PER_DAY,
-    RepositoryApplyRefused,
+    RepositoryApplyRefusedError,
     normalize_repository_url,
     runs_started_today,
 )
@@ -88,7 +88,7 @@ def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
 
     :param user: The user.
     :returns: The export, and True if it was started now, or False if one was already in progress.
-    :raises DataExportStartRefused: If the user has no email address, or started
+    :raises DataExportStartRefusedError: If the user has no email address, or started
         :data:`~smarter.apps.account.data_export.DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
     """
     latest = latest_data_export(user)
@@ -96,12 +96,12 @@ def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
         logger.info("export %s of %s is in progress", latest.pk, user)
         return latest, False
     if not user.email:
-        raise DataExportStartRefused(_("Your account has no email address to send the download link to."))
+        raise DataExportStartRefusedError(_("Your account has no email address to send the download link to."))
     if exports_started_today(user) >= DATA_EXPORTS_PER_DAY:
         message = _("You can download your data %(count)s times a day. Please try again tomorrow.") % {
             "count": DATA_EXPORTS_PER_DAY
         }
-        raise DataExportStartRefused(message)
+        raise DataExportStartRefusedError(message)
 
     export = DataExport.objects.create(user=user)
     export_id = export.pk
@@ -120,7 +120,7 @@ def queue_apply_repository(user_profile: UserProfile, url: str) -> tuple[Reposit
     :param user_profile: The user, as whom the manifests are applied.
     :param url: The repository's url.
     :returns: The run, and True if it was started now, or False if one was already in progress.
-    :raises RepositoryApplyRefused: If the url isn't a public GitHub repository's, or the user started
+    :raises RepositoryApplyRefusedError: If the url isn't a public GitHub repository's, or the user started
         :data:`~smarter.apps.account.repository_apply.REPOSITORY_APPLIES_PER_DAY` runs in the last 24 hours.
     """
     normalized = normalize_repository_url(url)
@@ -132,7 +132,7 @@ def queue_apply_repository(user_profile: UserProfile, url: str) -> tuple[Reposit
         message = _("You can apply %(count)s repositories a day. Please try again tomorrow.") % {
             "count": REPOSITORY_APPLIES_PER_DAY
         }
-        raise RepositoryApplyRefused(message)
+        raise RepositoryApplyRefusedError(message)
     run = RepositoryApply.objects.create(user_profile=user_profile, url=normalized)
     run_id = run.pk
     transaction.on_commit(lambda: apply_repository.delay(run_id))
