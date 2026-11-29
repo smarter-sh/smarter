@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.8](https://github.com/smarter-sh/smarter/compare/v1.0.7...v1.0.8) (2026-11-29)
+
+### Bug Fixes
+
+* **cache:** fail fast while Redis can't be reached, via a breaker ([daa01b3](https://github.com/smarter-sh/smarter/commit/daa01b32734419566947b42c7757ca22820352b9)), closes [#941](https://github.com/smarter-sh/smarter/issues/941) [#1052](https://github.com/smarter-sh/smarter/issues/1052) [#1091](https://github.com/smarter-sh/smarter/issues/1091) [#940](https://github.com/smarter-sh/smarter/issues/940)
+* **cache:** look up a cache client's circuit breaker on each command ([b2c8ac5](https://github.com/smarter-sh/smarter/commit/b2c8ac510f8edb0fca971c13941aafe0c0baff60))
+
+### Refactoring
+
+* **journal:** queue the journal entry from tasks/queue.py ([80b07ca](https://github.com/smarter-sh/smarter/commit/80b07ca9efc2340a06b732123743ca080b0b3a39)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **llmclient:** check in queue.py; patch tasks once in tests ([291938b](https://github.com/smarter-sh/smarter/commit/291938b36c3fc7e7c08a250dbe2881966f240ad4)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **llmclient:** export only the queue functions from tasks ([8024d37](https://github.com/smarter-sh/smarter/commit/8024d37cca497d34335c0a638c65bd8cd0be8ec1))
+* **llmclient:** queue every llmclient task from tasks/queue.py ([027f880](https://github.com/smarter-sh/smarter/commit/027f880c0cff970b9d3b669a2f6c34d2d7c851f8)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098) [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **llmhost:** queue llmhost's re-queues from queue.py ([78903ba](https://github.com/smarter-sh/smarter/commit/78903ba4b08be0f065d7e0e5d630472cf8d6fefe)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098) [#1080](https://github.com/smarter-sh/smarter/issues/1080)
+* **llmtool:** queue the plugin and tool-call tasks from queue.py ([a812c41](https://github.com/smarter-sh/smarter/commit/a812c41bba7bbc3dc15eb67033cc9be284129198)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **mcpclient:** queue the MCPClient refresh from queue.py ([d818c50](https://github.com/smarter-sh/smarter/commit/d818c50e4265d046dfbfba31c1bf70b5efd44ccc)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **mcpserver:** export only the queue functions from tasks ([d9b63cc](https://github.com/smarter-sh/smarter/commit/d9b63ccdc9ba9586d0ab75027f03dd7234c5ef4c))
+* **mcpserver:** queue the indexing tasks from tasks/queue.py ([a0b2c46](https://github.com/smarter-sh/smarter/commit/a0b2c4648a7101cc74a8a2880a39bf52b3e83989)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **orchestrator:** start a run from tasks/queue.py ([2e36c92](https://github.com/smarter-sh/smarter/commit/2e36c92898f196b15cfb5165a8e80ce68adf5849)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **tasks:** queue provider and prompt tasks from queue.py ([5ca4c30](https://github.com/smarter-sh/smarter/commit/5ca4c3085c90c3907f45c2ca1858eb261e88ed1d)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+* **tasks:** queue vectorstore and account tasks from queue.py ([34e301c](https://github.com/smarter-sh/smarter/commit/34e301cb8af62883f0d881b2ec6f33b1e53befd3)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+
 ## [1.0.8-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.8-alpha.1...v1.0.8-alpha.2) (2026-11-29)
 
 ### Bug Fixes
