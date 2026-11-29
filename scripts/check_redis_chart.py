@@ -116,6 +116,17 @@ ALLOWED_TO_KEDA = (
     ("read the infrastructure queue's length", ("LLEN", "infrastructure_celery_task_queue")),
     ("read the tools queue's length", ("LLEN", "tools_celery_task_queue")),
     ("read the Extensions queue's length", ("LLEN", "extensions_celery_task_queue")),
+    (
+        "run KEDA's length script on a queue",
+        (
+            "EVAL",
+            "local t = redis.call('type', KEYS[1]).ok "
+            "if t == 'list' or t == 'none' then return redis.call('llen', KEYS[1]) end "
+            "return redis.error_reply('ERR unsupported key type: ' .. t)",
+            "1",
+            "tools_celery_task_queue",
+        ),
+    ),
     ("ping", ("PING",)),
     ("say hello", ("HELLO", "3")),
     ("name its connection", ("CLIENT", "SETNAME", "keda")),
@@ -133,8 +144,25 @@ REFUSED_TO_KEDA = (
     ("list the keys with KEYS", ("KEYS", "*")),
     ("list the clients", ("CLIENT", "LIST")),
     ("list the pub/sub channels", ("PUBSUB", "CHANNELS")),
+    (
+        "read the messages from a script",
+        ("EVAL", "return redis.call('lrange', KEYS[1], 0, -1)", "1", "tools_celery_task_queue"),
+    ),
+    (
+        "take a message from a script",
+        ("EVAL", "return redis.call('lpop', KEYS[1])", "1", "infrastructure_celery_task_queue"),
+    ),
+    ("read another list's length from a script", ("EVAL", "return redis.call('llen', KEYS[1])", "1", "unacked")),
+    ("list the keys from a script", ("EVAL", "return redis.call('keys', '*')", "0")),
 )
-"""What KEDA's user must be refused with NOPERM: every message, and everything but a queue's length."""
+"""What KEDA's user must be refused: every message, and everything but a queue's length, from a script too."""
+
+REFUSALS = ("NOPERM", "ERR ACL failure in script")
+"""
+How Redis words an ACL refusal: NOPERM for a command, and ERR ACL failure in script for a command inside a script.
+
+Any other ERR, e.g. a script with a syntax error, is not a refusal, and fails the check.
+"""
 
 USER_CHECKS = (
     ("tools", ALLOWED_TO_TOOLS, REFUSED_TO_TOOLS),
@@ -456,7 +484,7 @@ def check_with_tools(name: str, failures: list[str]) -> None:
             check(allowed, f"{user} may {description}: {answer}", failures)
         for description, arguments in refused_checks:
             answer = redis_cli(name, user, password, arguments)
-            check(answer.startswith("NOPERM"), f"{user} can't {description}: {answer}", failures)
+            check(answer.startswith(REFUSALS), f"{user} can't {description}: {answer}", failures)
     answer = redis_cli(name, "default", DEFAULT_PASSWORD, ("LLEN", "infrastructure_celery_task_queue"))
     check(answer.isdigit(), f"default may read the infrastructure queue: {answer}", failures)
 

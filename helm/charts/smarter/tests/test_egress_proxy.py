@@ -258,9 +258,10 @@ class TestDeployAction(unittest.TestCase):
         self.assertIn('default: "false"', match.group(0))
 
     def test_workflow_reads_the_variable(self):
-        """The deploy workflow passes the repository variable EGRESS_PROXY_ENABLED."""
+        """The deploy workflow turns the proxy on, from its env EGRESS_PROXY_ENABLED."""
         workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertIn("egress-proxy-enabled: ${{ vars.EGRESS_PROXY_ENABLED == 'true' }}", workflow)
+        self.assertIn("egress-proxy-enabled: ${{ env.EGRESS_PROXY_ENABLED }}", workflow)
+        self.assertIn('\n  EGRESS_PROXY_ENABLED: "true"\n', workflow)
 
 
 if __name__ == "__main__":
