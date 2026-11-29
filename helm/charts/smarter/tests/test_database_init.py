@@ -55,6 +55,14 @@ class TestInitJob(unittest.TestCase):
         text = (TEMPLATES_PATH / "job-init.yaml").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^spec:\n(?:  #.*\n)*  backoffLimit: 0$")
 
+    def test_waits_for_the_database_before_its_first_statement(self):
+        """A new pod's first lookup of the database's host can fail, so the Job retries, for a bounded time."""
+        text = (TEMPLATES_PATH / "job-init.yaml").read_text(encoding="utf-8")
+        wait = text.index('until db "SELECT 1;"')
+        first_statement = text.index('db "CREATE DATABASE IF NOT EXISTS')
+        self.assertLess(wait, first_statement)
+        self.assertIn('[ "$attempt" -ge 24 ]', text)
+
 
 class TestWaitForDatabase(unittest.TestCase):
     """A fresh install's pods start on a migrated database."""
