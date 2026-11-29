@@ -1,6 +1,6 @@
 # pylint: disable=wrong-import-position
 """
-Test :mod:`smarter.apps.llmtool.tasks`.
+Test :mod:`smarter.apps.llmtool.tasks.plugins`.
 
 The Celery tasks are called directly, which runs them synchronously, in this
 process. An exception that a task raises is re-raised rather than retried.
@@ -8,7 +8,7 @@ process. An exception that a task raises is re-raised rather than retried.
 
 from smarter.apps.llmtool.models import PluginSelectorHistory
 from smarter.apps.llmtool.plugin.base import SmarterPluginError
-from smarter.apps.llmtool.tasks import (
+from smarter.apps.llmtool.tasks.plugins import (
     create_plugin_charge,
     create_plugin_selector_history,
 )

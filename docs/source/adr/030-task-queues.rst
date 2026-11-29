@@ -8,8 +8,8 @@ the tasks that the inventory below listed as sleeping (issue #1076), with one ex
 for the tool worker: each takes effect when smarter-infrastructure has created its Secret and the chart is
 deployed. Rule 6 is implemented for every worker. Rule 7 is declined (issue #1074). Rule 9 is proposed.
 Rule 10, which came after the security rules and is numbered after them so that references to rules 5 to 9
-stay valid, holds for the llmclient, vectorstore, account, llmhost, provider, prompt, mcpclient, orchestrator and
-mcpserver apps (issue #1098); the other apps that queue tasks follow it one by one.
+stay valid, holds for the llmclient, vectorstore, account, llmhost, provider, prompt, mcpclient, orchestrator,
+mcpserver and llmtool apps (issue #1098); the other apps that queue tasks follow it one by one.
 
 Context
 -------
@@ -79,7 +79,9 @@ Decision
     - takes a ``countdown`` when its task checks again later (rule 2);
     - queues the task with ``transaction.on_commit``, so that the task never runs before the row it reads is
       committed, and a request that rolls back queues nothing. Outside a transaction, e.g. in a worker or a
-      management command, ``on_commit`` queues at once.
+      management command, ``on_commit`` queues at once. The one exception is the tool call (rule 4):
+      ``queue_run_tool_call`` sends it at once and returns its result, because its caller waits for that result
+      in the same request, before any commit.
 
     The tasks package exports the ``queue_*`` functions, never the tasks. It still imports every task's
     module, so that Celery registers the task. Code that runs a task synchronously, such as a management

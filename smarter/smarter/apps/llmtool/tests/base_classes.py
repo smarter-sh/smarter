@@ -5,6 +5,7 @@
 import copy
 import os
 from typing import Optional
+from unittest.mock import MagicMock
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.connection.manifest.models.common.connection.model import (
@@ -14,6 +15,7 @@ from smarter.apps.llmtool.manifest.models.common.plugin.model import SAMPluginCo
 from smarter.apps.llmtool.manifest.models.static_plugin.model import SAMStaticPlugin
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.llmtool.plugin.static import StaticPlugin
+from smarter.apps.llmtool.tasks import queue
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json, logging
@@ -21,6 +23,7 @@ from smarter.lib.manifest.models import AbstractSAMBase
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 DATA_PATH = os.path.join(HERE, "data")
@@ -28,6 +31,59 @@ STATIC_PLUGIN_NAME = "test_plugin_app_static_plugin"
 """The name of the StaticPlugin in ./data/static-plugin.yaml."""
 
 logger = logging.getSmarterLogger(__name__)
+
+
+class TestLLMToolQueuedTasksMixin(SmarterTestBase):
+    """
+    Keep every llmtool task from reaching a worker, for a whole test class (ADR-030, rule 10).
+
+    It patches ``delay`` and ``apply_async`` on every task that :mod:`smarter.apps.llmtool.tasks.queue` holds, e.g.
+    ``create_plugin_selector_history``, which selecting a plugin queues, from ``setUpClass`` to ``tearDownClass``,
+    with :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`. :attr:`llmtool_tasks` holds a stand-in for
+    each task, by its function's name, which :meth:`setUp` resets:
+
+    .. code-block:: python
+
+        self.llmtool_tasks["create_plugin_selector_history"].delay.assert_called_once()
+
+    Don't use it in a test that sends real tool calls to the tool worker, since it patches ``run_tool_call`` too.
+    List it last among a test class's bases, so that it comes just before :class:`SmarterTestBase`.
+    """
+
+    llmtool_tasks: dict[str, MagicMock]
+    _llmtool_tasks_patcher: QueuedTasksPatcher
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._llmtool_tasks_patcher = QueuedTasksPatcher(queue)
+        cls.llmtool_tasks = cls._llmtool_tasks_patcher.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._llmtool_tasks_patcher.stop()
+
+    def setUp(self):
+        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        super().setUp()
+        self.forget_llmtool_tasks()
+
+    def forget_llmtool_tasks(self) -> None:
+        """Forget every call recorded so far, e.g. those that a test's own fixture queued, before what it tests."""
+        self._llmtool_tasks_patcher.forget()
+
+    def llmtool_calls(self, name: str) -> list[SmarterDictType]:
+        """
+        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+
+        :param name: The task's function's name, e.g. ``create_plugin_selector_history``.
+        :returns: The arguments of each call, in order.
+        """
+        calls = queued_calls(self.llmtool_tasks[name])
+        return calls
 
 
 class ManifestTestsMixin(SmarterTestBase):
