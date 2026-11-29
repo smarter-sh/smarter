@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.9-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.9-alpha.1...v1.0.9-alpha.2) (2026-11-29)
+
+### Bug Fixes
+
+* **dashboard:** end the server log stream, rather than crash, when Redis is lost ([2d401f7](https://github.com/smarter-sh/smarter/commit/2d401f7b9cd653bcb15bded704b74d56c622abe6)), closes [#1115](https://github.com/smarter-sh/smarter/issues/1115)
+
 ## [1.0.9-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.8...v1.0.9-alpha.1) (2026-11-29)
 
 ### Refactoring
