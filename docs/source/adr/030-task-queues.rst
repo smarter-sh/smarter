@@ -98,7 +98,13 @@ Decision
     and on a tasks package that exports a task. :mod:`smarter.lib.unittest.queued_tasks` holds what every app
     shares: ``QueuedTasksPatcher``, which each app's mixin wraps, e.g. ``TestLLMClientQueuedTasksMixin``, and
     ``QueueConventionTests``, the guard tests, which each app's queue tests mix in. The llmclient and
-    vectorstore apps are the reference.
+    vectorstore apps are the reference. The guard tests parse the modules rather than search them, so a
+    docstring's example doesn't count, and a task queued through the broker's circuit breaker
+    (``delay_through_breaker``) does. A repository-wide guard, ``smarter.tests.test_task_queues``, checks what
+    no app's tests can: that no module outside a ``tasks/queue.py``, ``smarter.lib``'s included, queues a task;
+    that every task is held by a queue module or sent by Celery Beat, except the few that are waiting for a
+    caller, which it names; that each of Beat's entries names a registered task; that each task is named in its
+    app's tasks package; and that each app with a queue module has its guard tests.
 
 Inventory
 ---------

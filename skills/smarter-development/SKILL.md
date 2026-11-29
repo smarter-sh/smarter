@@ -233,7 +233,12 @@ are `apps/llmtool/tasks/` and `lib/journal/tasks/`.
   `queue_module`, `tasks_package`, `task_name_prefix`, `queued_task_names` and `not_queued` (the
   Beat-only tasks). It fails on any `.delay(` or `.apply_async(` outside `queue.py`, in the app or
   in another app, on a registered task with no queue function, on a renamed task, and on a
-  package that exports a task.
+  package that exports a task. The repository-wide guard, `smarter/tests/test_task_queues.py`,
+  fails on a queueing call outside every `tasks/queue.py`, `smarter/lib` included, on a task that
+  nothing queues or schedules (its `NOTHING_SENDS` names the few that wait for a caller), on a
+  Beat entry whose task doesn't exist, and on an app with a queue module but no guard tests. Both
+  parse the code, so a docstring's `task.delay()` doesn't count, and `delay_through_breaker(task,
+...)` does.
 - **Adding a task:** write it in its module, with its name; add its `queue_<task>` to `queue.py`
   and both `__all__` lists; add it to `queued_task_names` (or `not_queued` for Beat); and call the
   queue function from wherever the work starts.

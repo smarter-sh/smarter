@@ -12,11 +12,12 @@ Each app's test mixin is a thin wrapper, e.g.
 class.
 """
 
-import re
+import ast
 import unittest
+from collections.abc import Collection
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Optional, Union
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from celery import Task
@@ -103,8 +104,15 @@ class QueuedTasksPatcher:
             stand_in.reset_mock()
 
 
-QUEUE_CALL = re.compile(r"\w\.(delay|apply_async)\(")
-"""A call that queues a Celery task, e.g. ``task.delay(``, but not the words ``.delay()`` in a docstring."""
+QUEUE_METHODS = ("delay", "apply_async")
+"""The methods of a Celery task that queue it."""
+
+QUEUE_FUNCTIONS = ("delay_through_breaker",)
+"""
+The functions that queue the task they are given as their first argument.
+
+:func:`smarter.lib.celery_conf.publish.delay_through_breaker` queues a task through the broker's circuit breaker.
+"""
 
 
 def registered_task_functions(task_name_prefix: str) -> list[str]:
@@ -125,28 +133,63 @@ def registered_task_functions(task_name_prefix: str) -> list[str]:
     return sorted(names)
 
 
-def lines_that_queue(directory: Path, pattern: re.Pattern, queue_module_path: Path, root: Path) -> list[str]:
+def queueing_calls(path: Path) -> list[tuple[int, str]]:
     """
-    Return each line, under a directory, outside a queue module, the tests and the migrations, that matches a pattern.
+    Return each call in a module that queues a Celery task, and the task it queues.
 
-    :param directory: The directory to search, e.g. an app's.
-    :param pattern: The pattern of a call that queues a task, e.g. :data:`QUEUE_CALL`.
-    :param queue_module_path: The queue module, which may queue.
+    A call is ``<task>.delay(...)``, ``<task>.apply_async(...)``, or one of :data:`QUEUE_FUNCTIONS` with the task as
+    its first argument. The module is parsed, not searched, so the words ``task.delay()`` in a docstring or a comment
+    don't count, and neither does a reference to the method that isn't called, e.g. ``partial(task.delay, ...)``.
+
+    :param path: The module.
+    :returns: The line and the task's expression of each call, e.g. ``(42, "deploy_default_api")``.
+    """
+    text = path.read_text(encoding="utf-8")
+    tree = ast.parse(text, filename=str(path))
+    calls = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        function = node.func
+        if isinstance(function, ast.Attribute) and function.attr in QUEUE_METHODS:
+            task = ast.unparse(function.value)
+            calls.append((node.lineno, task))
+            continue
+        if isinstance(function, ast.Name) and function.id in QUEUE_FUNCTIONS and node.args:
+            task = ast.unparse(node.args[0])
+            calls.append((node.lineno, task))
+    calls.sort()
+    return calls
+
+
+def calls_that_queue(
+    directory: Path,
+    allowed: Collection[Path],
+    root: Path,
+    task_names: Optional[Collection[str]] = None,
+) -> list[str]:
+    """
+    Return each call, under a directory, outside the allowed modules, the tests and the migrations, that queues a task.
+
+    :param directory: The directory to search, e.g. an app's, or the whole ``smarter`` package.
+    :param allowed: The modules that may queue, e.g. the queue modules.
     :param root: The directory that the returned paths are relative to.
-    :returns: ``path:line`` of each match.
+    :param task_names: Only the calls that queue one of these tasks, by its function's name. All of them if None.
+    :returns: ``path:line task`` of each call, e.g. ``apps/llmclient/receivers.py:71 deploy_default_api``.
     """
     found = []
     for path in sorted(directory.rglob("*.py")):
-        if path == queue_module_path:
+        if path in allowed:
             continue
         parts = path.relative_to(directory).parts
         if "tests" in parts or "migrations" in parts:
             continue
-        text = path.read_text(encoding="utf-8")
-        for number, line in enumerate(text.splitlines(), start=1):
-            if pattern.search(line):
-                relative = path.relative_to(root)
-                found.append(f"{relative}:{number}")
+        for number, task in queueing_calls(path):
+            name = task.rsplit(".", 1)[-1]
+            if task_names is not None and name not in task_names:
+                continue
+            relative = path.relative_to(root)
+            found.append(f"{relative}:{number} {task}")
     return found
 
 
@@ -206,18 +249,15 @@ class QueueConventionTests(_ConventionTestsBase):
     def test_nothing_in_the_app_queues_outside_queue_py(self):
         """No module of the app, its tasks included, calls .delay() or .apply_async(), except queue.py."""
         queue_path = Path(self.queue_module.__file__ or "").resolve()
-        offenders = lines_that_queue(self.app_directory(), QUEUE_CALL, queue_path, self.smarter_package())
+        offenders = calls_that_queue(self.app_directory(), {queue_path}, self.smarter_package())
         self.assertEqual(offenders, [], f"Queue the task with a function of {self.queue_module.__name__}.")
 
     def test_no_other_app_queues_its_tasks(self):
         """No module of another app calls .delay() or .apply_async() on one of the app's tasks."""
-        task_names = []
-        for name in registered_task_functions(self.task_name_prefix):
-            task_names.append(re.escape(name))
+        task_names = registered_task_functions(self.task_name_prefix)
         self.assertGreaterEqual(len(task_names), 1)
-        pattern = re.compile(r"\b(" + "|".join(task_names) + r")\.(delay|apply_async)\(")
         queue_path = Path(self.queue_module.__file__ or "").resolve()
-        offenders = lines_that_queue(self.smarter_package(), pattern, queue_path, self.smarter_package())
+        offenders = calls_that_queue(self.smarter_package(), {queue_path}, self.smarter_package(), task_names)
         self.assertEqual(offenders, [], f"Queue the task with a function of {self.queue_module.__name__}.")
 
     def test_the_package_exports_no_task(self):
@@ -231,10 +271,12 @@ class QueueConventionTests(_ConventionTestsBase):
 
 
 __all__ = [
-    "QUEUE_CALL",
+    "QUEUE_FUNCTIONS",
+    "QUEUE_METHODS",
     "QueueConventionTests",
     "QueuedTasksPatcher",
-    "lines_that_queue",
+    "calls_that_queue",
+    "queueing_calls",
     "queued_calls",
     "queued_tasks_of",
     "registered_task_functions",
