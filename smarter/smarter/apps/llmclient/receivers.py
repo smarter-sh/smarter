@@ -345,9 +345,9 @@ def handle_llmclient_deployed(sender, **kwargs):
         kwargs.get("task_id"),
     )
     # an llmclient with a verified custom domain is also served on its custom host.
-    if llmclient.custom_host:
+    queued = queue_deploy_custom_api(llmclient)
+    if queued:
         logger.info("deploying llmclient %s on %s", llmclient.name, llmclient.custom_host)
-        queue_deploy_custom_api(llmclient)
 
 
 @receiver(llmclient_dns_verification_status_changed, dispatch_uid="llmclient_dns_verification_status_changed")
@@ -425,8 +425,6 @@ def handle_llmclient_called(sender, **kwargs):
     try:
         if not llmclient:
             logger.error("No llmclient instance provided.")
-        elif not request_data:
-            logger.debug("%s received a request without a body. Nothing to record.", llmclient.hostname)
         else:
             queue_llmclient_request(llmclient, request_data)
     except json.JSONDecodeError:

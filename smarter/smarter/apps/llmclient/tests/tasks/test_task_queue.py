@@ -2,13 +2,19 @@
 
 import re
 from pathlib import Path
+from typing import Optional
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlparse
 
 from smarter.apps.llmclient import tasks
 from smarter.apps.llmclient.tasks import queue
+from smarter.apps.llmclient.tests.base_classes import (
+    TestLLMClientQueuedTasksMixin,
+    queued_llmclient_tasks,
+)
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.workers.celery import app
 
@@ -101,10 +107,35 @@ class TestQueue(SmarterTestBase):
         task.delay.assert_called_once_with(name="example", account_number="3141-5926-5359", api_url=api_url)
 
     def test_deploy_custom_api(self):
+        """A deployed LLMClient with a verified custom domain, which gives it a custom host, is served on it."""
+        llmclient = self.llmclient()
+        llmclient.deployed = True
+        llmclient.custom_host = "example.example.com"
         with run_on_commit_now() as on_commit, patch.object(queue, "deploy_custom_api") as task:
-            queue.queue_deploy_custom_api(self.llmclient())
+            queued = queue.queue_deploy_custom_api(llmclient)
+        self.assertTrue(queued)
         on_commit.assert_called_once()
         task.delay.assert_called_once_with(llmclient_id=42)
+
+    def test_deploy_custom_api_needs_a_deployed_llmclient_with_a_verified_domain(self):
+        """An LLMClient that isn't deployed, or has no verified custom domain, is not served on a custom host."""
+        undeployed = self.llmclient()
+        undeployed.deployed = False
+        undeployed.custom_host = "example.example.com"
+        unverified = self.llmclient()
+        unverified.deployed = True
+        unverified.custom_host = None
+        for llmclient in (undeployed, unverified):
+            with (
+                run_on_commit_now() as on_commit,
+                patch.object(queue, "deploy_custom_api") as task,
+                patch.object(queue, "logger") as logger,
+            ):
+                queued = queue.queue_deploy_custom_api(llmclient)
+            self.assertFalse(queued)
+            on_commit.assert_not_called()
+            task.delay.assert_not_called()
+            logger.debug.assert_called_once()
 
     def test_register_custom_domain(self):
         with run_on_commit_now() as on_commit, patch.object(queue, "register_custom_domain") as task:
@@ -180,9 +211,25 @@ class TestQueue(SmarterTestBase):
     def test_llmclient_request(self):
         data = {"messages": [{"role": "user", "content": "hello"}]}
         with run_on_commit_now() as on_commit, patch.object(queue, "create_llmclient_request") as task:
-            queue.queue_llmclient_request(self.llmclient(), data)
+            queued = queue.queue_llmclient_request(self.llmclient(), data)
+        self.assertTrue(queued)
         on_commit.assert_called_once()
         task.delay.assert_called_once_with(42, data)
+
+    def test_llmclient_request_without_a_body_is_not_recorded(self):
+        """A call without a body, e.g. a GET that the view answers with a 405, has nothing to record."""
+        empty_bodies: tuple[Optional[SmarterDictType], ...] = (None, {})
+        for data in empty_bodies:
+            with (
+                run_on_commit_now() as on_commit,
+                patch.object(queue, "create_llmclient_request") as task,
+                patch.object(queue, "logger") as logger,
+            ):
+                queued = queue.queue_llmclient_request(self.llmclient(), data)
+            self.assertFalse(queued)
+            on_commit.assert_not_called()
+            task.delay.assert_not_called()
+            logger.debug.assert_called_once()
 
     def test_destroy_domain_a_record(self):
         """The A record is destroyed in the environment's api domain."""
@@ -289,3 +336,28 @@ class TestQueueConvention(SmarterTestBase):
         for name in queue.__all__:
             with self.subTest(function=name):
                 self.assertIn(name, exported)
+
+
+class TestQueuedTasksMixinBehavior(TestLLMClientQueuedTasksMixin):
+    """The mixin keeps every task that queue.py queues from a worker, wherever it is queued from."""
+
+    def test_every_queued_task_is_patched(self):
+        """Each task that queue.py holds is patched, its delay and its apply_async, so a new one can't be missed."""
+        self.assertEqual(set(self.llmclient_tasks), set(QUEUED_TASKS))
+        for name, task in queued_llmclient_tasks().items():
+            with self.subTest(task=name):
+                self.assertIs(task.delay, self.llmclient_tasks[name].delay)
+                self.assertIs(task.apply_async, self.llmclient_tasks[name].apply_async)
+
+    def test_a_queue_function_is_recorded_not_sent(self):
+        """A queue_* function's call is recorded, with its arguments, and sent nowhere."""
+        queue.queue_register_custom_domain(7, "example.com")
+        self.assertEqual(
+            self.llmclient_calls("register_custom_domain"),
+            [{"account_id": 7, "domain_name": "example.com", "attempt": 1}],
+        )
+
+    def test_forget_llmclient_tasks(self):
+        queue.queue_destroy_domain_A_record("llama.example.com")
+        self.forget_llmclient_tasks()
+        self.assertEqual(self.llmclient_calls("destroy_domain_A_record"), [])

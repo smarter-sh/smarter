@@ -14,13 +14,14 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tasks.deploy_default_api import deploy_default_api
 from smarter.apps.llmclient.tasks.undeploy_default_api import undeploy_default_api
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.common.conf import smarter_settings
 
 MODULE = "smarter.apps.llmclient.tasks.undeploy_default_api"
 DEPLOY_MODULE = "smarter.apps.llmclient.tasks.deploy_default_api"
 
 
-class TestUndeployDefaultApi(TestAccountMixin):
+class TestUndeployDefaultApi(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that undeploying an LLMClient destroys its default domain A record, and resets its state."""
 
     def setUp(self):
@@ -83,7 +84,7 @@ class TestUndeployDefaultApi(TestAccountMixin):
         )
 
 
-class TestUndeployDeployRace(TestAccountMixin):
+class TestUndeployDeployRace(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """
     Test that an llmclient's undeploy and deploy tasks, which run on different workers, do not race.
 
@@ -117,8 +118,6 @@ class TestUndeployDeployRace(TestAccountMixin):
             patch(f"{DEPLOY_MODULE}.smarter_settings", settings),
             patch(f"{DEPLOY_MODULE}.apply_ingress_manifest"),
             patch(f"{DEPLOY_MODULE}.continue_default_api_deployment"),
-            # deploy_default_api queues its next check through the queue module.
-            patch("smarter.apps.llmclient.tasks.queue.continue_default_api_deployment"),
         ):
             target.start()
             self.addCleanup(target.stop)

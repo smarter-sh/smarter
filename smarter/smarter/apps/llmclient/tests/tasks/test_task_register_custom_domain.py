@@ -16,11 +16,12 @@ from smarter.apps.llmclient.models import LLMClientCustomDomain
 from smarter.apps.llmclient.tasks.register_custom_domain import (
     register_custom_domain,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
 MODULE = "smarter.apps.llmclient.tasks.register_custom_domain"
 
 
-class TestRegisterCustomDomain(TestAccountMixin):
+class TestRegisterCustomDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Registering a custom domain looks once for its validation records, and queues itself again rather than sleep."""
 
     infrastructure: MagicMock
@@ -47,13 +48,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
-        # the task queues verify_custom_domain through the queue module, the one place that queues it.
-        verify_patcher = patch("smarter.apps.llmclient.tasks.queue.queue_verify_custom_domain")
-        self.verify = verify_patcher.start()
-        self.addCleanup(verify_patcher.stop)
-        again_patcher = patch.object(register_custom_domain, "apply_async")
-        self.again = again_patcher.start()
-        self.addCleanup(again_patcher.stop)
+        self.again = self.llmclient_tasks["register_custom_domain"].apply_async
 
     def register(self, attempt: int = 1):
         return register_custom_domain(self.account.pk, self.domain_name, attempt=attempt)
@@ -64,7 +59,9 @@ class TestRegisterCustomDomain(TestAccountMixin):
         certificates.create_validation_records.assert_called_once_with("arn:register", max_attempts=1)
         custom_domain = LLMClientCustomDomain.objects.get(domain_name=self.domain_name)
         self.assertEqual(custom_domain.aws_hosted_zone_id, "Z0000000000REGISTER")
-        self.verify.assert_called_once_with("Z0000000000REGISTER")
+        verifications = self.llmclient_calls("verify_custom_domain")
+        self.assertEqual(len(verifications), 1)
+        self.assertEqual(verifications[0]["hosted_zone_id"], "Z0000000000REGISTER")
         self.again.assert_not_called()
 
     def test_records_not_ready_are_looked_for_again(self):
@@ -80,7 +77,7 @@ class TestRegisterCustomDomain(TestAccountMixin):
                 self.again.assert_called_once()
                 self.assertEqual(self.again.call_args.kwargs["countdown"], countdown)
                 self.assertEqual(self.again.call_args.kwargs["kwargs"]["attempt"], 4)
-        self.verify.assert_not_called()
+        self.assertEqual(self.llmclient_calls("verify_custom_domain"), [])
 
     def test_out_of_attempts_fails_as_before(self):
         self.infrastructure.certificates.create_validation_records.side_effect = CertificateTimeout("not generated")

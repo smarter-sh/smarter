@@ -27,13 +27,14 @@ from smarter.apps.llmclient.tasks.verify_domain import (
     VERIFY_DOMAIN_INTERVAL,
     DomainCheck,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.common.exceptions import SmarterException
 from smarter.lib.typing import SmarterDictType
 
 MODULE = "smarter.apps.llmclient.tasks.deploy_default_api"
 
 
-class TestContinueDefaultApiDeployment(TestAccountMixin):
+class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that a deployment checks its certificate and domain without blocking a worker."""
 
     infrastructure: MagicMock
@@ -59,9 +60,7 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
-        patcher = patch.object(continue_default_api_deployment, "apply_async")
-        self.apply_async = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.apply_async = self.llmclient_tasks["continue_default_api_deployment"].apply_async
 
     def resources(self, ready: bool):
         """Set whether the ingress, certificate and secret are ready."""
@@ -178,7 +177,7 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
         self.apply_async.assert_not_called()
 
 
-class TestDeployDefaultApi(TestAccountMixin):
+class TestDeployDefaultApi(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that deploy_default_api creates the DNS record and ingress, then hands off to its continuation."""
 
     is_taskable: MagicMock
@@ -201,18 +200,13 @@ class TestDeployDefaultApi(TestAccountMixin):
             ("infrastructure", self.infrastructure),
             ("smarter_settings", self.settings),
             ("apply_ingress_manifest", MagicMock()),
+            # the continuation that the task runs at once, in this process. TestLLMClientQueuedTasksMixin records the
+            # ones it queues.
             ("continue_default_api_deployment", MagicMock()),
         ):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
-        # the task queues the next check through the queue module: the same mock there, so that nothing reaches a
-        # real worker.
-        queue_patcher = patch(
-            "smarter.apps.llmclient.tasks.queue.continue_default_api_deployment", self.continue_default_api_deployment
-        )
-        queue_patcher.start()
-        self.addCleanup(queue_patcher.stop)
 
     def set_certificate_status(self, status):
         # update(), rather than save(), which would queue a real deployment.
@@ -268,8 +262,8 @@ class TestDeployDefaultApi(TestAccountMixin):
         """Test that a certificate that is not issued yet is requested, and checked later."""
         deploy_default_api(self.llmclient.pk)
         self.apply_ingress_manifest.assert_called_once_with(self.llmclient.default_host)
-        self.continue_default_api_deployment.apply_async.assert_called_once()
-        call = self.continue_default_api_deployment.apply_async.call_args
+        self.llmclient_tasks["continue_default_api_deployment"].apply_async.assert_called_once()
+        call = self.llmclient_tasks["continue_default_api_deployment"].apply_async.call_args
         self.assertEqual(call.kwargs["kwargs"]["stage"], STAGE_CERTIFICATE)
         self.assertEqual(
             LLMClient.objects.get(pk=self.llmclient.pk).tls_certificate_issuance_status,
@@ -285,8 +279,8 @@ class TestDeployDefaultApi(TestAccountMixin):
         self.set_certificate_status(LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED)
         deploy_default_api(self.llmclient.pk)
         self.continue_default_api_deployment.assert_not_called()
-        self.continue_default_api_deployment.apply_async.assert_called_once()
-        call = self.continue_default_api_deployment.apply_async.call_args
+        self.llmclient_tasks["continue_default_api_deployment"].apply_async.assert_called_once()
+        call = self.llmclient_tasks["continue_default_api_deployment"].apply_async.call_args
         self.assertEqual(call.kwargs["kwargs"]["stage"], STAGE_CERTIFICATE)
         self.assertEqual(call.kwargs["countdown"], 0)
 

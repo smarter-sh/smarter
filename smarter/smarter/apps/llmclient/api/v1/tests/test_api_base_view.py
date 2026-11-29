@@ -22,6 +22,7 @@ from smarter.apps.llmclient.api.v1.views.base import LLMClientApiBaseViewSet
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.mcpserver.services import current_acting_user
 from smarter.apps.prompt.contract.models import (
     PromptChatApiErrorResponse,
@@ -288,7 +289,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         self.assertNotIn("stacktrace", json.loads(response.content)["error"])
 
 
-class TestLLMClientApiForDeployedHosts(TestAccountMixin):
+class TestLLMClientApiForDeployedHosts(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test the prompt api as a deployed LLMClient's own host serves it, to anonymous clients and api keys."""
 
     def setUp(self):
@@ -321,12 +322,11 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin):
         handler = MagicMock(
             return_value=TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
         )
-        # the request's LLMClientRequests row is written by a Celery task, in the worker, which would race
-        # the LLMClient's deletion in the test's cleanup.
+        # the request's LLMClientRequests row is written by a Celery task, which TestLLMClientQueuedTasksMixin keeps
+        # from the worker, where it would race the LLMClient's deletion in the test's cleanup.
         with (
             override_settings(ALLOWED_HOSTS=["*"]),
             patch(HARNESS) as harness,
-            patch("smarter.apps.llmclient.tasks.queue.create_llmclient_request"),
         ):
             harness.get_smarter_harness.return_value = handler
             response = DefaultLLMClientApiView.as_view()(request)
@@ -438,7 +438,6 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin):
         with (
             override_settings(ALLOWED_HOSTS=["*"]),
             patch(HARNESS) as harness,
-            patch("smarter.apps.llmclient.tasks.queue.create_llmclient_request"),
         ):
             harness.get_smarter_harness.return_value = MagicMock(side_effect=handler)
             response = DefaultLLMClientApiView.as_view()(request)

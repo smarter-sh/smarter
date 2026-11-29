@@ -30,6 +30,7 @@ from smarter.apps.account.repository_scripts import SCRIPTS_CONFIG, SCRIPTS_FOLD
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.annotation.const import (
@@ -774,29 +775,24 @@ class TestLoadFromGithubApply(TestAccountMixin):
             self.assertEqual(self.command.apply(filespec, self.user_profile), "bad.yaml: SystemExit: 1")
 
 
-class TestLoadFromGithubLLMClients(TestAccountMixin):
+class TestLoadFromGithubLLMClients(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test the LLMClient helpers: keep_deployed(), missing_extensions() and deploy_llmclient().
 
-    The deploy tasks are patched.
+    TestLLMClientQueuedTasksMixin records the tasks that saving or deleting an LLMClient queues.
     """
-
-    QUEUE = "smarter.apps.llmclient.tasks.queue"
 
     deploy_default_api: MagicMock
     undeploy_default_api: MagicMock
-    delete_default_api: MagicMock
 
     def setUp(self):
         super().setUp()
         self.name = f"test_lfg_llmclient_{self.hash_suffix}".lower()
-        for target in ("deploy_default_api", "undeploy_default_api", "delete_default_api"):
-            patcher = patch(f"{self.QUEUE}.{target}")
-            setattr(self, target, patcher.start())
-            self.addCleanup(patcher.stop)
+        self.deploy_default_api = self.llmclient_tasks["deploy_default_api"]
+        self.undeploy_default_api = self.llmclient_tasks["undeploy_default_api"]
         patcher = patch(f"{MODULE}.queue_deploy_default_api")
         self.redeploy_default_api = patcher.start()
         self.addCleanup(patcher.stop)
-        # deleted while delete_default_api is patched, so that no task is queued.
+        # deleted while TestLLMClientQueuedTasksMixin records delete_default_api, so that no task reaches a worker.
         self.addCleanup(lambda: LLMClient.objects.filter(name__startswith="test_lfg_llmclient_").delete())
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 

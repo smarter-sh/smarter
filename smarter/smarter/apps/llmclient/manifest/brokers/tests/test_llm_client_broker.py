@@ -3,7 +3,6 @@
 
 import copy
 import os
-from unittest.mock import patch
 
 from django.http import HttpRequest
 from pydantic_core import ValidationError
@@ -19,6 +18,7 @@ from smarter.apps.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpecConfig,
 )
 from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.broker import (
@@ -32,7 +32,7 @@ from smarter.lib.typing import required
 logger = logging.getSmarterLogger(__name__)
 
 
-class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
+class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTasksMixin):
     """
     Test the Smarter SAMLLMClientBroker.
 
@@ -296,19 +296,14 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         """
         Apply a broker's manifest to the test LLMClient, deployed, and return the LLMClient as saved.
 
-        The deploy and undeploy tasks that a change of deployed queues are patched where the
-        receivers import them, so that nothing reaches a worker.
+        The deploy and undeploy tasks that a change of deployed queues are recorded by
+        TestLLMClientQueuedTasksMixin, so that nothing reaches a worker: only the second apply's are kept.
         """
         self.broker.apply(self.request, **self.kwargs)
-        # update(), rather than save(), which would queue a real deployment.
+        # update(), rather than save(), so that deployed changes without a signal.
         LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=True)
-        with (
-            patch("smarter.apps.llmclient.tasks.queue.deploy_default_api") as deploy_task,
-            patch("smarter.apps.llmclient.tasks.queue.undeploy_default_api") as undeploy_task,
-        ):
-            broker.apply(self.request, **self.kwargs)
-        self.deploy_task = deploy_task
-        self.undeploy_task = undeploy_task
+        self.forget_llmclient_tasks()
+        broker.apply(self.request, **self.kwargs)
         llmclient = LLMClient.objects.get(pk=self.llmclient.pk)
         return llmclient
 
@@ -320,7 +315,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         self.assertIsNone(required(broker.manifest, "broker.manifest").spec.config.prompt.deployed)
         llmclient = self.apply_to_a_deployed_llmclient(broker)
         self.assertTrue(llmclient.deployed)
-        self.undeploy_task.delay.assert_not_called()
+        self.llmclient_tasks["undeploy_default_api"].delay.assert_not_called()
 
     def test_apply_with_deployed_null_keeps_a_deployed_llmclient_deployed(self):
         """Deployed: null is the same as leaving it out."""
@@ -331,7 +326,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         """Deployed: false, which the test manifest says, undeploys a deployed LLMClient, as smarter undeploy does."""
         llmclient = self.apply_to_a_deployed_llmclient(self.broker_with_prompt(deployed=False))
         self.assertFalse(llmclient.deployed)
-        self.undeploy_task.delay.assert_called_once_with(llmclient_id=llmclient.pk)
+        self.llmclient_tasks["undeploy_default_api"].delay.assert_called_once_with(llmclient_id=llmclient.pk)
 
     def test_apply_without_deployed_creates_an_llmclient_that_is_not_deployed(self):
         """A new LLMClient whose manifest leaves out deployed is not deployed."""

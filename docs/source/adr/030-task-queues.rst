@@ -86,11 +86,14 @@ Decision
     ``queue`` inside the function that queues, because ``queue.py`` imports every task module. Celery Beat,
     which sends a task by its name (rule 3), is the one sender outside ``queue.py``.
 
-    Tests patch the tasks where ``queue.py`` holds them, and a guard test fails on any ``.delay(`` or
-    ``.apply_async(`` outside ``queue.py``. A test that patches a task where it is defined misses the call
-    that goes through ``queue.py``, which then sends a real message to a real worker, and the workers hold
-    the platform's credentials (see `Security`_). :mod:`smarter.apps.llmclient.tasks.queue` and its guard
-    tests, in ``apps/llmclient/tests/tasks/test_task_queue.py``, are the reference.
+    Each app's tests patch every task once, for a whole test class, in a mixin that patches ``delay`` and
+    ``apply_async`` on each task that ``queue.py`` holds, so that nothing a test triggers, a fixture's save or
+    deletion included, reaches a worker, and the workers hold the platform's credentials (see `Security`_).
+    A test that patches a task in one place instead misses the call that comes from another. A guard test
+    fails on any ``.delay(`` or ``.apply_async(`` outside ``queue.py``. The llmclient app is the reference:
+    :mod:`smarter.apps.llmclient.tasks.queue`, the mixin ``TestLLMClientQueuedTasksMixin`` in
+    ``apps/llmclient/tests/base_classes.py``, and the guard tests in
+    ``apps/llmclient/tests/tasks/test_task_queue.py``.
 
 Inventory
 ---------

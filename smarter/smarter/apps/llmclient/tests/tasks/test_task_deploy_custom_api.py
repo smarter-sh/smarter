@@ -13,12 +13,13 @@ from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
 from smarter.apps.llmclient.signals import llmclient_deployed
 from smarter.apps.llmclient.tasks.deploy_custom_api import deploy_custom_api
 from smarter.apps.llmclient.tasks.verify_custom_domain import verify_custom_domain
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
 MODULE = "smarter.apps.llmclient.tasks.deploy_custom_api"
 Status = LLMClientCustomDomain.VerificationStatusChoices
 
 
-class TestDeployCustomApi(TestAccountMixin):
+class TestDeployCustomApi(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that a deployed llmclient with a verified custom domain is deployed on its custom host."""
 
     is_taskable: MagicMock
@@ -109,14 +110,12 @@ class TestDeployCustomApi(TestAccountMixin):
     # -------------------------------------------------------------------------
     def test_deployed_llmclient_with_verified_domain_is_deployed_on_its_custom_host(self):
         self.verify()
-        with patch("smarter.apps.llmclient.tasks.queue.deploy_custom_api") as task:
-            llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
-        task.delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
+        llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
 
     def test_deployed_llmclient_without_verified_domain_is_not(self):
-        with patch("smarter.apps.llmclient.tasks.queue.deploy_custom_api") as task:
-            llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
-        task.delay.assert_not_called()
+        llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_not_called()
 
     def test_verified_domain_deploys_its_llmclient(self):
         """Once its custom domain is verified, the deployed llmclient that uses it is deployed on it."""
@@ -128,7 +127,6 @@ class TestDeployCustomApi(TestAccountMixin):
             patch(f"{verify_module}.infrastructure", infrastructure),
             patch(f"{verify_module}.AccountContact"),
             patch(f"{verify_module}._verification_blocker", return_value=None),
-            patch.object(deploy_custom_api, "delay") as delay,
         ):
             self.assertTrue(verify_custom_domain("ZCUSTOMAPI"))
-        delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=self.llmclient.pk)

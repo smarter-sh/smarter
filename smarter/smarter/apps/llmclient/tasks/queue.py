@@ -22,7 +22,9 @@ from django.db import transaction
 
 from smarter.apps.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
+from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .create_custom_domain_dns_record import create_custom_domain_dns_record
@@ -35,6 +37,10 @@ from .register_custom_domain import register_custom_domain
 from .undeploy_default_api import undeploy_default_api
 from .verify_custom_domain import verify_custom_domain
 from .verify_domain import verify_domain
+
+logger = logging.getSmarterLogger(
+    __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
+)
 
 
 def queue_deploy_default_api(llmclient: LLMClient) -> None:
@@ -117,23 +123,36 @@ def queue_delete_default_api(llmclient: LLMClient) -> None:
     transaction.on_commit(lambda: delete_default_api.delay(**kwargs))
 
 
-def queue_deploy_custom_api(llmclient: LLMClient) -> None:
+def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     """
     Queue :func:`~smarter.apps.llmclient.tasks.deploy_custom_api.deploy_custom_api`, which serves the LLMClient on its custom host.
 
-    The ``llmclient_deployed`` receiver calls it for an LLMClient with a verified custom domain, the api view that
-    gives a deployed LLMClient a verified custom domain, and
-    :func:`~smarter.apps.llmclient.tasks.verify_custom_domain.verify_custom_domain` once it verifies one.
+    An LLMClient is served on its custom host when it is deployed and its custom domain is verified, which is when
+    it has a :attr:`~smarter.apps.llmclient.models.LLMClient.custom_host`. Otherwise nothing is queued. The
+    ``llmclient_deployed`` receiver calls it once an LLMClient is deployed, the api view that gives an LLMClient a
+    custom domain, and :func:`~smarter.apps.llmclient.tasks.verify_custom_domain.verify_custom_domain` once it
+    verifies one.
 
     :param llmclient: The LLMClient.
+    :returns: True if the task was queued, False if the LLMClient isn't deployed or has no verified custom domain.
     """
+    if not llmclient.deployed:
+        logger.debug("LLMClient %s is not deployed, so it is not served on a custom host.", llmclient.name)
+        return False
+    custom_host = llmclient.custom_host
+    if not custom_host:
+        logger.debug("LLMClient %s has no verified custom domain, so it is not served on one.", llmclient.name)
+        return False
     llmclient_id = llmclient.pk
     transaction.on_commit(lambda: deploy_custom_api.delay(llmclient_id=llmclient_id))
+    return True
 
 
 def queue_register_custom_domain(account_id: int, domain_name: str, attempt: int = 1, countdown: float = 0) -> None:
     """
-    Queue :func:`~smarter.apps.llmclient.tasks.register_custom_domain.register_custom_domain`, which registers a custom domain in the cloud's DNS.
+    Queue :func:`~smarter.apps.llmclient.tasks.register_custom_domain.register_custom_domain`,.
+
+    which registers a custom domain in the cloud's DNS.
 
     The custom-domain broker's ``deploy`` calls it, and the task, to try again later.
 
@@ -259,17 +278,23 @@ def queue_destroy_domain_A_record(hostname: str) -> None:  # pylint: disable=inv
     transaction.on_commit(lambda: destroy_domain_A_record.delay(hostname=hostname, api_host_domain=api_host_domain))
 
 
-def queue_llmclient_request(llmclient: LLMClient, request_data: SmarterDictType) -> None:
+def queue_llmclient_request(llmclient: LLMClient, request_data: Optional[SmarterDictType]) -> bool:
     """
     Queue :func:`~smarter.apps.llmclient.tasks.create_llmclient_request.create_llmclient_request`, which records a call to an LLMClient.
 
-    The ``llmclient_called`` receiver calls it. It is a record, so there is nothing to check.
+    The ``llmclient_called`` receiver calls it. A call without a body, e.g. a ``GET`` to a route that only accepts
+    ``POST``, has nothing to record, so nothing is queued.
 
     :param llmclient: The LLMClient that was called.
-    :param request_data: The request's body.
+    :param request_data: The request's body, or None.
+    :returns: True if the task was queued, False if the request has no body.
     """
+    if not request_data:
+        logger.debug("%s received a request without a body. Nothing to record.", llmclient.hostname)
+        return False
     llmclient_id = llmclient.pk
     transaction.on_commit(lambda: create_llmclient_request.delay(llmclient_id, request_data))
+    return True
 
 
 __all__ = [

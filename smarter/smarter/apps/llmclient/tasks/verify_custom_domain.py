@@ -314,11 +314,13 @@ def _certificate_status(domain_name: str) -> str:
 
 
 def _deploy_llmclient_on(custom_domain: LLMClientCustomDomain) -> None:
-    """Deploy the llmclient that uses the custom domain, if it is deployed, on its custom host."""
+    """Deploy the llmclient that uses the custom domain on its custom host, if it is deployed."""
     # pylint: disable=import-outside-toplevel
     from smarter.apps.llmclient.tasks import queue
 
-    llmclient = LLMClient.objects.filter(custom_domain=custom_domain, deployed=True).first()
+    # LLMClient.custom_domain is one-to-one, so a domain belongs to at most one LLMClient. The queue function
+    # decides whether it is served on the domain.
+    llmclient = LLMClient.objects.filter(custom_domain=custom_domain).first()
     if llmclient:
         queue.queue_deploy_custom_api(llmclient)
 

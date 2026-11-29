@@ -9,9 +9,7 @@ from unittest.mock import MagicMock, patch
 from django.utils import timezone
 
 from smarter.apps.account.models import Charge, ChargeTypes
-from smarter.apps.llmclient.tasks.destroy_domain_a_record import (
-    destroy_domain_A_record,
-)
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.llmhost import tasks
 from smarter.apps.llmhost.const import (
     RECONCILE_INTERVAL_SECONDS,
@@ -36,7 +34,7 @@ from smarter.lib.typing import required
 from .base_classes import LLMHostTestBase
 
 
-class TestLLMHostTasks(LLMHostTestBase):
+class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
     """
     Test the llmhost tasks, called directly, and DNS records.
 
@@ -216,8 +214,6 @@ class TestLLMHostTasks(LLMHostTestBase):
         with (
             patch.object(tasks.dns, "dns_enabled", return_value=True),
             patch.object(tasks.dns, "infrastructure", infrastructure),
-            # the real task's delay: a MagicMock in place of the task would have a delay even if the task did not.
-            patch.object(destroy_domain_A_record, "delay") as delay,
         ):
             tasks.create_dns_record(llmhost)
             infrastructure.dns.create_domain_a_record.assert_called_once()
@@ -225,6 +221,9 @@ class TestLLMHostTasks(LLMHostTestBase):
                 infrastructure.dns.create_domain_a_record.call_args.kwargs["hostname"], managed_hostname(llmhost)
             )
             tasks.destroy_dns_record(llmhost)
+            # TestLLMClientQueuedTasksMixin patches the real task's delay: a stand-in for the task would have a delay
+            # even if the task did not.
+            delay = self.llmclient_tasks["destroy_domain_A_record"].delay
             delay.assert_called_once()
             self.assertEqual(delay.call_args.kwargs["hostname"], managed_hostname(llmhost))
         # disabled by the test base class.
