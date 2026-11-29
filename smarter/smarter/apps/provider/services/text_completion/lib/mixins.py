@@ -6,7 +6,7 @@ from django.db.models.query import QuerySet
 
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.tasks import create_charge
+from smarter.apps.account.tasks.queue import queue_create_charge
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.prompt.models import (
     Prompt,
@@ -614,12 +614,12 @@ class ChatDbMixin(AccountMixin):
         provider_name = getattr(self, "provider_name", None)
         model = getattr(self, "model", None)
         for resource_locator in resource_locators:
-            create_charge.delay(
-                resource_locator=resource_locator,
-                charge_type=charge_type,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
+            queue_create_charge(
+                resource_locator,
+                charge_type,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
                 provider=provider_name,
                 model=model,
             )

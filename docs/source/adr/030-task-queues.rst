@@ -8,7 +8,8 @@ the tasks that the inventory below listed as sleeping (issue #1076), with one ex
 for the tool worker: each takes effect when smarter-infrastructure has created its Secret and the chart is
 deployed. Rule 6 is implemented for every worker. Rule 7 is declined (issue #1074). Rule 9 is proposed.
 Rule 10, which came after the security rules and is numbered after them so that references to rules 5 to 9
-stay valid, holds for the llmclient app (issue #1098); the other apps that queue tasks follow it one by one.
+stay valid, holds for the llmclient, vectorstore and account apps (issue #1098); the other apps that queue tasks
+follow it one by one.
 
 Context
 -------
@@ -89,11 +90,12 @@ Decision
     Each app's tests patch every task once, for a whole test class, in a mixin that patches ``delay`` and
     ``apply_async`` on each task that ``queue.py`` holds, so that nothing a test triggers, a fixture's save or
     deletion included, reaches a worker, and the workers hold the platform's credentials (see `Security`_).
-    A test that patches a task in one place instead misses the call that comes from another. A guard test
-    fails on any ``.delay(`` or ``.apply_async(`` outside ``queue.py``. The llmclient app is the reference:
-    :mod:`smarter.apps.llmclient.tasks.queue`, the mixin ``TestLLMClientQueuedTasksMixin`` in
-    ``apps/llmclient/tests/base_classes.py``, and the guard tests in
-    ``apps/llmclient/tests/tasks/test_task_queue.py``.
+    A test that patches a task in one place instead misses the call that comes from another. Guard tests fail
+    on any ``.delay(`` or ``.apply_async(`` outside ``queue.py``, on a task that keeps no Celery name of its own,
+    and on a tasks package that exports a task. :mod:`smarter.lib.unittest.queued_tasks` holds what every app
+    shares: ``QueuedTasksPatcher``, which each app's mixin wraps, e.g. ``TestLLMClientQueuedTasksMixin``, and
+    ``QueueConventionTests``, the guard tests, which each app's queue tests mix in. The llmclient and
+    vectorstore apps are the reference.
 
 Inventory
 ---------

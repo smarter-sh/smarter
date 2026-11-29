@@ -19,6 +19,7 @@ import httpx
 import openai
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginPrompt
@@ -45,7 +46,6 @@ PROMPT_TASK_PATCHES = (
     "smarter.apps.prompt.receivers.create_prompt_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
 )
 TOOLS = [{"type": "function", "function": {"name": "get_current_weather", "parameters": {}}}]
 UNKNOWN_MODEL = "test-reasoning-model"
@@ -376,7 +376,7 @@ def model_not_found(model: str) -> openai.NotFoundError:
     return openai.NotFoundError("not found", response=response, body=body)
 
 
-class TestHandlerProviderErrors(TestAccountMixin):
+class TestHandlerProviderErrors(TestAccountMixin, TestAccountQueuedTasksMixin):
     """Test that the handler returns the LLM provider's error status and message."""
 
     llmclient: LLMClient

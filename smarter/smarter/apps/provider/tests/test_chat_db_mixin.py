@@ -3,6 +3,7 @@
 import secrets
 from unittest.mock import patch
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
@@ -14,7 +15,7 @@ from smarter.common.exceptions import SmarterValueError
 MODULE = "smarter.apps.provider.services.text_completion.lib.mixins"
 
 
-class TestChatDbMixin(TestAccountMixin):
+class TestChatDbMixin(TestAccountMixin, TestAccountQueuedTasksMixin):
     """Test the ChatDbMixin's prompt-backed querysets, provider lookup and record inserts."""
 
     llmclient: LLMClient
@@ -56,10 +57,12 @@ class TestChatDbMixin(TestAccountMixin):
     def setUp(self):
         super().setUp()
         self.tasks = {}
-        for name in ("create_prompt_tool_call_history", "create_prompt_plugin_usage", "create_charge"):
+        for name in ("create_prompt_tool_call_history", "create_prompt_plugin_usage"):
             patcher = patch(f"{MODULE}.{name}")
             self.tasks[name] = patcher.start()
             self.addCleanup(patcher.stop)
+        # the account app's task, which TestAccountQueuedTasksMixin records.
+        self.tasks["create_charge"] = self.account_tasks["create_charge"]
 
     def mixin(self, **kwargs) -> ChatDbMixin:
         kwargs.setdefault("user_profile", self.user_profile)

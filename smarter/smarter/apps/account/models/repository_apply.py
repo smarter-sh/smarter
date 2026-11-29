@@ -1,7 +1,7 @@
 """
 A batch apply of a GitHub repository's manifests, which a user starts from the web console's Apply page.
 
-The Celery task :func:`smarter.apps.account.tasks.apply_repository` clones the repository, records each
+The Celery task :func:`smarter.apps.account.tasks.repositories.apply_repository` clones the repository, records each
 manifest that it finds as a :class:`RepositoryApplyManifest`, pending, then applies them one by one, as
 ``manage.py load_from_github`` does, and records each one's result: applied, skipped or failed, with why.
 The web console polls the run, and shows each manifest's state. See :mod:`smarter.apps.account.repository_apply`.

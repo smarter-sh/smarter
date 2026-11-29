@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 import httpx
 import openai
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.api.v1.cli.tests.base_class import ApiV1CliTestBase
 from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.apps.api.v1.cli.views.nonbrokered.prompt import ApiV1CliPromptApiView
@@ -33,7 +34,6 @@ PROMPT_TASK_PATCHES = (
     "smarter.apps.prompt.receivers.create_prompt_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
 )
 
 
@@ -47,7 +47,7 @@ def model_not_found(model: str) -> openai.NotFoundError:
     return openai.NotFoundError("not found", response=httpx.Response(404, request=request), body=body)
 
 
-class TestApiCliV1Chat(ApiV1CliTestBase, TestLLMClientQueuedTasksMixin):
+class TestApiCliV1Chat(ApiV1CliTestBase, TestLLMClientQueuedTasksMixin, TestAccountQueuedTasksMixin):
     """
     Test Api v1 CLI non-brokered prompt command.
 

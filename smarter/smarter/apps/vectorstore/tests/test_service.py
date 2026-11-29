@@ -38,6 +38,7 @@ from smarter.apps.vectorstore.models import (
 from smarter.apps.vectorstore.service import VectorstoreService, VectorstoreServiceError
 from smarter.apps.vectorstore.signals import vectorstore_status_changed
 from smarter.apps.vectorstore.sources import DocumentSource
+from smarter.apps.vectorstore.tasks import queue
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.typing import SmarterDictType
 
@@ -68,7 +69,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         handler = lambda sender, **kwargs: received.append(kwargs["status"])  # noqa: E731
         vectorstore_status_changed.connect(handler)
         self.addCleanup(vectorstore_status_changed.disconnect, handler)
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         vectorstore = service.vectorstore
         self.assertEqual(vectorstore.status, VectorstoreStatus.PROVISIONING)
         self.deploy_task.assert_called_once_with(vectorstore.pk, state.id)
@@ -108,7 +109,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         service = self.service(self.new_vectorstore("test_service_waits"))
         self.kubernetes.volume_claim = {"status": {"phase": "Pending"}}
         self.kubernetes.statefulset = {"status": {"readyReplicas": 0}}
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         self.assertEqual(service.deployment_step(state.id), DEPLOY_CHECK_INTERVAL)
         self.assertEqual(service.vectorstore.status, VectorstoreStatus.PROVISIONING)
         self.assertEqual(service.vectorstore.status_message, "Waiting for a volume to be provisioned.")
@@ -134,7 +135,7 @@ class TestVectorstoreService(VectorstoreTestBase):
     def test_errors_are_retried_with_backoff(self):
         """Test that an error is recorded, and checked again later after each error in a row, until it passes."""
         service = self.service(self.new_vectorstore("test_service_backoff"))
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         self.kubernetes.fail_apply = "the api server timed out"
         self.assertEqual(service.deployment_step(state.id), DEPLOY_CHECK_INTERVAL * 2)
         self.assertEqual(service.deployment_step(state.id), DEPLOY_CHECK_INTERVAL * 4)
@@ -151,7 +152,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         """Test that a deploy fails after its last check, with what it was waiting for."""
         service = self.service(self.new_vectorstore("test_service_gives_up"))
         self.kubernetes.statefulset = {"status": {"readyReplicas": 0}}
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         service.deployment.maxAttempts = 2
         self.assertEqual(service.deployment_step(state.id), DEPLOY_CHECK_INTERVAL)
         self.assertIsNone(service.deployment_step(state.id))
@@ -168,7 +169,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         client.collection_exists.side_effect = UnexpectedResponse(401, "Unauthorized", b"", Headers())
         service = self.service(vectorstore, client=client)
         with self.assertRaisesRegex(VectorStoreBackendCredentialsError, "Qdrant refused the api key"):
-            service.deploy()
+            queue.queue_deploy_vectorstore(service)
         self.deploy_task.assert_not_called()
         self.assertEqual(vectorstore.status, VectorstoreStatus.FAILED)
         self.assertIsNone(vectorstore.deployed_at, "Celery Beat leaves it alone")
@@ -180,7 +181,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         client = MagicMock(wraps=QdrantClient(location=":memory:"))
         client.collection_exists.side_effect = TimeoutError("timed out")
         service = self.service(vectorstore, client=client)
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         self.assertEqual(self.conditions(service)[CREDENTIALS], (UNKNOWN, "Unreachable"))
         self.assertEqual(service.deployment_step(state.id), DEPLOY_CHECK_INTERVAL * 2)
         client.collection_exists.side_effect = None
@@ -192,7 +193,7 @@ class TestVectorstoreService(VectorstoreTestBase):
     def test_a_rejected_request_fails_at_once(self):
         """Test that a request that the database would refuse again, e.g. a full quota, fails the deploy."""
         service = self.service(self.new_vectorstore("test_service_rejected"))
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         with patch.object(service.backend, "create", side_effect=VectorStoreBackendRejectedError("quota exceeded")):
             self.assertIsNone(service.deployment_step(state.id))
         self.assertEqual(service.vectorstore.status, VectorstoreStatus.FAILED)
@@ -203,8 +204,8 @@ class TestVectorstoreService(VectorstoreTestBase):
     def test_a_replaced_or_undeployed_deploy_stops(self):
         """Test that the task of a deploy that another deploy replaced, or that was undeployed, does nothing."""
         service = self.service(self.new_vectorstore("test_service_replaced"))
-        first = service.deploy()
-        second = service.deploy()
+        first = queue.queue_deploy_vectorstore(service)
+        second = queue.queue_deploy_vectorstore(service)
         self.assertIsNone(service.deployment_step(first.id))
         self.assertEqual(service.deployment.attempt, 0)
         service.undeploy()
@@ -216,7 +217,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         """Test that Celery Beat's reconcile doesn't check a deploy in progress, but takes over one that lost its task."""
         service = self.service(self.new_vectorstore("test_service_reconcile"))
         self.kubernetes.statefulset = {"status": {"readyReplicas": 0}}
-        state = service.deploy()
+        state = queue.queue_deploy_vectorstore(service)
         service.deployment_step(state.id)
         self.kubernetes.statefulset = {"status": {"readyReplicas": 1}}
         self.assertEqual(service.reconcile(), VectorstoreStatus.PROVISIONING)
@@ -229,7 +230,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         """Test that the api's reconcile observes a stalled deploy, and leaves its provisioning to Beat's (ADR-038)."""
         service = self.service(self.new_vectorstore("test_service_no_take_over"))
         self.kubernetes.statefulset = {"status": {"readyReplicas": 0}}
-        service.deploy()
+        queue.queue_deploy_vectorstore(service)
         service.deployment.nextRetryAt = timezone.now() - timedelta(hours=1)
         service.save_deployment()
         self.assertFalse(service.deployment.provisioned)
@@ -249,7 +250,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         inactive = self.service(self.new_vectorstore("test_service_inactive"))
         inactive.vectorstore.is_active = False
         with self.assertRaises(VectorstoreServiceError):
-            inactive.deploy()
+            queue.queue_deploy_vectorstore(inactive)
 
     def test_documents(self):
         """Test adding, loading, reloading with fewer chunks, and deleting a document."""
@@ -320,7 +321,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         with self.assertRaisesRegex(VectorstoreServiceError, "has no document missing.txt"):
             service.find_document("missing.txt")
         self.assertEqual(service.find_document(str(first.pk)), first)
-        removed = service.remove_document(second)
+        removed = queue.queue_delete_vectorstore_document(second)
         self.assertEqual(removed.status, VectorstoreDocumentStatus.DELETING)
         self.delete_task.assert_called_once_with(second.pk)
 
@@ -394,10 +395,10 @@ class TestVectorstoreService(VectorstoreTestBase):
         service = self.ready_service("test_service_queue_undeploy")
         applied_before = len(self.kubernetes.applied)
         deleted_before = len(self.kubernetes.deleted)
-        service.queue_provision()
+        queue.queue_provision_vectorstore(service)
         self.provision_task.assert_called_once_with(service.vectorstore.pk)
         self.assertEqual(service.vectorstore.status_message, VectorstoreQueuedMessage.PROVISION.value)
-        service.queue_undeploy()
+        queue.queue_undeploy_vectorstore(service)
         self.undeploy_task.assert_called_once_with(service.vectorstore.pk)
         service.vectorstore.refresh_from_db()
         self.assertEqual(service.vectorstore.status, VectorstoreStatus.READY)
@@ -409,7 +410,7 @@ class TestVectorstoreService(VectorstoreTestBase):
         """A deployed vectorstore is deleting until its task runs; one never deployed is deleted now; a protected one is refused."""
         service = self.ready_service("test_service_queue_delete")
         deleted_before = len(self.kubernetes.deleted)
-        self.assertFalse(service.queue_delete())
+        self.assertFalse(queue.queue_delete_vectorstore(service))
         self.delete_vectorstore_task.assert_called_once_with(service.vectorstore.pk)
         service.vectorstore.refresh_from_db()
         self.assertEqual(service.vectorstore.status, VectorstoreStatus.DELETING)
@@ -418,14 +419,14 @@ class TestVectorstoreService(VectorstoreTestBase):
 
         never_deployed = self.service(self.new_vectorstore("test_service_queue_delete_now"))
         pk = never_deployed.vectorstore.pk
-        self.assertTrue(never_deployed.queue_delete())
+        self.assertTrue(queue.queue_delete_vectorstore(never_deployed))
         self.assertFalse(VectorstoreMeta.objects.filter(pk=pk).exists())
         self.assertEqual(self.delete_vectorstore_task.call_count, 1)
 
         protected = self.service(self.new_vectorstore("test_service_queue_delete_protected"))
         protected.vectorstore.deletion_protection = True
         with self.assertRaisesRegex(VectorstoreServiceError, "deletionProtection"):
-            protected.queue_delete()
+            queue.queue_delete_vectorstore(protected)
         self.assertTrue(VectorstoreMeta.objects.filter(pk=protected.vectorstore.pk).exists())
 
     def test_managed_qdrant_connection(self):

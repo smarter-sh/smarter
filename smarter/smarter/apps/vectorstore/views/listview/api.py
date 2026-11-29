@@ -15,6 +15,7 @@ from smarter.apps.vectorstore.service import (
     VectorstoreService,
     VectorstoreServiceError,
 )
+from smarter.apps.vectorstore.tasks import queue
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -115,7 +116,7 @@ class VectorstoreListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
         Delete the vectorstore that the user owns, and its API key Secret, or queue its deletion if it was deployed.
 
         A deployed vectorstore is deleting until the infrastructure worker has destroyed its database
-        (:meth:`~smarter.apps.vectorstore.service.VectorstoreService.queue_delete`).
+        (:func:`~smarter.apps.vectorstore.tasks.queue.queue_delete_vectorstore`).
 
         :param request: The request.
         :param kwargs: The url's ``vectorstore_id``.
@@ -131,7 +132,7 @@ class VectorstoreListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
         if vectorstore is None:
             return JsonResponse({"error": f"Vectorstore {vectorstore_id} not found."}, status=HTTPStatus.NOT_FOUND)
         try:
-            deleted = VectorstoreService(vectorstore).queue_delete()
+            deleted = queue.queue_delete_vectorstore(VectorstoreService(vectorstore))
         except VectorstoreServiceError as e:
             # a refusal written for the user, e.g. deletionProtection, not a failure.
             logger.warning("refused to delete %s: %s", vectorstore, e.message)

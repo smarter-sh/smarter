@@ -4,17 +4,18 @@ Base classes for the llmclient app's tests.
 :class:`TestLLMClientQueuedTasksMixin` keeps every llmclient task from reaching a worker, for a whole test class.
 """
 
-from typing import TYPE_CHECKING, Union
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 from celery import Task
 
 from smarter.apps.llmclient.tasks import queue
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
-
-if TYPE_CHECKING:
-    from unittest.mock import _patch
+from smarter.lib.unittest.queued_tasks import (
+    QueuedTasksPatcher,
+    queued_calls,
+    queued_tasks_of,
+)
 
 
 def queued_llmclient_tasks() -> dict[str, Task]:
@@ -26,10 +27,7 @@ def queued_llmclient_tasks() -> dict[str, Task]:
 
     :returns: The tasks, e.g. ``{"deploy_default_api": deploy_default_api, ...}``.
     """
-    tasks = {}
-    for name, value in vars(queue).items():
-        if isinstance(value, Task):
-            tasks[name] = value
+    tasks = queued_tasks_of(queue)
     return tasks
 
 
@@ -39,9 +37,9 @@ class TestLLMClientQueuedTasksMixin(SmarterTestBase):
 
     Celery isn't eager in tests: ``.delay()`` or ``.apply_async()`` sends a task to a real worker, which holds real
     credentials. This mixin patches both, on every task that :mod:`smarter.apps.llmclient.tasks.queue` holds, from
-    ``setUpClass`` to ``tearDownClass``, so whatever the code under test queues, including in a fixture that a
-    class creates or deletes, e.g. an LLMClient whose save or deletion queues a task, is recorded rather than sent.
-    The tasks are patched on the task objects, so a call is caught wherever it comes from.
+    ``setUpClass`` to ``tearDownClass``, with :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`, so
+    whatever the code under test queues, including in a fixture that a class creates or deletes, e.g. an LLMClient
+    whose save or deletion queues a task, is recorded rather than sent.
 
     :attr:`llmclient_tasks` holds a stand-in for each task, by its function's name, whose ``delay`` and
     ``apply_async`` record the calls, and which :meth:`setUp` resets before each test:
@@ -58,29 +56,20 @@ class TestLLMClientQueuedTasksMixin(SmarterTestBase):
     """
 
     llmclient_tasks: dict[str, MagicMock]
-    _queued_task_patchers: list["_patch[Union[MagicMock, AsyncMock]]"]
+    _llmclient_tasks_patcher: QueuedTasksPatcher
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.llmclient_tasks = {}
-        cls._queued_task_patchers = []
-        for name, task in queued_llmclient_tasks().items():
-            stand_in = MagicMock(name=name)
-            for method in ("delay", "apply_async"):
-                method_mock = getattr(stand_in, method)
-                patcher = patch.object(task, method, method_mock)
-                patcher.start()
-                cls._queued_task_patchers.append(patcher)
-            cls.llmclient_tasks[name] = stand_in
+        cls._llmclient_tasks_patcher = QueuedTasksPatcher(queue)
+        cls.llmclient_tasks = cls._llmclient_tasks_patcher.start()
 
     @classmethod
     def tearDownClass(cls):
         try:
             super().tearDownClass()
         finally:
-            for patcher in reversed(cls._queued_task_patchers):
-                patcher.stop()
+            cls._llmclient_tasks_patcher.stop()
 
     def setUp(self):
         """Forget the calls that the class's fixtures, or an earlier test, queued."""
@@ -89,8 +78,7 @@ class TestLLMClientQueuedTasksMixin(SmarterTestBase):
 
     def forget_llmclient_tasks(self) -> None:
         """Forget every call recorded so far, e.g. those that a test's own fixture queued, before what it tests."""
-        for stand_in in self.llmclient_tasks.values():
-            stand_in.reset_mock()
+        self._llmclient_tasks_patcher.forget()
 
     def llmclient_calls(self, name: str) -> list[SmarterDictType]:
         """
@@ -99,13 +87,7 @@ class TestLLMClientQueuedTasksMixin(SmarterTestBase):
         :param name: The task's function's name, e.g. ``verify_custom_domain``.
         :returns: The arguments of each call, in order, e.g. ``[{"hosted_zone_id": "Z1", ...}]``.
         """
-        stand_in = self.llmclient_tasks[name]
-        calls = []
-        for call in stand_in.delay.call_args_list:
-            calls.append(dict(call.kwargs))
-        for call in stand_in.apply_async.call_args_list:
-            task_kwargs = call.kwargs.get("kwargs") or {}
-            calls.append(dict(task_kwargs))
+        calls = queued_calls(self.llmclient_tasks[name])
         return calls
 
 

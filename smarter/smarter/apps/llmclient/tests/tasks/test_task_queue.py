@@ -1,7 +1,5 @@
 """Test smarter.apps.llmclient.tasks.queue, the one place that queues the llmclient app's Celery tasks (#1098)."""
 
-import re
-from pathlib import Path
 from typing import Optional
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlparse
@@ -16,22 +14,10 @@ from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.workers.celery import app
-
-LLMCLIENT_APP = Path(queue.__file__).resolve().parent.parent
-"""The llmclient app's directory."""
-
-SMARTER_PACKAGE = LLMCLIENT_APP.parent.parent
-"""The ``smarter`` package's directory, which holds every app."""
-
-QUEUE_MODULE = LLMCLIENT_APP / "tasks" / "queue.py"
-"""The one module that may queue an llmclient task."""
+from smarter.lib.unittest.queued_tasks import QueueConventionTests
 
 TASK_PREFIX = "smarter.apps.llmclient.tasks."
 """The start of the Celery name of every llmclient task."""
-
-QUEUE_CALL = re.compile(r"\w\.(delay|apply_async)\(")
-"""A call that queues a Celery task, e.g. ``task.delay(``, but not the words ``.delay()`` in a docstring."""
 
 QUEUED_TASKS = {
     "continue_default_api_deployment": (
@@ -252,90 +238,15 @@ class TestQueue(SmarterTestBase):
         task.delay.assert_not_called()
 
 
-class TestQueueConvention(SmarterTestBase):
+class TestQueueConvention(SmarterTestBase, QueueConventionTests):
     """Every llmclient task is queued by queue.py, and nothing else; the tasks keep their Celery names."""
 
-    def llmclient_task_names(self) -> list[str]:
-        """
-        Return the function name of every llmclient task that Celery registered.
-
-        :returns: The names, e.g. ``deploy_default_api``.
-        """
-        names = []
-        for registered_name in app.tasks:
-            if registered_name.startswith(TASK_PREFIX):
-                function_name = registered_name.rsplit(".", 1)[-1]
-                names.append(function_name)
-        return sorted(names)
-
-    def python_files(self, directory: Path) -> list[Path]:
-        """
-        Return the Python modules under a directory, other than queue.py, the tests and the migrations.
-
-        :param directory: The directory.
-        :returns: The modules.
-        """
-        files = []
-        for path in sorted(directory.rglob("*.py")):
-            if path == QUEUE_MODULE:
-                continue
-            parts = path.relative_to(directory).parts
-            if "tests" in parts or "migrations" in parts:
-                continue
-            files.append(path)
-        return files
-
-    def offenders(self, directory: Path, pattern: re.Pattern) -> list[str]:
-        """
-        Return each line, under a directory, outside queue.py and the tests, that matches a pattern.
-
-        :param directory: The directory.
-        :param pattern: The pattern of a call that queues a task.
-        :returns: ``path:line`` of each match.
-        """
-        found = []
-        for path in self.python_files(directory):
-            relative = path.relative_to(SMARTER_PACKAGE)
-            text = path.read_text(encoding="utf-8")
-            for number, line in enumerate(text.splitlines(), start=1):
-                if pattern.search(line):
-                    found.append(f"{relative}:{number}")
-        return found
-
-    def test_task_names_are_kept(self):
-        """Each queued task keeps the name that messages already waiting in Redis use."""
-        for attribute, name in QUEUED_TASKS.items():
-            with self.subTest(task=attribute):
-                task = getattr(queue, attribute)
-                self.assertEqual(task.name, name)
-
-    def test_every_queued_task_has_a_queue_function(self):
-        """Each llmclient task that Celery registered is queued by queue.py, except the one that Celery Beat runs."""
-        not_queued = {"delete_orphan_dns_records"}
-        registered = set(self.llmclient_task_names())
-        self.assertEqual(registered - not_queued, set(QUEUED_TASKS))
-
-    def test_nothing_in_the_app_queues_outside_queue_py(self):
-        """No module of the app, its tasks included, calls .delay() or .apply_async(), except queue.py."""
-        offenders = self.offenders(LLMCLIENT_APP, QUEUE_CALL)
-        self.assertEqual(offenders, [], "Queue the task with a function of smarter.apps.llmclient.tasks.queue.")
-
-    def test_no_other_app_queues_an_llmclient_task(self):
-        """No module of another app calls .delay() or .apply_async() on an llmclient task."""
-        task_names = [re.escape(name) for name in self.llmclient_task_names()]
-        self.assertGreaterEqual(len(task_names), 10)
-        queue_call = re.compile(r"\b(" + "|".join(task_names) + r")\.(delay|apply_async)\(")
-        offenders = self.offenders(SMARTER_PACKAGE, queue_call)
-        self.assertEqual(offenders, [], "Queue the task with a function of smarter.apps.llmclient.tasks.queue.")
-
-    def test_the_package_exports_no_task(self):
-        """The tasks package exports the queue functions, never a task, so that nothing is tempted to call .delay()."""
-        task_names = set(self.llmclient_task_names())
-        exported = set(tasks.__all__)
-        self.assertEqual(exported & task_names, set())
-        for name in queue.__all__:
-            with self.subTest(function=name):
-                self.assertIn(name, exported)
+    queue_module = queue
+    tasks_package = tasks
+    task_name_prefix = TASK_PREFIX
+    queued_task_names = QUEUED_TASKS
+    # Celery Beat sends it, by its name.
+    not_queued = frozenset({"delete_orphan_dns_records"})
 
 
 class TestQueuedTasksMixinBehavior(TestLLMClientQueuedTasksMixin):

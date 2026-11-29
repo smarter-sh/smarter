@@ -21,6 +21,7 @@ from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.guardrail.services import GuardrailBlockedError
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
@@ -45,7 +46,6 @@ PROMPT_TASK_PATCHES = (
     "smarter.apps.prompt.receivers.create_prompt_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
 )
 
 
@@ -63,7 +63,7 @@ def completion(content: str) -> ChatCompletion:
     )
 
 
-class TestGuardrailPromptIntegration(GuardrailTestBase):
+class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMixin):
     """Test the protection of prompts by guardrails."""
 
     llmclient: LLMClient

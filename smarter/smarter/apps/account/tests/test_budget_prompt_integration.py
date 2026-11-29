@@ -17,6 +17,7 @@ from pydantic import SecretStr
 
 from smarter.apps.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.account.models.budget import get_resource_lock_message
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginMeta
@@ -33,7 +34,6 @@ SYSTEM_ROLE = "You are a helpful assistant."
 CREATE_PATCH = (
     "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
 )
-CHARGE_PATCH = "smarter.apps.provider.services.text_completion.lib.mixins.create_charge"
 # Celery tasks that write rows that refer to the prompt. Celery is not eager in tests, so unpatched,
 # they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 PROMPT_TASK_PATCHES = (
@@ -57,7 +57,7 @@ def completion(content: str) -> ChatCompletion:
     )
 
 
-class TestBudgetPromptIntegration(TestAccountMixin):
+class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin):
     """Test the enforcement of budgets on prompts."""
 
     llmclient: LLMClient
@@ -139,7 +139,7 @@ class TestBudgetPromptIntegration(TestAccountMixin):
         """Test that the handler answers with the budget's message, without calling the LLM."""
         self.exceed(self.llmclient)
         provider = self.provider()
-        with mock.patch(CREATE_PATCH) as create, mock.patch(CHARGE_PATCH):
+        with mock.patch(CREATE_PATCH) as create:
             response = provider.handler(self.user_profile, self.prompt, self.data())
         create.assert_not_called()
         self.assertIn("This assistant has used its budget for the month.", str(response))
@@ -149,7 +149,7 @@ class TestBudgetPromptIntegration(TestAccountMixin):
         """Test that a budget attached to the person who is chatting also stops the prompt."""
         self.exceed(self.user_profile)
         provider = self.provider()
-        with mock.patch(CREATE_PATCH) as create, mock.patch(CHARGE_PATCH):
+        with mock.patch(CREATE_PATCH) as create:
             response = provider.handler(self.user_profile, self.prompt, self.data())
         create.assert_not_called()
         self.assertIn("This assistant has used its budget for the month.", str(response))
@@ -158,7 +158,7 @@ class TestBudgetPromptIntegration(TestAccountMixin):
         """Test that in the workbench, the budget of the person who is prompting stops the prompt."""
         self.exceed(self.non_admin_user_profile)
         provider = self.provider()
-        with mock.patch(CREATE_PATCH) as create, mock.patch(CHARGE_PATCH):
+        with mock.patch(CREATE_PATCH) as create:
             response = provider.handler(
                 self.user_profile, self.prompt, self.data(), prompting_user_profile=self.non_admin_user_profile
             )
@@ -169,16 +169,13 @@ class TestBudgetPromptIntegration(TestAccountMixin):
         """Test that in the workbench, the owner's budget doesn't stop the prompt, and the person prompting pays."""
         self.exceed(self.user_profile)
         provider = self.provider()
-        with (
-            mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create,
-            mock.patch(CHARGE_PATCH) as create_charge,
-        ):
+        with mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create:
             response = provider.handler(
                 self.user_profile, self.prompt, self.data(), prompting_user_profile=self.non_admin_user_profile
             )
         create.assert_called_once()
         self.assertIn("Hi there.", str(response))
-        charged = [call.kwargs["resource_locator"] for call in create_charge.delay.call_args_list]
+        charged = [call.kwargs["resource_locator"] for call in self.account_tasks["create_charge"].delay.call_args_list]
         self.assertIn(self.non_admin_user_profile.record_locator, charged)
         self.assertIn(self.llmclient.record_locator, charged)
         self.assertNotIn(self.user_profile.record_locator, charged)
@@ -187,7 +184,7 @@ class TestBudgetPromptIntegration(TestAccountMixin):
         """Test that a budget that is not exceeded does not stop the prompt."""
         self.budget.attach(self.llmclient)
         provider = self.provider()
-        with mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create, mock.patch(CHARGE_PATCH):
+        with mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create:
             response = provider.handler(self.user_profile, self.prompt, self.data())
         create.assert_called_once()
         self.assertIn("Hi there.", str(response))

@@ -20,6 +20,7 @@ from jsonschema.exceptions import SchemaError
 from pydantic import JsonValue
 from rest_framework.test import APIClient
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.api.v1.cli.tests.base_class import ApiV1CliTestBase
 from smarter.apps.api.v1.contract.const import (
     OPENAPI_PATH,
@@ -102,7 +103,6 @@ PROMPT_TASK_PATCHES = (
     "smarter.apps.prompt.receivers.create_prompt_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
 )
 
 
@@ -254,7 +254,7 @@ class TestOpenApiDocument(ApiV1CliTestBase):
             self.assertEqual(len(examples), len(sam_models()))
 
 
-class TestOpenApiResponses(OpenApiResponseMixin, ApiV1CliTestBase):
+class TestOpenApiResponses(OpenApiResponseMixin, ApiV1CliTestBase, TestAccountQueuedTasksMixin):
     """Test that the api's real responses are valid under the document's response schemas."""
 
     name = "test_openapi_guardrail"

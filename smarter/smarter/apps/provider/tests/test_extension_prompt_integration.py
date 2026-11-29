@@ -19,6 +19,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.llmclient.models import LLMClient, LLMClientExtensions
 from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.prompt.models import Prompt
@@ -59,7 +60,6 @@ PROMPT_TASK_PATCHES = (
     "smarter.apps.prompt.receivers.create_prompt_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
 )
 
 
@@ -81,7 +81,7 @@ def completion(content: str = "", tool_calls=None) -> ChatCompletion:
     )
 
 
-class TestExtensionPromptIntegration(ExtensionTestMixin):
+class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksMixin):
     """Test an LLMClient's extensions in a prompt."""
 
     llmclient: LLMClient

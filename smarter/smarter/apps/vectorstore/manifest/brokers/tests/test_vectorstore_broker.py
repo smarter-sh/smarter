@@ -14,7 +14,6 @@ from rest_framework.test import APIClient
 
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
-from smarter.apps.vectorstore import tasks
 from smarter.apps.vectorstore.backends import (
     QdrantBackend,
     VectorStoreBackendCredentialsError,
@@ -30,6 +29,7 @@ from smarter.apps.vectorstore.models import (
     VectorstoreStatus,
 )
 from smarter.apps.vectorstore.service import VectorstoreService
+from smarter.apps.vectorstore.tasks import vectorstore as vectorstore_tasks
 from smarter.apps.vectorstore.tests.base_classes import VectorstoreTestBase
 from smarter.lib import json
 from smarter.lib.journal.enum import SmarterJournalCliCommands
@@ -166,12 +166,12 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         vectorstore_id = VectorstoreMeta.objects.get(name=self.vs_name).pk
         self.undeploy_task.assert_called_once_with(vectorstore_id)
         self.assertEqual(len(self.kubernetes.deleted), deleted_before)
-        self.assertEqual(tasks.undeploy_vectorstore(vectorstore_id), "stopped")
+        self.assertEqual(vectorstore_tasks.undeploy_vectorstore(vectorstore_id), "stopped")
 
         self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
         self.delete_vectorstore_task.assert_called_once_with(vectorstore_id)
         self.assertEqual(VectorstoreMeta.objects.get(pk=vectorstore_id).status, "deleting")
-        self.assertTrue(tasks.delete_vectorstore(vectorstore_id))
+        self.assertTrue(vectorstore_tasks.delete_vectorstore(vectorstore_id))
         self.assertFalse(VectorstoreMeta.objects.filter(name=self.vs_name).exists())
         self.assertIn("persistentvolumeclaim", self.kubernetes.deleted[-1][0])
 
@@ -200,9 +200,9 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         document = vectorstore.documents.create(  # type: ignore[attr-defined]
             name="a.txt", source="text", content="text", sha256="b" * 64, status=VectorstoreDocumentStatus.LOADED
         )
-        with patch("smarter.apps.vectorstore.tasks.load_vectorstore_document.delay") as delay:
-            self.apply(model="test-embedding-2")
-        delay.assert_called_once_with(document.pk)
+        self.load_task.reset_mock()
+        self.apply(model="test-embedding-2")
+        self.load_task.assert_called_once_with(document.pk)
         document.refresh_from_db()
         self.assertEqual(document.status, VectorstoreDocumentStatus.PENDING)
 

@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from openai.types.chat import ChatCompletion
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.models import Prompt, PromptHistory
@@ -40,7 +41,6 @@ PROMPT_TASK_PATCHES = (
     "smarter.apps.prompt.receivers.create_prompt_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
     "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
 )
 
 SYSTEM_ROLE = "You are the operator's assistant. Answer questions about gardening only."
@@ -229,7 +229,7 @@ class TestGetMessageThread(SmarterTestBase):
         self.assertEqual(module.llmclient_example_prompts(self.llmclient), [])
 
 
-class TestHandlerFirstRequest(TestAccountMixin):
+class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin):
     """Test that a new session's first request sends the LLM the LLMClient's system role, and no client history."""
 
     llmclient: LLMClient

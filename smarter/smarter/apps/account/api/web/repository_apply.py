@@ -3,7 +3,7 @@ The Apply page's batch apply of a GitHub repository, under the console's account
 
 - ``GET repository-apply/``: the user's recent runs, the newest first, without their manifests.
 - ``POST repository-apply/``, ``{"url": "https://github.com/<owner>/<repo>"}``: start a run, or return the one
-  in progress. See :func:`smarter.apps.account.repository_apply.start_repository_apply`.
+  in progress. See :func:`smarter.apps.account.tasks.queue.queue_apply_repository`.
 - ``GET repository-apply/<id>/``: a run's progress, with each manifest's state, which the page polls.
 
 Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.repository_apply`.
@@ -18,8 +18,8 @@ from smarter.apps.account.repository_apply import (
     RepositoryApplyRefused,
     RepositoryApplyResponse,
     recent_runs,
-    start_repository_apply,
 )
+from smarter.apps.account.tasks.queue import queue_apply_repository
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -86,7 +86,7 @@ class RepositoryApplyView(SmarterAuthenticatedNeverCachedWebView):
         """
         user_profile = request_user_profile(request)
         try:
-            run, started = start_repository_apply(user_profile, requested_url(request))
+            run, started = queue_apply_repository(user_profile, requested_url(request))
         except RepositoryApplyRefused as e:
             logger.info("refused a batch apply for user profile %s: %s", user_profile.pk, e)
             return http.JsonResponse(status=HTTPStatus.BAD_REQUEST.value, data={"error": str(e)})
