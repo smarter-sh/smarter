@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
+from smarter.lib.celery_conf.publish import delay_through_breaker
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
@@ -171,7 +172,10 @@ def queue_journal_entry(record: SAMJournalEntryRecord, sources: Sequence[SAMJour
     so that data that Smarter has already saved doesn't pass through the broker.
 
     If the entry can't be queued, e.g. because the broker is down, the whole entry is saved now
-    instead: the response is slower, but the journal has no gap.
+    instead: the response is slower, but the journal has no gap. The task goes through the broker's
+    circuit breaker (:func:`smarter.lib.celery_conf.publish.delay_through_breaker`), so while Redis
+    can't be reached, only the first request waits for the broker's timeout, and the rest save their
+    entry at once (issue #1096).
 
     :param record: The entry, with its whole response.
     :param sources: The parts of the response that the worker reads from the database.
@@ -181,7 +185,7 @@ def queue_journal_entry(record: SAMJournalEntryRecord, sources: Sequence[SAMJour
     queued = record.model_copy(update={"response": response, "sources": references})
     payload = queued.model_dump(mode="json")
     try:
-        create_journal_entry.delay(payload)
+        delay_through_breaker(create_journal_entry, payload)
     except Exception as e:  # pylint: disable=broad-exception-caught
         error_logger.warning(
             "could not queue journal entry %s, and is saving it now: %s",

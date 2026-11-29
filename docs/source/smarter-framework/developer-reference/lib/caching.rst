@@ -53,6 +53,21 @@ does without the cache:
 
 Signed-in console pages still need Redis, which holds the sessions.
 
+None of this waits long. Each cache call would otherwise first wait out a socket timeout, two
+seconds to connect or five for a command, and a request makes about 25 of them, so while Redis
+drops packets, e.g. while its pod moves to another node, a request would take minutes. Both caches
+use :class:`smarter.lib.cache.client.CircuitBreakerClient`, whose circuit breaker opens at the first
+command that can't reach Redis: for the next ``CACHE_CIRCUIT_BREAKER_SECONDS`` (5), every command
+fails at once, without a network round trip, and the callers above degrade as they do during any
+outage. Then one command tries Redis again, and caching resumes as soon as it succeeds. Each process
+logs one warning when its breaker opens, and one line when it closes, rather than one per call.
+
+The Celery broker is Redis too, usually the same server. A request that queues a task, such as a
+journal entry, goes through the same breaker with
+:func:`smarter.lib.celery_conf.publish.delay_through_breaker`, so while the breaker is open the
+journal saves its entry at once rather than waiting for the broker, and a publish that does try
+Redis waits at most ``CACHE_SOCKET_TIMEOUT`` (5 seconds), the broker's ``socket_timeout``.
+
 Tool Calls and Prompts
 ----------------------
 
@@ -94,6 +109,7 @@ message whose LLM called a tool that can't be cached, or failed, isn't either. S
    :maxdepth: 1
    :caption: Technical References
 
+   caching/client
    caching/exceptions
    caching/hooks
    caching/tool-results

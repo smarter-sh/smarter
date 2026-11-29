@@ -9,9 +9,12 @@ from unittest.mock import patch
 
 from celery.exceptions import Retry
 from django.db import DataError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.common.utils import hash_factory
+from smarter.lib.cache.client import reset_breakers
+from smarter.lib.celery_conf.publish import broker_breaker
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.sources import JournalSourceNotReady, SAMJournalSource
 from smarter.lib.journal.tasks import (
@@ -105,6 +108,19 @@ class TestJournalTasks(TestAccountMixin):
         record = self.record()
         with patch("smarter.lib.journal.tasks.create_journal_entry.delay", side_effect=ConnectionError("no broker")):
             queue_journal_entry(record)
+        self.assertTrue(SAMJournal.objects.filter(key=record.key).exists())
+
+    def test_queue_journal_entry_while_redis_is_unreachable(self):
+        """Test that while the broker's breaker is open, the entry is saved at once, without trying the broker."""
+        record = self.record()
+        try:
+            with self.assertLogs("smarter.lib.cache.client", level="WARNING"):
+                broker_breaker().record_failure(RedisTimeoutError("Timeout reading from socket"))
+            with patch("smarter.lib.journal.tasks.create_journal_entry.delay") as delay:
+                queue_journal_entry(record)
+        finally:
+            reset_breakers()
+        delay.assert_not_called()
         self.assertTrue(SAMJournal.objects.filter(key=record.key).exists())
 
     def test_queue_journal_entry_with_sources(self):
