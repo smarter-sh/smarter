@@ -20,9 +20,14 @@ reads the database.
 .. warning::
 
     A resolved call holds the api key. It is excluded from ``repr()``. Never log the call's ``model_dump()``.
+
+qdrant_client is imported by the functions that use it, not with this module, which every Smarter process imports:
+it and numpy, which it imports, take about 90 MiB of each process's memory (issue #1118).
 """
 
-from typing import Any, Callable, Final, Literal, Optional
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Callable, Final, Literal
 
 from pinecone import Pinecone
 from pinecone.db_control.models import ServerlessSpec
@@ -32,8 +37,6 @@ from pinecone.exceptions import (
     UnauthorizedException,
 )
 from pydantic import Field, JsonValue
-from qdrant_client import QdrantClient, models
-from qdrant_client.http.exceptions import UnexpectedResponse
 
 from smarter.apps.llmtool.plugin import safe_http
 from smarter.apps.llmtool.runner import ToolCall, ToolCallResult, get_tool_runner
@@ -45,6 +48,9 @@ from .backends.base import (
     VectorStoreBackendError,
     VectorStoreBackendRejectedError,
 )
+
+if TYPE_CHECKING:
+    from qdrant_client import QdrantClient, models
 
 VECTORSTORE_TOOL_CALL_KIND: Final = "vectorstore"
 """The ``kind`` of a managed vector database's operation, which selects :func:`execute_vectorstore_call`."""
@@ -66,10 +72,11 @@ CONNECTION_STATUS = 503
 
 QDRANT_TIMEOUT = 30
 QDRANT_DISTANCES = {
-    "cosine": models.Distance.COSINE,
-    "euclidean": models.Distance.EUCLID,
-    "dotproduct": models.Distance.DOT,
+    "cosine": "Cosine",
+    "euclidean": "Euclid",
+    "dotproduct": "Dot",
 }
+"""Qdrant's distance for each metric: the values of ``qdrant_client.models.Distance``, which is a string enum."""
 QDRANT_CONTENT_KEY = "page_content"
 """Where a Qdrant point keeps its chunk's text, as LangChain's QdrantVectorStore stores it, so its collections stay readable."""
 
@@ -113,8 +120,10 @@ class VectorstoreToolCall(ToolCall):
 
 
 # --- Qdrant --------------------------------------------------------------------------------------------------------
-def qdrant_filter(metadata_filter: Optional[SmarterDictType]) -> Optional[models.Filter]:
+def qdrant_filter(metadata_filter: SmarterDictType | None) -> models.Filter | None:
     """A Qdrant filter that matches chunks whose metadata has every value of metadata_filter."""
+    from qdrant_client import models  # pylint: disable=import-outside-toplevel
+
     if not metadata_filter:
         return None
     conditions: list[models.Condition] = []
@@ -136,7 +145,9 @@ def qdrant_create(client: QdrantClient, name: str, params: SmarterDictType) -> J
 
     ``params``: dimension, metric.
     """
-    distance = QDRANT_DISTANCES[str(params["metric"])]
+    from qdrant_client import models  # pylint: disable=import-outside-toplevel
+
+    distance = models.Distance(QDRANT_DISTANCES[str(params["metric"])])
     vectors_config = models.VectorParams(size=int(params["dimension"]), distance=distance)
     client.create_collection(collection_name=name, vectors_config=vectors_config)
     # chunks are found by document when a document is deleted, or loaded again.
@@ -173,6 +184,8 @@ def qdrant_upsert(client: QdrantClient, name: str, params: SmarterDictType) -> J
 
     ``params``: ids, vectors, texts, metadatas, the same length.
     """
+    from qdrant_client import models  # pylint: disable=import-outside-toplevel
+
     points: list[models.PointStruct] = []
     for point_id, vector, text, metadata in zip(params["ids"], params["vectors"], params["texts"], params["metadatas"]):
         payload = {QDRANT_CONTENT_KEY: text, QDRANT_METADATA_KEY: metadata}
@@ -187,6 +200,8 @@ def qdrant_delete(client: QdrantClient, name: str, params: SmarterDictType) -> J
 
     ``params``: ids. Ids that don't exist are ignored.
     """
+    from qdrant_client import models  # pylint: disable=import-outside-toplevel
+
     # PointIdsList.points is an invariant List[ExtendedPointId], which a list[str] does not match.
     points: list[models.ExtendedPointId] = list(params["ids"])
     if points:
@@ -199,6 +214,8 @@ def qdrant_delete_document(client: QdrantClient, name: str, params: SmarterDictT
 
     ``params``: document_id.
     """
+    from qdrant_client import models  # pylint: disable=import-outside-toplevel
+
     condition = models.FieldCondition(key=QDRANT_DOCUMENT_ID_KEY, match=models.MatchValue(value=params["document_id"]))
     selector = models.FilterSelector(filter=models.Filter(must=[condition]))
     client.delete(name, points_selector=selector)
@@ -291,6 +308,10 @@ def qdrant_error(operation: str, error: Exception) -> VectorStoreBackendError:
     :param error: Qdrant's exception.
     :returns: A credentials error for a refused api key, a connection error for anything else.
     """
+    from qdrant_client.http.exceptions import (  # pylint: disable=import-outside-toplevel
+        UnexpectedResponse,
+    )
+
     if isinstance(error, VectorStoreBackendError):
         return error
     if isinstance(error, UnexpectedResponse) and error.status_code in QDRANT_REFUSED_KEY_STATUSES:
@@ -526,7 +547,7 @@ def status_of(error: VectorStoreBackendError) -> int:
     return CONNECTION_STATUS
 
 
-def error_of(status_code: Optional[int], message: str) -> VectorStoreBackendError:
+def error_of(status_code: int | None, message: str) -> VectorStoreBackendError:
     """The backend error of a failure from the tool worker, by its ``status_code`` (:func:`status_of`)."""
     if status_code == CREDENTIALS_STATUS:
         return VectorStoreBackendCredentialsError(message)
@@ -552,6 +573,8 @@ def client_for(call: VectorstoreToolCall) -> Any:
         safe_http.validate_destination_url(call.url, require_https=False)
     except safe_http.SafeHttpError as e:
         raise VectorStoreBackendRejectedError(f"The Qdrant Cloud url is not permitted: {e}") from e
+    from qdrant_client import QdrantClient  # pylint: disable=import-outside-toplevel
+
     return QdrantClient(url=call.url, api_key=call.api_key or None, timeout=QDRANT_TIMEOUT)
 
 
@@ -579,7 +602,7 @@ def execute_vectorstore_call(call: ToolCall) -> ToolCallResult:
 def run_vectorstore_operation(
     backend: str,
     operation: str,
-    params: Optional[SmarterDictType] = None,
+    params: SmarterDictType | None = None,
     *,
     index_name: str,
     client: Any = None,

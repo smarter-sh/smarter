@@ -58,7 +58,7 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         self.addCleanup(VectorstoreMeta.objects.filter(name=self.vs_name).delete)
         # the database: an in-memory Qdrant, rather than the self-hosted server's address.
         self.qdrant = QdrantClient(location=":memory:")
-        patcher = patch("smarter.apps.vectorstore.backends.qdrant.QdrantClient", return_value=self.qdrant)
+        patcher = patch("qdrant_client.QdrantClient", return_value=self.qdrant)
         patcher.start()
         self.addCleanup(patcher.stop)
 

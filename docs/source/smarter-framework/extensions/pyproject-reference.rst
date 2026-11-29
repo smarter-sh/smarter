@@ -38,7 +38,7 @@ Extension is validated, packaged, published and installed.
      - The Python versions it works with, e.g. ``">=3.12"``.
    * - ``dependencies``
      - No
-     - The libraries it imports, as PEP 508 requirements, e.g. ``"pandas>=2"``. They are checked
+     - The libraries it imports, as PEP 508 requirements, e.g. ``"numpy>=2"``. They are checked
        against the platform's installed libraries, never installed.
    * - ``urls``
      - No
