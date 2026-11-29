@@ -59,6 +59,13 @@ env:
   SMARTER_PLATFORM_STATIC_FILES_ON_CDN: "true"
   VERSION: "latest"
   SLACK_CHANNEL: "smarter"
+  # the egress proxy, Smokescreen, in report mode (ADR-038, phase 4): the app's, the workers', Beat's and the
+  # Jobs' requests go through it, and it logs every host they contact. It needs smarter-infrastructure's network
+  # policies for smarter-egress. See docs/source/smarter-framework/smarter-on-kubernetes/egress-proxy.rst.
+  EGRESS_PROXY_ENABLED: "true"
+  # KEDA (issue #1097): the Celery workers scale on their queues' length as well as on CPU. It needs
+  # smarter-infrastructure's KEDA operator, and Redis restarted once with the user keda.
+  KEDA_ENABLED: "true"
 
 jobs:
   #----------------------------------------------------------------------------
@@ -168,13 +175,9 @@ jobs:
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-pat: ${{ secrets.DOCKERHUB_PAT }}
           dockerhub-tag: ${{ env.VERSION }}
-          # the egress proxy (ADR-038, phase 4): on with the repository variable
-          # EGRESS_PROXY_ENABLED=true, once smarter-infrastructure's network
-          # policies for it are applied.
-          egress-proxy-enabled: ${{ vars.EGRESS_PROXY_ENABLED == 'true' }}
-          # KEDA (issue #1097): on with the repository variable KEDA_ENABLED=true, once
-          # smarter-infrastructure's KEDA operator and Redis user keda are applied.
-          keda-enabled: ${{ vars.KEDA_ENABLED == 'true' }}
+          # the egress proxy and KEDA, from env above
+          egress-proxy-enabled: ${{ env.EGRESS_PROXY_ENABLED }}
+          keda-enabled: ${{ env.KEDA_ENABLED }}
           fernet-encryption-key: ${{ secrets.FERNET_ENCRYPTION_KEY }}
           fireworks-api-key: ${{ secrets.FIREWORKS_API_KEY }}
           google-service-account-b64: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_B64 }}

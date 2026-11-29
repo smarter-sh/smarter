@@ -948,9 +948,12 @@ redis:
     # the tool worker could push a task to the infrastructure worker, which holds the Kubernetes Role and
     # the IAM role, or read every session.
     #
-    # KEDA's operator (keda above, issue #1097) is the user keda, which may run LLEN on the four Celery
-    # queues and nothing else, besides what a client needs to connect (PING, HELLO, SELECT, CLIENT SETINFO
-    # and SETNAME): it reads their lengths to scale the workers, and can read no message.
+    # KEDA's operator (keda above, issue #1097) is the user keda, which may run LLEN and TYPE on the four
+    # Celery queues and nothing else, besides what a client needs to connect (PING, HELLO, SELECT, CLIENT
+    # SETINFO and SETNAME): it reads their lengths to scale the workers, and can read no message. KEDA's
+    # Redis scaler sends a Lua script with EVAL, which calls TYPE, then LLEN (redis_scaler.go, KEDA 2.21),
+    # so it may run EVAL too. Redis checks every command that a script runs against the user's ACL, keys
+    # included, so a script of keda's can still run only TYPE and LLEN, on the four queues.
     #
     # The users' passwords are in smarter-infrastructure's Secret smarter-redis-users, keys tools,
     # extensions and keda, mounted
@@ -978,7 +981,7 @@ redis:
         fi
       - |
         if [[ -f /opt/bitnami/redis/users/keda ]]; then
-          printf '\n%s\n' "user keda on >$(< /opt/bitnami/redis/users/keda) ~default_celery_task_queue ~infrastructure_celery_task_queue ~tools_celery_task_queue ~extensions_celery_task_queue -@all +llen +ping +hello +select +client|setinfo +client|setname" >> /opt/bitnami/redis/etc/master.conf
+          printf '\n%s\n' "user keda on >$(< /opt/bitnami/redis/users/keda) ~default_celery_task_queue ~infrastructure_celery_task_queue ~tools_celery_task_queue ~extensions_celery_task_queue -@all +llen +type +eval +ping +hello +select +client|setinfo +client|setname" >> /opt/bitnami/redis/etc/master.conf
         fi
       - |
         if [[ -f /opt/bitnami/redis/users/extensions ]]; then
