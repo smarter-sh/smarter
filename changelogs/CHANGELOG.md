@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.8-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.8-alpha.1...v1.0.8-alpha.2) (2026-11-29)
+
+### Bug Fixes
+
+* **cache:** look up a cache client's circuit breaker on each command ([b2c8ac5](https://github.com/smarter-sh/smarter/commit/b2c8ac510f8edb0fca971c13941aafe0c0baff60))
+
+### Refactoring
+
+* **llmclient:** queue every llmclient task from tasks/queue.py ([027f880](https://github.com/smarter-sh/smarter/commit/027f880c0cff970b9d3b669a2f6c34d2d7c851f8)), closes [#1098](https://github.com/smarter-sh/smarter/issues/1098) [#1098](https://github.com/smarter-sh/smarter/issues/1098)
+
 ## [1.0.8-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.7...v1.0.8-alpha.1) (2026-11-29)
 
 ### Bug Fixes
