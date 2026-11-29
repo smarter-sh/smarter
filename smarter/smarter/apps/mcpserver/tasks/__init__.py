@@ -16,7 +16,6 @@ from .queue import (
     queue_index_repositories,
     queue_index_repository,
     queue_indexing,
-    queue_indexing_key,
 )
 
 __all__ = [
@@ -24,5 +23,4 @@ __all__ = [
     "queue_index_repositories",
     "queue_index_repository",
     "queue_indexing",
-    "queue_indexing_key",
 ]
