@@ -9,7 +9,7 @@ and every request that queues a task waits again: a request that queues a journa
 :func:`delay_through_breaker` sends the task through the circuit breaker of the broker's Redis server, from
 :mod:`smarter.lib.cache.client`. When the broker and the cache share a server, they share its breaker, so a cache
 command that times out also makes the next publish fail at once, and the other way round. A caller catches the
-error as it already does when the broker is down, e.g. :func:`smarter.lib.journal.tasks.queue_journal_entry` saves
+error as it already does when the broker is down, e.g. :func:`smarter.lib.journal.tasks.queue.queue_journal_entry` saves
 the entry itself.
 """
 

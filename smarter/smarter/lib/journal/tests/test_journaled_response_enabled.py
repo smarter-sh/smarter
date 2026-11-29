@@ -21,7 +21,7 @@ from smarter.lib.journal.http import (
     SmarterJournaledJsonResponse,
 )
 from smarter.lib.journal.models import SAMJournal
-from smarter.lib.journal.tasks import write_journal_entry
+from smarter.lib.journal.tasks.entries import write_journal_entry
 from smarter.lib.unittest.narrowing import json_object
 
 

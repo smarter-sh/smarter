@@ -5,7 +5,7 @@ Every response of the cli api, and of other Smarter apis, is a :class:`SmarterJo
 or a :class:`SmarterJournaledJsonErrorResponse`. Each adds the api version and metadata envelope to
 its data, and, while the ``ENABLE_JOURNAL`` switch is on, queues the request and response to be
 saved as a :class:`~smarter.lib.journal.models.SAMJournal` entry by a Celery worker
-(:func:`smarter.lib.journal.tasks.create_journal_entry`).
+(:func:`smarter.lib.journal.tasks.entries.create_journal_entry`).
 """
 
 from collections.abc import Sequence
@@ -39,7 +39,8 @@ from .contract.models import (
 from .enum import SmarterJournalCliCommands, SmarterJournalThings
 from .signals import journal_entry_failed
 from .sources import SAMJournalSource
-from .tasks import SAMJournalEntryRecord, queue_journal_entry
+from .tasks.entries import SAMJournalEntryRecord
+from .tasks.queue import queue_journal_entry
 
 logger = logging.getSmarterLogger(__name__)
 

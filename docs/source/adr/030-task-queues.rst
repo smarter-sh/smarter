@@ -9,7 +9,8 @@ for the tool worker: each takes effect when smarter-infrastructure has created i
 deployed. Rule 6 is implemented for every worker. Rule 7 is declined (issue #1074). Rule 9 is proposed.
 Rule 10, which came after the security rules and is numbered after them so that references to rules 5 to 9
 stay valid, holds for the llmclient, vectorstore, account, llmhost, provider, prompt, mcpclient, orchestrator,
-mcpserver and llmtool apps (issue #1098); the other apps that queue tasks follow it one by one.
+mcpserver and llmtool apps, and the Smarter Journal (issue #1098); the other apps that queue tasks follow it one by
+one.
 
 Context
 -------
