@@ -25,11 +25,11 @@ class InfrastructureNotReadyError(SmarterInfrastructureError):
     """An infrastructure service is not authenticated, or not connected."""
 
 
-class InfrastructureResourceNotFound(SmarterInfrastructureError):
+class InfrastructureResourceNotFoundError(SmarterInfrastructureError):
     """An infrastructure resource, e.g. a DNS zone or a certificate, does not exist."""
 
 
-class InfrastructureTimeout(SmarterInfrastructureError):
+class InfrastructureTimeoutError(SmarterInfrastructureError):
     """An infrastructure resource did not reach the expected state in time."""
 
 
@@ -37,11 +37,11 @@ class DNSServiceError(SmarterInfrastructureError):
     """The DNS service failed."""
 
 
-class DNSZoneNotFound(DNSServiceError, InfrastructureResourceNotFound):
+class DNSZoneNotFoundError(DNSServiceError, InfrastructureResourceNotFoundError):
     """A DNS zone does not exist."""
 
 
-class DNSRecordTimeout(DNSServiceError, InfrastructureTimeout):
+class DNSRecordTimeoutError(DNSServiceError, InfrastructureTimeoutError):
     """A DNS record did not appear in its zone in time."""
 
 
@@ -49,15 +49,15 @@ class CertificateServiceError(SmarterInfrastructureError):
     """The certificate service failed."""
 
 
-class CertificateNotFound(CertificateServiceError, InfrastructureResourceNotFound):
+class CertificateNotFoundError(CertificateServiceError, InfrastructureResourceNotFoundError):
     """A certificate does not exist."""
 
 
-class CertificateNotIssued(CertificateServiceError):
+class CertificateNotIssuedError(CertificateServiceError):
     """A certificate exists, but is not issued."""
 
 
-class CertificateTimeout(CertificateServiceError, InfrastructureTimeout):
+class CertificateTimeoutError(CertificateServiceError, InfrastructureTimeoutError):
     """A certificate was not issued, or its validation records were not generated, in time."""
 
 
@@ -82,18 +82,18 @@ class StorageServiceError(SmarterInfrastructureError):
 
 
 __all__ = [
-    "CertificateNotFound",
-    "CertificateNotIssued",
+    "CertificateNotFoundError",
+    "CertificateNotIssuedError",
     "CertificateServiceError",
-    "CertificateTimeout",
-    "DNSRecordTimeout",
+    "CertificateTimeoutError",
+    "DNSRecordTimeoutError",
     "DNSServiceError",
-    "DNSZoneNotFound",
+    "DNSZoneNotFoundError",
     "EmailServiceError",
     "InfrastructureConfigurationError",
     "InfrastructureNotReadyError",
-    "InfrastructureResourceNotFound",
-    "InfrastructureTimeout",
+    "InfrastructureResourceNotFoundError",
+    "InfrastructureTimeoutError",
     "KubernetesServiceError",
     "LogServiceError",
     "SlackServiceError",

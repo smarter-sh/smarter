@@ -16,7 +16,7 @@ from django import http
 
 from smarter.apps.account.data_export import (
     DataExportOverviewResponse,
-    DataExportStartRefused,
+    DataExportStartRefusedError,
     DataExportStatusResponse,
 )
 from smarter.apps.account.models import DataExport
@@ -56,7 +56,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
         """
         try:
             export, started = queue_create_data_export(request.user)
-        except DataExportStartRefused as e:
+        except DataExportStartRefusedError as e:
             logger.info("refused a data export for %s: %s", request.user, e)
             return http.JsonResponse(status=HTTPStatus.TOO_MANY_REQUESTS.value, data={"error": str(e)})
         status = HTTPStatus.ACCEPTED if started else HTTPStatus.OK

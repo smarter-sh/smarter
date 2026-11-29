@@ -26,7 +26,7 @@ from smarter.apps.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.typing import required
 
@@ -371,22 +371,22 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
 
     def test_deploy(self):
         """Test that deploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
         """Test that undeploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
         """Test that prompt() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_logs_returns_ok(self):
         """Test that logs() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)
 
     def test_cached_manifest_of_the_wrong_type(self):

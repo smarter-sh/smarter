@@ -349,13 +349,14 @@ global:
 api:
   replicaCount: 2
   # The number of uvicorn worker processes in each app pod (uvicorn --workers). Each worker
-  # is a separate Python process that loads all of Django, about 420 MB at rest, and runs
+  # is a separate Python process that loads all of Django, about 300 MB at rest, and runs
   # Python on at most one core at a time, so match it to resources.requests.cpu (one worker
-  # per core) and grow resources.requests.memory with it. Django's synchronous code runs on
-  # a thread pool inside each worker, so a worker that waits on an LLM provider keeps
-  # serving other requests. Capacity beyond that comes from more pods (hpa), not more
-  # workers per pod.
-  workers: 2
+  # per core) and grow resources.requests.memory with it. uvicorn starts each worker as a
+  # new interpreter, so its workers share no memory (issue #1118). Django's synchronous
+  # code runs on a thread pool inside each worker, so a worker that waits on an LLM
+  # provider keeps serving other requests. Capacity beyond that comes from more pods (hpa),
+  # not more workers per pod.
+  workers: 1
   # The most concurrent connections and tasks that each uvicorn worker accepts
   # (uvicorn --limit-concurrency). Above it, uvicorn answers 503 at once instead of
   # accepting the request. Without a limit, every request gets its own thread for
@@ -385,11 +386,11 @@ api:
     requests:
       # One core per uvicorn worker (api.workers).
       cpu: "1"
-      # About 420 MB for each of the 2 uvicorn workers (api.workers), plus headroom for
-      # the threads and buffers of requests in flight. The scheduler only places a pod
-      # on a node with this much memory free, and the HorizontalPodAutoscaler measures
-      # memory utilization against it.
-      memory: "1280Mi"
+      # About 300 MB for the uvicorn worker (api.workers) at rest, plus headroom for the
+      # threads and buffers of requests in flight. The scheduler only places a pod on a
+      # node with this much memory free, and the HorizontalPodAutoscaler measures memory
+      # utilization against it.
+      memory: "768Mi"
     limits:
       cpu: "2"
       memory: "2Gi"
@@ -436,6 +437,15 @@ service:
 # the infrastructure worker used about 1.1Gi with 4 of them, and beat about 380Mi.
 worker:
   replicaCount: 2
+  # How the worker runs its tasks (celery worker --pool), and how many at once (--concurrency).
+  # prefork runs each task in a process of its own, forked from the worker's main process, which
+  # freezes its objects first so that the processes share their memory (issue #1118). threads runs
+  # them in threads of one process, which uses less memory, about 80Mi less per pod at rest with 4
+  # tasks, and more under load. The tasks wait on the network, not the cpu, so threads suit them.
+  # But Celery enforces the task time limit (CELERY_TASK_TIME_LIMIT, 30 minutes) only with prefork,
+  # by killing the process: with threads, a task that hangs holds its thread until the pod restarts.
+  pool: prefork
+  concurrency: 5
   resources:
     requests:
       cpu: "250m"
@@ -448,6 +458,15 @@ worker:
 # cloud, Kubernetes and DNS resources. See templates/deployment-worker-infrastructure.yaml.
 workerInfrastructure:
   replicaCount: 1
+  # How the worker runs its tasks (celery worker --pool), and how many at once (--concurrency).
+  # prefork runs each task in a process of its own, forked from the worker's main process, which
+  # freezes its objects first so that the processes share their memory (issue #1118). threads runs
+  # them in threads of one process, which uses less memory, about 80Mi less per pod at rest with 4
+  # tasks, and more under load. The tasks wait on the network, not the cpu, so threads suit them.
+  # But Celery enforces the task time limit (CELERY_TASK_TIME_LIMIT, 30 minutes) only with prefork,
+  # by killing the process: with threads, a task that hangs holds its thread until the pod restarts.
+  pool: prefork
+  concurrency: 4
   resources:
     requests:
       cpu: "250m"
@@ -469,10 +488,15 @@ workerInfrastructure:
 workerTools:
   enabled: false
   replicaCount: 2
-  # concurrent tool calls per pod, each a prefork process of about 0.2 to 0.4 GiB: 4 used 1.04 GiB in
-  # all. Tool calls wait on the network, rarely on the cpu, so scale with replicaCount rather than past
-  # what resources.limits.memory holds.
+  # concurrent tool calls per pod, threads of one process (pool). Tool calls wait on the network, rarely
+  # on the cpu, so scale with replicaCount rather than past what resources.limits.memory holds.
   concurrency: 4
+  # threads or prefork (celery worker --pool), as worker.pool describes. threads by default: tool calls
+  # wait on the network, each kind of call has a timeout of its own, and the app stops waiting for a call
+  # after at most 10 minutes, so Celery's time limit, which only prefork enforces, is a last resort here.
+  # One process already runs every call, one after another, and holds no credential but each call's own.
+  # The Extension worker is always prefork: each Extension call needs a process of its own.
+  pool: threads
   resources:
     requests:
       cpu: "250m"
@@ -595,8 +619,8 @@ hpa:
   minReplicas: 3
   maxReplicas: 25
   targetCPUUtilizationPercentage: 75
-  # Measured against api.resources.requests.memory. The 2 uvicorn workers of an idle
-  # pod already use about 66% of their 1280Mi request, and Python rarely returns memory
+  # Measured against api.resources.requests.memory. The uvicorn worker of an idle pod
+  # already uses about half of its 768Mi request, and Python rarely returns memory
   # to the operating system, so a lower target would keep the app scaled out after
   # the load is gone. Leave it empty to scale on CPU only.
   targetMemoryUtilizationPercentage: 90
@@ -620,7 +644,7 @@ hpa:
 
 # KEDA (issue #1097): the Celery workers scale on the length of their own queue, as well as on CPU. CPU is
 # a poor signal for a queue worker: a task that waits on the network uses almost none, while hundreds of
-# tasks wait behind it. With enabled, each worker gets a KEDA ScaledObject (templates/scaledobject-workers.yaml),
+# tasks wait behind it. When enabled, each worker gets a KEDA ScaledObject (templates/scaledobject-workers.yaml),
 # which creates and owns its HorizontalPodAutoscaler, in place of hpa-worker.yaml, and the workers'
 # Deployments leave their replicas to it. Each scales out by one replica per listLength waiting tasks, or
 # when its pods' CPU passes cpuUtilization, between minReplicas and maxReplicas. Never to zero: Beat's

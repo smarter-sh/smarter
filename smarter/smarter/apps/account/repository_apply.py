@@ -79,7 +79,7 @@ MAX_OUTPUT_CHARACTERS = 20_000
 """The longest output of one manifest that is kept: its end."""
 
 
-class RepositoryApplyRefused(Exception):
+class RepositoryApplyRefusedError(Exception):
     """The user may not start a batch apply now, or the url isn't a public GitHub repository's."""
 
 
@@ -90,19 +90,19 @@ def normalize_repository_url(url: str) -> str:
     :param url: The url that the user gave, e.g. ``https://github.com/smarter-sh/stackademy.git``.
     :returns: e.g. ``https://github.com/smarter-sh/stackademy``.
     :rtype: str
-    :raises RepositoryApplyRefused: If it isn't the url of a repository on GitHub.
+    :raises RepositoryApplyRefusedError: If it isn't the url of a repository on GitHub.
     """
     url = url.strip()
     if url.endswith(".git"):
         url = url[: -len(".git")]
     match = GITHUB_REPOSITORY_URL.match(url)
     if match is None:
-        raise RepositoryApplyRefused(
+        raise RepositoryApplyRefusedError(
             _("Enter the url of a public GitHub repository, e.g. https://github.com/smarter-sh/example-manifests.")
         )
     repo = match.group("repo")
     if repo in (".", ".."):
-        raise RepositoryApplyRefused(_("That isn't the url of a GitHub repository."))
+        raise RepositoryApplyRefusedError(_("That isn't the url of a GitHub repository."))
     normalized = f"https://github.com/{match.group('owner')}/{repo}"
     return normalized
 
@@ -542,7 +542,7 @@ __all__ = [
     "REPOSITORY_APPLIES_PER_DAY",
     "RepositoryApplyListResponse",
     "RepositoryApplyManifestResponse",
-    "RepositoryApplyRefused",
+    "RepositoryApplyRefusedError",
     "RepositoryApplyResponse",
     "RepositoryLoader",
     "normalize_repository_url",

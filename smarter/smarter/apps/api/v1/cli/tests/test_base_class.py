@@ -32,8 +32,8 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalApiResponseKeys
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
 )
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -223,7 +223,7 @@ class TestCliExceptionClassification(SmarterTestBase):
             (raised_from(SAMTestBrokerError("failed"), DjangoValidationError("bad")), HTTPStatus.BAD_REQUEST),
             # a broker error that a database error caused is not the client's error
             (raised_from(SAMTestBrokerError("failed"), OperationalError("gone")), HTTPStatus.INTERNAL_SERVER_ERROR),
-            (SAMBrokerErrorNotFound("missing"), HTTPStatus.NOT_FOUND),
+            (SAMBrokerNotFoundError("missing"), HTTPStatus.NOT_FOUND),
             (SAMBrokerInternalError("bug"), HTTPStatus.INTERNAL_SERVER_ERROR),
             (APIV1CLIViewError("bug"), HTTPStatus.INTERNAL_SERVER_ERROR),
             (RuntimeError("bug"), HTTPStatus.INTERNAL_SERVER_ERROR),
@@ -272,7 +272,7 @@ class TestCliExceptionClassification(SmarterTestBase):
         self.assertIn("unexpected", description)
 
         # other errors, e.g. not found, keep their own message
-        self.assertIsNone(describe_exception(SAMBrokerErrorNotFound("missing"), HTTPStatus.NOT_FOUND))
+        self.assertIsNone(describe_exception(SAMBrokerNotFoundError("missing"), HTTPStatus.NOT_FOUND))
 
 
 class TestCliBaseApiViewMembers(SmarterTestBase):

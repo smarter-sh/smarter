@@ -20,7 +20,7 @@ from smarter.apps.account.data_export import (
     DATA_EXPORTS_PER_DAY,
     REDACTED_SECRET_VALUE,
     DataExportOverviewResponse,
-    DataExportStartRefused,
+    DataExportStartRefusedError,
     DataExportStatusResponse,
     ExportResource,
     delete_expired_data_exports,
@@ -224,7 +224,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         """A user may start only a few exports a day."""
         for _ in range(DATA_EXPORTS_PER_DAY):
             DataExport.objects.create(user=self.user, status=DataExportStatus.SUCCEEDED)
-        with self.assertRaises(DataExportStartRefused):
+        with self.assertRaises(DataExportStartRefusedError):
             queue_create_data_export(self.user)
         self.account_tasks["create_data_export"].delay.assert_not_called()
         overview = DataExportOverviewResponse.for_user(self.user)
@@ -236,7 +236,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         with (
             # the queue function reads the latest export, with the name it imported.
             patch("smarter.apps.account.tasks.queue.latest_data_export", return_value=None),
-            self.assertRaises(DataExportStartRefused),
+            self.assertRaises(DataExportStartRefusedError),
         ):
             queue_create_data_export(user)
 

@@ -47,7 +47,7 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 _RequestDataT = TypeVar("_RequestDataT")
 
 
-class SmarterPassthroughInvalidRequest(ValueError):
+class SmarterPassthroughInvalidRequestError(ValueError):
     """The openai SDK rejected a passthrough request's body before sending it, e.g. for an unknown parameter."""
 
 
@@ -125,10 +125,10 @@ class OpenAIPassthroughClient(SmarterHelperMixin):
         answers with the same status.
 
         :param e: The exception raised by the provider call.
-        :returns: The provider's 4xx status, 400 for :class:`SmarterPassthroughInvalidRequest`, or
+        :returns: The provider's 4xx status, 400 for :class:`SmarterPassthroughInvalidRequestError`, or
             None if ``e`` is neither.
         """
-        if isinstance(e, SmarterPassthroughInvalidRequest):
+        if isinstance(e, SmarterPassthroughInvalidRequestError):
             return HTTPStatus.BAD_REQUEST
         if not isinstance(e, openai.APIStatusError):
             return None
@@ -190,14 +190,14 @@ class OpenAIPassthroughClient(SmarterHelperMixin):
 
         :param data: The chat completion request body.
         :returns: The provider's chat completion.
-        :raises SmarterPassthroughInvalidRequest: If the openai SDK rejects the body before sending
+        :raises SmarterPassthroughInvalidRequestError: If the openai SDK rejects the body before sending
             it, e.g. for an unknown parameter.
         """
         try:
             return openai.chat.completions.create(**data)
         except TypeError as e:
             # the SDK rejects an unknown or missing parameter before sending the request: the client's error.
-            raise SmarterPassthroughInvalidRequest(str(e)) from e
+            raise SmarterPassthroughInvalidRequestError(str(e)) from e
 
     def handler(
         self,
@@ -221,7 +221,7 @@ class OpenAIPassthroughClient(SmarterHelperMixin):
             not authenticated, 404 when the Provider is not found, 400 when the body is not JSON,
             the provider's own 4xx when it rejects the request as invalid, 502 when the provider
             fails (its 5xx, a timeout or a connection error), or 500 for any other error.
-        :raises SmarterBudgetExceeded: If a budget's resource lock forbids charges to the user
+        :raises SmarterBudgetExceededError: If a budget's resource lock forbids charges to the user
             profile.
         """
         charge_authorization(user_profile.record_locator, self.__class__.__name__)

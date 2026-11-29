@@ -30,7 +30,7 @@ from smarter.apps.account.models import (
 )
 from smarter.apps.account.repository_apply import (
     REPOSITORY_APPLIES_PER_DAY,
-    RepositoryApplyRefused,
+    RepositoryApplyRefusedError,
     RepositoryApplyResponse,
     RepositoryLoader,
     normalize_repository_url,
@@ -143,7 +143,7 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
         ]
         for url in refused:
             with self.subTest(url=url):
-                with self.assertRaises(RepositoryApplyRefused):
+                with self.assertRaises(RepositoryApplyRefusedError):
                     normalize_repository_url(url)
 
     def test_tail(self):
@@ -281,11 +281,11 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
         delay.assert_not_called()
 
     def test_start_refuses(self):
-        with self.assertRaises(RepositoryApplyRefused):
+        with self.assertRaises(RepositoryApplyRefusedError):
             queue_apply_repository(self.user_profile, "https://example.com/a/b")
         for _ in range(REPOSITORY_APPLIES_PER_DAY):
             self.new_run(status=RepositoryApplyStatus.FINISHED)
-        with self.assertRaisesRegex(RepositoryApplyRefused, "a day"):
+        with self.assertRaisesRegex(RepositoryApplyRefusedError, "a day"):
             queue_apply_repository(self.user_profile, URL)
 
     def test_a_stale_run_is_reported_failed(self):

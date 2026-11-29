@@ -18,16 +18,16 @@ which properly formats the error details for CLI client consumption.
         except Exception as e:
             status: int = HTTPStatus.INTERNAL_SERVER_ERROR.value
 
-            if type(e) in (SAMBrokerErrorNotImplemented,):
+            if type(e) in (SAMBrokerNotImplementedError,):
                 status = HTTPStatus.NOT_IMPLEMENTED.value
-            elif type(e) in (SAMBrokerErrorNotReady,):
+            elif type(e) in (SAMBrokerNotReadyError,):
                 status = HTTPStatus.SERVICE_UNAVAILABLE.value
-            elif type(e) in (SAMBrokerErrorNotFound,):
+            elif type(e) in (SAMBrokerNotFoundError,):
                 status = HTTPStatus.NOT_FOUND.value
             elif type(e) in (SAMBrokerReadOnlyError,):
                 status = HTTPStatus.METHOD_NOT_ALLOWED.value
             elif type(e) in (
-                SmarterAPIV1CLIViewErrorNotAuthenticated,
+                SmarterAPIV1CLIViewNotAuthenticatedError,
                 SmarterInvalidApiKeyError,
                 SmarterTokenError,
                 NotAuthenticated,
@@ -39,7 +39,7 @@ which properly formats the error details for CLI client consumption.
                 SAMBrokerError,
                 SmarterValueError,
                 SmarterIlligalInvocationError,
-                SmarterBusinessRuleViolation,
+                SmarterBusinessRuleViolationError,
             ):
                 status = HTTPStatus.BAD_REQUEST.value
             elif type(e) in (

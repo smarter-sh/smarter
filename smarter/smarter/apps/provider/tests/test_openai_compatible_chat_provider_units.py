@@ -10,7 +10,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 
 from smarter.apps.account.models import ChargeTypes
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.services.text_completion.lib import (
     chat_provider_base as base_module,
@@ -129,7 +129,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         with patch.object(module.PluginMeta, "get_cached_object", return_value=plugin_meta):
             with patch.object(module, "charge_authorization"):
                 self.assertIsNone(self.client.tool_budget_refusal(f"{PLUGIN_PREFIX}_1"))
-            with patch.object(module, "charge_authorization", side_effect=SmarterBudgetExceeded("over budget")):
+            with patch.object(module, "charge_authorization", side_effect=SmarterBudgetExceededError("over budget")):
                 refusal_text = self.client.tool_budget_refusal(f"{PLUGIN_PREFIX}_1")
         assert refusal_text is not None
         refusal = json.loads(refusal_text)

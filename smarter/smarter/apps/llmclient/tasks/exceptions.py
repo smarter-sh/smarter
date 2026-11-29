@@ -3,11 +3,11 @@
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 
 
-class LLMClientCustomDomainNotFound(SmarterLLMClientException):
+class LLMClientCustomDomainNotFoundError(SmarterLLMClientException):
     """Raised when the custom domain for the llmclient is not found."""
 
 
-class LLMClientCustomDomainExists(SmarterLLMClientException):
+class LLMClientCustomDomainExistsError(SmarterLLMClientException):
     """Raised when the custom domain for the llmclient already exists."""
 
 

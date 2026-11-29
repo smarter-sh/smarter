@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.infrastructure.const import CloudProviders
 from smarter.apps.infrastructure.exceptions import (
-    DNSRecordTimeout,
+    DNSRecordTimeoutError,
     DNSServiceError,
-    DNSZoneNotFound,
+    DNSZoneNotFoundError,
     InfrastructureNotReadyError,
 )
 from smarter.apps.infrastructure.models import InfrastructureResource
@@ -92,7 +92,7 @@ class TestDNSZones(InfrastructureTestBase):
     def test_get_name_servers(self):
         zone = self.dns.add_zone("example.com")
         self.assertEqual(self.dns.get_name_servers(zone.id), zone.name_servers)
-        with self.assertRaises(DNSZoneNotFound):
+        with self.assertRaises(DNSZoneNotFoundError):
             self.dns.get_name_servers("ZNOPE")
 
     def test_delete_zone(self):
@@ -181,7 +181,7 @@ class TestDNSRecords(InfrastructureTestBase):
             patch.object(self.dns, "_upsert_record"),
             patch.object(self.dns, "_sleep", sleep),
         ):
-            with self.assertRaises(DNSRecordTimeout):
+            with self.assertRaises(DNSRecordTimeoutError):
                 self.dns.get_or_create_record(self.zone.id, "www.example.com", "A", values=["192.0.2.1"])
         self.assertEqual(sleep.call_count, 2)
 
@@ -191,7 +191,7 @@ class TestDNSRecords(InfrastructureTestBase):
             patch.object(self.dns, "_upsert_record"),
             patch.object(self.dns, "_sleep") as sleep,
         ):
-            with self.assertRaisesRegex(DNSRecordTimeout, "after 1 attempts"):
+            with self.assertRaisesRegex(DNSRecordTimeoutError, "after 1 attempts"):
                 self.dns.get_or_create_record(
                     self.zone.id, "www.example.com", "A", values=["192.0.2.1"], max_attempts=1
                 )
@@ -250,7 +250,7 @@ class TestDNSRecords(InfrastructureTestBase):
 
     def test_create_domain_a_record_without_parent_a_record(self):
         self.dns.add_zone("bare.example.org")
-        with self.assertRaises(DNSZoneNotFound):
+        with self.assertRaises(DNSZoneNotFoundError):
             self.dns.create_domain_a_record("app.bare.example.org", "bare.example.org")
 
 

@@ -28,9 +28,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -261,7 +261,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
         :returns: The manifest's model dump.
         :raises SAMSmarterAuthTokenBrokerError: If the broker has no SmarterAuthToken.
-        :raises SAMBrokerErrorNotFound: If the broker has no manifest.
+        :raises SAMBrokerNotFoundError: If the broker has no manifest.
         """
         logger.debug("called")
         if not isinstance(self.smarter_auth_token, SmarterAuthToken):
@@ -271,7 +271,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 command=None,
             )
         if self.manifest is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Manifest not set for {self.kind} broker. Cannot describe.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.DESCRIBE,
@@ -651,7 +651,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :returns: The journaled response, with the command result.
         :raises SAMSmarterAuthTokenBrokerError: If the requesting user doesn't administer the account, or may not
             manage keys for the manifest's user (see :meth:`check_api_key_user`).
-        :raises SAMBrokerErrorNotReady: If the broker has no manifest.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
         :raises SAMBrokerError: If the token can't be built or saved.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
@@ -683,7 +683,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
             )
 
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not set for {self.kind} broker. Cannot apply.",
                 thing=self.thing,
                 command=command,
@@ -751,11 +751,11 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param request: The request.
         :param args: Positional arguments, unused.
         :param kwargs: Keyword arguments from the cli api url.
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -766,7 +766,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param kwargs: Keyword arguments from the cli api url.
         :returns: The journaled response, with the manifest as its data.
         :raises SAMSmarterAuthTokenBrokerError: If the manifest can't be built.
-        :raises SAMBrokerErrorNotFound: If there is no such token.
+        :raises SAMBrokerNotFoundError: If there is no such token.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -786,7 +786,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 raise SAMSmarterAuthTokenBrokerError(
                     f"{self.kind} {self.smarter_auth_token.name} error: {str(e)}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: SmarterAuthToken) -> SAMDependents:
@@ -833,7 +833,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param kwargs: Keyword arguments from the cli api url.
         :returns: The journaled response, with empty data.
         :raises SAMSmarterAuthTokenBrokerError: If the user is not staff, or the delete fails.
-        :raises SAMBrokerErrorNotReady: If there is no such token.
+        :raises SAMBrokerNotReadyError: If there is no such token.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -867,7 +867,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 raise SAMSmarterAuthTokenBrokerError(
                     f"Failed to delete {self.kind} {self.smarter_auth_token.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -877,7 +877,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param args: Positional arguments, unused.
         :param kwargs: Keyword arguments from the cli api url.
         :returns: The journaled response, with the command result.
-        :raises SAMBrokerErrorNotReady: If there is no such token.
+        :raises SAMBrokerNotReadyError: If there is no such token.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -889,7 +889,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         self.set_and_verify_name_param(command=command)
 
         if not self.smarter_auth_token:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
 
         if not self.smarter_auth_token.is_active:
             self.smarter_auth_token.is_active = True
@@ -917,7 +917,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param args: Positional arguments, unused.
         :param kwargs: Keyword arguments from the cli api url.
         :returns: The journaled response, with the command result.
-        :raises SAMBrokerErrorNotReady: If there is no such token.
+        :raises SAMBrokerNotReadyError: If there is no such token.
         """
         logger.debug(
             "called for %s with args: %s, kwargs: %s",
@@ -934,7 +934,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 self.smarter_auth_token.save()
                 self.smarter_auth_token.refresh_from_db()
         else:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
         return self.json_response_ok(command=command, data=self.command_result())
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -944,8 +944,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         :param request: The request.
         :param args: Positional arguments, unused.
         :param kwargs: Keyword arguments from the cli api url.
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called with args: %s, kwargs: %s", args, kwargs)
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Logs are not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Logs are not implemented", thing=self.kind, command=command)

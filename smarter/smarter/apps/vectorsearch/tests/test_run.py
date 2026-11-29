@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from rest_framework.test import APIClient
 
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.vectorsearch import run
 from smarter.apps.vectorsearch.api.v1.views import default
@@ -83,7 +83,7 @@ class TestVectorsearchRun(OpenApiResponseMixin, VectorstoreTestBase):
         self.assertIn("not valid", self.run_search({}, HTTPStatus.BAD_REQUEST)["detail"])
         self.assertIn("query", self.run_search({"query": " "}, HTTPStatus.BAD_REQUEST)["detail"])
         # the view runs the Vectorsearch with run_vectorsearch(), which checks the budgets.
-        with patch.object(run, "charge_authorization", side_effect=SmarterBudgetExceeded("over budget")):
+        with patch.object(run, "charge_authorization", side_effect=SmarterBudgetExceededError("over budget")):
             self.assertEqual(self.run_search({"query": "x"}, HTTPStatus.PAYMENT_REQUIRED)["detail"], "over budget")
         self.vectorsearch.is_enabled = False
         self.vectorsearch.save()

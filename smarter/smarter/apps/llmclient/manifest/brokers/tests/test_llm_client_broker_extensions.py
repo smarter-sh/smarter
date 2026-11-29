@@ -5,7 +5,7 @@ from django.test import RequestFactory
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import LLMClient, LLMClientExtensions
 from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.parsing import parse_manifest
 
 NAME = "test_llmclient_broker_extensions"
@@ -75,12 +75,12 @@ class TestLLMClientBrokerExtensions(ExtensionTestMixin):
 
     def test_apply_unknown_extension(self):
         """An extension that is not installed, or not available to the account, is not found."""
-        with self.assertRaisesRegex(SAMBrokerErrorNotFound, "not installed, or not available"):
+        with self.assertRaisesRegex(SAMBrokerNotFoundError, "not installed, or not available"):
             self.apply(["echo"])
         extension = self.install_echo()
         extension.all_accounts = False
         extension.save()
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.apply(["echo"])
         extension.accounts.add(self.account)
         _, response = self.apply(["echo"])

@@ -17,7 +17,7 @@ from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import LLMClient, LLMClientMCPClients
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.lib import json
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -75,7 +75,7 @@ class TestLLMClientMCPClients(TestSAMBrokerBaseClass, MCPClientTestBase, TestLLM
 
     def test_apply_unknown_mcpclient(self):
         """Test that applying an LLMClient with an unknown MCPClient fails."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.apply(["no_such_mcpclient"])
 
     def test_apply_shared_mcpclient(self):

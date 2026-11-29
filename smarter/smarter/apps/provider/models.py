@@ -25,7 +25,7 @@ from smarter.apps.account.utils import (
 )
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import (
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     SmarterConfigurationError,
     SmarterValueError,
 )
@@ -777,14 +777,14 @@ def get_provider(provider_name: str) -> Provider:
         raise SmarterValueError(f"Provider {provider_name} does not exist.") from e
 
     if not provider.user_profile.account.is_active:
-        raise SmarterBusinessRuleViolation(
+        raise SmarterBusinessRuleViolationError(
             f"Provider account {provider.user_profile.account.account_number} is not active."
         )
 
     # the Provider might be inactive for a variety of reasons: suspended, flagged, deprecated, or something else.
     # We don't care why we just want to know if it is active or not.
     if not provider.is_active:
-        raise SmarterBusinessRuleViolation(f"Provider {provider_name} is not active.")
+        raise SmarterBusinessRuleViolationError(f"Provider {provider_name} is not active.")
 
     logger.debug("Fetched and cached provider %s for provider_name: %s", provider, provider_name)
     return provider
@@ -853,7 +853,7 @@ def get_model_for_provider(provider_name: str, model_name: Optional[str] = None)
     # the Provider might be inactive for a variety of reasons: suspended, flagged, deprecated, or something else.
     # We don't care why we just want to know if it is active or not.
     if not provider.is_active:
-        raise SmarterBusinessRuleViolation(f"Provider {provider_name} is not active.")
+        raise SmarterBusinessRuleViolationError(f"Provider {provider_name} is not active.")
 
     # 3.) get the model for the provider
     if model_name is not None:
@@ -871,7 +871,7 @@ def get_model_for_provider(provider_name: str, model_name: Optional[str] = None)
     # it's verification tests fail.
     # Again, we don't care why it is inactive, we just want to know if it is active or not.
     if not model.is_active:
-        raise SmarterBusinessRuleViolation(f"Model {model_name} for provider {provider_name} is not active.")
+        raise SmarterBusinessRuleViolationError(f"Model {model_name} for provider {provider_name} is not active.")
 
     logger.debug("Fetched and cached model %s for provider_name: %s, model_name: %s", model, provider_name, model_name)
     return {

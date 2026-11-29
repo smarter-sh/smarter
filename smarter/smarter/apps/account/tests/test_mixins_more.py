@@ -4,7 +4,7 @@ from unittest.mock import PropertyMock, patch
 
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.common.exceptions import SmarterBusinessRuleViolation
+from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib.drf.models import SmarterAuthToken
 
 
@@ -34,12 +34,12 @@ class TestAccountMixinMore(TestAccountMixin):
     def test_setters_are_immutable(self):
         """Test that the account, account number and user can't be changed once they are set."""
         mixin = AccountMixin(user=self.admin_user)
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             mixin.user = self.non_admin_user
         self.assertEqual(mixin.account, self.account)
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             mixin.account = self.account
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             mixin.account_number = self.account.account_number
 
     def test_setters_to_none(self):

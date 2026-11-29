@@ -33,7 +33,7 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from smarter.apps.account.models import (
-    SmarterBudgetExceeded,
+    SmarterBudgetExceededError,
     UserProfile,
     charge_authorization,
 )
@@ -69,7 +69,7 @@ from .compute import ComputeProvisioner, ComputeState, computes_for, resolve_com
 from .discovery import ModelInfo, draft_manifest, get_catalog
 from .engines import get_engine
 from .exceptions import (
-    LLMHostBudgetExceeded,
+    LLMHostBudgetExceededError,
     LLMHostClusterError,
     LLMHostComputeError,
     LLMHostConfigurationError,
@@ -338,18 +338,18 @@ class LLMHostService:
 
         Running nodes are not removed: the budget only stops more of them being added.
 
-        :raises LLMHostBudgetExceeded: if a budget's resource lock forbids charges to one of them.
+        :raises LLMHostBudgetExceededError: if a budget's resource lock forbids charges to one of them.
         """
         resources = [llmhost.compute, llmhost.user_profile, llmhost.user_profile.account]
         try:
             charge_authorization([r.record_locator for r in resources if r is not None], self.__class__.__name__)
-        except SmarterBudgetExceeded as e:
+        except SmarterBudgetExceededError as e:
             llmhost.status = Status.ERROR.value
             llmhost.status_message = e.message
             llmhost.save(update_fields=["status", "status_message", "updated_at"])
             llmhost.record_event(EventType.ERROR.value, f"Launch refused: {e.message}")
             llmhost_launch_failed.send(sender=self.__class__, llmhost=llmhost, error=e.message)
-            raise LLMHostBudgetExceeded(e.message) from e
+            raise LLMHostBudgetExceededError(e.message) from e
 
     def check_launch(self, llmhost: LLMHost) -> tuple[SAMLLMHostSpec, RenderContext]:
         """
@@ -363,7 +363,7 @@ class LLMHostService:
 
         :param llmhost: The LLMHost.
         :returns: Its spec, and the render context of its resources.
-        :raises LLMHostBudgetExceeded: if a budget forbids more charges to its compute, its owner, or their account.
+        :raises LLMHostBudgetExceededError: if a budget forbids more charges to its compute, its owner, or their account.
         :raises LLMHostConfigurationError: if the spec is invalid, fits no compute, or a Secret is missing or empty.
         :raises LLMHostClusterError: if the cluster is unavailable.
         """
@@ -416,7 +416,7 @@ class LLMHostService:
         :raises LLMHostClusterError: if the cluster is unavailable, or rejects the resources.
         :raises LLMHostComputeError: if the compute's node group cannot be scaled. The resources
             are applied, so launching again retries.
-        :raises LLMHostBudgetExceeded: if a budget forbids more charges to its compute, its owner,
+        :raises LLMHostBudgetExceededError: if a budget forbids more charges to its compute, its owner,
             or their account. Nothing is applied.
         """
         spec, ctx = self.check_launch(llmhost)

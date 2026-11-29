@@ -13,8 +13,8 @@ from smarter.apps.account.manifest.models.user.model import SAMUser
 from smarter.apps.account.models import User, UserProfile
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -497,7 +497,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
     def test_chat_not_implemented(self):
         """Test prompt method raises not implemented."""
 
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_user_not_found(self):
@@ -505,7 +505,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(self.request)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.delete(self.request, {"name": "nonexistent-user"})
 
     def test_describe_user_not_found(self):
@@ -513,7 +513,7 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(self.request)
-        # with self.assertRaises(SAMBrokerErrorNotFound):
+        # with self.assertRaises(SAMBrokerNotFoundError):
         #     self.broker.describe(self.request, {"name": "nonexistent-user"})
         self.skipTest(
             "Skipping test_describe_user_not_found bc setupClass and setUp always find a way to get the manifest loaded."
@@ -638,7 +638,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         self.assertIsInstance(broker.manifest, SAMUser)
         self.patch_property("brokered_user", MagicMock())
         with patch.object(SAMUserBroker, "username", new_callable=PropertyMock, return_value="no_such_user"):
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 broker.describe(self.request)
         with (
             patch.object(User.objects, "get", return_value=self.admin_user),
@@ -647,7 +647,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
                 side_effect=UserProfile.DoesNotExist,
             ),
         ):
-            with self.assertRaises(SAMBrokerErrorNotFound):
+            with self.assertRaises(SAMBrokerNotFoundError):
                 broker.describe(self.request)
         with (
             patch.object(User.objects, "get", return_value=self.admin_user),
@@ -661,7 +661,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.broker
         self.patch_property("brokered_user", MagicMock())
         with patch.object(SAMUserBroker, "params", new_callable=PropertyMock, return_value="not a dict"):
-            with self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.assertRaises(SAMBrokerNotImplementedError):
                 broker.delete(self.request)
         user = MagicMock()
         user.delete.side_effect = RuntimeError("database down")

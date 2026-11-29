@@ -13,8 +13,8 @@ from smarter.apps.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.secret.models import Secret
 from smarter.lib.manifest.broker import (
     AbstractBroker,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -80,7 +80,7 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         """Apply isn't ready without a manifest."""
         broker = self.admin_broker(transformer=self.fake_transformer())
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.apply(self.request)
 
     def test_apply_requires_a_secret_transformer(self):
@@ -119,7 +119,7 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
     def test_delete_without_a_secret(self):
         """Delete isn't ready without a Secret."""
         broker = self.admin_broker()
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.delete(self.request)
         self.assertEqual(broker.dependencies(), [])
         self.assertIsNone(broker.django_orm_to_manifest_dict())
@@ -136,13 +136,13 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         """Describe can't find anything without a user profile."""
         broker = self.broker
         self.patch_property("user_profile", None)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request)
 
     def test_describe_a_secret_that_does_not_exist(self):
-        """Describe raises SAMBrokerErrorNotFound for an unknown name."""
+        """Describe raises SAMBrokerNotFoundError for an unknown name."""
         broker = self.broker
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request, name=f"no_such_secret_{self.hash_suffix}")
 
     def platform_secret(self) -> Secret:
@@ -160,7 +160,7 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         secret = self.platform_secret()
         broker = self.broker
         self.patch_property("user_profile", self.non_admin_user_profile)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request, name=secret.name)
 
     def test_get_omits_a_platform_secret(self):

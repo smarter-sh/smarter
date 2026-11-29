@@ -10,7 +10,7 @@ from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.provider.clients import (
     OpenAIPassthroughClient,
-    SmarterPassthroughInvalidRequest,
+    SmarterPassthroughInvalidRequestError,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -84,7 +84,7 @@ class TestOpenAIPassthroughClientFailureStatus(SmarterTestBase):
     def test_unknown_parameter_is_a_client_error(self, mock_create):
         """The SDK's TypeError for an unknown parameter becomes a 400, not a 500."""
         mock_create.side_effect = TypeError("create() got an unexpected keyword argument 'illegal_key'")
-        with self.assertRaises(SmarterPassthroughInvalidRequest) as context:
+        with self.assertRaises(SmarterPassthroughInvalidRequestError) as context:
             OpenAIPassthroughClient.send_chat_completion({"illegal_key": "illegal_value"})
         status = OpenAIPassthroughClient.client_error_status(context.exception)
         self.assertEqual(status, HTTPStatus.BAD_REQUEST)

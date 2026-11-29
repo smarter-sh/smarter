@@ -34,7 +34,7 @@ def queue_execute_orchestration_run(
     :param user_profile: The profile of the user who starts it.
     :param objective: What the run is to achieve, e.g. "Prepare the board pack for Q4 2025."
     :returns: The run, ``pending``.
-    :raises OrchestrationRefused: If the run may not start, from
+    :raises OrchestrationRefusedError: If the run may not start, from
         :func:`~smarter.apps.orchestrator.runtime.check_may_run`.
     """
     check_may_run(orchestrator, user_profile.user)

@@ -189,7 +189,7 @@ Every error response of the Smarter API has a documented schema: the
 :doc:`Smarter Journal's <smarter-api/smarter-journal>` error envelope for the manifest API, the
 :doc:`Chat API Contract's <smarter-chat/api-contract>` error for the chat API, and
 ``{"detail": "..."}`` for the REST reads. A journaled error names the platform's exception class,
-e.g. ``SAMBrokerErrorNotFound``.
+e.g. ``SAMBrokerNotFoundError``.
 
 The SDKs turn these into one hierarchy of exceptions, or its equivalent in the language, with one
 root that catches them all, and a subclass for each HTTP status

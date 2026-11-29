@@ -63,7 +63,7 @@ logger = logging.getSmarterLogger(
 RequestModel = TypeVar("RequestModel", bound=ConsoleSessionModel)
 
 
-class InvalidRequest(Exception):
+class InvalidRequestError(Exception):
     """A request whose body isn't the JSON that its endpoint takes."""
 
 
@@ -183,13 +183,13 @@ class AccountApiView(SmarterView):
         :param request: The request, whose body is JSON.
         :param model: The endpoint's request model.
         :returns: The body.
-        :raises InvalidRequest: when the body isn't JSON, or isn't the model.
+        :raises InvalidRequestError: when the body isn't JSON, or isn't the model.
         """
         try:
             data = json.loads(request.body or b"{}")
             return model.model_validate(data)
         except (ValueError, ValidationError) as e:
-            raise InvalidRequest(str(e)) from e
+            raise InvalidRequestError(str(e)) from e
 
     def throttle_credentials(self, request: HttpRequest) -> Optional[JsonResponse]:
         """
@@ -223,7 +223,7 @@ class SignInApiView(AccountApiView):
             return throttled
         try:
             body = self.read_body(request, SignInRequest)
-        except InvalidRequest:
+        except InvalidRequestError:
             return errors_response(_("The request is invalid."))
         user = sign_in_with_email(request, body.email, body.password)
         if user is not None:
@@ -274,7 +274,7 @@ class SignUpApiView(AccountApiView):
             return throttled
         try:
             body = self.read_body(request, SignUpRequest)
-        except InvalidRequest:
+        except InvalidRequestError:
             return errors_response(_("The request is invalid."))
 
         field_errors: dict[str, list[str]] = {}
@@ -343,7 +343,7 @@ class ActivationResendApiView(AccountApiView):
             return throttled
         try:
             body = self.read_body(request, ActivationResendRequest)
-        except InvalidRequest:
+        except InvalidRequestError:
             return errors_response(_("The request is invalid."))
         invalid_email = email_errors(body.email)
         if invalid_email:
@@ -376,7 +376,7 @@ class PasswordResetRequestApiView(AccountApiView):
             return throttled
         try:
             body = self.read_body(request, PasswordResetRequest)
-        except InvalidRequest:
+        except InvalidRequestError:
             return errors_response(_("The request is invalid."))
         invalid_email = email_errors(body.email)
         if invalid_email:
@@ -431,7 +431,7 @@ class PasswordResetApiView(AccountApiView):
             return link_error_response(e)
         try:
             body = self.read_body(request, NewPasswordRequest)
-        except InvalidRequest:
+        except InvalidRequestError:
             return errors_response(_("The request is invalid."))
         if body.password != body.password_confirm:
             return errors_response(

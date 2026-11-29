@@ -21,7 +21,10 @@ from smarter.apps.account.models import (
     UserProfile,
     user_administers_account,
 )
-from smarter.common.exceptions import SmarterBusinessRuleViolation, SmarterValueError
+from smarter.common.exceptions import (
+    SmarterBusinessRuleViolationError,
+    SmarterValueError,
+)
 from smarter.common.utils import to_snake_case
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
@@ -75,7 +78,7 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
         :param is_active: Whether the key is active.
         :param kwargs: More model fields.
         :returns: A tuple of the saved key and the plain token.
-        :raises SmarterBusinessRuleViolation: If the user is not staff.
+        :raises SmarterBusinessRuleViolationError: If the user is not staff.
         :raises SmarterValueError: If ``name`` is None.
         """
         if name is None:
@@ -151,7 +154,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
 
         - API keys can only be created for an account's administrators: a superuser, a staff user, or a user
           whose profile in the key's account has ``is_account_admin``. Attempting to create a key for anyone else
-          will raise a ``SmarterBusinessRuleViolation``.
+          will raise a ``SmarterBusinessRuleViolationError``.
         - The ``identifier`` property returns a masked version of the key digest for display purposes.
         - Names are stored in snake_case, as every SAM manifest name is, so that ``get`` and
           ``describe`` report the same name. ``save()`` converts any other name.
@@ -312,14 +315,14 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
 
         :param args: Passed to Django's ``save()``.
         :param kwargs: Passed to Django's ``save()``.
-        :raises SmarterBusinessRuleViolation: If the key's owner doesn't administer their account.
+        :raises SmarterBusinessRuleViolationError: If the key's owner doesn't administer their account.
         """
         # the owner's profile is the account that the key acts in.
         owner_profile = None
         if self.user_profile_id:  # type: ignore[attr-defined]
             owner_profile = self.user_profile
         if not user_administers_account(self.user, owner_profile):
-            raise SmarterBusinessRuleViolation("API Keys can only be created for account administrators.")
+            raise SmarterBusinessRuleViolationError("API Keys can only be created for account administrators.")
         # knox's AuthToken, which defines created, has no type information.
         if self.created is None:  # type: ignore[has-type]
             self.created = timezone.now()

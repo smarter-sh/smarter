@@ -19,7 +19,7 @@ from rest_framework.response import Response
 
 from smarter.apps.account.data_export import (
     DataExportOverviewResponse,
-    DataExportStartRefused,
+    DataExportStartRefusedError,
     DataExportStatusResponse,
 )
 from smarter.apps.account.models import DataExport, get_resolved_user
@@ -58,7 +58,7 @@ class DataExportListView(SmarterAuthenticatedAPIView):
         user = get_resolved_user(request.user)
         try:
             export, started = queue_create_data_export(user)  # type: ignore[arg-type]
-        except DataExportStartRefused as e:
+        except DataExportStartRefusedError as e:
             logger.info("refused a data export for user %s: %s", user.pk, e)  # type: ignore[union-attr]
             return Response({"detail": str(e)}, status=HTTPStatus.TOO_MANY_REQUESTS)
         if started:

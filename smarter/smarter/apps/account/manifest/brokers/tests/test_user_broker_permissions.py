@@ -9,7 +9,7 @@ from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.secret.models import Secret
 from smarter.lib.journal.enum import SmarterJournalCliCommands
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound, SAMBrokerErrorNotReady
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotReadyError
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 ADMIN_COMMANDS = ("apply", "delete", "deploy", "undeploy")
@@ -156,7 +156,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         """A membership of an account that doesn't exist is refused."""
         member = self.throwaway_user(is_active=True)
         unknown = self.with_accounts(("0000-0000-0042", False))
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.apply_memberships(member, unknown)
 
     def test_only_administrators_add_members(self):
@@ -243,7 +243,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
     def test_missing_password_secret_is_not_found(self):
         """A passwordSecret that names no Secret is reported, not ignored."""
         member = self.throwaway_user(is_active=True)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.set_password_from_secret(member, f"no_such_secret_{self.hash_suffix}")
 
     def test_commands_without_a_brokered_user(self):
@@ -252,10 +252,10 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.patch_property("user", self.admin_user)
         self.patch_property("brokered_user", None)
         for command in ("deploy", "undeploy"):
-            with self.subTest(command=command), self.assertRaises(SAMBrokerErrorNotReady):
+            with self.subTest(command=command), self.assertRaises(SAMBrokerNotReadyError):
                 getattr(broker, command)(self.request)
         for command in ("delete", "describe"):
-            with self.subTest(command=command), self.assertRaises(SAMBrokerErrorNotFound):
+            with self.subTest(command=command), self.assertRaises(SAMBrokerNotFoundError):
                 getattr(broker, command)(self.request)
         self.assertEqual(broker.dependencies(), [])
 
@@ -297,7 +297,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.patch_property("manifest", None)
         with self.assertRaises(SAMUserBrokerError):
             broker.apply(self.request)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request)
         with self.assertRaises(SAMUserBrokerError):
             broker.manifest_to_django_orm()

@@ -6,8 +6,8 @@ from http import HTTPStatus
 from django.test import RequestFactory
 
 from smarter.apps.prompt.contract.builders import (
-    PromptChatApiErrorLLMProvider,
-    PromptChatApiErrorNotFound,
+    PromptChatApiLLMProviderError,
+    PromptChatApiNotFoundError,
     chat_error_response,
     prompt_result_v2,
     requested_contract,
@@ -69,13 +69,13 @@ class TestContractBuilders(SmarterTestBase):
     def test_chat_error_response_has_no_stack_trace(self):
         response = chat_error_response(
             RequestFactory().post("/config/"),
-            PromptChatApiErrorNotFound("LLMClient not found."),
+            PromptChatApiNotFoundError("LLMClient not found."),
             thing=SmarterJournalThings(SmarterJournalThings.PROMPT_CONFIG),
             command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT_CONFIG),
         )
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
         error = json.loads(response.content)["error"]
-        self.assertEqual(error["errorClass"], "PromptChatApiErrorNotFound")
+        self.assertEqual(error["errorClass"], "PromptChatApiNotFoundError")
         self.assertEqual(error["description"], "LLMClient not found.")
         self.assertEqual(error["status"], HTTPStatus.NOT_FOUND)
         self.assertNotIn("stacktrace", error)
@@ -116,7 +116,7 @@ class TestContractBuilders(SmarterTestBase):
         data, error, status = prompt_result_v2(self.lambda_response("failure"))
         self.assertEqual(status, HTTPStatus.UNAUTHORIZED)
         assert error is not None
-        self.assertEqual(error["errorClass"], PromptChatApiErrorLLMProvider.__name__)
+        self.assertEqual(error["errorClass"], PromptChatApiLLMProviderError.__name__)
         self.assertEqual(error["description"], "Incorrect API key provided.")
         self.assertEqual(data["status"], HTTPStatus.UNAUTHORIZED)
         self.assertEqual(data["messages"][0]["role"], "smarter_error")

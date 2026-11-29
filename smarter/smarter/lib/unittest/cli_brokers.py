@@ -27,7 +27,7 @@ from smarter.lib.typing import SmarterDictType
 NOT_IMPLEMENTED = (HTTPStatus.OK, HTTPStatus.NOT_IMPLEMENTED, HTTPStatus.BAD_REQUEST)
 
 # the statuses with which a broker answers a command for a resource that does not exist.
-# SAMBrokerErrorNotReady is a 503.
+# SAMBrokerNotReadyError is a 503.
 NOT_FOUND = (HTTPStatus.NOT_FOUND, HTTPStatus.BAD_REQUEST, HTTPStatus.SERVICE_UNAVAILABLE)
 
 

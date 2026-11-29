@@ -33,9 +33,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -715,7 +715,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             )
 
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not set for {self.kind} broker. Cannot apply.",
                 thing=self.thing,
                 command=command,
@@ -751,8 +751,8 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             self.cache_invalidations()
             return self.json_response_ok(command=command, data=self.command_result())
         try:
-            raise SAMBrokerErrorNotReady(f"Secret {self.name} not ready", thing=self.kind, command=command)
-        except SAMBrokerErrorNotReady as err:
+            raise SAMBrokerNotReadyError(f"Secret {self.name} not ready", thing=self.kind, command=command)
+        except SAMBrokerNotReadyError as err:
             return self.json_response_err(command=command, e=err)
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -768,7 +768,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         :param kwargs: dict
             Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that prompt functionality is not available for this manifest type.
 
         :returns: SmarterJournaledJsonResponse
@@ -776,7 +776,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -798,7 +798,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         logger.debug("called")
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.user_profile is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 "User profile is not set. Cannot describe.",
                 thing=self.kind,
                 command=command,
@@ -816,7 +816,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
                 command=command,
             )
         if not self.secret_transformer.secret:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Failed to describe {self.kind} {secret_name} belonging to {self.user_profile}. Not found",
                 thing=self.kind,
                 command=command,
@@ -839,7 +839,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
                     command=command,
                     stack_trace=traceback.format_exc(),
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: Secret) -> SAMDependents:
@@ -952,7 +952,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
                     command=command,
                     stack_trace=traceback.format_exc(),
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -967,12 +967,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         :param kwargs: dict
             Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that deploy functionality is not available for this manifest type.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(f"{command} not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(f"{command} not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -987,12 +987,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         :param kwargs: dict
             Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that undeploy functionality is not available for this manifest type.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(f"{command} not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(f"{command} not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1007,9 +1007,9 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         :param kwargs: dict
             Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that logs functionality is not available for this manifest type.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(f"{command} not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(f"{command} not implemented", thing=self.kind, command=command)

@@ -7,7 +7,7 @@ The task is called directly, which runs it synchronously. The DNS service is moc
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.infrastructure.exceptions import DNSRecordTimeout
+from smarter.apps.infrastructure.exceptions import DNSRecordTimeoutError
 from smarter.apps.infrastructure.services.dns import DNSRecord
 from smarter.apps.llmclient.models import (
     LLMClientCustomDomain,
@@ -16,7 +16,7 @@ from smarter.apps.llmclient.models import (
 from smarter.apps.llmclient.tasks.create_custom_domain_dns_record import (
     create_custom_domain_dns_record,
 )
-from smarter.apps.llmclient.tasks.exceptions import LLMClientCustomDomainNotFound
+from smarter.apps.llmclient.tasks.exceptions import LLMClientCustomDomainNotFoundError
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
 MODULE = "smarter.apps.llmclient.tasks.create_custom_domain_dns_record"
@@ -54,7 +54,7 @@ class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestLLMClientQueuedTasks
         self.infrastructure.dns.get_or_create_record.assert_not_called()
 
     def test_unknown_custom_domain(self):
-        with self.assertRaises(LLMClientCustomDomainNotFound):
+        with self.assertRaises(LLMClientCustomDomainNotFoundError):
             self.create(999999999)
         self.infrastructure.dns.get_or_create_record.assert_not_called()
 
@@ -87,7 +87,7 @@ class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestLLMClientQueuedTasks
 
     def test_a_record_not_yet_in_its_zone_is_checked_again(self):
         """The task looks once, and queues itself again with the DNS service's interval, rather than sleep."""
-        self.infrastructure.dns.get_or_create_record.side_effect = DNSRecordTimeout("not in the zone yet")
+        self.infrastructure.dns.get_or_create_record.side_effect = DNSRecordTimeoutError("not in the zone yet")
         self.infrastructure.dns.record_wait_attempts = 10
         self.infrastructure.dns.record_wait_seconds = 15
         self.assertIsNone(self.create(self.custom_domain.pk))
@@ -98,8 +98,8 @@ class TestCreateCustomDomainDnsRecord(TestAccountMixin, TestLLMClientQueuedTasks
         self.assertFalse(LLMClientCustomDomainDNS.objects.filter(custom_domain=self.custom_domain).exists())
 
     def test_out_of_attempts_fails_as_before(self):
-        self.infrastructure.dns.get_or_create_record.side_effect = DNSRecordTimeout("not in the zone yet")
+        self.infrastructure.dns.get_or_create_record.side_effect = DNSRecordTimeoutError("not in the zone yet")
         self.infrastructure.dns.record_wait_attempts = 10
-        with self.assertRaises(DNSRecordTimeout):
+        with self.assertRaises(DNSRecordTimeoutError):
             create_custom_domain_dns_record(self.custom_domain.pk, "www.example.com.", "A", "192.0.2.1", attempt=10)
         self.llmclient_tasks["create_custom_domain_dns_record"].apply_async.assert_not_called()

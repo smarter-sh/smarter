@@ -8,6 +8,7 @@ It is configured from the Django settings whose names start with ``CELERY_``, an
 (:func:`restrict_worker_tasks`).
 """
 
+import gc
 import logging
 from collections.abc import Sequence
 
@@ -398,6 +399,38 @@ def run_worker_startup_checks(**kwargs) -> None:
 
 
 worker_init.connect(run_worker_startup_checks, weak=False)
+
+
+def freeze_imported_objects(**kwargs) -> int:
+    """
+    Move every object that the worker's main process holds out of the garbage collector's reach, before the pool forks.
+
+    A prefork pool's processes are forked from the main process once it has imported Django, every app and every task
+    module, about 400 MiB, so at first they share its memory pages. But Python's garbage collector writes to each
+    object that it scans, and each write copies the object's page into the process that wrote it, so a process that
+    collects slowly stops sharing the pages. :func:`gc.freeze` moves the objects to a permanent generation, which no
+    collection scans, so the pages stay shared (issue #1118). The objects that a process creates later are collected
+    as before.
+
+    It collects first, so that the garbage of the imports isn't kept forever. Connected to ``worker_init`` last, after
+    :func:`restrict_worker_tasks` and :func:`run_worker_startup_checks`, whose imports it freezes too. A worker whose
+    pool doesn't fork, e.g. a thread pool, is no worse off: its collections skip the frozen objects.
+
+    :param kwargs: The signal's arguments, unused.
+    :returns: The number of objects frozen.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.lib import logging as smarter_logging
+
+    gc.collect()
+    gc.freeze()
+    frozen = gc.get_freeze_count()
+    logger = smarter_logging.getSmarterLogger(__name__)
+    logger.info("froze %d objects before the pool forks, so that its processes share them (issue #1118).", frozen)
+    return frozen
+
+
+worker_init.connect(freeze_imported_objects, weak=False)
 
 # Load the task modules of the packages that task_packages() names, when the app is finalized.
 APP.autodiscover_tasks(task_packages)

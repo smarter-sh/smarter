@@ -108,7 +108,7 @@ class TestGetAndDescribeEveryKind(ApiV1CliTestBase):
                     path=self.url(ApiV1CliReverseViews.describe, kind, name=MISSING_NAME)
                 )
                 self.assertEqual(status, HTTPStatus.NOT_FOUND, response)
-                self.assertEqual(response["error"]["errorClass"], "SAMBrokerErrorNotFound")
+                self.assertEqual(response["error"]["errorClass"], "SAMBrokerNotFoundError")
 
 
 class TestPluginKinds(ApiV1CliTestBase):
