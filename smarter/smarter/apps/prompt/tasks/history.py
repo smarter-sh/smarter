@@ -1,10 +1,10 @@
 # pylint: disable=W0613,C0115,R0913
 """
-Celery tasks for prompt app.
+Celery tasks that record and purge the prompt history.
 
 These tasks are i/o intensive operations for creating prompt and plugin history records with
-Celery workers in order to avoid blocking the main app thread. This is advance work to lay groundwork for
-future high-traffic scenarios.
+Celery workers in order to avoid blocking the main app thread. Each is queued by a function of
+:mod:`smarter.apps.prompt.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
 
 - :func:`purge_prompt_history` deletes the prompt history (PromptHistory, PromptToolCall,
   PromptPluginUsage, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
@@ -18,16 +18,20 @@ from django.db import DataError
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginMeta
+from smarter.apps.prompt.const import TASK_NAME_PREFIX
+from smarter.apps.prompt.models import (
+    Prompt,
+    PromptHistory,
+    PromptPluginUsage,
+    PromptToolCall,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
-
-from .models import Prompt, PromptHistory, PromptPluginUsage, PromptToolCall
 
 
 def should_log(level):
@@ -48,6 +52,7 @@ PROMPT_HISTORY_PURGE_BATCH_SIZE = 1000
 
 
 @app.task(
+    name=f"{TASK_NAME_PREFIX}.create_prompt_history",
     autoretry_for=(Exception,),
     dont_autoretry_for=NOT_RETRYABLE,
     retry_backoff=smarter_settings.app_llmclient_tasks_celery_retry_backoff,
@@ -78,6 +83,7 @@ def create_prompt_history(prompt_id, request, response, messages):
 
 
 @app.task(
+    name=f"{TASK_NAME_PREFIX}.aggregate_prompt_history",
     autoretry_for=(Exception,),
     dont_autoretry_for=NOT_RETRYABLE,
     retry_backoff=smarter_settings.app_llmclient_tasks_celery_retry_backoff,
@@ -90,23 +96,7 @@ def aggregate_prompt_history():
 
 
 @app.task(
-    autoretry_for=(Exception,),
-    dont_autoretry_for=NOT_RETRYABLE,
-    retry_backoff=smarter_settings.app_llmclient_tasks_celery_retry_backoff,
-    max_retries=smarter_settings.app_llmclient_tasks_celery_max_retries,
-    queue=smarter_settings.app_llmclient_tasks_celery_task_queue,
-)
-def create_prompt(session_key, llmclient_id):
-    """
-    Create prompt record with flattened LLM response.
-
-    DELETE THIS? IT IS NOT USED.
-    """
-    llmclient = LLMClient.objects.get(id=llmclient_id)
-    Prompt.objects.create(session_key=session_key, llmclient=llmclient)
-
-
-@app.task(
+    name=f"{TASK_NAME_PREFIX}.create_prompt_tool_call_history",
     autoretry_for=(Exception,),
     dont_autoretry_for=NOT_RETRYABLE,
     retry_backoff=smarter_settings.app_llmclient_tasks_celery_retry_backoff,
@@ -151,6 +141,7 @@ def create_prompt_tool_call_history(prompt_id, plugin_meta_id, function_name, fu
 
 
 @app.task(
+    name=f"{TASK_NAME_PREFIX}.create_prompt_plugin_usage",
     autoretry_for=(Exception,),
     dont_autoretry_for=NOT_RETRYABLE,
     retry_backoff=smarter_settings.app_llmclient_tasks_celery_retry_backoff,
@@ -218,7 +209,7 @@ def delete_in_batches(queryset: QuerySet) -> int:
     return deleted
 
 
-@app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
+@app.task(name=f"{TASK_NAME_PREFIX}.purge_prompt_history", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     """
     Delete the prompt history older than ``days``.
@@ -261,3 +252,13 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
         deleted,
     )
     return deleted
+
+
+__all__ = [
+    "aggregate_prompt_history",
+    "create_prompt_history",
+    "create_prompt_plugin_usage",
+    "create_prompt_tool_call_history",
+    "delete_in_batches",
+    "purge_prompt_history",
+]

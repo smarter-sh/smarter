@@ -10,16 +10,17 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.account.llm_price_checker import LLMPriceCheckerResult
 from smarter.apps.account.models import Charge, ChargeTypes
-from smarter.apps.account.tasks import (
+from smarter.apps.account.tasks.billing import (
     aggregate_records,
-    check_llm_prices,
     create_charge,
     evaluate_budget_constraints,
-    send_slack_invitation_emails,
 )
+from smarter.apps.account.tasks.contacts import send_slack_invitation_emails
+from smarter.apps.account.tasks.llm_prices import check_llm_prices
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-MODULE = "smarter.apps.account.tasks"
+BILLING = "smarter.apps.account.tasks.billing"
+CONTACTS = "smarter.apps.account.tasks.contacts"
 
 
 class TestAccountTasks(SmarterTestBase):
@@ -44,7 +45,7 @@ class TestAccountTasks(SmarterTestBase):
         self.assertEqual(charge.total_cost, Decimal("0.25"))
 
     def test_create_charge_prices_the_tokens(self):
-        with patch(f"{MODULE}.LLMPrices.cost_of", return_value=Decimal("0.5")) as cost_of:
+        with patch(f"{BILLING}.LLMPrices.cost_of", return_value=Decimal("0.5")) as cost_of:
             create_charge(
                 resource_locator=self.resource_locator,
                 charge_type=ChargeTypes.PROMPT_COMPLETION.value,
@@ -61,17 +62,17 @@ class TestAccountTasks(SmarterTestBase):
 
     def test_create_charge_logs_errors(self):
         with patch.object(Charge.objects, "create", side_effect=RuntimeError("db down")):
-            with self.assertLogs("smarter.apps.account.tasks", level="ERROR"):
+            with self.assertLogs(BILLING, level="ERROR"):
                 create_charge(resource_locator=self.resource_locator, total_cost=0)
         self.assertFalse(Charge.objects.filter(resource_locator=self.resource_locator).exists())
 
     def test_aggregate_records(self):
-        with patch(f"{MODULE}.aggregate_charges") as aggregate_charges:
+        with patch(f"{BILLING}.aggregate_charges") as aggregate_charges:
             aggregate_records()
         aggregate_charges.assert_called_once_with()
 
     def test_evaluate_budget_constraints(self):
-        with patch(f"{MODULE}.evaluate_budgets", return_value=3) as evaluate_budgets:
+        with patch(f"{BILLING}.evaluate_budgets", return_value=3) as evaluate_budgets:
             self.assertEqual(evaluate_budget_constraints(), 3)
         evaluate_budgets.assert_called_once_with()
 
@@ -86,7 +87,7 @@ class TestSendSlackInvitationEmailsTask(SmarterTestBase):
     def setUp(self):
         super().setUp()
         for name in ("waffle", "infrastructure", "AccountContact"):
-            patcher = patch(f"{MODULE}.{name}")
+            patcher = patch(f"{CONTACTS}.{name}")
             setattr(self, name, patcher.start())
             self.addCleanup(patcher.stop)
         self.waffle.switch_is_active.return_value = True

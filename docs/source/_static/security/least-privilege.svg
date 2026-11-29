@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 490" width="1300" height="490" role="img" aria-labelledby="t d">
+<title id="t">Least privilege, at every level of Smarter's stack</title>
+<desc id="d">Two columns. Every level of the stack limits each part to what its work needs: the network, with AWS security groups and Calico's policies between pods; the cloud, with an IAM role per workload; Kubernetes, with a ServiceAccount and a Role per kind of pod; and the application, with accounts, permissions, api keys and guardrails. smarter-infrastructure builds the first two with Terraform on AWS, and controls who and what reaches the cluster, its pods and its data; Smarter and its Helm chart configure the other two, and control what each request, user, api key and LLM tool can do. The platform's work is divided among kinds of pod that each do one job, so each one's credentials, permissions and network access match that job: the app, the operational worker, the infrastructure worker, which alone changes the cluster and DNS, Celery Beat, the Jobs, and the tool and Extension workers, which run what manifest authors and the LLM choose and hold no credentials.</desc>
+<rect width="1300" height="490" rx="14" fill="#F6F8FA"/>
+<text x="650.0" y="34" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="bold" fill="#24292F" text-anchor="middle">Least privilege, at every level</text>
+<text x="650.0" y="54" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="middle">each part gets only the access, capabilities and credentials that its work needs</text>
+<text x="28" y="96" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">1 · Every level of the stack</text>
+<rect x="28" y="102" width="560" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="204" y="124" width="384" height="70" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="222" y="154" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#24292F" text-anchor="start">Network</text>
+<text x="222" y="175" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="start">AWS security groups, and Calico's policies between pods</text>
+<rect x="204" y="210" width="384" height="70" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="222" y="240" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#24292F" text-anchor="start">Cloud</text>
+<text x="222" y="261" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="start">an IAM role per workload</text>
+<rect x="204" y="296" width="384" height="70" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="222" y="326" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#24292F" text-anchor="start">Kubernetes</text>
+<text x="222" y="347" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="start">a ServiceAccount and a Role per kind of pod</text>
+<rect x="204" y="382" width="384" height="70" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="222" y="412" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#24292F" text-anchor="start">Application</text>
+<text x="222" y="433" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="start">accounts, permissions, api keys and guardrails</text>
+<path d="M192,128 L184,128 L184,276 L192,276" fill="none" stroke="#2980B9" stroke-width="1.6"/>
+<text x="28" y="146" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#2980B9" text-anchor="start">smarter-infrastructure</text>
+<text x="28" y="166" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">Terraform, on AWS:</text>
+<text x="28" y="182" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">who and what reaches</text>
+<text x="28" y="198" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">the cluster, its pods</text>
+<text x="28" y="214" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">and its data</text>
+<path d="M192,300 L184,300 L184,448 L192,448" fill="none" stroke="#2980B9" stroke-width="1.6"/>
+<text x="28" y="318" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#2980B9" text-anchor="start">Smarter and</text>
+<text x="28" y="334" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#2980B9" text-anchor="start">its Helm chart</text>
+<text x="28" y="354" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">what each request,</text>
+<text x="28" y="370" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">user, api key and</text>
+<text x="28" y="386" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">LLM tool can do</text>
+<text x="644" y="96" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">2 · One job per kind of pod</text>
+<rect x="644" y="102" width="628" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="644.0" y="124" width="306.0" height="58" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="660.0" y="150" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">smarter-api</text>
+<text x="660.0" y="168" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">the app: the web console and the apis</text>
+<rect x="966.0" y="124" width="306.0" height="58" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="982.0" y="150" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">smarter-worker</text>
+<text x="982.0" y="168" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">the operational worker: histories, charges</text>
+<rect x="644.0" y="194" width="306.0" height="58" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="660.0" y="220" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">smarter-worker-infrastructure</text>
+<text x="660.0" y="238" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">the only pod that changes the cluster and DNS</text>
+<rect x="966.0" y="194" width="306.0" height="58" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="982.0" y="220" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">smarter-beat</text>
+<text x="982.0" y="238" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">Celery Beat: the schedule</text>
+<rect x="644.0" y="264" width="628.0" height="58" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="660.0" y="290" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">the Jobs</text>
+<text x="660.0" y="308" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">init, migrate and backup</text>
+<rect x="644.0" y="334" width="306.0" height="58" rx="9" fill="#E7F6EC" stroke="#1A7F37"/>
+<text x="660.0" y="360" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">smarter-worker-tools</text>
+<text x="660.0" y="378" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">tool calls that the LLM chooses: no credentials</text>
+<rect x="966.0" y="334" width="306.0" height="58" rx="9" fill="#E7F6EC" stroke="#1A7F37"/>
+<text x="982.0" y="360" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">smarter-worker-extensions</text>
+<text x="982.0" y="378" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">Extensions: no credentials</text>
+<rect x="644" y="408" width="628" height="52" rx="9" fill="#DCEBF7" stroke="#2980B9"/>
+<text x="662" y="430" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#2980B9" text-anchor="start">each kind's credentials, permissions and network access</text>
+<text x="662" y="448" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">are matched to its one job, rather than shared by one general-purpose worker</text>
+</svg>

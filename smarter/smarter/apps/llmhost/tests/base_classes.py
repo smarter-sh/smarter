@@ -320,15 +320,15 @@ class InMemoryLLMHostInfrastructureMixin(SmarterTestBase):
     def start_queued_task_patchers(cls) -> None:
         """Patch each queued task's ``.delay`` to run it here, and ``reconcile_llmhost_compute.apply_async`` to record only."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmhost import tasks
+        from smarter.apps.llmhost.tasks import queue
 
         cls.queued_tasks = {}
         for name in QUEUED_TASKS:
-            task = getattr(tasks, name)
+            task = getattr(queue, name)
             patcher = patch.object(task, "delay", side_effect=task)
             cls.queued_tasks[name] = patcher.start()
             cls._infrastructure_patchers.append(patcher)
-        requeue_patcher = patch.object(tasks.reconcile_llmhost_compute, "apply_async")
+        requeue_patcher = patch.object(queue.reconcile_llmhost_compute, "apply_async")
         cls.requeued = requeue_patcher.start()
         cls._infrastructure_patchers.append(requeue_patcher)
 
@@ -375,10 +375,10 @@ class InMemoryLLMHostInfrastructureMixin(SmarterTestBase):
             yield self.queued_tasks
         finally:
             # pylint: disable=import-outside-toplevel
-            from smarter.apps.llmhost import tasks
+            from smarter.apps.llmhost.tasks import queue
 
             for name, mock_delay in self.queued_tasks.items():
-                mock_delay.side_effect = getattr(tasks, name)
+                mock_delay.side_effect = getattr(queue, name)
 
 
 class LLMHostTestBase(TestAccountMixin, BuiltinFixturesMixin, InMemoryLLMHostInfrastructureMixin):

@@ -9,11 +9,11 @@ from django.db.models import ProtectedError
 from django.test import Client
 from django.urls import reverse
 
-from smarter.apps.vectorstore import tasks
 from smarter.apps.vectorstore.api.web.urls import (
     VectorstoreApiWebReverseNames as WebNames,
 )
 from smarter.apps.vectorstore.models import VectorstoreMeta
+from smarter.apps.vectorstore.tasks import vectorstore as vectorstore_tasks
 from smarter.apps.vectorstore.urls import VectorstoreReverseNames as Names
 from smarter.lib.unittest.error_responses import assert_reports_errors, raising
 from smarter.lib.unittest.resource_views import (
@@ -132,7 +132,7 @@ class TestVectorstoreConsole(VectorstoreTestBase):
         self.delete_vectorstore_task.assert_called_once_with(vectorstore_id)
         self.assertEqual(VectorstoreMeta.objects.get(pk=vectorstore_id).status, "deleting")
         self.assertEqual(len(self.kubernetes.deleted), deleted_before)
-        self.assertTrue(tasks.delete_vectorstore(vectorstore_id))
+        self.assertTrue(vectorstore_tasks.delete_vectorstore(vectorstore_id))
         self.assertFalse(VectorstoreMeta.objects.filter(pk=vectorstore_id).exists())
         self.assertIn("persistentvolumeclaim", self.kubernetes.deleted[-1][0])
 

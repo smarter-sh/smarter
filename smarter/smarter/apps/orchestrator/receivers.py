@@ -42,7 +42,7 @@ def orchestration_run_queued_receiver(sender, run: OrchestrationRun, **kwargs):
 
     Its objective is not logged: it is whatever the user who started the run wrote.
 
-    :param sender: The function that sent the signal, ``start_run()``.
+    :param sender: The function that sent the signal, ``queue_execute_orchestration_run()``.
     :param run: The pending run.
     :param kwargs: Other signal arguments (unused).
     """

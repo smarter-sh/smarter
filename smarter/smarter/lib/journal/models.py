@@ -3,7 +3,7 @@ The Django models of the Smarter Journal, the audit log of the Smarter api's req
 
 Each :class:`SAMJournal` entry is queued by
 :class:`~smarter.lib.journal.http.SmarterJournaledJsonResponse` while the ``ENABLE_JOURNAL``
-switch is on, and written by a Celery task, :func:`smarter.lib.journal.tasks.create_journal_entry`.
+switch is on, and written by a Celery task, :func:`smarter.lib.journal.tasks.entries.create_journal_entry`.
 
 The journal is insert-only, and read only to investigate a rare incident, so its storage is designed
 for writing: an entry's request and response documents are stored as compressed skeletons, whose

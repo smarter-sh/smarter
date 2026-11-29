@@ -629,8 +629,19 @@ With it, redis-py PINGs a connection that has been idle longer than this, finds 
 reconnects, so the request succeeds. The cache, the Celery broker and RedBeat use it.
 """
 
+CACHE_CIRCUIT_BREAKER_SECONDS = 5
+"""
+Seconds that the cache fails fast, without trying Redis, after a command couldn't reach it.
+
+Without it, while Redis drops packets, every cache call waits out :data:`CACHE_SOCKET_CONNECT_TIMEOUT`
+or :data:`CACHE_SOCKET_TIMEOUT`, and a request makes about 25 of them, so it takes minutes (issue
+#1096). After this many seconds, one command tries Redis again, and caching resumes when it
+succeeds. See :mod:`smarter.lib.cache.client`.
+"""
+
 CACHE_OPTIONS = {
-    "CLIENT_CLASS": "django_redis.client.DefaultClient",
+    "CLIENT_CLASS": "smarter.lib.cache.client.CircuitBreakerClient",
+    "CIRCUIT_BREAKER_SECONDS": CACHE_CIRCUIT_BREAKER_SECONDS,
     "SOCKET_CONNECT_TIMEOUT": CACHE_SOCKET_CONNECT_TIMEOUT,
     "SOCKET_TIMEOUT": CACHE_SOCKET_TIMEOUT,
     "CONNECTION_POOL_KWARGS": {
@@ -641,9 +652,12 @@ CACHE_OPTIONS = {
 """
 The OPTIONS of the Redis cache in every environment.
 
-``CONNECTION_POOL_KWARGS`` makes each pooled connection survive a Redis restart: a health check
-before an idle connection is reused (see :data:`REDIS_HEALTH_CHECK_INTERVAL`), and TCP keepalive,
-so that the kernel notices a connection whose server vanished without closing it.
+``CLIENT_CLASS`` is django-redis's ``DefaultClient`` with a circuit breaker, so that while Redis
+can't be reached, the cache fails at once rather than waiting out a timeout on every call (see
+:data:`CACHE_CIRCUIT_BREAKER_SECONDS`). ``CONNECTION_POOL_KWARGS`` makes each pooled connection
+survive a Redis restart: a health check before an idle connection is reused (see
+:data:`REDIS_HEALTH_CHECK_INTERVAL`), and TCP keepalive, so that the kernel notices a connection
+whose server vanished without closing it.
 """
 
 CACHE_KEY_PREFIX = f"django{django.__version__}"
@@ -757,7 +771,7 @@ See:
 """
 
 CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, int | str] = {
-    "socket_timeout": 30,
+    "socket_timeout": CACHE_SOCKET_TIMEOUT,
     "socket_connect_timeout": 5,
     "socket_keepalive": True,
     "health_check_interval": REDIS_HEALTH_CHECK_INTERVAL,
@@ -771,6 +785,11 @@ connection is left half-open: without a socket timeout or keepalive, the worker 
 logs nothing, and runs no task until it is restarted (issue #940). ``socket_timeout`` turns that wait
 into an error that kombu handles by reconnecting. It must stay above the ``BRPOP`` timeout, 1 second
 by default. TCP keepalive and the health check find dead connections sooner.
+
+It is also the longest that publishing a task waits for Redis, e.g. while Redis drops packets, so it
+is :data:`CACHE_SOCKET_TIMEOUT`, the cache's own limit, not 30 seconds: the app server queues tasks
+on a request's path, which then waits that long (issue #1096). See
+:func:`smarter.lib.celery_conf.publish.delay_through_breaker`.
 
 See: https://docs.celeryq.dev/en/stable/userguide/configuration.html#broker-transport-options
 """

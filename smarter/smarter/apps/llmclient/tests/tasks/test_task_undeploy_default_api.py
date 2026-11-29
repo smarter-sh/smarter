@@ -12,14 +12,16 @@ from django.db import connection
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.tasks import deploy_default_api, undeploy_default_api
+from smarter.apps.llmclient.tasks.deploy_default_api import deploy_default_api
+from smarter.apps.llmclient.tasks.undeploy_default_api import undeploy_default_api
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.common.conf import smarter_settings
 
 MODULE = "smarter.apps.llmclient.tasks.undeploy_default_api"
 DEPLOY_MODULE = "smarter.apps.llmclient.tasks.deploy_default_api"
 
 
-class TestUndeployDefaultApi(TestAccountMixin):
+class TestUndeployDefaultApi(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that undeploying an LLMClient destroys its default domain A record, and resets its state."""
 
     def setUp(self):
@@ -82,7 +84,7 @@ class TestUndeployDefaultApi(TestAccountMixin):
         )
 
 
-class TestUndeployDeployRace(TestAccountMixin):
+class TestUndeployDeployRace(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """
     Test that an llmclient's undeploy and deploy tasks, which run on different workers, do not race.
 

@@ -29,6 +29,10 @@ from smarter.apps.orchestrator.signals import (
     orchestration_run_started,
     orchestration_step_finished,
 )
+from smarter.apps.orchestrator.tasks.queue import queue_execute_orchestration_run
+from smarter.apps.orchestrator.tests.base_classes import (
+    TestOrchestratorQueuedTasksMixin,
+)
 from smarter.apps.provider.services.text_completion.providers import (
     smarter_compatible_client,
 )
@@ -70,7 +74,7 @@ class FakeHandler:
         return [prompt.llmclient.name for _, prompt, _ in self.calls]
 
 
-class TestOrchestrationRuntime(TestAccountMixin):
+class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixin):
     """Test that runs start only when they may, and that their steps run in order, as their LLMClients' owners."""
 
     orchestrator: Orchestrator
@@ -149,13 +153,12 @@ class TestOrchestrationRuntime(TestAccountMixin):
     # -------------------------------------------------------------------------
     # starting a run
     # -------------------------------------------------------------------------
-    def test_start_run_queues_a_pending_run(self):
+    def test_queue_execute_orchestration_run_queues_a_pending_run(self):
         """A run starts pending, recorded with who started it, and its execution is queued."""
-        with patch("smarter.apps.orchestrator.tasks.execute_orchestration_run.delay") as delay:
-            run = runtime.start_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
+        run = queue_execute_orchestration_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
         self.assertEqual(run.status, OrchestrationRunStatus.PENDING)
         self.assertEqual(run.started_by, self.user_profile)
-        delay.assert_called_once_with(run.pk)
+        self.orchestrator_tasks["execute_orchestration_run"].delay.assert_called_once_with(run.pk)
 
     def record_signals(self) -> list[tuple[str, Optional[str]]]:
         """Record each run signal that is sent until the end of the test, as its name and its step's status, if any."""
@@ -176,11 +179,10 @@ class TestOrchestrationRuntime(TestAccountMixin):
             self.addCleanup(signal.disconnect, received)
         return sent
 
-    def test_start_run_sends_queued(self):
+    def test_queue_execute_orchestration_run_sends_queued(self):
         """Starting a run sends orchestration_run_queued, once."""
         sent = self.record_signals()
-        with patch("smarter.apps.orchestrator.tasks.execute_orchestration_run.delay"):
-            runtime.start_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
+        queue_execute_orchestration_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
         self.assertEqual(sent, [("queued", None)])
 
     def test_a_run_sends_its_lifecycle(self):

@@ -74,11 +74,9 @@ def destroy_dns_record(llmhost: LLMHost) -> None:
     if not hostname or not dns_enabled():
         return
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.llmclient.tasks.destroy_domain_a_record import (
-        destroy_domain_A_record,
-    )
+    from smarter.apps.llmclient.tasks.queue import queue_destroy_domain_A_record
 
-    destroy_domain_A_record.delay(hostname=hostname, api_host_domain=smarter_settings.environment_api_domain)
+    queue_destroy_domain_A_record(hostname)
 
 
 __all__ = ["create_dns_record", "destroy_dns_record", "dns_enabled", "managed_hostname"]

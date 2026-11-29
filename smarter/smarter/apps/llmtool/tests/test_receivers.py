@@ -31,11 +31,10 @@ from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
-from .base_classes import PluginAppTestBase, get_test_data
+from .base_classes import PluginAppTestBase, TestLLMToolQueuedTasksMixin, get_test_data
 
 logger = logging.getSmarterLogger(__name__)
 
-TASK_PATCH = "smarter.apps.llmtool.receivers.plugin.create_plugin_selector_history"
 RECEIVER_MODULES = (
     receivers.api,
     receivers.extension,
@@ -49,7 +48,7 @@ RECEIVER_MODULES = (
 
 
 # pylint: disable=too-many-public-methods
-class TestPluginReceivers(PluginAppTestBase):
+class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     """Test the plugin app's signal and model receivers."""
 
     selector_history: SmarterDictType
@@ -166,14 +165,14 @@ class TestPluginReceivers(PluginAppTestBase):
     def test_plugin_selected_input_text(self):
         """Test that the plugin_selected receiver queues the selector history task, for input text."""
         kwargs = self.selector_history["input_text"]
-        with mock.patch(TASK_PATCH) as task:
-            plugin_selected.send(
-                sender=self.__class__,
-                plugin=self.static_plugin,
-                user=self.admin_user,
-                input_text=kwargs["input_text"],
-                search_term=kwargs["search_term"],
-            )
+        task = self.llmtool_tasks["create_plugin_selector_history"]
+        plugin_selected.send(
+            sender=self.__class__,
+            plugin=self.static_plugin,
+            user=self.admin_user,
+            input_text=kwargs["input_text"],
+            search_term=kwargs["search_term"],
+        )
         task.delay.assert_called_once_with(
             plugin_id=self.static_plugin.id,
             user_id=self.admin_user.id,
@@ -185,14 +184,14 @@ class TestPluginReceivers(PluginAppTestBase):
     def test_plugin_selected_messages(self):
         """Test that the plugin_selected receiver queues the selector history task, for messages."""
         kwargs = self.selector_history["messages"]
-        with mock.patch(TASK_PATCH) as task:
-            plugin_selected.send(
-                sender=self.__class__,
-                plugin=self.static_plugin,
-                user=self.admin_user,
-                messages=kwargs["messages"],
-                search_term=kwargs["search_term"],
-            )
+        task = self.llmtool_tasks["create_plugin_selector_history"]
+        plugin_selected.send(
+            sender=self.__class__,
+            plugin=self.static_plugin,
+            user=self.admin_user,
+            messages=kwargs["messages"],
+            search_term=kwargs["search_term"],
+        )
         task.delay.assert_called_once_with(
             plugin_id=self.static_plugin.id,
             user_id=self.admin_user.id,
@@ -203,8 +202,8 @@ class TestPluginReceivers(PluginAppTestBase):
 
     def test_plugin_selected_without_plugin(self):
         """Test that the plugin_selected receiver does not queue the task without a plugin."""
-        with mock.patch(TASK_PATCH) as task:
-            plugin_selected.send(sender=self.__class__, plugin=None, user=self.admin_user, input_text="hello")
+        task = self.llmtool_tasks["create_plugin_selector_history"]
+        plugin_selected.send(sender=self.__class__, plugin=None, user=self.admin_user, input_text="hello")
         task.delay.assert_not_called()
         self.assertGreater(self.capture.count(logging.WARNING), 0)
 
@@ -212,8 +211,8 @@ class TestPluginReceivers(PluginAppTestBase):
         """Test that a plugin's selector sends plugin_selected when the input text refers to a search term."""
         name = "test_plugin_app_receivers_selected"
         plugin = self.new_static_plugin(name)
-        with mock.patch(TASK_PATCH) as task:
-            self.assertTrue(plugin.selected(user=self.admin_user, input_text="I love a Wonka Bar"))
+        task = self.llmtool_tasks["create_plugin_selector_history"]
+        self.assertTrue(plugin.selected(user=self.admin_user, input_text="I love a Wonka Bar"))
         task.delay.assert_called_once()
         self.assertEqual(task.delay.call_args.kwargs["plugin_id"], plugin.id)
         self.assertEqual(task.delay.call_args.kwargs["search_term"], "Wonka Bar")

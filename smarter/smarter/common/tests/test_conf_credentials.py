@@ -7,18 +7,26 @@ no credential but their own Redis user's password (ADR-038, phase 2).
 
 import json
 import os
+from typing import Optional
 from unittest.mock import PropertyMock, patch
+
+from pydantic import BaseModel, HttpUrl, SecretStr
 
 from smarter.apps.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
 from smarter.common.conf import Settings
 from smarter.common.conf.credentials import (
     CHART_CREDENTIALS_PATH,
+    NOT_CREDENTIALS,
     credential_holders,
     credential_holders_by_variable,
+    embeds_password,
     environment_variables,
     forbidden_credentials,
+    holds_text,
     is_credential,
+    is_named_like_a_credential,
     may_hold,
+    misdeclared_credentials,
     render_chart_credentials,
     restricted_workers_may_hold,
 )
@@ -32,6 +40,89 @@ RESTRICTED_WORKER_ENVIRONMENT = {
     "SMARTER_SUBSYSTEM_REDIS_PASSWORD": "a-redis-password",
 }
 """A restricted worker's whole environment, as the Helm chart's smarter.toolWorkerEnv gives it: no other credential."""
+
+
+class _SettingsWithMistakes(BaseModel):
+    """Settings as a contributor might add them, with each mistake that ADR-007 forbids, and their correct forms."""
+
+    subsystem_widget_password: str = ""
+    subsystem_widget_api_key: Optional[str] = None
+    subsystem_widget_token: Optional[SecretStr] = None
+    subsystem_widget_cache_url: str = "redis://widget:a-password@redis:6379/1"
+    subsystem_widget_docs_url: HttpUrl = HttpUrl("https://docs.example.com/")
+    subsystem_widget_max_tokens: int = 100
+    app_widget_secret_enable: bool = True
+    subsystem_widget_endpoint: str = ""
+
+
+class TestSensitiveValues(SmarterTestBase):
+    """Every setting whose name or value says credential is a SecretStr (ADR-007, "Sensitive values"; issue #1079)."""
+
+    def test_every_credential_is_a_secret_str(self):
+        """Today's settings follow the rule, by their defaults and by their values in this environment."""
+        self.assertEqual(misdeclared_credentials(Settings), [])
+        self.assertEqual(
+            misdeclared_credentials(Settings, Settings()),
+            [],
+            "Declare each of these as SecretStr, with HeldBy(...), or add it to NOT_CREDENTIALS with the reason.",
+        )
+
+    def test_a_credential_added_as_str_fails(self):
+        """A credential added as str, or a url with a password in it, is caught; the correct forms aren't."""
+        self.assertEqual(
+            misdeclared_credentials(_SettingsWithMistakes),
+            ["subsystem_widget_api_key", "subsystem_widget_cache_url", "subsystem_widget_password"],
+        )
+        settings = _SettingsWithMistakes(
+            subsystem_widget_endpoint="https://widget:another-password@widget.example.com/"
+        )
+        self.assertIn("subsystem_widget_endpoint", misdeclared_credentials(_SettingsWithMistakes, settings))
+
+    def test_is_named_like_a_credential(self):
+        """Whole words of the name count, and a trailing _key."""
+        for name in (
+            "subsystem_smtp_password",
+            "django_secret_key",
+            "github_token",
+            "account_manager_api_key",
+            "aws_secret_access_key",
+            "subsystem_social_auth_github_key",
+            "subsystem_sentry_dsn",
+            "subsystem_widget_credentials",
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(is_named_like_a_credential(name))
+        for name in ("llm_default_max_tokens", "bootstrap_secrets_dir", "subsystem_redis_username", "keystone_url"):
+            with self.subTest(name=name):
+                self.assertFalse(is_named_like_a_credential(name))
+
+    def test_holds_text(self):
+        """Str and Optional[str] can be text; bool, int and SecretStr can't."""
+        fields = _SettingsWithMistakes.model_fields
+        self.assertTrue(holds_text(fields["subsystem_widget_password"]))
+        self.assertTrue(holds_text(fields["subsystem_widget_api_key"]))
+        self.assertFalse(holds_text(fields["subsystem_widget_token"]))
+        self.assertFalse(holds_text(fields["subsystem_widget_max_tokens"]))
+        self.assertFalse(holds_text(fields["app_widget_secret_enable"]))
+
+    def test_embeds_password(self):
+        """Only a url whose user info has a password embeds one."""
+        self.assertTrue(embeds_password("redis://user:a-password@redis:6379/1"))
+        self.assertTrue(embeds_password(HttpUrl("https://user:a-password@example.com/")))
+        self.assertFalse(embeds_password("redis://redis:6379/1"))
+        self.assertFalse(embeds_password("https://user@example.com/"))
+        self.assertFalse(embeds_password("not a url"))
+        self.assertFalse(embeds_password(None))
+        self.assertFalse(embeds_password(SecretStr("redis://user:a-password@redis:6379/1")))
+        self.assertFalse(embeds_password(42))
+
+    def test_the_exceptions_are_real_settings(self):
+        """Each exception names a setting that exists, isn't a SecretStr, and says why."""
+        for name, reason in NOT_CREDENTIALS.items():
+            with self.subTest(setting=name):
+                self.assertIn(name, Settings.model_fields)
+                self.assertFalse(is_credential(Settings.model_fields[name]))
+                self.assertTrue(reason.strip())
 
 
 class TestCredentials(SmarterTestBase):

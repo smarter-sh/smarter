@@ -10,7 +10,9 @@ from urllib.parse import urlparse
 
 from smarter.apps.account.models import Account
 from smarter.apps.llmclient import receivers
+from smarter.apps.llmclient.tasks import queue
 from smarter.apps.llmclient.tasks.delete_default_api import delete_default_api
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -92,7 +94,7 @@ class TestDeleteDefaultApi(SmarterTestBase):
         self.assertFalse(task_module._is_default_api_hostname("a.b.c", None))  # pylint: disable=protected-access
 
 
-class TestLLMClientDeletedReceiver(SmarterTestBase):
+class TestLLMClientDeletedReceiver(TestLLMClientQueuedTasksMixin):
     """Test that deleting an llmclient queues the task with its account number, on commit."""
 
     def test_queues_with_account_number(self):
@@ -103,11 +105,10 @@ class TestLLMClientDeletedReceiver(SmarterTestBase):
         llmclient.default_host = urlparse(API_URL).netloc
         llmclient.default_url = "http://example.3141-5926-5359.api.localhost:9357/"
         llmclient.user_profile.account.account_number = ACCOUNT_NUMBER
-        with (
-            patch.object(receivers, "delete_default_api") as task,
-            patch.object(receivers.transaction, "on_commit", side_effect=lambda func: func()) as on_commit,
-        ):
+        with patch.object(queue.transaction, "on_commit", side_effect=lambda func: func()) as on_commit:
             receivers.llmclient_deleted(sender=None, instance=llmclient)
         on_commit.assert_called_once()
         api_url = SmarterValidator.urlify(llmclient.default_host, environment=smarter_settings.environment)
-        task.delay.assert_called_once_with(name="example", account_number=ACCOUNT_NUMBER, api_url=api_url)
+        self.llmclient_tasks["delete_default_api"].delay.assert_called_once_with(
+            name="example", account_number=ACCOUNT_NUMBER, api_url=api_url
+        )

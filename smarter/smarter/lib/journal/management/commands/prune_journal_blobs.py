@@ -13,7 +13,7 @@ class Command(SmarterCommand):
     Deletes the :class:`~smarter.lib.journal.models.SAMJournalBlob` rows that no journal entry
     references, and that weren't used for ``--grace-days``, with
     :meth:`~smarter.lib.journal.models.SAMJournalBlobManager.prune`. Celery Beat runs the same, weekly,
-    as :func:`smarter.lib.journal.tasks.prune_journal_blobs`. It reads the whole journal.
+    as :func:`smarter.lib.journal.tasks.blobs.prune_journal_blobs`. It reads the whole journal.
     """
 
     help = "Delete the Smarter Journal's blobs that no entry references."

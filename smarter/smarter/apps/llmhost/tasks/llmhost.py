@@ -15,7 +15,7 @@ already been answered.
 
 from typing import Optional
 
-from smarter.apps.llmhost.const import RECONCILE_INTERVAL_SECONDS, TASK_NAME_PREFIX
+from smarter.apps.llmhost.const import TASK_NAME_PREFIX
 from smarter.apps.llmhost.manifest.enum import (
     SAMLLMHostEventType,
     SAMLLMHostStatusEnum,
@@ -27,7 +27,6 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
-from .compute import reconcile_llmhost_compute
 from .dns import create_dns_record, destroy_dns_record
 
 logger = logging.getSmarterLogger(
@@ -74,7 +73,11 @@ def launch_llmhost(llmhost_id: int) -> Optional[str]:
         return llmhost.status
     create_dns_record(llmhost)
     if llmhost.compute_id:  # type: ignore[attr-defined]
-        reconcile_llmhost_compute.apply_async((llmhost.compute_id,), countdown=RECONCILE_INTERVAL_SECONDS)  # type: ignore[attr-defined]
+        from smarter.apps.llmhost.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        queue.queue_reconcile_compute_later(llmhost.compute_id)  # type: ignore[attr-defined]
     return observation.status
 
 
@@ -99,7 +102,11 @@ def destroy_llmhost(llmhost_id: int, purge: bool = False) -> Optional[str]:
     destroy_dns_record(llmhost)
     if llmhost.compute_id:  # type: ignore[attr-defined]
         # a node that was still starting when the LLMHost was destroyed is removed once it joins.
-        reconcile_llmhost_compute.apply_async((llmhost.compute_id,), countdown=RECONCILE_INTERVAL_SECONDS)  # type: ignore[attr-defined]
+        from smarter.apps.llmhost.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        queue.queue_reconcile_compute_later(llmhost.compute_id)  # type: ignore[attr-defined]
     return llmhost.status
 
 
@@ -128,7 +135,11 @@ def delete_llmhost(llmhost_id: int) -> bool:
         return False
     logger.info("deleted LLMHost %s", llmhost_id)
     if compute_id:
-        reconcile_llmhost_compute.apply_async((compute_id,), countdown=RECONCILE_INTERVAL_SECONDS)
+        from smarter.apps.llmhost.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        queue.queue_reconcile_compute_later(compute_id)
     return True
 
 

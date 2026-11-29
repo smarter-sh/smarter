@@ -10,6 +10,7 @@ from django.http import StreamingHttpResponse
 from django.utils import timezone
 
 from smarter.apps.account.models.budget import SmarterChargeAuthorizationFailed
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.proxy.exceptions import (
@@ -458,17 +459,15 @@ class TestProxyForwarder(ProxyTestBase):
         self.assertEqual(len(self.fake.requests), 1)
 
 
-class TestRecordCharges(ProxyTestBase):
+class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
     """Test that a request's tokens are charged to each of its budget resources, without failing the request."""
 
     def test_record_charges(self):
         proxy = MagicMock(provider_id=None)
         usage = Usage(12, 3, 15, model="gpt-test")
-        with (
-            patch("smarter.apps.proxy.services.budget_resource_locators", return_value=["proxy-a", "account-b"]),
-            patch("smarter.apps.account.tasks.create_charge") as create_charge,
-        ):
-            create_charge.delay.side_effect = [RuntimeError("broker down"), None]
+        create_charge = self.account_tasks["create_charge"]
+        create_charge.delay.side_effect = [RuntimeError("broker down"), None]
+        with patch("smarter.apps.proxy.services.budget_resource_locators", return_value=["proxy-a", "account-b"]):
             record_charges(proxy, MagicMock(), usage)
         self.assertEqual(create_charge.delay.call_count, 2)
         kwargs = create_charge.delay.call_args.kwargs

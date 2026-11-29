@@ -19,7 +19,7 @@ Its answer is checked again here, whatever its system prompt says (:func:`check_
 
 A price that fails is refused, logged, and kept as it was. A price that a person set
 (:attr:`~smarter.apps.account.models.LLMPriceSource.HUMAN`), e.g. in the Django admin, is never
-checked or changed. Celery Beat runs :func:`smarter.apps.account.tasks.check_llm_prices` every week,
+checked or changed. Celery Beat runs :func:`smarter.apps.account.tasks.llm_prices.check_llm_prices` every week,
 while the ``enable_llm_price_checker`` switch is on.
 
 The LLMClient is prompted in-process, as its owner, with

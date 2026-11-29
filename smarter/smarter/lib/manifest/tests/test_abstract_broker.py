@@ -32,6 +32,7 @@ from smarter.apps.llmclient.models import (
 from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
 from smarter.apps.llmtool.models import Extension
 from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMixin
 from smarter.apps.orchestrator.models import Orchestrator, OrchestratorHarness
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.manifest.brokers.provider import SAMProviderBroker
@@ -59,10 +60,9 @@ from smarter.lib.typing import required
 HERE = os.path.abspath(os.path.dirname(__file__))
 GUARDRAIL_DATA = os.path.join(HERE, "..", "..", "..", "apps", "guardrail", "manifest", "brokers", "tests", "data")
 KIND = "Guardrail"
-REFRESH_PATCH = "smarter.apps.mcpclient.receivers.refresh_mcpclient"
 
 
-class TestAbstractBroker(TestSAMBrokerBaseClass):
+class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     """Test AbstractBroker's ORM lookups, dependencies, secrets, json responses and helpers."""
 
     def setUp(self):
@@ -317,13 +317,13 @@ class TestAbstractBroker(TestSAMBrokerBaseClass):
         guardrail = self.create_guardrail(self.user_profile)
         secret = secret_factory(self.user_profile, self.name, "test", "sk-test")
         self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
-        with patch(REFRESH_PATCH):
-            mcpclient = MCPClient.objects.create(
-                name=self.name,
-                user_profile=self.user_profile,
-                endpoint_url="https://mcp.example.com/mcp",
-                credentials=secret,
-            )
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        mcpclient = MCPClient.objects.create(
+            name=self.name,
+            user_profile=self.user_profile,
+            endpoint_url="https://mcp.example.com/mcp",
+            credentials=secret,
+        )
         self.addCleanup(MCPClient.objects.filter(pk=mcpclient.pk).delete)
         llmclient = LLMClient.objects.create(name=self.name, user_profile=self.user_profile)
         self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)

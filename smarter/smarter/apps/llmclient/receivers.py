@@ -3,18 +3,15 @@
 # pylint: disable=W0613,C0115
 from typing import Optional
 
-from django.db import transaction
 from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.llmtool.signals import plugin_deleting
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
-from smarter.common.conf import smarter_settings
 from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
 from smarter.lib.django.listview import connect_listview_cache
-from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import AbstractBroker
 
@@ -71,12 +68,12 @@ from .signals import (
     pre_verify_custom_domain,
     pre_verify_domain,
 )
-from .tasks import (
-    create_llmclient_request,
-    delete_default_api,
-    deploy_custom_api,
-    deploy_default_api,
-    undeploy_default_api,
+from .tasks.queue import (
+    queue_delete_default_api,
+    queue_deploy_custom_api,
+    queue_deploy_default_api,
+    queue_llmclient_request,
+    queue_undeploy_default_api,
 )
 
 logger = logging.getSmarterLogger(
@@ -151,18 +148,7 @@ def llmclient_deleted(sender, instance: LLMClient, **kwargs):
     llmclient: LLMClient = instance
     logger.info("%s", instance.url)
     invalidate_cached_llmclient_by_hosts(llmclient)
-    # the task is passed the account number, read now, because the llmclient may be deleted
-    # with its account, which then no longer exists when the task runs. It is queued when the
-    # deletion is committed, so that a deletion that is rolled back deletes no resources.
-    # the task destroys the A record of the default host, which in local Docker differs from the
-    # host of the default url.
-    api_url = SmarterValidator.urlify(llmclient.default_host, environment=smarter_settings.environment)
-    kwargs = {
-        "name": llmclient.name,
-        "account_number": llmclient.user_profile.account.account_number,  # type: ignore[union-attr]
-        "api_url": api_url,
-    }
-    transaction.on_commit(lambda: delete_default_api.delay(**kwargs))
+    queue_delete_default_api(llmclient)
 
 
 def llmclient_tools_changed(sender, instance, **kwargs):
@@ -311,7 +297,7 @@ def handle_llmclient_deploy_status_changed(sender, **kwargs):
 @receiver(llmclient_undeploy, dispatch_uid="llmclient_undeploy")
 def handle_llmclient_undeploy(sender, llmclient: Optional[LLMClient] = None, **kwargs):
     """
-    Queue the ``undeploy_default_api`` Celery task for the LLMClient.
+    Queue the ``undeploy_default_api`` Celery task for the LLMClient, with :func:`~smarter.apps.llmclient.tasks.queue.queue_undeploy_default_api`.
 
     :param sender: The signal's sender.
     :param llmclient: The LLMClient to undeploy. If None, only a log message is written.
@@ -321,13 +307,13 @@ def handle_llmclient_undeploy(sender, llmclient: Optional[LLMClient] = None, **k
         logger.warning("no llmclient instance provided. Nothing to undeploy.")
         return
     logger.info("undeploying llmclient %s", llmclient)
-    undeploy_default_api.delay(llmclient_id=llmclient.id)  # type: ignore[union-attr]
+    queue_undeploy_default_api(llmclient)
 
 
 @receiver(llmclient_deploy, dispatch_uid="llmclient_deploy")
 def handle_llmclient_deploy(sender, **kwargs):
     """
-    Queue the ``deploy_default_api`` Celery task for the LLMClient.
+    Queue the ``deploy_default_api`` Celery task for the LLMClient, with :func:`~smarter.apps.llmclient.tasks.queue.queue_deploy_default_api`.
 
     :param sender: The signal's sender.
     :param kwargs: The signal's arguments: ``llmclient``, the LLMClient to deploy.
@@ -337,7 +323,7 @@ def handle_llmclient_deploy(sender, **kwargs):
         logger.warning("no llmclient instance provided. Nothing to deploy.")
         return
     logger.info("deploying llmclient %s", llmclient.hostname)
-    deploy_default_api.delay(llmclient_id=llmclient.id)  # type: ignore[union-attr]
+    queue_deploy_default_api(llmclient)
 
 
 @receiver(llmclient_deployed, dispatch_uid="llmclient_deployed")
@@ -359,9 +345,9 @@ def handle_llmclient_deployed(sender, **kwargs):
         kwargs.get("task_id"),
     )
     # an llmclient with a verified custom domain is also served on its custom host.
-    if llmclient.custom_host:
+    queued = queue_deploy_custom_api(llmclient)
+    if queued:
         logger.info("deploying llmclient %s on %s", llmclient.name, llmclient.custom_host)
-        deploy_custom_api.delay(llmclient_id=llmclient.id)  # type: ignore[union-attr]
 
 
 @receiver(llmclient_dns_verification_status_changed, dispatch_uid="llmclient_dns_verification_status_changed")
@@ -439,10 +425,8 @@ def handle_llmclient_called(sender, **kwargs):
     try:
         if not llmclient:
             logger.error("No llmclient instance provided.")
-        elif not request_data:
-            logger.debug("%s received a request without a body. Nothing to record.", llmclient.hostname)
         else:
-            create_llmclient_request.delay(llmclient.id, request_data)
+            queue_llmclient_request(llmclient, request_data)
     except json.JSONDecodeError:
         logger.warning(
             "received an empty or invalid request body from %s",

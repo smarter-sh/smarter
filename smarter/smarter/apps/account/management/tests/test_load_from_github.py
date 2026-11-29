@@ -30,6 +30,7 @@ from smarter.apps.account.repository_scripts import SCRIPTS_CONFIG, SCRIPTS_FOLD
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.annotation.const import (
@@ -774,29 +775,24 @@ class TestLoadFromGithubApply(TestAccountMixin):
             self.assertEqual(self.command.apply(filespec, self.user_profile), "bad.yaml: SystemExit: 1")
 
 
-class TestLoadFromGithubLLMClients(TestAccountMixin):
+class TestLoadFromGithubLLMClients(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test the LLMClient helpers: keep_deployed(), missing_extensions() and deploy_llmclient().
 
-    The deploy tasks are patched.
+    TestLLMClientQueuedTasksMixin records the tasks that saving or deleting an LLMClient queues.
     """
-
-    RECEIVERS = "smarter.apps.llmclient.receivers"
 
     deploy_default_api: MagicMock
     undeploy_default_api: MagicMock
-    delete_default_api: MagicMock
 
     def setUp(self):
         super().setUp()
         self.name = f"test_lfg_llmclient_{self.hash_suffix}".lower()
-        for target in ("deploy_default_api", "undeploy_default_api", "delete_default_api"):
-            patcher = patch(f"{self.RECEIVERS}.{target}")
-            setattr(self, target, patcher.start())
-            self.addCleanup(patcher.stop)
-        patcher = patch(f"{MODULE}.deploy_default_api")
+        self.deploy_default_api = self.llmclient_tasks["deploy_default_api"]
+        self.undeploy_default_api = self.llmclient_tasks["undeploy_default_api"]
+        patcher = patch(f"{MODULE}.queue_deploy_default_api")
         self.redeploy_default_api = patcher.start()
         self.addCleanup(patcher.stop)
-        # deleted while delete_default_api is patched, so that no task is queued.
+        # deleted while TestLLMClientQueuedTasksMixin records delete_default_api, so that no task reaches a worker.
         self.addCleanup(lambda: LLMClient.objects.filter(name__startswith="test_lfg_llmclient_").delete())
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 
@@ -841,7 +837,7 @@ class TestLoadFromGithubLLMClients(TestAccountMixin):
         self.assertTrue(self.command.deploy_llmclient(self.name, self.user_profile))
         self.deploy_default_api.delay.assert_not_called()
         self.undeploy_default_api.delay.assert_not_called()
-        self.redeploy_default_api.delay.assert_not_called()
+        self.redeploy_default_api.assert_not_called()
         self.assertIn(f"LLMClient {self.name} is deployed.", self.command.stdout.getvalue())
 
     def test_deployed_llmclient_with_unverified_domain_is_redeployed(self):
@@ -854,9 +850,11 @@ class TestLoadFromGithubLLMClients(TestAccountMixin):
                 self.assertTrue(self.command.deploy_llmclient(self.name, self.user_profile))
                 if status == LLMClient.DnsVerificationStatusChoices.VERIFYING:
                     # a domain that is being verified is left to the task that is verifying it.
-                    self.redeploy_default_api.delay.assert_not_called()
+                    self.redeploy_default_api.assert_not_called()
                 else:
-                    self.redeploy_default_api.delay.assert_called_once_with(llmclient_id=llmclient.id)
+                    self.redeploy_default_api.assert_called_once()
+                    queued_llmclient = self.redeploy_default_api.call_args.args[0]
+                    self.assertEqual(queued_llmclient.pk, llmclient.pk)
 
     def test_missing_llmclient_fails(self):
         self.assertFalse(self.command.deploy_llmclient(f"{self.name}_none", self.user_profile))

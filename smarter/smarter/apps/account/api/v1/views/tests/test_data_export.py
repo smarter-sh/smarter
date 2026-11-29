@@ -1,20 +1,19 @@
 """Test the REST api's Download My Data, :mod:`smarter.apps.account.api.v1.views.data_export`."""
 
 from http import HTTPStatus
-from unittest.mock import patch
 
 from rest_framework.test import APIClient
 
 from smarter.apps.account.data_export import DATA_EXPORTS_PER_DAY
 from smarter.apps.account.models import DataExport, DataExportStatus
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.api.v1.tests.base_class import ApiV1TestBase
 
 URL = "/api/v1/accounts/data-exports/"
-TASK = "smarter.apps.account.tasks.create_data_export"
 
 
-class TestDataExportViews(OpenApiResponseMixin, ApiV1TestBase):
+class TestDataExportViews(OpenApiResponseMixin, ApiV1TestBase, TestAccountQueuedTasksMixin):
     """Test the data exports' overview, start and progress, with an api key.
 
     The Celery task is never queued.
@@ -25,9 +24,7 @@ class TestDataExportViews(OpenApiResponseMixin, ApiV1TestBase):
         self.client = APIClient()
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token_key}")
         self.addCleanup(DataExport.objects.filter(user=self.admin_user).delete)
-        patcher = patch(TASK)
-        self.task = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.task = self.account_tasks["create_data_export"]
 
     def test_overview(self):
         """The overview names the address and how many exports are left today."""

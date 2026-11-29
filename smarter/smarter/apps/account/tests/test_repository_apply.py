@@ -36,11 +36,12 @@ from smarter.apps.account.repository_apply import (
     normalize_repository_url,
     recent_runs,
     run_repository_apply,
-    start_repository_apply,
     tail,
 )
 from smarter.apps.account.repository_owners import OWNERS_CONFIG
-from smarter.apps.account.tasks import apply_repository
+from smarter.apps.account.tasks.queue import queue_apply_repository
+from smarter.apps.account.tasks.repositories import apply_repository
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
@@ -61,7 +62,7 @@ def manifest(kind: str, name: str, spec: str) -> str:
     return f"apiVersion: smarter.sh/v1\nkind: {kind}\nmetadata:\n  name: {name}\n  description: a test\n  version: 1.0.0\nspec:\n{spec}"
 
 
-class TestRepositoryApply(TestAccountMixin):
+class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
     """A batch apply finds, applies and records each manifest of a repository, as the user who started it."""
 
     def setUp(self):
@@ -268,24 +269,24 @@ class TestRepositoryApply(TestAccountMixin):
     # ---------------------------------------------------------------------------------------------
 
     def test_start_queues_the_task(self):
-        with patch("smarter.apps.account.tasks.apply_repository.delay") as delay:
-            run, started = start_repository_apply(self.user_profile, f"{URL}.git")
+        delay = self.account_tasks["apply_repository"].delay
+        run, started = queue_apply_repository(self.user_profile, f"{URL}.git")
         self.assertTrue(started)
         self.assertEqual(run.url, URL)
         delay.assert_called_once_with(run.pk)
-        with patch("smarter.apps.account.tasks.apply_repository.delay") as delay:
-            again, started = start_repository_apply(self.user_profile, URL)
+        delay.reset_mock()
+        again, started = queue_apply_repository(self.user_profile, URL)
         self.assertFalse(started)
         self.assertEqual(again.pk, run.pk)
         delay.assert_not_called()
 
     def test_start_refuses(self):
         with self.assertRaises(RepositoryApplyRefused):
-            start_repository_apply(self.user_profile, "https://example.com/a/b")
+            queue_apply_repository(self.user_profile, "https://example.com/a/b")
         for _ in range(REPOSITORY_APPLIES_PER_DAY):
             self.new_run(status=RepositoryApplyStatus.FINISHED)
         with self.assertRaisesRegex(RepositoryApplyRefused, "a day"):
-            start_repository_apply(self.user_profile, URL)
+            queue_apply_repository(self.user_profile, URL)
 
     def test_a_stale_run_is_reported_failed(self):
         run = self.new_run(status=RepositoryApplyStatus.APPLYING)
@@ -305,7 +306,7 @@ class TestRepositoryApply(TestAccountMixin):
         self.assertEqual(runs.runs_per_day, REPOSITORY_APPLIES_PER_DAY)
 
 
-class TestRepositoryApplyWebApi(TestAccountMixin):
+class TestRepositoryApplyWebApi(TestAccountMixin, TestAccountQueuedTasksMixin):
     """The Apply page starts a batch apply, lists the user's runs, and polls one."""
 
     def setUp(self):
@@ -323,8 +324,7 @@ class TestRepositoryApplyWebApi(TestAccountMixin):
 
     def post(self, url: str):
         body = json.dumps({"url": url})
-        with patch("smarter.apps.account.tasks.apply_repository.delay"):
-            response = self.client.post(self.list_url, data=body, content_type="application/json")
+        response = self.client.post(self.list_url, data=body, content_type="application/json")
         return response
 
     def test_start_poll_and_list(self):
