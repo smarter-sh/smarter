@@ -19,6 +19,7 @@ import io
 import os
 import tarfile
 from unittest import mock
+from unittest.mock import MagicMock
 
 from cache_results import lazy_cache
 
@@ -36,11 +37,13 @@ from smarter.apps.mcpserver.services.indexing.github import (
     file_kind,
     store_files,
 )
-from smarter.apps.mcpserver.services.indexing.indexes import queue_indexing_key
 from smarter.apps.mcpserver.services.repositories import ProjectBlog, ProjectRepository
+from smarter.apps.mcpserver.tasks import queue as mcpserver_queue
+from smarter.apps.mcpserver.tasks.queue import queue_indexing_key
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 DATA_PATH = os.path.join(HERE, "data")
@@ -51,10 +54,8 @@ DOCS_URL = "https://docs.example.com/en/latest/"
 BLOG_URL = "https://blog.example.com"
 REPOSITORIES_PATCH = "smarter.apps.mcpserver.services.repositories.SMARTER_PROJECT_REPOSITORIES"
 BLOG_PATCH = "smarter.apps.mcpserver.services.repositories.SMARTER_PROJECT_BLOG"
-INDEX_TASK_PATCH = "smarter.apps.mcpserver.tasks.index_repository"
 TOKEN = "ghp_" + "x" * 36
 """A fake GitHub classic personal access token, in GitHub's format."""
-INDEX_BLOG_TASK_PATCH = "smarter.apps.mcpserver.tasks.index_blog"
 
 
 def repository_files() -> SmarterDictType:
@@ -110,7 +111,56 @@ def build_archive(repository_name: str, commit_sha: str, files: dict[str, bytes]
     return buffer.getvalue()
 
 
-class MCPServerTestBase(SmarterTestBase):
+class TestMCPServerQueuedTasksMixin(SmarterTestBase):
+    """
+    Keep every mcpserver task from reaching a worker, for a whole test class (ADR-030, rule 10).
+
+    Reading a repository that isn't indexed queues ``index_repository``, or ``index_blog``. Celery isn't eager in tests:
+    unpatched, they run in a live worker, which calls the GitHub api. This mixin patches ``delay`` and ``apply_async`` on every task that
+    :mod:`smarter.apps.mcpserver.tasks.queue` holds, from ``setUpClass`` to ``tearDownClass``, with
+    :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`. :attr:`mcpserver_tasks` holds a stand-in for
+    each task, by its function's name, which :meth:`setUp` resets.
+
+    List it last among a test class's bases, so that it comes just before :class:`SmarterTestBase`.
+    """
+
+    mcpserver_tasks: dict[str, MagicMock]
+    _mcpserver_tasks_patcher: QueuedTasksPatcher
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._mcpserver_tasks_patcher = QueuedTasksPatcher(mcpserver_queue)
+        cls.mcpserver_tasks = cls._mcpserver_tasks_patcher.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._mcpserver_tasks_patcher.stop()
+
+    def setUp(self):
+        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        super().setUp()
+        self.forget_mcpserver_tasks()
+
+    def forget_mcpserver_tasks(self) -> None:
+        """Forget every call recorded so far."""
+        self._mcpserver_tasks_patcher.forget()
+
+    def mcpserver_calls(self, name: str) -> list[SmarterDictType]:
+        """
+        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+
+        :param name: The task's function's name, e.g. ``index_repository``.
+        :returns: The arguments of each call, in order.
+        """
+        calls = queued_calls(self.mcpserver_tasks[name])
+        return calls
+
+
+class MCPServerTestBase(TestMCPServerQueuedTasksMixin):
     """
     Base class for the mcpserver app's tests.
 
@@ -198,12 +248,9 @@ class MCPServerTestBase(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        patcher = mock.patch(INDEX_TASK_PATCH)
-        self.mock_index_task = patcher.start()
-        self.addCleanup(patcher.stop)
-        blog_patcher = mock.patch(INDEX_BLOG_TASK_PATCH)
-        self.mock_index_blog_task = blog_patcher.start()
-        self.addCleanup(blog_patcher.stop)
+        # the stand-ins of TestMCPServerQueuedTasksMixin, by the names that the tests use.
+        self.mock_index_task = self.mcpserver_tasks["index_repository"]
+        self.mock_index_blog_task = self.mcpserver_tasks["index_blog"]
         for name in [repository.name for repository in self.repositories] + [self.blog.name]:
             lazy_cache.delete(queue_indexing_key(name))
         # tests change the indexes without indexing them, so no test sees another's cached tool results.
