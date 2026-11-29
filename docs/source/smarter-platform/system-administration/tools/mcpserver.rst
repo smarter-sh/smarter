@@ -205,7 +205,7 @@ index up to date with its ``main`` branch:
    index. If indexing fails, the existing index is kept, and the failure is recorded in the
    index's ``error``.
 
-Celery Beat runs :func:`~smarter.apps.mcpserver.tasks.index_repositories` hourly, on the
+Celery Beat runs :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories` hourly, on the
 platform's operational queue, and ``manage.py initialize_platform`` queues it, so a new platform
 is indexed within minutes of being initialized. A tool that is called on a repository that is not
 indexed yet says so, and queues the repository: see
@@ -225,7 +225,7 @@ path, e.g. ``2026/10/26/release-smarter-api-v0-6``. Its illustrations become Mar
 image shows. The public endpoint's instructions tell the LLM to include an illustration in its
 answer when it shows what the user asked about, and Smarter Chat displays it. The posts are
 fingerprinted by their ids and modification times, and a blog whose posts have not changed is not
-stored again. :func:`~smarter.apps.mcpserver.tasks.index_repositories` queues it with the
+stored again. :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories` queues it with the
 repositories, and ``--blog`` indexes only the blog:
 
 .. code-block:: console

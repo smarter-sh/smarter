@@ -76,18 +76,14 @@ class TestIndexSmarterProjectCommand(MCPServerTestBase):
 
     def test_queue(self):
         """--queue queues the indexing for the Celery worker."""
-        with mock.patch(f"{COMMAND}.index_repositories") as index_repositories:
-            output = self.run_command("--queue")
-        index_repositories.delay.assert_called_once_with(force=False)
+        output = self.run_command("--queue")
+        self.mcpserver_tasks["index_repositories"].delay.assert_called_once_with(force=False)
         self.assertIn("Queued the indexing of", output)
-        with mock.patch(f"{COMMAND}.index_repository_task") as index_repository_task:
-            self.run_command("--queue", "--repository", self.code_repository.name)
-        index_repository_task.delay.assert_called_once_with(self.code_repository.name, force=False)
-        with (
-            mock.patch(f"{COMMAND}.index_repository_task") as index_repository_task,
-            mock.patch(f"{COMMAND}.index_blog_task") as index_blog_task,
-        ):
-            output = self.run_command("--queue", "--blog")
-        index_repository_task.delay.assert_not_called()
-        index_blog_task.delay.assert_called_once_with(force=False)
+        self.forget_mcpserver_tasks()
+        self.run_command("--queue", "--repository", self.code_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.code_repository.name, force=False)
+        self.forget_mcpserver_tasks()
+        output = self.run_command("--queue", "--blog")
+        self.mock_index_task.delay.assert_not_called()
+        self.mock_index_blog_task.delay.assert_called_once_with(force=False)
         self.assertIn("Queued the indexing of the blog.", output)

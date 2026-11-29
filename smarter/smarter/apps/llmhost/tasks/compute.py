@@ -19,7 +19,6 @@ from typing import Optional
 from django.db.models import Q
 
 from smarter.apps.llmhost.const import (
-    RECONCILE_INTERVAL_SECONDS,
     RECONCILE_MAX_ATTEMPTS,
     TASK_NAME_PREFIX,
 )
@@ -74,7 +73,11 @@ def reconcile_llmhost_compute(compute_id: int, attempt: int = 1) -> Optional[Sma
                     e,
                 )
     if (state is None or not state.settled) and attempt < RECONCILE_MAX_ATTEMPTS:
-        reconcile_llmhost_compute.apply_async((compute_id, attempt + 1), countdown=RECONCILE_INTERVAL_SECONDS)
+        from smarter.apps.llmhost.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        queue.queue_reconcile_compute_later(compute_id, attempt=attempt + 1)
     return asdict(state) if state is not None else None
 
 

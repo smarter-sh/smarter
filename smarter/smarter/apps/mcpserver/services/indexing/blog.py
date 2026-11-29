@@ -17,7 +17,7 @@ up to date with its published posts, so that the MCP server's ``search_blog`` an
 
 The blog is stored like a repository, under the blog's name, so that
 :func:`~smarter.apps.mcpserver.services.search.search_files` searches it like any other. The Celery task
-:func:`smarter.apps.mcpserver.tasks.index_blog` calls :func:`index_blog`.
+:func:`smarter.apps.mcpserver.tasks.indexing.index_blog` calls :func:`index_blog`.
 
 The url is the fixed url of the project's public blog, not a user-supplied one, so the
 requests do not go through :mod:`smarter.apps.llmtool.plugin.safe_http`.

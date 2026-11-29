@@ -5,7 +5,7 @@ Creating a vector database takes minutes: Pinecone initializes a new index, and 
 Qdrant server needs a volume, an image and a pod that starts. Each of those can fail on its own,
 and most failures are temporary. So ``deploy`` only checks what it can check at once, e.g. that
 Pinecone accepts the api key, and queues the Celery task
-:func:`~smarter.apps.vectorstore.tasks.deploy_vectorstore`, which checks the database again every
+:func:`~smarter.apps.vectorstore.tasks.vectorstore.deploy_vectorstore`, which checks the database again every
 :data:`DEPLOY_CHECK_INTERVAL` seconds, backs off after an error, and gives up after
 :data:`DEPLOY_MAX_ATTEMPTS` checks.
 

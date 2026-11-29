@@ -37,3 +37,13 @@ Celery Tasks
 
 .. automodule:: smarter.lib.journal.tasks
    :members:
+   :no-index:
+
+.. automodule:: smarter.lib.journal.tasks.queue
+   :members:
+
+.. automodule:: smarter.lib.journal.tasks.entries
+   :members:
+
+.. automodule:: smarter.lib.journal.tasks.blobs
+   :members:

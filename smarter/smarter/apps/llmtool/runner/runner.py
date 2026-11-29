@@ -131,7 +131,7 @@ def running_in_tool_worker() -> Iterator[None]:
     """
     Mark the code inside the ``with`` block as running in the tool worker, so that :func:`get_tool_runner` runs its calls in process.
 
-    The tool worker's task, :func:`smarter.apps.llmtool.tasks.run_tool_call`, runs each call inside it.
+    The tool worker's task, :func:`smarter.apps.llmtool.tasks.tool_calls.run_tool_call`, runs each call inside it.
     """
     token = _in_tool_worker.set(True)
     try:
@@ -324,15 +324,13 @@ class RemoteToolRunner(ToolRunner):
             time, or the task fails.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmtool.tasks import run_tool_call
+        from smarter.apps.llmtool.tasks.queue import queue_run_tool_call
 
         timeout = remote_timeout(call)
         label = current_tool_call_label()
         label_json = label.model_dump_json() if label is not None else None
-        async_result = run_tool_call.apply_async(
-            args=(call.kind, call.model_dump_json(), label_json),
-            queue=queue_for_kind(call.kind),
-            expires=timeout,
+        async_result = queue_run_tool_call(
+            call.kind, call.model_dump_json(), label_json, queue_for_kind(call.kind), timeout
         )
         try:
             # the app's request, not a task, usually waits here. A task that makes a tool call, e.g. an

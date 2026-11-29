@@ -7,7 +7,7 @@ from celery.exceptions import NotRegistered
 from django.apps import apps
 
 from smarter.apps.infrastructure.startup import TOOL_WORKER_CHECKS, WORKER_CHECKS
-from smarter.apps.llmtool.tasks import run_tool_call
+from smarter.apps.llmtool.tasks.tool_calls import run_tool_call
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError

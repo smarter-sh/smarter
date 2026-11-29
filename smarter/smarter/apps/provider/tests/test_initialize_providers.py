@@ -24,6 +24,7 @@ from smarter.apps.provider.const import (
 from smarter.apps.provider.management.commands import initialize_providers
 from smarter.apps.provider.management.commands.initialize_providers import Command
 from smarter.apps.provider.models import Provider, ProviderModel, ProviderStatus
+from smarter.apps.provider.tests.base_classes import TestProviderQueuedTasksMixin
 from smarter.apps.secret.models import Secret
 from smarter.lib import json
 
@@ -38,7 +39,7 @@ def models_response(status_code=200, data=None) -> MagicMock:
     return response
 
 
-class TestInitializeProviders(TestAccountMixin):
+class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
     """Test initialize_generic_provider(), each provider's configuration, and handle()."""
 
     def setUp(self):
@@ -55,15 +56,11 @@ class TestInitializeProviders(TestAccountMixin):
         self.addCleanup(tmp.cleanup)
         (Path(tmp.name) / "data" / "logos" / self.name).mkdir(parents=True)
         (Path(tmp.name) / "data" / "logos" / self.name / LOGO).write_text("<svg/>")
-        for patcher in (
-            patch.object(initialize_providers, "HERE", Path(tmp.name)),
-            # creating a ProviderModel queues verify_provider_model. Celery is not eager in tests, so,
-            # unpatched, it runs in the live worker, which writes ProviderModelVerifications while the
-            # cleanup deletes the provider, and the delete fails on their foreign key.
-            patch("smarter.apps.provider.tasks.verify_provider_model"),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        # creating a ProviderModel queues verify_provider_model, which TestProviderQueuedTasksMixin records, so that
+        # no worker writes ProviderModelVerifications while the cleanup deletes the provider.
+        patcher = patch.object(initialize_providers, "HERE", Path(tmp.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def admin_secret(self, name: str, value: str) -> Secret:
         """Create one of the test admin's Secrets, deleted when the test ends."""

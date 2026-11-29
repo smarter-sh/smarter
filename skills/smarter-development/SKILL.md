@@ -196,6 +196,57 @@ When you move a module into a subpackage, convert the imports that would become 
 absolute ones, rather than adding dots. Older code still has some `..` imports; convert the ones
 in a module you change, and don't copy them.
 
+## Celery tasks: queue them from `tasks/queue.py`
+
+Every Celery task of an app is queued by a `queue_<task>` function in the app's `tasks/queue.py`,
+and by nothing else ([ADR-030](../../docs/source/adr/030-task-queues.rst), rule 10, issue #1098).
+Nothing calls `<task>.delay()` or `<task>.apply_async()` anywhere else: not a view, a receiver, a
+service, a management command, another app, or the task itself when it checks again later. Celery
+Beat, which sends a task by its name, is the one sender outside `queue.py`. The newest examples
+are `apps/llmtool/tasks/` and `lib/journal/tasks/`.
+
+- **The package.** `tasks/` holds one module per family of tasks (e.g. `plugins.py`,
+  `tool_calls.py`), `queue.py`, and an `__init__.py` that exports the `queue_*` functions and no
+  task. A module whose tasks only Beat sends is imported in `__init__.py` with `# noqa: F401`, so
+  that Celery registers them. Everything else (helpers, records, `record_task_failure`) is
+  imported from its own module, never re-exported from `__init__.py`.
+- **Celery names are kept.** Each task names itself
+  `@app.task(name=f"{TASK_NAME_PREFIX}.<function>", ...)`, with `TASK_NAME_PREFIX` in the app's
+  `const.py`, so a task that moves keeps the name that Beat's schedule, the tool worker's
+  registry and the messages waiting in Redis use.
+- **A queue function** checks with reads alone, logs at DEBUG for each case where it doesn't
+  queue, records what it queued when the resource has a status, passes ids and values (never model
+  instances), takes a `countdown` when its task checks again later, and queues with
+  `transaction.on_commit`. Outside a transaction, `on_commit` queues at once. The one exception is
+  `queue_run_tool_call`, which sends at once and returns the `AsyncResult`, because its caller
+  waits for the result in the same request.
+- **Callers import from `tasks.queue`.** Import it inside the calling function when `queue.py`
+  imports the caller's module, e.g. a service or a task that re-queues itself.
+- **Tests patch the tasks once per class**, with the app's `Test<App>QueuedTasksMixin` in its
+  `tests/base_classes.py` (e.g. `TestLLMToolQueuedTasksMixin`, `TestJournalQueuedTasksMixin`), a
+  thin wrapper of `smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`. It patches `delay` and
+  `apply_async` on every task that `queue.py` holds, from `setUpClass` to `tearDownClass`, so
+  nothing a test triggers reaches a real worker, and `self.<app>_tasks["<task>"]` holds the
+  stand-ins. List it last among the bases. Don't patch a task by the dotted path of a caller's
+  import: that misses every other caller.
+- **Guard tests.** The app's `tests/test_tasks_queue.py` mixes in `QueueConventionTests`, with
+  `queue_module`, `tasks_package`, `task_name_prefix`, `queued_task_names` and `not_queued` (the
+  Beat-only tasks). It fails on any `.delay(` or `.apply_async(` outside `queue.py`, in the app or
+  in another app, on a registered task with no queue function, on a renamed task, and on a
+  package that exports a task. The repository-wide guard, `smarter/tests/test_task_queues.py`,
+  fails on a queueing call outside every `tasks/queue.py`, `smarter/lib` included, on a task that
+  nothing queues or schedules (its `NOTHING_SENDS` names the few that wait for a caller), on a
+  Beat entry whose task doesn't exist, and on an app with a queue module but no guard tests. Both
+  parse the code, so a docstring's `task.delay()` doesn't count, and `delay_through_breaker(task,
+...)` does.
+- **Adding a task:** write it in its module, with its name; add its `queue_<task>` to `queue.py`
+  and both `__all__` lists; add it to `queued_task_names` (or `not_queued` for Beat); and call the
+  queue function from wherever the work starts.
+
+When splitting a `tasks.py` into a package, commit it in one commit: pre-commit stashes unstaged
+changes but not untracked files, so a commit that leaves the deletion of `tasks.py` unstaged
+puts it back beside the new `tasks/` package, and mypy's Django plugin crashes.
+
 ## GitHub Actions workflows
 
 Keep a workflow's syntax and complexity to a minimum. Its YAML lists steps and passes

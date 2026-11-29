@@ -4,7 +4,7 @@ The user menu's Download My Data, under the console's account api, ``/api/web/ac
 - ``GET data-export/``: what the dialog says before the user starts: the address that the link is emailed to,
   how long it works, how many exports are left today, and the latest export.
 - ``POST data-export/``: start an export, or return the one in progress. See
-  :func:`smarter.apps.account.data_export.start_data_export`.
+  :func:`smarter.apps.account.tasks.queue.queue_create_data_export`.
 - ``GET data-export/<id>/``: an export's progress, which the dialog polls.
 
 Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.data_export`.
@@ -18,9 +18,9 @@ from smarter.apps.account.data_export import (
     DataExportOverviewResponse,
     DataExportStartRefused,
     DataExportStatusResponse,
-    start_data_export,
 )
 from smarter.apps.account.models import DataExport
+from smarter.apps.account.tasks.queue import queue_create_data_export
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -55,7 +55,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
             :class:`~smarter.apps.account.data_export.DataExportStatusResponse`.
         """
         try:
-            export, started = start_data_export(request.user)
+            export, started = queue_create_data_export(request.user)
         except DataExportStartRefused as e:
             logger.info("refused a data export for %s: %s", request.user, e)
             return http.JsonResponse(status=HTTPStatus.TOO_MANY_REQUESTS.value, data={"error": str(e)})

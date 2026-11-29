@@ -15,8 +15,6 @@ is not indexed yet is queued for indexing, with a Celery task, at most once ever
 
 from typing import Sequence
 
-from cache_results import lazy_cache
-
 from smarter.apps.mcpserver.exceptions import SmarterMCPServerServiceError
 from smarter.apps.mcpserver.models import RepositoryIndex
 from smarter.apps.mcpserver.services.repositories import (
@@ -29,53 +27,21 @@ INDEX_QUEUE_TIMEOUT = 600
 """Seconds during which a repository that is not indexed is queued for indexing only once."""
 
 
-def queue_indexing_key(name: str) -> str:
-    """
-    Return the cache key that remembers that a repository was queued for indexing.
-
-    :param name: The repository's name, or the blog's.
-    :returns: The key.
-    """
-    key = f"smarter.apps.mcpserver.services.indexing.indexes.queue_indexing.{name}"
-    return key
-
-
-def queue_indexing(repository: ProjectSource) -> None:
-    """
-    Queue a repository, or the blog, that is not indexed for indexing, at most once every :data:`INDEX_QUEUE_TIMEOUT` seconds.
-
-    Many requests may find the same repository not indexed while it is being indexed, so a cache
-    key, added only if it is missing, makes sure that only the first of them queues a task.
-
-    **Side effects:** a cache write, and, if the key was not there, a Celery task queued:
-    :func:`smarter.apps.mcpserver.tasks.index_blog` or :func:`smarter.apps.mcpserver.tasks.index_repository`.
-
-    :param repository: The repository, or the blog.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.mcpserver.tasks import index_blog, index_repository
-
-    key = queue_indexing_key(repository.name)
-    is_first = lazy_cache.add(key, True, timeout=INDEX_QUEUE_TIMEOUT)
-    if not is_first:
-        return
-    if isinstance(repository, ProjectBlog):
-        index_blog.delay()
-    else:
-        index_repository.delay(repository.name)
-
-
 def ready_indexes(repositories: Sequence[ProjectSource]) -> dict[str, RepositoryIndex]:
     """
     Return the indexes of the repositories that are ready to read, and queue the others for indexing.
 
-    **Side effects:** one database query, and :func:`queue_indexing` for each repository that is not ready.
+    **Side effects:** one database query, and
+    :func:`~smarter.apps.mcpserver.tasks.queue.queue_indexing` for each repository that is not ready.
 
     :param repositories: The repositories, or the blog.
     :returns: The ready indexes, by repository name.
     """
     names = [repository.name for repository in repositories]
     indexes = {row.repository: row for row in RepositoryIndex.objects.filter(repository__in=names)}
+
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.mcpserver.tasks.queue import queue_indexing
 
     ready = {}
     for repository in repositories:
@@ -136,8 +102,6 @@ def require_blog_index(blog: ProjectBlog) -> RepositoryIndex:
 __all__ = [
     "INDEX_QUEUE_TIMEOUT",
     "not_indexed_error",
-    "queue_indexing",
-    "queue_indexing_key",
     "ready_indexes",
     "require_blog_index",
     "require_index",

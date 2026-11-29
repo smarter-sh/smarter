@@ -2,8 +2,9 @@
 Batch apply: apply every manifest of a public GitHub repository from the web console's Apply page.
 
 A user gives the Apply page a repository's url, e.g. ``https://github.com/smarter-sh/example-manifests``.
-:func:`start_repository_apply` records the run, a :class:`~smarter.apps.account.models.RepositoryApply`,
-and queues the Celery task :func:`smarter.apps.account.tasks.apply_repository`, which runs
+:func:`smarter.apps.account.tasks.queue.queue_apply_repository` records the run, a
+:class:`~smarter.apps.account.models.RepositoryApply`, and queues the Celery task
+:func:`smarter.apps.account.tasks.repositories.apply_repository`, which runs
 :func:`run_repository_apply`: it clones the repository, records each manifest that it finds, pending, and
 applies them one by one, recording each one's result. The page polls the run, and shows each manifest's
 state, and for a manifest that failed, why, what applying it printed, and its file on GitHub.
@@ -34,7 +35,6 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 from django.core.management.base import OutputWrapper
-from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from pydantic import BaseModel, ConfigDict, Field
@@ -433,38 +433,6 @@ def recent_runs(user_profile: UserProfile, limit: int = 10) -> RepositoryApplyLi
     return response
 
 
-def start_repository_apply(user_profile: UserProfile, url: str) -> tuple[RepositoryApply, bool]:
-    """
-    Start a batch apply of a repository, unless one of the user's is in progress.
-
-    The Celery task is queued once the run's row is committed, so that the worker finds it.
-
-    :param user_profile: The user, as whom the manifests are applied.
-    :param url: The repository's url.
-    :returns: The run, and True if it was started now, or False if one was already in progress.
-    :raises RepositoryApplyRefused: If the url isn't a public GitHub repository's, or the user started
-        :data:`REPOSITORY_APPLIES_PER_DAY` runs in the last 24 hours.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.tasks import apply_repository
-
-    normalized = normalize_repository_url(url)
-    latest = RepositoryApply.objects.filter(user_profile=user_profile).order_by("-created_at", "-pk").first()
-    if latest is not None and latest.is_in_progress:
-        logger.info("batch apply %s is in progress.", latest.pk)
-        return latest, False
-    if runs_started_today(user_profile) >= REPOSITORY_APPLIES_PER_DAY:
-        message = _("You can apply %(count)s repositories a day. Please try again tomorrow.") % {
-            "count": REPOSITORY_APPLIES_PER_DAY
-        }
-        raise RepositoryApplyRefused(message)
-    run = RepositoryApply.objects.create(user_profile=user_profile, url=normalized)
-    run_id = run.pk
-    transaction.on_commit(lambda: apply_repository.delay(run_id))
-    logger.info("started batch apply %s of %s.", run_id, normalized)
-    return run, True
-
-
 # ------------------------------------------------------------------------------
 # running it
 # ------------------------------------------------------------------------------
@@ -580,5 +548,4 @@ __all__ = [
     "normalize_repository_url",
     "recent_runs",
     "run_repository_apply",
-    "start_repository_apply",
 ]

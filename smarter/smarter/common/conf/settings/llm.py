@@ -62,7 +62,7 @@ class LLMSettings(BaseModel):
     :class:`~smarter.apps.prompt.models.PromptHistory` row with the request, the response and
     the conversation's messages, plus a :class:`~smarter.apps.prompt.models.PromptToolCall` or
     :class:`~smarter.apps.prompt.models.PromptPluginUsage` row for each tool or plugin it used.
-    Celery Beat runs :func:`~smarter.apps.prompt.tasks.purge_prompt_history` once a day, which
+    Celery Beat runs :func:`~smarter.apps.prompt.tasks.history.purge_prompt_history` once a day, which
     deletes these rows when they are older than this, then the sessions that are older than this
     and have none left. A session that is still in use keeps its recent rows.
 

@@ -19,9 +19,11 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.llmclient.models import LLMClient, LLMClientExtensions
 from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.prompt.models import Prompt
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
@@ -55,12 +57,7 @@ CREATE_PATCH = (
     "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
 )
 # Celery tasks that write rows that refer to the prompt, or charge for it. See the guardrail prompt tests.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 
 def completion(content: str = "", tool_calls=None) -> ChatCompletion:
@@ -81,7 +78,7 @@ def completion(content: str = "", tool_calls=None) -> ChatCompletion:
     )
 
 
-class TestExtensionPromptIntegration(ExtensionTestMixin):
+class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
     """Test an LLMClient's extensions in a prompt."""
 
     llmclient: LLMClient

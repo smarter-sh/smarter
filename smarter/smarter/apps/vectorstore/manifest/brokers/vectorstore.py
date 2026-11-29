@@ -72,6 +72,7 @@ from smarter.apps.vectorstore.sources import (
     request_metadata,
     request_sources,
 )
+from smarter.apps.vectorstore.tasks import queue
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalCliCommands
@@ -530,7 +531,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             and existing.status in (VectorstoreStatus.PROVISIONING, VectorstoreStatus.READY)
         ):
             # e.g. its cpu or memory changed: the infrastructure worker applies it.
-            VectorstoreService(vectorstore).queue_provision()
+            queue.queue_provision_vectorstore(VectorstoreService(vectorstore))
         if reload_documents:
             self.reload_documents(vectorstore)
         self.cache_invalidations()
@@ -538,16 +539,16 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
 
     @staticmethod
     def reload_documents(vectorstore: VectorstoreMeta) -> int:
-        """Load the loaded documents again, e.g. with a new embeddings model."""
-        # pylint: disable=import-outside-toplevel
-        from smarter.apps.vectorstore.tasks import load_vectorstore_document
+        """
+        Load the loaded documents again, e.g. with a new embeddings model.
 
+        Each is pending again, and queued at once if the vectorstore is ready, or else once its deploy is over.
+        """
         documents = list(vectorstore.documents.filter(status=VectorstoreDocumentStatus.LOADED))  # type: ignore[attr-defined]
         for document in documents:
             document.status = VectorstoreDocumentStatus.PENDING
             document.save(update_fields=["status", "updated_at"])
-            if vectorstore.status == VectorstoreStatus.READY:
-                load_vectorstore_document.delay(document.pk)
+            queue.queue_load_vectorstore_document(document)
         return len(documents)
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -647,7 +648,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         self.verify_no_dependencies(command)
         service = VectorstoreService(vectorstore)
         try:
-            service.queue_delete()
+            queue.queue_delete_vectorstore(service)
         except Exception as e:
             raise SAMVectorstoreBrokerError(
                 f"Failed to delete {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -667,7 +668,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         command = SmarterJournalCliCommands(self.deploy.__name__)
         vectorstore = self.owned_vectorstore(command)
         try:
-            VectorstoreService(vectorstore).deploy()
+            queue.queue_deploy_vectorstore(VectorstoreService(vectorstore))
         except Exception as e:
             raise SAMVectorstoreBrokerError(
                 f"Failed to deploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -683,7 +684,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         vectorstore = self.owned_vectorstore(command)
         try:
-            VectorstoreService(vectorstore).queue_undeploy()
+            queue.queue_undeploy_vectorstore(VectorstoreService(vectorstore))
         except Exception as e:
             raise SAMVectorstoreBrokerError(
                 f"Failed to undeploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -733,7 +734,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         removed = None
         try:
             if remove:
-                removed = service.remove_document(service.find_document(remove))
+                removed = queue.queue_delete_vectorstore_document(service.find_document(remove))
             elif adding:
                 added = service.add_documents(request_sources(files, data), metadata=request_metadata(data))
         except (VectorstoreServiceError, VectorstoreExtractionError, SafeHttpError, ValueError) as e:

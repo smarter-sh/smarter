@@ -20,12 +20,13 @@ from smarter.apps.llmclient.tasks.verify_custom_domain import (
     _verification_blocker,
     verify_custom_domain,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
 MODULE = "smarter.apps.llmclient.tasks.verify_custom_domain"
 Status = LLMClientCustomDomain.VerificationStatusChoices
 
 
-class TestVerifyCustomDomain(TestAccountMixin):
+class TestVerifyCustomDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that a custom domain is checked once per run, and that its owner is notified of the result."""
 
     is_taskable: MagicMock
@@ -56,9 +57,7 @@ class TestVerifyCustomDomain(TestAccountMixin):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
-        patcher = patch.object(verify_custom_domain, "apply_async")
-        self.apply_async = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.apply_async = self.llmclient_tasks["verify_custom_domain"].apply_async
 
     def refreshed(self) -> LLMClientCustomDomain:
         return LLMClientCustomDomain.objects.get(pk=self.domain.pk)

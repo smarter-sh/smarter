@@ -55,6 +55,7 @@ from smarter.apps.vectorstore.models import VectorstoreMeta, VectorstoreSnapshot
 from smarter.apps.vectorstore.serializers import VectorstoreSerializer
 from smarter.apps.vectorstore.service import VectorstoreService
 from smarter.apps.vectorstore.sources import request_metadata, request_sources
+from smarter.apps.vectorstore.tasks import queue
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -205,7 +206,7 @@ class VectorstoreDeployView(VectorstoreViewBase):
         """
         vectorstore = self.get_vectorstore(request, owner=True, **kwargs)
         try:
-            self.get_service(vectorstore).deploy()
+            queue.queue_deploy_vectorstore(self.get_service(vectorstore))
         except SmarterException as e:
             return error(str(e))
         vectorstore.refresh_from_db()
@@ -236,7 +237,7 @@ class VectorstoreUndeployView(VectorstoreViewBase):
         """
         vectorstore = self.get_vectorstore(request, owner=True, **kwargs)
         try:
-            self.get_service(vectorstore).queue_undeploy()
+            queue.queue_undeploy_vectorstore(self.get_service(vectorstore))
         except SmarterException as e:
             return error(str(e))
         vectorstore.refresh_from_db()
@@ -305,7 +306,7 @@ class VectorstoreDocumentView(VectorstoreViewBase):
         document = vectorstore.documents.filter(pk=document_id).first()  # type: ignore[attr-defined]
         if document is None:
             raise Http404("Document not found")
-        document = self.get_service(vectorstore).remove_document(document)
+        document = queue.queue_delete_vectorstore_document(document)
         response = VectorstoreApiDocumentDeleted(document=document.name, status=document.status)  # type: ignore[arg-type]
         return Response(response.model_dump(mode="json"), status=HTTPStatus.ACCEPTED)
 

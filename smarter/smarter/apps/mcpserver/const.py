@@ -32,3 +32,12 @@ USER_AGENT = f"Smarter/{PLATFORM_VERSION} MCPServer (+https://smarter.sh)"
 It names the platform and its version, and links to the project, so that GitHub and the blog's
 host can tell who is making the requests.
 """
+
+TASK_NAME_PREFIX = "smarter.apps.mcpserver.tasks"
+"""
+The start of every mcpserver task's Celery name, e.g. ``smarter.apps.mcpserver.tasks.index_repository``.
+
+The tasks were one module, ``tasks.py``, and are now a package. Each task names itself with this prefix and its
+function's name, whatever its module, because Celery Beat's schedule and any message already waiting in Redis use
+those names.
+"""

@@ -28,7 +28,8 @@ from smarter.lib.journal.sources import (
     get_at_path,
     value_digest,
 )
-from smarter.lib.journal.tasks import create_journal_entry, queue_journal_entry
+from smarter.lib.journal.tasks.entries import create_journal_entry
+from smarter.lib.journal.tasks.queue import queue_journal_entry
 
 MESSAGES = [
     {"role": "system", "content": "journal thread marker. " * 100, "smarter_is_new": False},
@@ -75,7 +76,7 @@ class TestPromptJournal(TestAccountMixin):
         queued: list[dict] = []
         with (
             patch("smarter.lib.journal.http.queue_journal_entry", side_effect=queue_journal_entry),
-            patch("smarter.lib.journal.tasks.create_journal_entry.delay", side_effect=queued.append),
+            patch.object(create_journal_entry, "delay", side_effect=queued.append),
         ):
             response = self.client.post(
                 f"{path}?session_key={self.prompt.session_key}", data="{}", content_type="application/json", **headers

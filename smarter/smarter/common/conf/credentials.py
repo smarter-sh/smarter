@@ -18,6 +18,9 @@ which kinds of pod (``SERVICE_TYPE``, :attr:`smarter.common.const.SmarterKuberne
   run code that the platform doesn't control (ADR-038, issue #1077), refuse to start instead
   (:meth:`~smarter.common.conf.settings.Settings.check_restricted_worker_credentials`): they hold no credential
   but their own Redis user's password.
+- The converse holds too (ADR-007, "Sensitive values"): a setting whose name or value says it is a credential is
+  a ``SecretStr``, which :func:`misdeclared_credentials` checks, so that a credential added as ``str`` can't be
+  printed in full by the settings dump.
 """
 
 import json
@@ -25,6 +28,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Optional, get_args
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, BaseModel, SecretStr
 from pydantic.fields import FieldInfo
@@ -63,6 +67,111 @@ def is_credential(field: FieldInfo) -> bool:
         return True
     retval = SecretStr in get_args(annotation)
     return retval
+
+
+CREDENTIAL_NAME_WORDS = frozenset({"password", "passwd", "secret", "token", "credential", "credentials", "dsn"})
+"""The words of a setting's name, split at underscores, that say it is a credential, e.g. ``subsystem_smtp_password``."""
+
+NOT_CREDENTIALS: dict[str, str] = {
+    "app_llmtool_extension_registry_public_key": "the Ed25519 public key that verifies the registry's index: public",
+}
+"""The settings whose name says credential but which aren't, each with the reason.
+
+Keep it short.
+"""
+
+
+def is_named_like_a_credential(name: str) -> bool:
+    """
+    Return whether a setting's name says it is a credential (ADR-007, "Sensitive values").
+
+    A name says so when one of its words is in :data:`CREDENTIAL_NAME_WORDS`, or when it ends with ``_key``, e.g.
+    ``django_secret_key``, ``account_manager_api_key`` or ``aws_secret_access_key``. Whole words only, so that
+    ``llm_default_max_tokens`` and ``bootstrap_secrets_dir`` don't count.
+
+    :param name: The setting's name.
+    :returns: True if the name says credential.
+    """
+    words = name.split("_")
+    for word in words:
+        if word in CREDENTIAL_NAME_WORDS:
+            return True
+    ends_with_key = name.endswith("_key")
+    return ends_with_key
+
+
+def holds_text(field: FieldInfo) -> bool:
+    """
+    Return whether a setting's value can be plain text: its type is ``str``, or a union with ``str``.
+
+    A credential is text, so a ``bool`` or an ``int`` named like one, e.g. ``app_secret_enable``, the switch of the
+    Secret resource's app, isn't one.
+
+    :param field: The setting's field.
+    :returns: True if the value can be a ``str``.
+    """
+    annotation = field.annotation
+    if annotation is str:
+        return True
+    retval = str in get_args(annotation)
+    return retval
+
+
+def embeds_password(value: object) -> bool:
+    """
+    Return whether a setting's value is a url with a password in it, e.g. ``redis://user:password@host:6379``.
+
+    :param value: The setting's value, of any type.
+    :returns: True if the value is a url whose user info has a password.
+    """
+    if value is None:
+        return False
+    if isinstance(value, SecretStr):
+        return False
+    text = str(value)
+    if "://" not in text:
+        return False
+    try:
+        password = urlsplit(text).password
+    except ValueError:
+        return False
+    retval = bool(password)
+    return retval
+
+
+def misdeclared_credentials(settings_class: type[BaseModel], settings: Optional[BaseModel] = None) -> list[str]:
+    """
+    Return the settings that should be a ``SecretStr`` but aren't (ADR-007, "Sensitive values").
+
+    A ``SecretStr`` is masked in ``repr()``, in the settings dump and in a validation error, so a credential declared
+    as ``str`` would be logged in full. A setting should be one when:
+
+    - its name says credential (:func:`is_named_like_a_credential`), its type can be text (:func:`holds_text`), and
+      it isn't in :data:`NOT_CREDENTIALS`; or
+    - its default, or its value in ``settings``, is a url that embeds a password (:func:`embeds_password`).
+
+    :param settings_class: The settings' class, e.g. :class:`smarter.common.conf.Settings`.
+    :param settings: An instance whose values are checked for urls with passwords too, or None for the defaults only.
+    :returns: The names of the settings, sorted.
+    """
+    misdeclared = []
+    for name, field in settings_class.model_fields.items():
+        if is_credential(field):
+            continue
+        if name in NOT_CREDENTIALS:
+            continue
+        named_like_one = is_named_like_a_credential(name)
+        if named_like_one and holds_text(field):
+            misdeclared.append(name)
+            continue
+        if embeds_password(field.default):
+            misdeclared.append(name)
+            continue
+        if settings is not None:
+            value = getattr(settings, name, None)
+            if embeds_password(value):
+                misdeclared.append(name)
+    return sorted(misdeclared)
 
 
 def credential_holders(field: FieldInfo) -> Optional[frozenset[str]]:
@@ -226,15 +335,21 @@ def write_chart_credentials(settings_class: type[BaseModel], path: str = CHART_C
 
 __all__ = [
     "CHART_CREDENTIALS_PATH",
+    "CREDENTIAL_NAME_WORDS",
     "ENVIRONMENT_PREFIX",
     "HeldBy",
+    "NOT_CREDENTIALS",
     "credential_holders",
     "credential_holders_by_variable",
+    "embeds_password",
     "environment_variables",
     "forbidden_credentials",
+    "holds_text",
     "is_given",
     "is_credential",
+    "is_named_like_a_credential",
     "may_hold",
+    "misdeclared_credentials",
     "render_chart_credentials",
     "restricted_workers_may_hold",
     "write_chart_credentials",
