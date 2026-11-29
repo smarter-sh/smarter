@@ -59,8 +59,10 @@ spec:
   maxReplicaCount: {{ $settings.maxReplicas }}
   pollingInterval: {{ $keda.pollingInterval | default 15 }}
   advanced:
-    # KEDA names the HPA keda-hpa-<name>, so it never collides with hpa-worker.yaml's, which Helm
-    # deletes when keda.enabled is first turned on.
+    # KEDA names the HPA keda-hpa-<name>. Its admission webhook refuses a ScaledObject whose Deployment
+    # another HPA already scales, and Helm creates the ScaledObjects before it deletes hpa-worker.yaml's
+    # HPA, so the first deploy with keda.enabled fails while that HPA exists: delete it first
+    # (kubectl delete hpa <appName>-worker), as the operations page says.
     horizontalPodAutoscalerConfig:
       behavior:
         {{- toYaml $keda.behavior | nindent 8 }}

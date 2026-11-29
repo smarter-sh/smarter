@@ -146,13 +146,31 @@ class TestChecks(unittest.TestCase):
             with self.subTest(queue=queue):
                 self.assertIn(f"{queue} queue's length", allowed)
         for _, arguments in check_redis_chart.ALLOWED_TO_KEDA:
-            self.assertIn(arguments[0], ("LLEN", "PING", "HELLO", "CLIENT"))
+            self.assertIn(arguments[0], ("LLEN", "EVAL", "PING", "HELLO", "CLIENT"))
         refused = " ".join(description for description, _ in check_redis_chart.REFUSED_TO_KEDA)
-        for what in ("tool calls waiting", "take a message", "push", "another list", "session", "KEYS", "clients"):
+        for what in (
+            "tool calls waiting",
+            "take a message",
+            "push",
+            "another list",
+            "session",
+            "KEYS",
+            "clients",
+            "messages from a script",
+            "keys from a script",
+        ):
             with self.subTest(what=what):
                 self.assertIn(what, refused)
         users = [user for user, _, _ in check_redis_chart.USER_CHECKS]
         self.assertEqual(sorted(users), sorted(check_redis_chart.USER_PASSWORDS))
+
+    def test_only_an_acl_refusal_counts(self):
+        """A command's NOPERM and a script's ACL failure are refusals; any other error, e.g. a script's own, is not."""
+        refusals = check_redis_chart.REFUSALS
+        self.assertTrue("NOPERM No permissions to access a key".startswith(refusals))
+        self.assertTrue("ERR ACL failure in script: User keda has no permissions".startswith(refusals))
+        self.assertFalse("ERR Error compiling script".startswith(refusals))
+        self.assertFalse("WRONGPASS invalid username-password pair".startswith(refusals))
 
     def test_the_escalations_are_refused(self):
         refused = " ".join(description for description, _ in check_redis_chart.REFUSED_TO_TOOLS)
