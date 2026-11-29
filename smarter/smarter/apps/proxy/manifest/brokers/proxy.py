@@ -22,7 +22,7 @@ from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
 from smarter.apps.proxy.exceptions import ProxyNotFoundError

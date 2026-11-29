@@ -1,4 +1,4 @@
-"""Tests of smarter.apps.account.activation: activation links, their email, and activating an account."""
+"""Tests of smarter.apps.account.auth.activation: activation links, their email, and activating an account."""
 
 from http import HTTPStatus
 from unittest import mock
@@ -7,8 +7,8 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account import activation, email_links
-from smarter.apps.account.email_links import EmailLinkError
+from smarter.apps.account.auth import activation, email_links
+from smarter.apps.account.auth.email_links import EmailLinkError
 from smarter.apps.account.models import User
 from smarter.apps.account.tests.mixins import TestAccountMixin
 

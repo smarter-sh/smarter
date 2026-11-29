@@ -25,7 +25,7 @@ import openai
 from django.test import tag
 from openai.types.chat import ChatCompletion
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
 from smarter.apps.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,

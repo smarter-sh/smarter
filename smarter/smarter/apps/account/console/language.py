@@ -7,7 +7,7 @@ The user menu's Language item posts to :func:`set_language`, which is Django's o
 of the user's profiles. Django's view stores the choice in the language cookie, which
 ``LANGUAGE_COOKIE_AGE`` keeps for a year. When a signed-in user's browser has no language cookie, e.g. on
 another device, or after they cleared their cookies,
-:class:`~smarter.apps.account.middleware.SmarterLocaleMiddleware` restores their choice from their
+:class:`~smarter.apps.account.console.middleware.SmarterLocaleMiddleware` restores their choice from their
 profile, rather than falling back to the browser's ``Accept-Language`` header.
 """
 

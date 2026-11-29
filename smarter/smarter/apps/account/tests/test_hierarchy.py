@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.apps.account.hierarchy`, and the account tree's fields on :class:`Account`.
+Test :mod:`smarter.apps.account.utils.hierarchy`, and the account tree's fields on :class:`Account`.
 
 The tree is a small organization, as in ADR-036's worked example::
 
@@ -15,17 +15,17 @@ users' secrets, as :mod:`smarter.apps.account.tests.test_metadata_with_ownership
 
 from django.utils.crypto import get_random_string
 
-from smarter.apps.account.hierarchy import (
-    ancestor_ids,
-    readable_account_ids,
-    resolve_by_name,
-    root_account_id,
-)
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.models.metadata_with_ownership import (
     SmarterQuerySetWithPermissions,
 )
 from smarter.apps.account.tests.factories import mortal_user_factory
+from smarter.apps.account.utils.hierarchy import (
+    ancestor_ids,
+    readable_account_ids,
+    resolve_by_name,
+    root_account_id,
+)
 from smarter.apps.secret.models import Secret
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterValueError

@@ -10,8 +10,8 @@ from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
 from smarter.apps.account.contract.models import ACCOUNT_API_MODELS
-from smarter.apps.account.data_export import DATA_EXPORT_API_MODELS
-from smarter.apps.account.token_usage import TOKEN_USAGE_API_MODELS
+from smarter.apps.account.pricing.token_usage import TOKEN_USAGE_API_MODELS
+from smarter.apps.account.utils.data_export import DATA_EXPORT_API_MODELS
 from smarter.apps.api.v1.contract.const import JSON_SCHEMA_DIALECT
 from smarter.apps.api.v1.contract.models import (
     CLI_API_MODELS,

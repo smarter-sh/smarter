@@ -5,7 +5,7 @@ Smarter.apps.dashboard.views.api.charges
 
 API view for the dashboard's Token Usage chart: the tokens that a user's LLM requests used, over
 a recent window of time, one point per hour, day or month. The series is built by
-:mod:`smarter.apps.account.token_usage`, which the REST api's ``GET /api/v1/accounts/usage/`` shares.
+:mod:`smarter.apps.account.pricing.token_usage`, which the REST api's ``GET /api/v1/accounts/usage/`` shares.
 
 - :class:`ChargesView`: the authenticated POST endpoint, ``{"periodicity": "24_hours"}``.
 """
@@ -15,7 +15,10 @@ from http import HTTPStatus
 from django.http import HttpRequest, JsonResponse
 
 from smarter.apps.account.models import UserProfile, get_resolved_user
-from smarter.apps.account.token_usage import TokenUsageWindow, token_usage_series
+from smarter.apps.account.pricing.token_usage import (
+    TokenUsageWindow,
+    token_usage_series,
+)
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterAuthenticatedWebView
 

@@ -4,10 +4,10 @@
 from django.test import RequestFactory
 from django.urls import get_urlconf, set_urlconf
 
+from smarter.apps.account.console.context_processors import base
+
 # our stuff
 from smarter.apps.account.tests.mixins import TestAccountMixin
-
-from ..context_processors import base
 
 
 class TestContext(TestAccountMixin):

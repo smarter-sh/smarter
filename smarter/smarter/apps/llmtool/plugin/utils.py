@@ -3,10 +3,8 @@
 
 from typing import Iterator, Optional
 
+from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_smarter_admin_user_profile,
-)
 from smarter.apps.llmtool.manifest.controller import PluginController
 from smarter.apps.llmtool.models import PluginDataValueError, PluginMeta
 from smarter.lib import logging

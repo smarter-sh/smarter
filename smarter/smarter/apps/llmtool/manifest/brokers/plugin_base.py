@@ -9,11 +9,11 @@ from django.forms.models import model_to_dict
 from django.http import HttpRequest
 from pydantic import BaseModel
 
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.utils import (
+from smarter.apps.account.caching import (
     get_cached_admin_user_for_account,
     smarter_cached_objects,
 )
+from smarter.apps.account.models import UserProfile
 from smarter.apps.llmtool.manifest.controller import PluginController
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
     SAMPluginCommonMetadata,

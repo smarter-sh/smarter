@@ -32,6 +32,7 @@ Technical Reference
    :maxdepth: 1
 
    account/api
+   account/caching
    account/commands
    account/const
    account/hierarchy
@@ -40,6 +41,7 @@ Technical Reference
    account/models
    account/receivers
    account/repository_apply
+   account/repository_loader
    account/repository_owners
    account/repository_scripts
    account/resources

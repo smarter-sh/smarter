@@ -11,12 +11,10 @@ from unittest.mock import MagicMock, patch
 
 from django.test import RequestFactory
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.factories import admin_user_factory, mortal_user_factory
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-)
 from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase

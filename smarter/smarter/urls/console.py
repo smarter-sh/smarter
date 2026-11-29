@@ -16,8 +16,8 @@ from social_django import urls as social_django_urls
 from waffle import get_waffle_switch_model
 
 from smarter.apps.account import urls as account_urls
+from smarter.apps.account.console.language import set_language
 from smarter.apps.account.const import namespace as account_namespace
-from smarter.apps.account.language import set_language
 from smarter.apps.account.urls import AccountReverseNames
 from smarter.apps.account.views.budget import urls as budget_urls
 from smarter.apps.account.views.budget.const import namespace as budget_namespace

@@ -6,13 +6,13 @@ from decimal import Decimal
 
 import yaml
 
-from smarter.apps.account.llm_price_catalog import (
+from smarter.apps.account.models import ChargeTypes, LLMPrices, LLMPriceSource
+from smarter.apps.account.pricing.catalog import (
     SEEDED_CHARGE_TYPES,
     LLMPriceCatalogEntry,
     blended_price,
     load_llm_price_catalog,
 )
-from smarter.apps.account.models import ChargeTypes, LLMPrices, LLMPriceSource
 
 from .base import CommandTestBase
 

@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.account.middleware`, which applies the profile that a user chose to each request."""
+"""Test :mod:`smarter.apps.account.console.middleware`, which applies the profile that a user chose to each request."""
 
 import asyncio
 
@@ -6,8 +6,10 @@ from django.contrib.sessions.backends.cache import SessionStore
 from django.http import HttpResponse
 from django.test import RequestFactory
 
-from smarter.apps.account.middleware import SmarterUserProfileSelectionMiddleware
-from smarter.apps.account.profile_selection import (
+from smarter.apps.account.console.middleware import (
+    SmarterUserProfileSelectionMiddleware,
+)
+from smarter.apps.account.console.profile_selection import (
     SELECTED_USER_PROFILE_SESSION_KEY,
     selected_user_profile_id,
 )

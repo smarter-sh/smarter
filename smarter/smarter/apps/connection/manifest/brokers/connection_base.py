@@ -5,7 +5,7 @@ from typing import Optional, Type, TypeVar
 
 from django.http import HttpRequest
 
-from smarter.apps.account.utils import get_cached_admin_user_for_account
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.connection.manifest.models.common.connection.metadata import (
     SAMConnectionCommonMetadata,
 )

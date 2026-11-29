@@ -22,7 +22,7 @@ def create_data_export(export_id: int) -> str:
     """
     Top-level Celery task for a user's data export: Download My Data in the user menu.
 
-    Runs :func:`smarter.apps.account.data_export.run_data_export`, which writes the manifest of every
+    Runs :func:`smarter.apps.account.utils.data_export.run_data_export`, which writes the manifest of every
     resource that the user owns, zips them, saves the zip file to private storage, and emails the user a
     link to it, recording each step in the export's row for the web console. It is not retried: a failure
     is recorded in the export, and the user can start another.
@@ -33,7 +33,7 @@ def create_data_export(export_id: int) -> str:
     Queued by :func:`~smarter.apps.account.tasks.queue.queue_create_data_export`.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.data_export import run_data_export
+    from smarter.apps.account.utils.data_export import run_data_export
 
     logger.info("export %s", export_id)
     export = run_data_export(export_id)
@@ -51,13 +51,13 @@ def delete_expired_data_exports() -> int:
     """
     Top-level Celery task for deleting the zip files of data exports whose links have expired.
 
-    Calls :func:`smarter.apps.account.data_export.delete_expired_data_exports`. Scheduled every six hours via
+    Calls :func:`smarter.apps.account.utils.data_export.delete_expired_data_exports`. Scheduled every six hours via
     Celery Beat. Private storage deletes them after a day as well, so this catches what that misses.
 
     :returns: How many zip files were deleted.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.data_export import (
+    from smarter.apps.account.utils.data_export import (
         delete_expired_data_exports as delete_expired,
     )
 

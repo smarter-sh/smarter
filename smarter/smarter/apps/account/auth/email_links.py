@@ -4,8 +4,8 @@ The links that the platform emails to a user: making one, and reading one back.
 A link is ``/<path>/<uidb64>/<token>/``: the user's encoded id and a token that expires, made by
 :class:`~smarter.lib.django.token_generators.ExpiringTokenGenerator`. The token hashes the user's password
 and last sign-in, so a link stops working once its user changes their password or signs in. Password
-reset links (:mod:`smarter.apps.account.password_reset`) and account activation links
-(:mod:`smarter.apps.account.activation`) are both made and read here.
+reset links (:mod:`smarter.apps.account.auth.password_reset`) and account activation links
+(:mod:`smarter.apps.account.auth.activation`) are both made and read here.
 """
 
 from http import HTTPStatus

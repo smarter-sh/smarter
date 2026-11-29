@@ -1012,12 +1012,12 @@ MIDDLEWARE = [
     #
     # replaces django.middleware.locale.LocaleMiddleware. It activates the
     # web console's language for each request, from the language cookie
-    # (set by smarter.apps.account.language.set_language), or else, for a
+    # (set by smarter.apps.account.console.language.set_language), or else, for a
     # signed-in user, the language they last chose, or else the browser's
     # Accept-Language header. It must come after AuthenticationMiddleware,
     # whose request.user it reads, and before CommonMiddleware.
     # -------------------------------
-    "smarter.apps.account.middleware.SmarterLocaleMiddleware",
+    "smarter.apps.account.console.middleware.SmarterLocaleMiddleware",
     #
     # replaces rest_framework.authentication.TokenAuthentication
     # for api-key token authentication. Adds waffle-switched enable,
@@ -1028,9 +1028,9 @@ MIDDLEWARE = [
     #
     # applies the UserProfile that a user with more than one chose in the
     # user menu, for the length of each request. It must come after
-    # SessionMiddleware. See smarter.apps.account.profile_selection.
+    # SessionMiddleware. See smarter.apps.account.console.profile_selection.
     # -------------------------------
-    "smarter.apps.account.middleware.SmarterUserProfileSelectionMiddleware",
+    "smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware",
     #
     #
     "waffle.middleware.WaffleMiddleware",
@@ -1069,7 +1069,7 @@ MIDDLEWARE = [
     # -------------------------------
     # to handle 'already associated error from python social auth'
     # -------------------------------
-    "smarter.apps.account.pipeline.SmarterSocialAuthExceptionMiddleware",
+    "smarter.apps.account.auth.pipeline.SmarterSocialAuthExceptionMiddleware",
     #
     #
     ###########################################################################
@@ -1174,7 +1174,7 @@ TEMPLATES: list[SmarterDictType] = [
                 "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "smarter.apps.account.context_processors.base",
+                "smarter.apps.account.console.context_processors.base",
                 "smarter.apps.dashboard.context_processors.branding",
                 "smarter.apps.dashboard.context_processors.static_version",
                 "smarter.apps.dashboard.context_processors.base",
@@ -1309,16 +1309,16 @@ SOCIAL_AUTH_PIPELINE = (
     # a similar email address.
     "social_core.pipeline.social_auth.associate_by_email",
     # Create a user account if we haven't found one yet.
-    "smarter.apps.account.pipeline.create_user",
+    "smarter.apps.account.auth.pipeline.create_user",
     # Create the record that associated the social account with this user.
     "social_core.pipeline.social_auth.associate_user",
     # Populate the extra_data field in the social record with the values
     # specified by settings (and the default ones like access_token, etc).
     "social_core.pipeline.social_auth.load_extra_data",
     # Update the user record with any changed info from the auth service.
-    "smarter.apps.account.pipeline.user_details",
+    "smarter.apps.account.auth.pipeline.user_details",
     # Custom: Redirect inactive accounts before finalizing login
-    "smarter.apps.account.pipeline.redirect_inactive_account",
+    "smarter.apps.account.auth.pipeline.redirect_inactive_account",
 )
 
 SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = (
@@ -1653,7 +1653,7 @@ The age of the language cookie, in seconds: one year.
 
 Django's default is None, a cookie that the browser deletes when it closes, so the web console would
 forget the user's choice of language, and fall back to the browser's. A signed-in user's choice is also
-kept in their profile; see :mod:`smarter.apps.account.language`.
+kept in their profile; see :mod:`smarter.apps.account.console.language`.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#language-cookie-age
 """

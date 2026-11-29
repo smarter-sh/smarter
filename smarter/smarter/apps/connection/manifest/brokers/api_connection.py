@@ -4,7 +4,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional, Type
 
-from smarter.apps.account.utils import get_cached_admin_user_for_account
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.connection.manifest.models.api_connection.const import MANIFEST_KIND
 from smarter.apps.connection.manifest.models.api_connection.enum import AuthMethods
 from smarter.apps.connection.manifest.models.api_connection.model import (

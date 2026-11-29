@@ -34,6 +34,13 @@ from typing import Optional
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from smarter.apps.account.const import (
+    LLM_PRICE_CHECKER_LLMCLIENT,
+    LLM_PRICE_CHECKER_MAX_CHANGE,
+    LLM_PRICE_CHECKER_MAX_PAGE_CHARACTERS,
+)
+from smarter.apps.account.models import LLMPrices, LLMPriceSource
+from smarter.apps.account.pricing.catalog import blend
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.prompting import (
     SmarterLLMClientPromptError,
@@ -49,14 +56,6 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 from smarter.lib.typing import required
-
-from .const import (
-    LLM_PRICE_CHECKER_LLMCLIENT,
-    LLM_PRICE_CHECKER_MAX_CHANGE,
-    LLM_PRICE_CHECKER_MAX_PAGE_CHARACTERS,
-)
-from .llm_price_catalog import blend
-from .models import LLMPrices, LLMPriceSource
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
@@ -165,7 +164,7 @@ def blended(input_price: Decimal, output_price: Decimal) -> Decimal:
 
     :param input_price: USD per million input tokens.
     :param output_price: USD per million output tokens.
-    :returns: USD per million tokens, :func:`~smarter.apps.account.llm_price_catalog.blend`, rounded
+    :returns: USD per million tokens, :func:`~smarter.apps.account.pricing.catalog.blend`, rounded
         to the six decimal places that :attr:`LLMPrices.price` stores.
     :rtype: Decimal
     """
