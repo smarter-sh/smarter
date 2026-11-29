@@ -66,9 +66,11 @@ env:
   # KEDA (issue #1097): the Celery workers scale on their queues' length as well as on CPU. It needs
   # smarter-infrastructure's KEDA operator, and Redis restarted once with the user keda.
   KEDA_ENABLED: "true"
-  # The replicas of the api, the Celery worker, the tool worker, the Extension worker and the egress proxy, and
-  # their autoscalers' minimum (the chart's global.replicaCount). 1: lite, for long idle periods at the lowest
-  # cost. 3: production, responsive under varying load.
+  # The number of idle state replicas of the api, the Celery worker, the tool worker,
+  # the Extension worker and the egress proxy, and
+  # their autoscalers' minimum (the chart's global.replicaCount).
+  # - Set this to 1 for environments with long idle periods, to minimize cost.
+  # - Set this to 3 for production, to be responsive during cold startups.
   REPLICA_COUNT: "1"
 
 jobs:
