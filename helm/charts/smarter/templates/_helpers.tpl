@@ -414,6 +414,17 @@ Beat (exactly one scheduler) and the infrastructure worker keep their own replic
 {{- end }}
 
 {{/*
+The replicas of the api's Deployments, and their HorizontalPodAutoscaler's minimum: api.replicaCount, or
+global.replicaCount when it is empty. It sizes the api apart from the workers and the egress proxy, e.g.
+two api pods with one of each worker.
+
+  replicas: {{ include "smarter.api.replicaCount" $ }}
+*/}}
+{{- define "smarter.api.replicaCount" -}}
+{{- .Values.api.replicaCount | default (include "smarter.replicaCount" .) | int -}}
+{{- end }}
+
+{{/*
 The names of the api's Deployments, and of their Services, HorizontalPodAutoscalers and
 PodDisruptionBudgets, comma-separated: <appName>-api, and while api.legacyName.enabled is true,
 <appName> too, the name that they had before.
