@@ -27,7 +27,7 @@ these rules:
    default is ``None`` or a ``SET-ME`` placeholder, never a working value: this repository is public. Where
    the platform can't run without it, the process refuses to start outside the local environment, as
    ``require_django_secret_key()`` does.
-3. **Django's own settings are built from it.** A ``DJANGO_*`` override (``smarter.settings.overrides``)
+3. **Django's own settings are built from it.** A ``DJANGO_*`` override (``smarter.settings.utils.overrides``)
    sets a Django setting as a plain value, so a credential that Smarter's code reads is a Smarter setting
    first, and the Django setting that needs it, such as a database's or a broker's url, is built from that.
 

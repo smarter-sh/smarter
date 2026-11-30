@@ -39,7 +39,7 @@ env:
   AWS_REGION: "us-east-1"
   # ///////////////////////////////////////////////////////////////////////////////////////////////
   # DJANGO_<SETTING> overrides the Django setting <SETTING>, e.g. DJANGO_SESSION_COOKIE_AGE: "3600", after
-  # everything in smarter/smarter/settings/ (smarter.settings.overrides). A JSON value sets a list or a dict.
+  # everything in smarter/smarter/settings/ (smarter.settings.utils.overrides). A JSON value sets a list or a dict.
   # WARNING: each one is a hammer. It replaces Smarter's value outright, and nothing derived from the
   # old value is computed again. Only the type is checked, never the meaning: a wrong value can stop
   # every pod, or quietly weaken the platform's security. Prefer a SMARTER_* variable where one exists,

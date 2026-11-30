@@ -24,7 +24,7 @@ overwrite Smarter's Django settings.
    `docker compose restart smarter-api smarter-worker smarter-worker-infrastructure smarter-beat`.
 
 Docker Compose mounts this directory read-only at `/home/smarter_user/overrides/` in those containers.
-`smarter/smarter/settings/overrides.py` applies the file after all of Smarter's settings. A `DJANGO_<SETTING>`
+`smarter/smarter/settings/utils/overrides.py` applies the file after all of Smarter's settings. A `DJANGO_<SETTING>`
 environment variable, e.g. in `.env`, supersedes the file.
 
 The test shards (`make docker-test`) don't mount this directory, so your overrides don't change the

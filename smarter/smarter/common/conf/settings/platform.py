@@ -44,7 +44,7 @@ class PlatformSettings(BaseModel):
 
     overwrite every value in ``smarter.settings``.
 
-    :mod:`smarter.settings.overrides` reads the file, from this same environment variable, before
+    :mod:`smarter.settings.utils.overrides` reads the file, from this same environment variable, before
     ``smarter_settings`` is used for anything else. A missing file is not an error: there are no
     overrides from a file. Locally, Docker Compose mounts ``overrides/`` from the repository's root
     here. The Helm chart mounts no file: on Kubernetes, the deployment's overrides are

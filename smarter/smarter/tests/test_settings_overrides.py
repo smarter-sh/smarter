@@ -1,13 +1,13 @@
-"""Test the deployment's overrides of Django settings: :mod:`smarter.settings.overrides`."""
+"""Test the deployment's overrides of Django settings: :mod:`smarter.settings.utils.overrides`."""
 
 import re
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import smarter.settings.overrides as overrides_module
+import smarter.settings.utils.overrides as overrides_module
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.settings.overrides import (
+from smarter.settings.utils.overrides import (
     DEFAULT_OVERRIDES_FILE,
     SmarterOverridesError,
     apply_overrides,
@@ -18,7 +18,7 @@ from smarter.settings.overrides import (
     value_like,
 )
 
-MODULE = "smarter.settings.overrides"
+MODULE = "smarter.settings.utils.overrides"
 
 EXAMPLE_LINE = re.compile(r"^# ([A-Z][A-Z0-9_]*:|  )")
 """A commented-out line of an example in settings.example.yaml: a setting, or a line indented under one."""

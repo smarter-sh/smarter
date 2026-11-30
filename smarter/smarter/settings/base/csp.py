@@ -33,9 +33,9 @@ CSP_JSDELIVR = "https://cdn.jsdelivr.net"
 
 CSP_REPORT_URL = urllib.parse.urljoin(smarter_settings.environment_url, CSP_REPORT_PATH)
 """
-Where browsers send violation reports: :class:`smarter.lib.django.csp.CspReportView`, on the platform's.
+Where browsers send violation reports: :class:`smarter.lib.django.csp.CspReportView`.
 
-host, so that a page on a deployed LLMClient's host reports there too.
+It is on the platform's host, so that a page on a deployed LLMClient's host reports there too.
 """
 
 SECURE_CSP_REPORT_ONLY = {

@@ -20,7 +20,7 @@ prioritization sequence:
 
     A deployment can also override any Django setting with a ``DJANGO_<SETTING>`` environment
     variable, from the Helm chart's ``env`` or ``.env``, e.g. ``DJANGO_SESSION_COOKIE_AGE=3600``: see
-    :mod:`smarter.settings.overrides`. The secret key is ``DJANGO_SECRET_KEY``, which
+    :mod:`smarter.settings.utils.overrides`. The secret key is ``DJANGO_SECRET_KEY``, which
     ``smarter_settings.django_secret_key`` reads and validates.
 
 .. warning::
@@ -232,7 +232,7 @@ class Settings(
         Return the environment variables that this process was given for the settings to read.
 
         Names only, never values: see :func:`smarter.common.conf.env.given_variables`. ``__init__`` logs them
-        just before READY. ``DJANGO_*`` overrides are logged by :mod:`smarter.settings.overrides`.
+        just before READY. ``DJANGO_*`` overrides are logged by :mod:`smarter.settings.utils.overrides`.
 
         :returns: The variables' names, sorted.
         """

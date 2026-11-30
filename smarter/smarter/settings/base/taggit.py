@@ -7,5 +7,5 @@ TAGGIT_CASE_INSENSITIVE = True
 """
 Whether taggit treats tags as case insensitive, e.g. "Tag" and "tag" as the same tag.
 
-``DJANGO_TAGGIT_CASE_INSENSITIVE=false`` turns it off (see :mod:`smarter.settings.overrides`).
+``DJANGO_TAGGIT_CASE_INSENSITIVE=false`` turns it off (see :mod:`smarter.settings.utils.overrides`).
 """
