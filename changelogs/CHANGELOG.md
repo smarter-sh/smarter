@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.12-alpha.3](https://github.com/smarter-sh/smarter/compare/v1.0.12-alpha.2...v1.0.12-alpha.3) (2026-11-30)
+
+### Bug Fixes
+
+* **settings:** log what each pod was given and how it authenticates ([6733983](https://github.com/smarter-sh/smarter/commit/67339832b9ab578f86d09d8e295e76136894e96b))
+
 ## [1.0.12-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.12-alpha.1...v1.0.12-alpha.2) (2026-11-30)
 
 ### Performance
