@@ -7,8 +7,8 @@ any module that imported it by name. Url patterns are built at import, so this d
 :func:`smarter.lib.manifest.sam_apps.sam_app_urlpatterns` for those.
 """
 
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
-from typing import Iterator
 from unittest.mock import patch
 
 from smarter.common.conf import smarter_settings
@@ -16,7 +16,7 @@ from smarter.common.conf.settings import Settings
 
 
 @contextmanager
-def disabled_sam_apps(*settings: str, modules: tuple[str, ...] = ()) -> Iterator[Settings]:
+def disabled_sam_apps(*settings: str, modules: tuple[str, ...] = ()) -> Generator[Settings]:
     """
     Patch ``smarter_settings`` with a copy whose flags are false.
 

@@ -2,10 +2,11 @@
 
 import os
 import re
+from collections.abc import Mapping
 
 from dotenv import load_dotenv
 
-from smarter.common.const import SMARTER_LOCAL_PORT, SmarterEnvironments
+from smarter.common.const import SMARTER_LOCAL_PORT
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 
 THE_EMPTY_SET = [None, "", "NULL", "None", "none", "null"]
@@ -56,17 +57,41 @@ Read the validated value, ``smarter_settings.service_type``, instead: its docstr
 :class:`smarter.common.const.SmarterKubernetesPodKinds`, list the kinds that the Helm chart and docker-compose set.
 """
 
+ENVIRONMENT_VARIABLE = "SMARTER_ENVIRONMENT"
+"""The variable that every way of starting Smarter sets: ``.env``, docker-compose's ``env_file`` and the Helm chart."""
+
+
+def dotenv_is_missing(dotenv_loaded: bool, environ: Mapping[str, str]) -> bool:
+    """
+    Return whether the settings were given no environment at all: no ``.env`` file, and no variables from elsewhere.
+
+    A ``.env`` file is only one way to give them. docker-compose reads ``.env`` itself (``env_file``) and passes its
+    variables to the containers, whose image has no ``.env`` on purpose, and the Helm chart sets a pod's variables.
+    Either way ``load_dotenv()`` finds no file, but the environment is complete. :data:`ENVIRONMENT_VARIABLE`, which
+    they all set, tells the two cases apart.
+
+    :param dotenv_loaded: Whether ``load_dotenv()`` found and read a ``.env`` file.
+    :param environ: The process's environment, e.g. ``os.environ``.
+    :returns: True if there was no ``.env`` file and :data:`ENVIRONMENT_VARIABLE` is not set.
+    """
+    if dotenv_loaded:
+        return False
+    is_missing = ENVIRONMENT_VARIABLE not in environ
+    return is_missing
+
+
 __all__ = [
     "DEFAULT_MISSING_VALUE",
     "DOT_ENV_LOADED",
+    "ENVIRONMENT_VARIABLE",
     "LOCAL_HOSTS",
     "SENSITIVE_FILES_AMNESTY_PATTERNS",
     "SERVICE_TYPE",
     "THE_EMPTY_SET",
+    "dotenv_is_missing",
 ]
 
-_ENVIRONMENT = os.environ.get("SMARTER_ENVIRONMENT") or SmarterEnvironments.LOCAL
-if not DOT_ENV_LOADED and _ENVIRONMENT == SmarterEnvironments.LOCAL:
+if dotenv_is_missing(DOT_ENV_LOADED, os.environ):
     print(
         SmarterFormattedText.text(
             "\n"

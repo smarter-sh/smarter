@@ -58,12 +58,22 @@ from .redis_log_handler import (
     job_id_factory,
     user_id_context,
 )
+from .startup import (
+    LOG_DATE_FORMAT,
+    LOG_FORMAT,
+    QUIET_LOGGERS,
+    configure_startup_logging,
+)
 from .streaming_file_handler import StreamingFileHandler
 from .utils import caller_name, formatted_caller_name
 from .waffle_switched_logger import WaffleSwitchedLoggerWrapper
 
 __all__ = [
     "getSmarterLogger",
+    "LOG_DATE_FORMAT",
+    "LOG_FORMAT",
+    "QUIET_LOGGERS",
+    "configure_startup_logging",
     "get_user_context",
     "WaffleSwitchedLoggerWrapper",
     "build_channel",

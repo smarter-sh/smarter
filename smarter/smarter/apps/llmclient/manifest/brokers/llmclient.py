@@ -2,8 +2,9 @@
 """Smarter API LLMClient Manifest handler."""
 
 import datetime
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Iterator, List, Optional, Type
+from typing import List, Optional, Type
 
 from django.db import transaction
 from django.forms.models import model_to_dict
@@ -285,7 +286,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         return llmclient
 
     @contextmanager
-    def forget_llmclient_on_failure(self) -> Iterator[None]:
+    def forget_llmclient_on_failure(self) -> Generator[None]:
         """
         Drop the broker's cached LLMClient when the block it wraps raises.
 

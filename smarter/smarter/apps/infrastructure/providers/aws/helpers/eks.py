@@ -387,7 +387,12 @@ class AWSEks(AWSBase):
         except (subprocess.CalledProcessError, OSError) as e:
             logger.error("failed to update the kubeconfig: %s", e)
             return False
-        logger.debug("updated the kubeconfig of %s", cluster_name)
+        logger.info(
+            "kubectl is configured: it authenticates with the AWS credentials, through the kubeconfig of the EKS "
+            "cluster %s in %s.",
+            cluster_name,
+            region,
+        )
         return True
 
     def get_token(self) -> tuple[str, float]:

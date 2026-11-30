@@ -11,16 +11,13 @@ a ``with`` block, as a deployment never put them in a restricted worker's.
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import patch
 
 from smarter.common.conf import Settings
-from smarter.common.conf.credentials import (
-    environment_variables,
-    is_credential,
-    restricted_workers_may_hold,
-)
+from smarter.common.conf.credentials import is_credential, restricted_workers_may_hold
+from smarter.common.conf.env import environment_variables
 
 SERVICE_TYPE_VARIABLE = "SERVICE_TYPE"
 """The environment variable of the kind of pod, which a test's stand-in worker sets itself, if at all."""
@@ -43,7 +40,7 @@ def forbidden_credential_variables() -> list[str]:
 
 
 @contextmanager
-def as_restricted_worker() -> Iterator[None]:
+def as_restricted_worker() -> Generator[None]:
     """
     Make the environment, inside the ``with`` block, one that a restricted worker could have.
 

@@ -28,7 +28,6 @@ class SmarterFormattedText:
     REGULAR_GREEN = "\033[32m"
     DARK_RED = "\033[31m"
     BOLD_DARK_BLUE = "\033[1;34m"
-    LIGHT_GRAY = "\033[37m"
     DEFAULT = "\033[1;31m"
     """Bold dark red, the color of every log message's origin prefix."""
     RESET = "\033[0m"

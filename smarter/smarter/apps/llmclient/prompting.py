@@ -24,7 +24,7 @@ Either way, :func:`assistant_text` returns the LLM's answer, and :func:`extract_
 JSON object in it, for an LLMClient that is asked to answer in JSON.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http import HTTPStatus
 from typing import Optional
@@ -148,14 +148,14 @@ def prompt_in_process(llmclient: LLMClient, message: str, url: str, user_agent: 
 
 
 @contextmanager
-def single_use_api_key(user_profile: UserProfile, name: str) -> Iterator[str]:
+def single_use_api_key(user_profile: UserProfile, name: str) -> Generator[str]:
     """
     Create an api key of a user, and delete it when the block ends, whether or not it raised.
 
     :param user_profile: The key's user, who must be staff, usually the LLMClient's owner.
     :param name: The key's name, in snake_case, e.g. the command or task that uses it.
     :returns: The key, for an ``Authorization: Token <key>`` header.
-    :rtype: Iterator[str]
+    :rtype: Generator[str]
     """
     token_record, token_key = SmarterAuthToken.objects.create(  # type: ignore[call-arg]
         user_profile=user_profile,

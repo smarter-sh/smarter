@@ -178,6 +178,19 @@ skills/smarter-sphinx-docs/scripts/security-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/security/network-traffic.svg -o <scratchpad>/network-traffic.png
 ```
 
+The stack diagram, `docs/source/_static/smarter-stack.svg`, at the top of
+`docs/source/smarter-platform.rst`, shows every layer of a deployed platform:
+the chart's pods, the environment's subsystems (the chart's dependencies), the
+cluster's subsystems, the node groups and EKS add-ons, the VPC and the AWS
+services outside it. [scripts/stack-diagram.py](scripts/stack-diagram.py) draws
+it, with the same `Diagram` class. Update it when a pod, a chart dependency, a
+cluster-wide Helm release, a node group or an add-on is added or removed:
+
+```console
+skills/smarter-sphinx-docs/scripts/stack-diagram.py
+rsvg-convert -w 1875 docs/source/_static/smarter-stack.svg -o <scratchpad>/smarter-stack.png
+```
+
 The tool runner's diagram, `docs/source/_static/tool-runner.svg`, at the top of
 `docs/source/smarter-resources/llmtool/runner.rst`, shows how an LLM tool call is
 resolved in the app, run by the tool runner (`smarter.apps.llmtool.runner`) and
