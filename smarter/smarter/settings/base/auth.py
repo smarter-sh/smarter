@@ -20,7 +20,7 @@ key-based REST API authentication backend.
 
 A deployment overrides them with ``DJANGO_AUTHENTICATION_BACKENDS``, comma-separated, e.g. the
 multitenant backends in ``smarter.lib.social_core.backends.multitenant`` (see
-:mod:`smarter.settings.overrides`).
+:mod:`smarter.settings.utils.overrides`).
 
 See:
 

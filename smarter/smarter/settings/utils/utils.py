@@ -66,7 +66,7 @@ def log_settings_diagnostics(settings: Mapping[str, object]) -> None:
     Log the platform's diagnostics, and the settings that every environment shares, outside of manage.py.
 
     Each environment's module calls it with its ``globals()``, after
-    :func:`smarter.settings.overrides.apply_overrides`, so that the log shows the values that Django
+    :func:`smarter.settings.utils.overrides.apply_overrides`, so that the log shows the values that Django
     runs with, the deployment's overrides included, rather than this module's. The log entries are named
     after the caller, the environment's module, e.g. ``smarter.settings.prod``.
 

@@ -1,11 +1,11 @@
-"""Test the settings diagnostics that every environment logs: :mod:`smarter.settings.utils`."""
+"""Test the settings diagnostics that every environment logs: :mod:`smarter.settings.utils.utils`."""
 
 from unittest.mock import MagicMock, patch
 
 from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.settings.utils import log_smtp_configuration
+from smarter.settings.utils.utils import log_smtp_configuration
 
-MODULE = "smarter.settings.utils"
+MODULE = "smarter.settings.utils.utils"
 
 SMTP_SETTINGS = {
     "SMTP_HOST": "smtp.example.com",

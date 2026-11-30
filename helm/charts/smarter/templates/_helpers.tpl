@@ -170,7 +170,7 @@ Every kind that runs Django (job-backup's email container, job-migrate, beat) al
 settings need to start: Redis's password; the environment, the root domain, the subdomain and the shared
 resource identifier, which name Redis's host, <identifier>-redis-master.<namespace>, and the platform's
 domains; logging; and every DJANGO_* key, each of which overrides the Django setting it names, the broker's
-url and the caches' among them (smarter.settings.overrides). "DJANGO_*" in a list stands for them.
+url and the caches' among them (smarter.settings.utils.overrides). "DJANGO_*" in a list stands for them.
 
   {{- $keys := get (include "smarter.podKeys" . | fromYaml) "bastion" }}
 */}}
