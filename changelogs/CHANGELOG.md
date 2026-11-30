@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.12-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.12-alpha.1...v1.0.12-alpha.2) (2026-11-30)
+
+### Performance
+
+* **helm:** size the memory requests to measured use ([c85483c](https://github.com/smarter-sh/smarter/commit/c85483ca235708acc80b94b8276e28ac0615d328)), closes [#1118](https://github.com/smarter-sh/smarter/issues/1118)
+
 ## [1.0.12-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.11...v1.0.12-alpha.1) (2026-11-30)
 
 ### Bug Fixes
