@@ -27,9 +27,10 @@
         "containerSecurityContext": { "type": "object" }
       }
     },
-    "app": {
+    "api": {
       "type": "object",
       "properties": {
+        "replicaCount": { "type": ["integer", "null"], "minimum": 1 },
         "workers": { "type": "integer", "minimum": 1 },
         "limitConcurrency": { "type": ["integer", "null"], "minimum": 1 },
         "databaseReadTimeout": { "type": ["integer", "null"], "minimum": 0 },

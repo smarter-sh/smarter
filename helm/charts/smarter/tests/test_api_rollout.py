@@ -70,7 +70,7 @@ class TestApiRollingUpdate(unittest.TestCase):
         template = TEMPLATE_PATH.read_text(encoding="utf-8")
         self.assertIn("toYaml $.Values.api.rollingUpdate", template)
         single_pod_branch = re.compile(
-            r'{{- if eq \(include "smarter\.replicaCount" \$\) "1" }}\n'
+            r'{{- if eq \(include "smarter\.api\.replicaCount" \$\) "1" }}\n'
             r"      maxSurge: 1\n"
             r"      maxUnavailable: 0\n"
             r"      {{- else }}\n"

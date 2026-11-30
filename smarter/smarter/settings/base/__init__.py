@@ -60,7 +60,7 @@ from .smtp import *
 
 # isort: on
 
-# mypy can't evaluate a computed __all__, and would then treat a star import of this
+# mcdaniel: mypy can't evaluate a computed __all__, and would then treat a star import of this
 # package as importing nothing. It skips this block, and exports every public name.
 if not TYPE_CHECKING:
     __all__ = [

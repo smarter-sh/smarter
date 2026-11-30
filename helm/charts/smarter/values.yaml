@@ -354,6 +354,11 @@ global:
 # Smarter api (uvicorn web server) Configuration
 # -----------------------------------------------------------------------------
 api:
+  # The replicas of the api's Deployment, and its HorizontalPodAutoscaler's minimum (hpa.maxReplicas
+  # stays its maximum). Leave it empty for global.replicaCount, which also sizes the workers and the
+  # egress proxy. Set it to size the api alone, e.g. 2 api pods with global.replicaCount 1. The deploy
+  # workflow sets it from API_REPLICA_COUNT.
+  replicaCount: null
   # The number of uvicorn worker processes in each app pod (uvicorn --workers). Each worker
   # is a separate Python process that loads all of Django, about 300 MB at rest, and runs
   # Python on at most one core at a time, so give resources.limits.cpu at least one core per
@@ -415,8 +420,8 @@ api:
   # node (spot capacity, a node group at its max size), the new pod stays Pending and the
   # deploy never finishes. maxUnavailable: 1 lets it stop one old pod to make room, so the
   # deploy always completes, with one pod fewer than replicas for a minute or so at worst.
-  # Keep it at or below api.podDisruptionBudget.maxUnavailable. With global.replicaCount 1, the
-  # Deployment ignores it, and uses maxSurge 1 and maxUnavailable 0 (templates/deployment-api.yaml).
+  # Keep it at or below api.podDisruptionBudget.maxUnavailable. With one api pod (api.replicaCount, or
+  # global.replicaCount, 1), the Deployment ignores it, and uses maxSurge 1 and maxUnavailable 0 (templates/deployment-api.yaml).
   rollingUpdate:
     maxSurge: 1
     maxUnavailable: 1
