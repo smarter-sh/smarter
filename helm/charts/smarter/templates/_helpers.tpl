@@ -317,7 +317,7 @@ needs. Then:
 {{- $_ := set $env "SMARTER_SUBSYSTEM_REDIS_PASSWORD" $password -}}
 {{- $_ := set $env "DJANGO_CELERY_BROKER_URL" (printf "redis://%s:%s@%s/0" $user (urlquery $password) $redis) -}}
 {{- /* @cache_results' own cache (cache-results' CACHE_RESULTS_CACHE): the cache's database, as the same
-user, under keys that only this user's ACL rule, ~<user>_cache:*, allows. The timeouts are settings/base.py's
+user, under keys that only this user's ACL rule, ~<user>_cache:*, allows. The timeouts are settings/base/cache.py's
 CACHE_SOCKET_CONNECT_TIMEOUT and CACHE_SOCKET_TIMEOUT. */ -}}
 {{- $cacheOptions := dict "SOCKET_CONNECT_TIMEOUT" 2 "SOCKET_TIMEOUT" 5 -}}
 {{- $cacheLocation := printf "redis://%s:%s@%s/1" $user (urlquery $password) $redis -}}

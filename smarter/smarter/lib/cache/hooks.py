@@ -2,7 +2,7 @@
 Smarter's hooks for the cache-results package.
 
 The package (https://docs.cache-results.smarter.sh/) depends only on Django.
-Its ``CACHE_RESULTS`` setting, in ``smarter/settings/base.py``, names these
+Its ``CACHE_RESULTS`` setting, in ``smarter/settings/base/cache.py``, names these
 hooks, which connect it to the parts of Smarter that it can't depend on:
 
 - :func:`logging_enabled` and :func:`verbose_logging` follow the

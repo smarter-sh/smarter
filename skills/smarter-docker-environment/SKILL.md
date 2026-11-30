@@ -177,7 +177,7 @@ image on an isolated network:
 1. `docker network create smarter-newcomer`, then throwaway `mariadb:latest` and
    `redis:latest` (`--requirepass smarter`) on it, with
    `--network-alias smarter-mariadb` and `--network-alias smarter-redis`. The
-   hostnames are hard-coded in `settings/base.py`, so the aliases redirect
+   hostnames are hard-coded in `settings/base/`, so the aliases redirect
    everything.
 2. Grant `smarter` all privileges, as `docker-init` does, and pass
    `SMARTER_SUBSYSTEM_SQL_ROOT_PASSWORD`: `initialize_platform` creates the Stackademy

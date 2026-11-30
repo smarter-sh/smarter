@@ -115,7 +115,7 @@ env:
   # The default lifetime, in seconds, of the platform's cached data in Redis: 60 means a cached value is used for
   # up to one minute, so a change can take that long to show. It is smarter_settings.subsystem_cache_expiration
   # (common/conf/settings/cache.py), which the deploy action's smarter-cache-expiration input passes to the pods.
-  # It is the default timeout of @cache_results (CACHE_RESULTS in settings/base.py), how long get_cached_object()
+  # It is the default timeout of @cache_results (CACHE_RESULTS in settings/base/cache.py), how long get_cached_object()
   # keeps a database row (TimestampedModel.cache_expiration), and the page cache and Cache-Control max-age of
   # SmarterAuthenticatedCachedWebView (lib/django/views.py). Higher means fewer queries, and staler pages.
   SMARTER_SUBSYSTEM_CACHE_EXPIRATION: "60"

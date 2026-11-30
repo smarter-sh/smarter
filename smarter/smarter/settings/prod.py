@@ -11,9 +11,9 @@ from smarter.common.exceptions import SmarterConfigurationError
 from smarter.common.utils.environment_settings import log_environment_settings
 from smarter.lib.logging import getSmarterLogger
 
-from .base import log_settings_diagnostics
 from .base_aws import *
 from .overrides import apply_overrides
+from .utils import log_settings_diagnostics
 
 logger = getSmarterLogger(__name__)
 
