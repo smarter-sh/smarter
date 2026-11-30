@@ -24,13 +24,19 @@ overwrite them: the ``overrides/settings.yaml`` file locally, then ``DJANGO_*`` 
 .. image:: ../_static/settings-data-flow.svg
    :alt: Sources (GitHub Actions secrets, the Kubernetes Secrets mysql-smarter, mysql-root, smarter-admin,
          aws-ses-config, smarter-django-secret-key, smarter-redis-password and smarter-redis-users, the Helm
-         chart's values, .env and overrides/settings.yaml) become environment variables through the deploy
-         action and the Helm release's Secret for each kind of pod, or Docker Compose. The api keys go to the
-         Secret smarter-bootstrap-secrets, which only the init Job mounts, as files. smarter_settings reads each of its fields from its
-         variable, else uses the default declared on the field, and validates them. Django's settings modules,
-         base.py, base_aws.py and the environment's module, derive from smarter_settings; the overrides
-         file and DJANGO_* variables overwrite them. The startup logs, the initialize commands and the web
-         console read the result.
+         chart's values and its map of which kinds of pod hold each credential, .env and
+         overrides/settings.yaml) become environment variables through the deploy action and the Helm
+         release's Secret for each kind of pod, or Docker Compose. The api keys go to the Secret
+         smarter-bootstrap-secrets, which only the init Job mounts, as files. smarter_settings reads each of
+         its fields from its variable, else uses the default declared on the field, and validates them; every
+         credential is a SecretStr. SERVICE_TYPE identifies the kind of pod, and thus the set of settings it
+         will be provided. Django's
+         settings modules, base.py, base_aws.py and the environment's module, derive from smarter_settings;
+         the overrides file and DJANGO_* variables overwrite them. A table shows what each of the ten kinds of
+         pod receives: the api, both platform workers and the init Job get every setting but the credentials
+         that other kinds hold; Celery beat, the migrate and backup Jobs and the bastion get only their
+         allowlists; the tool worker and the Extension worker get a short list of settings and their own Redis
+         user's password, and no other credential.
    :width: 100%
 
 1. AWS Infrastructure Configuration
