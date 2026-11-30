@@ -9,7 +9,7 @@ serves its page, which activates the user and signs them in through the account 
 
 Users that social sign-in creates are inactive too, but are activated by an administrator, never by email:
 self-service activation is only for those who signed up with a password, while the
-``ENABLE_ACCOUNT_REGISTRATION`` switch allowed it. See ``SOCIAL_AUTH_CREATE_USERS`` in ``settings/base.py``.
+``ENABLE_ACCOUNT_REGISTRATION`` switch allowed it. See ``SOCIAL_AUTH_CREATE_USERS`` in ``settings/base/auth.py``.
 """
 
 from django.contrib.auth import login

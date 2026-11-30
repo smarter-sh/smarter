@@ -20,7 +20,7 @@
 # Copy this file to overrides/settings.yaml (which git ignores), then
 # uncomment and edit the settings that you want. Every setting in it
 # supersedes Smarter's value of that setting, in every environment:
-# smarter/smarter/settings/base.py, base_aws.py and the environment's own module
+# smarter/smarter/settings/base/, base_aws.py and the environment's own module
 # (local.py here). A DJANGO_<SETTING> environment variable, e.g. in .env,
 # supersedes this file in turn.
 #

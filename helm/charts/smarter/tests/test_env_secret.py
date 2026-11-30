@@ -256,7 +256,7 @@ class TestEnvironment(unittest.TestCase):
         """
         Each worker's user reads and writes its own @cache_results keys, <user>_cache:*, and no other cache keys.
 
-        CACHE_RESULTS["CACHE"] in settings/base.py puts them there. The only key of the platform's cache that
+        CACHE_RESULTS["CACHE"] in settings/base/cache.py puts them there. The only key of the platform's cache that
         either user reaches is Extensions' archives, read-only: no rule names another key under django*.
         """
         for user, other in (("tools", "extensions"), ("extensions", "tools")):

@@ -48,7 +48,7 @@ The Server
        default.
      - `lib/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/token_authentication.py>`__,
        `lib/drf/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/models.py>`__,
-       `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+       `settings/base/drf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/drf.py>`__
        (``REST_FRAMEWORK``)
    * - Errors
      - One base view maps every exception to a status code, and returns it in one JSON format,

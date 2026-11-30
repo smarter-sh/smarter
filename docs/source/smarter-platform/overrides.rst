@@ -70,7 +70,7 @@ Django reads one settings module, named by ``DJANGO_SETTINGS_MODULE``: ``smarter
 computer, ``smarter.settings.prod`` in prod, and so on. Each of those modules builds on the ones before it,
 and your overrides come last. From lowest to highest priority:
 
-1. ``smarter/settings/base.py``, Smarter's settings for every environment.
+1. ``smarter/settings/base/``, Smarter's settings for every environment.
 2. ``smarter/settings/base_aws.py``, Smarter's settings for the environments on AWS. Local development
    skips it.
 3. The environment's own module: ``local.py``, ``alpha.py``, ``beta.py``, ``next.py`` or ``prod.py``.

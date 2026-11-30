@@ -75,7 +75,7 @@ The Request Path
      - The CLI API requires an API key, checked against its stored hash by a Knox-based
        authentication class that ``REST_FRAMEWORK`` sets as the default.
      - `lib/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/drf/token_authentication.py>`__,
-       `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+       `settings/base/drf.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/drf.py>`__
    * - View
      - The base view parses the YAML body, finds the broker for the kind, and maps every
        exception to a status code.

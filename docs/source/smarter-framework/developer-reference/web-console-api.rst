@@ -228,7 +228,7 @@ console serves: ``/account/activate/<uidb64>/<token>/`` and ``/password-reset-li
 A user who signs up with a password proves that the email address is theirs by following the activation
 link (:mod:`smarter.apps.account.auth.activation`). Users that social sign-in creates are inactive too, but an
 administrator activates them, and they can't ask for an activation link: see ``SOCIAL_AUTH_CREATE_USERS``
-in ``settings/base.py``. The pipeline sends them to ``/account/inactive/`` meanwhile, which the console
+in ``settings/base/auth.py``. The pipeline sends them to ``/account/inactive/`` meanwhile, which the console
 serves, as it does ``/account/already-associated/``, for a social account that belongs to another user.
 
 The other endpoints

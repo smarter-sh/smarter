@@ -33,7 +33,7 @@ and against Redis.
 
 `hooks.py` has the hooks that need Pydantic, django-waffle or Smarter's
 settings. The package can't depend on those, so the `CACHE_RESULTS` setting in
-`smarter/settings/base.py` names them:
+`smarter/settings/base/cache.py` names them:
 
 - `SmarterCacheKeyEncoder` also accepts Pydantic models and urls as cache key
   arguments.

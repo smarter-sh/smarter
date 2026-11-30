@@ -289,7 +289,7 @@ and gives every decorated function an `.invalidate(*args)`. Its logger is
 `cache_results.decorators`. A change to the decorator itself is made in the
 cache-results repository, released, and then picked up here by bumping the pin.
 The package depends only on Django: never add a dependency to it. Smarter adapts
-it through the `CACHE_RESULTS` setting in `settings/base.py`, which names the
+it through the `CACHE_RESULTS` setting in `settings/base/cache.py`, which names the
 package's colored `cache_results.colors.log_prefix` and Smarter's own hooks in
 `smarter/smarter/lib/cache/hooks.py` (waffle-switched logging, Pydantic
 arguments): the only cache code left in Smarter. Outside tests, only the cache

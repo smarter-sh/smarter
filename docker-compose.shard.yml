@@ -10,7 +10,7 @@
 #
 # It differs from docker-compose.yml in what would collide between stacks: no
 # container names, no host ports, and no bind-mounted database. The services keep
-# docker-compose.yml's names, which are the hostnames that settings/base.py uses,
+# docker-compose.yml's names, which are the hostnames that settings/base/ uses,
 # so each stack's api and workers reach its own MariaDB and Redis on the project's
 # own network. There is no Celery Beat: its scheduled tasks would change the rows
 # of running tests. The image is the one make build builds.

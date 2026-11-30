@@ -236,7 +236,9 @@ class TestOverridesInEveryEnvironment(SmarterTestBase):
         """In each environment's module, apply_overrides() comes after every assignment of a setting."""
         for environment in ENVIRONMENT_MODULES:
             with self.subTest(environment=environment):
-                path = Path(base_settings.__file__).parent / f"{environment}.py"
+                # base_settings is the package smarter/settings/base/, so its __init__.py is two levels down.
+                settings_directory = Path(base_settings.__file__).parents[1]
+                path = settings_directory / f"{environment}.py"
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 statements = tree.body
                 call_index = None
@@ -289,7 +291,7 @@ class TestBaseSettings(SmarterTestBase):
             vars(module).update(saved)
 
     def _reload_base_with_secret_key(self, secret_key: str) -> tuple[SmarterDictType, list[str]]:
-        """Re-execute base.py with the given smarter_settings.django_secret_key, capturing every log message it emits."""
+        """Re-execute the base settings' core module with the given django_secret_key, capturing every log message it emits."""
         with (
             patch.dict(os.environ),
             patch.object(sys, "argv", ["uvicorn", "smarter.asgi:application"]),
@@ -298,10 +300,10 @@ class TestBaseSettings(SmarterTestBase):
                 smarter_settings.model_copy(update={"django_secret_key": SecretStr(secret_key)}),
             ),
             patch("logging.config.dictConfig"),
-            self.assertLogs("smarter.settings.base", level=logging.DEBUG) as captured,
+            self.assertLogs("smarter.settings.base.core", level=logging.DEBUG) as captured,
         ):
             os.environ.pop("DJANGO_SECRET_KEY", None)
-            namespace = self._reload_preserving("smarter.settings.base")
+            namespace = self._reload_preserving("smarter.settings.base.core")
         return namespace, [record.getMessage() for record in captured.records]
 
     def test_configured_secret_key_is_never_logged(self):

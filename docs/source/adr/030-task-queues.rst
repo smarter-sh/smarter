@@ -109,7 +109,7 @@ Decision
 Inventory
 ---------
 Read from the code as of 0.48.8: every ``@app.task``, the Beat schedule (``smarter.workers.celerybeat``),
-the Celery settings (``settings/base.py``, ``smarter.lib.celery_conf``), and the workers' commands in the
+the Celery settings (``settings/base/celery.py``, ``smarter.lib.celery_conf``), and the workers' commands in the
 Helm chart and ``docker-compose.yml``.
 
 .. image:: ../_static/adr-030/queues.svg

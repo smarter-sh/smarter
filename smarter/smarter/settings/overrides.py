@@ -324,7 +324,7 @@ def apply_overrides(
     The overrides file's are applied first, then the ``DJANGO_*`` environment variables', which
     the Helm chart's ``env`` sets on Kubernetes and ``.env`` sets locally. Each environment's settings
     module calls it with ``globals()``, after its last assignment of a setting and before
-    :func:`smarter.settings.base.log_settings_diagnostics`.
+    :func:`smarter.settings.utils.log_settings_diagnostics`.
 
     :param settings: The settings module's namespace, changed in place.
     :param environ: The process's environment; ``os.environ`` by default.

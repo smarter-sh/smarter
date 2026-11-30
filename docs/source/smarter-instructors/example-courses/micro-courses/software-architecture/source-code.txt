@@ -36,7 +36,7 @@ The Twelve Factors
      - MariaDB, Redis, S3 and SMTP are attached by URL and credentials. File storage switches
        between S3 and the local file system by configuration alone. Email is reached through the
        infrastructure service layer.
-     - `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+     - `settings/base/storage.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/storage.py>`__
        (``DATABASES``, ``CACHES``, ``STORAGES``),
        `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__
    * - V. Build, release, run
@@ -49,7 +49,7 @@ The Twelve Factors
    * - VI. Processes
      - Web processes keep no state between requests: sessions are stored in the Redis cache
        (``SESSION_ENGINE``), and uploaded files in S3.
-     - `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+     - `settings/base/cache.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/cache.py>`__
        (``SESSION_ENGINE``, ``STORAGES``)
    * - VII. Port binding
      - The app serves itself with uvicorn on a configured port. Nothing is injected into a
@@ -78,7 +78,7 @@ The Twelve Factors
      - Logs go to standard output as a stream. Verbose logging is switched on per subsystem with
        feature flags, not by editing code. :doc:`ADR 011 </adr/011-logging>`.
      - `lib/logging/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/logging>`__,
-       `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+       `settings/base/logs.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/logs.py>`__
        (``LOGGING``)
    * - XII. Admin processes
      - Setup and maintenance run as ``manage.py`` commands in the same image, locally or as a
@@ -209,6 +209,6 @@ Classic Patterns
        autoscaling and a React front end.
      - `Dockerfile <https://github.com/smarter-sh/smarter/blob/main/Dockerfile>`__,
        `docker-compose.yml <https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml>`__,
-       `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+       `settings/base/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/settings/base>`__
        (``DATABASES``),
        `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__
