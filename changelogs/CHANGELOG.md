@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.12-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.11...v1.0.12-alpha.1) (2026-11-30)
+
+### Bug Fixes
+
+* **helm:** rename smarter-smarter-job-db-init to smarter-job-init ([ca7a647](https://github.com/smarter-sh/smarter/commit/ca7a6476d61a37275148eb35dbfc72da6a4cbb0e))
+
 ## [1.0.11](https://github.com/smarter-sh/smarter/compare/v1.0.10...v1.0.11) (2026-11-29)
 
 ### Bug Fixes
