@@ -304,45 +304,59 @@ as ``admin``, with the password in the Kubernetes Secret ``smarter-admin``:
 What the running platform uses
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-An idle platform's own pods use about 3.5 GiB of memory, with the chart's default replicas. These are
-each pod's working set in production, a few minutes after a deploy and under no load, as ``kubectl top
-pods`` or k9s shows it:
+With the chart's default of one replica of each (``global.replicaCount: 1``, the lite deployment; see
+:doc:`../../smarter-framework/smarter-on-kubernetes/operations`), the platform's own pods reserve 1.2 vCPU,
+their CPU requests, which decide how many pods fit on a node. Idle, they use about 2.1 GiB of memory:
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 10 32 28
+   :widths: 28 9 29 12 22
 
    * - Pod
      - Replicas
      - Processes
-     - Memory per pod, at rest
+     - CPU request
+     - Memory per pod, idle
    * - ``smarter-api``
-     - 3
+     - 1
      - one uvicorn worker
-     - about 290 MiB
+     - 250m
+     - about 340 MiB
    * - ``smarter-worker``
-     - 2
+     - 1
      - Celery prefork, 5 children
-     - about 420 MiB
+     - 250m
+     - about 590 MiB, after running the deploy's tasks
    * - ``smarter-worker-infrastructure``
      - 1
      - Celery prefork, 4 children
-     - about 440 MiB
+     - 250m
+     - about 400 MiB
    * - ``smarter-worker-tools``
-     - 2
+     - 1
      - Celery threads, 4 threads in one process
+     - 250m
      - about 280 MiB
    * - ``smarter-worker-extensions``
-     - 2
+     - 1
      - Celery prefork, 2 children, one per Extension call
+     - 100m
      - about 310 MiB
    * - ``smarter-beat``
      - 1
      - one
+     - 100m
      - about 270 MiB
 
-The init job uses about 300 MiB while it runs. MariaDB (about 325 MiB), Redis, Loki, Alloy and the egress
-proxy add the rest.
+A pod's memory grows with the work it has done, and Python rarely returns memory to the operating system,
+so a pod that has run tasks or served requests stays above its size at start: ``smarter-worker``, which ran
+the init job's tasks, started at about 370 MiB, and ``smarter-api`` at about 280 MiB. With
+``global.replicaCount: 3``, the production deployment, the api, ``smarter-worker``, the tool worker and the
+Extension worker each run three of these pods.
+
+The init job uses about 300 MiB while it runs. MariaDB (about 330 MiB), Loki (about 75 MiB), Alloy (about
+65 MiB), the Slack bot (about 25 MiB), Redis (about 15 MiB) and the egress proxy (under 10 MiB) add the
+rest.
 
 Each Python process that loads Smarter costs about 290 MiB, so the number of processes per pod sets most
 of this. That's why each app pod runs one uvicorn worker, and the chart scales the app with replicas
@@ -357,24 +371,43 @@ nodes an environment needs. With the chart's defaults, one environment at rest r
 
 .. list-table::
    :header-rows: 1
-   :widths: 34 22 44
+   :widths: 30 16 16 38
 
    * - Node pool
      - Nodes for one environment
+     - Approximate monthly cost
      - What decides it
    * - The cluster's shared pool: spot instances of 2 vCPU and 8 GiB, e.g. t3.large (1.93 vCPU, 6.91 GiB
-       and 20 pods allocatable)
-     - 1.45
-     - Memory. The app, Celery and Beat pods, the egress proxy, Alloy, the bastion and the Slack bot request
-       2.56 vCPU, 10.04 GiB and 16 pods: 1.33 nodes' CPU, 1.45 nodes' memory, and 0.80 nodes' pods. The
-       Celery workers request 6.75 GiB of it.
+       and 20 pods allocatable), with ``global.replicaCount: 1``, the default
+     - 0.73
+     - about $16
+     - CPU. The app, Celery and Beat pods, the egress proxy, Alloy, the bastion and the Slack bot request
+       1.41 vCPU, 3.87 GiB and 10 pods: 0.73 nodes' CPU, 0.56 nodes' memory, and 0.50 nodes' pods. The
+       Celery workers request 2.38 GiB of it.
+   * - The same shared pool, with ``global.replicaCount: 3``, the production deployment
+     - 1.66
+     - about $36
+     - CPU. The same pods, with three of the app, each Celery worker but the infrastructure one, and
+       the egress proxy, request 3.21 vCPU, 8.73 GiB and 20 pods: 1.66 nodes' CPU, 1.26 nodes' memory,
+       and 1.00 nodes' pods. The Celery workers request 5.88 GiB of it.
    * - The environment's stateful pool: one on-demand t3.medium
      - 1.00
+     - about $34
      - Fixed. MariaDB, Redis and Loki, which must not move when a spot node is reclaimed.
 
+The costs are in US dollars, in ca-central-1, for 730 hours a month: a t3.large on spot at about $0.030 an
+hour (about $22 a month, against $68 on-demand), and a t3.medium on-demand at $0.0464 an hour. Spot prices
+change by the hour and by availability zone, and the cluster bills whole nodes, so a lone lite environment
+pays for at least one shared node, about $22. They leave out the EKS control plane, the load balancer, EBS
+volumes, data transfer and Route53.
+
+So each environment has a baseline cost of around $50 a month.
+
 These figures leave out the DaemonSets that run on every node (the VPC CNI, kube-proxy and the EBS CSI
-driver), which take a little of each node's CPU and a few of its pod slots, so plan for at least two
-shared nodes, and one stateful node, for a single environment. Every other environment on the same
+driver), which take a little of each node's CPU and a few of its pod slots. At rest, a lite environment
+fits on one shared node with room for two more pods, enough for a small burst; a bigger one, or a deploy,
+which starts each new pod before it stops the old one, needs a second. Plan for one or two shared nodes for a lite environment,
+at least two for a production one, and one stateful node for either. Every other environment on the same
 cluster adds its own share of the shared pool and its own stateful node. smarter-infrastructure sets the
 instance types and the shared pool's minimum and maximum size; the cluster autoscaler adds and removes
 shared nodes between them.
@@ -392,24 +425,24 @@ replica needs room on a shared node for what it requests:
      - Share of a t3.large
    * - ``smarter-api``
      - 0.25 vCPU
-     - 0.75 GiB
+     - 0.63 GiB
      - 0.13
    * - ``smarter-worker``
      - 0.25 vCPU
-     - 1.25 GiB
-     - 0.18
+     - 0.88 GiB
+     - 0.13
    * - ``smarter-worker-infrastructure``
      - 0.25 vCPU
-     - 1.25 GiB
-     - 0.18
+     - 0.63 GiB
+     - 0.13
    * - ``smarter-worker-tools``
      - 0.25 vCPU
-     - 1.00 GiB
-     - 0.14
+     - 0.44 GiB
+     - 0.13
    * - ``smarter-worker-extensions``
      - 0.10 vCPU
-     - 0.50 GiB
-     - 0.07
+     - 0.44 GiB
+     - 0.06
 
 A pod's share is the larger of its CPU and its memory, as a fraction of the node's allocatable. Each
 deploy also needs room for a while: the init job, and the new pods that a rolling update starts before it

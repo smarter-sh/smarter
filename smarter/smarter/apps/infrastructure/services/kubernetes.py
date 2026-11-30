@@ -409,9 +409,10 @@ class KubectlKubernetesService(KubernetesService):
         """Whether kubectl is configured for the cluster."""
         if not self._configured:
             if self.provider is None:
+                logger.info("kubectl is configured: it uses the kubeconfig that is already in place.")
                 self._configured = True
             elif in_cluster_server():
-                logger.debug("using the pod's ServiceAccount")
+                logger.info("kubectl is configured: it authenticates with the pod's ServiceAccount.")
                 self._configured = True
             else:
                 try:
@@ -425,7 +426,10 @@ class KubectlKubernetesService(KubernetesService):
     def namespace_verified(self) -> bool:
         """Whether the environment's namespace exists."""
         if not self._namespace_verified:
-            self._namespace_verified = self.verify_namespace(smarter_settings.environment_namespace)
+            namespace = smarter_settings.environment_namespace
+            self._namespace_verified = self.verify_namespace(namespace)
+            if self._namespace_verified:
+                logger.info("kubectl connected to the cluster: the namespace %s exists.", namespace)
         return self._namespace_verified
 
     @property

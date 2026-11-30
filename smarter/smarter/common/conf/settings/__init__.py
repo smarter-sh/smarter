@@ -38,7 +38,7 @@ from pydantic import __version__ as pydantic_version
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from smarter.common.conf.credentials import forbidden_credentials, may_hold
-from smarter.common.conf.env import unquoted
+from smarter.common.conf.env import given_variables, unquoted
 from smarter.common.conf.settings.aws import AwsSettings
 from smarter.common.conf.settings.branding import BrandingSettings
 from smarter.common.conf.settings.cache import CacheSettings
@@ -195,46 +195,49 @@ class Settings(
         self.check_service_type()
         self.check_restricted_worker_credentials()
         self.check_pod_credentials()
-        # need to be mindful that __init__ is called before Django startup has begun.
-        # one consequence is that logging is not yet configured, so have have to
-        # use janky logging levels in order to ensure that these log messages are seen.
-        # The prefix is gray rather than the usual red, so that a healthy start doesn't
-        # look like an error. READY is logged by one uvicorn worker per server, and
+        # __init__ runs before Django configures logging: smarter.lib.logging.configure_startup_logging()
+        # gives these lines the usual format. READY is logged by one uvicorn worker per server, and
         # NOT_READY by every process.
-        prefix_format = SmarterFormattedText.LIGHT_GRAY
         if not self.uses_aws:
             # this kind of pod has no AWS credentials, by design (ADR-038): its ServiceAccount has no
             # IAM role. STS isn't asked, and nothing warns that they are missing.
             self._aws_is_configured = False
         pod = self.pod_description()
         checks = ", ".join(self.readiness_checks())
-        if not self.ready():
+        # the environment variables that this pod was given for the settings to read, by name, never their
+        # values: the converse of what it logs about what it doesn't hold (check_pod_credentials, and the
+        # tool worker's ADR-038 startup checks). Logged just before READY.
+        given = self.given_environment_variables()
+        given_names = ", ".join(given) or "none"
+        ready = self.ready()
+        log = logger.info
+        if ready and not is_first_worker("settings-ready"):
+            log = logger.debug
+        log("The environment gives smarter_settings %s variable(s) %s: %s.", len(given), pod, given_names)
+        if ready:
+            status = SmarterFormattedText.text("READY", SmarterFormattedText.BRIGHT_GREEN)
+            log("Pydantic version: %s smarter_settings are %s %s: %s (checked).", pydantic_version, status, pod, checks)
+        else:
+            status = SmarterFormattedText.text("NOT_READY", SmarterFormattedText.DARK_RED)
             logger.warning(
                 "Pydantic version: %s smarter_settings are %s %s: %s, see the warnings above.",
                 pydantic_version,
-                SmarterFormattedText.text("NOT_READY", SmarterFormattedText.DARK_RED),
+                status,
                 pod,
                 checks,
-                prefix_format=prefix_format,
             )
-        elif is_first_worker("settings-ready"):
-            logger.warning(
-                "Pydantic version: %s smarter_settings are %s %s: %s (checked).",
-                pydantic_version,
-                SmarterFormattedText.text("READY", SmarterFormattedText.BRIGHT_GREEN),
-                pod,
-                checks,
-                prefix_format=prefix_format,
-            )
-        else:
-            logger.debug(
-                "Pydantic version: %s smarter_settings are %s %s: %s (checked).",
-                pydantic_version,
-                SmarterFormattedText.text("READY", SmarterFormattedText.BRIGHT_GREEN),
-                pod,
-                checks,
-                prefix_format=prefix_format,
-            )
+
+    def given_environment_variables(self) -> list[str]:
+        """
+        Return the environment variables that this process was given for the settings to read.
+
+        Names only, never values: see :func:`smarter.common.conf.env.given_variables`. ``__init__`` logs them
+        just before READY. ``DJANGO_*`` overrides are logged by :mod:`smarter.settings.overrides`.
+
+        :returns: The variables' names, sorted.
+        """
+        variables = given_variables(type(self), os.environ)
+        return variables
 
     def pod_description(self) -> str:
         """
@@ -546,6 +549,7 @@ def get_settings() -> Settings:
     until it is first needed. This *might* also be useful for deferring loading
     environment variables until they are actually needed, but that is not the primary goal.
     """
+    logging.configure_startup_logging()
     try:
         return Settings()
     except ValidationError as e:

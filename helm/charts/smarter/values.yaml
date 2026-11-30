@@ -302,13 +302,9 @@ global:
   # The replicas of the platform's scalable Deployments: the api, the Celery worker, the tool worker,
   # the Extension worker and the egress proxy each start with this many pods, and their autoscalers
   # (hpa, keda) never scale them below it. Their maximums are their own (hpa.maxReplicas,
-  # keda.workers.<worker>.maxReplicas), so load still scales them out.
-  #   1: lite, the default. Long idle periods, at the lowest cost: one pod of each, which serves the
-  #      first request after a quiet week at once, and a burst waits for the autoscalers to add pods.
-  #      The api's rolling update then starts the new pod before it stops the old one.
-  #   3: production. Responsive under varying load, idle periods included: a class can arrive at
-  #      once without waiting for new pods, and a spot node's replacement leaves pods on other nodes.
-  # Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount.
+  # keda.workers.<worker>.maxReplicas), so load still scales them out. Suggested values:
+  #   1: (default) Good for environments with expected long idle periods. Ensures the lowest cost.
+  #   3: production. Guaranteed responsiveness under varying load conditions.
   replicaCount: 1
   image:
     pullPolicy: Always
@@ -402,11 +398,13 @@ api:
       # per pod, times global.replicaCount, reserved more than one node's CPU for pods that
       # sat idle.
       cpu: "250m"
-      # About 300 MB for the uvicorn worker (api.workers) at rest, plus headroom for the
-      # threads and buffers of requests in flight. The scheduler only places a pod on a
+      # About 340Mi for the uvicorn worker (api.workers), idle in production, plus headroom for
+      # the threads and buffers of requests in flight. The scheduler only places a pod on a
       # node with this much memory free, and the HorizontalPodAutoscaler measures memory
-      # utilization against it.
-      memory: "768Mi"
+      # utilization against it (hpa.targetMemoryUtilizationPercentage), so it is kept well
+      # above idle use: Python rarely returns memory, and a pod that has served requests
+      # would otherwise keep the app scaled out.
+      memory: "640Mi"
     limits:
       cpu: "2"
       memory: "2Gi"
@@ -447,11 +445,13 @@ service:
   port: 8000
   targetPort: 8000
 
-# Memory requests match what the processes use once they are running, because the
-# scheduler places pods by their requests. Requests below real use let it put too many
+# Memory requests match what the processes use once they are running, plus headroom, because
+# the scheduler places pods by their requests. Requests below real use let it put too many
 # pods on one node, which then runs out of memory, and the kubelet evicts the pods that
-# use the most memory above their requests. Each Celery worker process loads Django;
-# the infrastructure worker used about 1.1Gi with 4 of them, and beat about 380Mi.
+# use the most memory above their requests. Idle in production (v1.0.11), the worker used
+# about 590Mi, the infrastructure worker 400Mi, the tool worker 280Mi, the Extension worker
+# 310Mi and beat 270Mi. A task grows its process while it runs, and the infrastructure
+# worker's kubectl and aws cli count against its pod, so the limits stay well above them.
 worker:
   # How the worker runs its tasks (celery worker --pool), and how many at once (--concurrency).
   # prefork runs each task in a process of its own, forked from the worker's main process, which
@@ -465,7 +465,7 @@ worker:
   resources:
     requests:
       cpu: "250m"
-      memory: "1280Mi"
+      memory: "896Mi"
     limits:
       cpu: "1"
       memory: "2Gi"
@@ -486,7 +486,7 @@ workerInfrastructure:
   resources:
     requests:
       cpu: "250m"
-      memory: "1280Mi"
+      memory: "640Mi"
     limits:
       # 2, the minimum that Django settings recommend. Each of its 4 concurrent tasks runs kubectl and
       # the aws cli, which are CPU bound while they start, and slowed one another down on 1.
@@ -516,7 +516,7 @@ workerTools:
   resources:
     requests:
       cpu: "250m"
-      memory: "1Gi"
+      memory: "448Mi"
     limits:
       cpu: "1"
       memory: "2Gi"
@@ -534,7 +534,7 @@ workerTools:
     resources:
       requests:
         cpu: "100m"
-        memory: "512Mi"
+        memory: "448Mi"
       limits:
         cpu: "1"
         memory: "1Gi"
@@ -544,7 +544,7 @@ beat:
   resources:
     requests:
       cpu: "100m"
-      memory: "512Mi"
+      memory: "384Mi"
     limits:
       cpu: "500m"
       memory: "1Gi"
@@ -633,7 +633,7 @@ hpa:
   maxReplicas: 25
   targetCPUUtilizationPercentage: 75
   # Measured against api.resources.requests.memory. The uvicorn worker of an idle pod
-  # already uses about half of its 768Mi request, and Python rarely returns memory
+  # already uses about half of its 640Mi request, and Python rarely returns memory
   # to the operating system, so a lower target would keep the app scaled out after
   # the load is gone. Leave it empty to scale on CPU only.
   targetMemoryUtilizationPercentage: 90

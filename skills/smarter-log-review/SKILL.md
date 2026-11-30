@@ -1,6 +1,6 @@
 ---
 name: smarter-log-review
-description: Use when asked to review, triage or analyze a Smarter log, e.g. the Kubernetes init job (smarter-smarter-job-init-*) that runs on every deployment, the daily MySQL backup job, a Celery worker log, or the dev server's output, for failures, exceptions, leaked credentials, PII, inconsistently formatted messages, noise, and warnings that are false positives and should be INFO or DEBUG. Covers the scanner script, what a healthy init job looks like, the known false-positive warnings and where they come from in the code, what is and is not a leak, how to verify each finding in the code before reporting it, and how to write up the review.
+description: Use when asked to review, triage or analyze a Smarter log, e.g. the Kubernetes init job (smarter-job-init-*) that runs on every deployment, the daily MySQL backup job, a Celery worker log, or the dev server's output, for failures, exceptions, leaked credentials, PII, inconsistently formatted messages, noise, and warnings that are false positives and should be INFO or DEBUG. Covers the scanner script, what a healthy init job looks like, the known false-positive warnings and where they come from in the code, what is and is not a leak, how to verify each finding in the code before reporting it, and how to write up the review.
 ---
 
 # Reviewing Smarter Logs

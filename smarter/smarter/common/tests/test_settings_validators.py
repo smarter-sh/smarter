@@ -8,10 +8,12 @@ exception, e.g. a TypeError or an AttributeError, is a bug in the validator.
 """
 
 import inspect
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Optional
 from unittest.mock import Mock, PropertyMock, patch
 
+import botocore.loaders
 from botocore.exceptions import (
     EndpointConnectionError,
     NoCredentialsError,
@@ -22,7 +24,11 @@ from pydantic import SecretStr
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.common.conf.settings import Settings
-from smarter.common.conf.settings.aws import AWS_REGIONS, aws_credentials_work
+from smarter.common.conf.settings.aws import (
+    AWS_REGIONS,
+    aws_credentials_description,
+    aws_credentials_work,
+)
 from smarter.common.conf.util import field_default
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib.typing import SmarterDictType
@@ -80,7 +86,7 @@ def field_validators() -> dict[str, list[str]]:
 
 
 @contextmanager
-def patched_defaults(module: str) -> Iterator[dict[str, object]]:
+def patched_defaults(module: str) -> Generator[dict[str, object]]:
     """
     Replace some fields' defaults, as the validators of one settings module see them.
 
@@ -485,6 +491,7 @@ class TestAwsCredentialsWork(SmarterTestBase):
     def fake_session(self, credentials: Optional[object], sts_error: Optional[Exception] = None) -> Mock:
         """A boto3 session with these credentials, whose STS client raises sts_error, or answers."""
         session = Mock()
+        session.profile_name = "default"
         session.get_credentials.return_value = credentials
         sts = session.client.return_value
         if sts_error is not None:
@@ -492,11 +499,45 @@ class TestAwsCredentialsWork(SmarterTestBase):
         return session
 
     def test_working_credentials(self):
-        session = self.fake_session(credentials=object())
-        with patch(f"{self.MODULE}.boto3.Session", return_value=session):
+        """Working credentials are logged with how boto3 authenticates, by the first worker at INFO."""
+        session = self.fake_session(credentials=Mock(method="shared-credentials-file"))
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session),
+            patch(f"{self.MODULE}.is_first_worker", return_value=True),
+            self.assertLogs(self.MODULE, level="INFO") as captured,
+        ):
             self.assertTrue(aws_credentials_work())
         session.client.assert_called_once_with("sts")
         session.client.return_value.get_caller_identity.assert_called_once_with()
+        message = captured.records[0].getMessage()
+        self.assertIn("AWS is configured", message)
+        self.assertIn("the AWS profile default, from ~/.aws/credentials", message)
+
+    def test_working_credentials_in_other_workers_log_at_debug(self):
+        """Only the first worker of a server logs the success at INFO; the others at DEBUG."""
+        session = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"))
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session),
+            patch(f"{self.MODULE}.is_first_worker", return_value=False),
+            patch(f"{self.MODULE}.logger") as logger,
+        ):
+            self.assertTrue(aws_credentials_work())
+        logger.info.assert_not_called()
+        self.assertIn("IRSA", logger.debug.call_args.args[1])
+
+    def test_credentials_description(self):
+        """Each way that boto3 authenticates is named, with the profile where there is one, never a credential."""
+        self.assertEqual(
+            aws_credentials_description("env", None),
+            "a static key pair (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY)",
+        )
+        self.assertEqual(
+            aws_credentials_description("sso", "smarter"),
+            "the AWS profile smarter, by IAM Identity Center (SSO)",
+        )
+        self.assertIn("ServiceAccount", aws_credentials_description("assume-role-with-web-identity", "default"))
+        self.assertIn("instance metadata", aws_credentials_description("iam-role", "default"))
+        self.assertEqual(aws_credentials_description("something-new", "default"), "boto3's something-new credentials")
 
     def test_no_credentials(self):
         session = self.fake_session(credentials=None)
@@ -509,15 +550,23 @@ class TestAwsCredentialsWork(SmarterTestBase):
         errors = [NoCredentialsError(), ProfileNotFound(profile="smarter"), EndpointConnectionError(endpoint_url="x")]
         for error in errors:
             with self.subTest(error=type(error).__name__):
-                session = self.fake_session(credentials=object(), sts_error=error)
+                session = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
                 with patch(f"{self.MODULE}.boto3.Session", return_value=session):
-                    with self.assertLogs(self.MODULE, level="WARNING"):
+                    with self.assertLogs(self.MODULE, level="WARNING") as captured:
                         self.assertFalse(aws_credentials_work())
+                self.assertIn("the AWS profile default", captured.records[0].getMessage())
+
+    def test_missing_profile_is_reported_not_raised(self):
+        """AWS_PROFILE without ~/.aws makes boto3.Session() raise: the settings must still start."""
+        with patch(f"{self.MODULE}.boto3.Session", side_effect=ProfileNotFound(profile="smarter")):
+            with self.assertLogs(self.MODULE, level="WARNING") as captured:
+                self.assertFalse(aws_credentials_work())
+        self.assertIn("The AWS profile smarter was not found", captured.records[0].getMessage())
 
     def test_unexpected_error_logs_its_type_only(self):
         """An error's message can carry an account id or an ARN, so only its type is logged."""
         error = RuntimeError("arn:aws:iam::000000000000:user/someone is not authorized")
-        session = self.fake_session(credentials=object(), sts_error=error)
+        session = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
         with patch(f"{self.MODULE}.boto3.Session", return_value=session):
             with self.assertLogs(self.MODULE, level="WARNING") as captured:
                 self.assertFalse(aws_credentials_work())
@@ -589,3 +638,13 @@ class TestAwsCredentialsWork(SmarterTestBase):
         self.assertEqual(len(AWS_REGIONS), len(set(AWS_REGIONS)))
         settings = Settings(aws_region="ap-southeast-4")
         self.assertEqual(settings.aws_region, "ap-southeast-4")
+
+    def test_aws_regions_include_botocores(self):
+        """Every commercial region that the installed botocore knows is listed: a new one fails here, not in a deploy."""
+        endpoints = botocore.loaders.create_loader().load_data("endpoints")
+        botocore_regions: set[str] = set()
+        for partition in endpoints["partitions"]:
+            if partition["partition"] == "aws":
+                botocore_regions = set(partition["regions"])
+        missing = sorted(botocore_regions - set(AWS_REGIONS))
+        self.assertEqual(missing, [], "add these regions to AWS_REGIONS in smarter/common/conf/settings/aws.py")

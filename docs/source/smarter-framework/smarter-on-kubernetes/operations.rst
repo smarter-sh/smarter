@@ -83,7 +83,7 @@ action's ``replica-count`` input passes to the chart. With ``helm`` itself:
 
 The saving is in nodes, not pods: the cluster autoscaler removes a node once the pods' requests fit on
 fewer nodes. With the chart's default requests, the api's, the workers', Beat's and the egress proxy's
-pods request about 1.25 vCPU and 5.3 GiB at 1, and about 3 vCPU and 12.4 GiB at 3.
+pods request about 1.25 vCPU and 3.4 GiB at 1, and about 3 vCPU and 8.3 GiB at 3.
 
 
 Sizing the Infrastructure Worker
