@@ -66,7 +66,7 @@ Examples
     resources:
       requests:
         cpu: "250m"        # what the scheduler reserves, and what the HPA's CPU target is measured against
-        memory: "768Mi"
+        memory: "640Mi"
       limits:
         cpu: "2"
         memory: "2Gi"
