@@ -1842,8 +1842,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {
         "standard": {
-            "format": "%(asctime)s %(levelname)s %(message)s",
-            "datefmt": "[%Y-%m-%d %H:%M:%S]",
+            "format": logging.LOG_FORMAT,
+            "datefmt": logging.LOG_DATE_FORMAT,
         },
         # uvicorn's access log, without the client's address and port. AccessFormatter splits the
         # record's arguments into request_line and status_code, so it works only on uvicorn.access
@@ -1851,7 +1851,7 @@ LOGGING = {
         "access": {
             "()": "uvicorn.logging.AccessFormatter",
             "fmt": '%(asctime)s %(levelname)s "%(request_line)s" %(status_code)s',
-            "datefmt": "[%Y-%m-%d %H:%M:%S]",
+            "datefmt": logging.LOG_DATE_FORMAT,
             "use_colors": False,
         },
     },
@@ -1908,54 +1908,7 @@ LOGGING = {
             "level": smarter_settings.log_level_name,
             "propagate": True,
         },
-        "boto3": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "botocore": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "httpx": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "httpcore": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "openai": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "langchain": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "urllib3": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "kombu": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "amqp": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "websockets": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "PIL": {
-            "level": "WARNING",
-            "propagate": True,
-        },
-        "redis": {
-            "level": "WARNING",
-            "propagate": True,
-        },
+        **{name: {"level": "WARNING", "propagate": True} for name in logging.QUIET_LOGGERS},
         "django.db.backends": {
             "level": "INFO",
             "propagate": True,

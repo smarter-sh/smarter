@@ -6,10 +6,11 @@ The Smarter Project Documentation
 
 Everything you need to know about Smarter |smarter-version|.
 
-Smarter is an open source platform for building governed, production AI applications **without
-writing code**: an application that searches the web, queries your databases, calls your APIs,
-uses any MCP server and defends itself against prompt injection is created with one short
-YAML manifest. Smarter is also a complete **platform for teaching AI**, with
+Smarter is a secure, cost-effective and resilient open-source platform for building governed,
+production AI applications **without writing code**. Create AI applications that search the web,
+query your corporate databases, call your APIs, use any MCP server and defend themselves against
+bad actors; all with one short YAML manifest. Smarter is also a complete
+**platform for teaching AI**, with
 :doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate
 training, universities and bootcamps.
 

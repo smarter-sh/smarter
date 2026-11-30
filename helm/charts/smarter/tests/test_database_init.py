@@ -55,6 +55,14 @@ class TestInitJob(unittest.TestCase):
         text = (TEMPLATES_PATH / "job-init.yaml").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^spec:\n(?:  #.*\n)*  backoffLimit: 0$")
 
+    def test_names(self):
+        """The init and migrate Jobs are <appName>-job-init-<epoch> and <appName>-job-migrate-<epoch>, as the docs name them."""
+        init = (TEMPLATES_PATH / "job-init.yaml").read_text(encoding="utf-8")
+        migrate = (TEMPLATES_PATH / "job-migrate.yaml").read_text(encoding="utf-8")
+        self.assertIn('  name: "{{ .Values.global.appName }}-job-init-{{ now | unixEpoch }}"\n', init)
+        self.assertIn('--job "{{ .Values.global.appName }}-job-init {{ .Chart.Version }}"', init)
+        self.assertIn('  name: "{{ .Values.global.appName }}-job-migrate-{{ now | unixEpoch }}"\n', migrate)
+
     def test_waits_for_the_database_before_its_first_statement(self):
         """A new pod's first lookup of the database's host can fail, so the Job retries, for a bounded time."""
         text = (TEMPLATES_PATH / "job-init.yaml").read_text(encoding="utf-8")

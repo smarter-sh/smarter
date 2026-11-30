@@ -435,12 +435,6 @@ runs:
         # bucket above. smarter-infrastructure creates it (s3_backup_bucket_name).
         echo "SMARTER_SUBSYSTEM_SQL_BACKUP_S3_URI=s3://backups.${S3_BUCKET}/backups/sql" >> $GITHUB_ENV
 
-    - name: Delete failed jobs
-      id: delete-failed-jobs
-      shell: bash
-      run: |-
-        kubectl delete job smarter-db-init-job --namespace ${{ env.NAMESPACE }} || true
-
     - name: Create secrets values file
       id: create-json
       shell: bash

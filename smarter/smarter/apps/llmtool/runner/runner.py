@@ -21,9 +21,10 @@ that it is serving (:func:`running_in_tool_worker`).
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Callable, Iterator, Optional, ParamSpec, TypeVar
+from typing import Callable, Optional, ParamSpec, TypeVar
 
 from django.utils.module_loading import import_string
 
@@ -127,7 +128,7 @@ def call_model_for(kind: str) -> type[ToolCall]:
 
 
 @contextmanager
-def running_in_tool_worker() -> Iterator[None]:
+def running_in_tool_worker() -> Generator[None]:
     """
     Mark the code inside the ``with`` block as running in the tool worker, so that :func:`get_tool_runner` runs its calls in process.
 
@@ -141,7 +142,7 @@ def running_in_tool_worker() -> Iterator[None]:
 
 
 @contextmanager
-def labeled_tool_calls(label: ToolCallLabel) -> Iterator[None]:
+def labeled_tool_calls(label: ToolCallLabel) -> Generator[None]:
     """
     Label every tool call made inside the ``with`` block, so that the tool worker's log says what it was for.
 

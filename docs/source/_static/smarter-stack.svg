@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 1290" width="1250" height="1290" role="img" aria-labelledby="t d">
+<title id="t">The Smarter platform's complete stack</title>
+<desc id="d">An AWS VPC holds one Amazon EKS cluster. In the cluster, each environment of the platform has a namespace, installed by the smarter Helm chart, which runs Smarter's pods: smarter-api (Django on uvicorn), the Celery workers smarter-worker, smarter-worker-infrastructure, smarter-worker-tools and smarter-worker-extensions, Celery beat, the Smokescreen egress proxy, the bastion and the database backup CronJob; and the environment's subsystems, the chart's dependencies: MariaDB, Redis, Loki, Alloy, the optional Slack bot, and the optional Prometheus and Grafana. The cluster's subsystems, shared by every environment and installed by smarter-infrastructure, are Traefik, cert-manager, Calico (the Tigera operator), KEDA, the cluster autoscaler, metrics-server and the descheduler. The cluster runs on two managed node groups: smarter (spot) and stateful (one on-demand node for MariaDB, Redis and Loki), with the EKS add-ons CoreDNS, kube-proxy, the VPC CNI, the EKS Pod Identity Agent and the EBS CSI driver. The VPC's public subnets hold the Network Load Balancer and the NAT gateway; its private subnets hold the nodes; an S3 gateway endpoint keeps S3 traffic inside AWS. Outside the VPC, the platform uses Route53, SES, S3, ECR, CloudFront, IAM and CloudWatch.</desc>
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8C959F"/></marker><marker id="head-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A7F37"/></marker><marker id="head-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#CF222E"/></marker><marker id="head-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2980B9"/></marker></defs>
+<rect width="1250" height="1290" rx="14" fill="#F6F8FA"/>
+<text x="625.0" y="34" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="bold" fill="#24292F" text-anchor="middle">The Smarter platform's complete stack</text>
+<text x="625.0" y="54" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="middle">the application's pods and its subsystems, on Kubernetes, in an AWS VPC</text>
+<rect x="28" y="76" width="1194" height="1040" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="40" y="95" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">AWS VPC · 192.168.0.0/20</text>
+<rect x="44" y="112" width="1162" height="868" rx="10" fill="none" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="56" y="131" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">Amazon EKS cluster · Kubernetes 1.36</text>
+<text x="56" y="147" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">smarter-infrastructure (Terraform) creates everything below the namespace</text>
+<rect x="60" y="160" width="1130" height="470" rx="10" fill="#F6F8FA" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="72" y="179" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">namespace smarter-platform-&lt;environment&gt;</text>
+<text x="72" y="195" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">the smarter Helm chart, one release per environment · Calico: default deny</text>
+<text x="76" y="222" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">Smarter's pods</text>
+<rect x="76" y="228" width="1098" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="76" y="240" width="173.0" height="113" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M76,249 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#2980B9"/>
+<text x="88" y="258" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">smarter-api</text>
+<text x="88" y="282" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">Django · uvicorn</text>
+<text x="88" y="300" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">the web console and</text>
+<text x="88" y="317" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">REST, chat, cli api</text>
+<text x="88" y="334" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">scaled by an HPA</text>
+<rect x="261.0" y="240" width="173.0" height="113" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M261.0,249 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#2980B9"/>
+<text x="273.0" y="258" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">smarter-worker</text>
+<text x="273.0" y="282" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">Celery</text>
+<text x="273.0" y="300" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">LLM calls and</text>
+<text x="273.0" y="317" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">background tasks</text>
+<text x="273.0" y="334" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">scaled by KEDA</text>
+<rect x="446.0" y="240" width="173.0" height="96" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M446.0,249 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#2980B9"/>
+<text x="458.0" y="258" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">worker-infrastructure</text>
+<text x="458.0" y="282" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">Celery</text>
+<text x="458.0" y="300" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">DNS, certificates,</text>
+<text x="458.0" y="317" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">Kubernetes, email</text>
+<rect x="631.0" y="240" width="173.0" height="96" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M631.0,249 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#2980B9"/>
+<text x="643.0" y="258" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">worker-tools</text>
+<text x="643.0" y="282" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">Celery · no database</text>
+<text x="643.0" y="300" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">LLM tool calls, away</text>
+<text x="643.0" y="317" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">from the credentials</text>
+<rect x="816.0" y="240" width="173.0" height="96" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M816.0,249 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#2980B9"/>
+<text x="828.0" y="258" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">worker-extensions</text>
+<text x="828.0" y="282" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">Celery · no database</text>
+<text x="828.0" y="300" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">Extensions'</text>
+<text x="828.0" y="317" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">tool calls</text>
+<rect x="1001.0" y="240" width="173.0" height="96" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M1001.0,249 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#2980B9"/>
+<text x="1013.0" y="258" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">smarter-beat</text>
+<text x="1013.0" y="282" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">Celery beat</text>
+<text x="1013.0" y="300" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">the schedule of the</text>
+<text x="1013.0" y="317" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">periodic tasks</text>
+<rect x="76" y="365" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M76,374 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#EAEEF2"/>
+<text x="88" y="383" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Egress proxy</text>
+<text x="88" y="407" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Smokescreen</text>
+<text x="88" y="425" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">logs every host that</text>
+<text x="88" y="442" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the pods contact</text>
+<rect x="261.0" y="365" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M261.0,374 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#EAEEF2"/>
+<text x="273.0" y="383" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Bastion</text>
+<text x="273.0" y="407" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Debian</text>
+<text x="273.0" y="425" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">an operator's shell</text>
+<text x="273.0" y="442" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">in the namespace</text>
+<rect x="446.0" y="365" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M446.0,374 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#EAEEF2"/>
+<text x="458.0" y="383" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Database backup</text>
+<text x="458.0" y="407" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">CronJob</text>
+<text x="458.0" y="425" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">a daily dump of</text>
+<text x="458.0" y="442" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">MariaDB, to S3</text>
+<text x="76" y="494" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">The environment's subsystems · the chart's dependencies</text>
+<rect x="76" y="500" width="1098" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="76" y="512" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M76,521 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#E7F6EC"/>
+<text x="88" y="530" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">MariaDB</text>
+<text x="88" y="554" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Bitnami · :3306</text>
+<text x="88" y="572" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the platform's</text>
+<text x="88" y="589" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">database</text>
+<rect x="261.0" y="512" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M261.0,521 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#E7F6EC"/>
+<text x="273.0" y="530" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Redis</text>
+<text x="273.0" y="554" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Bitnami · :6379</text>
+<text x="273.0" y="572" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">cache, sessions,</text>
+<text x="273.0" y="589" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Celery's broker</text>
+<rect x="446.0" y="512" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M446.0,521 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#E7F6EC"/>
+<text x="458.0" y="530" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Loki</text>
+<text x="458.0" y="554" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Grafana</text>
+<text x="458.0" y="572" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">stores the pods'</text>
+<text x="458.0" y="589" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">logs</text>
+<rect x="631.0" y="512" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M631.0,521 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#E7F6EC"/>
+<text x="643.0" y="530" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Alloy</text>
+<text x="643.0" y="554" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Grafana</text>
+<text x="643.0" y="572" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">collects the logs,</text>
+<text x="643.0" y="589" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">sends them to Loki</text>
+<rect x="816.0" y="512" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M816.0,521 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#E7F6EC"/>
+<text x="828.0" y="530" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Slack bot</text>
+<text x="828.0" y="554" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">optional</text>
+<text x="828.0" y="572" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">asks a deployed</text>
+<text x="828.0" y="589" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">LLMClient</text>
+<rect x="1001.0" y="512" width="173.0" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M1001.0,521 a9,9 0 0 1 9,-9 h155.0 a9,9 0 0 1 9,9 v17 h-173.0 z" fill="#E7F6EC"/>
+<text x="1013.0" y="530" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Prometheus, Grafana</text>
+<text x="1013.0" y="554" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">optional · off</text>
+<text x="1013.0" y="572" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">metrics and</text>
+<text x="1013.0" y="589" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">dashboards</text>
+<rect x="60" y="646" width="1130" height="148" rx="10" fill="none" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="72" y="665" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">The cluster's subsystems</text>
+<text x="72" y="681" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">shared by every environment</text>
+<rect x="76" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M76,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="88" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Traefik</text>
+<text x="88" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">ingress</text>
+<text x="88" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">ingress controller,</text>
+<text x="88" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">terminates TLS</text>
+<rect x="234.57142857142858" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M234.57142857142858,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="246.57142857142858" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">cert-manager</text>
+<text x="246.57142857142858" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">DNS-01</text>
+<text x="246.57142857142858" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Let's Encrypt</text>
+<text x="246.57142857142858" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">certificates</text>
+<rect x="393.14285714285717" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M393.14285714285717,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="405.14285714285717" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Calico</text>
+<text x="405.14285714285717" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">tigera-operator</text>
+<text x="405.14285714285717" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">network policies,</text>
+<text x="405.14285714285717" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">on every node</text>
+<rect x="551.7142857142858" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M551.7142857142858,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="563.7142857142858" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">KEDA</text>
+<text x="563.7142857142858" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">autoscaling</text>
+<text x="563.7142857142858" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">scales the workers</text>
+<text x="563.7142857142858" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">on queue length</text>
+<rect x="710.2857142857143" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M710.2857142857143,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="722.2857142857143" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Autoscaler</text>
+<text x="722.2857142857143" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">cluster-autoscaler</text>
+<text x="722.2857142857143" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">adds and removes</text>
+<text x="722.2857142857143" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">spot nodes</text>
+<rect x="868.8571428571429" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M868.8571428571429,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="880.8571428571429" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">metrics-server</text>
+<text x="880.8571428571429" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">kube-system</text>
+<text x="880.8571428571429" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">CPU and memory</text>
+<text x="880.8571428571429" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">for the HPAs</text>
+<rect x="1027.4285714285716" y="686" width="146.57142857142858" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M1027.4285714285716,695 a9,9 0 0 1 9,-9 h128.57142857142858 a9,9 0 0 1 9,9 v17 h-146.57142857142858 z" fill="#EAEEF2"/>
+<text x="1039.4285714285716" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Descheduler</text>
+<text x="1039.4285714285716" y="728" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">descheduler</text>
+<text x="1039.4285714285716" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">rebalances pods</text>
+<text x="1039.4285714285716" y="763" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">across the nodes</text>
+<rect x="60" y="812" width="1130" height="152" rx="10" fill="none" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="72" y="831" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">Kubernetes</text>
+<text x="72" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">managed node groups in the private subnets</text>
+<rect x="76" y="852" width="220" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M76,861 a9,9 0 0 1 9,-9 h202 a9,9 0 0 1 9,9 v17 h-220 z" fill="#FBEFFF"/>
+<text x="88" y="870" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#6639BA" text-anchor="start">Control plane</text>
+<text x="88" y="894" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">Amazon EKS</text>
+<text x="88" y="912" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">managed by AWS</text>
+<text x="88" y="929" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">IRSA: pod IAM roles</text>
+<rect x="308" y="852" width="260" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M308,861 a9,9 0 0 1 9,-9 h242 a9,9 0 0 1 9,9 v17 h-260 z" fill="#FBEFFF"/>
+<text x="320" y="870" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#6639BA" text-anchor="start">Node group smarter</text>
+<text x="320" y="894" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">SPOT</text>
+<text x="320" y="912" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the pods, 3 to 15</text>
+<text x="320" y="929" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">t3.large, m5a.large ...</text>
+<rect x="580" y="852" width="260" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M580,861 a9,9 0 0 1 9,-9 h242 a9,9 0 0 1 9,9 v17 h-260 z" fill="#FBEFFF"/>
+<text x="592" y="870" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#6639BA" text-anchor="start">Node group stateful</text>
+<text x="592" y="894" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">ON_DEMAND</text>
+<text x="592" y="912" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">MariaDB, Redis, Loki</text>
+<text x="592" y="929" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">one t3.medium, tainted</text>
+<rect x="852" y="852" width="322" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M852,861 a9,9 0 0 1 9,-9 h304 a9,9 0 0 1 9,9 v17 h-322 z" fill="#FBEFFF"/>
+<text x="864" y="870" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#6639BA" text-anchor="start">EKS add-ons</text>
+<text x="864" y="894" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">managed by AWS</text>
+<text x="864" y="912" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">CoreDNS · kube-proxy · VPC CNI</text>
+<text x="864" y="929" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Pod Identity · EBS CSI driver</text>
+<rect x="44" y="996" width="281.5" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M44,1005 a9,9 0 0 1 9,-9 h263.5 a9,9 0 0 1 9,9 v17 h-281.5 z" fill="#EAEEF2"/>
+<text x="56" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Network Load Balancer</text>
+<text x="56" y="1038" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">public subnets</text>
+<text x="56" y="1056" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">ports 80 and 443,</text>
+<text x="56" y="1073" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">to Traefik</text>
+<rect x="337.5" y="996" width="281.5" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M337.5,1005 a9,9 0 0 1 9,-9 h263.5 a9,9 0 0 1 9,9 v17 h-281.5 z" fill="#EAEEF2"/>
+<text x="349.5" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">NAT gateway</text>
+<text x="349.5" y="1038" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">public subnets</text>
+<text x="349.5" y="1056" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the nodes' only way</text>
+<text x="349.5" y="1073" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">out to the internet</text>
+<rect x="631.0" y="996" width="281.5" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M631.0,1005 a9,9 0 0 1 9,-9 h263.5 a9,9 0 0 1 9,9 v17 h-281.5 z" fill="#EAEEF2"/>
+<text x="643.0" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Private subnets</text>
+<text x="643.0" y="1038" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">nodes</text>
+<text x="643.0" y="1056" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the nodes, no public IP</text>
+<text x="643.0" y="1073" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">one per availability zone</text>
+<rect x="924.5" y="996" width="281.5" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M924.5,1005 a9,9 0 0 1 9,-9 h263.5 a9,9 0 0 1 9,9 v17 h-281.5 z" fill="#EAEEF2"/>
+<text x="936.5" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">S3 gateway endpoint</text>
+<text x="936.5" y="1038" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">free</text>
+<text x="936.5" y="1056" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">S3 and image pulls</text>
+<text x="936.5" y="1073" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">stay inside AWS</text>
+<text x="28" y="1150" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">AWS services, outside the VPC</text>
+<rect x="28" y="1156" width="1194" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="28" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="40" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Route53</text>
+<text x="40" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">DNS</text>
+<text x="40" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">one record per host,</text>
+<text x="40" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">uptime checks</text>
+<rect x="200.28571428571428" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M200.28571428571428,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="212.28571428571428" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">SES</text>
+<text x="212.28571428571428" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">email</text>
+<text x="212.28571428571428" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the platform's</text>
+<text x="212.28571428571428" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">email</text>
+<rect x="372.57142857142856" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M372.57142857142856,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="384.57142857142856" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">S3</text>
+<text x="384.57142857142856" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">storage</text>
+<text x="384.57142857142856" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">static files,</text>
+<text x="384.57142857142856" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">backups, exports</text>
+<rect x="544.8571428571429" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M544.8571428571429,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="556.8571428571429" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">ECR</text>
+<text x="556.8571428571429" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">registry</text>
+<text x="556.8571428571429" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">images, and a pull-</text>
+<text x="556.8571428571429" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">through cache</text>
+<rect x="717.1428571428571" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M717.1428571428571,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="729.1428571428571" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">CloudFront</text>
+<text x="729.1428571428571" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">CDN</text>
+<text x="729.1428571428571" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">serves the static</text>
+<text x="729.1428571428571" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">files</text>
+<rect x="889.4285714285713" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M889.4285714285713,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="901.4285714285713" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">IAM</text>
+<text x="901.4285714285713" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">identity</text>
+<text x="901.4285714285713" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">a role per pod</text>
+<text x="901.4285714285713" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">through IRSA</text>
+<rect x="1061.7142857142856" y="1168" width="160.28571428571428" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M1061.7142857142856,1177 a9,9 0 0 1 9,-9 h142.28571428571428 a9,9 0 0 1 9,9 v17 h-160.28571428571428 z" fill="#FFF1E5"/>
+<text x="1073.7142857142856" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">CloudWatch</text>
+<text x="1073.7142857142856" y="1210" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">monitoring</text>
+<text x="1073.7142857142856" y="1228" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">alarms and</text>
+<text x="1073.7142857142856" y="1245" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">uptime alerts</text>
+</svg>

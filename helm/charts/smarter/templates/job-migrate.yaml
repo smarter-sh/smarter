@@ -37,7 +37,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: "{{ .Release.Name }}-smarter-job-migrate-{{ now | unixEpoch }}"
+  name: "{{ .Values.global.appName }}-job-migrate-{{ now | unixEpoch }}"
   namespace: "{{ .Values.namespace }}"
   annotations:
     meta.helm.sh/release-name: "{{ .Values.global.appName }}"

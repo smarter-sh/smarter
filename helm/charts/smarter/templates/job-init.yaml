@@ -20,7 +20,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: "{{ .Release.Name }}-smarter-job-db-init-{{ now | unixEpoch }}"
+  name: "{{ .Values.global.appName }}-job-init-{{ now | unixEpoch }}"
   namespace: "{{ .Values.namespace }}"
   annotations:
     meta.helm.sh/release-name: "{{ .Values.global.appName }}"
@@ -123,7 +123,7 @@ spec:
                 echo $status > /tmp/job-init.status
               } 2>&1 | tee /tmp/job-init.log
               status=$(cat /tmp/job-init.status 2>/dev/null || echo 1)
-              python manage.py email_job_log --file /tmp/job-init.log --job "{{ .Release.Name }}-smarter-job-init {{ .Chart.Version }}" --status "$status" --to "{{ .Values.databaseInit.notifyEmail | default "" }}" --slack-channel "{{ .Values.databaseInit.notifySlackChannel | default "" }}" || true
+              python manage.py email_job_log --file /tmp/job-init.log --job "{{ .Values.global.appName }}-job-init {{ .Chart.Version }}" --status "$status" --to "{{ .Values.databaseInit.notifyEmail | default "" }}" --slack-channel "{{ .Values.databaseInit.notifySlackChannel | default "" }}" || true
               exit $status
 
           command:

@@ -1,4 +1,4 @@
-"""Test :func:`smarter.common.conf.env.get_env`, and the helpers it and the settings source share."""
+"""Test :func:`smarter.common.conf.env.get_env`, the helpers it and the settings source share, and the settings' variables."""
 
 import os
 from unittest import TestCase
@@ -10,13 +10,53 @@ from smarter.common.conf import env
 from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.common.conf.env import (
     cast_environment_value,
+    environment_variables,
     get_env,
+    given_variables,
+    is_given,
     is_missing_value,
     read_environment_variable,
     unquoted,
 )
+from smarter.common.conf.settings import Settings
 
 VAR = "TEST_SMARTER_GET_ENV"
+
+
+class TestSettingsVariables(TestCase):
+    """The environment variables that the settings read, and those that a process was given."""
+
+    def test_environment_variables(self):
+        """A setting is read from SMARTER_<NAME>, or from its validation_alias."""
+        fields = Settings.model_fields
+        self.assertEqual(
+            environment_variables("subsystem_smtp_password", fields["subsystem_smtp_password"]),
+            ["SMARTER_SUBSYSTEM_SMTP_PASSWORD"],
+        )
+        self.assertEqual(environment_variables("aws_access_key_id", fields["aws_access_key_id"]), ["AWS_ACCESS_KEY_ID"])
+
+    def test_is_given(self):
+        """A variable counts when it has a value: not empty, blank or a placeholder."""
+        environ = {"A": "a value", "B": "  ", "C": DEFAULT_MISSING_VALUE}
+        self.assertTrue(is_given(environ, ["B", "A"]))
+        self.assertFalse(is_given(environ, ["B", "C", "D"]))
+
+    def test_given_variables(self):
+        """Every setting's variable with a value counts, credential or not; others, placeholders and empties don't."""
+        environ = {
+            "SMARTER_ENVIRONMENT": "prod",
+            "SMARTER_SUBSYSTEM_REDIS_PASSWORD": "a-redis-password",
+            "AWS_REGION": "ca-central-1",
+            "SMARTER_SUBSYSTEM_SQL_PASSWORD": DEFAULT_MISSING_VALUE,
+            "SMARTER_GITHUB_TOKEN": "  ",
+            "SMARTER_NOT_A_SETTING": "x",
+            "PATH": "/usr/bin",
+        }
+        self.assertEqual(
+            given_variables(Settings, environ),
+            ["AWS_REGION", "SMARTER_ENVIRONMENT", "SMARTER_SUBSYSTEM_REDIS_PASSWORD"],
+        )
+        self.assertEqual(given_variables(Settings, {}), [])
 
 
 class TestGetEnv(TestCase):
