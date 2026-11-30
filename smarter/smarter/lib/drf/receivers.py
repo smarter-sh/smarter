@@ -88,17 +88,18 @@ def handle_smarter_token_authentication_request(sender, token, url, **kwargs):
 @receiver(smarter_token_authentication_success)
 def handle_smarter_token_authentication_success(sender, user, token, **kwargs):
     """
-    Log a successful token authentication, at DEBUG.
+    Log a successful token authentication, at DEBUG, with the user's id, never their username.
 
     :param sender: The class that sent the signal.
     :param user: The authenticated user.
     :param token: The masked token.
     :param kwargs: The rest of the signal's arguments.
     """
+    user_id = getattr(user, "pk", None)
     logger.debug(
-        "sender: %s, user: %s, token: %s",
+        "sender: %s, user_id: %s, token: %s",
         sender,
-        user,
+        user_id,
         token,
     )
 
@@ -106,18 +107,19 @@ def handle_smarter_token_authentication_success(sender, user, token, **kwargs):
 @receiver(smarter_token_authentication_failure)
 def handle_smarter_token_authentication_failure(sender, user, token, error: AuthenticationFailed, **kwargs):
     """
-    Log a failed token authentication, as a warning.
+    Log a failed token authentication, as a warning, with the user's id, never their username.
 
     :param sender: The class that sent the signal.
-    :param user: The user, usually anonymous.
+    :param user: The user, usually anonymous, whose id is None.
     :param token: The masked token.
     :param error: The authentication error.
     :param kwargs: The rest of the signal's arguments.
     """
+    user_id = getattr(user, "pk", None)
     logger.warning(
-        "sender: %s, user: %s, token: %s, error: %s",
+        "sender: %s, user_id: %s, token: %s, error: %s",
         sender,
-        user,
+        user_id,
         token,
         str(error),
     )
