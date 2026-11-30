@@ -39,7 +39,7 @@ env:
   AWS_REGION: "us-east-1"
   # ///////////////////////////////////////////////////////////////////////////////////////////////
   # DJANGO_<SETTING> overrides the Django setting <SETTING>, e.g. DJANGO_SESSION_COOKIE_AGE: "3600", after
-  # everything in smarter/smarter/settings/ (smarter.settings.overrides). A JSON value sets a list or a dict.
+  # everything in smarter/smarter/settings/ (smarter.settings.utils.overrides). A JSON value sets a list or a dict.
   # WARNING: each one is a hammer. It replaces Smarter's value outright, and nothing derived from the
   # old value is computed again. Only the type is checked, never the meaning: a wrong value can stop
   # every pod, or quietly weaken the platform's security. Prefer a SMARTER_* variable where one exists,
@@ -968,11 +968,11 @@ redis:
     # Redis's ACL (smarter ADR-030, rule 8). Every pod but the tool worker is Redis's default user, whose
     # password is auth.existingSecret's, and which may do anything. The tool worker, which runs Extensions
     # and the requests that the LLM chooses, is the user tools, which may touch only:
-    #   ~tools_celery_task_queue*   its queue, and kombu's in-flight keys under it (settings/base.py)
+    #   ~tools_celery_task_queue*   its queue, and kombu's in-flight keys under it (settings/base/celery.py)
     #   ~celery-task-meta-*         the tool calls' results, which Celery reads before it writes
     #   %R~...extension:archive:*   Extensions' archives in the cache, read-only
     #   ~tools_cache:*              its own @cache_results cache, e.g. the robots.txt rules of a page
-    #                               fetch's redirects (CACHE_RESULTS["CACHE"] in settings/base.py)
+    #                               fetch's redirects (CACHE_RESULTS["CACHE"] in settings/base/cache.py)
     #   %W~stream:logs:*            the console's log streams, write-only, and the logs:* channels
     # and no command that lists keys or channels, whose names include sessions' keys. The Extension worker
     # (issue #1077), which runs Extensions' code, is the user extensions, with the same rules for its own

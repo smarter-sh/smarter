@@ -2,7 +2,7 @@
 Queue a Celery task from a request's path, without waiting for a broker that can't be reached.
 
 The broker is Redis, usually the same server as the cache. While it drops packets, ``task.delay()`` waits out the
-broker's ``socket_timeout`` (see :data:`smarter.settings.base.CELERY_BROKER_TRANSPORT_OPTIONS`) before it raises,
+broker's ``socket_timeout`` (see :data:`smarter.settings.base.celery.CELERY_BROKER_TRANSPORT_OPTIONS`) before it raises,
 and every request that queues a task waits again: a request that queues a journal entry took more than 30 seconds
 (issue #1096).
 

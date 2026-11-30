@@ -170,7 +170,7 @@ language in ``settings.LANGUAGES``, keeping the translations already in the ``.p
 Adding a Language
 -----------------
 
-1. Add the language to ``LANGUAGES`` in ``smarter/smarter/settings/base.py``, e.g.
+1. Add the language to ``LANGUAGES`` in ``smarter/smarter/settings/base/i18n.py``, e.g.
    ``("es", "Spanish")``. Use a code that Django's ``django.conf.locale.LANG_INFO`` knows, such as
    ``es`` or ``pt-br``, so that the language menu posts back the code that it lists.
 2. Add its `date-fns <https://date-fns.org/>`__ locale to ``DATE_FNS_LOCALES`` in
