@@ -30,14 +30,11 @@ from dataclasses import dataclass
 from typing import Optional, get_args
 from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr
 from pydantic.fields import FieldInfo
 
-from smarter.common.conf.env import is_missing_value
+from smarter.common.conf.env import environment_variables, is_given
 from smarter.common.const import SmarterKubernetesPodKinds
-
-ENVIRONMENT_PREFIX = "SMARTER_"
-"""The prefix of a setting's environment variable, as ``Settings.model_config``'s ``env_prefix``."""
 
 
 @dataclass(frozen=True)
@@ -215,39 +212,6 @@ def restricted_workers_may_hold(field: FieldInfo) -> bool:
     return tools_may and extensions_may
 
 
-def environment_variables(name: str, field: FieldInfo) -> list[str]:
-    """
-    Return the environment variables that a setting is read from: its ``validation_alias``, or ``SMARTER_<NAME>``.
-
-    :param name: The setting's name, e.g. ``subsystem_smtp_password``.
-    :param field: The setting's field.
-    :returns: The variables' names, e.g. ``["SMARTER_SUBSYSTEM_SMTP_PASSWORD"]``.
-    """
-    alias = field.validation_alias
-    if isinstance(alias, str):
-        return [alias]
-    if isinstance(alias, AliasChoices):
-        names = [choice for choice in alias.choices if isinstance(choice, str)]
-        return names
-    variable = f"{ENVIRONMENT_PREFIX}{name.upper()}"
-    return [variable]
-
-
-def is_given(environ: Mapping[str, str], variables: list[str]) -> bool:
-    """
-    Return whether the environment sets one of a credential's variables to a value, not empty and not a placeholder.
-
-    :param environ: The process's environment.
-    :param variables: The credential's variables.
-    :returns: True if one has a value.
-    """
-    for variable in variables:
-        text = environ.get(variable, "")
-        if text.strip() and not is_missing_value(text):
-            return True
-    return False
-
-
 def forbidden_credentials(
     settings: BaseModel, environ: Mapping[str, str], pod_kind: str = SmarterKubernetesPodKinds.WORKER_TOOLS
 ) -> list[str]:
@@ -336,16 +300,13 @@ def write_chart_credentials(settings_class: type[BaseModel], path: str = CHART_C
 __all__ = [
     "CHART_CREDENTIALS_PATH",
     "CREDENTIAL_NAME_WORDS",
-    "ENVIRONMENT_PREFIX",
     "HeldBy",
     "NOT_CREDENTIALS",
     "credential_holders",
     "credential_holders_by_variable",
     "embeds_password",
-    "environment_variables",
     "forbidden_credentials",
     "holds_text",
-    "is_given",
     "is_credential",
     "is_named_like_a_credential",
     "may_hold",

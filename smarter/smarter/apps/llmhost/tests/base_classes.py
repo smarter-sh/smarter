@@ -17,7 +17,7 @@ creates those that do not exist, and deletes them afterwards.
 import copy
 import glob
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Optional, Union
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -361,7 +361,7 @@ class InMemoryLLMHostInfrastructureMixin(SmarterTestBase):
         self.nodegroups.fail = None
 
     @contextmanager
-    def holding_queued_tasks(self) -> Iterator[dict[str, MagicMock]]:
+    def holding_queued_tasks(self) -> Generator[dict[str, MagicMock]]:
         """
         Record the tasks that the code under test queues, without running them.
 

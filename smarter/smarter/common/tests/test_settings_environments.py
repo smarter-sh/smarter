@@ -16,7 +16,6 @@ from smarter.common.conf.settings import security
 from smarter.common.conf.util import validate_throttle_rate
 from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
-from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.environment import as_restricted_worker
 
@@ -345,7 +344,7 @@ class TestSettingsReadyMessage(SmarterTestBase):
     """Test the message that Settings logs when it is created."""
 
     def test_ready_is_logged_once_per_server(self):
-        """The first worker logs READY as a warning, so it is seen; the others log it at DEBUG."""
+        """The first worker logs READY at INFO; the others log it at DEBUG."""
         with (
             patch.object(Settings, "ready", return_value=True),
             patch("smarter.common.conf.settings.is_first_worker", side_effect=[True, False]) as first,
@@ -354,7 +353,7 @@ class TestSettingsReadyMessage(SmarterTestBase):
             make_settings()
             make_settings()
         first.assert_called_with("settings-ready")
-        ready = [c for c in logger.warning.call_args_list if "smarter_settings are" in c.args[0]]
+        ready = [c for c in logger.info.call_args_list if "smarter_settings are" in c.args[0]]
         self.assertEqual(len(ready), 1)
         self.assertIn("READY", ready[0].args[2])
         self.assertEqual(len([c for c in logger.debug.call_args_list if "smarter_settings are" in str(c.args[0])]), 1)
@@ -370,15 +369,37 @@ class TestSettingsReadyMessage(SmarterTestBase):
         first.assert_not_called()
         self.assertIn("NOT_READY", logger.warning.call_args.args[2])
 
-    def test_the_prefix_is_not_red(self):
-        """A healthy start doesn't look like an error."""
+    def test_the_given_variables_are_logged_before_ready(self):
+        """The variables given to the pod are named, never their values, on the line before READY, at its level."""
+        environ = {"SMARTER_SUBSYSTEM_REDIS_PASSWORD": "a-redis-password", "SMARTER_NOT_A_SETTING": "x"}
         with (
+            patch.dict(os.environ, environ),
             patch.object(Settings, "ready", return_value=True),
-            patch("smarter.common.conf.settings.is_first_worker", return_value=True),
+            patch("smarter.common.conf.settings.is_first_worker", side_effect=[True, False]),
             patch("smarter.common.conf.settings.logger") as logger,
         ):
             make_settings()
-        self.assertEqual(logger.warning.call_args.kwargs["prefix_format"], SmarterFormattedText.LIGHT_GRAY)
+            make_settings()
+        first, ready = logger.info.call_args_list[-2:]
+        self.assertIn("variable(s)", first.args[0])
+        self.assertIn("SMARTER_SUBSYSTEM_REDIS_PASSWORD", first.args[3])
+        self.assertNotIn("SMARTER_NOT_A_SETTING", first.args[3])
+        self.assertNotIn("a-redis-password", str(logger.mock_calls))
+        self.assertIn("smarter_settings are", ready.args[0])
+        debug = [c for c in logger.debug.call_args_list if "variable(s)" in str(c.args[0])]
+        self.assertEqual(len(debug), 1)
+
+    def test_no_given_variables_says_none(self):
+        """A process given no setting's variable says so, and names its kind of pod."""
+        with (
+            patch.object(Settings, "given_environment_variables", return_value=[]),
+            patch.object(Settings, "ready", return_value=False),
+            patch("smarter.common.conf.settings.logger") as logger,
+        ):
+            make_settings(service_type="api")
+        given = logger.info.call_args.args
+        self.assertIn("NOT_READY", logger.warning.call_args.args[2])
+        self.assertEqual(given[1:], (0, "for the api server", "none"))
 
 
 class TestServiceType(SmarterTestBase):
@@ -431,6 +452,6 @@ class TestServiceType(SmarterTestBase):
             patch("smarter.common.conf.settings.logger") as logger,
         ):
             make_settings(service_type="api", environment=SmarterEnvironments.PROD)
-        arguments = logger.warning.call_args.args
+        arguments = logger.info.call_args.args
         self.assertEqual(arguments[3:], ("for the api server", "the root domain, AWS credentials"))
         self.assertIn("(checked)", arguments[0])
