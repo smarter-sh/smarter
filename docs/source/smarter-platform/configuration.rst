@@ -363,7 +363,7 @@ restarts or code changes. See :doc:`../smarter-framework/developer-reference/lib
 -----------------------------
 
 The database's settings are ``smarter_settings``' ``SMARTER_SUBSYSTEM_SQL_*`` settings, from which ``DATABASES`` in
-`smarter/settings/base/database.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/database.py>`_ and
+`smarter/settings/base/db.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/db.py>`_ and
 `base_aws.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base_aws.py>`_ is built. They
 follow the precedence of every setting, above: the field's default, then the environment variable. On Kubernetes, the
 host, port, database, user and password come from smarter-infrastructure's Kubernetes Secret ``mysql-smarter``, and the

@@ -68,7 +68,7 @@ Smarter's middleware
 
 Smarter adds its own middleware where an AI platform, which serves many customer domains, needs more
 than Django's. The full chain is ``MIDDLEWARE`` in
-`settings/base/applications.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/applications.py>`__.
+`settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__.
 
 - **Host validation and security headers.** ``SmarterSecurityMiddleware`` replaces Django's
   ``SecurityMiddleware``. It is first in the chain, and rejects with a 400 any request for a host

@@ -13,8 +13,8 @@ The settings are grouped by subject, one module each:
 - :mod:`~smarter.settings.base.storage`: media and static files, AWS S3
 - :mod:`~smarter.settings.base.cache`: Redis, the caches, ``@cache_results``, sessions
 - :mod:`~smarter.settings.base.celery`: the Celery broker, RedBeat, the workers' limits
-- :mod:`~smarter.settings.base.applications`: installed apps, middleware, templates
-- :mod:`~smarter.settings.base.database`: the platform's database
+- :mod:`~smarter.settings.base.apps`: installed apps, middleware, templates
+- :mod:`~smarter.settings.base.db`: the platform's database
 - :mod:`~smarter.settings.base.auth`: authentication backends, social auth, password validators
 - :mod:`~smarter.settings.base.i18n`: languages, message catalogs, time zone
 - :mod:`~smarter.settings.base.csp`: the Content Security Policy
@@ -46,8 +46,8 @@ from .security import *
 from .storage import *
 from .cache import *
 from .celery import *
-from .applications import *
-from .database import *
+from .apps import *
+from .db import *
 from .auth import *
 from .i18n import *
 from .csp import *
