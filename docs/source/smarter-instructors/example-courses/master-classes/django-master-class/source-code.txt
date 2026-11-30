@@ -54,7 +54,7 @@ The Request
      - The ``MIDDLEWARE`` list, commented block by block, and the order in which each class sees
        the request and the response. ``SmarterRequestMixin`` reads what middleware attached to
        the request. A diagnostic middleware checks what every class in the chain returns.
-     - `settings/base/applications.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/applications.py>`__
+     - `settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__
        (``MIDDLEWARE``),
        `lib/django/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/request.py>`__,
        `common/utils/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/utils/request.py>`__,

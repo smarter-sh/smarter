@@ -27,11 +27,11 @@ Base Settings
    :members:
    :show-inheritance:
 
-.. automodule:: smarter.settings.base.applications
+.. automodule:: smarter.settings.base.apps
    :members:
    :show-inheritance:
 
-.. automodule:: smarter.settings.base.database
+.. automodule:: smarter.settings.base.db
    :members:
    :show-inheritance:
 

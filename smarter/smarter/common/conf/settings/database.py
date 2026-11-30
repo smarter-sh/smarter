@@ -333,7 +333,7 @@ class DatabaseSettings(BaseModel):
     Without a timeout, a request whose query the database never answers holds its thread forever. The
     Helm chart sets it for the web server's pods only: migrations and other management commands can
     legitimately run longer, and keep the default. Connecting always times out after
-    :data:`smarter.settings.base.database.DATABASE_CONNECT_TIMEOUT` seconds.
+    :data:`smarter.settings.base.db.DATABASE_CONNECT_TIMEOUT` seconds.
 
     Set it with ``SMARTER_DATABASE_READ_TIMEOUT``.
 
