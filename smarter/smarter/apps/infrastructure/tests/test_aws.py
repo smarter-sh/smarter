@@ -470,7 +470,10 @@ class TestAWSHelpers(AWSTestBase):
         ):
             settings.subsystem_k8s_cluster_name = "cluster"
             settings.aws_region = "us-east-1"
-            self.assertTrue(eks.update_kubeconfig())
+            with self.assertLogs(f"{HELPERS}.eks", level="INFO") as logs:
+                self.assertTrue(eks.update_kubeconfig())
+            self.assertIn("kubectl is configured", logs.output[-1])
+            self.assertIn("cluster in us-east-1", logs.output[-1])
             self.assertEqual(call.call_args.args[0][:3], ["aws", "eks", "update-kubeconfig"])
             # its stdout names the cluster's arn, which holds the AWS account id
             self.assertIs(call.call_args.kwargs["stdout"], subprocess.DEVNULL)

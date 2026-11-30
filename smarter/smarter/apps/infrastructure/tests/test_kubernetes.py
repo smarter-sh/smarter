@@ -155,8 +155,13 @@ class TestKubernetesReadiness(KubernetesTestBase):
 
     def test_ready(self):
         events = self.capture(infrastructure_connected, infrastructure_connection_failed)
+        with self.assertLogs(MODULE, level="INFO") as logs:
+            self.assertTrue(self.kubernetes.ready)
         self.assertTrue(self.kubernetes.ready)
-        self.assertTrue(self.kubernetes.ready)
+        # it says once that it connected, and to which namespace.
+        connected = [line for line in logs.output if "kubectl connected to the cluster" in line]
+        self.assertEqual(len(connected), 1)
+        self.assertIn(NAMESPACE, connected[0])
         # the kubeconfig is written once, and connected is sent once.
         self.assertEqual(self.provider.kubeconfig_updates, 1)
         self.assertEqual(len(self.sent(events, infrastructure_connected)), 1)
@@ -176,7 +181,9 @@ class TestKubernetesReadiness(KubernetesTestBase):
         """A cluster whose kubeconfig is already in place needs no provider."""
         kubernetes = KubectlKubernetesService(allow_in_tests=True)
         self.assertEqual(kubernetes.provider_name, "kubectl")
-        self.assertTrue(kubernetes.ready)
+        with self.assertLogs(MODULE, level="INFO") as logs:
+            self.assertTrue(kubernetes.ready)
+        self.assertIn("the kubeconfig that is already in place", "\n".join(logs.output))
 
     def test_refused_in_unit_tests(self):
         """Kubectl is refused in the unit tests, unless allowed: the containers' kubeconfig is real."""
@@ -371,7 +378,10 @@ class TestInCluster(KubernetesTestBase):
 
     def test_service_account(self):
         """The provider writes no kubeconfig and creates no token: the ServiceAccount's are used."""
-        with patch.object(self.provider, "get_kubernetes_token") as get_token:
+        with (
+            patch.object(self.provider, "get_kubernetes_token") as get_token,
+            self.assertLogs(MODULE, level="INFO") as logs,
+        ):
             self.assertTrue(self.kubernetes.ready)
             self.kubernetes.get_resource("ingress", "app", NAMESPACE)
         get_token.assert_not_called()
@@ -381,6 +391,7 @@ class TestInCluster(KubernetesTestBase):
         certificate_authority = command[command.index("--certificate-authority") + 1]
         self.assertEqual(certificate_authority, os.path.join(self.directory, "ca.crt"))
         self.assertEqual(command[-2:], ["--token", "first-token"])
+        self.assertIn("authenticates with the pod's ServiceAccount", "\n".join(logs.output))
 
     def test_token_is_read_on_every_call(self):
         """The kubelet rotates the token, so a new one is used as soon as it is written."""

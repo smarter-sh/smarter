@@ -1,9 +1,11 @@
 """Smarter common environment variable utilities."""
 
 import os
+from collections.abc import Mapping
 from typing import Any, Optional, Union, overload
 
-from pydantic import SecretStr
+from pydantic import AliasChoices, BaseModel, SecretStr
+from pydantic.fields import FieldInfo
 
 from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.common.helpers.console_helpers import SmarterFormattedText
@@ -217,10 +219,67 @@ def get_env(
         return cast_val
 
 
+def environment_variables(name: str, field: FieldInfo) -> list[str]:
+    """
+    Return the environment variables that a setting is read from: its ``validation_alias``, or ``SMARTER_<NAME>``.
+
+    :param name: The setting's name, e.g. ``subsystem_smtp_password``.
+    :param field: The setting's field.
+    :returns: The variables' names, e.g. ``["SMARTER_SUBSYSTEM_SMTP_PASSWORD"]``.
+    """
+    alias = field.validation_alias
+    if isinstance(alias, str):
+        return [alias]
+    if isinstance(alias, AliasChoices):
+        names = [choice for choice in alias.choices if isinstance(choice, str)]
+        return names
+    variable = f"{ENVIRONMENT_VARIABLE_PREFIX}{name.upper()}"
+    return [variable]
+
+
+def is_given(environ: Mapping[str, str], variables: list[str]) -> bool:
+    """
+    Return whether the environment sets one of a setting's variables to a value, not empty and not a placeholder.
+
+    :param environ: The process's environment.
+    :param variables: The setting's variables.
+    :returns: True if one has a value.
+    """
+    for variable in variables:
+        text = environ.get(variable, "")
+        if text.strip() and not is_missing_value(text):
+            return True
+    return False
+
+
+def given_variables(settings_class: type[BaseModel], environ: Mapping[str, str]) -> list[str]:
+    """
+    Return the environment variables that the settings read, and that the process's environment gives a value.
+
+    Every setting counts, credential or not, so that a pod's log can say exactly what it was given: the converse
+    of :func:`~smarter.common.conf.credentials.forbidden_credentials` and of the startup checks that confirm what a pod doesn't hold. A variable
+    that is empty, or a placeholder, is not given (:func:`is_given`). Names only: never a value.
+
+    :param settings_class: The settings' class, :class:`smarter.common.conf.settings.Settings`.
+    :param environ: The process's environment, e.g. ``os.environ``.
+    :returns: The variables' names, sorted, e.g. ``["SMARTER_ENVIRONMENT", "SMARTER_SUBSYSTEM_REDIS_PASSWORD"]``.
+    """
+    retval: list[str] = []
+    for name, field in settings_class.model_fields.items():
+        for variable in environment_variables(name, field):
+            if is_given(environ, [variable]):
+                retval.append(variable)
+    retval.sort()
+    return retval
+
+
 __all__ = [
     "EnvValueType",
     "cast_environment_value",
+    "environment_variables",
     "get_env",
+    "given_variables",
+    "is_given",
     "is_missing_value",
     "read_environment_variable",
 ]

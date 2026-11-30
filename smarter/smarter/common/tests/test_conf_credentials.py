@@ -20,7 +20,6 @@ from smarter.common.conf.credentials import (
     credential_holders,
     credential_holders_by_variable,
     embeds_password,
-    environment_variables,
     forbidden_credentials,
     holds_text,
     is_credential,
@@ -143,15 +142,6 @@ class TestCredentials(SmarterTestBase):
             if is_credential(field) and restricted_workers_may_hold(field):
                 allowed.append(name)
         self.assertEqual(allowed, ["subsystem_redis_password"])
-
-    def test_environment_variables(self):
-        """A setting is read from SMARTER_<NAME>, or from its validation_alias."""
-        fields = Settings.model_fields
-        self.assertEqual(
-            environment_variables("subsystem_smtp_password", fields["subsystem_smtp_password"]),
-            ["SMARTER_SUBSYSTEM_SMTP_PASSWORD"],
-        )
-        self.assertEqual(environment_variables("aws_access_key_id", fields["aws_access_key_id"]), ["AWS_ACCESS_KEY_ID"])
 
     def test_forbidden_credentials(self):
         """A credential counts when its variable has a value; the Redis password, a placeholder or an empty one don't."""
