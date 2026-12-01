@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.13-alpha.5](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.4...v1.0.13-alpha.5) (2026-12-01)
+
+### Bug Fixes
+
+* **infrastructure:** name why kubectl could not read the namespace ([0c7ccc0](https://github.com/smarter-sh/smarter/commit/0c7ccc0e66ded2e4967c2380dc91ad017debf7be))
+
 ## [1.0.13-alpha.4](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.3...v1.0.13-alpha.4) (2026-12-01)
 
 ### Bug Fixes
