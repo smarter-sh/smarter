@@ -75,6 +75,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      models: read
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -185,24 +186,24 @@ jobs:
       # https://github.com/actions/ai-inference
       #
       # ----- UNCOMMENT FROM HERE -----
-      # - name: Write the prompt for the AI
-      #   if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      #   env:
-      #     FIRST: ${{ github.event.pull_request.base.sha }}
-      #     LAST: ${{ github.event.pull_request.head.sha }}
-      #   run: |
-      #     echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
-      #     echo "" >> prompt.txt
-      #     git log --format=%B "$FIRST..$LAST" >> prompt.txt
-      #
-      # - name: Ask the AI
-      #   id: ai
-      #   if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      #   continue-on-error: true
-      #   uses: actions/ai-inference@v1
-      #   with:
-      #     model: openai/gpt-4.1-mini
-      #     prompt-file: prompt.txt
+      - name: Write the prompt for the AI
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+          echo "" >> prompt.txt
+          git log --format=%B "$FIRST..$LAST" >> prompt.txt
+
+      - name: Ask the AI
+        id: ai
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/ai-inference@v1
+        with:
+          model: openai/gpt-4.1-mini
+          prompt-file: prompt.txt
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -217,14 +218,15 @@ jobs:
       #     also refuses the comment, that shouldn't add a second, confusing
       #     error.
       #   - "env:" lists the values the command needs. GitHub fills them in:
-      #       GH_TOKEN    the token that lets gh, GitHub's command line tool,
-      #                   post the comment. GitHub creates it for every run;
-      #                   you don't add it anywhere.
-      #       GH_REPO     your repository, e.g. your-name/smarter
-      #       PR_NUMBER   the pull request's number, the one after the # in
-      #                   its title on GitHub, e.g. 12
-      #       RUN_URL     the address of this run's log, where the author can
-      #                   see which commit failed, and why
+      #       GH_TOKEN        the token that lets gh, GitHub's command line
+      #                       tool, post the comment. GitHub creates it for
+      #                       every run; you don't add it anywhere.
+      #       GH_REPO         your repository, e.g. your-name/smarter
+      #       PR_NUMBER       the pull request's number, the one after the
+      #                       # in its title on GitHub, e.g. 12
+      #       AI_SUGGESTIONS  the suggestions provided by an AI
+      #       RUN_URL         the address of this run's log, where the
+      #                       author can see which commit failed, and why
       #   - "run:" posts the comment. The text between the double quotes is
       #     the comment; change the wording if you like. Don't use backticks
       #     (`) or double quotes (") inside it: they end or break the text.
@@ -244,6 +246,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh pr comment "$PR_NUMBER" --body "At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
@@ -252,7 +255,10 @@ jobs:
 
           To fix your newest commit's message: git commit --amend
           To fix an older commit's message: git rebase -i
-          Then update this pull request: git push --force-with-lease"
+          Then update this pull request: git push --force-with-lease
+
+          An AI suggests these messages (check them before you use them):
+          $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
