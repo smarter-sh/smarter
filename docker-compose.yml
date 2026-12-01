@@ -131,7 +131,7 @@ services:
       - ./.env
     volumes:
       # the local overrides file, overrides/settings.yaml, read-only. Its values overwrite
-      # Smarter's Django settings. See smarter/smarter/settings/overrides.py.
+      # Smarter's Django settings. See smarter/smarter/settings/utils/overrides.py.
       - ./overrides:/home/smarter_user/overrides:ro
       # the platform's bootstrap secrets (issue #1099), read-only, in this container only, where
       # make docker-init runs initialize_platform: one file per Smarter Secret, which
@@ -175,7 +175,7 @@ services:
       - ./.env
     volumes:
       # the local overrides file, overrides/settings.yaml, read-only. Its values overwrite
-      # Smarter's Django settings. See smarter/smarter/settings/overrides.py.
+      # Smarter's Django settings. See smarter/smarter/settings/utils/overrides.py.
       - ./overrides:/home/smarter_user/overrides:ro
       # the host's AWS config and credentials, read-only, for AWS_PROFILE in .env. Only in the
       # services that call AWS (SmarterPodCapabilities.aws); never in the tool or Extension
@@ -225,7 +225,7 @@ services:
       - ./.env
     volumes:
       # the local overrides file, overrides/settings.yaml, read-only. Its values overwrite
-      # Smarter's Django settings. See smarter/smarter/settings/overrides.py.
+      # Smarter's Django settings. See smarter/smarter/settings/utils/overrides.py.
       - ./overrides:/home/smarter_user/overrides:ro
       # the host's AWS config and credentials, read-only, for AWS_PROFILE in .env. Only in the
       # services that call AWS (SmarterPodCapabilities.aws); never in the tool or Extension
@@ -343,7 +343,7 @@ services:
       - ./.env
     volumes:
       # the local overrides file, overrides/settings.yaml, read-only. Its values overwrite
-      # Smarter's Django settings. See smarter/smarter/settings/overrides.py.
+      # Smarter's Django settings. See smarter/smarter/settings/utils/overrides.py.
       - ./overrides:/home/smarter_user/overrides:ro
     environment:
       - PYTHONUNBUFFERED=1

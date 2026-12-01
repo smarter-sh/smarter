@@ -622,6 +622,26 @@ class TestAwsCredentialsWork(SmarterTestBase):
                 self.assertIn("AWS credentials", settings.readiness_checks())
             self.assertEqual(works.call_count, 1)
 
+    def test_pods_that_send_email(self):
+        """The kinds in SmarterPodCapabilities.email, and a process of no known kind, send email."""
+        for kind in ("api", "worker", "worker-infrastructure", "job-init", "job-backup", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.sends_email)
+
+    def test_pods_that_send_no_email(self):
+        """Celery Beat, the migrate Job and the bastion send no email, and have no SMTP settings by design (#1117)."""
+        for kind in ("beat", "job-migrate", "bastion"):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.sends_email)
+
+    def test_restricted_workers_send_no_email(self):
+        """The restricted workers send no email (ADR-038)."""
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.sends_email)
+
     def test_aws_is_configured_asks_each_settings_once(self):
         """Each Settings instance asks for itself, so that a new one sees credentials that have changed."""
         with patch(f"{self.MODULE}.aws_credentials_work", side_effect=[False, True]) as works:

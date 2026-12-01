@@ -22,6 +22,8 @@ max-complexity = 10
 extend-exclude = venv,node_modules,*/migrations/*,__version__.py
 per-file-ignores =
     # The environments' settings modules extend the shared ones with a star import, by design.
+    # The base settings package gathers its modules' settings with star imports, by design.
+    smarter/smarter/settings/base/__init__.py: F401,F403
     smarter/smarter/settings/alpha.py: F403,F405
     smarter/smarter/settings/base_aws.py: F403,F405
     smarter/smarter/settings/beta.py: F403,F405
