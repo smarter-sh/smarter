@@ -38,10 +38,11 @@ def log_smtp_configuration(settings: Mapping[str, object]) -> None:
     """
     Log the SMTP server that email is sent through, or warn that there is none.
 
-    The tool worker (``database_unavailable``) sends no email, and is given no SMTP credentials, by
-    design (ADR-038), so it doesn't warn: it confirms, at INFO, that email is disabled there. Called
-    by :func:`log_settings_diagnostics`, its log entries are named after the environment's module,
-    as that function's are.
+    The kinds of pod that send no email, e.g. Celery Beat and the restricted workers, are given no
+    SMTP settings, by design (ADR-038, ``smarter_settings.sends_email``), so they don't warn: they
+    confirm, at INFO, that email is disabled there (issues #1069 and #1117). Called by
+    :func:`log_settings_diagnostics`, its log entries are named after the environment's module, as
+    that function's are.
 
     :param settings: The environment's settings module's namespace.
     """
@@ -55,8 +56,9 @@ def log_smtp_configuration(settings: Mapping[str, object]) -> None:
             stacklevel=3,
         )
         return
-    if smarter_settings.database_unavailable:
-        logger.info("SMTP is disabled in the tool worker, by design: it sends no email.", stacklevel=3)
+    if not smarter_settings.sends_email:
+        pod_description = smarter_settings.pod_description()
+        logger.info("SMTP is disabled %s, by design: it sends no email.", pod_description, stacklevel=3)
         return
     logger.warning("SMTP server not configured", stacklevel=3)
 

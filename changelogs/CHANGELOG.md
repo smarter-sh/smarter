@@ -6,6 +6,42 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.13-alpha.5](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.4...v1.0.13-alpha.5) (2026-12-01)
+
+### Bug Fixes
+
+* **infrastructure:** name why kubectl could not read the namespace ([0c7ccc0](https://github.com/smarter-sh/smarter/commit/0c7ccc0e66ded2e4967c2380dc91ad017debf7be))
+
+## [1.0.13-alpha.4](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.3...v1.0.13-alpha.4) (2026-12-01)
+
+### Bug Fixes
+
+* **settings:** don't warn about SMTP in pods that send no email ([72b55e8](https://github.com/smarter-sh/smarter/commit/72b55e8a15552b1cc623bc4ebdb9ae76ecad87b7)), closes [#1069](https://github.com/smarter-sh/smarter/issues/1069)
+
+## [1.0.13-alpha.3](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.2...v1.0.13-alpha.3) (2026-12-01)
+
+### Bug Fixes
+
+* **dashboard:** end open log streams when the server shuts down ([ee92d4a](https://github.com/smarter-sh/smarter/commit/ee92d4ad5652c5464f7e4ae08d40e4a00b7dbbdb))
+
+## [1.0.13-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.1...v1.0.13-alpha.2) (2026-12-01)
+
+### Bug Fixes
+
+* **drf:** log the api key owner by user id, not by username, in token authentication ([1f1d24e](https://github.com/smarter-sh/smarter/commit/1f1d24e17e397707b83e5cb332660694c4ab3c60)), closes [#1056](https://github.com/smarter-sh/smarter/issues/1056) [#1070](https://github.com/smarter-sh/smarter/issues/1070) [#1124](https://github.com/smarter-sh/smarter/issues/1124)
+
+## [1.0.13-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.12...v1.0.13-alpha.1) (2026-11-30)
+
+### Bug Fixes
+
+* **helm:** size the api apart from the workers with api.replicaCount ([c9866b2](https://github.com/smarter-sh/smarter/commit/c9866b29a6eec78d6be379cce5d918b2b32c6d9e))
+
+### Refactoring
+
+* **settings:** move overrides and utils into a utils package ([e4e4fd2](https://github.com/smarter-sh/smarter/commit/e4e4fd2c943118f7df45e3ce5df3949f13f16a11))
+* **settings:** rename the applications and database modules ([76005a5](https://github.com/smarter-sh/smarter/commit/76005a5cf0e6e8aeefff27678ee1af257e55ab7f))
+* **settings:** split base.py into a package of modules by subject ([322e2e7](https://github.com/smarter-sh/smarter/commit/322e2e7c878ae94cce732aabf8d442aeaefac49e))
+
 ## [1.0.12](https://github.com/smarter-sh/smarter/compare/v1.0.11...v1.0.12) (2026-11-30)
 
 ### Bug Fixes
