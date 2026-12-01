@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.13-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.1...v1.0.13-alpha.2) (2026-12-01)
+
+### Bug Fixes
+
+* **drf:** log the api key owner by user id, not by username, in token authentication ([1f1d24e](https://github.com/smarter-sh/smarter/commit/1f1d24e17e397707b83e5cb332660694c4ab3c60)), closes [#1056](https://github.com/smarter-sh/smarter/issues/1056) [#1070](https://github.com/smarter-sh/smarter/issues/1070) [#1124](https://github.com/smarter-sh/smarter/issues/1124)
+
 ## [1.0.13-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.12...v1.0.13-alpha.1) (2026-11-30)
 
 ### Bug Fixes
