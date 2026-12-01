@@ -291,6 +291,27 @@ class Settings(
             return True
         return kind in SmarterPodCapabilities.aws
 
+    @property
+    def sends_email(self) -> bool:
+        """
+        Whether this kind of pod sends email, and so is given SMTP's settings (ADR-038).
+
+        The kinds in :attr:`SmarterPodCapabilities.email <smarter.common.const.SmarterPodCapabilities.email>` do:
+        the app, both workers, the init Job and the backup Job. Celery Beat, the migrate Job, the bastion and the
+        restricted workers send none, and the Helm chart gives them no SMTP settings, so a missing SMTP server
+        there is expected, not a warning (:func:`smarter.settings.utils.utils.log_smtp_configuration`, issue
+        #1117). A process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``) is assumed to,
+        as before.
+
+        :type: bool
+        """
+        if self.database_unavailable:
+            return False
+        kind = self.service_type
+        if kind is None:
+            return True
+        return kind in SmarterPodCapabilities.email
+
     def check_service_type(self) -> None:
         """
         Refuse to start a pod whose ``SERVICE_TYPE`` contradicts what the settings can see for themselves.
