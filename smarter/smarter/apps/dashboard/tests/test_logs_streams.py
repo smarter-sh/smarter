@@ -2,6 +2,9 @@
 
 import asyncio
 import logging
+import signal
+import threading
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
@@ -17,9 +20,27 @@ from smarter.lib.logging.redis_log_handler import (
     stream_key,
 )
 
+REAL_WATCH_FOR_SHUTDOWN = streams._watch_for_shutdown
+"""The real function, which TestLogStreams patches for its streams, and tests directly."""
+
 
 class TestLogStreams(TestAccountMixin):
     """Regression tests for Redis-backed log streaming."""
+
+    _watch_for_shutdown_patcher: Any
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # The streams run on the test runner's main thread, where the real
+        # _watch_for_shutdown() would install signal handlers in the test process.
+        cls._watch_for_shutdown_patcher = patch.object(streams, "_watch_for_shutdown")
+        cls._watch_for_shutdown_patcher.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._watch_for_shutdown_patcher.stop()
+        super().tearDownClass()
 
     @staticmethod
     async def _collect_stream_chunks(response, limit=3):
@@ -221,6 +242,76 @@ class TestLogStreams(TestAccountMixin):
         fake_pubsub.close.assert_called_once()
         logger.warning.assert_called_once()
         logger.exception.assert_not_called()
+
+    def test_shutdown_ends_the_stream(self):
+        """Test that a stream ends, without raising, when the server is shutting down (#1127)."""
+        fake_cache = MagicMock()
+        fake_cache.xrevrange.return_value = []
+        fake_pubsub = fake_cache.pubsub.return_value
+        fake_pubsub.get_message.return_value = {"type": "message", "data": b"hello"}
+        with (
+            patch.dict(streams._shutdown_state, {"shutting_down": True}),
+            patch.object(streams, "logger") as logger,
+        ):
+            _, chunks = self._stream(fake_cache, limit=5)
+        # the stream ends after the retry hint and the (empty) replay, rather than waiting
+        # for uvicorn's graceful shutdown to cancel it.
+        self.assertEqual(chunks, ["retry: 3000\n\n", "event: bulk\ndata: []\n\n"])
+        fake_pubsub.get_message.assert_called_once()
+        self.assertEqual(fake_pubsub.get_message.call_args.kwargs["timeout"], streams.STREAM_POLL_SECONDS)
+        fake_pubsub.close.assert_called_once()
+        logged = [str(call.args[0]) for call in logger.info.call_args_list]
+        self.assertTrue(any("shutting down" in message for message in logged))
+        logger.exception.assert_not_called()
+
+    def test_poll_is_shorter_than_the_graceful_shutdown(self):
+        """Test that a stream notices a shutdown well before uvicorn's 30 second graceful shutdown."""
+        self.assertLess(streams.STREAM_POLL_SECONDS, 30)
+
+    def test_watch_for_shutdown_chains_the_server_handlers(self):
+        """Test that the shutdown handlers note the shutdown, then call the server's own handlers."""
+        server_handler = MagicMock()
+        state = {"watching": False, "shutting_down": False}
+        with (
+            patch.dict(streams._shutdown_state, state),
+            patch.object(streams.signal, "getsignal", return_value=server_handler),
+            patch.object(streams.signal, "signal") as install,
+        ):
+            REAL_WATCH_FOR_SHUTDOWN()
+            installed = {call.args[0]: call.args[1] for call in install.call_args_list}
+            self.assertEqual(set(installed), set(streams.SHUTDOWN_SIGNALS))
+            self.assertTrue(streams._shutdown_state["watching"])
+            self.assertFalse(streams._is_shutting_down())
+
+            installed[signal.SIGTERM](signal.SIGTERM, None)
+            self.assertTrue(streams._is_shutting_down())
+            server_handler.assert_called_once_with(signal.SIGTERM, None)
+
+            # once per process.
+            REAL_WATCH_FOR_SHUTDOWN()
+            self.assertEqual(install.call_count, len(streams.SHUTDOWN_SIGNALS))
+
+    def test_watch_for_shutdown_leaves_default_actions_alone(self):
+        """Test that a signal without a server handler keeps its default action."""
+        with (
+            patch.dict(streams._shutdown_state, {"watching": False, "shutting_down": False}),
+            patch.object(streams.signal, "getsignal", return_value=signal.SIG_DFL),
+            patch.object(streams.signal, "signal") as install,
+        ):
+            REAL_WATCH_FOR_SHUTDOWN()
+            install.assert_not_called()
+
+    def test_watch_for_shutdown_only_on_the_main_thread(self):
+        """Test that nothing is installed off the main thread, e.g. under Django's development server."""
+        with (
+            patch.dict(streams._shutdown_state, {"watching": False, "shutting_down": False}),
+            patch.object(streams.signal, "signal") as install,
+        ):
+            thread = threading.Thread(target=REAL_WATCH_FOR_SHUTDOWN)
+            thread.start()
+            thread.join()
+            install.assert_not_called()
+            self.assertFalse(streams._shutdown_state["watching"])
 
     def test_min_log_level(self):
         """Test that the minimum log level is the level query parameter, or else the server's log level."""

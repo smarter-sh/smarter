@@ -206,7 +206,10 @@ Docker and Kubernetes Compared
        startup probe checks every 2 seconds, so a pod takes traffic as soon as it has loaded,
        typically within 15 seconds. The probes send ``Host: localhost``, which the security
        middleware lets through. A terminating pod waits 5 seconds (``preStop``) for the Service to
-       stop sending it requests, then finishes its requests in progress.
+       stop sending it requests, then finishes its requests in progress. A web console's open
+       server log stream ends itself within 5 seconds of the shutdown, and the browser reconnects
+       to a pod that is still running, so no stream holds a pod for uvicorn's 30 second graceful
+       shutdown.
    * - Timeouts
      - The same, except the database's.
      - Connecting to the database times out after 5 seconds, and to Redis after 2. A Redis
