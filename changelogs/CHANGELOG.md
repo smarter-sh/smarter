@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.13-alpha.3](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.2...v1.0.13-alpha.3) (2026-12-01)
+
+### Bug Fixes
+
+* **dashboard:** end open log streams when the server shuts down ([ee92d4a](https://github.com/smarter-sh/smarter/commit/ee92d4ad5652c5464f7e4ae08d40e4a00b7dbbdb))
+
 ## [1.0.13-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.1...v1.0.13-alpha.2) (2026-12-01)
 
 ### Bug Fixes
