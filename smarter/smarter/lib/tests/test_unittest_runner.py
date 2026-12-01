@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET  # nosec B405: parses a report that this test
 from unittest import mock
 
 from smarter.apps.account.tests.cleanup import PurgeReport
+from smarter.apps.llmclient.manifest.models.llmclient import styles
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.runner import (
     INFRASTRUCTURE,
@@ -17,6 +18,7 @@ from smarter.lib.unittest.runner import (
     VENDOR,
     VENDOR_ENVIRONMENT_VARIABLE,
     SmarterTestRunner,
+    fake_image_url_fetch,
     junit_xml_path,
     purge_test_leftovers,
     requested_shard,
@@ -222,6 +224,42 @@ class TestSmarterTestRunner(SmarterTestBase):
             runner = SmarterTestRunner(verbosity=0)
             runner.run_suite(example_suite())
         self.assertIs(runner.test_runner, unittest.TextTestRunner)
+
+
+class TestFakeImageUrlFetch(SmarterTestBase):
+    """Test that the suite doesn't request LLMClient manifests' image urls."""
+
+    URL = "https://cdn.example.invalid/logo.png"
+
+    def test_image_url_is_available_without_a_request(self):
+        """A url that no server answers is an image, without a request."""
+        before = styles.fetch
+        with fake_image_url_fetch() as fetch:
+            styles.validate_image_url_is_available(self.URL)
+            self.assertEqual(fetch.call_args.args, (self.URL,))
+        self.assertIs(styles.fetch, before)
+
+    def test_run_suite_fakes_the_fetch(self):
+        """The suite that run_suite runs sees a fetch of its own, which it restores afterwards."""
+        seen = []
+
+        class Example(unittest.TestCase):
+            """An example test, which records the fetch that it sees."""
+
+            def test_fetch(self):
+                seen.append(styles.fetch)
+
+        before = styles.fetch
+        with (
+            mock.patch.dict(os.environ, environ_without_report(), clear=True),
+            mock.patch("sys.stderr", io.StringIO()),
+            mock.patch("smarter.lib.unittest.runner.purge_test_leftovers"),
+        ):
+            SmarterTestRunner(verbosity=0).run_suite(unittest.defaultTestLoader.loadTestsFromTestCase(Example))
+        self.assertEqual(len(seen), 1)
+        self.assertIsNot(seen[0], before)
+        self.assertIsInstance(seen[0], mock.MagicMock)
+        self.assertIs(styles.fetch, before)
 
 
 class TestRequestedShard(SmarterTestBase):

@@ -291,7 +291,7 @@ box(
     w,
     "Settings modules",
     [
-        "① base.py",
+        "① base/",
         "② base_aws.py, on AWS only",
         "③ local · alpha · beta · next · prod",
         "derived from smarter_settings",
@@ -307,7 +307,7 @@ box(
     "apply_overrides",
     ["④ overrides/settings.yaml", "⑤ DJANGO_* variables", "each supersedes all before it"],
     "django",
-    code="smarter.settings.overrides",
+    code="smarter.settings.utils.overrides",
 )
 box(
     "runtime",

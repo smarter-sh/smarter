@@ -170,7 +170,7 @@ Every kind that runs Django (job-backup's email container, job-migrate, beat) al
 settings need to start: Redis's password; the environment, the root domain, the subdomain and the shared
 resource identifier, which name Redis's host, <identifier>-redis-master.<namespace>, and the platform's
 domains; logging; and every DJANGO_* key, each of which overrides the Django setting it names, the broker's
-url and the caches' among them (smarter.settings.overrides). "DJANGO_*" in a list stands for them.
+url and the caches' among them (smarter.settings.utils.overrides). "DJANGO_*" in a list stands for them.
 
   {{- $keys := get (include "smarter.podKeys" . | fromYaml) "bastion" }}
 */}}
@@ -317,7 +317,7 @@ needs. Then:
 {{- $_ := set $env "SMARTER_SUBSYSTEM_REDIS_PASSWORD" $password -}}
 {{- $_ := set $env "DJANGO_CELERY_BROKER_URL" (printf "redis://%s:%s@%s/0" $user (urlquery $password) $redis) -}}
 {{- /* @cache_results' own cache (cache-results' CACHE_RESULTS_CACHE): the cache's database, as the same
-user, under keys that only this user's ACL rule, ~<user>_cache:*, allows. The timeouts are settings/base.py's
+user, under keys that only this user's ACL rule, ~<user>_cache:*, allows. The timeouts are settings/base/cache.py's
 CACHE_SOCKET_CONNECT_TIMEOUT and CACHE_SOCKET_TIMEOUT. */ -}}
 {{- $cacheOptions := dict "SOCKET_CONNECT_TIMEOUT" 2 "SOCKET_TIMEOUT" 5 -}}
 {{- $cacheLocation := printf "redis://%s:%s@%s/1" $user (urlquery $password) $redis -}}
@@ -411,6 +411,17 @@ Beat (exactly one scheduler) and the infrastructure worker keep their own replic
 */}}
 {{- define "smarter.replicaCount" -}}
 {{- .Values.global.replicaCount | default 1 | int -}}
+{{- end }}
+
+{{/*
+The replicas of the api's Deployments, and their HorizontalPodAutoscaler's minimum: api.replicaCount, or
+global.replicaCount when it is empty. It sizes the api apart from the workers and the egress proxy, e.g.
+two api pods with one of each worker.
+
+  replicas: {{ include "smarter.api.replicaCount" $ }}
+*/}}
+{{- define "smarter.api.replicaCount" -}}
+{{- .Values.api.replicaCount | default (include "smarter.replicaCount" .) | int -}}
 {{- end }}
 
 {{/*

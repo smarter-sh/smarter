@@ -54,7 +54,7 @@ The Request
      - The ``MIDDLEWARE`` list, commented block by block, and the order in which each class sees
        the request and the response. ``SmarterRequestMixin`` reads what middleware attached to
        the request. A diagnostic middleware checks what every class in the chain returns.
-     - `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+     - `settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__
        (``MIDDLEWARE``),
        `lib/django/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/request.py>`__,
        `common/utils/request.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/utils/request.py>`__,
@@ -170,7 +170,7 @@ APIs and Identity
      - Google and GitHub sign-in with Python Social Auth, a pipeline with Smarter's own steps for
        creating users, copying their details and redirecting inactive accounts, custom backends,
        and a middleware for the errors that the pipeline raises.
-     - `settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__
+     - `settings/base/auth.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/auth.py>`__
        (``AUTHENTICATION_BACKENDS``, ``SOCIAL_AUTH_PIPELINE``),
        `apps/account/auth/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/account/auth/pipeline.py>`__,
        `lib/social_core/backends/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/lib/social_core/backends>`__

@@ -147,7 +147,7 @@ Don't add another: a new page is a console page.
    `lib/sidebar.ts` gets the item. Never leave the sidebar pointing at a placeholder.
 3. **Headers**: the console sends `X-CSRFToken` and `X-Smarter-Client`, `-ClientVersion`,
    `-ClientType`, `-RequestId` and `-Capabilities`. A new custom header must also be added to
-   `CORS_ALLOW_HEADERS` in `smarter/smarter/settings/base.py`.
+   `CORS_ALLOW_HEADERS` in `smarter/smarter/settings/base/cors.py`.
 
 See [references/canonical-django-react-reference.md](references/canonical-django-react-reference.md)
 for the files to read.
