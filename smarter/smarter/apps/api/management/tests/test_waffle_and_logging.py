@@ -71,14 +71,25 @@ class TestInitializeWaffle(CommandTestBase):
 
 class TestSetDebugLogging(CommandTestBase):
     def setUp(self):
+        """Save the level of every logger and handler that the command changes, and restore them afterwards.
+
+        The command sets every logger's level, e.g. botocore.credentials' to INFO, which would let a quiet
+        third-party logger's INFO through in every later test of the shard (see QUIET_LOGGERS).
+        """
         super().setUp()
-        root = logging.getSmarterLogger()
-        levels = (root.level, [handler.level for handler in root.handlers])
+        loggers: list[logging.Logger] = [logging.Logger.root]
+        loggers += [
+            logger for logger in logging.Logger.manager.loggerDict.values() if isinstance(logger, logging.Logger)
+        ]
+        saved = [
+            (logger, logger.level, [(handler, handler.level) for handler in logger.handlers]) for logger in loggers
+        ]
 
         def restore():
-            root.setLevel(levels[0])
-            for handler, level in zip(root.handlers, levels[1]):
-                handler.setLevel(level)
+            for logger, level, handlers in saved:
+                logger.setLevel(level)
+                for handler, handler_level in handlers:
+                    handler.setLevel(handler_level)
 
         self.addCleanup(restore)
 

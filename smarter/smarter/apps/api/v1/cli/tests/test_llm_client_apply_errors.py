@@ -8,13 +8,15 @@ data/llmclient-apply-errors-base.yaml in one way, e.g. a temperature that is out
 import copy
 import os
 from http import HTTPStatus
-from typing import Union
+from typing import Callable, Optional, Union
+from unittest.mock import patch
 
 import yaml
 
 from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.apps.api.v1.cli.views.base import BUG_REPORT
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmtool.plugin.safe_http import SafeHttpError, SafeResponse
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseErrorKeys,
@@ -22,6 +24,7 @@ from smarter.lib.journal.enum import (
 )
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list, json_object
+from smarter.lib.unittest.runner import IMAGE_URL_FETCH
 
 from .base_class import ApiV1CliTestBase
 
@@ -33,6 +36,25 @@ CASES = os.path.join(HERE, "data", "llmclient-apply-errors.yaml")
 def load_yaml(path: str) -> Union[SmarterDictType, list[SmarterDictType], None]:
     with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+def fake_fetch(answer: Optional[SmarterDictType]) -> Callable[..., SafeResponse]:
+    """
+    A fake of the fetch that checks an image url, which answers as a case's ``fetch`` says.
+
+    :param answer: ``{"status": N}``, an HTTP error, or ``{"contentType": T}``, HTTP 200 with that
+        content type. None, or neither, is an image.
+    :returns: The fake, for ``patch(..., side_effect=...)``.
+    """
+    answer = answer or {}
+
+    def fetch(url: str, **kwargs) -> SafeResponse:
+        if "status" in answer:
+            raise SafeHttpError(f"{url} responded with HTTP {answer['status']}", status_code=answer["status"])
+        content_type = answer.get("contentType", "image/png")
+        return SafeResponse(url=url, status_code=200, headers={"content-type": content_type}, content=b"")
+
+    return fetch
 
 
 def mutated(manifest: SmarterDictType, case: SmarterDictType) -> SmarterDictType:
@@ -76,7 +98,8 @@ class TestApiCliV1LLMClientApplyErrors(ApiV1CliTestBase):
                     body = case["body"]
                 else:
                     body = yaml.safe_dump(mutated(copy.deepcopy(self.base_manifest), case))
-                response, status = self.apply(body)
+                with patch(IMAGE_URL_FETCH, side_effect=fake_fetch(case.get("fetch"))):
+                    response, status = self.apply(body)
                 self.assertEqual(status, case["status"], response)
                 error = response.get(SmarterJournalApiResponseKeys.ERROR)
                 self.assertIsInstance(error, dict, response)

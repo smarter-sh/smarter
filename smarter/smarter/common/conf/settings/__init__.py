@@ -20,7 +20,7 @@ prioritization sequence:
 
     A deployment can also override any Django setting with a ``DJANGO_<SETTING>`` environment
     variable, from the Helm chart's ``env`` or ``.env``, e.g. ``DJANGO_SESSION_COOKIE_AGE=3600``: see
-    :mod:`smarter.settings.overrides`. The secret key is ``DJANGO_SECRET_KEY``, which
+    :mod:`smarter.settings.utils.overrides`. The secret key is ``DJANGO_SECRET_KEY``, which
     ``smarter_settings.django_secret_key`` reads and validates.
 
 .. warning::
@@ -232,7 +232,7 @@ class Settings(
         Return the environment variables that this process was given for the settings to read.
 
         Names only, never values: see :func:`smarter.common.conf.env.given_variables`. ``__init__`` logs them
-        just before READY. ``DJANGO_*`` overrides are logged by :mod:`smarter.settings.overrides`.
+        just before READY. ``DJANGO_*`` overrides are logged by :mod:`smarter.settings.utils.overrides`.
 
         :returns: The variables' names, sorted.
         """
@@ -290,6 +290,27 @@ class Settings(
         if kind is None:
             return True
         return kind in SmarterPodCapabilities.aws
+
+    @property
+    def sends_email(self) -> bool:
+        """
+        Whether this kind of pod sends email, and so is given SMTP's settings (ADR-038).
+
+        The kinds in :attr:`SmarterPodCapabilities.email <smarter.common.const.SmarterPodCapabilities.email>` do:
+        the app, both workers, the init Job and the backup Job. Celery Beat, the migrate Job, the bastion and the
+        restricted workers send none, and the Helm chart gives them no SMTP settings, so a missing SMTP server
+        there is expected, not a warning (:func:`smarter.settings.utils.utils.log_smtp_configuration`, issue
+        #1117). A process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``) is assumed to,
+        as before.
+
+        :type: bool
+        """
+        if self.database_unavailable:
+            return False
+        kind = self.service_type
+        if kind is None:
+            return True
+        return kind in SmarterPodCapabilities.email
 
     def check_service_type(self) -> None:
         """

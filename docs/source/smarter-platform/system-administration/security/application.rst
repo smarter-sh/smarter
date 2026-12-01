@@ -68,7 +68,7 @@ Smarter's middleware
 
 Smarter adds its own middleware where an AI platform, which serves many customer domains, needs more
 than Django's. The full chain is ``MIDDLEWARE`` in
-`settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py>`__.
+`settings/base/apps.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/apps.py>`__.
 
 - **Host validation and security headers.** ``SmarterSecurityMiddleware`` replaces Django's
   ``SecurityMiddleware``. It is first in the chain, and rejects with a 400 any request for a host
@@ -108,7 +108,7 @@ Django's protections
   also ``HttpOnly``.
 - **Content Security Policy,** in **report-only** mode: browsers block nothing yet, and report what
   the policy would block, which Smarter logs. Inline scripts carry a nonce. The policy will be
-  enforced once the reports are clean. See ``SECURE_CSP_REPORT_ONLY`` in ``settings/base.py``.
+  enforced once the reports are clean. See ``SECURE_CSP_REPORT_ONLY`` in ``settings/base/csp.py``.
 - **Clickjacking** protection with ``X-Frame-Options``.
 - **SQL injection:** Smarter queries its own database through Django's ORM.
 - **XSS:** Django's templates escape their output, and React escapes what it renders.

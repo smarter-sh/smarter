@@ -401,7 +401,7 @@ class CircuitBreakerClient(DefaultClient):
     Django-redis's ``DefaultClient``, whose commands fail at once while Redis can't be reached.
 
     The breaker's interval is the cache's ``OPTIONS["CIRCUIT_BREAKER_SECONDS"]``, see
-    :data:`smarter.settings.base.CACHE_CIRCUIT_BREAKER_SECONDS`. See the module's docstring for how the breaker works.
+    :data:`smarter.settings.base.cache.CACHE_CIRCUIT_BREAKER_SECONDS`. See the module's docstring for how the breaker works.
     """
 
     def __init__(self, server, params: dict[str, Any], backend) -> None:

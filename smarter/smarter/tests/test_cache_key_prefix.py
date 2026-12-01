@@ -11,7 +11,7 @@ class TestCacheKeyPrefix(SmarterTestBase):
     """
     Pods on two Django versions, during a rolling update, must not share pickled model instances.
 
-    See CACHE_KEY_PREFIX in smarter.settings.base.
+    See CACHE_KEY_PREFIX in smarter.settings.base.cache.
     """
 
     def test_default_cache_keys_contain_the_django_version(self):

@@ -204,6 +204,9 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         success, it updates the token's ``last_used_at`` at most once per
         ``SmarterAuthToken.LAST_USED_RESOLUTION``, with a queryset update.
 
+        Its log entries identify the token's user by id: ``str(User)`` is the username, which is
+        often a person's name.
+
         :param token: The token from the request's ``Authorization`` header.
         :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
         :raises AuthenticationFailed: If the token is not bytes, if knox can't authenticate it, or
@@ -222,8 +225,8 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         try:
             user, auth_token = super().authenticate_credentials(token)
             logger.debug(
-                "retrieved user %s of type %s for token: %s",
-                user,
+                "retrieved user_id=%s of type %s for token: %s",
+                user.pk,
                 type(user),
                 masked_token,
             )
@@ -247,8 +250,8 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
                 error=error,
             )
             logger.warning(
-                "token is not active for user %s, token: %s",
-                user,
+                "token is not active for user_id=%s, token: %s",
+                user.pk,
                 masked_token,
             )
             raise error
@@ -268,7 +271,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             user=user,
             token=masked_token,
         )
-        logger.info("authenticated user %s", user)
+        logger.info("authenticated user_id=%s", user.pk)
         return (user, smarter_auth_token)
 
     @classmethod
@@ -299,8 +302,8 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             if compare_digest(digest, auth_token.digest) and auth_token.is_active:
                 # never log token_key: it is the first characters of the token itself.
                 logger.debug(
-                    "retrieved user %s for token: %s",
-                    auth_token.user,
+                    "retrieved user_id=%s for token: %s",
+                    auth_token.user_id,
                     auth_token.identifier,
                 )
                 return auth_token.user

@@ -86,7 +86,7 @@ whose password smarter-infrastructure generates in the Secret ``smarter-redis-us
 it touch only:
 
 - its own queue, ``tools_celery_task_queue``, and the keys under that name where kombu keeps its messages
-  in flight (``CELERY_BROKER_TRANSPORT_OPTIONS`` in ``settings/base.py``);
+  in flight (``CELERY_BROKER_TRANSPORT_OPTIONS`` in ``settings/base/celery.py``);
 - the tool calls' results, ``celery-task-meta-*``;
 - Extensions' archives in the cache, read-only;
 - its own ``@cache_results`` keys, ``tools_cache:*``, e.g. the robots.txt rules that a page fetch checks.
