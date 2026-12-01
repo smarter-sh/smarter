@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.13-alpha.4](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.3...v1.0.13-alpha.4) (2026-12-01)
+
+### Bug Fixes
+
+* **settings:** don't warn about SMTP in pods that send no email ([72b55e8](https://github.com/smarter-sh/smarter/commit/72b55e8a15552b1cc623bc4ebdb9ae76ecad87b7)), closes [#1069](https://github.com/smarter-sh/smarter/issues/1069)
+
 ## [1.0.13-alpha.3](https://github.com/smarter-sh/smarter/compare/v1.0.13-alpha.2...v1.0.13-alpha.3) (2026-12-01)
 
 ### Bug Fixes
