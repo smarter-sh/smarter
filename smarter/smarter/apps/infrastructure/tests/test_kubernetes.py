@@ -25,6 +25,7 @@ from smarter.apps.infrastructure.services import (
 from smarter.apps.infrastructure.services.kubernetes import (
     billable_resources,
     in_cluster_server,
+    kubectl_namespace_problem,
     manifest_kinds,
     matches_selector,
     redacted_manifest,
@@ -44,6 +45,25 @@ from .base import InfrastructureTestBase
 
 MODULE = "smarter.apps.infrastructure.services.kubernetes"
 NAMESPACE = "smarter-platform-test"
+
+NOT_FOUND_STDERR = f'Error from server (NotFound): namespaces "{NAMESPACE}" not found'
+"""Kubectl's stderr for a namespace that doesn't exist."""
+
+UNAUTHORIZED_STDERR = (
+    'E1128 16:00:48.000000 memcache.go:265] "Unhandled Error" '
+    'err="the server has asked for the client to provide credentials"\n'
+    "error: You must be logged in to the server (the server has asked for the client to provide credentials)"
+)
+"""Kubectl's stderr when the cluster refused its token, as a worker logged it on prod (#1105)."""
+
+FORBIDDEN_STDERR = (
+    f'Error from server (Forbidden): namespaces "{NAMESPACE}" is forbidden: User '
+    '"system:serviceaccount:smarter:smarter-worker" cannot get resource "namespaces" in API group ""'
+)
+"""Kubectl's stderr when its credentials aren't allowed to read the namespace."""
+
+UNREACHABLE_STDERR = "Unable to connect to the server: dial tcp 10.0.0.1:443: i/o timeout"
+"""Kubectl's stderr when the api server can't be reached."""
 
 INGRESS_MANIFEST = """
 apiVersion: networking.k8s.io/v1
@@ -173,9 +193,52 @@ class TestKubernetesReadiness(KubernetesTestBase):
         self.assertIn("not configured", self.sent(events, infrastructure_connection_failed)[0]["error"])
 
     def test_namespace_missing(self):
+        events = self.capture(infrastructure_connection_failed)
         del self.kubectl.resources[("namespace", NAMESPACE)]
         self.assertFalse(self.kubernetes.ready)
         self.assertFalse(self.kubernetes.verify_namespace(NAMESPACE))
+        error = self.sent(events, infrastructure_connection_failed)[0]["error"]
+        self.assertEqual(error, f"the namespace {NAMESPACE} does not exist")
+        self.assertEqual(self.kubernetes.namespace_unverified_reason, error)
+
+    def test_refused_credentials(self):
+        """Credentials that the cluster refuses are reported as such, not as a missing namespace (#1105)."""
+        events = self.capture(infrastructure_connection_failed)
+        self.kubectl.fail = UNAUTHORIZED_STDERR
+        self.assertFalse(self.kubernetes.ready)
+        error = self.sent(events, infrastructure_connection_failed)[0]["error"]
+        self.assertIn("the cluster refused kubectl's credentials (Unauthorized)", error)
+        self.assertNotIn("does not exist", error)
+        # once kubectl works again, the namespace is read again, and the reason is cleared.
+        self.kubectl.fail = None
+        self.assertTrue(self.kubernetes.ready)
+        self.assertIsNone(self.kubernetes.namespace_unverified_reason)
+
+    def test_namespace_problem_without_kubectl(self):
+        """Without a kubeconfig, or in the unit tests, the reason says so, and kubectl doesn't run."""
+        self.provider.ready = False
+        self.assertEqual(self.kubernetes.namespace_problem(NAMESPACE), "kubectl is not configured for the cluster")
+        refused = KubectlKubernetesService()
+        with patch(f"{MODULE}.in_cluster_server", return_value=None):
+            problem = refused.namespace_problem(NAMESPACE)
+        self.assertIn("unit tests", str(problem))
+        self.assertEqual(self.kubectl.commands, [])
+
+    def test_kubectl_namespace_problem(self):
+        """Kubectl's stderr names why the namespace couldn't be read; an unknown failure names every cause."""
+        cases = {
+            NOT_FOUND_STDERR: f"the namespace {NAMESPACE} does not exist",
+            UNAUTHORIZED_STDERR: "refused kubectl's credentials (Unauthorized)",
+            "error: You must be logged in to the server (Unauthorized)": "(Unauthorized)",
+            FORBIDDEN_STDERR: f"not allowed to read the namespace {NAMESPACE} (Forbidden)",
+            UNREACHABLE_STDERR: "could not reach the cluster's api server",
+            "The connection to the server 10.0.0.1:443 was refused": "could not reach the cluster's api server",
+            "error: something unexpected": "it does not exist, or the cluster refused kubectl's credentials",
+            "": "it does not exist, or the cluster refused kubectl's credentials",
+        }
+        for stderr, expected in cases.items():
+            with self.subTest(stderr=stderr):
+                self.assertIn(expected, kubectl_namespace_problem(NAMESPACE, stderr))
 
     def test_without_provider(self):
         """A cluster whose kubeconfig is already in place needs no provider."""

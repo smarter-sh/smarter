@@ -10,6 +10,7 @@ import os
 import uuid
 from contextlib import ExitStack
 from types import SimpleNamespace
+from typing import Optional
 from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
 from cache_results import cache_results
@@ -69,17 +70,19 @@ POD_ENVIRONMENT = {
 """The tool worker's environment in a pod, as the Helm chart gives it: no credential's name."""
 
 
-def kubectl_service(ready: bool, configured: bool) -> Mock:
+def kubectl_service(ready: bool, configured: bool, reason: Optional[str] = None) -> Mock:
     """
     A stand-in for :class:`KubectlKubernetesService`, which isinstance() accepts, and which never runs kubectl.
 
     :param ready: What its ``ready`` says.
     :param configured: What its ``configured`` says.
+    :param reason: What its ``namespace_unverified_reason`` says.
     :returns: The stand-in.
     """
     service = Mock(spec=KubectlKubernetesService)
     service.ready = ready
     service.configured = configured
+    service.namespace_unverified_reason = reason
     service.provider_name = "aws"
     return service
 
@@ -146,6 +149,16 @@ class TestCheckKubernetes(SmarterTestBase):
         self.assertIn("the pod's ServiceAccount is not allowed to read it", message)
         self.assertIn("ClusterRole", message)
 
+    def test_refused_credentials(self):
+        """When kubectl's stderr named the cause, the WARNING names it too, and not a missing namespace (#1105)."""
+        reason = "the cluster refused kubectl's credentials (Unauthorized), so it could not read the namespace x"
+        with self.assertLogs(MODULE, level="WARNING") as captured:
+            self.assertFalse(self.check(kubectl_service(ready=False, configured=True, reason=reason), in_cluster=True))
+        message = captured.records[0].getMessage()
+        self.assertIn(reason, message)
+        self.assertIn("kubectl authenticates with the pod's ServiceAccount", message)
+        self.assertNotIn("does not exist", message)
+
     def test_not_configured_is_read_once(self):
         """Kubectl that isn't configured tries to write the kubeconfig on each read, so it is read once, and ready isn't."""
         kubernetes = Mock(spec=KubectlKubernetesService)
@@ -183,6 +196,8 @@ class TestCheckKubernetes(SmarterTestBase):
         self.assertIn("could not write the kubeconfig", not_configured)
         no_namespace = kubernetes_problem(True, "the kubeconfig", "smarter-local")
         self.assertIn("the namespace smarter-local does not exist", no_namespace)
+        forbidden = kubernetes_problem(True, "the kubeconfig", "smarter-local", "it is forbidden")
+        self.assertTrue(forbidden.startswith("it is forbidden. kubectl authenticates with the kubeconfig."))
 
 
 class TestDependencyChecks(SmarterTestBase):

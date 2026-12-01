@@ -22,6 +22,7 @@ would run the checks in all of them.
 import os
 import socket
 from collections.abc import Callable, Sequence
+from typing import Optional
 
 from cache_results import lazy_cache
 from django.conf import settings
@@ -172,7 +173,7 @@ def kubernetes_credentials() -> str:
     return "the kubeconfig"
 
 
-def kubernetes_problem(configured: bool, credentials: str, namespace: str) -> str:
+def kubernetes_problem(configured: bool, credentials: str, namespace: str, reason: Optional[str] = None) -> str:
     """
     Explain why kubectl's Kubernetes service isn't ready, and what to check.
 
@@ -180,12 +181,21 @@ def kubernetes_problem(configured: bool, credentials: str, namespace: str) -> st
         (:attr:`~smarter.apps.infrastructure.services.kubernetes.KubectlKubernetesService.configured`).
     :param credentials: What kubectl authenticates with, from :func:`kubernetes_credentials`.
     :param namespace: The environment's namespace.
+    :param reason: Why kubectl couldn't read the namespace, as kubectl's stderr told it
+        (:attr:`~smarter.apps.infrastructure.services.kubernetes.KubectlKubernetesService.namespace_unverified_reason`),
+        or None when it isn't known, and every cause is named.
     :returns: The explanation.
     """
     if not configured:
         problem = (
             "kubectl is not configured for the cluster: the cloud provider could not write the kubeconfig. "
             "Check the cloud credentials, and the cluster's name and region."
+        )
+        return problem
+    if reason:
+        problem = (
+            f"{reason}. kubectl authenticates with {credentials}. "
+            "Check the namespace, the credentials, and the Role and ClusterRole of the Helm chart."
         )
         return problem
     problem = (
@@ -204,10 +214,8 @@ def check_kubernetes() -> bool:
     namespace = smarter_settings.environment_namespace
     credentials = kubernetes_credentials()
     kubernetes = infrastructure.kubernetes
-    is_kubectl = False
     configured = True
     if isinstance(kubernetes, KubectlKubernetesService):
-        is_kubectl = True
         # kubectl that isn't configured tries to write the kubeconfig again, and warns again,
         # each time configured is read, so it is read once, here.
         configured = kubernetes.configured
@@ -221,8 +229,10 @@ def check_kubernetes() -> bool:
             namespace,
         )
         return True
-    if is_kubectl:
-        problem = kubernetes_problem(configured, credentials, namespace)
+    if isinstance(kubernetes, KubectlKubernetesService):
+        # the namespace was read only when kubectl is configured.
+        reason = kubernetes.namespace_unverified_reason
+        problem = kubernetes_problem(configured, credentials, namespace, reason)
     else:
         problem = f"the {kubernetes.provider_name} Kubernetes service is not ready."
     logger.warning("Kubernetes is not configured properly. Some features may not work as expected: %s", problem)
