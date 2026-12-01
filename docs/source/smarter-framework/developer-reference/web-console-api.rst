@@ -255,6 +255,8 @@ The other endpoints
        ``SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE`` is true.
    * - ``/api/web/dashboard/logs/stream/``
      - The user's server log stream, when ``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE`` is true.
+       The server ends the stream when Redis is lost, or when the server stops; the browser then
+       reconnects. See :mod:`smarter.apps.dashboard.views.terminal_emulator.api.streams`.
    * - ``/api/web/dashboard/terminal/ticket/``
      - A one-time ticket that opens the Terminal's WebSocket.
    * - ``/api/web/prompt/llm-clients/<hashed_id>/manifest/``, ``architecture/``, ``deployment/``,
