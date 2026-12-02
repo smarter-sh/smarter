@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.15](https://github.com/smarter-sh/smarter/compare/v1.0.14...v1.0.15) (2026-12-02)
+
+### Bug Fixes
+
+* **api:** let regular users apply and delete their own resources ([2079822](https://github.com/smarter-sh/smarter/commit/20798223750ae944d9c6ba7d88121793016d8cf4))
+
 ## [1.0.15-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.14...v1.0.15-alpha.1) (2026-12-02)
 
 ### Bug Fixes
