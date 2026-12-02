@@ -212,6 +212,37 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
         source_urls = [m.source_url for m in response.manifests]
         self.assertIn(f"{URL}/blob/{COMMIT}/secrets/good.yaml", source_urls)
 
+    def test_run_applies_the_rest_of_a_repository_with_files_that_are_not_valid_yaml(self):
+        """
+        A Helm template is skipped, and a broken Smarter manifest fails on its own, with where it is broken (issue #1137).
+
+        The run used to fail as a whole, with PyYAML's message, which named no file.
+        """
+        helm_template = (
+            "apiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    metadata:\n      annotations:\n"
+            '        checksum/code: "{{ .Files.Get "files/bot.py" | sha256sum }}"\n'
+        )
+        root = self.repo(
+            {
+                "helm/templates/deployment.yaml": helm_template,
+                "secrets/broken.yaml": f"apiVersion: smarter.sh/v1\nkind: Secret\nmetadata:\n  name: [{self.bad_name}\n",
+                "secrets/good.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n"),
+            }
+        )
+        self.use_repo(root)
+        run = run_repository_apply(self.new_run().pk)
+        self.assertEqual(run.status, RepositoryApplyStatus.FINISHED)
+        self.assertEqual(run.error, "")
+        rows = {row.path: row for row in RepositoryApplyManifest.objects.filter(repository_apply=run)}
+        self.assertEqual(set(rows), {"secrets/broken.yaml", "secrets/good.yaml"})
+        self.assertEqual(rows["secrets/good.yaml"].status, RepositoryApplyManifestStatus.APPLIED)
+        broken = rows["secrets/broken.yaml"]
+        self.assertEqual(broken.status, RepositoryApplyManifestStatus.FAILED)
+        self.assertEqual(broken.kind, "Secret")
+        self.assertTrue(broken.message.startswith("It is not valid YAML: line 5, column 1: "), broken.message)
+        self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
+        self.assertFalse(Secret.objects.filter(name=self.bad_name).exists())
+
     def test_run_skips_what_the_command_skips(self):
         """A manifest that load_from_github skips, e.g. of a disabled kind, is skipped, with the command's reason."""
         self.use_repo(self.repo({"secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n")}))
