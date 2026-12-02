@@ -53,6 +53,7 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
+    SAMBrokerPermissionError,
     SAMBrokerReadOnlyError,
 )
 from smarter.lib.manifest.exceptions import SAMBadRequestError, SAMValidationError
@@ -179,6 +180,7 @@ def http_status_for_exception(e: BaseException) -> int:
         isinstance(
             e,
             (
+                SAMBrokerPermissionError,
                 SmarterAPIV1CLIViewNotAuthenticatedError,
                 SmarterInvalidApiKeyError,
                 SmarterTokenError,
@@ -186,8 +188,10 @@ def http_status_for_exception(e: BaseException) -> int:
                 AuthenticationFailed,
             ),
         )
-        or type(e) is AttributeError
-    ):  # can be raised by a django admin decorator if request or request.user is None
+        # a bare AttributeError is raised by a django admin decorator if request or request.user is None.
+        # its exact type, not isinstance(): Django's RelatedObjectDoesNotExist is also an AttributeError.
+        or type(e) is AttributeError  # pylint: disable=unidiomatic-typecheck
+    ):
         return HTTPStatus.FORBIDDEN.value
     if client_error_in(e) is not None:
         return HTTPStatus.BAD_REQUEST.value

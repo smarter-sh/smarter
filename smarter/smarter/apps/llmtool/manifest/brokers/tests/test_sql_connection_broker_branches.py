@@ -150,7 +150,10 @@ class TestSqlConnectionBrokerBranches(TestSmarterConnectionBrokerBase):
 
     def test_delete_failures(self):
         broker = self.broker
-        with patch.object(SAMSqlConnectionBroker, "verify_no_dependencies"):
+        with (
+            patch.object(SAMSqlConnectionBroker, "verify_no_dependencies"),
+            patch.object(SAMSqlConnectionBroker, "verify_ownership"),
+        ):
             connection = MagicMock()
             connection.delete.side_effect = RuntimeError("database down")
             with patch.object(SAMSqlConnectionBroker, "connection", new_callable=PropertyMock, return_value=connection):

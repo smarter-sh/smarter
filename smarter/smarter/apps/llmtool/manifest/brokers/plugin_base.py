@@ -346,6 +346,23 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             self.send_broker_ready(broker_ready)
         return retval
 
+    def plugin_meta_in_account(self) -> Optional[PluginMeta]:
+        """
+        Return the PluginMeta that applying this broker's manifest would update, if it exists.
+
+        A plugin that is applied updates the plugin of its name in the user's own account, which another
+        user may own, rather than :attr:`plugin_meta`, which may also be a plugin that another account
+        shares. See :attr:`smarter.apps.llmtool.plugin.base.PluginBase.plugin_meta`.
+
+        :returns: The PluginMeta of this name in the user's account, or None.
+        """
+        if not self.user_profile or not self.name:
+            return None
+        account = self.user_profile.cached_account
+        plugins = PluginMeta.objects.filter(user_profile__account=account, name=self.name)
+        retval = plugins.first()
+        return retval
+
     def delete_plugin(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
         """
         Delete this broker's plugin, ready or not, once nothing depends on it.

@@ -74,7 +74,7 @@ Lifecycle
    smarter undeploy vectorstore example_knowledge_base # stop serving; its data is kept
    smarter delete vectorstore example_knowledge_base   # destroy its database and data
 
-Only account admins may apply, deploy, undeploy and delete Vectorstores. Everyone in the account
+Only superusers may apply, deploy, undeploy and delete Vectorstores. Everyone in the account
 may describe and search them.
 
 .. list-table:: Status

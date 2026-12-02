@@ -27,6 +27,7 @@ from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
     SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
 )
 from smarter.lib.typing import required
 
@@ -368,6 +369,22 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
 
     def test_delete(self):
         pass
+
+    def test_a_user_who_is_not_an_admin_cannot_change_another_users_connection(self):
+        """A user who doesn't administer the account can't apply or delete a SqlConnection that someone else owns."""
+        connection = self.broker.connection
+        assert connection is not None
+        self.assertEqual(connection.user_profile, self.user_profile)
+        with patch.multiple(
+            SAMSqlConnectionBroker,
+            user=PropertyMock(return_value=self.non_admin_user),
+            user_profile=PropertyMock(return_value=self.non_admin_user_profile),
+        ):
+            for command in ("apply", "delete"):
+                broker = SAMSqlConnectionBroker(request=self.request, manifest=self.manifest_data)
+                with self.subTest(command=command), self.assertRaises(SAMBrokerPermissionError):
+                    getattr(broker, command)(self.request)
+        self.assertTrue(SqlConnection.objects.filter(pk=connection.pk).exists())
 
     def test_deploy(self):
         """Test that deploy() raises NotImplementedError."""

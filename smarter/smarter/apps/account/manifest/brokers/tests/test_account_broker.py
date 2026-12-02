@@ -29,6 +29,7 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
+    SAMBrokerPermissionError,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -608,11 +609,15 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.broker
         not_superuser = MagicMock(spec=User)
         not_superuser.is_superuser = False
-        for user in (None, not_superuser):
+        cases = (
+            (None, SAMAccountBrokerError),
+            (not_superuser, SAMBrokerPermissionError),
+        )
+        for user, error in cases:
             for command in (broker.get, broker.apply, broker.describe):
                 with self.subTest(user=user, command=command.__name__):
                     with patch.object(SAMAccountBroker, "user", new_callable=PropertyMock, return_value=user):
-                        with self.assertRaises(SAMAccountBrokerError):
+                        with self.assertRaises(error):
                             command(self.request)
 
     def test_commands_need_an_account_or_manifest(self):

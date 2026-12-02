@@ -20,7 +20,6 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
-    SAMBrokerError,
     SAMBrokerNotReadyError,
 )
 from smarter.lib.typing import required
@@ -227,12 +226,7 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
                 command=SmarterJournalCliCommands.APPLY,
             )
 
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can apply connection manifests.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.connection, SmarterJournalCliCommands.APPLY)
 
         # update the common meta fields
         data = self.manifest.metadata.model_dump() if self.manifest else None

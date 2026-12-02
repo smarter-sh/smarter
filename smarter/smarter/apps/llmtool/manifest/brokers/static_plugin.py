@@ -800,12 +800,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can apply static plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta_in_account(), command)
 
         if not self.plugin:
             raise SAMPluginBrokerError(
@@ -910,12 +905,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can delete static plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta, command)
 
         if not isinstance(self.plugin, StaticPlugin):
             raise SAMPluginBrokerError(

@@ -24,6 +24,7 @@ from smarter.lib.manifest.broker import (
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
     SAMDependencyReference,
 )
 
@@ -103,12 +104,19 @@ class TestProviderBrokerBranches(TestAccountMixin):
             with self.assertRaises(SAMProviderBrokerError):
                 self.broker().get(self.request, name=self.provider_name)
 
-    def test_apply_needs_an_admin(self):
+    def test_apply_needs_a_superuser(self):
+        """Apply refuses a missing user, and a user who isn't a superuser."""
         broker = self.broker()
-        for user in (None, MagicMock(is_staff=False)):
+        # an account admin who isn't a superuser is refused too: Providers belong to the platform.
+        cases = (
+            (None, SAMProviderBrokerError),
+            (MagicMock(is_staff=False), SAMBrokerPermissionError),
+            (self.non_admin_user, SAMBrokerPermissionError),
+        )
+        for user, error in cases:
             with self.subTest(user=user):
                 with patch.object(SAMProviderBroker, "user", new_callable=PropertyMock, return_value=user):
-                    with self.assertRaises(SAMProviderBrokerError):
+                    with self.assertRaises(error):
                         broker.apply(self.request)
 
     def test_prompt_is_not_implemented(self):
@@ -126,10 +134,16 @@ class TestProviderBrokerBranches(TestAccountMixin):
 
     def test_delete_guards(self):
         broker = self.broker()
-        for user in (None, MagicMock(is_staff=False)):
+        # an account admin who isn't a superuser is refused too: Providers belong to the platform.
+        cases = (
+            (None, SAMProviderBrokerError),
+            (MagicMock(is_staff=False), SAMBrokerPermissionError),
+            (self.non_admin_user, SAMBrokerPermissionError),
+        )
+        for user, error in cases:
             with self.subTest(user=user):
                 with patch.object(SAMProviderBroker, "user", new_callable=PropertyMock, return_value=user):
-                    with self.assertRaises(SAMProviderBrokerError):
+                    with self.assertRaises(error):
                         broker.delete(self.request)
         with patch.object(SAMProviderBroker, "params", new_callable=PropertyMock, return_value="not a dict"):
             with self.assertRaises(SAMBrokerNotImplementedError):

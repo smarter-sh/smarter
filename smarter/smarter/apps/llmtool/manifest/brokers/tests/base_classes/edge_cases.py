@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from smarter.apps.llmtool.manifest.brokers import SAMPluginBrokerError
 from smarter.apps.llmtool.manifest.brokers.plugin_base import SAMPluginBaseBroker
 from smarter.apps.llmtool.models import PluginMeta
-from smarter.lib.manifest.broker import SAMBrokerError
+from smarter.lib.manifest.broker import SAMBrokerError, SAMBrokerPermissionError
 
 
 def fake_plugin_class(
@@ -70,13 +70,20 @@ class PluginBrokerEdgeCasesMixin:
         plugin_meta.name = "edge_case_plugin"
         return plugin_meta
 
-    def _ready_broker(self, plugin=None, plugin_meta: Optional[MagicMock] = None, staff: bool = True):
-        """Return the broker, with its user, plugin and plugin_meta replaced."""
+    def _ready_broker(self, plugin=None, plugin_meta: Optional[MagicMock] = None, owner: bool = True):
+        """Return the broker, with its user, plugin and plugin_meta replaced.
+
+        :param owner: Whether the user may change the plugin. These tests are about the plugin, not the
+            ownership rule, so the broker's answer is set directly.
+        """
         broker = self.broker  # type: ignore[attr-defined]
-        self._patch_broker_property("user", MagicMock(is_staff=staff))
-        # the user is a test double without a profile of its own, which user_administers_account() requires of
-        # staff: these tests are about the plugin, not the admin rule, so the broker's answer is set directly.
-        self._patch_broker_property("administers_account", staff)
+        self._patch_broker_property("user", MagicMock())
+        ownership_error = None
+        if not owner:
+            ownership_error = SAMBrokerPermissionError("belongs to another user")
+        ownership_patcher = patch.object(broker, "verify_ownership", side_effect=ownership_error)
+        ownership_patcher.start()
+        self.addCleanup(ownership_patcher.stop)  # type: ignore[attr-defined]
         if plugin is not None:
             if self.apply_builds_plugin and isinstance(plugin, self.plugin_class):
                 patcher = patch(f"{self.broker_module}.{self.plugin_class.__name__}", type(plugin))
@@ -105,12 +112,12 @@ class PluginBrokerEdgeCasesMixin:
         with self.assertRaises(SAMBrokerError):  # type: ignore[attr-defined]
             broker.apply(self.request, **self.kwargs)  # type: ignore[attr-defined]
 
-    def test_apply_requires_an_admin(self):
-        """Apply() refuses to run for a non-staff user."""
+    def test_apply_refuses_another_users_plugin(self):
+        """Apply() refuses to change a plugin that the user may not change."""
         if self.apply_builds_plugin:
             return
-        broker = self._ready_broker(staff=False)
-        with self.assertRaises(SAMBrokerError):  # type: ignore[attr-defined]
+        broker = self._ready_broker(owner=False)
+        with self.assertRaises(SAMBrokerPermissionError):  # type: ignore[attr-defined]
             broker.apply(self.request, **self.kwargs)  # type: ignore[attr-defined]
 
     def test_apply_requires_a_plugin(self):
@@ -192,10 +199,10 @@ class PluginBrokerEdgeCasesMixin:
         with self.assertRaises(SAMBrokerError):  # type: ignore[attr-defined]
             broker.delete(self.request, **self.kwargs)  # type: ignore[attr-defined]
 
-    def test_delete_requires_an_admin(self):
-        """Delete() refuses to run for a non-staff user."""
-        broker = self._ready_broker(staff=False)
-        with self.assertRaises(SAMBrokerError):  # type: ignore[attr-defined]
+    def test_delete_refuses_another_users_plugin(self):
+        """Delete() refuses to delete a plugin that the user may not change."""
+        broker = self._ready_broker(owner=False)
+        with self.assertRaises(SAMBrokerPermissionError):  # type: ignore[attr-defined]
             broker.delete(self.request, **self.kwargs)  # type: ignore[attr-defined]
 
     def test_delete_rejects_a_plugin_of_the_wrong_type(self):

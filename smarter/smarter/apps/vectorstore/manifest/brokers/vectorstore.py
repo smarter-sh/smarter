@@ -196,13 +196,10 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         return self._vectorstore
 
     def owned_vectorstore(self, command: SmarterJournalCliCommands) -> VectorstoreMeta:
-        """The Vectorstore, if the user is staff and owns it."""
+        """The Vectorstore, if the user is a superuser."""
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind, command=command)
-        if not (self.user_profile.user.is_staff or self.user_profile.user.is_superuser):
-            raise SAMVectorstoreBrokerError(
-                f"Only account admins may {command.value} a {self.kind}.", thing=self.kind, command=command
-            )
+        self.constrain_to_superuser(command)
         vectorstore = self.vectorstore
         if vectorstore is None or (
             vectorstore.user_profile_id != self.user_profile.pk  # type: ignore[attr-defined]
@@ -472,10 +469,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             )
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind, command=command)
-        if not (self.user_profile.user.is_staff or self.user_profile.user.is_superuser):
-            raise SAMVectorstoreBrokerError(
-                f"Only account admins may apply a {self.kind}.", thing=self.kind, command=command
-            )
+        self.constrain_to_superuser(command)
         spec = self.manifest.spec
         provider = self.resolve_provider(spec.embeddings.provider)
         connection = self.resolve_connection(spec.connection)

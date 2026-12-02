@@ -964,6 +964,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                 thing=self.kind,
                 command=command,
             )
+        self.verify_ownership(self.connection, command)
 
         try:
             password_name = self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PASSWORD.value)
@@ -1159,6 +1160,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.delete.__name__)
+        self.verify_ownership(self.connection, command)
         self.verify_no_dependencies(command)
         if self.connection:
             try:

@@ -275,8 +275,8 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         self.assertTrue(self.validate_get(self.broker.get(self.request, **self.kwargs)))
         self.assertTrue(self.validate_example_manifest(self.broker.example_manifest(self.request)))
 
-    def test_staff_only(self):
-        """Test that a user who is not staff may not apply, nor delete, a Vectorstore."""
+    def test_superuser_only(self):
+        """Test that a user who is not a superuser may not apply a Vectorstore."""
         # pylint: disable=import-outside-toplevel
         from smarter.lib.drf.models import SmarterAuthToken
 

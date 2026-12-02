@@ -86,6 +86,7 @@ from .error_classes import (
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
+    SAMBrokerPermissionError,
     SAMBrokerReadOnlyError,
 )
 from .result import SAMBrokerCommandResult
@@ -1793,6 +1794,55 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             self._dependency_references_only = False
             self._dependencies = memoized
         return references
+
+    def verify_ownership(
+        self, instance: Optional[MetaDataWithOwnershipModel], command: SmarterJournalCliCommands
+    ) -> None:
+        """Raise unless the user may change a resource that already exists.
+
+        Any user may change the resources they own. An account's administrators may also change every
+        resource in their account, and superusers every resource. A broker that finds a resource among
+        those the user can read, which includes resources that other users own, calls this before it
+        changes or deletes it.
+
+        :param instance: The resource's row, or None if it doesn't exist yet, which anyone may create.
+        :param command: The command that is being processed.
+        :raises SAMBrokerPermissionError: If the resource exists and the user may not change it.
+
+        .. seealso::
+
+            :meth:`~smarter.apps.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_ownership_permission_for`
+        """
+        if instance is None:
+            return
+        model_class = type(instance)
+        rows = model_class.objects.filter(pk=instance.pk)
+        owned = rows.with_ownership_permission_for(self.user)
+        if owned.exists():
+            return
+        raise SAMBrokerPermissionError(
+            f"{self.kind} {self.name} belongs to another user. You can only change your own {self.kind} manifests.",
+            thing=self.kind,
+            command=command,
+        )
+
+    def constrain_to_superuser(self, command: SmarterJournalCliCommands) -> None:
+        """Raise unless the user is a superuser.
+
+        A broker calls this before a command that changes, or shows, what belongs to the whole platform
+        rather than to one account, e.g. applying an Account, a User or a Provider.
+
+        :param command: The command that is being processed.
+        :raises SAMBrokerPermissionError: If the user isn't a superuser.
+        """
+        user = self.user
+        if isinstance(user, User) and user.is_superuser:
+            return
+        raise SAMBrokerPermissionError(
+            f"Only superusers can {command.value} {self.kind} manifests.",
+            thing=self.kind,
+            command=command,
+        )
 
     def verify_no_dependencies(self, command: Optional[SmarterJournalCliCommands] = None) -> None:
         """Raise an error if other resources depend on this resource.

@@ -604,12 +604,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 thing=self.kind,
                 command=command,
             )
-        if not self.administers_account:
-            raise SAMProviderBrokerError(
-                message="Only account admins can apply provider manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         readonly_fields = [
             "id",
@@ -842,12 +837,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 thing=self.kind,
                 command=command,
             )
-        if not self.administers_account:
-            raise SAMProviderBrokerError(
-                message="Only account admins can delete providers.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not isinstance(self.params, dict):
             raise SAMBrokerNotImplementedError(message="Params must be a dictionary", thing=self.kind, command=command)
