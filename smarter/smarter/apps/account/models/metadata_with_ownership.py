@@ -740,8 +740,10 @@ class MetaDataWithOwnershipModel(MetaDataModel):
                 )
                 return retval
             except cls.MultipleObjectsReturned as e:
+                # names are unique per user profile, not per account: several users of the account may
+                # each own a resource with this name.
                 raise SmarterValueError(
-                    f"Multiple {class_name} objects found for name '{name}' and account id {account_id}. This should not happen as there should be a unique constraint on name and account."
+                    f"Multiple {class_name} objects found for name '{name}' and account id {account_id}: several users of the account own one with this name."
                 ) from e
 
         @cache_results(cls.cache_expiration)
@@ -916,6 +918,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         This ensures that any updates to the instance are reflected in subsequent
         retrievals using the caching mechanism.
 
+        Each invalidation drops a cached copy, then looks the row up again. A lookup that fails
+        is ignored, because its cached copy is already gone: one by name finds nothing after a
+        rename, and one by name and account finds several rows when other users of the account
+        own a resource with the same name.
+
         :param args: Positional arguments for the save method.
         :param kwargs: Keyword arguments for the save method.
         """
@@ -937,6 +944,10 @@ class MetaDataWithOwnershipModel(MetaDataModel):
                     invalidate=True,
                 )
             except self.__class__.DoesNotExist:
+                pass
+            except SmarterValueError:
+                # names are unique per user profile, not per account, so the lookup by name and account
+                # finds several rows when other users of the account own a resource with this name.
                 pass
             try:
                 self.__class__.get_cached_objects(invalidate=True, user_profile=self.user_profile)

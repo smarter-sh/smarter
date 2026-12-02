@@ -1,6 +1,7 @@
 # pylint: disable=wrong-import-position
 """Test MetaDataModel model."""
 
+from logging import ERROR
 from unittest.mock import patch
 
 from django.db.models.query import QuerySet
@@ -10,6 +11,8 @@ from smarter.apps.account.tests.test_account_mixin import TestAccountMixin
 
 # our stuff
 from smarter.lib import logging
+from smarter.lib.django.models import metadata_model
+from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -66,9 +69,12 @@ class TestMetaDataModel(TestAccountMixin):
         self.addCleanup(Account.objects.filter(pk=first.pk).delete)
         second = Account.objects.create(name=shared_name, company_name="Second")
         self.addCleanup(Account.objects.filter(pk=second.pk).delete)
+        capture = WrappedLoggerCapture(self, metadata_model.logger)
         second.company_name = "Second, renamed"
         second.save()
         self.assertEqual(Account.objects.get(pk=second.pk).company_name, "Second, renamed")
+        # the invalidation expects the shared name, so it is not an error (#1133).
+        self.assertEqual(capture.messages(ERROR), [])
 
     def test_rename_invalidates_the_old_name(self):
         """After a rename, the old name no longer finds the row in the cache."""
