@@ -356,7 +356,10 @@ class MetaDataModel(TimestampedModel):
                 )
                 raise cls.DoesNotExist(f"{class_name} object with name '{name}' does not exist.") from e
             except cls.MultipleObjectsReturned as e:
-                logger.error(
+                # DEBUG: the raise tells the caller, which decides whether it is an error. A save of a
+                # row whose name other rows share, e.g. one user's profiles in several accounts,
+                # expects it: see invalidate_cached_name().
+                verbose_logger.debug(
                     "Multiple %s objects found for name '%s'.",
                     class_name,
                     name,

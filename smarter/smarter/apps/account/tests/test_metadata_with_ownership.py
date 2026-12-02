@@ -138,6 +138,19 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         self.mine.save()
         self.assertEqual(Secret.get_cached_object(pk=self.mine.pk).description, "changed")
 
+    def test_save_a_name_that_another_user_of_the_account_owns(self):
+        """Names are unique per user profile, so two users of one account may each own one, and save it (#1132)."""
+        theirs = self.secret(self.user_profile, self.name)
+        self.mine.description = "changed"
+        self.mine.save()
+        self.assertEqual(Secret.objects.get(pk=self.mine.pk).description, "changed")
+        theirs.description = "changed too"
+        theirs.save()
+        self.assertEqual(Secret.objects.get(pk=theirs.pk).description, "changed too")
+        # the lookup by name and account can't choose between them.
+        with self.assertRaises(SmarterValueError):
+            Secret.get_cached_object(name=self.name, account=self.account, invalidate=True)
+
     def test_user_without_profiles_has_no_permissions(self):
         """A user who has no user profile can read, and owns, nothing."""
         user = User.objects.create(username=f"test_no_profile_{self.hash_suffix}")
