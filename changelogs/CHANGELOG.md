@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.14-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.14-alpha.1...v1.0.14-alpha.2) (2026-12-02)
+
+### Bug Fixes
+
+* **account:** skip files that are not valid YAML in a repository apply ([ef4b5f2](https://github.com/smarter-sh/smarter/commit/ef4b5f2b3b53230de94429031eaa68b6dc1a3b46))
+* **secret:** type the model receivers' sender as the Secret class ([b43c721](https://github.com/smarter-sh/smarter/commit/b43c721724fddaa9ad66f65f0f9b273869d24e05))
+
 ## [1.0.14-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.13...v1.0.14-alpha.1) (2026-12-02)
 
 ### Bug Fixes
