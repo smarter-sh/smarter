@@ -85,6 +85,12 @@ class SAMBrokerDependenciesError(SAMBrokerError):
     error_label: ClassVar[str] = "dependency error"
 
 
+class SAMBrokerPermissionError(SAMBrokerError):
+    """Error for a broker command that the user isn't allowed to run, e.g. one that only an account's administrators may run."""
+
+    error_label: ClassVar[str] = "permission error"
+
+
 class SAMBrokerInternalError(SAMBrokerError):
     """Error for broker operations that result in an internal error, such as trying to create a resource that already exists."""
 
@@ -98,5 +104,6 @@ __all__ = [
     "SAMBrokerNotReadyError",
     "SAMBrokerNotFoundError",
     "SAMBrokerDependenciesError",
+    "SAMBrokerPermissionError",
     "SAMBrokerInternalError",
 ]

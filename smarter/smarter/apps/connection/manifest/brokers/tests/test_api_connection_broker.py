@@ -20,8 +20,8 @@ from smarter.apps.connection.manifest.models.api_connection.model import (
 from smarter.apps.connection.models import ApiConnection
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerError,
     SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
 )
 from smarter.lib.typing import required
 
@@ -213,15 +213,18 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
         self.assertEqual(connection.description, self.broker.manifest.metadata.description)  # type: ignore[union-attr]
         self.assertEqual(set(self.broker.manifest.metadata.tags or []), set(connection.tags_list))  # type: ignore[union-attr]
 
-    def test_base_class_apply_requires_staff(self):
-        """Test that the base broker's apply() refuses a user who isn't an account admin."""
-        # the broker's user is a superuser, who administers every account.
-        self.broker.user.is_staff = False  # type: ignore[union-attr]
-        self.broker.user.is_superuser = False  # type: ignore[union-attr]
-        self.addCleanup(setattr, self.broker.user, "is_staff", True)
-        self.addCleanup(setattr, self.broker.user, "is_superuser", True)
-        with self.assertRaises(SAMBrokerError):
-            SAMConnectionBaseBroker.apply(self.broker, self.request, **self.kwargs)
+    def test_base_class_apply_refuses_another_users_connection(self):
+        """Test that the base broker's apply() refuses a connection that the user doesn't own."""
+        self.apply_manifest()
+        self.addCleanup(ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile).delete)
+        with patch.multiple(
+            SAMApiConnectionBroker,
+            user=PropertyMock(return_value=self.non_admin_user),
+            user_profile=PropertyMock(return_value=self.non_admin_user_profile),
+        ):
+            broker = SAMApiConnectionBroker(request=self.request, manifest=self.manifest_data)
+            with self.assertRaises(SAMBrokerPermissionError):
+                SAMConnectionBaseBroker.apply(broker, self.request, **self.kwargs)
 
     def test_sam_connection_metadata_and_status(self):
         """Test that the common metadata and status are built from the applied connection."""
