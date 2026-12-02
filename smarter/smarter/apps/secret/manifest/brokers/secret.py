@@ -667,6 +667,9 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
         This method copies the manifest data to the corresponding Django ORM model and saves the model instance. Logging is performed to record the invocation and parameters.
 
+        Any user may apply a Secret. The Secret is looked up by its name and the user's own profile,
+        so applying creates or updates the user's own Secret, never another user's.
+
         .. note::
 
             tags are handled separately because they are of type TaggableManager and
@@ -703,13 +706,6 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         if not isinstance(self.user, User):
             raise SAMSecretBrokerError(
                 message="User not set for broker. Cannot apply manifest.",
-                thing=self.kind,
-                command=command,
-            )
-
-        if not self.administers_account:
-            raise SAMSecretBrokerError(
-                message="Only account admin can apply secret manifests.",
                 thing=self.kind,
                 command=command,
             )
@@ -929,13 +925,6 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         if not isinstance(self.user, User):
             raise SAMSecretBrokerError(
                 message="User not set for broker. Cannot delete manifest.",
-                thing=self.kind,
-                command=command,
-            )
-
-        if not self.administers_account:
-            raise SAMSecretBrokerError(
-                message="Only account admin can apply delete manifests.",
                 thing=self.kind,
                 command=command,
             )

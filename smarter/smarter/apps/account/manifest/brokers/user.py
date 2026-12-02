@@ -1132,12 +1132,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 thing=self.kind,
                 command=command,
             )
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can apply user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not self.manifest:
             raise SAMUserBrokerError("User manifest is not set", thing=self.kind, command=command)
@@ -1359,12 +1354,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can delete user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not self.brokered_user:
             raise SAMBrokerNotFoundError(f"Failed to delete {self.kind}. Not found", thing=self.kind, command=command)
@@ -1414,12 +1404,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can deploy user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if self.brokered_user:
             try:
@@ -1454,12 +1439,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can undeploy user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if self.brokered_user:
             try:
