@@ -34,6 +34,7 @@ from smarter.lib.manifest.broker import (
     SAMBrokerError,
     SAMBrokerInternalError,
     SAMBrokerNotFoundError,
+    SAMBrokerPermissionError,
 )
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -179,9 +180,14 @@ class TestApiCliV1BaseClass(ApiV1CliTestBase):
         self.assertIn("CSRF token missing or incorrect.", error)
 
     def test_a_session_with_its_csrf_token_succeeds(self):
-        """Control: a signed-in session that sends its cookie's token gets through."""
-        status, error = self.csrf_failure(cookie="a" * CSRF_SECRET_LENGTH, header="a" * CSRF_SECRET_LENGTH)
-        self.assertNotEqual(status, HTTPStatus.FORBIDDEN, error)
+        """Control: a signed-in session that sends its cookie's token gets past the CSRF check.
+
+        The private url describes an Account, which a user who isn't a superuser may not, so the
+        request still fails, with a 403 of its own: what matters is that it isn't a CSRF failure.
+        """
+        _, error = self.csrf_failure(cookie="a" * CSRF_SECRET_LENGTH, header="a" * CSRF_SECRET_LENGTH)
+        self.assertNotIn("CSRF", error)
+        self.assertIn("SAMBrokerPermissionError", error)
 
 
 class Temperature(BaseModel):
@@ -224,6 +230,7 @@ class TestCliExceptionClassification(SmarterTestBase):
             # a broker error that a database error caused is not the client's error
             (raised_from(SAMTestBrokerError("failed"), OperationalError("gone")), HTTPStatus.INTERNAL_SERVER_ERROR),
             (SAMBrokerNotFoundError("missing"), HTTPStatus.NOT_FOUND),
+            (SAMBrokerPermissionError("admins only"), HTTPStatus.FORBIDDEN),
             (SAMBrokerInternalError("bug"), HTTPStatus.INTERNAL_SERVER_ERROR),
             (APIV1CLIViewError("bug"), HTTPStatus.INTERNAL_SERVER_ERROR),
             (RuntimeError("bug"), HTTPStatus.INTERNAL_SERVER_ERROR),

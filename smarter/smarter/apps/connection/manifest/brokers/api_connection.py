@@ -810,9 +810,9 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         command = SmarterJournalCliCommands(self.apply.__name__)
         readonly_fields = ["id", "created_at", "updated_at", "tags"]
 
-        if not self.user or not self.administers_account:
+        if not self.user:
             raise SAMConnectionBrokerError(
-                message="Only account admins can apply api connection manifests.",
+                message="User not set for broker. Cannot apply manifest.",
                 thing=self.kind,
                 command=command,
             )
@@ -823,6 +823,7 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
                 thing=self.kind,
                 command=command,
             )
+        self.verify_ownership(self.connection, command)
 
         # update the spec
         api_key_name = to_snake_case(SAMApiConnectionSpecConnectionKeys.API_KEY.value)
@@ -1042,13 +1043,14 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         )
         command = SmarterJournalCliCommands(self.delete.__name__)
 
-        if not self.user or not self.administers_account:
+        if not self.user:
             raise SAMConnectionBrokerError(
-                message="Only account admins can delete api connection manifests.",
+                message="User not set for broker. Cannot delete manifest.",
                 thing=self.kind,
                 command=command,
             )
 
+        self.verify_ownership(self.connection, command)
         self.verify_no_dependencies(command)
         if self.connection:
             try:
