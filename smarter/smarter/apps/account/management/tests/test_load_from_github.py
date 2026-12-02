@@ -13,6 +13,7 @@ import tempfile
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
+import yaml
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
@@ -21,6 +22,7 @@ from smarter.apps.account.models import UserProfile
 from smarter.apps.account.repositories.loader import (
     RepositoryManifest,
     load_ignore_spec,
+    yaml_error_message,
 )
 from smarter.apps.account.repositories.owners import (
     OWNERS_CONFIG,
@@ -47,6 +49,13 @@ from smarter.lib.unittest.sam_apps import disabled_sam_apps
 LOADER_MODULE = "smarter.apps.account.repositories.loader"
 """Where the command's loader looks up what the tests patch: see RepositoryLoader."""
 URL = "https://github.com/smarter-sh/no-such-repo"
+HELM_TEMPLATE = (
+    "apiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    metadata:\n      annotations:\n"
+    '        checksum/code: "{{ .Files.Get "files/bot.py" | sha256sum }}"\n'
+)
+"""A Helm chart's template, which isn't valid YAML until Helm renders it (issue #1137)."""
+BROKEN_MANIFEST = "apiVersion: smarter.sh/v1\nkind: Secret\nmetadata:\n  name: [broken\n"
+"""A Smarter manifest that isn't valid YAML."""
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -155,6 +164,57 @@ class TestLoadFromGithub(TestAccountMixin):
         self.assertIn("Skipped not-smarter.yaml", output)
         self.assertIn("Skipped empty.yaml", output)
         self.assertNotIn("dependabot", output)
+
+    def test_a_file_that_is_not_valid_yaml_is_skipped(self):
+        """Test that a Helm template or a multi-document file is skipped, and the manifests next to it are found."""
+        root = self.repo(
+            {
+                "helm/templates/deployment.yaml": HELM_TEMPLATE,
+                "k8s/all.yaml": "apiVersion: v1\nkind: ConfigMap\n---\napiVersion: v1\nkind: Service\n",
+                "secrets/s.yaml": manifest("Secret", "s"),
+            }
+        )
+        command = Command(stdout=StringIO())
+        manifests = command.find_manifests(root)
+        self.assertEqual([m.path for m in manifests], ["secrets/s.yaml"])
+        self.assertIsNone(manifests[0].error)
+        output = command.stdout.getvalue()
+        self.assertIn("Skipped helm/templates/deployment.yaml: it is not valid YAML, nor a Smarter manifest.", output)
+        self.assertIn("Skipped k8s/all.yaml: it is not valid YAML, nor a Smarter manifest.", output)
+
+    def test_a_smarter_manifest_that_is_not_valid_yaml_is_found_with_its_error(self):
+        root = self.repo(
+            {
+                "secrets/broken.yaml": BROKEN_MANIFEST,
+                "secrets/two.yaml": manifest("Secret", "a") + "---\n" + manifest("Secret", "b"),
+            }
+        )
+        manifests = Command(stdout=StringIO()).find_manifests(root)
+        self.assertEqual([m.path for m in manifests], ["secrets/broken.yaml", "secrets/two.yaml"])
+        broken, two = manifests
+        self.assertEqual((broken.kind, broken.name, broken.manifest), ("Secret", "", {}))
+        self.assertTrue(str(broken.error).startswith("It is not valid YAML: line 5, column 1: "), broken.error)
+        self.assertIn("expected a single document in the stream", str(two.error))
+
+    def test_a_broken_manifest_without_a_kind_line(self):
+        root = self.repo({"broken.yaml": '  apiVersion: "smarter.sh/v1"\nkind: [\n'})
+        manifests = Command(stdout=StringIO()).find_manifests(root)
+        self.assertEqual([(m.path, m.kind) for m in manifests], [("broken.yaml", "")])
+        self.assertEqual(manifests[0].rank, len(SAMKinds.apply_order()))
+
+    def test_yaml_error_message(self):
+        with self.assertRaises(yaml.YAMLError) as context:
+            yaml.safe_load(HELM_TEMPLATE)
+        message = yaml_error_message(context.exception)
+        self.assertEqual(
+            message,
+            "line 7, column 40: while parsing a block mapping, expected <block end>, but found '<scalar>'",
+        )
+        self.assertNotIn("\n", message)
+        no_mark = yaml.MarkedYAMLError(problem="bad")
+        self.assertEqual(yaml_error_message(no_mark), "bad")
+        self.assertEqual(yaml_error_message(yaml.MarkedYAMLError()), "it can't be parsed")
+        self.assertEqual(yaml_error_message(yaml.YAMLError("two\n  lines")), "two lines")
 
     # -------------------------------------------------------------------------
     # applying
@@ -345,6 +405,23 @@ class TestLoadFromGithub(TestAccountMixin):
             with self.assertRaisesRegex(CommandError, r"1 of the 2 manifests .* failed:\na.yaml: a.yaml: ValueError"):
                 self.run_command()
         self.assertEqual(apply.call_count, 2)
+
+    def test_a_file_that_is_not_valid_yaml_does_not_stop_the_others(self):
+        """Test that a Helm template is skipped, and a broken manifest fails, with its path, after the rest are applied."""
+        self.use_repo(
+            self.repo(
+                {
+                    "helm/templates/deployment.yaml": HELM_TEMPLATE,
+                    "secrets/broken.yaml": BROKEN_MANIFEST,
+                    "secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n"),
+                }
+            )
+        )
+        with self.assertRaisesRegex(
+            CommandError, r"1 of the 2 manifests .* failed:\nsecrets/broken.yaml: It is not valid YAML: line 5"
+        ):
+            self.run_command()
+        self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
 
     def test_a_repository_without_manifests_fails(self):
         self.use_repo(self.repo({"README.md": "# nothing here\n"}))
