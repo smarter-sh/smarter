@@ -682,6 +682,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=command,
             )
+        self.verify_ownership(self.plugin_meta_in_account(), command)
         try:
             self._plugin = ApiPlugin(
                 user_profile=self.user_profile,
@@ -775,12 +776,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=command,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can delete api plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta, command)
 
         self.set_and_verify_name_param(command=command)
         if not isinstance(self.plugin, ApiPlugin):

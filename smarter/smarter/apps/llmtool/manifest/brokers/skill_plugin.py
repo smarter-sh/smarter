@@ -777,14 +777,9 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can apply skill plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta_in_account(), command)
 
-        # an account admin who applies a manifest gets the current skill, rather than a cached
+        # a user who applies a manifest gets the current skill, rather than a cached
         # copy. This must precede the first access of self.plugin, which retrieves the skill.
         source = self.manifest.spec.skillData.source if self.manifest else None
         if source:
@@ -893,12 +888,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can delete skill plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta, command)
 
         if not isinstance(self.plugin, SkillPlugin):
             raise SAMPluginBrokerError(

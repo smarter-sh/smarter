@@ -672,12 +672,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=command,
             )
 
-        if not self.user.is_superuser:
-            raise SAMAccountBrokerError(
-                message="Only superusers can view accounts.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -796,12 +791,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=command,
             )
 
-        if not self.user.is_superuser:
-            raise SAMAccountBrokerError(
-                message="Only superusers can apply account manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         readonly_fields = ["id", "created_at", "updated_at", "account_number", "tags"]
 
@@ -893,12 +883,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=command,
             )
 
-        if not self.user.is_superuser:
-            raise SAMAccountBrokerError(
-                message="Only superusers can view accounts.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not self.brokered_account:
             raise SAMBrokerNotFoundError(message="No account found", thing=self.kind, command=command)

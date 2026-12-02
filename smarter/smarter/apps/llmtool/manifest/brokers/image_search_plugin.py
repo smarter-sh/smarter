@@ -719,12 +719,7 @@ class SAMImageSearchPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can apply image search plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta_in_account(), command)
 
         if not self.plugin:
             raise SAMPluginBrokerError(
@@ -829,12 +824,7 @@ class SAMImageSearchPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can delete image search plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta, command)
 
         if not isinstance(self.plugin, ImageSearchPlugin):
             raise SAMPluginBrokerError(

@@ -19,16 +19,15 @@ a battery of verification checks confirming that a provider's models are compati
 with the Smarter Resource feature set, and it re-runs those checks periodically
 so compatibility doesn't silently drift over time.
 
-How these features get deployed depends on the installation. Some organizations
-restrict Provider onboarding to internal administrators and treat it purely as
-an admin function. Others open it up publicly, letting independent LLM providers
-register themselves and self-onboard their models directly.
+A Provider belongs to the platform as a whole, so onboarding one is a platform
+administrator's job: only a superuser may apply or delete a Provider. Every
+account may use the Providers that the platform offers.
 
 
 .. note::
 
-  The Smarter Provider app is included in v0.11.0 and later. It shifts management of LLM provider
-  API credentials from an IT and DevOps responsibility to the Account administrators.
+  The Smarter Provider app is included in v0.11.0 and later. It moves the management of LLM provider
+  API credentials from configuration files and deployment scripts into Provider manifests.
 
 
 .. seealso::

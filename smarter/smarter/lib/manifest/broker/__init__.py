@@ -16,6 +16,7 @@ from .error_classes import (
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
+    SAMBrokerPermissionError,
     SAMBrokerReadOnlyError,
 )
 
@@ -33,5 +34,6 @@ __all__ = [
     "SAMBrokerNotReadyError",
     "SAMBrokerNotFoundError",
     "SAMBrokerDependenciesError",
+    "SAMBrokerPermissionError",
     "SAMBrokerInternalError",
 ]
