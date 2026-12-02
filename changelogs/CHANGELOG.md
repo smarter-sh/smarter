@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.14-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.13...v1.0.14-alpha.1) (2026-12-02)
+
+### Bug Fixes
+
+* **account:** save a resource whose name another user of the account owns ([9e18e93](https://github.com/smarter-sh/smarter/commit/9e18e9350eaacd81a4c92c7add412c559961d708)), closes [#1132](https://github.com/smarter-sh/smarter/issues/1132) [#1133](https://github.com/smarter-sh/smarter/issues/1133) [#1132](https://github.com/smarter-sh/smarter/issues/1132) [#1133](https://github.com/smarter-sh/smarter/issues/1133)
+* **secret:** name a Secret as "Secret <name>" in every receiver's log message ([f0e0b6b](https://github.com/smarter-sh/smarter/commit/f0e0b6b428568f37145c12d37504702eb6c9b6af)), closes [#1135](https://github.com/smarter-sh/smarter/issues/1135) [#1135](https://github.com/smarter-sh/smarter/issues/1135)
+
 ## [1.0.13](https://github.com/smarter-sh/smarter/compare/v1.0.12...v1.0.13) (2026-12-01)
 
 ### Bug Fixes
