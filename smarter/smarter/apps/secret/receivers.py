@@ -64,7 +64,7 @@ def secret_log_dict(secret: Secret) -> SmarterDictType:
 
 
 @receiver(post_save, sender=Secret)
-def secret_post_save(sender: Secret, instance: Secret, created, **kwargs):
+def secret_post_save(sender: type[Secret], instance: Secret, created, **kwargs):
     """
     Log a saved Secret, without its encrypted value.
 
@@ -83,7 +83,7 @@ def secret_post_save(sender: Secret, instance: Secret, created, **kwargs):
 
 
 @receiver(post_delete, sender=Secret)
-def secret_post_delete(sender: Secret, instance: Secret, **kwargs):
+def secret_post_delete(sender: type[Secret], instance: Secret, **kwargs):
     """
     Log a deleted Secret.
 

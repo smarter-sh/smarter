@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.secret import receivers
+from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import factory_secret_teardown, secret_factory
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
@@ -83,8 +84,8 @@ class TestSecretLogging(TestAccountMixin):
         transformer = MagicMock(secret=self.secret, id=self.secret.id, user_profile=self.user_profile)
         transformer.name = self.secret.name
         capture = WrappedLoggerCapture(self, receivers.logger)
-        receivers.secret_post_save(sender=None, instance=self.secret, created=False)
-        receivers.secret_post_delete(sender=None, instance=self.secret)
+        receivers.secret_post_save(sender=Secret, instance=self.secret, created=False)
+        receivers.secret_post_delete(sender=Secret, instance=self.secret)
         receivers.secret_created_receiver(sender=None, secret=self.secret)
         receivers.secret_edited_receiver(sender=None, secret=self.secret)
         receivers.secret_deleted_receiver(sender=None, secret_id=self.secret.id, secret_name=self.secret.name)
