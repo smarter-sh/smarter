@@ -476,7 +476,7 @@ def discover(
     pairs = []
     for position, item in enumerate(manifests):
         row = RepositoryApplyManifest.objects.create(
-            repository_apply=run, position=position, path=item.path, kind=item.kind, name=item.name[:255]
+            repository_apply=run, position=position, path=item.path, kind=item.kind[:64], name=item.name[:255]
         )
         pairs.append((row, item))
     return pairs
