@@ -55,6 +55,12 @@ Each account can have its own administrators. A member whose profile in an accou
 to: the head of a department administers the department, without becoming an administrator of the company. Unlike
 a staff user, an account's administrator has no access to the Django admin site, and can't make anyone staff.
 
+Any user may apply and delete resources of their own, such as Secrets, Connections and Plugins, and can't change
+those that another user owns. An account's administrators may also change every resource in their account.
+Accounts, Users, Providers and Vectorstores belong to the platform as a whole, and only a superuser may apply,
+delete, deploy or undeploy them. A request that breaks one of these rules is refused with a
+``SAMBrokerPermissionError``, and HTTP status 403.
+
 The design, and the alternatives that were considered, are in :doc:`ADR-036 <../../../adr/036-account-hierarchy>`.
 
 

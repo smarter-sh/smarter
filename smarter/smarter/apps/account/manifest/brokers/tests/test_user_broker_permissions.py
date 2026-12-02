@@ -9,7 +9,11 @@ from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.secret.models import Secret
 from smarter.lib.journal.enum import SmarterJournalCliCommands
-from smarter.lib.manifest.broker import SAMBrokerNotFoundError, SAMBrokerNotReadyError
+from smarter.lib.manifest.broker import (
+    SAMBrokerNotFoundError,
+    SAMBrokerNotReadyError,
+    SAMBrokerPermissionError,
+)
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 ADMIN_COMMANDS = ("apply", "delete", "deploy", "undeploy")
@@ -51,26 +55,26 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             with self.subTest(command=command), self.assertRaises(SAMUserBrokerError):
                 getattr(broker, command)(self.request)
 
-    def test_admin_commands_require_staff(self):
-        """Apply, delete, deploy and undeploy refuse a non-staff user."""
+    def test_admin_commands_require_a_superuser(self):
+        """Apply, delete, deploy and undeploy refuse a user who isn't a superuser."""
         broker = self.broker
         self.patch_property("user", self.non_admin_user)
+        self.patch_property("user_profile", self.non_admin_user_profile)
         for command in ADMIN_COMMANDS:
-            with self.subTest(command=command), self.assertRaises(SAMUserBrokerError):
+            with self.subTest(command=command), self.assertRaises(SAMBrokerPermissionError):
                 getattr(broker, command)(self.request)
 
-    def test_account_admin_may_apply(self):
-        """A user whose profile has is_account_admin may apply a User manifest, though they aren't staff."""
+    def test_an_account_admin_is_refused(self):
+        """An account's administrator who isn't a superuser may not apply, delete, deploy or undeploy a User."""
         member = UserProfile.objects.get(pk=self.non_admin_user_profile.pk)
         member.is_account_admin = True
         broker = self.broker
         self.patch_property("user", self.non_admin_user)
         self.patch_property("user_profile", member)
-        self.patch_property("account", self.account)
-        self.patch_property("brokered_user", None)
-        # check_authority_over_user() lets it through; nothing else is under test here.
-        broker.check_authority_over_user(SmarterJournalCliCommands.APPLY)
         self.assertTrue(broker.administers_account)
+        for command in ADMIN_COMMANDS:
+            with self.subTest(command=command), self.assertRaises(SAMBrokerPermissionError):
+                getattr(broker, command)(self.request)
 
     def test_another_accounts_user_is_refused(self):
         """An account's administrator can't change a user who doesn't belong to their account."""
