@@ -39,6 +39,7 @@ from smarter.apps.mcpclient.manifest.models.mcpclient.status import SAMMCPClient
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.serializers import MCPClientSerializer
 from smarter.apps.secret.models import Secret
+from smarter.apps.secret.utils import resolve_secret
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalCliCommands
@@ -173,29 +174,23 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def resolve_secret(self, name: Optional[str]) -> Optional[Secret]:
         """
-        Return the Secret named ``name`` that the broker's user may read.
+        Return the Secret named ``name`` that the broker's user may send to the MCP server.
 
-        The user's own Secret takes precedence over one that is shared with them.
+        Their own, else one of their account's that they may manage, never another account's: see
+        :func:`smarter.apps.secret.utils.resolve_secret`.
 
         :param name: The name of the Secret, or ``None``.
         :returns: The Secret, or ``None`` if ``name`` is ``None``.
-        :raises SAMBrokerNotFoundError: If the user has no Secret by that name.
+        :raises SAMBrokerNotFoundError: If the user may use no Secret by that name.
         """
         if not name:
             return None
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
-        secret = Secret.objects.filter(name=name, user_profile=self.user_profile).first()
-        if secret is None:
-            secret = (
-                Secret.objects.filter(name=name)
-                .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-                .order_by("-updated_at")
-                .first()
-            )
+        secret = resolve_secret(name, self.user_profile)
         if secret is None:
             raise SAMBrokerNotFoundError(
-                f"Secret {name} not found, or not shared with {self.user_profile}.",
+                f"Secret {name} not found in the account of {self.user_profile}, or not yours to use.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )

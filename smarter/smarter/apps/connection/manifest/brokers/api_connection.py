@@ -855,7 +855,8 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
                         updated = True
                 elif getattr(self.connection, key, None) != value:
                     setattr(self.connection, key, value)
-                    logger.info("updating %s to %s", key, value)
+                    # the field's name only: its value may be a host, a user name or a url.
+                    logger.info("updating %s of %s %s", key, self.kind, self.connection.name)
                     updated = True
 
             if isinstance(self.connection, ApiConnection):

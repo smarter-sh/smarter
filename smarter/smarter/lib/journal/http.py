@@ -285,7 +285,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
 
     A server error (5xx) is logged at ERROR, with its stack trace. A client error
     (4xx), e.g. an invalid api key or a rejected manifest, is expected, so it is
-    logged at WARNING, without the stack trace.
+    logged at WARNING, without the stack trace. Neither log line has the ``client_note``.
 
     :param request: The original Django request object.
     :param e: The Python exception object that was raised.
@@ -301,6 +301,8 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
     :param include_stack_trace: Whether the response includes ``stack_trace``. Defaults to ``True``.
         Responses that a browser may receive, e.g. those of the Smarter Chat apis, pass ``False``:
         the stack trace of a server error is still logged, but is never sent to the client.
+    :param client_note: A note for the client that starts the description of the response it receives,
+        e.g. :data:`smarter.apps.api.v1.cli.views.base.BUG_REPORT`, or None. It is never logged.
     :param kwargs: Additional keyword arguments passed to the parent class.
 
     **Example error response JSON**, a :class:`~smarter.lib.journal.contract.models.SAMJournalApiErrorResponse`
@@ -338,6 +340,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
         description: Optional[str] = None,
         status: int = HTTPStatus.INTERNAL_SERVER_ERROR.value,
         include_stack_trace: bool = True,
+        client_note: Optional[str] = None,
         **kwargs,
     ):
         error_class = "Unknown Exception"
@@ -379,7 +382,8 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
             # the client's request was rejected, e.g. an invalid api key (401) or manifest (400):
             # expected, so a warning, and its stack trace is noise.
             logger.warning("%s", SmarterFormattedText.json(error_response.dump(include_stack_trace=False)))
-        data = error_response.dump(include_stack_trace=include_stack_trace)
+        client_response = error_response.with_note(client_note)
+        data = client_response.dump(include_stack_trace=include_stack_trace)
 
         super().__init__(
             request=request,

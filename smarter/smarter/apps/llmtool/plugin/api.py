@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 from cache_results import cache_results
 
-from smarter.apps.account.utils.hierarchy import resolve_by_name
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.llmtool.const import PluginCacheTtl
 from smarter.apps.llmtool.manifest.enum import (
@@ -488,12 +488,9 @@ class ApiPlugin(PluginBase):
             plugin_data_apiconnection: Optional[ApiConnection] = None
             account = self.user_profile.cached_account if self.user_profile else None
             if self.user_profile:
-                try:
-                    plugin_data_apiconnection = resolve_by_name(
-                        ApiConnection.objects, connection_name, self.user_profile  # type: ignore[arg-type]
-                    )
-                except ApiConnection.DoesNotExist:
-                    pass
+                plugin_data_apiconnection = resolve_by_name_or_none(
+                    ApiConnection.objects, connection_name, self.user_profile  # type: ignore[arg-type]
+                )
             if not plugin_data_apiconnection:
                 raise SmarterApiPluginError(
                     f"{self.formatted_class_name}.plugin_data_django_model() error: ApiConnection {connection_name} does not exist for account {account}, or is not shared with it."

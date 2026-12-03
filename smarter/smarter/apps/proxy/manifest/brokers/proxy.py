@@ -23,6 +23,7 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
 from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
 from smarter.apps.proxy.exceptions import ProxyNotFoundError
@@ -185,17 +186,17 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             return None
 
     def resolve_provider(self, name: str) -> Provider:
-        """The Provider named by spec.provider: the user's own, else the most recently updated one that they may read."""
+        """
+        The Provider named by spec.provider, the nearest: the user's own, else their account's, else that of the nearest.
+
+        account that shares with theirs, ending with the built-in ones. See
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+        """
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
-        provider = Provider.objects.filter(name=name, user_profile=self.user_profile).first()
-        if provider is None:
-            provider = (
-                Provider.objects.filter(name=name)
-                .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-                .order_by("-updated_at")
-                .first()
-            )
+        provider: Optional[Provider] = resolve_by_name_or_none(
+            Provider.objects, name, self.user_profile  # type: ignore[arg-type]
+        )
         if provider is None:
             raise SAMBrokerNotFoundError(
                 f"spec.provider: Provider {name} not found, or not shared with {self.user_profile}.",
