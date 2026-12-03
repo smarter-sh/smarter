@@ -19,6 +19,7 @@ from smarter.apps.api.v1.cli.views.base import (
     APIV1CLIViewBadRequestError,
     APIV1CLIViewError,
     CliBaseApiView,
+    bug_report_note,
     client_error_in,
     describe_exception,
     format_validation_error,
@@ -272,14 +273,22 @@ class TestCliExceptionClassification(SmarterTestBase):
         self.assertIn("app_name: too long", description)
         self.assertNotIn(BUG_REPORT, description)
 
+        # a 500's description names the exception; its bug report note is for the client only
         e = RuntimeError("unexpected")
         description = describe_exception(e, http_status_for_exception(e))
         assert description is not None
-        self.assertIn(BUG_REPORT, description)
+        self.assertNotIn(BUG_REPORT, description)
+        self.assertIn("RuntimeError", description)
         self.assertIn("unexpected", description)
 
         # other errors, e.g. not found, keep their own message
         self.assertIsNone(describe_exception(SAMBrokerNotFoundError("missing"), HTTPStatus.NOT_FOUND))
+
+    def test_bug_report_note(self):
+        """Test that only a 500 asks the client for a bug report."""
+        self.assertEqual(bug_report_note(HTTPStatus.INTERNAL_SERVER_ERROR.value), BUG_REPORT)
+        self.assertIsNone(bug_report_note(HTTPStatus.BAD_REQUEST.value))
+        self.assertIsNone(bug_report_note(HTTPStatus.NOT_FOUND.value))
 
 
 class TestCliBaseApiViewMembers(SmarterTestBase):
