@@ -1315,10 +1315,11 @@ alloy:
           // already masked: mask_string() and SqlConnection.get_connection_string() write
           // masks that start with "*", e.g. "api_key": "****abcd" and mysql://user:******@host.
           // The word must not end a longer word, e.g. "tokenSecret": "<name>", which names a
-          // Smarter Secret (#990). A JSON null, true or false is matched outside the capture
-          // group, which stage.replace then leaves as it is, e.g. "apiKeySecret": null.
+          // Smarter Secret (#990). A JSON null, true or false, or Python's None, True or False,
+          // is matched outside the capture group, which stage.replace then leaves as it is, e.g.
+          // "apiKeySecret": null, or 'password': None in a dict's repr (#1143).
           stage.replace {
-            expression = "(?i)(?:^|[^a-z])(?:password|passwd|secret|api_key|apikey)[\"']?\\s*[:=]\\s*(?:(?:null|true|false)(?:[\\s,}\\]]|$)|[\"']?([^\\s\"',}*][^\\s\"',}]{3,}))"
+            expression = "(?i)(?:^|[^a-z])(?:password|passwd|secret|api_key|apikey)[\"']?\\s*[:=]\\s*(?:(?:null|none|true|false)(?:[\\s,}\\]]|$)|[\"']?([^\\s\"',}*][^\\s\"',}]{3,}))"
             replace    = "<redacted>"
           }
           stage.replace {
