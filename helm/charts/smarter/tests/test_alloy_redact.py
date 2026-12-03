@@ -172,6 +172,13 @@ class TestAlloyKeepsWhatIsNotACredential(unittest.TestCase):
         self.assertEqual(redact('{"secret": true, "x": 1}'), '{"secret": true, "x": 1}')
         self.assertEqual(redact("api_key=false"), "api_key=false")
 
+    def test_python_literals(self):
+        """Python's None, True or False after a password key, e.g. in a dict's repr, is not a credential (#1143)."""
+        line = "{'password': None, 'proxy_password': None, 'port': 3306}"
+        self.assertEqual(redact(line), line)
+        self.assertEqual(redact("{'secret': True}"), "{'secret': True}")
+        self.assertEqual(redact("password=nonexistent1"), "password=<redacted>")
+
     def test_values_that_begin_like_literals(self):
         """A value that only begins with null, true or false is still redacted."""
         self.assertEqual(redact("password=nullified123"), "password=<redacted>")
