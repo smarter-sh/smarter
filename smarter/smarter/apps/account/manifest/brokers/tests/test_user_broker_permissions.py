@@ -3,6 +3,7 @@
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
 from smarter.apps.account.manifest.brokers.user import SAMUserBroker, SAMUserBrokerError
 from smarter.apps.account.manifest.models.user.spec import SAMUserAccountMembership
 from smarter.apps.account.models import Account, User, UserProfile
@@ -249,6 +250,21 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         member = self.throwaway_user(is_active=True)
         with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.set_password_from_secret(member, f"no_such_secret_{self.hash_suffix}")
+
+    def test_password_secret_of_another_account_is_not_found(self):
+        """A Secret of another account, the platform's included, never becomes a password, not even a superuser's."""
+        name = f"test_password_elsewhere_{self.hash_suffix}"
+        other_user, other_account, other_profile = mortal_user_factory()
+        self.addCleanup(Account.objects.filter(pk=other_account.pk).delete)
+        self.addCleanup(User.objects.filter(pk=other_user.pk).delete)
+        self.addCleanup(UserProfile.objects.filter(pk=other_profile.pk).delete)
+        for owner in (other_profile, get_cached_smarter_admin_user_profile()):
+            secret = Secret.objects.create(user_profile=owner, name=name, encrypted_value=Secret.encrypt("v"))
+            self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
+        member = self.throwaway_user(is_active=True)
+        self.patch_property("user", self.admin_user)
+        with self.assertRaisesRegex(SAMBrokerNotFoundError, "not yours to use"):
+            self.broker.set_password_from_secret(member, name)
 
     def test_commands_without_a_brokered_user(self):
         """Deploy and undeploy aren't ready, and delete and describe find nothing, without a brokered user."""

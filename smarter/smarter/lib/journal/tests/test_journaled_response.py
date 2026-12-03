@@ -183,3 +183,31 @@ class TestSmarterJournaledJsonErrorResponse(SmarterTestBase):
         self.assertNotIn("stacktrace", data["error"])
         self.assertEqual(data["error"]["description"], "Upstream failed.")
         self.assertIn("trace", str(mock_logger.error.call_args))
+
+    @patch("smarter.lib.journal.http.logger")
+    def test_client_note_is_sent_but_not_logged(self, mock_logger):
+        """Test that a client_note starts the description that the client receives, and is never logged."""
+        mock_request = Mock()
+        mock_request.build_absolute_uri.return_value = "http://testserver/api/"
+        mock_request.META = {}
+        mock_request.GET = {}
+        mock_request.POST = {}
+        mock_request.COOKIES = {}
+        mock_request.headers = {}
+        note = "Please contact support@example.com."
+        resp = SmarterJournaledJsonErrorResponse(
+            request=mock_request,
+            e=Exception("fail"),
+            thing="thing",
+            command="command",  # type: ignore[arg-type]  # a plain string stands in for the command
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            stack_trace="trace",
+            description="Something broke.",
+            client_note=note,
+        )
+        data = json.loads(resp.content.decode("utf-8"))
+        self.assertEqual(data["error"]["description"], f"{note} Something broke.")
+        mock_logger.error.assert_called_once()
+        logged = str(mock_logger.error.call_args)
+        self.assertIn("Something broke.", logged)
+        self.assertNotIn("support@example.com", logged)
