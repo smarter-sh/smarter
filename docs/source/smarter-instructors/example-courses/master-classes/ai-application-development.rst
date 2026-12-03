@@ -9,7 +9,7 @@ without saving the change; validate the JSON that comes back; stream progress to
 refuse what it must refuse; and run the same way on a laptop and in production. Smarter is a
 production platform for LLM applications that does all of this, and its code is public. Its
 `prompt handler
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_chat_provider.py>`__
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
 speaks the OpenAI API to every provider. Its `extensions
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__ are
 installable tool calls whose JSON Schema definitions are generated from Pydantic models. Its `plugins

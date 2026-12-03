@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's MCPClients' tools and instructions are injected into its prompts.
 
-This tests :meth:`OpenAISmarterClient.handle_mcp_clients` and the MCP branch of
-:meth:`OpenAISmarterClient.process_tool_call`, without calling an LLM.
+This tests :meth:`OpenAICompatibleHarness.handle_mcp_clients` and the MCP branch of
+:meth:`OpenAICompatibleHarness.process_tool_call`, without calling an LLM.
 
 .. note::
 
@@ -29,8 +29,8 @@ from smarter.apps.provider.services.text_completion.const import OpenAIMessageKe
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.lib import json
 from smarter.lib.typing import required
@@ -77,12 +77,12 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.link = LLMClientMCPClients.objects.create(llmclient=self.llmclient, mcpclient=self.mcpclient)
         self.addCleanup(LLMClientMCPClients.objects.filter(llmclient=self.llmclient).delete)
 
-    def provider(self) -> OpenAISmarterClient:
+    def provider(self) -> OpenAICompatibleHarness:
         """Return a chat provider for the test prompt, with a system and a user message."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAISmarterClient(
+        provider = OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -168,7 +168,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
                 type="function",
                 function=Function(name=f"mcp{self.mcpclient.id}_add_numbers", arguments=json.dumps({"a": 2, "b": 3})),
             )
-            with mock.patch.object(OpenAISmarterClient, "handle_tool_called") as handle_tool_called:
+            with mock.patch.object(OpenAICompatibleHarness, "handle_tool_called") as handle_tool_called:
                 provider.process_tool_call(tool_call)
         tool_message = required(provider.messages, "provider.messages")[-1]
         self.assertEqual(tool_message[OpenAIMessageKeys.MESSAGE_ROLE_KEY], OpenAIMessageKeys.TOOL_MESSAGE_KEY)

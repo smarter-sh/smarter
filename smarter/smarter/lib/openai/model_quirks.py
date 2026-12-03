@@ -2,7 +2,7 @@
 What OpenAI's models accept, learned at runtime and shared by every caller of the chat completions api.
 
 Reasoning models reject some parameters that older models accept. The chat providers
-(:mod:`smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider`) and the
+(:mod:`smarter.apps.provider.services.text_completion.lib.openai_compatible_harness`) and the
 Guardrails' LLM judge (:mod:`smarter.apps.guardrail.services.strategies.clients`) both call the api,
 and both learn which models these are: a model that rejects a request is added to a set here, so that
 each process pays for the failed request at most once per model, whichever caller made it. The sets

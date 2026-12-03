@@ -352,7 +352,7 @@ and only inside functions.
   tool that writes, or whose result depends on who calls it.
 - **A conversation's first message** has its answer cached by
   `provider/services/text_completion/lib/prompt_cache.py`, only when every tool
-  it called is cacheable, as `OpenAISmarterClient.tool_call_is_cacheable()`
+  it called is cacheable, as `OpenAICompatibleHarness.tool_call_is_cacheable()`
   decides. A new kind of tool must be added there.
 - A test that calls the same tool twice with the same arguments gets the cached
   result the second time: give each test its own arguments, or invalidate.

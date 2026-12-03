@@ -105,7 +105,7 @@ The Back End
        extends, the protocols that describe them, a passthrough view, and the Proxy, which
        forwards any request with the provider's key added.
      - `apps/provider/services/text_completion/lib/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib>`__
-       (``chat_provider_base.py``, ``openai_compatible_chat_provider.py``, ``protocols.py``),
+       (``chat_provider_base.py``, ``openai_compatible_harness/``, ``protocols.py``),
        `apps/provider/services/text_completion/providers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/providers.py>`__,
        `apps/prompt/api/v1/views/passthrough.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/prompt/api/v1/views/passthrough.py>`__,
        `apps/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/proxy>`__
@@ -116,7 +116,7 @@ The Back End
      - `apps/prompt/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/prompt/models>`__
        (``prompt.py``, ``prompt_history.py``),
        `apps/provider/services/text_completion/lib/mixins.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/mixins.py>`__,
-       `openai_compatible_chat_provider.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_chat_provider.py>`__
+       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``prep_first_request()``, ``prep_second_request()``),
        `apps/orchestrator/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/orchestrator/models>`__,
        :doc:`/smarter-resources/smarter-orchestrator`
@@ -140,7 +140,7 @@ Making the LLM Do Things
        fixed SQL injection through a tool's arguments.
        :doc:`ADR 008 </adr/008-function-calling>`.
      - `apps/llmtool/extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/toolkit.py>`__,
-       `openai_compatible_chat_provider.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_chat_provider.py>`__
+       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``process_tool_call()``, ``handle_extensions()``),
        `apps/provider/services/text_completion/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/utils.py>`__
        (``pair_tool_messages()``),
@@ -156,7 +156,7 @@ Making the LLM Do Things
        added MCP servers.
      - `apps/llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/base.py>`__
        (``customize_prompt()``),
-       `openai_compatible_chat_provider.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_chat_provider.py>`__
+       `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``openai_messages``, ``add_markdown_system_prompt()``, ``handle_plugin_selected()``,
        ``handle_mcp_clients()``),
        `apps/mcpclient/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/mcpclient/toolkit.py>`__
@@ -239,7 +239,7 @@ Production
      - Tests of the prompt handler, a Proxy test base class that installs a fake provider,
        recorded responses and streams, and Mock Service Worker handlers for Smarter Chat.
        :doc:`ADR 013 </adr/013-testing>`.
-     - `apps/provider/tests/test_openai_compatible_chat_provider_units.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/tests/test_openai_compatible_chat_provider_units.py>`__,
+     - `apps/provider/tests/test_openai_compatible_harness_units.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/provider/tests/test_openai_compatible_harness_units.py>`__,
        `apps/proxy/tests/base_classes.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/proxy/tests/base_classes.py>`__,
        `apps/proxy/tests/data/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/proxy/tests/data>`__,
        `smarter.sh-chat: src/mocks/handlers.ts <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/react/packages/smarter.sh-chat/src/mocks/handlers.ts>`__
