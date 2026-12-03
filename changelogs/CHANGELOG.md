@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.17-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.17-alpha.1...v1.0.17-alpha.2) (2026-12-03)
+
+### Bug Fixes
+
+* **account:** resolve referenced resources by the sharing rule ([4a1e9b5](https://github.com/smarter-sh/smarter/commit/4a1e9b5e68b5abf442632ad9ee40f8a36c85c154))
+
 ## [1.0.17-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.16...v1.0.17-alpha.1) (2026-12-03)
 
 ### Bug Fixes
