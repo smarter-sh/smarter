@@ -33,7 +33,8 @@ deploy or undeploy a User, and their manifest may list any account.
 A manifest never holds a password. ``spec.config.passwordSecret`` names a :doc:`Secret <../../secret/resources/secret>`
 instead, whose value becomes the user's password each time the manifest is applied, e.g. the published password of
 the demonstration users of the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
-Only a superuser may set it.
+Only a superuser may set it, and only from a Secret of their own or of their own account: unlike other references,
+a Secret is never found in an account that shares with theirs, nor in the Smarter account.
 
 Technical References
 --------------------
