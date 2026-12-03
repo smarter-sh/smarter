@@ -216,6 +216,27 @@ def resolve_by_name(queryset: "SmarterQuerySetWithPermissions[_RT]", name: str, 
     return retval
 
 
+def resolve_by_name_or_none(
+    queryset: "SmarterQuerySetWithPermissions[_RT]", name: str, user_profile: "UserProfile"
+) -> Optional[_RT]:
+    """
+    The resource that a user profile means by ``name``, in its account tree, or ``None`` if it has none.
+
+    :func:`resolve_by_name`, for callers that answer a missing resource themselves, e.g. a broker that names it in
+    a not-found error.
+
+    :param queryset: The resources of one kind, e.g. ``PluginMeta.objects``.
+    :param name: The resource's name.
+    :param user_profile: The profile that names it, e.g. an LLMClient's owner.
+    :returns: The resource, or ``None`` if no account in the profile's tree has a resource of that name.
+    """
+    try:
+        retval: Optional[_RT] = resolve_by_name(queryset, name, user_profile)
+    except queryset.model.DoesNotExist:
+        retval = None
+    return retval
+
+
 __all__ = [
     "MAX_ACCOUNT_TREE_DEPTH",
     "READABLE_ACCOUNTS_CACHE_TIMEOUT",
@@ -223,5 +244,6 @@ __all__ = [
     "invalidate_readable_account_ids",
     "readable_account_ids",
     "resolve_by_name",
+    "resolve_by_name_or_none",
     "root_account_id",
 ]

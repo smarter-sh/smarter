@@ -8,6 +8,9 @@ from django.http import HttpRequest
 from pydantic_core import ValidationError
 from taggit.managers import TaggableManager, _TaggableManager
 
+from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
+from smarter.apps.account.models import Account, User, UserProfile
+from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
@@ -17,8 +20,9 @@ from smarter.apps.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpec,
     SAMLLMClientSpecConfig,
 )
-from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey
+from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey, LLMClientPlugin
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.apps.llmtool.models import PluginMeta
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.broker import (
@@ -360,7 +364,54 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
     def test_apply_of_a_new_llmclient_with_a_plugin_that_does_not_exist(self):
         """A new LLMClient whose manifest names a Plugin that doesn't exist isn't created."""
         broker = self.broker_of_a_new_llmclient("missing_plugin", plugins=["no_such_plugin"])
-        self.assert_failed_apply_leaves_no_llmclient(broker, "Plugin no_such_plugin not found")
+        self.assert_failed_apply_leaves_no_llmclient(broker, "Plugin no_such_plugin not found, or not shared")
+
+    def plugin(self, user_profile: UserProfile, name: str) -> PluginMeta:
+        """A Plugin that the test deletes afterwards."""
+        plugin_meta = PluginMeta.objects.create(
+            name=name,
+            description="A plugin for the LLMClient broker's tests.",
+            plugin_class="static",
+            version="1.0.0",
+            user_profile=user_profile,
+        )
+        self.addCleanup(PluginMeta.objects.filter(pk=plugin_meta.pk).delete)
+        return plugin_meta
+
+    def attached_plugins(self, broker: SAMLLMClientBroker) -> list[PluginMeta]:
+        """The Plugins that apply attached to the broker's LLMClient."""
+        llmclient = required(broker.llmclient, "broker.llmclient")
+        links = LLMClientPlugin.objects.filter(llmclient=llmclient).select_related("plugin_meta")
+        return [link.plugin_meta for link in links]
+
+    def test_apply_attaches_a_plugin_of_the_smarter_admin(self):
+        """A Plugin of the Smarter admin user, e.g. Stackademy's, is shared with every account, so a student may attach it."""
+        name = f"shared_plugin_{self.hash_suffix}"
+        admin_plugin = self.plugin(get_cached_smarter_admin_user_profile(), name)
+        self.assertNotEqual(self.user_profile.account_id, admin_plugin.user_profile.account_id)  # type: ignore[attr-defined]
+        broker = self.broker_of_a_new_llmclient("shared_plugin", plugins=[name])
+        broker.apply(self.request, **self.kwargs)
+        self.assertEqual(self.attached_plugins(broker), [admin_plugin])
+
+    def test_apply_prefers_the_users_own_plugin(self):
+        """The user's own Plugin wins over the Smarter admin's Plugin of the same name."""
+        name = f"own_plugin_{self.hash_suffix}"
+        self.plugin(get_cached_smarter_admin_user_profile(), name)
+        own_plugin = self.plugin(self.user_profile, name)
+        broker = self.broker_of_a_new_llmclient("own_plugin", plugins=[name])
+        broker.apply(self.request, **self.kwargs)
+        self.assertEqual(self.attached_plugins(broker), [own_plugin])
+
+    def test_apply_of_a_plugin_that_is_not_shared(self):
+        """Another account's Plugin, which it doesn't share, is not found."""
+        name = f"private_plugin_{self.hash_suffix}"
+        other_user, other_account, other_profile = mortal_user_factory()
+        self.addCleanup(Account.objects.filter(pk=other_account.pk).delete)
+        self.addCleanup(User.objects.filter(pk=other_user.pk).delete)
+        self.addCleanup(UserProfile.objects.filter(pk=other_profile.pk).delete)
+        self.plugin(other_profile, name)
+        broker = self.broker_of_a_new_llmclient("private_plugin", plugins=[name])
+        self.assert_failed_apply_leaves_no_llmclient(broker, f"Plugin {name} not found, or not shared")
 
     def test_apply_of_a_new_llmclient_with_an_api_key_that_does_not_exist(self):
         """A new LLMClient whose manifest names an API Key that doesn't exist isn't created."""

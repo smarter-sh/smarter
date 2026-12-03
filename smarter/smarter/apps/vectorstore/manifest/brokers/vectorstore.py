@@ -30,6 +30,7 @@ from django.utils.datastructures import MultiValueDict
 from rest_framework.serializers import ModelSerializer
 
 from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.api.v1.contract.models import CliApiDocuments
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError
@@ -212,13 +213,15 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
     # resolving names
     # -------------------------------------------------------------------------
     def resolve_provider(self, name: str) -> Provider:
-        """Spec.embeddings.provider: the user's own Provider, else the most recently updated one shared with them."""
+        """
+        Spec.embeddings.provider, the nearest: the user's own Provider, else their account's, else that of the nearest.
+
+        account that shares with theirs, ending with the built-in ones. See
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+        """
         assert self.user_profile is not None
-        provider = Provider.objects.filter(name=name, user_profile=self.user_profile).first() or (
-            Provider.objects.filter(name=name)
-            .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-            .order_by("-updated_at")
-            .first()
+        provider: Optional[Provider] = resolve_by_name_or_none(
+            Provider.objects, name, self.user_profile  # type: ignore[arg-type]
         )
         if provider is None:
             raise SAMBrokerNotFoundError(
@@ -229,15 +232,16 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         return provider
 
     def resolve_connection(self, name: Optional[str]) -> Optional[ApiConnection]:
-        """Spec.connection: the user's own ApiConnection, else one shared with them."""
+        """
+        Spec.connection, the nearest: the user's own ApiConnection, else their account's, else that of the nearest.
+
+        account that shares with theirs. See :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+        """
         if not name:
             return None
         assert self.user_profile is not None
-        connection = ApiConnection.objects.filter(name=name, user_profile=self.user_profile).first() or (
-            ApiConnection.objects.filter(name=name)
-            .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-            .order_by("-updated_at")
-            .first()
+        connection: Optional[ApiConnection] = resolve_by_name_or_none(
+            ApiConnection.objects, name, self.user_profile  # type: ignore[arg-type]
         )
         if connection is None:
             raise SAMBrokerNotFoundError(

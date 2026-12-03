@@ -130,9 +130,10 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
             _ = broker.manifest
 
     def test_resolvers_need_a_user_profile(self):
-        """Guardrails and MCP clients can't be resolved without a user profile."""
+        """Plugins, guardrails and MCP clients can't be resolved without a user profile."""
         broker = self.broker
         self.patch_property("user_profile", None)
+        self.assertIsNone(broker.resolve_plugin("any"))
         self.assertIsNone(broker.resolve_guardrail("any"))
         self.assertIsNone(broker.resolve_mcpclient("any"))
 
