@@ -185,6 +185,24 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
         manifest = required(self.broker.manifest, "broker.manifest")
         self.assertEqual(connection.timeout, manifest.spec.connection.timeout)
 
+    def test_apply_logs_field_names_not_values(self):
+        """Test that applying a changed field logs the field's name, never its value, e.g. a proxy host (#1143)."""
+        self.apply_manifest()
+        self.addCleanup(ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile).delete)
+        connection = required(self.broker.connection, "broker.connection")
+        manifest = required(self.broker.manifest, "broker.manifest")
+        proxy_host = required(manifest.spec.connection.proxyHost, "spec.connection.proxyHost")
+        connection.proxy_host = f"stale-{self.hash_suffix}.example.com"
+        connection.save()
+        with patch("smarter.apps.connection.manifest.brokers.api_connection.logger") as mock_logger:
+            self.apply_manifest()
+        connection.refresh_from_db()
+        self.assertEqual(connection.proxy_host, proxy_host)
+        logged = str(mock_logger.mock_calls)
+        self.assertIn("proxy_host", logged)
+        self.assertNotIn(proxy_host, logged)
+        self.assertNotIn("stale-", logged)
+
     def test_not_implemented(self):
         """Test that deploy(), undeploy(), prompt() and logs() are not implemented."""
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.prompt, self.broker.logs):
