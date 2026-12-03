@@ -35,7 +35,7 @@ class LLMSettings(BaseModel):
     :default: 5
     :raises SmarterConfigurationError: If the value is not a positive integer.
 
-    see: :meth:`smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.OpenAISmarterClient.handler`
+    see: :meth:`smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.harness`
     """
 
     @before_field_validator("max_tool_rounds")

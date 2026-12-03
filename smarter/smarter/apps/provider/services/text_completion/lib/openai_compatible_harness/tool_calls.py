@@ -1,0 +1,365 @@
+"""Answer the LLM's tool calls, and charge and record each one."""
+
+from typing import Callable, Optional, Union
+
+from openai.types.chat.chat_completion_message_tool_call import (
+    ChatCompletionMessageToolCall,
+    ChatCompletionMessageToolCallUnion,
+)
+from pydantic import JsonValue
+
+from smarter.apps.account.models import (
+    ChargeTypes,
+    SmarterBudgetExceededError,
+    UserProfile,
+    charge_authorization,
+)
+from smarter.apps.llmtool.manifest.controller import PluginController
+from smarter.apps.llmtool.models import PluginMeta
+from smarter.apps.llmtool.plugin.base import PluginBase
+from smarter.apps.llmtool.runner import ToolCallLabel, labeled_tool_calls
+from smarter.apps.llmtool.serializers import PluginMetaSerializer
+from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.prompt.models import Prompt
+from smarter.apps.prompt.receivers import (
+    llm_tool_requested,
+    llm_tool_responded,
+)
+from smarter.apps.prompt.signals import (
+    chat_plugin_called,
+    chat_tool_called,
+)
+from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+from smarter.apps.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.caching import (
+    PromptCacheMixin,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    should_log,
+)
+from smarter.apps.provider.services.text_completion.lib.protocols import (
+    SmarterChatCompletionResponseType,
+)
+from smarter.common.conf import smarter_settings
+from smarter.common.exceptions import (
+    SmarterConfigurationError,
+    SmarterValueError,
+)
+from smarter.common.utils import mask_identifier
+from smarter.lib import json, logging
+from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.logging.redis_log_handler import request_id_context
+from smarter.lib.typing import SmarterDictType
+
+base_logger = logging.getSmarterLogger(__name__)
+logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+
+
+class ToolCallsMixin(PromptCacheMixin):
+    """
+    Answer each of the LLM's tool calls with the plugin, MCP server, extension or Vectorsearch that it names.
+
+    A tool call is refused when a budget forbids charges to its plugin or MCP server. Each call is
+    charged to the resources that it used, and recorded. See :meth:`process_tool_call`.
+    """
+
+    harness: Callable[..., SmarterChatCompletionResponseType]
+    """
+    The prompt's entry point, :meth:`~.client.OpenAICompatibleHarness.harness`, which this mixin's signals name as their sender.
+
+    The class that uses this mixin defines it.
+    """
+
+    def handle_tool_called(
+        self, function_name: str, function_args: str, extra_resource_locators: Optional[list[str]] = None
+    ) -> None:
+        """
+        Handle a tool call by a function, an MCP server or an extension.
+
+        example: ext_weather_get_weather()
+
+        :param function_name: The name of the tool function called.
+        :type function_name: str
+        :param function_args: The arguments passed to the tool function.
+        :type function_args: str
+        :param extra_resource_locators: The record locators of any other resources that the tool
+            call used, e.g. an MCPClient, to include in the charge.
+        :type extra_resource_locators: Optional[list[str]]
+
+        :returns: None
+        :rtype: None
+        """
+        logger.debug("%s", function_name)
+        request = (self.first_iteration[_InternalKeys.REQUEST_KEY],)
+        response = (self.first_iteration[_InternalKeys.RESPONSE_KEY],)
+        chat_tool_called.send(
+            sender=self.harness,
+            prompt=self.prompt,
+            plugin=None,
+            function_name=function_name,
+            function_args=function_args,
+            request=request,
+            response=response,
+        )
+        # the model call's tokens were charged to the provider, the llmclient, the user and the account
+        # as its completion. The tool's charge goes to the tool's own resources, e.g. an MCPClient,
+        # so that those tokens are counted once for each resource.
+        resource_locators = list(extra_resource_locators or [])
+        if resource_locators:
+            self._create_charge_by_type(resource_locators, ChargeTypes.TOOL.value, charge_user=False)
+        self.db_create_chat_tool_call_record(
+            function_name=function_name, function_args=function_args, request=request, response=response
+        )
+
+    def handle_plugin_called(self, plugin: PluginBase) -> None:
+        """
+        Handle a plugin tool call.
+
+        example: SqlPlugin, ApiPlugin, StaticPlugin etc.
+
+        :param plugin: The plugin instance that was called.
+        :type plugin: PluginBase
+
+        :returns: None
+        :rtype: None
+        """
+        chat_plugin_called.send(
+            sender=self.harness,
+            prompt=self.prompt,
+            plugin=plugin,
+            input_text=self.input_text,
+        )
+        # the model call's tokens were charged to the provider, the llmclient, the user and the account
+        # as its completion. The plugin's charge goes to the plugin and its connection only, so that
+        # those tokens are counted once for each resource.
+        resource_locators = [plugin.plugin_meta.record_locator]  # type: ignore[union-attr]
+        if plugin.plugin_data and hasattr(plugin.plugin_data, "connection"):
+            resource_locators.append(plugin.plugin_data.connection.record_locator)  # type: ignore[union-attr]
+
+        self._create_charge_by_type(resource_locators, ChargeTypes.PLUGIN.value, charge_user=False)
+        self.db_create_chat_plugin_usage_record(prompt=self.prompt, plugin=plugin, input_text=self.input_text)
+
+    def process_tool_call(self, tool_call: ChatCompletionMessageToolCallUnion):
+        """
+        Process a tool call from the LLM.
+
+        This method handles both built-in tool calls
+        and plugin tool calls.
+
+        :param tool_call: The tool call data from the LLM.
+        :type tool_call: ChatCompletionMessageToolCallUnion
+
+        :returns: None
+        :rtype: None
+        """
+        logger.debug("called")
+        if not isinstance(tool_call, ChatCompletionMessageToolCall):
+            raise SmarterValueError(
+                f"{self.formatted_class_name}: tool_call must be a ChatCompletionMessageToolCall, got {type(tool_call)}. This is a bug."
+            )
+        tool_name = self.tool_display_name(tool_call.function.name)
+        llm_tool_requested.send(sender=self.process_tool_call, tool_call=tool_call.model_dump(), tool_name=tool_name)
+        if not tool_call:
+            raise SmarterValueError(f"{self.formatted_class_name}: tool_call is required")
+        serialized_tool_call: SmarterDictType = {}
+        plugin: Optional[PluginBase] = None
+        function_name = tool_call.function.name
+        if function_name not in self.available_functions:
+            raise SmarterConfigurationError(
+                f"{self.formatted_class_name}: function '{function_name}' not found in available functions: {self.available_functions}"
+            )
+
+        function_args = json.loads(tool_call.function.arguments)
+        serialized_tool_call["function_name"] = function_name
+        serialized_tool_call["function_args"] = function_args
+        self.append_message_tool_called(tool_call=tool_call, tool_name=tool_name)
+
+        function_response: JsonValue = None
+        extra_resource_locators: list[str] = []
+        budget_refusal = self.tool_budget_refusal(function_name)
+        # the tool worker's log says which tool, LLMClient and session each call was for.
+        with labeled_tool_calls(self.tool_call_label(tool_name)):
+            if budget_refusal is not None:
+                # a budget forbids charges to the plugin or MCP server, so the LLM is told why instead.
+                function_response = budget_refusal
+            elif self.extension_toolkit is not None and self.extension_toolkit.is_extension_function(function_name):
+                extension = self.extension_toolkit.extension_for(function_name)
+                function_response = self.extension_toolkit.call(function_name, function_args)
+                if extension is not None:
+                    serialized_tool_call[_InternalKeys.SMARTER_EXTENSION_KEY] = {
+                        "id": extension.pk,
+                        "slug": extension.slug,
+                        "version": extension.installed_version.version if extension.installed_version else None,
+                        "tool": self.extension_toolkit.tool_name_for(function_name),
+                    }
+
+            elif self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
+                mcpclient = self.mcp_toolkit.mcpclient_for(function_name)
+                function_response = self.mcp_toolkit.call(function_name, function_args)
+                if mcpclient is not None:
+                    serialized_tool_call[_InternalKeys.SMARTER_MCPCLIENT_KEY] = {
+                        "id": mcpclient.id,  # type: ignore[attr-defined]
+                        "name": mcpclient.name,
+                        "tool": self.mcp_toolkit.functions[function_name].tool_name,
+                    }
+                    extra_resource_locators.append(mcpclient.record_locator)
+
+            elif self.vectorsearch_toolkit is not None and self.vectorsearch_toolkit.is_vectorsearch_function(
+                function_name
+            ):
+                function_response = self.call_vectorsearch_tool(
+                    function_name, function_args, serialized_tool_call, extra_resource_locators
+                )
+
+            elif function_name.startswith(smarter_settings.function_calling_identifier_prefix):
+                plugin_id = int(function_name.rsplit("_", 1)[-1])
+                try:
+                    plugin_meta = PluginMeta.get_cached_object(pk=plugin_id)
+                except PluginMeta.DoesNotExist as e:
+                    raise SmarterConfigurationError(
+                        f"{self.formatted_class_name}: plugin with id {plugin_id} not found. This is a bug."
+                    ) from e
+
+                if not self.account:
+                    raise SmarterConfigurationError(
+                        f"{self.formatted_class_name}: account is required to handle plugin calls."
+                    )
+                if not self.user_profile:
+                    raise SmarterConfigurationError(
+                        f"{self.formatted_class_name}: user_profile is required to handle plugin calls."
+                    )
+                if not isinstance(self.user_profile, UserProfile):
+                    raise SmarterConfigurationError(
+                        f"{self.formatted_class_name}: user_profile must be an instance of UserProfile, got {type(self.user_profile)}. This is a bug."
+                    )
+                plugin_controller = PluginController(
+                    user_profile=self.user_profile,
+                    plugin_meta=plugin_meta,
+                )
+                if not plugin_controller or not plugin_controller.plugin:
+                    raise SmarterConfigurationError(
+                        f"{self.formatted_class_name}: plugin with id {plugin_id} not found or not initialized."
+                    )
+                plugin = plugin_controller.plugin
+                plugin.params = function_args
+                function_response = plugin.tool_call_fetch_plugin_response(function_args)
+                serialized_tool_call[_InternalKeys.SMARTER_PLUGIN_KEY] = PluginMetaSerializer(plugin.plugin_meta).data
+                self.handle_plugin_called(plugin=plugin)
+            else:
+                raise SmarterConfigurationError(
+                    f"{self.formatted_class_name}: function '{function_name}' not recognized. Available functions: {self.available_functions}"
+                )
+        if budget_refusal is not None or not self.tool_call_is_cacheable(function_name, function_response, plugin):
+            # the prompt used something that may change, so its answer is not cached.
+            self.prompt_cacheable = False
+        tool_call_message = {
+            OpenAIMessageKeys.TOOL_CALL_ID: tool_call.id,
+            OpenAIMessageKeys.MESSAGE_NAME_KEY: function_name,
+        }
+        if not isinstance(function_response, str):
+            # a tool message's content is text, so any other JSON value, e.g. an extension
+            # tool's number, is sent as its JSON.
+            function_response = json.dumps(function_response)
+        self.append_message(
+            role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content=function_response, message=tool_call_message
+        )
+        if not isinstance(self.serialized_tool_calls, list):
+            raise SmarterValueError(
+                f"{self.formatted_class_name}: serialized_tool_calls must be a list, got {type(self.serialized_tool_calls)}"
+            )
+        self.serialized_tool_calls.append(serialized_tool_call)
+        self.handle_tool_called(
+            function_name=function_name,
+            function_args=function_args,
+            extra_resource_locators=extra_resource_locators,
+        )
+        llm_tool_responded.send(
+            sender=self.process_tool_call,
+            tool_call=tool_call.model_dump(),
+            tool_response=function_response,
+            tool_name=tool_name,
+        )
+
+    def call_vectorsearch_tool(
+        self,
+        function_name: str,
+        function_args: SmarterDictType,
+        serialized_tool_call: SmarterDictType,
+        extra_resource_locators: list[str],
+    ) -> JsonValue:
+        """
+        Run a Vectorsearch tool call, and record which Vectorsearch answered it.
+
+        :param function_name: The function name that the LLM called, a Vectorsearch tool's.
+        :param function_args: The function's arguments, with the LLM's ``query``.
+        :param serialized_tool_call: The tool call's record, to which the Vectorsearch is added.
+        :param extra_resource_locators: The resources that the tool call used, to which the
+            Vectorsearch's record locator is added.
+        :returns: The search's results, or an error, for the LLM.
+        """
+        if self.vectorsearch_toolkit is None:
+            return None
+        function_response = self.vectorsearch_toolkit.call(function_name, function_args)
+        vectorsearch = self.vectorsearch_toolkit.vectorsearch_for(function_name)
+        if vectorsearch is not None:
+            serialized_tool_call[_InternalKeys.SMARTER_VECTORSEARCH_KEY] = {
+                "id": vectorsearch.pk,
+                "name": vectorsearch.name,
+                "vectorstore": vectorsearch.vectorstore.name,
+            }
+            extra_resource_locators.append(vectorsearch.record_locator)
+        return function_response
+
+    def tool_call_label(self, tool_name: str) -> ToolCallLabel:
+        """
+        Return the label of the tool calls that one of the LLM's tool calls makes, for the tool worker's log.
+
+        Names and ids only: the chat session's key is masked, since anyone who holds it can continue the
+        conversation.
+
+        :param tool_name: The tool's name, as users know it (:meth:`tool_display_name`).
+        :returns: The label.
+        """
+        llmclient_description = None
+        session = None
+        prompt = self.prompt if isinstance(self.prompt, Prompt) else None
+        if prompt is not None:
+            llmclient = prompt.llmclient
+            if llmclient is not None:
+                llmclient_description = f"{llmclient.name} ({llmclient.pk})"
+            if prompt.session_key:
+                session = mask_identifier(prompt.session_key)
+        request_id = request_id_context.get()
+        # a label is for the log only, so it never stops a tool call: the name is taken as text.
+        tool = str(tool_name)
+        label = ToolCallLabel(
+            tool=tool,
+            llmclient=llmclient_description,
+            session=session,
+            request_id=request_id,
+        )
+        return label
+
+    def tool_budget_refusal(self, function_name: str) -> Optional[str]:
+        """
+        Check the budget of the plugin or MCP server that a tool call would use.
+
+        :returns: The tool response that tells the LLM why the tool cannot be used, or None if it can.
+        """
+        resource: Union[MCPClient, PluginMeta, None] = None
+        if self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
+            resource = self.mcp_toolkit.mcpclient_for(function_name)
+        elif function_name.startswith(smarter_settings.function_calling_identifier_prefix):
+            try:
+                resource = PluginMeta.get_cached_object(pk=int(function_name.rsplit("_", 1)[-1]))
+            except (PluginMeta.DoesNotExist, ValueError):
+                return None
+        if resource is None:
+            return None
+        try:
+            charge_authorization(resource.record_locator, self.__class__.__name__)
+        except SmarterBudgetExceededError as e:
+            return json.dumps({"error": "budget_exceeded", "message": e.message})
+        return None
