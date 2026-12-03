@@ -1,8 +1,11 @@
-"""Unit tests of OpenAISmarterClient's error formatting, budget refusals, MCP tools and guard clauses, on a client without its handler state."""
+"""Unit tests of OpenAICompatibleHarness's error formatting, budget refusals, MCP tools and guard clauses, on a client without its handler state."""
 
 from collections import defaultdict
+from typing import cast
 from unittest.mock import MagicMock, PropertyMock, patch
 
+import httpx
+import openai
 from openai.types.chat import ChatCompletion
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
@@ -16,14 +19,19 @@ from smarter.apps.provider.services.text_completion.lib import (
     chat_provider_base as base_module,
 )
 from smarter.apps.provider.services.text_completion.lib import (
-    openai_compatible_chat_provider as module,
+    openai_compatible_harness as module,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
+    client,
+    request_response,
+    tool_calls,
+    toolkits,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json
+from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 PLUGIN_PREFIX = smarter_settings.function_calling_identifier_prefix
@@ -44,12 +52,12 @@ def chat_completion(content: str) -> ChatCompletion:
     )
 
 
-class TestOpenAISmarterClientUnits(SmarterTestBase):
-    """Test OpenAISmarterClient methods that need only a little of the handler's state."""
+class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
+    """Test OpenAICompatibleHarness methods that need only a little of the handler's state."""
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAISmarterClient.__new__(OpenAISmarterClient)
+        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         self.client._base_url = "https://api.example.com/v1/"
         self.client._messages = [{"role": "system", "content": "You are a test."}]
         self.client.mcp_toolkit = None
@@ -57,7 +65,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         # the handler sets available_functions to None until it has functions, though it is annotated as a dict.
         self.client.available_functions = None  # type: ignore[assignment]
         self.client._chat = None
-        patcher = patch.object(OpenAISmarterClient, "append_message")
+        patcher = patch.object(OpenAICompatibleHarness, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -75,7 +83,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_error_response_with_an_embedded_error_object(self):
         """The error message is the provider's own message, without a stack trace."""
         response = chat_completion("Error code: 400 - {'error': {'message': 'bad request'}}")
-        with patch.object(module, "smarter_settings", MagicMock(debug_mode=False)):
+        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["The LLM provider rejected the request: bad request"])
         role = self.append_message.call_args.kwargs["role"]
@@ -84,7 +92,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_error_response_in_debug_mode_has_details(self):
         """In debug mode, a smarter message, which the chat shows in sandbox mode only, has the details and the stack trace."""
         response = chat_completion("Error code: 400 - {'error': {'message': 'bad request'}}")
-        with patch.object(module, "smarter_settings", MagicMock(debug_mode=True)):
+        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=True)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         error, details = self.appended()
         self.assertNotIn("Python Stack trace", error)
@@ -97,22 +105,134 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_error_response_with_an_object_without_a_message(self):
         """An error object without a message is pretty-printed."""
         response = chat_completion("Error code: 400 - {'error': {'code': 'x'}}")
-        with patch.object(module, "smarter_settings", MagicMock(debug_mode=False)):
+        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertIn('"code": "x"', self.appended()[0])
 
     def test_error_response_without_an_error_object(self):
         """A message without a parseable object is kept as is."""
         response = chat_completion("Error code: 500 - {not a python literal}")
-        with patch.object(module, "smarter_settings", MagicMock(debug_mode=False)):
+        with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["Error code: 500 - {not a python literal}"])
 
     def test_provider_error_text(self):
-        self.assertEqual(OpenAISmarterClient.provider_error_text({"error": {"message": "m"}}), "m")
-        self.assertIsNone(OpenAISmarterClient.provider_error_text({"error": "m"}))
-        self.assertIsNone(OpenAISmarterClient.provider_error_text({"error": {"message": ""}}))
-        self.assertIsNone(OpenAISmarterClient.provider_error_text({"error": {"message": 1}}))
+        self.assertEqual(OpenAICompatibleHarness.provider_error_text({"error": {"message": "m"}}), "m")
+        self.assertIsNone(OpenAICompatibleHarness.provider_error_text({"error": "m"}))
+        self.assertIsNone(OpenAICompatibleHarness.provider_error_text({"error": {"message": ""}}))
+        self.assertIsNone(OpenAICompatibleHarness.provider_error_text({"error": {"message": 1}}))
+
+    # -------------------------------------------------------------------------
+    # the steps of harness()
+    # -------------------------------------------------------------------------
+    def test_local_completion(self):
+        """A response that Smarter writes itself has the assistant's message, no tokens, and an id-based fingerprint."""
+        self.client.model = "gpt-test"
+        response = self.client.local_completion("guardrail_blocked", "Blocked by a guardrail.", "content_filter")
+        self.assertEqual(response.id, "guardrail_blocked")
+        self.assertEqual(response.model, "gpt-test")
+        self.assertEqual(response.choices[0].message.role, "assistant")
+        self.assertEqual(response.choices[0].message.content, "Blocked by a guardrail.")
+        self.assertEqual(response.choices[0].finish_reason, "content_filter")
+        usage = response.usage
+        assert usage is not None
+        self.assertEqual(usage.total_tokens, 0)
+        fingerprint = response.system_fingerprint
+        assert fingerprint is not None
+        self.assertTrue(fingerprint.startswith("guardrail_blocked_"))
+
+    def test_local_completion_without_a_model(self):
+        """A response written before the prompt chose its model names an unknown model."""
+        self.client.model = None
+        response = self.client.local_completion("error_response", "Something went wrong.", "stop")
+        self.assertEqual(response.model, "unknown")
+
+    def test_completion_kwargs(self):
+        """A request offers the prompt's tools, and its reasoning effort, only when they are set."""
+        self.client.model = "gpt-test"
+        self.client.temperature = 0.5
+        self.client.max_completion_tokens = 256
+        self.client.reasoning_effort = None
+        tools = [{"type": "function", "function": {"name": "get_weather"}}]
+        self.client.tools = tools
+        without_tools = self.client.completion_kwargs(offer_tools=False)
+        self.assertEqual(set(without_tools), {"model", "messages", "temperature", "max_completion_tokens"})
+        self.client.reasoning_effort = "low"
+        with_tools = self.client.completion_kwargs(offer_tools=True)
+        self.assertEqual(with_tools["tools"], tools)
+        self.assertEqual(with_tools["tool_choice"], "auto")
+        self.assertEqual(with_tools["reasoning_effort"], "low")
+
+    def test_final_response(self):
+        """The final response is the first, until a tool round has answered."""
+        first = MagicMock()
+        second = MagicMock()
+        self.client.first_response = first
+        self.client.second_response = second
+        self.client.iteration = 1
+        self.assertIs(self.client.final_response(), first)
+        self.client.iteration = 3
+        self.assertIs(self.client.final_response(), second)
+
+    def harness_failure(self, error: Exception) -> tuple[MagicMock, MagicMock]:
+        """Run harness() with a prompt that raises ``error``, and return the mocks of the base logger and handle_prompt_failure()."""
+        with (
+            patch.object(OpenAICompatibleHarness, "begin_prompt"),
+            patch.object(OpenAICompatibleHarness, "prepare_prompt", side_effect=error),
+            patch.object(OpenAICompatibleHarness, "handle_prompt_failure") as handle_prompt_failure,
+            patch.object(OpenAICompatibleHarness, "finish_prompt", return_value={}),
+            patch.object(client, "base_logger") as base_logger,
+        ):
+            self.client.harness(MagicMock(), MagicMock(), {"messages": []})
+        handle_prompt_failure.assert_called_once()
+        return base_logger, handle_prompt_failure
+
+    def test_harness_logs_an_unexpected_exception(self):
+        """Smarter's own error is logged at ERROR, with the client's message, or unknown when it has none."""
+        base_logger, handle_prompt_failure = self.harness_failure(RuntimeError("bug"))
+        base_logger.error.assert_called_once()
+        self.assertEqual(base_logger.error.call_args.args[2:], ("RuntimeError", "bug"))
+        self.assertFalse(handle_prompt_failure.call_args.kwargs.get("client_error", False))
+        base_logger, _ = self.harness_failure(RuntimeError(""))
+        self.assertEqual(base_logger.error.call_args.args[3], "unknown")
+
+    def test_harness_does_not_log_a_provider_error_as_unexpected(self):
+        """The LLM provider's error is answered with its own status and message, and not logged as a bug."""
+        base_logger, _ = self.harness_failure(openai.OpenAIError("the provider failed"))
+        base_logger.error.assert_not_called()
+
+    def test_a_provider_4xx_is_a_client_error(self):
+        """The LLM provider's 4xx is the request's error, and its 5xx, or a failure without a response, is not."""
+        request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+        cases = [
+            (openai.NotFoundError("no such model", response=httpx.Response(404, request=request), body=None), True),
+            (openai.BadRequestError("bad request", response=httpx.Response(400, request=request), body=None), True),
+            (openai.InternalServerError("down", response=httpx.Response(503, request=request), body=None), False),
+            (openai.APIConnectionError(request=request), False),
+        ]
+        for error, is_client_error in cases:
+            with self.subTest(error=type(error).__name__):
+                _, handle_prompt_failure = self.harness_failure(error)
+                self.assertEqual(handle_prompt_failure.call_args.kwargs["client_error"], is_client_error)
+
+    def test_handle_prompt_failure_sends_client_error(self):
+        """Handle_prompt_failure() tells the chat_response_failure signal whether the failure is the request's."""
+        self.client.iteration = 1
+        self.client.request_meta_data = {}
+        self.client.first_iteration = {}
+        self.client.second_iteration = {}
+        self.client.model = "gpt-test"
+        with (
+            patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=MagicMock()),
+            patch.object(client, "chat_response_failure") as chat_response_failure,
+            patch.object(OpenAICompatibleHarness, "handle_response"),
+            patch.object(OpenAICompatibleHarness, "append_openai_error_response") as append_openai_error_response,
+        ):
+            self.client.handle_prompt_failure(ValueError("bad"), "bad", client_error=True)
+        self.assertTrue(chat_response_failure.send.call_args.kwargs["client_error"])
+        response = append_openai_error_response.call_args.args[0]
+        self.assertEqual(response.id, "error_response")
+        self.assertEqual(response.choices[0].message.content, "bad")
 
     # -------------------------------------------------------------------------
     # tool_budget_refusal
@@ -126,10 +246,12 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_budget_refusal_for_a_plugin(self):
         """A plugin whose budget is exceeded is refused with a json error, and is otherwise allowed."""
         plugin_meta = MagicMock(record_locator="plugin:test")
-        with patch.object(module.PluginMeta, "get_cached_object", return_value=plugin_meta):
-            with patch.object(module, "charge_authorization"):
+        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta):
+            with patch.object(tool_calls, "charge_authorization"):
                 self.assertIsNone(self.client.tool_budget_refusal(f"{PLUGIN_PREFIX}_1"))
-            with patch.object(module, "charge_authorization", side_effect=SmarterBudgetExceededError("over budget")):
+            with patch.object(
+                tool_calls, "charge_authorization", side_effect=SmarterBudgetExceededError("over budget")
+            ):
                 refusal_text = self.client.tool_budget_refusal(f"{PLUGIN_PREFIX}_1")
         assert refusal_text is not None
         refusal = json.loads(refusal_text)
@@ -140,7 +262,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         self.client.mcp_toolkit = MagicMock()
         self.client.mcp_toolkit.is_mcp_function.return_value = True
         self.client.mcp_toolkit.mcpclient_for.return_value = MagicMock(record_locator="mcpclient:test")
-        with patch.object(module, "charge_authorization") as authorize:
+        with patch.object(tool_calls, "charge_authorization") as authorize:
             self.assertIsNone(self.client.tool_budget_refusal("mcp_tool"))
         authorize.assert_called_once()
 
@@ -151,7 +273,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         """A plugin's symbolic function name is displayed as its PluginMeta's name."""
         plugin_meta = MagicMock()
         plugin_meta.name = "stackademy_sql"
-        with patch.object(module.PluginMeta, "get_cached_object", return_value=plugin_meta) as get:
+        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta) as get:
             self.assertEqual(self.client.tool_display_name(f"{PLUGIN_PREFIX}_0000000016"), "stackademy_sql")
         get.assert_called_once_with(pk=16)
 
@@ -165,9 +287,9 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         prompt.session_key = session_key
         prompt.llmclient.name = "stackademy"
         prompt.llmclient.pk = 12
-        token = module.request_id_context.set("r-123")
-        self.addCleanup(module.request_id_context.reset, token)
-        with patch.object(OpenAISmarterClient, "prompt", new_callable=PropertyMock, return_value=prompt):
+        token = tool_calls.request_id_context.set("r-123")
+        self.addCleanup(tool_calls.request_id_context.reset, token)
+        with patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=prompt):
             label = self.client.tool_call_label("stackademy_sql")
         self.assertEqual(label.tool, "stackademy_sql")
         self.assertEqual(label.llmclient, "stackademy (12)")
@@ -177,7 +299,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
 
     def test_tool_call_label_without_a_prompt(self):
         """Without a Prompt, the label names the tool only."""
-        with patch.object(OpenAISmarterClient, "prompt", new_callable=PropertyMock, return_value=None):
+        with patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=None):
             label = self.client.tool_call_label("calculator")
         self.assertEqual(label.tool, "calculator")
         self.assertIsNone(label.llmclient)
@@ -198,10 +320,10 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         plugin.plugin_data.connection.record_locator = "apiconnection-test"
         self.client.input_text = "Do you offer any courses on AI?"
         with (
-            patch.object(module, "chat_plugin_called"),
-            patch.object(OpenAISmarterClient, "prompt", new_callable=PropertyMock, return_value=MagicMock()),
-            patch.object(OpenAISmarterClient, "db_insert_chat_plugin_usage"),
-            patch.object(OpenAISmarterClient, "_insert_charge_by_type") as insert_charge,
+            patch.object(tool_calls, "chat_plugin_called"),
+            patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=MagicMock()),
+            patch.object(OpenAICompatibleHarness, "db_create_chat_plugin_usage_record"),
+            patch.object(OpenAICompatibleHarness, "_create_charge_by_type") as insert_charge,
         ):
             self.client.handle_plugin_called(plugin)
         insert_charge.assert_called_once_with(
@@ -212,10 +334,10 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         """A tool call is charged to its own resources, e.g. an MCPClient, and not at all when it has none."""
         self.client.first_iteration = defaultdict(lambda: None)
         with (
-            patch.object(module, "chat_tool_called"),
-            patch.object(OpenAISmarterClient, "prompt", new_callable=PropertyMock, return_value=MagicMock()),
-            patch.object(OpenAISmarterClient, "db_insert_chat_tool_call") as insert_tool_call,
-            patch.object(OpenAISmarterClient, "_insert_charge_by_type") as insert_charge,
+            patch.object(tool_calls, "chat_tool_called"),
+            patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=MagicMock()),
+            patch.object(OpenAICompatibleHarness, "db_create_chat_tool_call_record") as insert_tool_call,
+            patch.object(OpenAICompatibleHarness, "_create_charge_by_type") as insert_charge,
         ):
             self.client.handle_tool_called("mcp_tool", "{}", extra_resource_locators=["mcpclient-test"])
             insert_charge.assert_called_once_with(["mcpclient-test"], ChargeTypes.TOOL.value, charge_user=False)
@@ -264,7 +386,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         self.client._chat = MagicMock(spec=Prompt)
         mcpclients = [MagicMock()] if with_mcpclients else []
         with patch("smarter.apps.llmclient.models.LLMClientMCPClients.mcpclients_for", return_value=mcpclients):
-            with patch.object(module, "MCPToolkit", return_value=toolkit):
+            with patch.object(toolkits, "MCPToolkit", return_value=toolkit):
                 self.client.handle_mcp_clients()
 
     def test_mcp_tools_and_instructions_are_added(self):
@@ -282,7 +404,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_mcp_instructions_are_added_once(self):
         """The persisted system message, which earlier prompts extended, gets the instructions once."""
         toolkit = self.mcp_toolkit()
-        toolkit.system_prompt.return_value = f'{module.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: Use it.'
+        toolkit.system_prompt.return_value = f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: Use it.'
         for _ in range(3):
             self.handle_mcp_clients(toolkit)
         messages = self.client.messages
@@ -292,9 +414,9 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_mcp_instructions_replace_a_system_prompt_of_only_instructions(self):
         """A system message that holds only earlier instructions is replaced by the current ones."""
         toolkit = self.mcp_toolkit()
-        toolkit.system_prompt.return_value = f'{module.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
+        toolkit.system_prompt.return_value = f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
         self.client._messages = [
-            {"role": "system", "content": f'{module.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'},
+            {"role": "system", "content": f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'},
             {"role": "user", "content": "hi"},
         ]
         self.handle_mcp_clients(toolkit)
@@ -385,26 +507,27 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_markdown_instructions_are_added_to_the_system_prompt(self):
         """The request's system prompt says that responses may use Markdown, without changing the history."""
         self.client.iteration = 1
-        self.client._messages = [
-            # the messages hold flags as well as text, though _messages is annotated as list[dict[str, str]].
-            {"role": "system", "content": "You are a test.", "smarter_is_new": False},  # type: ignore[dict-item]
-            {"role": "user", "content": "hello", "smarter_is_new": True},  # type: ignore[dict-item]
+        history: list[SmarterDictType] = [
+            {"role": "system", "content": "You are a test.", "smarter_is_new": False},
+            {"role": "user", "content": "hello", "smarter_is_new": True},
         ]
+        # the messages hold flags as well as text, though _messages is annotated as list[dict[str, str]].
+        self.client._messages = cast(list[dict[str, str]], history)
         messages = self.client.openai_messages
         self.assertEqual(messages[0]["content"], f"You are a test.\n\n{module.MARKDOWN_SYSTEM_PROMPT}")
         self.assertEqual(messages[1], {"role": "user", "content": "hello"})
-        self.assertEqual(self.client._messages[0]["content"], "You are a test.")
+        self.assertEqual(history[0]["content"], "You are a test.")
 
     def test_markdown_instructions_without_a_system_prompt(self):
         """A thread without a system prompt gets one, with the Markdown instructions."""
-        messages = OpenAISmarterClient.add_markdown_system_prompt([{"role": "user", "content": "hello"}])
+        messages = OpenAICompatibleHarness.add_markdown_system_prompt([{"role": "user", "content": "hello"}])
         self.assertEqual(messages[0], {"role": "system", "content": module.MARKDOWN_SYSTEM_PROMPT})
         self.assertEqual(len(messages), 2)
 
     def test_markdown_instructions_are_added_once(self):
         """A system prompt that already has the Markdown instructions is unchanged."""
         messages = [{"role": "system", "content": module.MARKDOWN_SYSTEM_PROMPT}]
-        self.assertEqual(OpenAISmarterClient.add_markdown_system_prompt(messages), messages)
+        self.assertEqual(OpenAICompatibleHarness.add_markdown_system_prompt(messages), messages)
 
     def test_provider_messages_leave_out_smarter_content(self):
         """Smarter's own messages and fields are never sent to the LLM provider."""
@@ -457,10 +580,10 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
             "prompt": None,
         }
         patchers = [
-            patch.object(OpenAISmarterClient, name, new_callable=PropertyMock, return_value=value)
+            patch.object(OpenAICompatibleHarness, name, new_callable=PropertyMock, return_value=value)
             for name, value in properties.items()
         ]
-        patchers.append(patch.object(module, "chat_request"))
+        patchers.append(patch.object(request_response, "chat_request"))
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -496,7 +619,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         plugin_meta = MagicMock()
         plugin_meta.name = "stackademy_api"
         tools = [{"type": "function", "function": {"name": function_name, "description": "Stackademy's api."}}]
-        with patch.object(module.PluginMeta, "get_cached_object", return_value=plugin_meta):
+        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta):
             self.prep_first_request(tools)
         presented = [content for content in self.appended() if content.startswith("Tool presented")]
         self.assertEqual(len(presented), 1)
@@ -507,7 +630,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         """The tool call's message names a plugin by its PluginMeta's name, and its json keeps its function name."""
         function_name = f"{PLUGIN_PREFIX}_0000000022"
         tool_call = self.tool_call(function_name, '{"course": "CS210"}')
-        with patch.object(OpenAISmarterClient, "provider_name", new_callable=PropertyMock, return_value="openai"):
+        with patch.object(OpenAICompatibleHarness, "provider_name", new_callable=PropertyMock, return_value="openai"):
             self.client.append_message_tool_called(tool_call, tool_name="stackademy_api")
             self.client.append_message_tool_called(tool_call)
         named, unnamed = self.appended()
@@ -519,12 +642,12 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         """Process_tool_call() passes the plugin's name, not its function name, to the tool call's message."""
         plugin_meta = MagicMock()
         plugin_meta.name = "stackademy_api"
-        with patch.object(module.PluginMeta, "get_cached_object", return_value=plugin_meta):
+        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=plugin_meta):
             # refused by a budget, so that the plugin isn't called.
             self.process(f"{PLUGIN_PREFIX}_0000000022", refusal="over budget")
         # process() replaced append_message_tool_called with a mock.
-        OpenAISmarterClient.append_message_tool_called.assert_called_once()  # type: ignore[attr-defined]
-        kwargs = OpenAISmarterClient.append_message_tool_called.call_args.kwargs  # type: ignore[attr-defined]
+        OpenAICompatibleHarness.append_message_tool_called.assert_called_once()  # type: ignore[attr-defined]
+        kwargs = OpenAICompatibleHarness.append_message_tool_called.call_args.kwargs  # type: ignore[attr-defined]
         self.assertEqual(kwargs["tool_name"], "stackademy_api")
 
     def test_tool_definition_must_be_a_dict(self):
@@ -554,7 +677,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
 
     def test_handle_plugin_selected_guards(self):
         plugin = MagicMock()
-        with patch.object(OpenAISmarterClient, "messages", new_callable=PropertyMock, return_value=None):
+        with patch.object(OpenAICompatibleHarness, "messages", new_callable=PropertyMock, return_value=None):
             with self.assertRaises(SmarterValueError):
                 self.client.handle_plugin_selected(plugin)
         with self.assertRaises(SmarterValueError):
@@ -573,12 +696,12 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         self.client.available_functions = {name: function or MagicMock()}
         self.client.serialized_tool_calls = []
         patchers = [
-            patch.object(OpenAISmarterClient, "append_message_tool_called"),
-            patch.object(OpenAISmarterClient, "handle_tool_called"),
-            patch.object(OpenAISmarterClient, "tool_budget_refusal", return_value=refusal),
+            patch.object(OpenAICompatibleHarness, "append_message_tool_called"),
+            patch.object(OpenAICompatibleHarness, "handle_tool_called"),
+            patch.object(OpenAICompatibleHarness, "tool_budget_refusal", return_value=refusal),
         ]
         patchers += [
-            patch.object(OpenAISmarterClient, key, new_callable=PropertyMock, return_value=value)
+            patch.object(OpenAICompatibleHarness, key, new_callable=PropertyMock, return_value=value)
             for key, value in properties.items()
         ]
         for patcher in patchers:
@@ -622,9 +745,9 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
     def test_tool_signals_carry_the_tool_display_name(self):
         """The tool signals of a tool call carry its display name, for progress messages."""
         with (
-            patch.object(OpenAISmarterClient, "tool_display_name", return_value="Calculator") as display_name,
-            patch.object(module.llm_tool_requested, "send") as requested,
-            patch.object(module.llm_tool_responded, "send") as responded,
+            patch.object(OpenAICompatibleHarness, "tool_display_name", return_value="Calculator") as display_name,
+            patch.object(tool_calls.llm_tool_requested, "send") as requested,
+            patch.object(tool_calls.llm_tool_responded, "send") as responded,
         ):
             self.extension_toolkit("2")
             self.process("ext_calculator_calculator")
@@ -640,7 +763,7 @@ class TestOpenAISmarterClientUnits(SmarterTestBase):
         """A plugin tool call needs the plugin, an account and a user profile."""
         with self.assertRaises(SmarterConfigurationError):
             self.process(f"{PLUGIN_PREFIX}_2147483646")
-        with patch.object(module.PluginMeta, "get_cached_object", return_value=MagicMock()):
+        with patch.object(tool_calls.PluginMeta, "get_cached_object", return_value=MagicMock()):
             for properties in (
                 {"account": None},
                 {"account": MagicMock(), "user_profile": None},
@@ -656,12 +779,12 @@ class TestChatProviderBaseUnits(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAISmarterClient.__new__(OpenAISmarterClient)
+        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         self.client._default_model = None
 
     def patch_properties(self, **values) -> None:
         for name, value in values.items():
-            patcher = patch.object(OpenAISmarterClient, name, new_callable=PropertyMock, return_value=value)
+            patcher = patch.object(OpenAICompatibleHarness, name, new_callable=PropertyMock, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -688,13 +811,13 @@ class TestChatProviderBaseUnits(SmarterTestBase):
             with self.subTest(missing=missing):
                 values = {**required, missing: None}
                 with patch.multiple(
-                    OpenAISmarterClient,
+                    OpenAICompatibleHarness,
                     **{name: PropertyMock(return_value=value) for name, value in values.items()},
                 ):
                     with self.assertRaises(SmarterValueError):
                         self.client.validate()
         with patch.multiple(
-            OpenAISmarterClient,
+            OpenAICompatibleHarness,
             valid_chat_completion_models=PropertyMock(return_value=["another-model"]),
             provider_name=PropertyMock(return_value="test-provider"),
             api_key=PropertyMock(return_value="sk-test"),
@@ -723,7 +846,7 @@ class TestChatProviderBaseUnits(SmarterTestBase):
             with (
                 self.subTest(provider=provider_name),
                 patch.multiple(
-                    OpenAISmarterClient,
+                    OpenAICompatibleHarness,
                     provider_name=PropertyMock(return_value=provider_name),
                     api_key=PropertyMock(return_value=api_key),
                     **{name: PropertyMock(return_value=value) for name, value in required.items()},

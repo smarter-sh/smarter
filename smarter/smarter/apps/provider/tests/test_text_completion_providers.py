@@ -26,11 +26,11 @@ class TestSmarterHarness(TestAccountMixin):
             patch.object(
                 OpenAICompatibleClientFactory, "get_client_orm_by_provider_name_and_user", return_value=provider
             ) as get_provider,
-            patch(f"{MODULE}.OpenAISmarterClient") as client,
+            patch(f"{MODULE}.OpenAICompatibleHarness") as client,
         ):
             handler = smarter_compatible_client.get_smarter_harness(request=request, provider_name="openai")
             handler(self.user_profile, MagicMock(), {"messages": []})
-        client.return_value.handler.assert_called_once()
+        client.return_value.harness.assert_called_once()
         self.assertEqual(get_provider.call_args.kwargs["provider_name"], "openai")
         return get_provider.call_args.kwargs["user"]
 
