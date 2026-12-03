@@ -27,7 +27,7 @@ from smarter.apps.provider.services.text_completion.lib.chat_provider_base impor
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     provider_messages,
 )
 from smarter.apps.provider.services.text_completion.providers import (
@@ -69,7 +69,7 @@ def provider_request_messages(history: Optional[PromptHistory], llmclient: LLMCl
     :param llmclient: The LLMClient, whose introduction starts a session that has sent no prompt.
     :type llmclient: LLMClient
     :returns: The messages, without Smarter's own. See
-        :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.provider_messages`.
+        :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`.
     :rtype: list[SmarterDictType]
     """
     messages = None
@@ -88,7 +88,7 @@ def llmclient_request_settings(llmclient: LLMClient) -> SmarterDictType:
     Return the model, temperature, token limit and reasoning effort that the LLMClient's next prompt is sent with.
 
     They are the LLMClient's own, or else its provider's default model and the platform's defaults, as
-    :meth:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.OpenAISmarterClient.handler`
+    :meth:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.harness`
     chooses them.
 
     :param llmclient: The LLMClient.

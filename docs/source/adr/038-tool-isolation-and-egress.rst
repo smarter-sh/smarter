@@ -24,7 +24,7 @@ after the cheaper ones were fixed:
 Port 443 can't simply be closed, because several features call hosts that a manifest author or the LLM
 chooses. All of them run **inside the chat request**, in the app's process:
 ``OpenAICompatibleChatProvider.process_tool_call()``
-(``smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider``) dispatches each
+(``smarter.apps.provider.services.text_completion.lib.openai_compatible_harness``) dispatches each
 tool call in-process to:
 
 - **API and SQL plugins**, and the web search and image search plugins (``smarter.apps.llmtool.plugin``,

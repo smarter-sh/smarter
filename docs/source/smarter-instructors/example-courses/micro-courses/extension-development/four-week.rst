@@ -82,8 +82,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - Lecture 1
      - **How LLMs call tools.** Tool definitions, tool calls and results, and the loop that runs
-       them in ``openai_compatible_chat_provider.py``: ``handle_extensions()`` and
-       ``process_tool_call()``. :doc:`/smarter-resources/llmtool/how-tools-work`.
+       them in the ``openai_compatible_harness`` package: ``handle_extensions()`` in
+       ``toolkits.py`` and ``process_tool_call()`` in ``tool_calls.py``. :doc:`/smarter-resources/llmtool/how-tools-work`.
    * - 1
      - Lecture 2
      - **Plugins, Extensions and MCP.** Configuration or code, account or platform, selected by

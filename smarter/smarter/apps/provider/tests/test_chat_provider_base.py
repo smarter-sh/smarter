@@ -6,7 +6,7 @@ Test :class:`SmarterChatProviderBase`.
   is built from the LLMClient's configuration and the client's latest user message only. A system
   message, or earlier turns, that a client sends never reach the LLM: input guardrails scan only the
   latest user message, so these would reach it unscanned.
-- The same, end to end, through :meth:`OpenAISmarterClient.handler`, with the openai client mocked, so
+- The same, end to end, through :meth:`OpenAICompatibleHarness.harness`, with the openai client mocked, so
   no request leaves the test.
 """
 
@@ -26,16 +26,14 @@ from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib import (
     chat_provider_base as module,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
@@ -99,7 +97,7 @@ class TestGetMessageThread(SmarterTestBase):
     def setUp(self):
         super().setUp()
         # get_message_thread() needs only the prompt
-        self.client = OpenAISmarterClient.__new__(OpenAISmarterClient)
+        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         self.llmclient = MagicMock(
             default_system_role=SYSTEM_ROLE,
             app_welcome_message=WELCOME_MESSAGE,
@@ -109,7 +107,7 @@ class TestGetMessageThread(SmarterTestBase):
         self.set_prompt(MagicMock(llmclient=self.llmclient))
 
     def set_prompt(self, prompt) -> None:
-        patcher = patch.object(OpenAISmarterClient, "prompt", new_callable=PropertyMock, return_value=prompt)
+        patcher = patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=prompt)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -265,11 +263,11 @@ class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, Tes
         self.addCleanup(prompt.delete)
         return prompt
 
-    def provider(self, prompt: Prompt) -> OpenAISmarterClient:
+    def provider(self, prompt: Prompt) -> OpenAICompatibleHarness:
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAISmarterClient(
+        provider = OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -285,7 +283,7 @@ class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, Tes
         self.assertFalse(PromptHistory.objects.filter(prompt=prompt).exists())
         data = {"session_key": prompt.session_key, **data}
         with patch(CREATE_PATCH, return_value=chat_completion("Compost works well.")) as create:
-            self.provider(prompt).handler(self.user_profile, prompt, data)
+            self.provider(prompt).harness(self.user_profile, prompt, data)
         create.assert_called_once()
         return create.call_args.kwargs["messages"]
 
