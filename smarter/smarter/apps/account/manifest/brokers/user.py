@@ -24,8 +24,7 @@ from smarter.apps.account.models import (
     user_administers_account,
 )
 from smarter.apps.account.serializers import UserSerializer
-from smarter.apps.account.utils.hierarchy import resolve_by_name
-from smarter.apps.secret.models import Secret
+from smarter.apps.secret.utils import resolve_secret
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -1007,8 +1006,9 @@ class SAMUserBroker(AbstractBroker[User, User]):
         """
         Set the user's password to the value of the Secret that ``passwordSecret`` names.
 
-        The Secret is found by name as other references are, nearest first, from the applier's profile. Its value is
-        never logged.
+        The Secret is the applier's own, else one of their account's that they manage, never another account's: see
+        :func:`smarter.apps.secret.utils.resolve_secret`. Unlike other references, it is not found through the account
+        tree, because its value becomes a credential. Its value is never logged.
 
         :param brokered_user: The user, not yet saved.
         :param secret_name: The Secret's name.
@@ -1020,12 +1020,13 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        try:
-            secret: Secret = resolve_by_name(Secret.objects, secret_name, self.user_profile)  # type: ignore[arg-type]
-        except Secret.DoesNotExist as e:
+        secret = resolve_secret(secret_name, self.user_profile)
+        if secret is None:
             raise SAMBrokerNotFoundError(
-                f"Secret {secret_name} does not exist.", thing=self.kind, command=SmarterJournalCliCommands.APPLY
-            ) from e
+                f"Secret {secret_name} not found in the account of {self.user_profile}, or not yours to use.",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
         password = secret.get_secret(update_last_accessed=False)
         if not password:
             raise SAMBrokerNotFoundError(
