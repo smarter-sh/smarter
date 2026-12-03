@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.17-alpha.3](https://github.com/smarter-sh/smarter/compare/v1.0.17-alpha.2...v1.0.17-alpha.3) (2026-12-03)
+
+### Bug Fixes
+
+* **account:** never set a password from another account's Secret ([80bdda9](https://github.com/smarter-sh/smarter/commit/80bdda97916c2a3bde42859a6580c8c0edfe6ae7))
+
 ## [1.0.17-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.17-alpha.1...v1.0.17-alpha.2) (2026-12-03)
 
 ### Bug Fixes
