@@ -16,6 +16,7 @@ from smarter.apps.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.account.utils.hierarchy import readable_account_ids
 from smarter.apps.secret.models import Secret
 from smarter.lib import logging
 
@@ -154,14 +155,16 @@ class TestSmarterQuerySetWithPermissions(TestAccountMixin):
         result = self.queryset.with_read_permission_for(self.unrelated_non_admin_user)
         self.assertEqual(smarter_admin_read_count - result.filter(pk__in=test_secret_ids).count(), 2)
 
-        ownership_set = [
-            smarter_cached_objects.smarter_admin_user_profile,
-            self.unrelated_non_admin_user_profile,
-            self.user_profile,
-        ]
-        # Assert that the secrets returned are the ones created by the unrelated non-admin user
+        # the user reads this test's secrets of their own account, and none of the other account's
+        readable_test_secrets = set(result.filter(pk__in=test_secret_ids))
+        self.assertEqual(readable_test_secrets, {self.account2_secret1, self.account2_secret2})
+
+        # every secret the user reads, the test's or the platform's, is owned in their own account or
+        # in one that shares with it, e.g. the Smarter account, whose every user's secrets are shared:
+        # not only the Smarter admin's.
+        account_ids = readable_account_ids(self.unrelated_account.pk)
         for secret in result:
-            self.assertIn(secret.user_profile, ownership_set)
+            self.assertIn(secret.user_profile.account_id, account_ids, secret)
 
     def test_with_read_permission_for_staff_user(self):
         """Test that a staff user has read permissions for all objects in the account."""
