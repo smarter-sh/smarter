@@ -189,9 +189,14 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
         # test serializibility
         self.assertIsInstance(json.loads(json.dumps(orm_dict)), dict)
 
-    def test_connection(self):
-        """Test that the plugin property returns a StaticPlugin instance."""
+    def apply_connection(self) -> None:
+        """Apply the fixture's manifest, which creates its SqlConnection if there is none yet."""
+        response = self.broker.apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
 
+    def test_connection(self):
+        """Test that the connection property returns the SqlConnection that apply() created."""
+        self.apply_connection()
         connection = self.broker.connection
         self.assertIsInstance(connection, SqlConnection)
         assert connection is not None
@@ -199,6 +204,7 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
 
     def test_is_valid(self):
         """Test that the is_valid property returns True."""
+        self.apply_connection()
         self.assertTrue(self.broker.is_valid)
 
     def test_serializer(self):
@@ -336,6 +342,7 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
 
     def test_describe(self):
         """Test the describe() method returns a valid manifest response."""
+        self.apply_connection()
         response = self.broker.describe(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)

@@ -53,7 +53,7 @@ class ChatDbMixin(AccountMixin):
 
         - Manages retrieval and caching of prompt, prompt history, tool calls, and plugin usage.
         - Provides properties for accessing and updating prompt-related data.
-        - Supports insertion of new tool call, plugin usage, and charge records via asynchronous tasks.
+        - Supports creation of new tool call, plugin usage, and charge records via asynchronous tasks.
 
     **Usage:**
 
@@ -66,8 +66,8 @@ class ChatDbMixin(AccountMixin):
                 def custom_method(self):
                     # Access prompt history
                     history = self.prompt_history
-                    # Insert a charge
-                    self.db_insert_charge(...)
+                    # Create a charge
+                    self.db_create_charge_record(...)
     """
 
     __slots__ = (
@@ -464,12 +464,12 @@ class ChatDbMixin(AccountMixin):
             # resets all lazy attributes to force reload on next access
             self.prompt = self.prompt
 
-    def db_insert_chat_tool_call(self, *args, **kwargs):
+    def db_create_chat_tool_call_record(self, *args, **kwargs):
         """
-        Insert a prompt tool call record for the current prompt session.
+        Create a prompt tool call record for the current prompt session.
 
         This method creates a new `PromptToolCall` record associated with the
-        current prompt session. The insertion is performed asynchronously using
+        current prompt session. The creation is performed asynchronously using
         a background task. If no prompt is set, the method returns without
         action.
 
@@ -490,7 +490,7 @@ class ChatDbMixin(AccountMixin):
         -------
         .. code-block:: python
 
-            provider.db_insert_chat_tool_call(
+            provider.db_create_chat_tool_call_record(
                 plugin=my_plugin,
                 function_name="my_function",
                 function_args={"arg1": 123},
@@ -509,12 +509,12 @@ class ChatDbMixin(AccountMixin):
         response = kwargs.get("response", None)
         queue_create_prompt_tool_call_history(prompt_id, plugin_id, function_name, function_args, request, response)
 
-    def db_insert_chat_plugin_usage(self, *args, **kwargs):
+    def db_create_chat_plugin_usage_record(self, *args, **kwargs):
         """
-        Insert a prompt plugin usage record for the specified prompt session.
+        Create a prompt plugin usage record for the specified prompt session.
 
         This method creates a new `PromptPluginUsage` record associated with the given prompt session.
-        The insertion is performed asynchronously using a background task. If no prompt is provided,
+        The creation is performed asynchronously using a background task. If no prompt is provided,
         the method logs a warning and returns without action.
 
         Parameters
@@ -530,7 +530,7 @@ class ChatDbMixin(AccountMixin):
         -------
         .. code-block:: python
 
-            provider.db_insert_chat_plugin_usage(
+            provider.db_create_chat_plugin_usage_record(
                 prompt=my_chat,
                 plugin=my_plugin,
                 input_text="search for weather"
@@ -548,7 +548,7 @@ class ChatDbMixin(AccountMixin):
         input_text = kwargs.get("input_text", None)
         queue_create_prompt_plugin_usage(prompt_id, plugin_id, input_text)
 
-    def db_insert_charge(
+    def db_create_charge_record(
         self,
         resource_locators: list[str],
         charge_type: str,
@@ -558,7 +558,7 @@ class ChatDbMixin(AccountMixin):
         charge_user: bool = True,
     ):
         """
-        Insert a new charge record for the current account and prompt session.
+        Create a new charge record for the current account and prompt session.
 
         This method asynchronously creates a new `Charge` record associated with the current account, user, and prompt session. It is typically used to persist billing or usage information for a model completion or related operation.
 
@@ -590,7 +590,7 @@ class ChatDbMixin(AccountMixin):
         -------
         .. code-block:: python
 
-            provider.db_insert_charge(
+            provider.db_create_charge_record(
                 resource_locators=["provider-xyz", "user-profile-abc"],
                 charge_type="completion",
                 completion_tokens=42,
