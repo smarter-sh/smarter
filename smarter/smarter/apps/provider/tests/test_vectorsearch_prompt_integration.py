@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's Vectorsearches are offered to the LLM as search tools, and answer its calls.
 
-This tests :meth:`OpenAISmarterClient.handle_vectorsearches` and the Vectorsearch branch of
-:meth:`OpenAISmarterClient.process_tool_call`, with a mocked LLM that searches a Vectorsearch, whose
+This tests :meth:`OpenAICompatibleHarness.handle_vectorsearches` and the Vectorsearch branch of
+:meth:`OpenAICompatibleHarness.process_tool_call`, with a mocked LLM that searches a Vectorsearch, whose
 vectorstore is in-memory Qdrant with fake embeddings.
 """
 
@@ -22,8 +22,8 @@ from smarter.apps.provider.services.text_completion.const import OpenAIMessageKe
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorsearch.toolkit import function_name_for
@@ -82,12 +82,12 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase):
         service_patcher.start()
         self.addCleanup(service_patcher.stop)
 
-    def chat_provider(self) -> OpenAISmarterClient:
+    def chat_provider(self) -> OpenAICompatibleHarness:
         """Return a chat provider for the test prompt."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        return OpenAISmarterClient(
+        return OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -113,7 +113,7 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase):
         with mock.patch(
             CREATE_PATCH, side_effect=[completion(tool_calls=[tool_call]), completion("Within 30 days.")]
         ) as create:
-            provider.handler(self.user_profile, self.prompt, self.data("Can I get a refund?"))
+            provider.harness(self.user_profile, self.prompt, self.data("Can I get a refund?"))
         offered = create.call_args_list[0].kwargs["tools"]
         tool = next(tool for tool in offered if tool["function"]["name"] == function_name)
         self.assertEqual(tool["function"]["description"], "Searches the student handbook.")

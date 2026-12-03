@@ -25,9 +25,7 @@ from smarter.lib.journal.enum import (
 )
 from smarter.lib.typing import SmarterDictType
 
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while the test deletes the prompt. The llmclient
 # app's, e.g. create_llmclient_request, are recorded by TestLLMClientQueuedTasksMixin.

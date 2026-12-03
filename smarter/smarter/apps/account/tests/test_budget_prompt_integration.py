@@ -1,7 +1,7 @@
 """
 Test that budgets are enforced on prompts: an exceeded budget is answered in the chat window, without calling the LLM.
 
-This tests :meth:`OpenAISmarterClient.authorize_budgets` and :meth:`OpenAISmarterClient.tool_budget_refusal`,
+This tests :meth:`OpenAICompatibleHarness.authorize_budgets` and :meth:`OpenAICompatibleHarness.tool_budget_refusal`,
 with a mocked LLM.
 """
 
@@ -24,17 +24,15 @@ from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 # Celery tasks that write rows that refer to the prompt. Celery is not eager in tests, so unpatched,
 # they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
@@ -113,12 +111,12 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
             total_cost=Decimal("5.00"),
         )
 
-    def provider(self) -> OpenAISmarterClient:
+    def provider(self) -> OpenAICompatibleHarness:
         """Return a chat provider for the test prompt."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        return OpenAISmarterClient(
+        return OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -137,7 +135,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.exceed(self.llmclient)
         provider = self.provider()
         with mock.patch(CREATE_PATCH) as create:
-            response = provider.handler(self.user_profile, self.prompt, self.data())
+            response = provider.harness(self.user_profile, self.prompt, self.data())
         create.assert_not_called()
         self.assertIn("This assistant has used its budget for the month.", str(response))
         self.assertIn("budget_exceeded", str(response))
@@ -147,7 +145,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.exceed(self.user_profile)
         provider = self.provider()
         with mock.patch(CREATE_PATCH) as create:
-            response = provider.handler(self.user_profile, self.prompt, self.data())
+            response = provider.harness(self.user_profile, self.prompt, self.data())
         create.assert_not_called()
         self.assertIn("This assistant has used its budget for the month.", str(response))
 
@@ -156,7 +154,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.exceed(self.non_admin_user_profile)
         provider = self.provider()
         with mock.patch(CREATE_PATCH) as create:
-            response = provider.handler(
+            response = provider.harness(
                 self.user_profile, self.prompt, self.data(), prompting_user_profile=self.non_admin_user_profile
             )
         create.assert_not_called()
@@ -167,7 +165,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.exceed(self.user_profile)
         provider = self.provider()
         with mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create:
-            response = provider.handler(
+            response = provider.harness(
                 self.user_profile, self.prompt, self.data(), prompting_user_profile=self.non_admin_user_profile
             )
         create.assert_called_once()
@@ -182,7 +180,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.budget.attach(self.llmclient)
         provider = self.provider()
         with mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create:
-            response = provider.handler(self.user_profile, self.prompt, self.data())
+            response = provider.harness(self.user_profile, self.prompt, self.data())
         create.assert_called_once()
         self.assertIn("Hi there.", str(response))
 

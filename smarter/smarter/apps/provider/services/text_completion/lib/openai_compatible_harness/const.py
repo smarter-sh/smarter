@@ -1,0 +1,54 @@
+"""Constants of the OpenAI-compatible harness."""
+
+from smarter.lib.django import waffle
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+
+# pylint: disable=W0613
+def should_log(level):
+    """Check if logging should be done based on the waffle switch."""
+    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+
+
+OPENAI_TOOL_CHOICE = "auto"
+MAX_REQUEST_ATTEMPTS = 4
+"""The most times that one request is sent while the vendor's rejections teach Smarter what its model accepts."""
+
+
+MAX_HISTORY_CHARACTERS = 100_000
+"""
+The most characters of a prompt's message history that are sent to the LLM, about 25,000 tokens.
+
+A chat's whole history is persisted, and without a limit every prompt would send all of it again,
+so that a long chat grows slower and more expensive with each prompt. The oldest turns are left out
+of the request first, never the system prompt or the current turn. See
+:func:`~smarter.apps.provider.services.text_completion.utils.cap_message_history`.
+"""
+
+BLOCKED_MESSAGE_PLACEHOLDER = "[This message was blocked by a guardrail.]"
+"""What replaces a user message that an input guardrail blocked, in the conversation's history."""
+
+MARKDOWN_SYSTEM_PROMPT = (
+    "Your responses are displayed in a chat window that renders GitHub flavored Markdown: headings, bold, "
+    "italics, strikethrough, lists, tables, block quotes, inline code, fenced code blocks, links and images. "
+    "Use Markdown when it makes a response clearer, and name the language of each fenced code block. "
+    "It also typesets math written in LaTeX: \\( ... \\) for inline math, and \\[ ... \\] or $$ ... $$ for a "
+    "displayed equation. A single dollar sign is not math, so never use $ ... $ for math. "
+    "It draws a fenced code block whose language is mermaid as a Mermaid diagram, such as a flowchart, "
+    "sequence diagram, class diagram, state diagram or entity relationship diagram. Draw one when a "
+    "process, architecture or set of relationships is easier to understand as a picture, and keep its "
+    "syntax simple: quote labels that contain punctuation. "
+    "The chat window does not render HTML, so do not use it. "
+    "To show an image, use Markdown image syntax, ![description](https://...), but only with an image url "
+    "that the user gave you or that a tool returned. NEVER invent an image url, because a broken image "
+    "looks worse than no image."
+)
+"""
+Added to the system prompt of every request, so that the LLM knows what the chat window renders.
+
+It is the single source of the chat window's rendering rules, so an LLMClient's ``defaultSystemRole``
+need not repeat them, and should only describe the formatting that suits its own persona.
+
+It is added to the request's messages only (see :attr:`OpenAICompatibleHarness.openai_messages`), and is
+never saved in the conversation's history, nor displayed in the chat.
+"""

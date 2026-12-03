@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's guardrails protect its prompts.
 
-This tests :meth:`OpenAISmarterClient.handle_input_guardrails`,
-:meth:`OpenAISmarterClient.handle_output_guardrails`, and, with a mocked LLM, the handler's
+This tests :meth:`OpenAICompatibleHarness.handle_input_guardrails`,
+:meth:`OpenAICompatibleHarness.handle_output_guardrails`, and, with a mocked LLM, the handler's
 response to a blocked message.
 
 .. note::
@@ -29,18 +29,16 @@ from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     BLOCKED_MESSAGE_PLACEHOLDER,
-    OpenAISmarterClient,
+    OpenAICompatibleHarness,
 )
 
 from .base_classes import GuardrailTestBase, get_test_data
 
 PROMPTS = get_test_data("prompts.yaml")
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
@@ -109,12 +107,12 @@ class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMi
             LLMClientGuardrails.objects.create(llmclient=self.llmclient, guardrail=guardrail)
         self.addCleanup(LLMClientGuardrails.objects.filter(llmclient=self.llmclient).delete)
 
-    def provider(self, user_text: str) -> OpenAISmarterClient:
+    def provider(self, user_text: str) -> OpenAICompatibleHarness:
         """Return a chat provider for the test prompt, with a system message and the user's message."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAISmarterClient(
+        provider = OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -223,7 +221,7 @@ class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMi
             ],
         }
         with mock.patch(CREATE_PATCH) as create:
-            response = provider.handler(self.user_profile, self.prompt, data)
+            response = provider.harness(self.user_profile, self.prompt, data)
         create.assert_not_called()
         self.assertIn("That was blocked.", str(response))
         self.assertIn("content_filter", str(response))
@@ -237,7 +235,7 @@ class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMi
             "messages": [{"role": "system", "content": SYSTEM_ROLE}, {"role": "user", "content": PROMPTS["pii"]}],
         }
         with mock.patch(CREATE_PATCH, return_value=completion("I emailed jane.doe@example.com.")) as create:
-            response = provider.handler(self.user_profile, self.prompt, data)
+            response = provider.harness(self.user_profile, self.prompt, data)
         sent = str(create.call_args.kwargs["messages"])
         self.assertNotIn("4111 1111 1111 1111", sent)
         self.assertNotIn("jane.doe@example.com", sent)

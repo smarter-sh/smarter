@@ -31,7 +31,7 @@ from smarter.apps.prompt.views.detailviews.prompt_provider_request_view import (
     llmclient_request_settings,
     provider_request,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     MARKDOWN_SYSTEM_PROMPT,
 )
 from smarter.common.conf import smarter_settings
@@ -66,7 +66,7 @@ SAVED_REQUEST = {
     "tool_choice": "auto",
     "messages": [{"role": "system", "content": "the first iteration's messages", "smarter_is_new": False}],
 }
-"""A saved first request, as OpenAISmarterClient.prep_first_request() saves it."""
+"""A saved first request, as OpenAICompatibleHarness.prep_first_request() saves it."""
 
 SAVED_MESSAGES = [
     {"role": "system", "content": "You are a test.", "smarter_is_new": False},

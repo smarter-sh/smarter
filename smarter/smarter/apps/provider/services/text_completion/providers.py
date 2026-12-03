@@ -64,8 +64,8 @@ from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.clients import OpenAIPassthroughClient
 from smarter.apps.provider.models import Provider, get_providers
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.common.enum import SmarterEnumAbstract
 from smarter.common.exceptions import SmarterValueError
@@ -97,7 +97,7 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 class ClientTypeEnum(SmarterEnumAbstract):
     """Client type distinguishes between the kind of handler we want from the provider."""
 
-    SMARTER = OpenAISmarterClient.__name__
+    SMARTER = OpenAICompatibleHarness.__name__
     PASSTHROUGH = OpenAIPassthroughClient.__name__
 
 
@@ -299,14 +299,14 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
             )
             secret_value = client_orm.api_key.get_secret() if client_orm.api_key else None
             api_key = SecretStr(secret_value) if secret_value is not None else None
-            smarter_openai_compatible_provider = OpenAISmarterClient(
+            smarter_openai_compatible_provider = OpenAICompatibleHarness(
                 provider=client_orm,
                 provider_name=client_orm.name,
                 base_url=client_orm.base_url,
                 api_key=api_key,
                 default_model=client_orm.default_model,
             )
-            handler = smarter_openai_compatible_provider.handler(
+            handler = smarter_openai_compatible_provider.harness(
                 user_profile,
                 prompt,
                 data,

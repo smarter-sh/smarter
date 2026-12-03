@@ -27,11 +27,10 @@ from openai.types.chat import ChatCompletion
 from smarter.apps.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.apps.provider.services.text_completion.lib import (
-    openai_compatible_chat_provider as module,
-)
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
+    completions,
+    model_warnings,
 )
 from smarter.apps.provider.tests.vendor_profiles import (
     PROFILES,
@@ -42,9 +41,7 @@ from smarter.lib.openai import model_quirks
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 MODEL_SETS = (
     "DEFAULT_TEMPERATURE_ONLY_MODELS",
     "SUPPORTED_REASONING_EFFORTS",
@@ -116,7 +113,7 @@ class TestVendorQuirks(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAISmarterClient.__new__(OpenAISmarterClient)
+        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         patcher = patch.object(self.client, "append_message")
         self.append_message = patcher.start()
         self.addCleanup(patcher.stop)
@@ -135,7 +132,10 @@ class TestVendorQuirks(SmarterTestBase):
             models = type(original)()
             if seeded:
                 models = copy.copy(original)
-            for target in (module, model_quirks):
+            # each of the provider's modules that uses the set imports it by name.
+            for target in (completions, model_warnings, model_quirks):
+                if not hasattr(target, name):
+                    continue
                 stack.enter_context(patch.object(target, name, models))
         return stack
 

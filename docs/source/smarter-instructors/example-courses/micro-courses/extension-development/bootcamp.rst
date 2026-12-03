@@ -76,8 +76,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - 45
      - **Lecture 1: Tools and extensibility.** The tool call loop, and where Smarter runs it
-       (``handle_extensions()`` and ``process_tool_call()`` in
-       ``openai_compatible_chat_provider.py``). Three ways to add tools: Plugins, Extensions and
+       (``handle_extensions()`` in ``toolkits.py`` and ``process_tool_call()`` in ``tool_calls.py``,
+       in the ``openai_compatible_harness`` package). Three ways to add tools: Plugins, Extensions and
        MCP servers, compared with :doc:`/smarter-framework/extensibility`. Why Extensions
        replaced the three Python functions that were hardcoded in the chat provider
        (`commit fda234a37

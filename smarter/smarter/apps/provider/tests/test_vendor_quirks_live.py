@@ -30,8 +30,8 @@ from smarter.apps.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
 from smarter.apps.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.apps.provider.tests.vendor_profiles import simulate
 from smarter.apps.secret.models import Secret
@@ -134,7 +134,7 @@ class TestVendorQuirksLive(SmarterTestBase):
         self.addCleanup(setattr, openai, "api_key", original_api_key)
         self.addCleanup(setattr, openai, "base_url", original_base_url)
 
-        provider = OpenAISmarterClient.__new__(OpenAISmarterClient)
+        provider = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         patcher = patch.object(provider, "append_message")
         patcher.start()
         self.addCleanup(patcher.stop)

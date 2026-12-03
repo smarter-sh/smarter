@@ -12,12 +12,12 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.models import Provider
-from smarter.apps.provider.services.text_completion.lib import (
-    openai_compatible_chat_provider as provider_module,
-)
 from smarter.apps.provider.services.text_completion.lib import prompt_cache
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    caching as provider_module,
 )
 from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     CACHED_RESPONSE_ID_PREFIX,
@@ -32,7 +32,7 @@ from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .test_openai_compatible_chat_provider import CREATE_PATCH, PROMPT_TASK_PATCHES
+from .test_openai_compatible_harness import CREATE_PATCH, PROMPT_TASK_PATCHES
 
 
 def chat_completion(content: str = "Sunny, 21 degrees.", finish_reason: str = "stop") -> ChatCompletion:
@@ -184,7 +184,7 @@ class TestHandlerPromptCache(TestAccountMixin):
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        provider = OpenAISmarterClient(
+        provider = OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -193,7 +193,7 @@ class TestHandlerPromptCache(TestAccountMixin):
         )
         provider.prompt = prompt
         data = {"session_key": prompt.session_key, "messages": [{"role": "user", "content": message}]}
-        return provider.handler(self.user_profile, prompt, data)  # type: ignore[return-value]
+        return provider.harness(self.user_profile, prompt, data)  # type: ignore[return-value]
 
     def test_a_repeated_first_message_is_answered_from_the_cache(self):
         """The second conversation that opens with the same message gets the first one's answer, without the LLM."""
@@ -231,7 +231,7 @@ class TestProviderPromptCache(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        self.client = OpenAISmarterClient.__new__(OpenAISmarterClient)
+        self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         self.llmclient = MagicMock(pk=abs(hash(self.id())) % 1_000_000_000)
         self.llmclient.updated_at = datetime.datetime(2026, 10, 28, tzinfo=datetime.timezone.utc)
         self.client._chat = MagicMock(spec=Prompt, llmclient=self.llmclient, pk=self.llmclient.pk)
@@ -250,7 +250,7 @@ class TestProviderPromptCache(SmarterTestBase):
             {"role": "assistant", "content": "Welcome!"},
             {"role": "user", "content": "What's the weather in Paris?"},
         ]
-        patcher = patch.object(OpenAISmarterClient, "provider_name", "openai")
+        patcher = patch.object(OpenAICompatibleHarness, "provider_name", "openai")
         patcher.start()
         self.addCleanup(patcher.stop)
 

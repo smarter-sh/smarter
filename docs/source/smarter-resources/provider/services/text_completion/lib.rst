@@ -7,5 +7,5 @@ Base Classes
 
    lib/chat_provider_base
    lib/mixins
-   lib/openai_compatible_chat_provider
+   lib/openai_compatible_harness
    lib/protocols

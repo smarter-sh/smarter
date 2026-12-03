@@ -155,7 +155,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         - Handles message thread management, including system prompts, user/assistant messages, and plugin/tool messages.
         - Supports tools from plugins, MCPClients and extensions.
         - Manages provider_name configuration, validation, and readiness checks.
-        - Tracks token usage and charge insertion for billing/auditing.
+        - Tracks token usage and charge creation for billing/auditing.
 
     **Usage:**
 
@@ -881,19 +881,19 @@ class SmarterChatProviderBase(ChatDbMixin):
         content = f"LLM responded with the following error: {error_message}"
         self.append_message(role=OpenAIMessageKeys.SMARTER_ERROR_KEY, content=content)
 
-    def _insert_charge_by_type(self, resource_locators: list[str], charge_type: str, charge_user: bool = True) -> None:
+    def _create_charge_by_type(self, resource_locators: list[str], charge_type: str, charge_user: bool = True) -> None:
         """
-        Insert a charge record based on the charge type.
+        Create a charge record based on the charge type.
 
         This method
-        uses the internal db_insert_charge method to create a charge
+        uses the internal db_create_charge_record method to create a charge
         record in the database.
 
         :param resource_locators: The resources to charge.
         :type resource_locators: list[str]
         :param charge_type: The type of charge (e.g., prompt completion, tool, plugin).
         :type charge_type: str
-        :param charge_user: Whether to charge the user and the account too. See ``db_insert_charge``.
+        :param charge_user: Whether to charge the user and the account too. See ``db_create_charge_record``.
         :type charge_user: bool
 
         :returns: None
@@ -903,9 +903,9 @@ class SmarterChatProviderBase(ChatDbMixin):
             raise SmarterValueError(f"{self.formatted_class_name}: resource_locators must be provided")
         if self.completion_tokens is None or self.prompt_tokens is None or self.total_tokens is None:
             raise SmarterValueError(
-                f"{self.formatted_class_name}: completion_tokens, prompt_tokens, and total_tokens must be set before inserting a charge."
+                f"{self.formatted_class_name}: completion_tokens, prompt_tokens, and total_tokens must be set before creating a charge."
             )
-        self.db_insert_charge(
+        self.db_create_charge_record(
             resource_locators=resource_locators,
             charge_type=charge_type,
             completion_tokens=self.completion_tokens,
