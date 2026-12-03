@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.16-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.16-alpha.1...v1.0.16-alpha.2) (2026-12-03)
+
+### Bug Fixes
+
+* **connection:** answer 404 and save nothing for a missing Secret ([7e2e17e](https://github.com/smarter-sh/smarter/commit/7e2e17e2084c29ab4afa1005e28dd3bef445d01f))
+
+### Refactoring
+
+* **provider:** split the prompt handler into a harness package ([f2b47f9](https://github.com/smarter-sh/smarter/commit/f2b47f989b237ed78b6edac7c3fda1e4e352d37b))
+
 ## [1.0.16-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.15...v1.0.16-alpha.1) (2026-12-03)
 
 ### Bug Fixes
