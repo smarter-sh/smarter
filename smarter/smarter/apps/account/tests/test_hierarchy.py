@@ -24,6 +24,7 @@ from smarter.apps.account.utils.hierarchy import (
     ancestor_ids,
     readable_account_ids,
     resolve_by_name,
+    resolve_by_name_or_none,
     root_account_id,
 )
 from smarter.apps.secret.models import Secret
@@ -149,6 +150,12 @@ class TestAccountHierarchy(SmarterTestBase):
         self.secret(self.it_profile, self.name)
         with self.assertRaises(Secret.DoesNotExist):
             resolve_by_name(self.readable, self.name, self.outsider_profile)
+
+    def test_resolve_by_name_or_none(self):
+        """Test that the variant answers None where resolve_by_name raises, and the same resource otherwise."""
+        it_secret = self.secret(self.it_profile, self.name)
+        self.assertEqual(resolve_by_name_or_none(self.readable, self.name, self.hr_profile), it_secret)
+        self.assertIsNone(resolve_by_name_or_none(self.readable, self.name, self.outsider_profile))
 
     def test_resolve_by_name_follows_the_tree_only(self):
         """Test that resolution ignores what the user reads through superuser status or other profiles."""

@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.17-alpha.3](https://github.com/smarter-sh/smarter/compare/v1.0.17-alpha.2...v1.0.17-alpha.3) (2026-12-03)
+
+### Bug Fixes
+
+* **account:** never set a password from another account's Secret ([80bdda9](https://github.com/smarter-sh/smarter/commit/80bdda97916c2a3bde42859a6580c8c0edfe6ae7))
+
+## [1.0.17-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.17-alpha.1...v1.0.17-alpha.2) (2026-12-03)
+
+### Bug Fixes
+
+* **account:** resolve referenced resources by the sharing rule ([4a1e9b5](https://github.com/smarter-sh/smarter/commit/4a1e9b5e68b5abf442632ad9ee40f8a36c85c154))
+
+## [1.0.17-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.16...v1.0.17-alpha.1) (2026-12-03)
+
+### Bug Fixes
+
+* **api:** keep the bug report note of a 500 out of the log ([d18350a](https://github.com/smarter-sh/smarter/commit/d18350a42d507e18bd639fa73f923919bcb95325))
+* **connection:** log no connection settings, exempt None in Alloy ([513f38b](https://github.com/smarter-sh/smarter/commit/513f38b95371b781b6292ace82c18bc4112337d5))
+
 ## [1.0.16](https://github.com/smarter-sh/smarter/compare/v1.0.15...v1.0.16) (2026-12-03)
 
 ### Bug Fixes

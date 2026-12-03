@@ -238,6 +238,28 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
         self.assertEqual(password.name, self.test_secret_name)
         self.assertEqual(broker.connection, connection)
 
+    def test_apply_logs_no_connection_settings(self):
+        """
+        Creating a SqlConnection logs its name, never its settings, e.g. its host or database user.
+
+        It once logged the whole dict that it built the row from at INFO, with the database's host,
+        name and user, and the password Secret, which Grafana Alloy redacted as credentials (#1143).
+        """
+        hostname = f"db-{self.hash_suffix}.example.com"
+        username = f"user_{self.hash_suffix}"
+        manifest_data = self.manifest_for_a_new_connection(hostname=hostname, username=username)
+        name = manifest_data["metadata"]["name"]
+        self.addCleanup(SqlConnection.objects.filter(name=name).delete)
+        broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+        with patch("smarter.apps.connection.manifest.brokers.sql_connection.logger") as mock_logger:
+            response = broker.apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        logged = str(mock_logger.mock_calls)
+        self.assertIn(name, logged)
+        self.assertNotIn(hostname, logged)
+        self.assertNotIn(username, logged)
+        self.assertNotIn("model_dump", logged)
+
     def test_apply_with_a_secret_that_does_not_exist(self):
         """
         Applying a new SqlConnection whose password or proxy password Secret doesn't exist is a 404, and creates nothing.
