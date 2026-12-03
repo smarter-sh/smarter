@@ -49,6 +49,7 @@ from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
     SAMDependencyReference,
     dependents_exist,
@@ -266,7 +267,8 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
         name = "test_abstract_broker_secret"
         self.addCleanup(Secret.objects.filter(user_profile=self.user_profile, name=name).delete)
         broker = self.orm_broker(self.user_profile)
-        with self.assertRaises(SAMBrokerError):
+        # a Secret that doesn't exist, and can't be created without a value, is the client's error: a 404.
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.get_or_create_secret(user_profile=self.user_profile, name=name)
         secret = broker.get_or_create_secret(user_profile=self.user_profile, name=name, value="a-value")
         assert secret.description is not None

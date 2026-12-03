@@ -2082,6 +2082,8 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         :param description: A description of the secret.
         :param expiration: The expiration date of the secret.
         :return: The created or retrieved Secret object.
+        :raises SAMBrokerNotFoundError: If the Secret doesn't exist and no value was given to create it.
+        :raises SAMBrokerError: If the Secret doesn't exist and no user profile was given to own it.
         """
 
         secret: Optional[Secret] = None
@@ -2092,8 +2094,8 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         if not secret:
             if not value:
-                raise SAMBrokerError(
-                    message=f"Secret {name} not found and no value was provided provided. Cannot create secret.",
+                raise SAMBrokerNotFoundError(
+                    message=f"Secret {name} not found, and no value was provided to create it.",
                     thing=self.thing,
                     command=SmarterJournalCliCommands.GET,
                 )
