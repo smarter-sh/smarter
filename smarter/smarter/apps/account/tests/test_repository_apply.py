@@ -38,6 +38,7 @@ from smarter.apps.account.repositories.apply import (
     run_repository_apply,
     tail,
 )
+from smarter.apps.account.repositories.loader import template_error_message
 from smarter.apps.account.repositories.owners import OWNERS_CONFIG
 from smarter.apps.account.tasks.queue import queue_apply_repository
 from smarter.apps.account.tasks.repositories import apply_repository
@@ -242,6 +243,44 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertTrue(broken.message.startswith("It is not valid YAML: line 5, column 1: "), broken.message)
         self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
         self.assertFalse(Secret.objects.filter(name=self.bad_name).exists())
+
+    def test_run_applies_the_rest_of_a_repository_with_templates_whose_placeholders_cannot_be_filled_in(self):
+        """
+        A template that isn't a Smarter manifest's is skipped, and one with an unknown placeholder fails on its own (issue #1140).
+
+        The run used to fail as a whole, with ``'domain'``: the KeyError of a Kubernetes Ingress template's ``${domain}``.
+        """
+        ingress_template = "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: ${domain}\n"
+        broken_template = manifest("Secret", self.bad_name, "  config:\n    value: ${no_such_placeholder}\n")
+        root = self.repo(
+            {
+                "k8s/ingress.yaml.tpl": ingress_template,
+                "secrets/broken.yaml.tpl": broken_template,
+                "secrets/good.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n"),
+            }
+        )
+        self.use_repo(root)
+        run = run_repository_apply(self.new_run().pk)
+        self.assertEqual(run.status, RepositoryApplyStatus.FINISHED)
+        self.assertEqual(run.error, "")
+        rows = {row.path: row for row in RepositoryApplyManifest.objects.filter(repository_apply=run)}
+        self.assertEqual(set(rows), {"secrets/broken.yaml.tpl", "secrets/good.yaml"})
+        self.assertEqual(rows["secrets/good.yaml"].status, RepositoryApplyManifestStatus.APPLIED)
+        broken = rows["secrets/broken.yaml.tpl"]
+        self.assertEqual(broken.status, RepositoryApplyManifestStatus.FAILED)
+        self.assertEqual(broken.kind, "Secret")
+        self.assertTrue(broken.message.startswith("Its placeholders can't be filled in: "), broken.message)
+        self.assertIn("${no_such_placeholder}", broken.message)
+        self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
+        self.assertFalse(Secret.objects.filter(name=self.bad_name).exists())
+
+    def test_template_error_message(self):
+        """A placeholder without a value is named; any other error of string.Template is kept, on one line."""
+        self.assertEqual(
+            template_error_message(KeyError("domain")), "it names the placeholder ${domain}, which has no value"
+        )
+        invalid = ValueError("Invalid placeholder in string: line 1, col 5")
+        self.assertEqual(template_error_message(invalid), "Invalid placeholder in string: line 1, col 5")
 
     def test_run_skips_what_the_command_skips(self):
         """A manifest that load_from_github skips, e.g. of a disabled kind, is skipped, with the command's reason."""

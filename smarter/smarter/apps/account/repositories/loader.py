@@ -159,6 +159,25 @@ def yaml_error_message(error: yaml.YAMLError) -> str:
     return message
 
 
+def template_error_message(error: Exception) -> str:
+    """
+    Return why a manifest template's placeholders can't be filled in, in one line.
+
+    e.g. ``it names the placeholder ${domain}, which has no value``.
+
+    :param error: The error of :func:`~smarter.lib.manifest.template.render_manifest_template`: a ``KeyError``
+        for a placeholder that has no value, or a ``ValueError`` for a ``$`` that isn't a placeholder.
+    :returns: The message.
+    :rtype: str
+    """
+    if isinstance(error, KeyError) and error.args:
+        name = error.args[0]
+        message = f"it names the placeholder ${{{name}}}, which has no value"
+        return message
+    message = " ".join(str(error).split())
+    return message
+
+
 # pylint: disable=E1101
 class RepositoryLoader(SmarterCommand):
     """
@@ -359,11 +378,12 @@ class RepositoryLoader(SmarterCommand):
         """
         Read one file of the repository, and return its manifest, or None if it isn't a Smarter manifest.
 
-        A repository may keep other YAML next to its manifests, e.g. a Helm chart's templates or a GitHub
-        Actions workflow, which may not even be valid YAML. Such a file is skipped. A file that isn't valid
-        YAML, but has a Smarter ``apiVersion`` line, is a broken manifest: it is returned with its
-        :attr:`~RepositoryManifest.error`, so that it fails, with its path and the parser's message, and the
-        rest of the repository is applied.
+        A repository may keep other YAML next to its manifests, e.g. a Helm chart's templates, a GitHub
+        Actions workflow, or a Kubernetes manifest's ``.yaml.tpl`` with placeholders of its own, which may not
+        even be valid YAML. Such a file is skipped. A file that isn't valid YAML, or a template whose
+        placeholders can't be filled in, but has a Smarter ``apiVersion`` line, is a broken manifest: it is
+        returned with its :attr:`~RepositoryManifest.error`, so that it fails, with its path and what is
+        wrong, and the rest of the repository is applied.
 
         :param path: The file, relative to the repository's root.
         :param filespec: The file's absolute path in the clone.
@@ -373,7 +393,10 @@ class RepositoryLoader(SmarterCommand):
         with open(filespec, encoding="utf-8") as f:
             text = f.read()
         if filespec.endswith(TEMPLATE_EXTENSION):
-            text = render_manifest_template(text)
+            try:
+                text = render_manifest_template(text)
+            except (KeyError, ValueError) as e:
+                return self.unrenderable_template(path, filespec, text, e)
         try:
             manifest = yaml.safe_load(text)
         except yaml.YAMLError as e:
@@ -409,13 +432,51 @@ class RepositoryLoader(SmarterCommand):
             self.stdout.write(self.style.WARNING(f"Skipped {path}: it is not valid YAML, nor a Smarter manifest."))
             return None
         message = yaml_error_message(error)
+        item = self.broken_manifest(path, filespec, text, f"It is not valid YAML: {message}")
+        return item
+
+    def unrenderable_template(
+        self, path: str, filespec: str, text: str, error: Exception
+    ) -> Optional[RepositoryManifest]:
+        """
+        Return a template whose placeholders can't be filled in as a manifest that fails, or None to skip it.
+
+        A repository may keep templates that aren't of a Smarter manifest, e.g. a Kubernetes Ingress whose
+        ``${domain}`` is filled in by other code (issue #1140). Such a template is skipped. A Smarter manifest's
+        template that names a placeholder that has no value fails on its own.
+
+        :param path: The file, relative to the repository's root.
+        :param filespec: The file's absolute path in the clone.
+        :param text: The template, as the file holds it.
+        :param error: The error of :func:`~smarter.lib.manifest.template.render_manifest_template`.
+        :returns: The manifest, with its :attr:`~RepositoryManifest.error`, or None if the template has no Smarter
+            ``apiVersion`` line.
+        :rtype: Optional[RepositoryManifest]
+        """
+        if SMARTER_API_VERSION_LINE.search(text) is None:
+            self.stdout.write(self.style.WARNING(f"Skipped {path}: it is a template, but not of a Smarter manifest."))
+            return None
+        message = template_error_message(error)
+        item = self.broken_manifest(path, filespec, text, f"Its placeholders can't be filled in: {message}")
+        return item
+
+    @staticmethod
+    def broken_manifest(path: str, filespec: str, text: str, error: str) -> RepositoryManifest:
+        """
+        Return a Smarter manifest that can't be read as a manifest that fails, with the kind that its ``kind`` line names.
+
+        :param path: The file, relative to the repository's root.
+        :param filespec: The file's absolute path in the clone.
+        :param text: The file's content.
+        :param error: Why it can't be applied.
+        :returns: The manifest, with its :attr:`~RepositoryManifest.error`.
+        :rtype: RepositoryManifest
+        """
         kind = ""
         match = KIND_LINE.search(text)
         if match is not None:
             kind = match.group("kind")
-        item = RepositoryManifest(
-            path=path, filespec=filespec, kind=kind, name="", manifest={}, error=f"It is not valid YAML: {message}"
-        )
+        item = RepositoryManifest(path=path, filespec=filespec, kind=kind, name="", manifest={}, error=error)
         return item
 
     def apply_order_key(self, item: RepositoryManifest) -> tuple[int, int, str]:
