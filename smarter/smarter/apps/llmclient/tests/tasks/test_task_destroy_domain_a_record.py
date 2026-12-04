@@ -47,16 +47,19 @@ class TestDestroyDomainARecord(SmarterTestBase):
         self.infrastructure.dns.get_zone.assert_not_called()
 
     def test_zone_not_found(self):
-        """Test that a missing zone is not created, and nothing is destroyed."""
+        """Test that a missing zone is not created, nothing is destroyed, and it is logged as an error."""
         self.infrastructure.dns.get_zone.return_value = None
-        destroy_domain_A_record(HOSTNAME, API_HOST_DOMAIN)
+        with self.assertLogs(MODULE, level="ERROR") as logs:
+            destroy_domain_A_record(HOSTNAME, API_HOST_DOMAIN)
+        self.assertIn("DNS zone not found", logs.output[0])
         self.infrastructure.dns.get_or_create_zone.assert_not_called()
         self.infrastructure.dns.delete_record.assert_not_called()
 
     def test_record_not_found(self):
-        """Test that a hostname without an A record is not an error."""
+        """Test that a hostname without an A record is not an error, and logs none (#1150)."""
         self.infrastructure.dns.delete_record.return_value = False
-        self.assertIsNone(destroy_domain_A_record(HOSTNAME, API_HOST_DOMAIN))
+        with self.assertNoLogs(MODULE, level="ERROR"):
+            self.assertIsNone(destroy_domain_A_record(HOSTNAME, API_HOST_DOMAIN))
 
     def test_record_destroyed(self):
         """Test that the hostname's A record is deleted from the parent domain's zone."""
