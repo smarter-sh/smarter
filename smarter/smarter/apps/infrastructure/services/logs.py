@@ -1,7 +1,7 @@
 """
 The log service: the platform's pod logs, from the log store.
 
-The Helm chart keeps the last 72 hours of the logs of the app, the Celery workers, beat and
+The Helm chart keeps the last six months of the logs of the app, the Celery workers, beat and
 MariaDB in `Loki <https://grafana.com/oss/loki/>`__, which `Grafana Alloy
 <https://grafana.com/docs/alloy/latest/>`__ fills. Alloy labels each line with its
 ``component`` (the pod's ``app.kubernetes.io/name``, e.g. ``smarter-worker``), ``pod`` and
@@ -54,7 +54,7 @@ from smarter.lib.unittest import running_unit_tests
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
 
-LOG_RETENTION = timedelta(hours=72)
+LOG_RETENTION = timedelta(days=183)
 """How long the log store keeps a line: ``limits_config.retention_period`` in the Helm chart's Loki."""
 
 MAX_QUERY_LINES = 5000
@@ -363,8 +363,7 @@ class LogQuery(BaseModel):
         now = datetime.now(timezone.utc)
         earliest = now - LOG_RETENTION - timedelta(minutes=5)
         if self.start < earliest:
-            retention_hours = int(LOG_RETENTION.total_seconds() // 3600)
-            raise ValueError(f"start must be within the last {retention_hours} hours")
+            raise ValueError(f"start must be within the last {LOG_RETENTION.days} days")
         return self
 
     def logql(self) -> str:
