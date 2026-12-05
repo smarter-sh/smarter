@@ -2,7 +2,7 @@
 The platform's pod logs: reading them, formatting their lines for an LLM, and grouping errors by their signature.
 
 The logs come from :data:`smarter.apps.infrastructure.services.infrastructure` ``.logs``: the last
-72 hours of the app (``smarter``), the Celery workers (``smarter-worker``,
+six months of the app (``smarter``), the Celery workers (``smarter-worker``,
 ``smarter-worker-infrastructure`` and, where they are enabled, the tool worker ``smarter-worker-tools`` and the
 Extension worker ``smarter-worker-extensions``),
 beat (``smarter-beat``) and MariaDB (``mariadb``), kept in Loki.
