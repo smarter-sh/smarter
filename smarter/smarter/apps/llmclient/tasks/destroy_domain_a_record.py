@@ -116,7 +116,8 @@ def destroy_domain_A_record(hostname: str, api_host_domain: str, task_id: Option
     elif dns.delete_record(zone.id, hostname, "A"):
         logger.info("deleted the A record of %s from zone %s task_id: %s", hostname, zone.id, task_id)
     else:
-        logger.error("A record not found for %s. Nothing to do, returning. task_id: %s", hostname, task_id)
+        # a delete that finds the record already gone is the expected, idempotent outcome, not an error (#1150).
+        logger.info("no A record for %s, so there is nothing to delete. task_id: %s", hostname, task_id)
     post_destroy_domain_A_record.send(
         sender=destroy_domain_A_record, hostname=hostname, api_host_domain=api_host_domain, task_id=task_id
     )

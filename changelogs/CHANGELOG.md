@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.18](https://github.com/smarter-sh/smarter/compare/v1.0.17...v1.0.18) (2026-12-05)
+
+### Bug Fixes
+
+* **llmclient:** log a missing A record at INFO in destroy_domain_A_record ([3257d3f](https://github.com/smarter-sh/smarter/commit/3257d3fadaa33c11f47dd9ec5e991d042772d19e)), closes [#1150](https://github.com/smarter-sh/smarter/issues/1150)
+* **settings:** retry AWS through the egress proxy, run two proxies ([2f84db7](https://github.com/smarter-sh/smarter/commit/2f84db7b7a69b7d6863a16408a7d22c26d6df682))
+
+## [1.0.18-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.18-alpha.1...v1.0.18-alpha.2) (2026-12-05)
+
+### Bug Fixes
+
+* **settings:** retry AWS through the egress proxy, run two proxies ([2f84db7](https://github.com/smarter-sh/smarter/commit/2f84db7b7a69b7d6863a16408a7d22c26d6df682))
+
+## [1.0.18-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.17...v1.0.18-alpha.1) (2026-12-05)
+
+### Bug Fixes
+
+* **llmclient:** log a missing A record at INFO in destroy_domain_A_record ([3257d3f](https://github.com/smarter-sh/smarter/commit/3257d3fadaa33c11f47dd9ec5e991d042772d19e)), closes [#1150](https://github.com/smarter-sh/smarter/issues/1150)
+
 ## [1.0.17](https://github.com/smarter-sh/smarter/compare/v1.0.16...v1.0.17) (2026-12-03)
 
 ### Bug Fixes
