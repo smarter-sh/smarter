@@ -207,6 +207,49 @@ class TestEgressProxy(unittest.TestCase):
 
 
 @needs_helm
+class TestEgressProxyAvailability(unittest.TestCase):
+    """Issue #1149: the proxy outlives the loss of one node, and of a voluntary disruption."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.documents = render(ENABLED)
+        cls.deployment = workloads(cls.documents)[PROXY_NAME]
+
+    def test_two_replicas_by_default(self):
+        """Global.replicaCount 1 still runs two proxy pods."""
+        self.assertIn("\n  replicas: 2\n", self.deployment)
+
+    def test_min_replicas_is_a_value(self):
+        """EgressProxy.minReplicas raises the floor, and global.replicaCount above it wins."""
+        documents = render({**ENABLED, "egressProxy": {"enabled": True, "minReplicas": 3}})
+        self.assertIn("\n  replicas: 3\n", workloads(documents)[PROXY_NAME])
+        documents = render({**ENABLED, "global": {"replicaCount": 4}})
+        self.assertIn("\n  replicas: 4\n", workloads(documents)[PROXY_NAME])
+
+    def test_spread_over_nodes(self):
+        """Its pods spread over nodes, and still schedule on a one-node cluster."""
+        self.assertIn("topologySpreadConstraints:", self.deployment)
+        self.assertIn("topologyKey: kubernetes.io/hostname", self.deployment)
+        self.assertIn("whenUnsatisfiable: ScheduleAnyway", self.deployment)
+        spread = self.deployment.split("topologySpreadConstraints:", 1)[1].split("containers:", 1)[0]
+        self.assertIn(f'app.kubernetes.io/name: "{PROXY_NAME}"', spread)
+
+    def test_disruption_budget(self):
+        """A PodDisruptionBudget keeps one proxy pod while the others are evicted."""
+        budgets = documents_of_kind(self.documents, "PodDisruptionBudget")
+        budget = budgets[PROXY_NAME]
+        self.assertIn("minAvailable: 1", budget)
+        self.assertIn(f'app.kubernetes.io/name: "{PROXY_NAME}"', budget)
+        self.assertIn(f'app.kubernetes.io/application-group: "{APP_NAME}-egress"', budget)
+
+    def test_no_disruption_budget_when_disabled(self):
+        """Off, the chart renders no budget for it."""
+        documents = render({"workerTools": {"enabled": True}})
+        budgets = documents_of_kind(documents, "PodDisruptionBudget")
+        self.assertNotIn(PROXY_NAME, budgets)
+
+
+@needs_helm
 class TestEgressProxyValues(unittest.TestCase):
     """EgressProxy's values change the ACL and NO_PROXY."""
 

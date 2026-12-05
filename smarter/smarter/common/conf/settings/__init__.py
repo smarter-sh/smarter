@@ -291,6 +291,24 @@ class Settings(
             return True
         return kind in SmarterPodCapabilities.aws
 
+    def aws_unreachable_is_fatal(self) -> bool:
+        """
+        Whether this process must not start when AWS can't be reached (issue #1149).
+
+        A deployed pod of a kind that uses AWS (:attr:`uses_aws`) would otherwise keep a False
+        :attr:`aws_is_configured` for its whole life, and serve with media on its own disk and static files
+        that aren't on the CDN, unlike its siblings. Refusing to start lets Kubernetes restart it. The local
+        environment, and a process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``), start
+        without AWS instead.
+
+        :returns: True for a deployed pod of a kind that uses AWS.
+        """
+        if self.environment_is_local:
+            return False
+        if self.service_type is None:
+            return False
+        return self.uses_aws
+
     @property
     def sends_email(self) -> bool:
         """

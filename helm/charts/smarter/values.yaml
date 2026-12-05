@@ -570,6 +570,10 @@ egressProxy:
   # ghcr.io/stripe/smokescreen, Stripe's own image (distroless, non-root), pinned by digest.
   image: "ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8"
   port: 4750
+  # The fewest proxy pods, whatever global.replicaCount is: every request of the app, the workers and
+  # the Jobs goes through the proxy, AWS's included, so one pod is a single point of failure. They are
+  # spread over nodes, with a PodDisruptionBudget (issue #1149).
+  minReplicas: 2
   # report: allow every host, and log the ones that allowedDomains doesn't list (stage 1, a week of
   # the live traffic's inventory). enforce: refuse them (stage 2).
   action: report

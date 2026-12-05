@@ -405,7 +405,8 @@ The replicas of each of the platform's scalable Deployments, global.replicaCount
 worker, the tool worker, the Extension worker and the egress proxy each start with this many pods, and
 their autoscalers (hpa-api.yaml, hpa-worker.yaml, scaledobject-workers.yaml) never go below it. 1, the
 default, is the lite deployment, for long idle periods at the lowest cost; 3 is the production one.
-Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount.
+Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount, and the egress
+proxy never runs fewer than egressProxy.minReplicas (smarter.egressProxy.replicaCount).
 
   replicas: {{ include "smarter.replicaCount" . }}
 */}}
@@ -422,6 +423,19 @@ two api pods with one of each worker.
 */}}
 {{- define "smarter.api.replicaCount" -}}
 {{- .Values.api.replicaCount | default (include "smarter.replicaCount" .) | int -}}
+{{- end }}
+
+{{/*
+The replicas of the egress proxy: global.replicaCount, but never fewer than egressProxy.minReplicas (2).
+Every request of the app, the workers and the Jobs goes through it, AWS's included, so a single proxy
+that shares a node with an app pod takes the app's AWS with it when that node goes, and the app pod
+that comes back can start before the proxy listens (issue #1149). Its pods are small.
+
+  replicas: {{ include "smarter.egressProxy.replicaCount" . }}
+*/}}
+{{- define "smarter.egressProxy.replicaCount" -}}
+{{- $minimum := .Values.egressProxy.minReplicas | default 2 | int -}}
+{{- max (include "smarter.replicaCount" . | int) $minimum -}}
 {{- end }}
 
 {{/*

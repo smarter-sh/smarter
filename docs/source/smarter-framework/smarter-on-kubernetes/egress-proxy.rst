@@ -27,11 +27,13 @@ What the Chart Deploys
 
 ``egressProxy.enabled`` adds:
 
-- the Deployment ``smarter-egress-proxy``, ``global.replicaCount`` pods (1 by default, see
-  :doc:`operations`), running
+- the Deployment ``smarter-egress-proxy``, ``global.replicaCount`` pods (see :doc:`operations`), but
+  never fewer than ``egressProxy.minReplicas`` (2), spread over nodes, running
   Stripe's own image, ``ghcr.io/stripe/smokescreen``, pinned by digest in ``egressProxy.image``. Its pods
   have no ServiceAccount token, no Secret and no environment, and run as the platform's non-root user
   from a read-only root filesystem;
+- its PodDisruptionBudget, ``smarter-egress-proxy``, which keeps one of its pods serving while a node
+  drain or a cluster upgrade evicts the others;
 - its Service, ``smarter-egress-proxy``, on port 4750 (``egressProxy.port``);
 - its configuration, the ConfigMap ``smarter-egress-proxy``: Smokescreen's ``config.yaml`` and its ACL,
   ``acl.yaml``.
@@ -40,6 +42,12 @@ It also gives the proxied pods' containers ``HTTPS_PROXY``, ``HTTP_PROXY`` and `
 upper and lower case (curl and apt, which the backup's container runs, read only the lower case
 names). requests, httpx (the LLM providers' SDKs), botocore and urllib read them, and so do kubectl and
 the AWS CLI.
+
+Every request of the proxied pods goes through it, AWS's included, so it runs at least two pods on
+different nodes: a node that goes takes at most one of them. A pod of the app or a worker that starts
+while no proxy listens, e.g. on a new node with the proxy that shared its old one, asks AWS again for
+about a minute. If AWS still can't be reached, the pod doesn't start, and Kubernetes restarts it,
+rather than letting it serve with its media on its own disk and its static files off the CDN.
 
 The proxy's pods are in the application-group ``smarter-egress``, not ``smarter``, so that their network
 policies are their own: smarter-infrastructure's let the platform's pods reach them on port 4750, and
