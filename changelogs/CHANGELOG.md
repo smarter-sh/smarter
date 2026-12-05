@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.19-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.19-alpha.1...v1.0.19-alpha.2) (2026-12-05)
+
+### Bug Fixes
+
+* **requirements:** bump filelock to 4.3.3 for 30 published advisories ([a8f7470](https://github.com/smarter-sh/smarter/commit/a8f7470d61bf9282f1e4dfbd2f280b270bffcd94))
+
 ## [1.0.19-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.18...v1.0.19-alpha.1) (2026-12-05)
 
 ### Bug Fixes
