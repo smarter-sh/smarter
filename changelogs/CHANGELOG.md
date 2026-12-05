@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.18-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.18-alpha.1...v1.0.18-alpha.2) (2026-12-05)
+
+### Bug Fixes
+
+* **settings:** retry AWS through the egress proxy, run two proxies ([2f84db7](https://github.com/smarter-sh/smarter/commit/2f84db7b7a69b7d6863a16408a7d22c26d6df682))
+
 ## [1.0.18-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.17...v1.0.18-alpha.1) (2026-12-05)
 
 ### Bug Fixes
