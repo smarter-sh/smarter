@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.19-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.18...v1.0.19-alpha.1) (2026-12-05)
+
+### Bug Fixes
+
+* **infrastructure:** keep six months of pod logs in loki, not 72 hours ([ed512e1](https://github.com/smarter-sh/smarter/commit/ed512e1fcfb3b1b15ea33e41146e280189ec1d2b)), closes [#1078](https://github.com/smarter-sh/smarter/issues/1078)
+
 ## [1.0.18](https://github.com/smarter-sh/smarter/compare/v1.0.17...v1.0.18) (2026-12-05)
 
 ### Bug Fixes
