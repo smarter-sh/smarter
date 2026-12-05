@@ -16,6 +16,9 @@
 # - No ServiceAccount token, no Secret, no environment: it holds nothing of the platform's.
 # - It runs as the platform's non-root user (global.podSecurityContext), from a read-only
 #   root filesystem: Smokescreen writes nothing but its log, to stderr.
+# - It runs at least egressProxy.minReplicas (2) pods, spread over nodes, with a
+#   PodDisruptionBudget (pdb-egress-proxy.yaml): every request of the platform's pods
+#   goes through it, so it must outlive the loss of any one node (issue #1149).
 # -----------------------------------------------------------------------------------
 {{- if .Values.egressProxy.enabled }}
 apiVersion: apps/v1
@@ -28,7 +31,7 @@ metadata:
   name: "{{ .Values.global.appName }}-egress-proxy"
   namespace: "{{ .Release.Namespace }}"
 spec:
-  replicas: {{ include "smarter.replicaCount" . }}
+  replicas: {{ include "smarter.egressProxy.replicaCount" . }}
   revisionHistoryLimit: 10
   selector:
     matchLabels:
@@ -51,6 +54,15 @@ spec:
         {{- toYaml .Values.global.affinity | nindent 8 }}
       tolerations:
         {{- toYaml .Values.global.tolerations | nindent 8 }}
+      # one pod per node where it can: a node that goes takes at most one of them. ScheduleAnyway, so
+      # that a one-node cluster still runs them all.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: "{{ .Values.global.appName }}-egress-proxy"
       containers:
         - name: "{{ .Values.global.appName }}-egress-proxy"
           image: {{ .Values.egressProxy.image | quote }}
