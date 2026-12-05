@@ -343,7 +343,7 @@ in one place, and each pod receives only the ones that its code uses.
 Every process logs to its standard output, with Python's logging module, configured in ``LOGGING`` in
 `smarter/settings/base/logs.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/logs.py>`_.
 There are no log files in the pods. ``SMARTER_LOG_LEVEL`` sets the level. On Kubernetes, the Helm chart's Alloy
-collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for 72 hours
+collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for six months
 (``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``), where the MCPServer's staff tools search it. See
 :doc:`../smarter-framework/smarter-on-kubernetes/operations`. A second handler streams each request's records,
 through Redis, to the web console's server logs and to Smarter Chat's sandbox mode.

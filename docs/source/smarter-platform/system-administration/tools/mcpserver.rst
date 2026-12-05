@@ -368,7 +368,7 @@ Staff-Only Tools
 The staff-only tools give the platform's staff, and the AI agents they work with, such as Claude
 Code, what they need to answer help desk questions like "my login isn't working", "why is Smarter
 slow right now?", "my prompt says there was a system error" or "is there something wrong with EKS
-right now?": the platform's health now, its pod logs, for the last 72 hours, and the state of one
+right now?": the platform's health now, its pod logs, for the last six months, and the state of one
 user's account.
 
 Their data is not public, so the staff-only endpoint, ``/api/v1/mcp/smarter-operations/``, serves
