@@ -8,6 +8,7 @@ from smarter.apps.mcpserver.protocol.tools.logs import (
     SummarizeLogErrorsTool,
 )
 from smarter.apps.mcpserver.protocol.tools.staff import UNTRUSTED_DATA_NOTICE
+from smarter.apps.mcpserver.services.logs import MAX_MINUTES
 
 from .operations_base import TICKET, OperationsTestBase
 
@@ -71,7 +72,7 @@ class TestSearchLogsTool(OperationsTestBase):
         with self.assertRaisesRegex(SmarterMCPServerToolError, "invalid arguments for search_logs: components"):
             self.search(components=["not-a-component"])
         with self.assertRaisesRegex(SmarterMCPServerToolError, "minutes"):
-            self.search(minutes=10000)
+            self.search(minutes=MAX_MINUTES + 1)
 
 
 class TestSummarizeLogErrorsTool(OperationsTestBase):
