@@ -22,7 +22,7 @@ class PlatformSettings(BaseModel):
         title="Loki URL",
     )
     """
-    The base url of the `Loki <https://grafana.com/oss/loki/>`__ that stores the last 72 hours of the platform's pod logs.
+    The base url of the `Loki <https://grafana.com/oss/loki/>`__ that stores the last six months of the platform's pod logs.
 
     The Helm chart runs Loki in the platform's namespace, and sets this to its Service, e.g.
     ``http://smarter-loki:3100``. The MCPServer's staff-only log tools query it, through

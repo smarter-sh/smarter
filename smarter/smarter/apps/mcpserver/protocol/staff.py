@@ -42,7 +42,7 @@ STAFF_ENDPOINT_NAME = "smarter-operations"
 
 INSTRUCTIONS = """\
 This server reads the operations of the Smarter platform {environment}: its health now, and the logs \
-of its pods for the last 72 hours. You are helping the platform's staff answer help desk questions, e.g. "my login isn't \
+of its pods for the last six months. You are helping the platform's staff answer help desk questions, e.g. "my login isn't \
 working", "why is Smarter slow right now?" or "my prompt says there was a system error".
 
 Every tool takes a ticket: the help desk ticket, or the reason for the call. Every call is recorded, \

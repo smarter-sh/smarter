@@ -1111,12 +1111,15 @@ grafana:
 # ----------------------------------------------------------------------------
 # Pod logs: Loki stores them, Alloy collects them
 # ----------------------------------------------------------------------------
-# The last 72 hours of the logs of the app, the Celery workers, beat and MariaDB,
+# The last six months (183 days) of the logs of the app, the Celery workers, beat and MariaDB,
 # which the Smarter MCP Server's log tools search (smarter.apps.mcpserver.services.logs).
 #
 # - Loki runs as one pod (deploymentMode SingleBinary) with its chunks and index on
 #   its own gp3 volume. Nothing is sent to S3 or CloudWatch, which would add cost.
-#   Its compactor deletes logs older than limits_config.retention_period.
+#   Its compactor deletes logs older than limits_config.retention_period, which must
+#   equal LOG_RETENTION in smarter.apps.infrastructure.services.logs. Prod stores
+#   under 1 MiB of logs a day (2026-12), so six months, about 200 MiB, fit the
+#   10Gi volume many times over.
 # - Alloy runs as one pod, not a DaemonSet on every node. loki.source.kubernetes
 #   tails the logs through the Kubernetes api, so Alloy needs no host paths, and
 #   reads only its own namespace, with the Role in templates/role-alloy.yaml. Its
@@ -1158,10 +1161,14 @@ loki:
             prefix: loki_index_
             period: 24h
     limits_config:
-      retention_period: 72h
+      # 183 days, so that any six months of logs are always there.
+      retention_period: 4392h
       # Alloy can resend lines after a restart; older ones are already deleted.
-      reject_old_samples_max_age: 72h
-      max_query_lookback: 72h
+      reject_old_samples_max_age: 4392h
+      max_query_lookback: 4392h
+      # a query may span the whole retention, plus the five minutes of grace that
+      # LogQuery allows; Loki's default, 721h, is shorter than six months.
+      max_query_length: 4393h
     compactor:
       retention_enabled: true
       delete_request_store: filesystem
