@@ -466,12 +466,11 @@ class SAMCustomDomainBroker(AbstractBroker[LLMClientCustomDomain, LLMClientCusto
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty logs response: a CustomDomain has no logs.
+        Return a logs response whose logs are empty: a CustomDomain has no logs.
 
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :returns: A successful response whose data is an empty dict.
+        :returns: A successful response whose logs are empty.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()

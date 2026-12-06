@@ -51,11 +51,11 @@ class SAMSqlPluginSpec(SAMPluginCommonSpec):
 
     connection: str = Field(
         ...,
-        description=f"{class_identifier}.selector[obj]: the name of an existing SqlConnector to use for the {MANIFEST_KIND}",
+        description=f"{class_identifier}.connection[str]: the name of an existing SqlConnection to use for the {MANIFEST_KIND}",
     )
 
     sqlData: SqlData = Field(
-        ..., description=f"{class_identifier}.selector[obj]: the SqlData to use for the {MANIFEST_KIND}"
+        ..., description=f"{class_identifier}.sqlData[obj]: the SqlData to use for the {MANIFEST_KIND}"
     )
 
     @model_validator(mode="after")

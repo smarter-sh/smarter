@@ -312,6 +312,19 @@ class CliApiDocuments(CliApiModel):
     )
 
 
+class CliApiLogs(CliApiModel):
+    """
+    The ``data`` of a ``logs`` response: a resource's logs.
+
+    A kind that keeps logs, e.g. an LLMHost or a Vectorstore, returns them in ``logs``. A kind that
+    keeps none, e.g. a Guardrail, returns an empty string. A kind whose logs are not implemented
+    answers 501. Brokers build it with
+    :meth:`smarter.lib.manifest.broker.AbstractBroker.json_response_logs`.
+    """
+
+    logs: str = Field("", description="The resource's logs, as text. Empty if it has none yet.")
+
+
 CLI_API_MODELS: tuple[type[BaseModel], ...] = (
     CliApiApplied,
     CliApiValidation,
@@ -323,6 +336,7 @@ CLI_API_MODELS: tuple[type[BaseModel], ...] = (
     CliApiPromptBody,
     CliApiPrompt,
     CliApiDocuments,
+    CliApiLogs,
     RestApiErrorResponse,
 )
 """The models of the cli api's response data whose JSON Schema the OpenAPI document includes.
@@ -508,6 +522,7 @@ __all__ = [
     "CliApiGetItems",
     "CliApiGetMetadata",
     "CliApiGetTitle",
+    "CliApiLogs",
     "CliApiModel",
     "CliApiPrompt",
     "CliApiPromptBody",
