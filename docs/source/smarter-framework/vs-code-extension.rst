@@ -93,6 +93,9 @@ Completion and help
 - Hovering over a key shows its type, whether it is required, its description and its default.
   Hovering over the ``kind`` links to the kind's page in these docs, for example
   :doc:`Secrets <../smarter-resources/smarter-secret>`.
+- Completing a key also offers whole blocks from the kind's example manifest, such as
+  ``apiData (example)`` or ``prompt (example)``, each value a placeholder to fill in. After ``-`` in
+  a list of mappings, such as an ApiPlugin's parameters, it offers a new item from the example.
 - In an empty YAML file, type ``smarter`` to insert a complete example manifest of any kind, or run
   **Smarter: New Manifest...**.
 
