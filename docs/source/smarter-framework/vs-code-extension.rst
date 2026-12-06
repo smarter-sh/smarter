@@ -122,6 +122,18 @@ the Secret that holds a credential. On such a name, or on a manifest's ``metadat
 A name that no manifest in the workspace defines, and that your platform doesn't have, is a warning.
 The platform's names are read with your API key; without one, nothing is reported.
 
+AI assistants
+~~~~~~~~~~~~~
+
+The extension gives AI assistants in VS Code, such as GitHub Copilot in agent mode, tools to write
+correct manifests: ``#smarterValidate`` validates a manifest and reports each problem with its line,
+``#smarterKind`` gives a kind's description, example manifest and, if asked, its JSON Schema,
+``#smarterResources`` lists the names of a kind's resources on your platform, and
+``#smarterDescribe`` reads a resource's manifest, with its secret values masked.
+
+The tools only read: applying, deploying and deleting stay with you. A tool that reads from your
+platform asks you first, and what it reads is sent to the assistant's model.
+
 Working with your platform
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
