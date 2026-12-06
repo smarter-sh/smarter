@@ -113,11 +113,11 @@ class SAMApiPluginSpec(SAMPluginCommonSpec):
 
     connection: str = Field(
         ...,
-        description=f"{class_identifier}.selector[obj]: the name of an existing ApiConnection to use for the {MANIFEST_KIND}",
+        description=f"{class_identifier}.connection[str]: the name of an existing ApiConnection to use for the {MANIFEST_KIND}",
     )
 
     apiData: ApiData = Field(
-        ..., description=f"{class_identifier}.selector[obj]: the ApiData to use for the {MANIFEST_KIND}"
+        ..., description=f"{class_identifier}.apiData[obj]: the ApiData to use for the {MANIFEST_KIND}"
     )
 
     @model_validator(mode="after")

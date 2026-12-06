@@ -360,7 +360,7 @@
       "properties": {
         "connection": {
           "$ref": "#/$defs/Connection",
-          "description": "SqlConnection.spec.selector[obj]: the selector logic to use for the SqlConnection"
+          "description": "SqlConnection.spec.connection[obj]: the connection settings of the SqlConnection"
         }
       },
       "required": [
