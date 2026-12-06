@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.20](https://github.com/smarter-sh/smarter/compare/v1.0.19...v1.0.20) (2026-12-06)
+
+### Bug Fixes
+
+* **account:** add name to get Account items, so describe can find them ([f6202fc](https://github.com/smarter-sh/smarter/commit/f6202fce1d0247a17cacf61bd7988dc8c8265d7b)), closes [#1162](https://github.com/smarter-sh/smarter/issues/1162)
+* **account:** validate the branding timezone, rename the admin account ([4afaeaf](https://github.com/smarter-sh/smarter/commit/4afaeafd7b0b282717af31adf23eb53051db9211)), closes [#1160](https://github.com/smarter-sh/smarter/issues/1160)
+* **api:** correct mislabeled field descriptions in SAM JSON Schemas ([2ea5e4c](https://github.com/smarter-sh/smarter/commit/2ea5e4c859b8f3c84f3565e4351f4b28639033ec))
+* **api:** type the logs response, with data.logs in every reply ([de9077a](https://github.com/smarter-sh/smarter/commit/de9077a9af8d24dfd2a87c1072d61b624bfcdcb6)), closes [#1161](https://github.com/smarter-sh/smarter/issues/1161) [#1164](https://github.com/smarter-sh/smarter/issues/1164)
+* **llmclient:** answer 501 to logs, which LLMClients don't implement ([f359475](https://github.com/smarter-sh/smarter/commit/f359475000e3ce9ed4d8f8706c34c7bf56c8397d))
+* **llmhost:** answer 503 when the cluster is down, not 500 ([dbffbf1](https://github.com/smarter-sh/smarter/commit/dbffbf18dcfd826bf80f135b4fc159f72631ab46))
+* **secret:** keep encryptedValue out of get Secret's items and titles ([7d403a8](https://github.com/smarter-sh/smarter/commit/7d403a8d52c03d2ad60fd425a98a5642af351171))
+
 ## [1.0.20-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.20-alpha.1...v1.0.20-alpha.2) (2026-12-06)
 
 ### Bug Fixes
