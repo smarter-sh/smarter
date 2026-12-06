@@ -1599,13 +1599,14 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty logs response: LLMClient logs are not implemented.
+        LLMClient logs are not implemented, which the api answers with a 501.
+
+        An empty successful response would read as "no logs yet", so a client could not tell the two apart.
 
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :returns: A successful response whose data is an empty dict.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)
