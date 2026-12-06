@@ -121,8 +121,8 @@ jobs:
       name: Check the commit messages
       id: lint
       env:
-      FIRST: ${{ github.event.pull_request.base.sha }}
-      LAST: ${{ github.event.pull_request.head.sha }}
+        FIRST: ${{ github.event.pull_request.base.sha }}
+        LAST: ${{ github.event.pull_request.head.sha }}
       run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
@@ -187,23 +187,23 @@ jobs:
       #
       # ----- UNCOMMENT FROM HERE -----
       - name: Write the prompt for the AI
-      if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      env:
-      FIRST: ${{ github.event.pull_request.base.sha }}
-      LAST: ${{ github.event.pull_request.head.sha }}
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
       run: |
-      echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
-      echo "" >> prompt.txt
-      git log --format=%B "$FIRST..$LAST" >> prompt.txt
+        echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+        echo "" >> prompt.txt
+        git log --format=%B "$FIRST..$LAST" >> prompt.txt
 
       - name: Ask the AI
-      id: ai
-      if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      continue-on-error: true
-      uses: actions/ai-inference@v1
-      with:
-      model: openai/gpt-4.1-mini
-      prompt-file: prompt.txt
+        id: ai
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/ai-inference@v1
+        with:
+          model: openai/gpt-4.1-mini
+          prompt-file: prompt.txt
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -259,7 +259,7 @@ jobs:
 
                 An AI suggests these messages (check them before you use them):
                 $AI_SUGGESTIONS"
-      # ----- UNCOMMENT TO HERE -----
+      # ----- UNCOMMENT TO HERE -----S
       #------------------------------------------------------------------------
 
       #------------------------------------------------------------------------
