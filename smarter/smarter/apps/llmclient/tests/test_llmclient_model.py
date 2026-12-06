@@ -22,6 +22,7 @@ from smarter.apps.llmclient.models import (
     LLMClientMCPClients,
     LLMClientPlugin,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.llmtool.models import Extension, PluginMeta
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.tests.base_classes import MCPClientTestBase
@@ -210,6 +211,26 @@ class TestLLMClientClone(MCPClientTestBase, GuardrailTestBase):
             self.links(clone),
             {"plugins": [], "mcpclients": [], "guardrails": [], "extensions": [self.public_extension.slug]},
         )
+
+
+class TestLLMClientSaveDeploys(TestAccountMixin, TestLLMClientQueuedTasksMixin):
+    """Test that saving a new LLMClient that is deployed queues its deployment, with its id."""
+
+    def test_a_new_deployed_llmclient_is_deployed_with_its_id(self):
+        """
+        A new LLMClient saved as deployed, e.g. a clone of a deployed one, queues deploy_default_api with its pk.
+
+        The signal was once sent before the save, so the task was queued with None, and the LLMClient was
+        never deployed (#1167).
+        """
+        llmclient = LLMClient.objects.create(
+            name=f"test_llmclient_save_deploys_{self.hash_suffix}", user_profile=self.user_profile, deployed=True
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
+
+        self.assertIsNotNone(llmclient.pk)
+        deploy_default_api = self.llmclient_tasks["deploy_default_api"]
+        deploy_default_api.delay.assert_called_once_with(llmclient_id=llmclient.pk)
 
 
 class TestLLMClientStaffOnly(TestAccountMixin):
