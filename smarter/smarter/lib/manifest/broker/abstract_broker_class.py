@@ -2206,6 +2206,26 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         }
         return error
 
+    def json_response_logs(self, logs: str = "") -> SmarterJournaledJsonResponse:
+        """
+        Return the success response of ``logs``, whose data is the contract's ``CliApiLogs``.
+
+        Every ``logs`` response has ``data.logs``: a kind that keeps no logs passes nothing, and its
+        logs are an empty string. A kind whose logs are not implemented raises
+        :class:`SAMBrokerNotImplementedError` instead, a 501.
+
+        :param logs: The resource's logs, as text.
+        :return: A SmarterJournaledJsonResponse whose data is ``{"logs": logs}``.
+        :raises SAMBrokerError: If the broker has no request.
+        """
+        # imported here, as the api's Brokers are above, so that importing this module doesn't load the api app.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.api.v1.contract.models import CliApiLogs
+
+        command = SmarterJournalCliCommands.LOGS
+        data = CliApiLogs(logs=logs).model_dump()
+        return self.json_response_ok(command=command, data=data)
+
     def json_response_ok(
         self, command: SmarterJournalCliCommands, data: Optional[SmarterDictType] = None, message: Optional[str] = None
     ) -> SmarterJournaledJsonResponse:

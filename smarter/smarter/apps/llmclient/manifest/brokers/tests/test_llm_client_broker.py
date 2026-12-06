@@ -679,8 +679,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
             broker.describe(self.request, **self.kwargs)
         self.assertFalse(LLMClient.objects.filter(name="no_such_llmclient").exists())
 
-    def test_logs_returns_ok(self):
-        """Stub: test logs method returns ok response."""
-        response = self.broker.logs(self.request, **self.kwargs)
-        is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
-        self.assertTrue(is_valid_response)
+    def test_logs_not_implemented(self):
+        """Test that logs raises not implemented, rather than answering with empty logs (#1163)."""
+        with self.assertRaises(SAMBrokerNotImplementedError):
+            self.broker.logs(self.request, **self.kwargs)

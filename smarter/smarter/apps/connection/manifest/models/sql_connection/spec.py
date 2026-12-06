@@ -298,5 +298,5 @@ class SAMSqlConnectionSpec(AbstractSAMSpecBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     connection: Connection = Field(
-        ..., description=f"{class_identifier}.selector[obj]: the selector logic to use for the {MANIFEST_KIND}"
+        ..., description=f"{class_identifier}.connection[obj]: the connection settings of the {MANIFEST_KIND}"
     )
