@@ -178,9 +178,11 @@ Getting Started
       :width: 100%
       :alt: The Smarter Manifest extension in the Visual Studio Marketplace
 
-2. Open a manifest, or create one with **Smarter: New Manifest...**. Validation, completion and help
+2. Run **Smarter: Get Started**, or open it from **Help > Welcome**, for a walkthrough of the steps
+   below.
+3. Open a manifest, or create one with **Smarter: New Manifest...**. Validation, completion and help
    work at once, with no API key.
-3. To validate on your platform and apply, choose your platform and API key (below).
+4. To validate on your platform and apply, choose your platform and API key (below).
 
 
 Connecting to Your Platform
