@@ -1462,10 +1462,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :returns: A `SmarterJournaledJsonResponse` containing log data.
+        :returns: A `SmarterJournaledJsonResponse` whose logs are empty: a User keeps none.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
         logger.debug("called")
-
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        return self.json_response_logs()
