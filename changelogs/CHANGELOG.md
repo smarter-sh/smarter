@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.20-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.20-alpha.1...v1.0.20-alpha.2) (2026-12-06)
+
+### Bug Fixes
+
+* **account:** validate the branding timezone, rename the admin account ([4afaeaf](https://github.com/smarter-sh/smarter/commit/4afaeafd7b0b282717af31adf23eb53051db9211)), closes [#1160](https://github.com/smarter-sh/smarter/issues/1160)
+
 ## [1.0.20-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.19...v1.0.20-alpha.1) (2026-12-06)
 
 ### Bug Fixes
