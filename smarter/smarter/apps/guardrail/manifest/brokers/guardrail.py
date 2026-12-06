@@ -516,12 +516,11 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty ``logs`` response: Guardrails have no logs.
+        Return a ``logs`` response whose logs are empty: Guardrails have no logs.
 
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :returns: An ok response with empty data.
+        :returns: An ok response with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()

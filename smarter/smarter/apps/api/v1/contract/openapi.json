@@ -1294,6 +1294,43 @@
         ],
         "description": "The response of json-schema."
       },
+      "CliApiLogs": {
+        "additionalProperties": true,
+        "description": "The ``data`` of a ``logs`` response: a resource's logs.\n\nA kind that keeps logs, e.g. an LLMHost or a Vectorstore, returns them in ``logs``. A kind that\nkeeps none, e.g. a Guardrail, returns an empty string. A kind whose logs are not implemented\nanswers 501. Brokers build it with\n:meth:`smarter.lib.manifest.broker.AbstractBroker.json_response_logs`.",
+        "properties": {
+          "logs": {
+            "default": "",
+            "description": "The resource's logs, as text. Empty if it has none yet.",
+            "title": "Logs",
+            "type": "string"
+          }
+        },
+        "title": "CliApiLogs",
+        "type": "object"
+      },
+      "CliApiLogsResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SAMJournalApiEnvelope"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/CliApiLogs"
+              },
+              "message": {
+                "description": "A human-readable summary of the result.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "The response of logs."
+      },
       "CliApiManifestResponse": {
         "allOf": [
           {
@@ -12520,7 +12557,7 @@
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/ApiConnection",
-            "description": "ApiConnection.spec.selector[obj]: the selector logic to use for the ApiConnection"
+            "description": "ApiConnection.spec.connection[obj]: the connection settings of the ApiConnection"
           }
         },
         "required": [
@@ -12578,10 +12615,10 @@
         "properties": {
           "apiData": {
             "$ref": "#/components/schemas/ApiData",
-            "description": "ApiPlugin.spec.selector[obj]: the ApiData to use for the ApiPlugin"
+            "description": "ApiPlugin.spec.apiData[obj]: the ApiData to use for the ApiPlugin"
           },
           "connection": {
-            "description": "ApiPlugin.spec.selector[obj]: the name of an existing ApiConnection to use for the ApiPlugin",
+            "description": "ApiPlugin.spec.connection[str]: the name of an existing ApiConnection to use for the ApiPlugin",
             "title": "Connection",
             "type": "string"
           },
@@ -14756,7 +14793,7 @@
               }
             ],
             "default": null,
-            "description": "LLMClient.spec.searchTerms[list]. Optional. The Plugins to add to the LLMClient. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
+            "description": "LLMClient.spec.plugins[list]. Optional. The names of existing plugins (Plugin, ApiPlugin, SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the LLMClient offers the LLM. Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
             "title": "Plugins"
           },
           "vectorsearches": {
@@ -18663,7 +18700,7 @@
         "properties": {
           "provider": {
             "$ref": "#/components/schemas/SAMProviderSpecProvider",
-            "description": "Provider.spec.selector[obj]: the spec for the Provider"
+            "description": "Provider.spec.provider[obj]: the spec for the Provider"
           }
         },
         "required": [
@@ -19870,7 +19907,7 @@
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/Connection",
-            "description": "SqlConnection.spec.selector[obj]: the selector logic to use for the SqlConnection"
+            "description": "SqlConnection.spec.connection[obj]: the connection settings of the SqlConnection"
           }
         },
         "required": [
@@ -19927,7 +19964,7 @@
         "description": "Smarter API SqlData Connection Manifest SqlConnection.spec.",
         "properties": {
           "connection": {
-            "description": "SqlPlugin.spec.selector[obj]: the name of an existing SqlConnector to use for the SqlPlugin",
+            "description": "SqlPlugin.spec.connection[str]: the name of an existing SqlConnection to use for the SqlPlugin",
             "title": "Connection",
             "type": "string"
           },
@@ -19941,7 +19978,7 @@
           },
           "sqlData": {
             "$ref": "#/components/schemas/SqlData",
-            "description": "SqlPlugin.spec.selector[obj]: the SqlData to use for the SqlPlugin"
+            "description": "SqlPlugin.spec.sqlData[obj]: the SqlData to use for the SqlPlugin"
           }
         },
         "required": [
@@ -24532,7 +24569,7 @@
     },
     "/cli/logs/{kind}/": {
       "post": {
-        "description": "A resource's logs.",
+        "description": "A resource's logs, as text in data.logs, e.g. an LLMHost's or a Vectorstore's. A kind that keeps no logs, e.g. a Guardrail, answers with empty logs, and a kind whose logs are not implemented answers 501.",
         "operationId": "logs",
         "parameters": [
           {
@@ -24559,7 +24596,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CliApiMessageResponse"
+                  "$ref": "#/components/schemas/CliApiLogsResponse"
                 }
               }
             },

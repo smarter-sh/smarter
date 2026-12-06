@@ -462,7 +462,18 @@ class TestOpenApiResponses(
         self.assertValid("CliApiApplyResponse", self.post("apply/", self.manifest))
         self.assertValid("CliApiGetResponse", self.post("get/Guardrail/"))
         self.assertValid("CliApiManifestResponse", self.post(f"describe/Guardrail/?name={self.name}"))
+        # a Guardrail keeps no logs: its empty data is a valid logs response.
+        self.assertValidResponse("/cli/logs/{kind}/", "post", self.post(f"logs/Guardrail/?name={self.name}"))
         self.assertValid("CliApiMessageResponse", self.post(f"delete/Guardrail/?name={self.name}"))
+
+    def test_logs_response_types_the_logs(self):
+        """The logs response's data has the logs, as text, that an LLMHost or a Vectorstore returns (#1162)."""
+        document = openapi_document().model_dump(mode="json", by_alias=True, exclude_none=True)
+        operation = document["paths"]["/cli/logs/{kind}/"]["post"]
+        schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(schema, {"$ref": "#/components/schemas/CliApiLogsResponse"})
+        logs_schema = document["components"]["schemas"]["CliApiLogs"]
+        self.assertEqual(logs_schema["properties"]["logs"]["type"], "string")
 
     def test_validate(self):
         self.assertValid("CliApiValidateResponse", self.post("validate/", self.manifest))

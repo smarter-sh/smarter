@@ -18,6 +18,7 @@ from smarter.apps.api.v1.contract.models import (
     CliApiApplied,
     CliApiDocuments,
     CliApiGet,
+    CliApiLogs,
     CliApiPrompt,
     CliApiResource,
     CliApiStatus,
@@ -154,6 +155,7 @@ def cli_schemas() -> tuple[dict[str, OpenApiSchema], list[str]]:
     schemas["CliApiVersionResponse"] = envelope(ref(CliApiVersion.__name__), "The response of version.")
     schemas["CliApiWhoamiResponse"] = envelope(ref(CliApiWhoami.__name__), "The response of whoami.")
     schemas["CliApiPromptResponse"] = envelope(ref(CliApiPrompt.__name__), "The response of prompt.")
+    schemas["CliApiLogsResponse"] = envelope(ref(CliApiLogs.__name__), "The response of logs.")
     schemas["CliApiDocumentsResponse"] = envelope(ref(CliApiDocuments.__name__), "The response of documents.")
     schemas["CliApiResourcesResponse"] = envelope(
         {"type": "array", "items": ref(CliApiResource.__name__)}, "The response of resources."

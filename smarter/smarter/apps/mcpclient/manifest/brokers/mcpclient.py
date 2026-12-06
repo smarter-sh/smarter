@@ -578,10 +578,9 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty ``logs`` response: MCPClients keep no logs.
+        Return a ``logs`` response whose logs are empty: MCPClients keep no logs.
 
         :param request: The request.
-        :returns: The response, with empty data.
+        :returns: The response, with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()

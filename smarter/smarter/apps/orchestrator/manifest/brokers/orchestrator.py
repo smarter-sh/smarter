@@ -900,11 +900,9 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty ``logs`` response: Orchestrators keep no logs.
+        Return a ``logs`` response whose logs are empty: Orchestrators keep no logs.
 
         :param request: The request.
-        :returns: The response, with empty data.
+        :returns: The response, with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        return self.json_response_logs()
