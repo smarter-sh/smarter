@@ -977,8 +977,10 @@ class LLMClient(MetaDataWithOwnershipModel):
         should_deploy = False
         should_undeploy = False
         if is_new:
+            # the deploy task is queued with the LLMClient's id, which a new LLMClient has only once it is
+            # saved, so llmclient_deploy is sent after the save, below (#1167).
             if self.deployed:
-                llmclient_deploy.send(sender=self.__class__, llmclient=self)
+                should_deploy = True
         else:
             orig: LLMClient
             try:
