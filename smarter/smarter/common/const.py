@@ -14,6 +14,9 @@ from typing import Dict
 
 SMARTER_LOCAL_PORT = 9357
 SMARTER_ACCOUNT_NUMBER = "3141-5926-5359"
+# The platform admin's Account's name. It is a valid manifest name (snake_case), so that describe Account
+# returns the name that get Account lists, and applying the described manifest finds the same account.
+SMARTER_ADMIN_ACCOUNT_NAME = "smarter_admin_account"
 SMARTER_API_SUBDOMAIN = "api"
 
 

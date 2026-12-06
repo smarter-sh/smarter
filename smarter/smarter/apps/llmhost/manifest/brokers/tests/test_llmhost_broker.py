@@ -4,9 +4,11 @@
 import os
 from contextlib import ExitStack
 from decimal import Decimal
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from smarter.apps.api.v1.cli.views.base import http_status_for_exception
 from smarter.apps.llmhost.manifest.brokers.llmhost import (
     SAMLLMHostBroker,
     SAMLLMHostBrokerError,
@@ -15,6 +17,13 @@ from smarter.apps.llmhost.manifest.enum import SAMLLMHostQueuedMessage
 from smarter.apps.llmhost.manifest.models.llmhost.model import SAMLLMHost
 from smarter.apps.llmhost.models import LLMHost, LLMHostCompute, LLMHostEvent
 from smarter.apps.llmhost.services import LLMHostServiceError
+from smarter.apps.llmhost.services.exceptions import (
+    LLMHostBudgetExceededError,
+    LLMHostClusterError,
+    LLMHostComputeError,
+    LLMHostConfigurationError,
+    LLMHostDiscoveryError,
+)
 from smarter.apps.llmhost.services.renderer import resource_name
 from smarter.apps.llmhost.tests.base_classes import (
     InMemoryLLMHostInfrastructureMixin,
@@ -222,6 +231,31 @@ class TestSmarterLLMHostBroker(TestSAMBrokerBaseClass, InMemoryLLMHostInfrastruc
             stack.enter_context(patch.object(SAMLLMHostBroker, name, new_callable=PropertyMock, return_value=value))
         return stack
 
+    def test_service_errors_have_the_rest_apis_http_status(self):
+        """A service error is a 503 when a dependency is unavailable, else a 400, as in the REST api (#1164)."""
+        expected_statuses = {
+            LLMHostClusterError("The Kubernetes cluster is not available."): HTTPStatus.SERVICE_UNAVAILABLE,
+            LLMHostDiscoveryError("The catalog is unavailable."): HTTPStatus.SERVICE_UNAVAILABLE,
+            LLMHostConfigurationError("The Secret does not exist."): HTTPStatus.BAD_REQUEST,
+            LLMHostBudgetExceededError("A budget refuses."): HTTPStatus.BAD_REQUEST,
+            LLMHostComputeError("The model does not fit."): HTTPStatus.BAD_REQUEST,
+            LLMHostServiceError("Something else."): HTTPStatus.BAD_REQUEST,
+        }
+        broker = self.fresh_broker()
+        service = MagicMock()
+        llmhost = MagicMock()
+        with self.patched(llmhost=llmhost, service=service):
+            for service_error, expected_status in expected_statuses.items():
+                with self.subTest(error=type(service_error).__name__):
+                    service.logs.side_effect = service_error
+                    with self.assertRaises(SAMBrokerError) as raised:
+                        broker.logs(self.request, **self.kwargs)
+                    broker_error = raised.exception
+                    self.assertEqual(http_status_for_exception(broker_error), expected_status.value)
+                    self.assertIn(str(service_error), str(broker_error))
+                    # the service's error is in the traceback either way, as the cause or the context.
+                    self.assertIs(broker_error.__cause__ or broker_error.__context__, service_error)
+
     def test_guards_without_a_user_profile_account_or_manifest(self):
         broker = self.fresh_broker()
         broker._llmhost = None
@@ -247,7 +281,7 @@ class TestSmarterLLMHostBroker(TestSAMBrokerBaseClass, InMemoryLLMHostInfrastruc
             _ = broker.manifest
 
     def test_service_failures(self):
-        """A failure of the LLMHost service is a broker error."""
+        """A failure of the LLMHost service is a broker error: a cluster that can't be reached is a not ready error."""
         broker = self.fresh_broker()
         service = MagicMock()
         error = LLMHostServiceError("cluster down")
@@ -258,12 +292,16 @@ class TestSmarterLLMHostBroker(TestSAMBrokerBaseClass, InMemoryLLMHostInfrastruc
         with (
             self.patched(llmhost=llmhost, service=service),
             patch.object(SAMLLMHostBroker, "verify_no_dependencies"),
+            # the mock LLMHost has no pk to invalidate: delete must reach the service.
+            patch.object(SAMLLMHostBroker, "cache_invalidations"),
             self.holding_queued_tasks() as queued,
         ):
-            for command in (broker.delete, broker.undeploy, broker.logs):
+            for command in (broker.delete, broker.undeploy):
                 with self.subTest(command=command.__name__):
-                    with self.assertRaises(SAMLLMHostBrokerError):
+                    with self.assertRaises(SAMBrokerNotReadyError):
                         command(self.request, **self.kwargs)
+            with self.assertRaises(SAMLLMHostBrokerError):
+                broker.logs(self.request, **self.kwargs)
             with patch.object(SAMLLMHostBroker, "django_orm_to_manifest_dict", side_effect=RuntimeError("bad")):
                 with self.assertRaises(SAMLLMHostBrokerError):
                     broker.describe(self.request, **self.kwargs)

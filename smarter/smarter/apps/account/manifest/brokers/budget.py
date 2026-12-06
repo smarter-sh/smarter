@@ -607,10 +607,9 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         A Budget has none.
 
         :param request: The request.
-        :returns: A successful response with empty data.
+        :returns: A successful response with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()
 
 
 __all__ = ["SAMBudgetBroker", "SAMBudgetBrokerError"]
