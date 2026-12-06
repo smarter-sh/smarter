@@ -132,6 +132,10 @@ Compare are also links above each manifest.
 Every change to a platform goes through the same manifest API as the CLI's, and asks you first,
 naming the resource and the platform.
 
+The **Smarter** view in the activity bar lists your platform's resources by kind. Click one to open
+its manifest. Its context menu copies its name, deploys or undeploys it, for the kinds that deploy,
+and deletes it, after you confirm.
+
 
 Getting Started
 ---------------
