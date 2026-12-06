@@ -96,6 +96,22 @@ Completion and help
 - In an empty YAML file, type ``smarter`` to insert a complete example manifest of any kind, or run
   **Smarter: New Manifest...**.
 
+Links between manifests
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Manifests refer to each other by name: an ApiPlugin's ``spec.connection`` names an ApiConnection, an
+LLMClient's ``spec.guardrails`` and ``spec.plugins`` name Guardrails and plugins, and many kinds name
+the Secret that holds a credential. On such a name, or on a manifest's ``metadata.name``:
+
+- **Go to Definition** (``F12``) opens the manifest in your workspace that defines it, or, if none
+  does, the platform's manifest of the resource, read-only.
+- **Find All References** (``Shift+F12``) lists every manifest in the workspace that names it.
+- **Rename Symbol** (``F2``) renames the resource and every reference to it in the workspace.
+  Applying the renamed manifest creates a new resource on the platform: delete the old one yourself.
+
+A name that no manifest in the workspace defines, and that your platform doesn't have, is a warning.
+The platform's names are read with your API key; without one, nothing is reported.
+
 Working with your platform
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -193,6 +209,10 @@ Settings
      - ``true``
      - Before Apply, read the resource from the platform, and list the fields that applying changes
        in the confirmation.
+   * - ``smarterYaml.checkReferences``
+     - ``true``
+     - Warn about a name that refers to a resource that neither your workspace nor your platform
+       has. Needs an API key.
    * - ``smarterYaml.unknownKeys``
      - ``warning``
      - How to report a key that the kind doesn't declare: ``warning``, ``information`` or ``off``.
