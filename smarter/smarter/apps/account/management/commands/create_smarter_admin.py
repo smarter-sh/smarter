@@ -37,7 +37,7 @@ from urllib.parse import urljoin
 from smarter.apps.account.models import Account, AccountContact, User, UserProfile
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
-from smarter.common.const import SMARTER_ACCOUNT_NUMBER
+from smarter.common.const import SMARTER_ACCOUNT_NUMBER, SMARTER_ADMIN_ACCOUNT_NAME
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.django.models.utils import assign_changed_fields
 from smarter.lib.drf.models import SmarterAuthToken
@@ -99,7 +99,7 @@ class Command(SmarterCommand):
         account_changed = assign_changed_fields(
             account,
             {
-                "name": f"{smarter_settings.platform_name} Admin Account",
+                "name": SMARTER_ADMIN_ACCOUNT_NAME,
                 "description": f"automatically-generated {smarter_settings.platform_name} Admin account",
                 "company_name": smarter_settings.platform_branding_corporate_name,
                 "is_default_account": True,
