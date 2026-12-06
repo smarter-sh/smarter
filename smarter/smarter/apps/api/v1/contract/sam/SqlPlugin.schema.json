@@ -313,7 +313,7 @@
       "description": "Smarter API SqlData Connection Manifest SqlConnection.spec.",
       "properties": {
         "connection": {
-          "description": "SqlPlugin.spec.selector[obj]: the name of an existing SqlConnector to use for the SqlPlugin",
+          "description": "SqlPlugin.spec.connection[str]: the name of an existing SqlConnection to use for the SqlPlugin",
           "title": "Connection",
           "type": "string"
         },
@@ -327,7 +327,7 @@
         },
         "sqlData": {
           "$ref": "#/$defs/SqlData",
-          "description": "SqlPlugin.spec.selector[obj]: the SqlData to use for the SqlPlugin"
+          "description": "SqlPlugin.spec.sqlData[obj]: the SqlData to use for the SqlPlugin"
         }
       },
       "required": [

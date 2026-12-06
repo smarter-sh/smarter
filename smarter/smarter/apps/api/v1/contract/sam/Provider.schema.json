@@ -103,7 +103,7 @@
       "properties": {
         "provider": {
           "$ref": "#/$defs/SAMProviderSpecProvider",
-          "description": "Provider.spec.selector[obj]: the spec for the Provider"
+          "description": "Provider.spec.provider[obj]: the spec for the Provider"
         }
       },
       "required": [

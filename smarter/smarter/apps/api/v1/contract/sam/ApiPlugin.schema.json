@@ -232,10 +232,10 @@
       "properties": {
         "apiData": {
           "$ref": "#/$defs/ApiData",
-          "description": "ApiPlugin.spec.selector[obj]: the ApiData to use for the ApiPlugin"
+          "description": "ApiPlugin.spec.apiData[obj]: the ApiData to use for the ApiPlugin"
         },
         "connection": {
-          "description": "ApiPlugin.spec.selector[obj]: the name of an existing ApiConnection to use for the ApiPlugin",
+          "description": "ApiPlugin.spec.connection[str]: the name of an existing ApiConnection to use for the ApiPlugin",
           "title": "Connection",
           "type": "string"
         },
