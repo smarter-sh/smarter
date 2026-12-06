@@ -238,22 +238,22 @@ jobs:
       # value through env: is the safe habit.
       #
       # ----- UNCOMMENT FROM HERE -----
-      # - name: Comment on the pull request
-      #   if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      #   continue-on-error: true
-      #   env:
-      #     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      #     GH_REPO: ${{ github.repository }}
-      #     PR_NUMBER: ${{ github.event.pull_request.number }}
-      #     RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      #   run: |
-      #     gh pr comment "$PR_NUMBER" --body "At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
-      #
-      #     See which commit failed, and why: $RUN_URL
-      #
-      #     To fix your newest commit's message: git commit --amend
-      #     To fix an older commit's message: git rebase -i
-      #     Then update this pull request: git push --force-with-lease"
+      - name: Comment on the pull request
+      if: ${{ failure() && steps.lint.outcome == 'failure' }}
+      continue-on-error: true
+      env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+      gh pr comment "$PR_NUMBER" --body "At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+
+      See which commit failed, and why: $RUN_URL
+
+      To fix your newest commit's message: git commit --amend
+      To fix an older commit's message: git rebase -i
+      Then update this pull request: git push --force-with-lease"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
