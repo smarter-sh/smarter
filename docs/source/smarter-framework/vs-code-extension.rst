@@ -96,6 +96,13 @@ Completion and help
 - In an empty YAML file, type ``smarter`` to insert a complete example manifest of any kind, or run
   **Smarter: New Manifest...**.
 
+Outline and folding
+~~~~~~~~~~~~~~~~~~~
+
+The Outline view, the breadcrumbs above the editor and **Go to Symbol in Editor**
+(``Ctrl+Shift+O``) show each manifest of a file by its name and kind, with its keys below it. Each
+manifest of a multi-document file folds on its own, as does every mapping and list.
+
 Links between manifests
 ~~~~~~~~~~~~~~~~~~~~~~~
 
