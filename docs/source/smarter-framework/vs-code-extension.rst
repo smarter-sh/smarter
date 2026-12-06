@@ -100,8 +100,8 @@ Working with your platform
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 With an API key, the extension runs the :doc:`manifest API <smarter-api/cli>`'s commands on the
-manifest in the editor. They are in the Command Palette, under **Smarter:**, and Validate and Apply
-are also links above each manifest.
+manifest in the editor. They are in the Command Palette, under **Smarter:**, and Validate, Apply and
+Compare are also links above each manifest.
 
 .. list-table::
    :header-rows: 1
@@ -114,7 +114,11 @@ are also links above each manifest.
        Schema can't, such as a field whose value depends on another. Set
        ``smarterYaml.validateOnSave`` to run it on every save.
    * - **Apply Manifest**
-     - Creates the resource, or updates it to match the manifest, after you confirm.
+     - Creates the resource, or updates it to match the manifest, after you confirm. The
+       confirmation says whether the resource is new, or lists the fields that applying changes,
+       with **Show Changes** to open a diff.
+   * - **Compare with Platform**
+     - Opens a diff of the resource as your platform has it, beside the manifest in the editor.
    * - **Deploy Resource** / **Undeploy Resource**
      - Deploys or undeploys the manifest's resource, for the kinds that deploy. Deploying can create
        real, billable infrastructure.
@@ -181,12 +185,16 @@ Settings
    * - ``smarterYaml.validateOnSave``
      - ``false``
      - Also validate on the platform when you save a manifest. Needs an API key.
+   * - ``smarterYaml.compareBeforeApply``
+     - ``true``
+     - Before Apply, read the resource from the platform, and list the fields that applying changes
+       in the confirmation.
    * - ``smarterYaml.unknownKeys``
      - ``warning``
      - How to report a key that the kind doesn't declare: ``warning``, ``information`` or ``off``.
    * - ``smarterYaml.codeLens``
      - ``true``
-     - Show the Validate, Apply and documentation links above each manifest.
+     - Show the Validate, Apply, Compare and documentation links above each manifest.
    * - ``smarterYaml.requestTimeout``
      - ``10000``
      - How long to wait for the platform, in milliseconds.
