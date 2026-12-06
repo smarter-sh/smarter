@@ -147,6 +147,15 @@ Compare are also links above each manifest.
        real, billable infrastructure.
    * - **Delete Resource**
      - Deletes the manifest's resource, after you confirm.
+   * - **Show Resource Logs**
+     - Opens the logs of the manifest's resource, for the kinds that have them, such as an LLMHost.
+   * - **Chat with LLMClient...**
+     - Chats with an LLMClient: type each message in an input box, and read the conversation beside
+       the editor. An LLMClient manifest also has a Chat link.
+   * - **Show Platform Status**
+     - Opens your platform's version, infrastructure and compute.
+   * - **Show Journal...**
+     - Lists your account's 50 newest API requests, and opens one with its request and response.
    * - **Open Resource from Platform...**
      - Opens the manifest of an existing resource in a new editor, to read it or change it.
    * - **Show Account (whoami)**
@@ -156,8 +165,8 @@ Every change to a platform goes through the same manifest API as the CLI's, and 
 naming the resource and the platform.
 
 The **Smarter** view in the activity bar lists your platform's resources by kind. Click one to open
-its manifest. Its context menu copies its name, deploys or undeploys it, for the kinds that deploy,
-and deletes it, after you confirm.
+its manifest. Its context menu copies its name, shows its logs, chats with an LLMClient, deploys or
+undeploys it, for the kinds that deploy, and deletes it, after you confirm.
 
 
 Getting Started
