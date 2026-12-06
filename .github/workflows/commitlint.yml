@@ -117,12 +117,12 @@ jobs:
       #     failed.
       #
       # ----- UNCOMMENT FROM HERE -----
-      # - name: Check the commit messages
-      #   id: lint
-      #   env:
-      #     FIRST: ${{ github.event.pull_request.base.sha }}
-      #     LAST: ${{ github.event.pull_request.head.sha }}
-      #   run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
+      name: Check the commit messages
+      id: lint
+      env:
+      FIRST: ${{ github.event.pull_request.base.sha }}
+      LAST: ${{ github.event.pull_request.head.sha }}
+      run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
