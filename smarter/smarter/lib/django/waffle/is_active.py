@@ -160,9 +160,11 @@ def switches_can_be_read(switch_name: str) -> bool:
     """
     Return whether this process can read a switch from the database now.
 
-    It can't in the tool worker, which has no database (``smarter_settings.database_unavailable``): a
-    query there would only wait for the connection to time out. Nor before the app registry is ready,
-    or while the database isn't.
+    It can't in a pod that doesn't connect to the platform's database
+    (``smarter_settings.connects_to_platform_database``): the tool worker, which has no database, where a
+    query would only wait for the connection to time out, and the backup Job and the bastion, which have no
+    credentials for it, where each query would be one more login that the database server refuses (issue
+    #1169). Nor before the app registry is ready, or while the database isn't.
 
     :param switch_name: The switch, for the log.
     :returns: True if the switch can be read.
@@ -171,8 +173,8 @@ def switches_can_be_read(switch_name: str) -> bool:
     # pylint: disable=import-outside-toplevel
     from smarter.common.conf import smarter_settings
 
-    # the tool worker has no database: each switch is off, without a query.
-    if smarter_settings.database_unavailable:
+    # a pod that doesn't connect to the platform's database: each switch is off, without a query.
+    if not smarter_settings.connects_to_platform_database:
         return False
 
     # Prevent model access before Django app registry is ready

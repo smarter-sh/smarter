@@ -178,6 +178,9 @@ class TestHolders(SmarterTestBase):
         self.assertEqual(SmarterKubernetesPodKinds.all, list(SmarterKubernetesPodKinds.labels))
         expected = [kind for kind in SmarterKubernetesPodKinds.all if kind not in SmarterKubernetesPodKinds.restricted]
         self.assertEqual(SmarterKubernetesPodKinds.with_database, expected)
+        self.assertLessEqual(
+            set(SmarterKubernetesPodKinds.platform_database_users), set(SmarterKubernetesPodKinds.with_database)
+        )
 
     def test_the_capabilities(self):
         """Each capability names known kinds of pod with a database; Beat and the migrate Job have only its password."""
