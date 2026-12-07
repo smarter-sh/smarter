@@ -73,9 +73,9 @@ jobs:
     #
     # ----- UNCOMMENT FROM HERE -----
     permissions:
-    contents: read
-    pull-requests: write
-    models: read
+      contents: read
+      pull-requests: write
+      models: read
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -118,12 +118,12 @@ jobs:
       #     failed.
       #
       # ----- UNCOMMENT FROM HERE -----
-      name: Check the commit messages
-      id: lint
-      env:
-        FIRST: ${{ github.event.pull_request.base.sha }}
-        LAST: ${{ github.event.pull_request.head.sha }}
-      run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
+      - name: Check the commit messages
+        id: lint
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -191,10 +191,10 @@ jobs:
         env:
           FIRST: ${{ github.event.pull_request.base.sha }}
           LAST: ${{ github.event.pull_request.head.sha }}
-      run: |
-        echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
-        echo "" >> prompt.txt
-        git log --format=%B "$FIRST..$LAST" >> prompt.txt
+        run: |
+          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+          echo "" >> prompt.txt
+          git log --format=%B "$FIRST..$LAST" >> prompt.txt
 
       - name: Ask the AI
         id: ai
@@ -239,16 +239,16 @@ jobs:
       #
       # ----- UNCOMMENT FROM HERE -----
       - name: Comment on the pull request
-              if: ${{ failure() && steps.lint.outcome == 'failure' }}
-              continue-on-error: true
-              env:
-                GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                GH_REPO: ${{ github.repository }}
-                PR_NUMBER: ${{ github.event.pull_request.number }}
-                RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-                NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
-                AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
-              run: |
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
+          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+        run: |
                 gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
 
                 See which commit failed, and why: $RUN_URL
@@ -259,7 +259,7 @@ jobs:
 
                 An AI suggests these messages (check them before you use them):
                 $AI_SUGGESTIONS"
-      # ----- UNCOMMENT TO HERE -----S
+      # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
       #------------------------------------------------------------------------
