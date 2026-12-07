@@ -225,3 +225,4 @@ for this project.
 ## Contributing
 
 Please see the [CONTRIBUTING](https://docs.smarter.sh/smarter-framework/guides/contributing.html).
+
