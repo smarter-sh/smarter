@@ -199,11 +199,97 @@ jobs:
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
-        continue-on-error: true
-        uses: actions/ai-inference@v1
-        with:
-          model: openai/gpt-4.1-mini
-          prompt-file: prompt.txt
+        env:
+          MODELS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL_NAME: openai/gpt-4.1-mini
+        run: |
+          node <<'NODE'
+          const fs = require('fs')
+
+          function writeOutput(value) {
+            const delim = 'AISUGGESTION'
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `response<<${delim}\n${value}\n${delim}\n`
+            )
+          }
+
+          function skip(reason, body) {
+            console.log(reason)
+            if (body) {
+              console.log(body)
+            }
+            writeOutput('')
+          }
+
+          async function main() {
+            const prompt = fs.readFileSync('prompt.txt', 'utf8')
+            let status = 0
+            let body = ''
+            try {
+              const res = await fetch(
+                'https://models.github.ai/inference/chat/completions',
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${process.env.MODELS_TOKEN}`,
+                    Accept: 'application/vnd.github+json',
+                    'Content-Type': 'application/json',
+                    'X-GitHub-Api-Version': '2022-11-28'
+                  },
+                  body: JSON.stringify({
+                    model: process.env.MODEL_NAME,
+                    messages: [{role: 'user', content: prompt}],
+                    max_tokens: 200
+                  })
+                }
+              )
+              status = res.status
+              body = await res.text()
+            } catch (err) {
+              skip(`Models request failed: ${err}`, '')
+              return
+            }
+
+            let payload
+            try {
+              payload = JSON.parse(body)
+            } catch (err) {
+              skip(
+                `Models response was not JSON (HTTP ${status}). Skipping the AI suggestion.`,
+                body
+              )
+              return
+            }
+
+            // 'choices' in payload throws when the API returns a string such as OK.
+            const hasChoices =
+              payload !== null &&
+              typeof payload === 'object' &&
+              !Array.isArray(payload) &&
+              'choices' in payload
+
+            if (!hasChoices) {
+              skip(
+                `Models response had no choices object (HTTP ${status}). Skipping the AI suggestion.`,
+                body
+              )
+              return
+            }
+
+            const suggestion = payload.choices?.[0]?.message?.content || ''
+            console.log(
+              suggestion
+                ? `Model response: ${suggestion}`
+                : 'Model response was empty.'
+            )
+            writeOutput(suggestion)
+          }
+
+          main().catch(err => {
+            skip(`Models step failed unexpectedly: ${err}`, '')
+          })
+          NODE
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
