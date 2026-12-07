@@ -17,6 +17,7 @@ from typing import Optional
 from django.dispatch import receiver
 
 from smarter.apps.infrastructure.services.email import masked_recipients
+from smarter.common.utils import mask_identifier
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -87,6 +88,23 @@ def _mask_account(account) -> Optional[str]:
     if len(account) <= 4:
         return account
     return "*" * (len(account) - 4) + account[-4:]
+
+
+def _masked_resource_id(resource_id) -> Optional[str]:
+    """
+    Mask a resource's cloud id for the log, all but its last characters.
+
+    The ledger keeps the full id. The log doesn't need it: the resource's type and name identify it, and some ids
+    are infrastructure identifiers, e.g. an Ingress's load balancer hostname, an EC2 instance's provider id or an
+    EBS volume id. Smarter's log is shown to users in the web console in DEBUG mode (#1168).
+
+    :param resource_id: the resource's cloud id, or None if the provider has not assigned one.
+    :returns: e.g. ``****325c05``, or None when there is no id.
+    """
+    if not resource_id:
+        return None
+    masked_id = mask_identifier(str(resource_id))
+    return masked_id
 
 
 @receiver(infrastructure_authentication_failed, dispatch_uid="infrastructure_authentication_failed")
@@ -175,7 +193,7 @@ def handle_billable_resource_created(
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     else:
         logger.warning(
@@ -184,7 +202,7 @@ def handle_billable_resource_created(
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     _record(True, service, provider, resource_type, resource_name, resource_id, billable=True)
 
@@ -210,7 +228,7 @@ def handle_billable_resource_destroying(
         service,
         resource_type,
         resource_name,
-        resource_id,
+        _masked_resource_id(resource_id),
     )
 
 
@@ -238,7 +256,7 @@ def handle_billable_resource_destroyed(
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     else:
         logger.warning(
@@ -247,7 +265,7 @@ def handle_billable_resource_destroyed(
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     _record(False, service, provider, resource_type, resource_name, resource_id, billable=True)
 
@@ -274,7 +292,7 @@ def handle_resource_created(sender, service, provider, resource_type, resource_n
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     else:
         logger.info(
@@ -283,7 +301,7 @@ def handle_resource_created(sender, service, provider, resource_type, resource_n
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     _record(True, service, provider, resource_type, resource_name, resource_id, billable=False)
 
@@ -310,7 +328,7 @@ def handle_resource_destroyed(sender, service, provider, resource_type, resource
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     else:
         logger.info(
@@ -319,7 +337,7 @@ def handle_resource_destroyed(sender, service, provider, resource_type, resource
             service,
             resource_type,
             resource_name,
-            resource_id,
+            _masked_resource_id(resource_id),
         )
     _record(False, service, provider, resource_type, resource_name, resource_id, billable=False)
 

@@ -752,6 +752,23 @@ class TestAwsCredentialsWork(SmarterTestBase):
                 settings = Settings(service_type=kind)
                 self.assertFalse(settings.sends_email)
 
+    def test_pods_that_connect_to_the_platform_database(self):
+        """The kinds in SmarterKubernetesPodKinds.platform_database_users, and a process of no known kind, connect to it."""
+        for kind in ("api", "worker", "worker-infrastructure", "beat", "job-init", "job-migrate", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.connects_to_platform_database)
+
+    def test_pods_that_do_not_connect_to_the_platform_database(self):
+        """The backup Job and the bastion hold no credentials for the platform's database user (#1169)."""
+        for kind in ("job-backup", "bastion"):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.connects_to_platform_database)
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.connects_to_platform_database)
+
     def test_restricted_workers_send_no_email(self):
         """The restricted workers send no email (ADR-038)."""
         with as_restricted_worker():

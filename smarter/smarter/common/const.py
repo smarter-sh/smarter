@@ -104,6 +104,16 @@ class SmarterKubernetesPodKinds:
     with_database = [API, WORKER, WORKER_INFRASTRUCTURE, BEAT, JOB_INIT, JOB_MIGRATE, JOB_BACKUP, BASTION]
     """The kinds with a database: every one but the :attr:`restricted` workers, which a test checks."""
 
+    platform_database_users = [API, WORKER, WORKER_INFRASTRUCTURE, BEAT, JOB_INIT, JOB_MIGRATE]
+    """
+    The kinds whose Django connects to the platform's database as the platform's own user.
+
+    The backup Job and the bastion reach the database server only as its administrator or the backup account,
+    from a shell script or ``mariadb``, and the Helm chart gives them neither the platform's database user nor its
+    password. The Django of the backup Job's email container (``manage.py email_job_log``) must not try the
+    default user, which the server refuses, once per log call of a waffle-switched logger (issue #1169).
+    """
+
 
 class SmarterPodCapabilities:
     """
