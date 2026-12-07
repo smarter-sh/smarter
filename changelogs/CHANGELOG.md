@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.21-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.20...v1.0.21-alpha.1) (2026-12-07)
+
+### Bug Fixes
+
+* **infrastructure:** mask resource ids in the ledger receivers' log ([f411ddc](https://github.com/smarter-sh/smarter/commit/f411ddc2bca19c9d3bd124aeddd0519bb0ff013a))
+* **llmclient:** deploy a new, deployed LLMClient once it has its id ([8df276b](https://github.com/smarter-sh/smarter/commit/8df276b7ddac126e6de91bbab15dd94fc84a61ab))
+* **settings:** no waffle database logins in the backup job ([2bbaa14](https://github.com/smarter-sh/smarter/commit/2bbaa14babb4d8d8302f9ffc72df512ca47b13d5))
+
 ## [1.0.20](https://github.com/smarter-sh/smarter/compare/v1.0.19...v1.0.20) (2026-12-06)
 
 ### Bug Fixes

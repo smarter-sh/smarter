@@ -161,7 +161,9 @@ nothing else; a key that a kind reads and that is missing here is a pod that can
 - job-backup: the dump container's keys (the database's administrator and backup accounts' passwords,
   AWS's key pair), and what its email container's manage.py email_job_log reads: the bucket and the region,
   where a log too large to email is saved; SMTP; the Slack bot token; and the admin's address. Not the
-  database's own password, nor branding: nothing there reads them.
+  database's own user or password, nor branding: nothing there reads them. Its Django never connects to the
+  database: for SERVICE_TYPE=job-backup, every waffle switch is off without a query
+  (smarter_settings.connects_to_platform_database, issue #1169).
 - job-migrate: the database's host, port, name, user and password, for manage.py migrate.
 - beat: the database, which its pod's wait-for-database init container checks, and the queues of its
   schedule (smarter.workers.celerybeat).
