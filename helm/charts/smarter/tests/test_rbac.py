@@ -152,7 +152,12 @@ class TestRbac(unittest.TestCase):
         self.assertLess(weight(secret), weight(job))
 
     def test_only_the_infrastructure_worker_writes(self):
-        """Every write is the infrastructure worker's, but the init Job's ingress retarget; Secrets are its alone."""
+        """
+        Every write is the infrastructure worker's, but the init Job's ingress retarget; Secrets are its alone.
+
+        Cluster-wide, it writes only cert-manager ClusterIssuers: one per custom domain, which a namespaced Role can't
+        grant (smarter.apps.customdomain.cluster_issuer).
+        """
         for name, role in self.roles.items():
             if name == f"{APP_NAME}-alloy":
                 continue
@@ -170,8 +175,12 @@ class TestRbac(unittest.TestCase):
                     self.assertEqual(writes, set(), resource)
         for name, role in self.cluster_roles.items():
             with self.subTest(cluster_role=name):
-                for verbs in granted(role).values():
-                    self.assertEqual(verbs & WRITE_VERBS, set())
+                for resource, verbs in granted(role).items():
+                    writes = verbs & WRITE_VERBS
+                    if name == f"{APP_NAME}-{NAMESPACE}-worker-infrastructure" and resource == "clusterissuers":
+                        self.assertEqual(writes, {"create", "update", "patch", "delete"})
+                        continue
+                    self.assertEqual(writes, set(), resource)
 
     def test_the_apps_reads(self):
         """The app reads what its status pages, logs and the platform_status tool show, and nothing else."""
@@ -206,11 +215,11 @@ class TestRbac(unittest.TestCase):
                 self.assertTrue(name.endswith(f"-{pod}"), (name, subjects))
 
     def test_the_cluster_wide_reads(self):
-        """Each kind reads only its namespace, and the nodes and volumes that its code lists."""
+        """Each kind reads only its namespace, the nodes and volumes that its code lists, and custom domains' issuers."""
         expected = {
             "api": {"namespaces", "nodes"},
             "worker": {"namespaces"},
-            "worker-infrastructure": {"namespaces", "nodes", "persistentvolumes"},
+            "worker-infrastructure": {"namespaces", "nodes", "persistentvolumes", "clusterissuers"},
             "job-init": {"namespaces", "nodes", "persistentvolumes"},
         }
         self.assertEqual(len(self.cluster_roles), len(expected))
