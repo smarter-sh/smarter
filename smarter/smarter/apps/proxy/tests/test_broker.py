@@ -94,7 +94,7 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         self.assertEqual((proxy.auth_header, proxy.auth_scheme), ("Authorization", "Bearer"))
         self.assertEqual(proxy.headers, {"OpenAI-Beta": "assistants=v2"})
         self.assertEqual(proxy.allowed_paths, ["chat/completions", "embeddings", "models", "models/*"])
-        self.assertEqual((proxy.timeout, proxy.is_active), (30, True))
+        self.assertEqual((proxy.timeout, proxy.is_active, proxy.journal_bodies), (30, True, True))
         self.assertEqual(sorted(proxy.tags_list), ["openai-compatible", "test"])
         self.assertEqual(proxy.description, "A Proxy for unit testing, to a fake OpenAI-compatible provider.")
 
@@ -102,11 +102,13 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         """Test that applying again updates the Proxy, rather than creating another."""
         self.broker.apply(self.request)
         pk = self.get_proxy().pk
-        manifest = self.changed_manifest(isActive=False, timeout=60, auth={"header": "x-api-key", "scheme": ""})
+        manifest = self.changed_manifest(
+            isActive=False, timeout=60, journalBodies=False, auth={"header": "x-api-key", "scheme": ""}
+        )
         self.fresh_broker(manifest).apply(self.request)
         self.assertEqual(Proxy.objects.filter(user_profile=self.user_profile, name=PROXY_NAME).count(), 1)
         proxy = self.get_proxy()
-        self.assertEqual((proxy.pk, proxy.is_active, proxy.timeout), (pk, False, 60))
+        self.assertEqual((proxy.pk, proxy.is_active, proxy.timeout, proxy.journal_bodies), (pk, False, 60, False))
         self.assertEqual((proxy.auth_header, proxy.auth_scheme), ("x-api-key", ""))
 
     def test_apply_defaults(self):
@@ -180,6 +182,7 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
             "allowed_paths",
             "timeout",
             "is_active",
+            "journal_bodies",
         ):
             self.assertEqual(getattr(after, field), getattr(before, field), field)
 

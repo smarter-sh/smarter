@@ -173,7 +173,8 @@
             "validate",
             "whoami",
             "resources",
-            "documents"
+            "documents",
+            "passthrough"
           ],
           "title": "Command",
           "type": "string"
