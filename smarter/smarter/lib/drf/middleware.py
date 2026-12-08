@@ -74,6 +74,7 @@ from .signals import (
 )
 from .token_authentication import (
     SmarterAnonymousUser,
+    SmarterScopedKeyRefused,
     SmarterTokenAuthentication,
     SmarterTokenAuthenticationError,
 )
@@ -143,7 +144,8 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         Authenticate an api request that carries a token in its ``Authorization`` header.
 
         Non-api requests, requests that are already authenticated, and requests without a token
-        pass through. A valid token's user becomes the request's user, for this request only, and
+        pass through, and so does a request whose key is scoped to one resource (see
+        :class:`~smarter.lib.drf.token_authentication.SmarterScopedKeyRefused`). A valid token's user becomes the request's user, for this request only, and
         the authentication request and success signals are sent. It does nothing unless the ``ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH`` waffle
         switch is active.
 
@@ -202,6 +204,13 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
             )
 
             logger.debug("authenticated user %s", request.user)
+
+        except SmarterScopedKeyRefused:
+            # a key that may call only one resource doesn't become the request's user: the view's
+            # own authentication decides, e.g. the Proxy passthrough's, for a key scoped to its Proxy.
+            logger.debug("left a scoped key's request to the view's authentication")
+            request.auth = None  # type: ignore[attr-defined]
+            return self.get_response(request)
 
         except AuthenticationFailed as auth_failed:
 

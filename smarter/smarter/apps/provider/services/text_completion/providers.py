@@ -50,6 +50,7 @@ from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType
 
 from .lib.protocols import (
@@ -161,6 +162,7 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
             data: Union[SmarterDictType, list],
             plugins: Optional[List[PluginBase]] = None,
             prompting_user_profile: Optional[UserProfile] = None,
+            smarter_api_key: Optional[SmarterAuthToken] = None,
         ) -> SmarterChatCompletionResponseType:
             """
             Expose the handler method of the default provider.
@@ -171,6 +173,7 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
 
             The prompt is charged to the owner, except for a prompt from the web console's
             workbench, which is charged to ``prompting_user_profile``, the person who is prompting.
+            The Smarter API key that authenticated the prompt, ``smarter_api_key``, is charged too.
             """
             client_orm = self.get_client_orm_by_provider_name_and_user(
                 provider_name=provider_name or self.default_handler_name, user=user_profile.user
@@ -190,6 +193,7 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
                 data,
                 plugins=plugins,
                 prompting_user_profile=prompting_user_profile,
+                smarter_api_key=smarter_api_key,
             )
             return handler
 

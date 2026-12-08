@@ -9,6 +9,7 @@ from smarter.apps.customdomain.signals import custom_domain_verified
 from smarter.apps.proxy import receivers
 from smarter.apps.proxy.hosts import get_proxy_id_by_host
 from smarter.apps.proxy.models import Proxy
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
@@ -118,3 +119,19 @@ class TestProxyCustomHostReceivers(ProxyTestBase):
         self.assertEqual(get_proxy_id_by_host(HOST), proxy.pk)
         self.domain.set_verification_status(CustomDomain.VerificationStatusChoices.FAILED, "test")
         self.assertIsNone(get_proxy_id_by_host(HOST))
+
+
+class TestProxyScopedKeyReceivers(ProxyTestBase):
+    """Test that deleting a Proxy deletes the API keys that may call only it."""
+
+    def test_deleting_a_proxy_deletes_its_scoped_keys(self):
+        proxy = self.proxy("test_receivers_scoped_keys")
+        self.api_key(resource_scope=proxy.record_locator)
+        self.api_key()
+        scoped = SmarterAuthToken.objects.filter(resource_scope=proxy.record_locator)
+        self.assertEqual(scoped.count(), 1)
+        user_keys = SmarterAuthToken.objects.filter(user_profile=self.staff_user_profile)
+        before = user_keys.count()
+        proxy.delete()
+        self.assertEqual(scoped.count(), 0)
+        self.assertEqual(user_keys.count(), before - 1)

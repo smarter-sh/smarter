@@ -1,0 +1,472 @@
+{
+  "$defs": {
+    "ApiKeyBudget": {
+      "additionalProperties": false,
+      "description": "A budget attached to a key, with the key's spending against it now.",
+      "properties": {
+        "absoluteActual": {
+          "description": "What the key has spent since the budget was attached.",
+          "title": "Absoluteactual",
+          "type": "number"
+        },
+        "absoluteLimit": {
+          "description": "The most that may be spent in total. 0 means no limit.",
+          "title": "Absolutelimit",
+          "type": "number"
+        },
+        "action": {
+          "enum": [
+            "block",
+            "warn"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "isLocked": {
+          "description": "Whether the budget blocks the key's requests now.",
+          "title": "Islocked",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "period": {
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month"
+          ],
+          "title": "Period",
+          "type": "string"
+        },
+        "periodEnd": {
+          "description": "When the current period ends.",
+          "format": "date-time",
+          "title": "Periodend",
+          "type": "string"
+        },
+        "periodicActual": {
+          "description": "What the key has spent in the current period.",
+          "title": "Periodicactual",
+          "type": "number"
+        },
+        "periodicLimit": {
+          "description": "The most that may be spent in a period. 0 means no limit.",
+          "title": "Periodiclimit",
+          "type": "number"
+        },
+        "periodicPercent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "periodicActual as a percentage of its limit.",
+          "title": "Periodicpercent"
+        },
+        "unit": {
+          "description": "What the limits measure: cost in USD, or total tokens.",
+          "enum": [
+            "cost",
+            "tokens"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "unit",
+        "period",
+        "action",
+        "periodicLimit",
+        "periodicActual",
+        "periodicPercent",
+        "absoluteLimit",
+        "absoluteActual",
+        "periodEnd",
+        "isLocked"
+      ],
+      "title": "ApiKeyBudget",
+      "type": "object"
+    },
+    "ApiKeyBudgetOption": {
+      "additionalProperties": false,
+      "description": "A budget that the user may attach to a key.",
+      "properties": {
+        "absoluteLimit": {
+          "title": "Absolutelimit",
+          "type": "number"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "period": {
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month"
+          ],
+          "title": "Period",
+          "type": "string"
+        },
+        "periodicLimit": {
+          "title": "Periodiclimit",
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "cost",
+            "tokens"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "unit",
+        "period",
+        "periodicLimit",
+        "absoluteLimit"
+      ],
+      "title": "ApiKeyBudgetOption",
+      "type": "object"
+    },
+    "ApiKeyCreateRequest": {
+      "additionalProperties": false,
+      "description": "The request to issue a key.",
+      "properties": {
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "expiresInDays": {
+          "anyOf": [
+            {
+              "maximum": 3650,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Days until the key expires, or null.",
+          "title": "Expiresindays"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "resourceScope": {
+          "default": "",
+          "description": "The record locator of the one resource that the key may call.",
+          "title": "Resourcescope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ApiKeyCreateRequest",
+      "type": "object"
+    },
+    "ApiKeyCreated": {
+      "additionalProperties": false,
+      "description": "A key that was just issued, with its secret token, which is never shown again.",
+      "properties": {
+        "apiKey": {
+          "$ref": "#/$defs/ApiKeyItem"
+        },
+        "token": {
+          "description": "The key's secret token. Smarter keeps only its digest.",
+          "title": "Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "apiKey",
+        "token"
+      ],
+      "title": "ApiKeyCreated",
+      "type": "object"
+    },
+    "ApiKeyItem": {
+      "additionalProperties": false,
+      "description": "A Smarter API key, without its secret token.",
+      "properties": {
+        "budgets": {
+          "items": {
+            "$ref": "#/$defs/ApiKeyBudget"
+          },
+          "title": "Budgets",
+          "type": "array"
+        },
+        "canManage": {
+          "description": "Whether the user may revoke, delete and budget the key.",
+          "title": "Canmanage",
+          "type": "boolean"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the key expires, or null for never.",
+          "title": "Expiresat"
+        },
+        "keyId": {
+          "description": "The key's public identifier.",
+          "title": "Keyid",
+          "type": "string"
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the key was last used, to within a minute.",
+          "title": "Lastusedat"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "owner": {
+          "description": "The username of the key's owner.",
+          "title": "Owner",
+          "type": "string"
+        },
+        "prefix": {
+          "description": "The first characters of the token, to recognize the key by.",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "resourceScope": {
+          "description": "The record locator of the one resource that the key may call, or empty for the whole api.",
+          "title": "Resourcescope",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "revoked",
+            "expired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/ApiKeyUsage"
+        }
+      },
+      "required": [
+        "keyId",
+        "name",
+        "description",
+        "prefix",
+        "status",
+        "resourceScope",
+        "owner",
+        "createdAt",
+        "expiresAt",
+        "lastUsedAt",
+        "canManage",
+        "usage",
+        "budgets"
+      ],
+      "title": "ApiKeyItem",
+      "type": "object"
+    },
+    "ApiKeyList": {
+      "additionalProperties": false,
+      "description": "The manager's keys, and the budgets that the user may attach to them.",
+      "properties": {
+        "budgets": {
+          "items": {
+            "$ref": "#/$defs/ApiKeyBudgetOption"
+          },
+          "title": "Budgets",
+          "type": "array"
+        },
+        "canCreate": {
+          "description": "Whether the user may issue a key here.",
+          "title": "Cancreate",
+          "type": "boolean"
+        },
+        "objects": {
+          "items": {
+            "$ref": "#/$defs/ApiKeyItem"
+          },
+          "title": "Objects",
+          "type": "array"
+        },
+        "usageDays": {
+          "description": "The days that each key's usage covers, ending today.",
+          "title": "Usagedays",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "objects",
+        "budgets",
+        "usageDays",
+        "canCreate"
+      ],
+      "title": "ApiKeyList",
+      "type": "object"
+    },
+    "ApiKeyUpdateRequest": {
+      "additionalProperties": false,
+      "description": "The request to revoke a key, or to activate it again.",
+      "properties": {
+        "isActive": {
+          "title": "Isactive",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "isActive"
+      ],
+      "title": "ApiKeyUpdateRequest",
+      "type": "object"
+    },
+    "ApiKeyUsage": {
+      "additionalProperties": false,
+      "description": "A key's usage over the manager's window of days, with one entry per day, oldest first.",
+      "properties": {
+        "completionTokens": {
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/$defs/ApiKeyUsageDay"
+          },
+          "title": "Days",
+          "type": "array"
+        },
+        "promptTokens": {
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "days"
+      ],
+      "title": "ApiKeyUsage",
+      "type": "object"
+    },
+    "ApiKeyUsageDay": {
+      "additionalProperties": false,
+      "description": "A key's usage on one day.",
+      "properties": {
+        "cost": {
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "day": {
+          "format": "date",
+          "title": "Day",
+          "type": "string"
+        },
+        "requests": {
+          "description": "The requests that the key was charged for.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "day",
+        "requests",
+        "totalTokens",
+        "cost"
+      ],
+      "title": "ApiKeyUsageDay",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/api-keys.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the web console's API key manager. Generated from smarter.lib.drf.api.web.contract; do not edit.",
+  "title": "Smarter API key manager api contract"
+}

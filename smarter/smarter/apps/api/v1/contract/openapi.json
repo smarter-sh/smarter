@@ -12930,7 +12930,8 @@
                   "SqlPlugin",
                   "StaticPlugin",
                   "WebsearchPlugin",
-                  "ImageSearchPlugin"
+                  "ImageSearchPlugin",
+                  "SmarterAuthToken"
                 ],
                 "type": "string"
               },

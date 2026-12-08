@@ -68,6 +68,7 @@ from smarter.common.exceptions import (
     SmarterValueError,
 )
 from smarter.lib import logging
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.typing import SmarterDictType, required
 
@@ -120,7 +121,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         workbench, the person who is prompting.
 
         :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to the provider,
-            the llmclient, the user, or their account.
+            the llmclient, the user, their account, or the Smarter API key that authenticated the prompt.
         """
         billed_user_profile = self.billed_user_profile
         resources = [
@@ -128,6 +129,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             getattr(self.prompt, "llmclient", None),
             billed_user_profile,
             getattr(billed_user_profile, "account", None),
+            self.smarter_api_key,
         ]
         charge_authorization(
             [resource.record_locator for resource in resources if resource is not None], self.__class__.__name__
@@ -140,6 +142,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         data: Union[SmarterDictType, list],
         plugins: Optional[list[PluginBase]],
         prompting_user_profile: Optional[UserProfile],
+        smarter_api_key: Optional[SmarterAuthToken] = None,
     ) -> None:
         """
         Reset the client's state for a new prompt, and send the ``prompt_started`` signal.
@@ -169,6 +172,8 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             )
         # the owner pays, except for a prompt from the workbench, whose user pays.
         self.prompting_user_profile = prompting_user_profile
+        # the key that authenticated the prompt, if any, is charged too.
+        self.smarter_api_key = smarter_api_key
         self.data = data  # type: ignore[assignment]
         self.plugins = plugins
         self.prompt_cache_key = None
@@ -514,6 +519,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         data: Union[SmarterDictType, list],
         plugins: Optional[list[PluginBase]] = None,
         prompting_user_profile: Optional[UserProfile] = None,
+        smarter_api_key: Optional[SmarterAuthToken] = None,
     ) -> SmarterChatCompletionResponseType:
         """
         Process a prompt prompt request and invoke the appropriate OpenAI-compatible API endpoint.
@@ -560,6 +566,9 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             workbench, who is charged for it and whose budgets it must respect. None for any other
             prompt, which is charged to the LLMClient's owner. See :attr:`billed_user_profile`.
         :type prompting_user_profile: Optional[UserProfile]
+        :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged
+            too, and whose budgets it must respect. None for a prompt that no key authenticated.
+        :type smarter_api_key: Optional[SmarterAuthToken]
 
         :returns: An HTTP response dictionary (or list) containing the LLM's output, tool call results, and metadata.
         :rtype: SmarterChatCompletionResponseType
@@ -590,7 +599,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
                 user_profile=current_user
             )
         """
-        self.begin_prompt(user_profile, prompt, data, plugins, prompting_user_profile)
+        self.begin_prompt(user_profile, prompt, data, plugins, prompting_user_profile, smarter_api_key)
         # the status and the message of an error, e.g. a 400 from the LLM provider, if any.
         error_status: Optional[int] = None
         error_message: Optional[str] = None

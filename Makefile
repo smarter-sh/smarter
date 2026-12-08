@@ -23,7 +23,7 @@ include .env
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -487,6 +487,13 @@ LLMTOOL_LIST_CONTRACT_SCHEMA := smarter/apps/llmtool/views/listview/extension-li
 llmtool-list-contract: ## Regenerate the LLMTool list Extensions tab contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_extension_list_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(LLMTOOL_LIST_CONTRACT_SCHEMA) smarter/$(LLMTOOL_LIST_CONTRACT_SCHEMA)
+
+# Regenerate the web console's API key manager api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it into @smarter/common with its make contracts.
+API_KEYS_CONTRACT_SCHEMA := smarter/lib/drf/api/web/api-keys.schema.json
+api-keys-contract: ## Regenerate the API key manager api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_api_keys_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(API_KEYS_CONTRACT_SCHEMA) smarter/$(API_KEYS_CONTRACT_SCHEMA)
 
 # Regenerate the LLMClient deployment page's contract from its Pydantic models, in the smarter-api
 # container. smarter-console copies it into @smarter/llmclient-deployment with its make contracts.

@@ -50,6 +50,7 @@ from smarter.apps.account.models.charge import ChargeTypes
 from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest import running_unit_tests
 
@@ -328,16 +329,23 @@ class SSEUsageReader:
 ###############################################################################
 # Charges
 ###############################################################################
-def record_charges(proxy: Proxy, user_profile: UserProfile, usage: Usage) -> None:
+def record_charges(
+    proxy: Proxy, user_profile: UserProfile, usage: Usage, api_key: Optional[SmarterAuthToken] = None
+) -> None:
     """
-    Charge a request's tokens to the Proxy, its Provider, the caller, and the caller's account.
+    Charge a request's tokens to the Proxy, its Provider, the caller, the caller's account, and the API key that sent it.
 
     The charges are created by a Celery task. A failure is logged, and never fails the request.
+
+    :param proxy: The Proxy.
+    :param user_profile: The caller.
+    :param usage: The request's token usage.
+    :param api_key: The Smarter API key that authenticated the request, or None, e.g. in the web console.
     """
     # pylint: disable=C0415
     from smarter.apps.account.tasks.queue import queue_create_charge
 
-    for resource_locator in budget_resource_locators(proxy, user_profile):
+    for resource_locator in budget_resource_locators(proxy, user_profile, api_key):
         try:
             queue_create_charge(
                 resource_locator,
@@ -353,29 +361,39 @@ def record_charges(proxy: Proxy, user_profile: UserProfile, usage: Usage) -> Non
             logger.error("failed to charge %s: %s", resource_locator, e)
 
 
-def budget_resource_locators(proxy: Proxy, user_profile: UserProfile) -> list[str]:
+def budget_resource_locators(
+    proxy: Proxy, user_profile: UserProfile, api_key: Optional[SmarterAuthToken] = None
+) -> list[str]:
     """
     The record locators of everything that a request is charged to, and whose budgets it must respect.
 
     :param proxy: The Proxy.
     :param user_profile: The caller.
-    :returns: The locators of the Proxy, its Provider (if it has one), the caller, and the caller's account.
+    :param api_key: The Smarter API key that authenticated the request, or None.
+    :returns: The locators of the Proxy, its Provider (if it has one), the caller, the caller's account, and the
+        API key (if there is one).
     """
     retval = [proxy.record_locator]
     if proxy.provider_id:  # type: ignore[attr-defined]
         retval.append(proxy.provider.record_locator)
     retval.extend([user_profile.record_locator, user_profile.account.record_locator])
+    if api_key is not None:
+        retval.append(api_key.record_locator)
     return retval
 
 
-def check_budget(proxy: Proxy, user_profile: UserProfile) -> None:
+def check_budget(proxy: Proxy, user_profile: UserProfile, api_key: Optional[SmarterAuthToken] = None) -> None:
     """
-    Refuse the request if a budget's resource lock forbids charges to the Proxy, its Provider, the caller, or their account.
+    Refuse the request if a budget's resource lock forbids charges to the Proxy, its Provider, the caller, their account, or the API key.
 
+    :param proxy: The Proxy.
+    :param user_profile: The caller.
+    :param api_key: The Smarter API key that authenticated the request, or None.
     :raises ProxyBudgetExceededError: if one does.
     """
+    locators = budget_resource_locators(proxy, user_profile, api_key)
     try:
-        charge_authorization(budget_resource_locators(proxy, user_profile), ChargeTypes.PROMPT_COMPLETION.value)
+        charge_authorization(locators, ChargeTypes.PROMPT_COMPLETION.value)
     except SmarterChargeAuthorizationError as e:
         raise ProxyBudgetExceededError(f"Proxy {proxy.name}: a budget forbids more charges. {e.message}") from e
 
@@ -429,11 +447,14 @@ class ProxyForwarder:
 
     :param proxy: The Proxy, e.g. from :func:`resolve_proxy`.
     :param user_profile: The caller, who is charged for the request.
+    :param smarter_api_key: The Smarter API key that authenticated the request, which is also charged, and whose
+        budgets it must respect; None in the web console, which authenticates by session.
     """
 
-    def __init__(self, proxy: Proxy, user_profile: UserProfile):
+    def __init__(self, proxy: Proxy, user_profile: UserProfile, smarter_api_key: Optional[SmarterAuthToken] = None):
         self.proxy = proxy
         self.user_profile = user_profile
+        self.smarter_api_key = smarter_api_key
         self.query_string = ""
         self.request_body = b""
 
@@ -485,7 +506,7 @@ class ProxyForwarder:
         if not url or not proxy.upstream_base_url:
             raise ProxyConfigurationError(f"Proxy {proxy.name} has no base URL, and neither does its provider.")
         check_upstream_host(proxy)
-        check_budget(proxy, self.user_profile)
+        check_budget(proxy, self.user_profile, self.smarter_api_key)
         return url
 
     def forward(
@@ -614,7 +635,7 @@ class ProxyForwarder:
         """
         elapsed = time.monotonic() - started
         if usage:
-            record_charges(self.proxy, self.user_profile, usage)
+            record_charges(self.proxy, self.user_profile, usage, self.smarter_api_key)
         response: SmarterDictType = {
             "status": status,
             "elapsed": round(elapsed, 3),

@@ -35,7 +35,7 @@ Example
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
@@ -366,10 +366,59 @@ def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Op
     return retval
 
 
+def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str, dict[date, Actuals]]:
+    """
+    What each of several resources has spent on each day from start until now, in two queries.
+
+    As :func:`get_actuals`, it counts charges whether they are aggregated or not. Days are the
+    local days of ``TIME_ZONE``, as the aggregates' are, and an aggregated hour counts from its
+    day on or after start's.
+
+    :param resource_locators: The record locators of the resources, e.g. API keys'.
+    :param start: The beginning of the period.
+    :returns: Each resource's actuals by day, for the days with charges. A resource without any
+        has an empty dict.
+    """
+    retval: dict[str, dict[date, Actuals]] = {}
+    for resource_locator in resource_locators:
+        retval[resource_locator] = {}
+    if not resource_locators:
+        return retval
+    sums = {
+        "records": Count("id"),
+        "prompt_tokens": Sum("prompt_tokens"),
+        "completion_tokens": Sum("completion_tokens"),
+        "total_tokens": Sum("total_tokens"),
+        "total_cost": Sum("total_cost"),
+    }
+    charges = Charge.objects.filter(resource_locator__in=resource_locators, created_at__gte=start)
+    charge_rows = (
+        charges.annotate(year=ExtractYear("created_at"), month=ExtractMonth("created_at"), day=ExtractDay("created_at"))
+        .values("resource_locator", "year", "month", "day")
+        .annotate(**sums)
+    )
+    start_key = _hour_key(start) // 100
+    aggregated = AggregatedCharges.objects.filter(resource_locator__in=resource_locators).annotate(
+        day_key=ExpressionWrapper(F("year") * 10000 + F("month") * 100 + F("day"), output_field=BigIntegerField())
+    )
+    aggregated = aggregated.filter(day_key__gte=start_key)
+    sums["records"] = Sum("records")
+    aggregated_rows = aggregated.values("resource_locator", "year", "month", "day").annotate(**sums)
+    for rows in (charge_rows, aggregated_rows):
+        for row in rows:
+            day = date(row["year"], row["month"], row["day"])
+            by_day = retval[row["resource_locator"]]
+            if day not in by_day:
+                by_day[day] = Actuals()
+            by_day[day].add(dict(row))
+    return retval
+
+
 __all__ = [
     "Actuals",
     "Charge",
     "AggregatedCharges",
     "ChargeTypes",
     "get_actuals",
+    "get_daily_actuals",
 ]

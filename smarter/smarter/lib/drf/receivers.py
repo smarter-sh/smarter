@@ -54,13 +54,17 @@ def handle_auth_token_save(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=SmarterAuthToken)
 def handle_smarter_auth_token_delete(sender, instance, **kwargs):
     """
-    Invalidate the user's cached API keys, and log the deleted SmarterAuthToken at DEBUG.
+    Invalidate the user's cached API keys, detach the key's budgets, and log the deleted SmarterAuthToken at DEBUG.
 
     :param sender: The SmarterAuthToken model.
     :param instance: The deleted token.
     :param kwargs: The rest of the signal's arguments.
     """
     invalidate_cached_auth_tokens(instance.user_id, names=(instance.name,))
+    # pylint: disable=C0415
+    from smarter.apps.account.models import ResourceConstraint
+
+    ResourceConstraint.objects.filter(resource_locator=instance.record_locator).delete()
     logger.debug(
         "SmarterAuthToken: %s",
         instance,

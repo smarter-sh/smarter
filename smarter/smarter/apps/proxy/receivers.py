@@ -15,6 +15,7 @@ from smarter.apps.customdomain.signals import (
 from smarter.lib import logging
 from smarter.lib.django.listview import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
 
 from .caching import invalidate_all_cached_proxies_for_user_profile
 from .hosts import invalidate_cached_proxy_by_host
@@ -192,6 +193,20 @@ def stop_serving_deleted_proxy(sender, instance: Proxy, **kwargs):
     host, zone_id = current
     logger.info("Proxy %s was deleted, so it is no longer served on %s", instance.name, host)
     queue_delete_custom_host(host, zone_id)
+
+
+@receiver(post_delete, sender=Proxy)
+def delete_scoped_api_keys(sender, instance: Proxy, **kwargs):
+    """
+    Delete the Smarter API keys that may call only the deleted Proxy, which no longer authenticate anything.
+
+    :param sender: The model class.
+    :param instance: The Proxy that was deleted.
+    """
+    scoped_keys = SmarterAuthToken.objects.filter(resource_scope=instance.record_locator)
+    for api_key in scoped_keys:
+        logger.info("Proxy %s was deleted, so its API key %s is too", instance.name, api_key.key_id)
+        api_key.delete()
 
 
 @receiver(custom_domain_verified, dispatch_uid=__name__ + ".serve_proxies_on_verified_domain")

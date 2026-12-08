@@ -17,7 +17,8 @@ CI pipelines, and it can be rotated in one place.
 
 Because every request passes through Smarter, Proxies also give you:
 
-- **Smarter API keys** in place of provider keys. They can be revoked per user.
+- **Smarter API keys** in place of provider keys. A Proxy's own keys may call that Proxy and
+  nothing else, and each can have a budget and an expiry of its own, and be revoked.
 - **Path restrictions**, e.g. to allow chat completions and embeddings, but not the provider
   account's files, fine-tuning jobs or settings.
 - **Budget controls.** A budget's resource lock refuses requests.
@@ -274,6 +275,13 @@ that LLM SDKs send their API key in, so that each SDK works unchanged:
 - ``x-goog-api-key: <key>``: Google Gemini.
 - ``api-key: <key>``: Azure OpenAI.
 
+A key may be scoped to one Proxy, so that it calls that Proxy and nothing else: the Proxy's
+own keys. Issue them in the web console, in the **API Keys** tab of the Proxy's detail on the
+**Proxies** page, with an optional expiry. The token of a new key is shown once, with an example
+of the provider's SDK that uses it. The tab also shows each key's usage over the last 30 days, and
+its budgets, and revokes, activates and deletes keys. A Proxy's key is refused by every other
+Proxy, and by the rest of the Smarter API. Deleting the Proxy deletes its keys.
+
 None of them is forwarded to the provider. The web console's session does not authenticate
 ``/api/v1/proxy/``, so that other web sites cannot use it on a signed-in user's behalf.
 
@@ -361,10 +369,12 @@ Anthropic, Cohere v2), ``usageMetadata`` (Google Gemini), or ``meta.billed_units
 For a server-sent event stream, it reads the usage from the stream's events as they pass
 through, e.g. OpenAI's final chunk with ``stream_options: {"include_usage": true}``, or
 Anthropic's ``message_start`` and ``message_delta`` events. The usage is charged, as a
-completion charge, to the Proxy, the caller, and the caller's account.
+completion charge, to the Proxy, the caller, the caller's account, and the API key that the
+caller sent.
 
 Before forwarding a request, Smarter checks that no budget's resource lock forbids charges to
-any of them, and otherwise refuses it with 402.
+any of them, and otherwise refuses it with 402. A budget attached to an API key, e.g. in the
+Proxy's **API Keys** tab, caps what that one key may spend.
 
 The Journal
 -----------
