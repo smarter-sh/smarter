@@ -11,11 +11,11 @@ from django.http import HttpResponse
 from django.test import RequestFactory
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.llmclient.models import (
-    LLMClient,
-    LLMClientCustomDomain,
-    LLMClientHelper,
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.tests.base_classes import (
+    TestCustomDomainQueuedTasksMixin,
 )
+from smarter.apps.llmclient.models import LLMClient, LLMClientHelper
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -24,7 +24,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 # pylint: disable=too-many-instance-attributes
-class TestLLMClientApiUrlHelper(TestAccountMixin):
+class TestLLMClientApiUrlHelper(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
     """Test LLMClientHelper."""
 
     def setUp(self):
@@ -39,11 +39,11 @@ class TestLLMClientApiUrlHelper(TestAccountMixin):
             deployed=True,
         )
 
-        self.custom_domain = LLMClientCustomDomain.objects.create(
+        self.custom_domain = CustomDomain.objects.create(
             user_profile=self.user_profile,
             domain_name=self.domain_name,
             aws_hosted_zone_id="TEST_HOSTED_ZONE_ID",
-            verification_status=LLMClientCustomDomain.VerificationStatusChoices.VERIFIED,
+            verification_status=CustomDomain.VerificationStatusChoices.VERIFIED,
         )
 
         self.custom_llmclient = LLMClient.objects.create(
@@ -67,7 +67,7 @@ class TestLLMClientApiUrlHelper(TestAccountMixin):
             pass
         try:
             self.custom_domain.delete()
-        except LLMClientCustomDomain.DoesNotExist:
+        except CustomDomain.DoesNotExist:
             pass
         super().tearDown()
 

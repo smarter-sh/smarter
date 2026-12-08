@@ -363,10 +363,9 @@ After a month of traffic through the Proxies, the inventory looked like this:
      - Public course names and descriptions
      - Found by the key rotation; acceptable
 
-A Proxy doesn't keep the prompts it forwards, by design: it is a passthrough, and storing every prompt would make
-Smarter a second copy of whatever a project sends. What it does keep is enough to know where to look. Each charge
-records the project, the caller, the model and the tokens, and four Proxies stood out at once: the month-end
-notebook averaged prompts of about 90,000 tokens, the follow-up job about 35,000 for a three-paragraph email, the
+A Proxy journals each request it forwards, by default with its prompt and the provider's answer, so the evidence was
+on record. But no one had to read thousands of prompts to know where to look. Each charge records the project, the
+caller, the model and the tokens, and four Proxies stood out at once: the month-end notebook averaged prompts of about 90,000 tokens, the follow-up job about 35,000 for a three-paragraph email, the
 lesson reviewer more than 100,000, and the website chatbot more than 10,000 for a one-line question about a course. A
 prompt that large is a prompt with a dataset in it. Reading those projects' code found what was in the datasets, and
 the HR screener, whose prompts were smaller, was found by the same reading, because it was on the list.

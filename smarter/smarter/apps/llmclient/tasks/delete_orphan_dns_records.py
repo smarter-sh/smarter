@@ -42,7 +42,7 @@ Celery Beat runs it (``smarter.workers.celerybeat``). Call it directly to run it
 
 import re
 
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.infrastructure.services.dns import normalize_name
 from smarter.apps.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
@@ -50,8 +50,6 @@ from smarter.common.const import SmarterEnvironments
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
-
-from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]

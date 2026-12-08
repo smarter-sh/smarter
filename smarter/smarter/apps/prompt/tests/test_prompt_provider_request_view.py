@@ -428,7 +428,7 @@ class TestProviderRequest(TestAccountMixin):
         self.llmclient.default_max_tokens = None
         provider = MagicMock(default_model="gpt-default")
         with patch.object(
-            module.openai_compatible_client, "get_client_orm_by_provider_name_and_user", return_value=provider
+            module.smarter_compatible_client, "get_client_orm_by_provider_name_and_user", return_value=provider
         ):
             settings = llmclient_request_settings(self.llmclient)
         self.assertEqual(
@@ -445,7 +445,7 @@ class TestProviderRequest(TestAccountMixin):
         self.llmclient.default_model = ""
         with (
             patch.object(
-                module.openai_compatible_client,
+                module.smarter_compatible_client,
                 "get_client_orm_by_provider_name_and_user",
                 side_effect=SmarterValueError("not found"),
             ),

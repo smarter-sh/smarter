@@ -1,6 +1,13 @@
 ---
 #------------------------------------------------------------------------------
 # Merge one branch into another.
+#
+# A plain merge. alpha and beta never commit release files (release.config.js),
+# and next and next-major only follow main, so a conflict here is a conflict in
+# the code, which a person must resolve: the step fails rather than choose a
+# side.
+# (-Xtheirs, which this used to pass, silently dropped the target branch's side
+# of a conflicting hunk.)
 #------------------------------------------------------------------------------
 name: Merge
 description: "Merge one branch into another"
@@ -11,16 +18,13 @@ inputs:
   github-token:
     description: "The GitHub token to use for authentication"
     required: true
-    type: string
   source-branch:
     description: "The branch to merge from"
     required: false
-    type: string
     default: "main"
   target-branch:
     description: "The branch to merge to"
     required: true
-    type: string
 
 runs:
   using: "composite"
@@ -53,7 +57,11 @@ runs:
         # with "tag already exists".
         git fetch origin ${{ inputs.source-branch }} ${{ inputs.target-branch }}
         git checkout ${{ inputs.target-branch }}
-        git merge -Xtheirs origin/${{ inputs.source-branch }}
+        if ! git merge --no-edit origin/${{ inputs.source-branch }}; then
+          git merge --abort
+          echo "::error::${{ inputs.source-branch }} does not merge cleanly into ${{ inputs.target-branch }}. Merge it by hand."
+          exit 1
+        fi
         # github.repository is owner/name, e.g. smarter-sh/smarter.
         git remote set-url origin https://x-access-token:${{ inputs.github-token }}@github.com/${{ github.repository }}.git
         git push origin ${{ inputs.target-branch }}

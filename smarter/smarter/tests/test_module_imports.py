@@ -21,7 +21,7 @@ PLAIN_MODULES = [
     "smarter.apps.connection.api.v1.views",
     "smarter.apps.connection.tasks",
     "smarter.apps.guardrail.exceptions",
-    "smarter.apps.llmclient.urls",
+    "smarter.apps.customdomain.urls",
     "smarter.apps.llmhost.enum",
     "smarter.apps.account.manifest.models.user_profile",
     "smarter.apps.secret.manifest.models.user_profile",

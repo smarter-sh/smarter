@@ -369,8 +369,7 @@ def handle_chat_response_success(
     if prompt:
         save_prompt_history(prompt.id, request_data, response_data, messages)
     else:
-        # DEBUG, not WARNING: expected for the passthrough api, whose OpenAIPassthroughClient
-        # never has a Prompt.
+        # DEBUG, not WARNING: a provider call that runs without a Prompt is expected.
         logger.debug(
             "No prompt object provided, skipping prompt history creation",
         )

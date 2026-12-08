@@ -48,6 +48,8 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
             name=f"test_deploy_default_api_{self.hash_suffix}", user_profile=self.user_profile
         )
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).delete)
+        # deployed, as whatever began the deployment set it. update(), so that save() queues no deploy.
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=True)
         infrastructure = MagicMock()
         infrastructure.dns.resolve_domain.side_effect = lambda domain: domain
         for target, value in (
@@ -116,7 +118,7 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
         self.assertEqual(scheduled["countdown"], VERIFY_DOMAIN_INTERVAL)
 
     def test_domain_verified_activates(self):
-        """Test that a domain that resolves activates the llmclient, and notifies its account."""
+        """Test that a domain that resolves is verified, the llmclient stays deployed, and its account is notified."""
         with patch(f"{MODULE}.check_domain", return_value=DomainCheck.VERIFIED):
             continue_default_api_deployment(self.llmclient.pk, stage=STAGE_DOMAIN, attempt=3)
         llmclient = self.refresh()
@@ -159,7 +161,6 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
             continue_default_api_deployment(self.llmclient.pk, stage=STAGE_DOMAIN)
         self.apply_async.assert_not_called()
         llmclient = self.refresh()
-        self.assertFalse(llmclient.deployed)
         self.assertEqual(llmclient.dns_verification_status, LLMClient.DnsVerificationStatusChoices.FAILED)
 
     def test_without_domain_verification(self):
@@ -169,6 +170,41 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
             continue_default_api_deployment(self.llmclient.pk, with_domain_verification=False)
         check_domain.assert_not_called()
         self.assertEqual(self.refresh().dns_verification_status, LLMClient.DnsVerificationStatusChoices.VERIFIED)
+
+    def test_undeployed_meanwhile_does_nothing(self):
+        """
+        An llmclient undeployed after its deployment began is left alone, whether or not its domain resolves (#1194).
+
+        It isn't deployed again, nothing says it was deployed, no email is sent, and its status is kept.
+        """
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(
+            deployed=False, dns_verification_status=LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED
+        )
+        self.resources(ready=True)
+        deployed = MagicMock()
+        module.llmclient_deployed.connect(deployed, dispatch_uid="test_undeployed_meanwhile")
+        self.addCleanup(module.llmclient_deployed.disconnect, dispatch_uid="test_undeployed_meanwhile")
+        for result in (DomainCheck.VERIFIED, DomainCheck.MISSING):
+            for stage in (STAGE_CERTIFICATE, STAGE_DOMAIN):
+                with self.subTest(result=result, stage=stage):
+                    with (
+                        patch(f"{MODULE}.check_domain", return_value=result) as check_domain,
+                        patch(f"{MODULE}.logger") as logger,
+                    ):
+                        continue_default_api_deployment(self.llmclient.pk, stage=stage)
+                    check_domain.assert_not_called()
+                    self.assertIn("was undeployed since this deployment began", logger.info.call_args.args[0])
+                    logger.error.assert_not_called()
+        self.infrastructure.kubernetes.verify_ingress_resources.assert_not_called()
+        deployed.assert_not_called()
+        self.AccountContact.send_email_to_primary_contact.assert_not_called()
+        self.apply_async.assert_not_called()
+        llmclient = self.refresh()
+        self.assertFalse(llmclient.deployed)
+        self.assertEqual(llmclient.dns_verification_status, LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED)
+        self.assertNotEqual(
+            llmclient.tls_certificate_issuance_status, LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED
+        )
 
     def test_unknown_llmclient(self):
         """Test that the continuation of an llmclient that was deleted does nothing."""

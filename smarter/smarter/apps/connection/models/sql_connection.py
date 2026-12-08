@@ -30,6 +30,7 @@ from smarter.apps.connection.ssh import (
     SshTunnel,
     SshTunnelError,
 )
+from smarter.apps.connection.tls import driver_options, is_pem, pem_error
 from smarter.apps.llmtool.runner import get_tool_runner
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
@@ -183,10 +184,14 @@ class SqlConnection(ConnectionBase):
         default=False, help_text="Whether to use SSL/TLS for the connection.", blank=True, null=True
     )
     """Whether to use SSL/TLS for the connection."""
-    ssl_cert = models.TextField(blank=True, null=True, help_text="The SSL certificate for the connection, if required.")
-    ssl_key = models.TextField(blank=True, null=True, help_text="The SSL key for the connection, if required.")
+    ssl_cert = models.TextField(
+        blank=True, null=True, help_text="The client's SSL certificate, PEM content, if the server requires one."
+    )
+    ssl_key = models.TextField(blank=True, null=True, help_text="The client certificate's key, PEM content.")
     ssl_ca = models.TextField(
-        blank=True, null=True, help_text="The Certificate Authority (CA) certificate for verifying the server."
+        blank=True,
+        null=True,
+        help_text="The Certificate Authority (CA) certificate, PEM content, that verifies the server.",
     )
     """
     The SSL certificate for the connection, if required.
@@ -419,7 +424,7 @@ class SqlConnection(ConnectionBase):
             "PASSWORD": self.password.get_secret() if self.password else None,
             "HOST": self.hostname,
             "PORT": str(self.port),
-            "OPTIONS": self.db_options,
+            "OPTIONS": driver_options(self.db_engine, self.db_options),
         }
         return retval
 
@@ -803,6 +808,10 @@ class SqlConnection(ConnectionBase):
         :rtype: bool
         """
         super().validate()
+        # the certificates are PEM content, never paths of the platform's own files (#1195).
+        for field, value in (("sslCa", self.ssl_ca), ("sslCert", self.ssl_cert), ("sslKey", self.ssl_key)):
+            if not is_pem(value):
+                raise SmarterValueError(pem_error(field))
         retval = self.test_connection()
         sql_connection_validated.send(sender=self.__class__, connection=self)
         return retval

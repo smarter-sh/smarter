@@ -34,6 +34,7 @@ from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 from .ssh import LOOPBACK, SshTunnel, SshTunnelError
+from .tls import SqlConnectionTlsError, driver_options
 
 API_TOOL_CALL_KIND: Final = "api"
 """The ``kind`` of an ApiPlugin's call, which selects :func:`execute_api_call`."""
@@ -209,7 +210,9 @@ def database_settings(call: SqlToolCall, host: str, port: int) -> SmarterDictTyp
     :param call: The call.
     :param host: The host to connect to: the database's, or the SSH tunnel's loopback.
     :param port: Its port.
-    :returns: Settings for :class:`django.db.utils.ConnectionHandler`.
+    :returns: Settings for :class:`django.db.utils.ConnectionHandler`, whose TLS settings are the driver's
+        (:func:`~smarter.apps.connection.tls.driver_options`).
+    :raises SqlConnectionTlsError: If the call's TLS certificates aren't valid PEM content.
     """
     settings: SmarterDictType = {
         "ENGINE": call.engine,
@@ -218,7 +221,7 @@ def database_settings(call: SqlToolCall, host: str, port: int) -> SmarterDictTyp
         "PASSWORD": call.password,
         "HOST": host,
         "PORT": str(port),
-        "OPTIONS": call.options,
+        "OPTIONS": driver_options(call.engine, call.options),
     }
     return settings
 
@@ -249,7 +252,11 @@ def query_database(call: SqlToolCall, host: str, port: int) -> ToolCallResult:
     :returns: The rows as JSON; a result with ``is_error`` and the database's message when the query
         fails; or a result with a ``failure`` when the database can't be reached or refuses the login.
     """
-    connection_handler = ConnectionHandler({"default": database_settings(call, host, port)})
+    try:
+        settings = database_settings(call, host, port)
+    except SqlConnectionTlsError as e:
+        return ToolCallResult(failure=f"could not connect to the database: {e}")
+    connection_handler = ConnectionHandler({"default": settings})
     database = connection_handler["default"]
     try:
         try:

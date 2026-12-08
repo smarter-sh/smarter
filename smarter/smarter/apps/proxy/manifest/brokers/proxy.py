@@ -5,13 +5,15 @@ Smarter API Proxy Manifest handler.
 The broker implements the ``smarter`` CLI commands for Proxies:
 
 - ``apply``: create or update the Proxy from its manifest. ``spec.provider`` and ``spec.apiKey``
-  are resolved to the Provider and Secret of those names that the user may read.
-- ``describe``: the manifest, with the Proxy's URL, and the URL and Secret it forwards with.
+  are resolved to the Provider and Secret of those names that the user may read, and
+  ``spec.customDomain`` to the CustomDomain of that name in the user's account.
+- ``describe``: the manifest, with the Proxy's URL (its custom domain's, once the domain is verified),
+  and the URL and Secret it forwards with.
 - ``get``: the Proxies that the user may read, including the built-in ones.
 - ``delete``: delete the user's Proxy.
 
-Proxies are not deployed: they work as soon as they are applied. So ``deploy``, ``undeploy``,
-``logs`` and ``prompt`` are not implemented.
+Proxies are not deployed: they work as soon as they are applied, and on their custom domain as soon as
+it is verified. So ``deploy``, ``undeploy``, ``logs`` and ``prompt`` are not implemented.
 """
 
 import datetime
@@ -24,6 +26,7 @@ from rest_framework.serializers import ModelSerializer
 
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
 from smarter.apps.proxy.exceptions import ProxyNotFoundError
@@ -81,6 +84,7 @@ def proxy_spec_to_django_orm(spec: SAMProxySpec) -> SmarterDictType:
         "allowed_paths": list(spec.allowedPaths),
         "timeout": spec.timeout,
         "is_active": spec.isActive,
+        "journal_bodies": spec.journalBodies,
     }
 
 
@@ -95,7 +99,25 @@ def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
         allowedPaths=proxy.allowed_paths or [],
         timeout=proxy.timeout,
         isActive=proxy.is_active,
+        journalBodies=proxy.journal_bodies,
+        customDomain=proxy.custom_domain.name if proxy.custom_domain else None,
     )
+
+
+def proxy_url(proxy: Proxy) -> Optional[str]:
+    """
+    The absolute URL at which a Proxy answers: its custom domain's, once the domain is verified, else the platform's.
+
+    :param proxy: The Proxy.
+    :returns: The URL, e.g. ``https://openai.llm.example.com/``, or None if the Proxy's endpoints are disabled.
+    """
+    custom_url = proxy.custom_url
+    if custom_url:
+        return custom_url
+    if not proxy.url:
+        return None
+    url = urljoin(smarter_settings.environment_url, proxy.url)
+    return url
 
 
 class SAMProxyBrokerError(SAMBrokerError):
@@ -164,7 +186,9 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         if not self.user_profile or not self.name:
             return None
         self._proxy = (
-            Proxy.objects.select_related("provider", "api_key_secret", "user_profile__user", "user_profile__account")
+            Proxy.objects.select_related(
+                "provider", "api_key_secret", "custom_domain", "user_profile__user", "user_profile__account"
+            )
             .filter(user_profile=self.user_profile, name=self.name)
             .first()
         )
@@ -233,11 +257,79 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             )
         return secret
 
+    def resolve_custom_domain(self, name: Optional[str]) -> Optional[CustomDomain]:
+        """
+        The CustomDomain named by spec.customDomain, or ``None`` if it is not set: the user's own, else their account's.
+
+        Like the Secret, it must belong to the user's account, so that a Proxy cannot be served on another
+        account's domain.
+
+        :param name: The CustomDomain's name.
+        :returns: The CustomDomain, or None.
+        :raises SAMBrokerNotFoundError: if the account has no CustomDomain of that name.
+        """
+        if not name:
+            return None
+        if not self.user_profile:
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
+        custom_domain = CustomDomain.objects.filter(name=name, user_profile=self.user_profile).first()
+        if custom_domain is None:
+            custom_domain = (
+                CustomDomain.objects.filter(name=name, user_profile__account=self.user_profile.account)
+                .order_by("-updated_at")
+                .first()
+            )
+        if custom_domain is None:
+            raise SAMBrokerNotFoundError(
+                f"spec.customDomain: CustomDomain {name} not found in the account of {self.user_profile}. A Proxy may "
+                "only use its own account's CustomDomains.",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
+        return custom_domain
+
+    def check_custom_host_is_free(self, proxy: Proxy) -> None:
+        """
+        Refuse a custom host that another Proxy, or an LLMClient, already has.
+
+        A resource's custom host is ``<name>.<domain>``, with its name made RFC 1034 compliant, so two resources of the
+        same name, e.g. ``my_proxy`` and ``my-proxy``, on the same domain would share a host.
+
+        :param proxy: The Proxy, before it is saved.
+        :raises SAMProxyBrokerError: if the host is taken.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.llmclient.models import LLMClient
+
+        host = proxy.custom_host_name
+        if not host:
+            return
+        command = SmarterJournalCliCommands.APPLY
+        label, _, _ = host.partition(".")
+        other_proxies = Proxy.objects.filter(custom_domain=proxy.custom_domain)
+        if proxy.pk:
+            other_proxies = other_proxies.exclude(pk=proxy.pk)
+        for other_proxy in other_proxies:
+            if other_proxy.rfc1034_compliant_name == label:
+                raise SAMProxyBrokerError(
+                    f"spec.customDomain: {host} is already the custom host of the {self.kind} {other_proxy.name}.",
+                    thing=self.kind,
+                    command=command,
+                )
+        llmclients = LLMClient.objects.filter(custom_domain=proxy.custom_domain)
+        for llmclient in llmclients:
+            if llmclient.rfc1034_compliant_name == label:
+                raise SAMProxyBrokerError(
+                    f"spec.customDomain: {host} is already the custom host of the LLMClient {llmclient.name}.",
+                    thing=self.kind,
+                    command=command,
+                )
+
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
         Convert the manifest into a dict of Django ORM Proxy fields.
 
-        :raises SAMBrokerNotFoundError: if the Provider or Secret is not found.
+        :raises SAMBrokerNotFoundError: if the Provider, Secret or CustomDomain is not found.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
@@ -247,6 +339,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             **proxy_spec_to_django_orm(spec),
             "provider": self.resolve_provider(spec.provider),
             "api_key_secret": self.resolve_secret(spec.apiKey),
+            "custom_domain": self.resolve_custom_domain(spec.customDomain),
         }
 
     def django_orm_to_manifest_dict(self, proxy: Optional[Proxy] = None) -> Optional[SmarterDictType]:
@@ -273,7 +366,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             recordLocator=proxy.record_locator,
             created=required(proxy.created_at, "proxy.created_at"),
             modified=required(proxy.updated_at, "proxy.updated_at"),
-            url=urljoin(smarter_settings.environment_url, proxy.url) if proxy.url else None,
+            url=proxy_url(proxy),
             upstreamUrl=proxy.upstream_base_url or None,
             apiKeySecret=proxy.secret_name,
         )
@@ -351,6 +444,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             allowedPaths=["messages", "messages/count_tokens", "models", "models/*"],
             timeout=120,
             isActive=True,
+            journalBodies=True,
         )
         status = SAMProxyStatus(
             accountNumber=required(
@@ -429,6 +523,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             else:
                 for key, value in data.items():
                     setattr(proxy, key, value)
+            self.check_custom_host_is_free(proxy)
             try:
                 proxy.save()
                 proxy.tags.set(tags)
@@ -485,11 +580,11 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     @classmethod
     def references(cls, instance: Proxy) -> SAMDependents:
-        """Return the resources that a Proxy uses: its Provider, and the Secret of its api key.
+        """Return the resources that a Proxy uses: its Provider, the Secret of its api key, and its CustomDomain.
 
         :param instance: The Proxy.
         :type instance: Proxy
-        :return: Its Provider and Secret.
+        :return: Its Provider, Secret and CustomDomain.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
@@ -500,6 +595,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         return [
             (SAMKinds.PROVIDER.value, Provider.objects.filter(pk=instance.provider_id)),  # type: ignore[attr-defined]
             (SAMKinds.SECRET.value, rows_with_pk(Secret.objects, instance.api_key_secret_id)),
+            (SAMKinds.CUSTOM_DOMAIN.value, rows_with_pk(CustomDomain.objects, instance.custom_domain_id)),  # type: ignore[attr-defined]
         ]
 
     @memoized_dependencies
@@ -577,4 +673,5 @@ __all__ = [
     "SAMProxyBrokerError",
     "django_orm_to_proxy_spec",
     "proxy_spec_to_django_orm",
+    "proxy_url",
 ]
