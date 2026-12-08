@@ -64,6 +64,18 @@ class TestSmarterTokenAuthenticationMiddleware(ApiV1TestBase):
         self.assertIsInstance(response_json, dict)
         self.assertEqual(status, HTTPStatus.UNAUTHORIZED)
 
+    def test_scoped_key_passes_through_unauthenticated(self):
+        """A key scoped to one resource doesn't become the request's user: the view's own authentication refuses it."""
+        self.token_record.resource_scope = "proxy-abcd"
+        self.token_record.save()
+        try:
+            _, status = self.get_response(self.path)
+            self.assertNotEqual(status, HTTPStatus.OK)
+            self.assertIn(status, (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN))
+        finally:
+            self.token_record.resource_scope = ""
+            self.token_record.save()
+
     def test_authentication_failed(self):
         # Should return error for invalid token
         client = APIClient()

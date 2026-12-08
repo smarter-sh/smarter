@@ -11,8 +11,11 @@ from rest_framework.request import Request
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.drf.token_authentication import (
+    AUTHENTICATED_TOKEN_ATTRIBUTE,
+    SmarterScopedKeyRefused,
     SmarterTokenAuthentication,
     SmarterTokenAuthenticationError,
+    authenticated_api_key,
 )
 
 
@@ -128,3 +131,46 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
     def test_smarter_token_authentication_error_message(self):
         err = SmarterTokenAuthenticationError()
         self.assertEqual(err.get_formatted_err_message, "Smarter Token Authentication error")
+
+    def test_scoped_key_is_refused(self):
+        """A key scoped to one resource doesn't authenticate the rest of the api."""
+        self.smarter_auth_token.resource_scope = "proxy-abcd"
+        self.smarter_auth_token.save()
+        with self.assertRaises(SmarterScopedKeyRefused):
+            self.auth.authenticate_credentials(self.token_key.encode())
+
+    def test_scoped_key_authenticates_where_allowed(self):
+        """An authentication that allows scoped keys authenticates one, and leaves the scope to its caller."""
+
+        class ScopedAuthentication(SmarterTokenAuthentication):
+            allow_scoped = True
+
+        self.smarter_auth_token.resource_scope = "proxy-abcd"
+        self.smarter_auth_token.save()
+        user, api_key = ScopedAuthentication().authenticate_credentials(self.token_key.encode())
+        self.assertEqual(user, self.admin_user)
+        self.assertTrue(api_key.allows("proxy-abcd"))
+        self.assertFalse(api_key.allows("proxy-efgh"))
+
+    def test_remembered_scoped_key_is_refused(self):
+        """A scoped key remembered on the request is still refused where scoped keys don't authenticate."""
+        self.smarter_auth_token.resource_scope = "proxy-abcd"
+        self.smarter_auth_token.save()
+        request = RequestFactory().get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=f"Token {self.token_key}")
+        token = self.token_key.encode()
+        SmarterTokenAuthentication.remember(request, token, self.admin_user, self.smarter_auth_token)
+        with self.assertRaises(SmarterScopedKeyRefused):
+            SmarterTokenAuthentication.authenticate_for_request(request, token)
+        with self.assertRaises(SmarterScopedKeyRefused):
+            self.auth.authenticate(Request(request))
+
+    def test_authenticated_api_key(self):
+        """The key that authenticated a request, from DRF's request.auth or the remembered authentication."""
+        self.assertIsNone(authenticated_api_key(None))
+        request = RequestFactory().get("/api/v1/cli/whoami/")
+        self.assertIsNone(authenticated_api_key(request))
+        setattr(request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", self.admin_user, self.smarter_auth_token))
+        self.assertEqual(authenticated_api_key(request), self.smarter_auth_token)
+        drf_request = Request(RequestFactory().get("/api/v1/cli/whoami/"))
+        drf_request.auth = self.smarter_auth_token
+        self.assertEqual(authenticated_api_key(drf_request), self.smarter_auth_token)

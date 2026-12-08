@@ -4,21 +4,45 @@ Smarter Authtoken
 Overview
 --------
 
-Overview
---------
+A Smarter Authtoken is an API key: a Django REST Framework authentication token that a program
+sends to call the Smarter API, an LLMClient's chat, or a :doc:`Proxy <smarter-proxy>`. Smarter
+keeps only a digest of the key's secret token, and shows the token once, when the key is issued.
 
-Smarter Authtoken is a Django REST Framework API authentication token that can be
-associated with any Smarter resource, rather than being limited to a user account.
-This allows access to be scoped precisely: individual users and services can each
-be issued a token limited to a specific resource, rather than sharing one broad
-credential across an entire integration.
+An API key can be governed on its own, apart from the user who owns it:
 
-This gives the engineer or product manager building an AI solution direct control
-over who, and what, can reach a given resource. A single automated service or
-team member can be issued a token restricted to exactly the resource it needs,
-with no broader access implied.
+- **Resource scope.** A key can be scoped to one resource, e.g. one Proxy, so that it calls that
+  resource and nothing else. Any other request with it is refused, as if it had no key. A key
+  without a scope may call the whole API, as its owner may.
+- **Budgets.** A :doc:`Budget <smarter-budget>` can be attached to any key, scoped or not. Every
+  charge that a request with the key incurs, through a Proxy or an LLMClient's chat, is charged
+  to the key too, and once the key reaches one of its budget's limits, its requests are refused
+  with ``402 Payment Required``, whatever they call.
+- **Usage.** The key's requests, tokens and cost, per day, are kept with its charges.
+- **Expiry.** A key can expire after a number of days, or never.
+- **Revoking.** A key can be revoked, and activated again, without being deleted. Deleting a key
+  detaches its budgets. Deleting a resource deletes the keys scoped to it.
+
+This gives the engineer or product manager building an AI solution direct control over who, and
+what, can reach a given resource. An automated service or a team member can be issued a key
+restricted to exactly the resource it needs, with a budget of its own, and with no broader access
+implied.
+
+Managing API keys in the web console
+------------------------------------
+
+A Proxy's detail, on the web console's **Proxies** page, has an **API Keys** tab: the keys scoped to
+that Proxy. An account administrator issues a key there, with a name, a description and an
+optional expiry, and copies its token, with an example of the provider's SDK that uses it. Each
+key shows its status, owner, dates, a chart of its tokens per day over the last 30 days, its
+spending, tokens and requests, and the budgets attached to it, each with a bar of what the key has
+spent against it, red when the budget blocks the key. Whoever may manage the key attaches and
+detaches budgets, revokes or activates it, and deletes it.
+
+An API key's detail, on the **API Keys** page, has a **Usage & Budgets** tab: the same view of that
+one key, whatever its scope.
 
 Technical Reference
 -------------------
 
-See: :doc:`Smarter Django REST Framework <../smarter-framework/developer-reference/lib/drf>`
+See: :doc:`Smarter Django REST Framework <../smarter-framework/developer-reference/lib/drf>`, and its
+:doc:`API Key Manager <../smarter-framework/developer-reference/lib/drf/api-key-manager>`.

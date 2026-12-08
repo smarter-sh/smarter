@@ -32,10 +32,10 @@ from smarter.apps.llmtool.contract.models import PluginApiPluginMeta
 from smarter.lib.openai.enum import OpenAIReasoningEffort
 
 if TYPE_CHECKING:
+    from smarter.apps.customdomain.models import CustomDomain
     from smarter.apps.llmclient.models import (
         LLMClient,
         LLMClientAPIKey,
-        LLMClientCustomDomain,
         LLMClientExtensions,
         LLMClientGuardrails,
         LLMClientMCPClients,
@@ -61,7 +61,7 @@ A test fails if the two differ.
 """
 
 LLMClientApiVerificationStatus = Literal["Not Verified", "Verifying", "Verified", "Failed"]
-"""The choices of ``LLMClientCustomDomain.verification_status``.
+"""The choices of ``CustomDomain.verification_status``.
 
 A test fails if the two differ.
 """
@@ -255,7 +255,7 @@ class LLMClientApiKey(LLMClientApiOrmModel):
 
 
 class LLMClientApiCustomDomain(LLMClientApiOrmModel):
-    """A custom domain of an LLMClient: a :class:`smarter.apps.llmclient.models.LLMClientCustomDomain`."""
+    """A custom domain of an LLMClient: a :class:`smarter.apps.customdomain.models.CustomDomain`."""
 
     name: str = Field(..., description="MetaDataModel.name, in snake_case.")
     description: Optional[str] = Field(None, description="MetaDataModel.description.")
@@ -271,12 +271,12 @@ class LLMClientApiCustomDomain(LLMClientApiOrmModel):
     verification_message: str = Field(..., description="The result of the last verification, for a person.")
 
     @classmethod
-    def from_model(cls, custom_domain: "LLMClientCustomDomain") -> "LLMClientApiCustomDomain":
+    def from_model(cls, custom_domain: "CustomDomain") -> "LLMClientApiCustomDomain":
         """
         The contract's model of a custom domain.
 
         :param custom_domain: The row.
-        :type custom_domain: smarter.apps.llmclient.models.LLMClientCustomDomain
+        :type custom_domain: smarter.apps.customdomain.models.CustomDomain
         :returns: The model.
         :rtype: LLMClientApiCustomDomain
         """
@@ -398,13 +398,13 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
         :rtype: LLMClientApiLLMClient
         """
         # pylint: disable=import-outside-toplevel
+        from smarter.apps.customdomain.models import CustomDomain
         from smarter.apps.dashboard.resource_detail import resource_detail_url
         from smarter.apps.llmclient.manifest.models.llmclient.const import (
             MANIFEST_KIND as LLMCLIENT_KIND,
         )
         from smarter.apps.llmclient.models import (
             LLMClientAPIKey,
-            LLMClientCustomDomain,
             LLMClientExtensions,
             LLMClientGuardrails,
             LLMClientMCPClients,
@@ -452,9 +452,9 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
                 tool = LLMClientApiTool(id=item.id, name=item.name, kind=kind)
                 tools.append(tool)
         custom_domains = (
-            LLMClientCustomDomain.objects.filter(id=llmclient.custom_domain_id)  # type: ignore[attr-defined]
+            CustomDomain.objects.filter(id=llmclient.custom_domain_id)  # type: ignore[attr-defined]
             if llmclient.custom_domain_id  # type: ignore[attr-defined]
-            else LLMClientCustomDomain.objects.none()
+            else CustomDomain.objects.none()
         )
         return cls(
             id=llmclient.pk,

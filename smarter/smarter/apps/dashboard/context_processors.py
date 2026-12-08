@@ -87,8 +87,8 @@ from smarter.apps.account.models import (
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
 from smarter.apps.account.views.budget.urls import BudgetReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
+from smarter.apps.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.dashboard.views.dropzone.urls import DropzoneReverseNames
-from smarter.apps.dashboard.views.passthrough.urls import PassthroughReverseNames
 from smarter.apps.dashboard.views.terminal_emulator.names import (
     DashboardTerminalReverseNames,
 )
@@ -97,7 +97,6 @@ from smarter.apps.docs.urls import DocsReverseNames
 from smarter.apps.guardrail.urls import GuardrailReverseNames
 from smarter.apps.infrastructure.urls import InfrastructureReverseNames
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.urls import LLMClientReverseNames
 from smarter.apps.llmhost.urls import LLMHostReverseNames
 from smarter.apps.llmtool.extension.urls import ExtensionReverseNames
 from smarter.apps.llmtool.models import (
@@ -175,9 +174,6 @@ def sidebar_context() -> SmarterDictType:
         "sidebar": {
             "dashboard": console_reverse(DashboardReverseNames.namespace, DashboardReverseNames.dashboard),
             "workbench": console_reverse(PromptReverseNames.namespace, PromptReverseNames.listview),
-            "prompt_passthrough": console_reverse(
-                DashboardReverseNames.namespace, PassthroughReverseNames.namespace, PassthroughReverseNames.view
-            ),
             "budgets": console_reverse(BudgetReverseNames.namespace, BudgetReverseNames.listview),
             "infrastructure_resources": console_reverse(
                 InfrastructureReverseNames.namespace, InfrastructureReverseNames.listview
@@ -212,10 +208,12 @@ def sidebar_context() -> SmarterDictType:
         ),
         (
             "custom_domains",
-            "app_llmclient_enable",
-            (LLMClientReverseNames.namespace, LLMClientReverseNames.custom_domain_listview),
+            "app_customdomain_enable",
+            (CustomDomainReverseNames.namespace, CustomDomainReverseNames.listview),
         ),
         ("proxies", "app_proxy_enable", (ProxyReverseNames.namespace, ProxyReverseNames.listview)),
+        # the Prompt Passthrough page sends through a Proxy, so it is the Proxy app's.
+        ("prompt_passthrough", "app_proxy_enable", (ProxyReverseNames.namespace, ProxyReverseNames.passthrough)),
         (
             "vectorstores",
             "app_vectorstore_enable",

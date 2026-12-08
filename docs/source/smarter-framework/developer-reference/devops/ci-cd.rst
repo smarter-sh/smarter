@@ -42,7 +42,8 @@ Smarter's pipeline is four workflows, each starting the next when it succeeds:
      - Every merge into main
      - semantic-release (version, changelog, tag, GitHub release), then the release's Docker image, to
        Amazon ECR and Docker Hub, and its signed Helm chart, to GHCR. Afterwards, main is merged back
-       into the development branches.
+       into the development branches, with a plain merge that fails on a conflict, for a person to
+       resolve.
    * - `Deploy <https://github.com/smarter-sh/smarter/tree/main/.github/workflows/deploy.yml>`_
      - When Build succeeds on main
      - The release, to the production namespace of the Kubernetes cluster.
@@ -54,6 +55,12 @@ A merge whose commits call for no release, such as one of only documentation or 
 builds and deploys nothing. Every workflow can also be started by hand from the Actions tab, for a
 given tag. On the development branches (alpha, beta, next), Build only makes prereleases, and Deploy
 can be started by hand to deploy a branch to its own environment.
+
+Only main commits release files: its release commit, ``chore(release): <version>``, updates the
+changelog. A prerelease from alpha or beta tags the pushed commit as it is, and commits nothing
+(``release.config.js`` leaves out the changelog and git plugins there). So alpha never changes the
+lines that main's release commits change, and neither the merge back into alpha nor the next pull
+request from alpha to main can conflict on them. A conflict in either is a conflict in the code.
 
 **Example Workflow Structure:**
 
