@@ -3,11 +3,13 @@
 
 import copy
 import os
+from http import HTTPStatus
 
 import yaml
 from pydantic_core import ValidationError
 
 from smarter.apps.api.utils import apply_manifest
+from smarter.apps.api.v1.cli.views.base import http_status_for_exception
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.llmtool.manifest.brokers.api_plugin import SAMApiPluginBroker
 from smarter.apps.llmtool.manifest.models.api_plugin.model import SAMApiPlugin
@@ -203,11 +205,19 @@ class TestSmarterApiPluginBroker(PluginBrokerEdgeCasesMixin, TestSmarterConnecti
         self.assertTrue(plugin.ready)
 
     def test_failed_apply_leaves_nothing_behind(self):
-        """A manifest that fails to apply leaves no PluginMeta, so applying it again, fixed, makes a whole plugin."""
+        """
+        A manifest that fails to apply leaves no PluginMeta, so applying it again, fixed, makes a whole plugin.
+
+        A parameter without a test value is the manifest's mistake, which the cli answers with 400, not
+        500, "This is a bug" (#1187).
+        """
         name = f"api_test_failed_apply_{self.hash_suffix}"
         broken = self.renamed_manifest(name, drop_test_value="limit")
-        response = self.SAMBrokerClass(self.request, manifest=broken).apply(self.request)
-        self.assertNotEqual(response.status_code, 200)
+        with self.assertRaises(SmarterValueError) as context:
+            self.SAMBrokerClass(self.request, manifest=broken).apply(self.request)
+        self.assertIn("limit", str(context.exception))
+        status = http_status_for_exception(context.exception)
+        self.assertEqual(status, HTTPStatus.BAD_REQUEST)
         self.assertFalse(PluginMeta.objects.filter(user_profile=self.user_profile, name=name).exists())
 
         fixed = self.renamed_manifest(name)
