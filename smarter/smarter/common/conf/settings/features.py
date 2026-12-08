@@ -458,35 +458,6 @@ class FeatureSettings(BaseModel):
 
         raise SmarterConfigurationError(f"could not validate static_files_on_cdn: {v}")
 
-    app_dashboard_passthrough_prompt_enable: bool = Field(
-        True,
-        description="True if the passthrough prompt feature is enabled based on the current environment.",
-        title="Enable Passthrough Prompt",
-    )
-    """Determines if the passthrough prompt feature is enabled based on the current environment.
-
-    Returns:
-        bool: True if the passthrough prompt is enabled, False otherwise.
-    """
-
-    @before_field_validator("app_dashboard_passthrough_prompt_enable")
-    def parse_app_dashboard_passthrough_prompt_enable(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the 'app_dashboard_passthrough_prompt_enable' field.
-
-        Args:
-            v (Optional[Union[bool, str]]): the app_dashboard_passthrough_prompt_enable value to validate
-        Returns:
-            bool: The validated app_dashboard_passthrough_prompt_enable.
-        """
-        if isinstance(v, bool):
-            return v
-        if v in THE_EMPTY_SET:
-            return field_default(cls, "app_dashboard_passthrough_prompt_enable")
-        if isinstance(v, str):
-            return v.lower() in ["true", "1", "t", "y", "yes"]
-
-        raise SmarterConfigurationError(f"could not validate app_dashboard_passthrough_prompt_enable: {v}")
-
     log_level: int = Field(
         logging.INFO,
         ge=0,

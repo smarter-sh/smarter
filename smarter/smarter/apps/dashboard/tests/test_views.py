@@ -1,8 +1,9 @@
 """
-Test the dashboard's tool pages: the Prompt Passthrough, the Terminal and the manifest drop zone.
+Test the dashboard's tool pages: the Terminal and the manifest drop zone.
 
-They are the single-page console's (ADR-035). This module also tests the passthrough's providers api, the sidebar's
-Terminal item, and the paths of the dashboard's endpoints in the web console's api.
+They are the single-page console's (ADR-035). This module also tests the sidebar's Terminal item, and the paths of
+the dashboard's endpoints in the web console's api. The Prompt Passthrough page is the Proxy app's: see
+:mod:`smarter.apps.proxy.tests.test_passthrough_page`.
 """
 
 from http import HTTPStatus
@@ -13,8 +14,6 @@ from django.test import Client
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.dashboard.context_processors import sidebar_context
 from smarter.apps.dashboard.views.dropzone.names import DropzoneReverseNames
-from smarter.apps.dashboard.views.passthrough.api.urls import PassthroughApiReverseNames
-from smarter.apps.dashboard.views.passthrough.urls import PassthroughReverseNames
 from smarter.apps.dashboard.views.terminal_emulator.api.names import (
     DashboardLogsApiReverseNames,
     DashboardTerminalApiReverseNames,
@@ -25,7 +24,6 @@ from smarter.apps.dashboard.views.terminal_emulator.names import (
 from smarter.apps.dashboard.views.views.api.urls import DashboardApiReverseNames
 from smarter.apps.dashboard.views.views.urls import DashboardReverseNames
 from smarter.common.conf import smarter_settings
-from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.unittest.resource_views import assert_console_page
 
@@ -52,12 +50,6 @@ class TestDashboardReactViews(TestAccountMixin):
         self.client = Client()
         self.addCleanup(self.client.logout)
         self.client.force_login(self.admin_user)
-
-    def test_passthrough(self):
-        """The Prompt Passthrough is the console's page, which gets its urls from the console's session."""
-        url = reverse(DASHBOARD, PassthroughReverseNames.namespace, PassthroughReverseNames.view)
-        self.assertEqual(url, "/dashboard/passthrough/")
-        assert_console_page(self, url)
 
     def test_terminal(self):
         """
@@ -118,13 +110,6 @@ class TestDashboardReactViews(TestAccountMixin):
         self.assertEqual(url, "/dashboard/dropzone/")
         assert_console_page(self, url)
 
-    def test_providers_api(self):
-        """Test that the passthrough page's providers api returns the providers that the user can read."""
-        url = reverse(PassthroughApiReverseNames.namespace, PassthroughApiReverseNames.api_providers)
-        response = self.client.post(url)
-        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
-        self.assertIsInstance(json.loads(response.content)["providers"], list)
-
     def test_web_api_paths(self):
         """Test that the dashboard's endpoints are in the web console's api, at /api/web/dashboard/."""
         dashboard = DashboardApiReverseNames
@@ -154,11 +139,6 @@ class TestDashboardReactViews(TestAccountMixin):
             reverse(DashboardTerminalApiReverseNames.namespace, DashboardTerminalApiReverseNames.ticket),
             "/api/web/dashboard/terminal/ticket/",
         )
-        if smarter_settings.app_dashboard_passthrough_prompt_enable:
-            self.assertEqual(
-                reverse(PassthroughApiReverseNames.namespace, PassthroughApiReverseNames.api_providers),
-                "/api/web/dashboard/passthrough/providers/",
-            )
         if smarter_settings.app_dashboard_server_logs_enable:
             self.assertEqual(
                 reverse(DashboardLogsApiReverseNames.namespace, DashboardLogsApiReverseNames.stream),

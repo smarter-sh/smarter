@@ -101,15 +101,13 @@ class TestSmarterViews(TestAccountMixin):
         self.assertEqual(post_response.status_code, HTTPStatus.OK)
 
     def test_get_to_a_post_only_web_api_is_not_allowed(self):
-        """A signed-in GET to the passthrough's providers api, which only answers POST, receives 405 (issue #963)."""
+        """A signed-in GET to the Proxy list's delete api, which only answers POST, receives 405 (issue #963)."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.dashboard.views.passthrough.api.providers import (
-            ProviderApiView,
-        )
+        from smarter.apps.proxy.views.listview.api import ProxyListApiDeleteView
 
-        request = self.request("/api/web/dashboard/passthrough/providers/", user=self.admin_user)
+        request = self.request("/api/web/proxy/delete/1/", user=self.admin_user)
         with self.assertNoLogs(level="ERROR"):
-            response = ProviderApiView.as_view()(request)
+            response = ProxyListApiDeleteView.as_view()(request, proxy_id=1)
         self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
         self.assertNotIn("GET", response["Allow"])
         self.assertIn("POST", response["Allow"])

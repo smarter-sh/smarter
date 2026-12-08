@@ -129,7 +129,7 @@ The actions are siblings of ``listview/``, so a React app derives them from its 
      - ``/api/web/provider/``
      - ``ProviderApiWebReverseNames``
    * - Proxies
-     - ``/api/web/proxy/``
+     - ``/api/web/proxy/``, plus ``passthrough/<name>/<path>``, for the Prompt Passthrough
      - ``ProxyApiWebReverseNames``
    * - Secrets
      - ``/api/web/secret/``
@@ -250,9 +250,6 @@ The other endpoints
        :doc:`Resource Detail <smarter-dashboard/resource_detail>`.
    * - ``/api/web/dashboard/welcome/``, ``welcome/dismiss/``, ``onboarding/seen/``
      - The welcome card and the onboarding tour.
-   * - ``/api/web/dashboard/passthrough/providers/``
-     - The Prompt Passthrough's providers and their models, when
-       ``SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE`` is true.
    * - ``/api/web/dashboard/logs/stream/``
      - The user's server log stream, when ``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE`` is true.
        The server ends the stream when Redis is lost, or when the server stops; the browser then

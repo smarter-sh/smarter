@@ -231,8 +231,25 @@ that LLM SDKs send their API key in, so that each SDK works unchanged:
 - ``x-goog-api-key: <key>``: Google Gemini.
 - ``api-key: <key>``: Azure OpenAI.
 
-None of them is forwarded to the provider. The web console's session does not authenticate the
-passthrough, so that other web sites cannot use it on a signed-in user's behalf.
+None of them is forwarded to the provider. The web console's session does not authenticate
+``/api/v1/proxy/``, so that other web sites cannot use it on a signed-in user's behalf.
+
+The web console's Prompt Passthrough page
+-----------------------------------------
+
+The web console's **Prompt Passthrough** page, at ``/proxy/passthrough/``, sends a provider's
+native request through a Proxy, from the browser, and shows the provider's response as it is.
+Pick a Proxy and one of its allowed paths, and the page fills in a request in that provider's
+own format: OpenAI-style ``chat/completions``, Anthropic's ``v1/messages``, Cohere's ``v2/chat``
+or Gemini's ``generateContent``. It is in the console while ``SMARTER_APP_PROXY_ENABLE`` is
+true.
+
+The page sends its requests to ``/api/web/proxy/passthrough/<proxy name>/<path>``, which is
+authenticated by the console's session and its CSRF token instead of an API key, and lists the
+Proxies that the user may use with the Proxy list page's own api, ``/api/web/proxy/listview/``. Smarter forwards only the
+request's ``Content-Type`` and ``Accept`` headers, never the browser's cookies or other
+headers, and otherwise treats the request exactly as one sent to ``/api/v1/proxy/``: the same
+Proxies, allowed paths, limits and errors.
 
 Errors
 ------

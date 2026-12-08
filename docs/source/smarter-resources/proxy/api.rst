@@ -14,3 +14,25 @@ true, which is the default.
     :members:
     :undoc-members:
     :show-inheritance:
+
+The web console's Prompt Passthrough page sends its requests through the session api,
+``/api/web/proxy/passthrough/<name>/<path>``, and lists the Proxies it may use with
+the Proxy list page's own api, ``/api/web/proxy/listview/``. See `The Prompt Passthrough page`_ below.
+
+.. automodule:: smarter.apps.proxy.api.web.passthrough
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.proxy.api.web.urls
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+The Prompt Passthrough page
+---------------------------
+
+.. automodule:: smarter.apps.proxy.views.passthrough
+    :members:
+    :undoc-members:
+    :show-inheritance:

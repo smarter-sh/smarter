@@ -42,7 +42,11 @@ Key features:
 - `services.py`: the passthrough, `resolve_proxy()` and `ProxyForwarder`
 - `authentication.py`: callers' Smarter API keys, in any SDK's header
 - `api/v1/`: the passthrough endpoint, `/api/v1/proxy/<name>/<path>`
-- `views/`, `urls.py`: the web console's list and manifest pages, at `/proxy/`
+- `api/web/`: the web console's list api, which the Prompt Passthrough page
+  reads too, and the page's session api,
+  `/api/web/proxy/passthrough/<name>/<path>`
+- `views/`, `urls.py`: the web console's list and manifest pages, at `/proxy/`,
+  and the Prompt Passthrough page, at `/proxy/passthrough/`
 
 The example Proxy manifests, one for each built-in Provider, are in the `proxies/` folder of
 https://github.com/smarter-sh/example-manifests, which `manage.py initialize_platform` applies.

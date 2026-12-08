@@ -26568,7 +26568,7 @@
     },
     "/llm-clients/{id}/provider-request/": {
       "post": {
-        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or to the Prompt Passthrough api. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
+        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or through an OpenAI-compatible Proxy. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
         "operationId": "llmclient_provider_request",
         "parameters": [
           {

@@ -31,7 +31,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     provider_messages,
 )
 from smarter.apps.provider.services.text_completion.providers import (
-    openai_compatible_client,
+    smarter_compatible_client,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
@@ -103,7 +103,7 @@ def llmclient_request_settings(llmclient: LLMClient) -> SmarterDictType:
             owner = llmclient.user_profile.user
             if llmclient.provider is None:
                 raise SmarterValueError(f"LLMClient {llmclient.name} has no provider.")
-            provider = openai_compatible_client.get_client_orm_by_provider_name_and_user(llmclient.provider, owner)
+            provider = smarter_compatible_client.get_client_orm_by_provider_name_and_user(llmclient.provider, owner)
             model = provider.default_model
         except SmarterValueError as e:
             logger.warning(
