@@ -62,6 +62,14 @@ git commit --author="Claude <noreply@anthropic.com>" \
 - When the user asks for the `git add` too, write it as a separate code block.
   List the paths explicitly. Leave out files that don't belong to the change
   (for example, untracked work for another task).
+- **Don't split a change into several commits when one commit's files need
+  another's.** pre-commit stashes unstaged edits to tracked files, but leaves
+  untracked files in place, so mypy checks the new files against the old
+  versions of the files they import, and fails. One split commit failed with
+  22 mypy errors this way: its new `hosts.py`, `tasks/` and tests imported the
+  unstaged `models.py` and `const.py`. Split only along a line that each commit
+  passes on its own, and check that by staging exactly its files and running
+  `pre-commit run` before handing the commands over.
 
 ## Subject line
 
