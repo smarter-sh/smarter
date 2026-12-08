@@ -39,14 +39,17 @@ from smarter.apps.account.models import (
 )
 from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.provider.models import Provider
+from smarter.apps.proxy.const import (
+    DEFAULT_AUTH_HEADER,
+    DEFAULT_AUTH_SCHEME,
+    DEFAULT_TIMEOUT,
+)
 from smarter.apps.secret.models import Secret
 from smarter.common.conf import smarter_settings
 from smarter.common.utils import rfc1034_compliant_str
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-
-from .const import DEFAULT_AUTH_HEADER, DEFAULT_AUTH_SCHEME, DEFAULT_TIMEOUT
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 
@@ -338,9 +341,3 @@ class Proxy(MetaDataWithOwnershipModel):
             f"{ProxyReverseNames.namespace}:{ProxyReverseNames.detailview}",
             kwargs={"hashed_id": self.hashed_id},  # type: ignore[attr-defined]
         )
-
-
-__all__ = [
-    "Proxy",
-    "normalize_path",
-]

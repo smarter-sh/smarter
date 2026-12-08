@@ -623,7 +623,9 @@ class ProxyForwarder:
         content_type: str,
     ) -> None:
         """
-        Charge the usage of a request that the provider answered, journal it, and send ``proxy_request_completed``.
+        Charge the usage of a request that the provider answered, journal and record it, and send.
+
+        ``proxy_request_completed``.
 
         :param method: The HTTP method.
         :param path: The path, relative to the Proxy's base URL.
@@ -654,6 +656,7 @@ class ProxyForwarder:
             status=status,
             response=response,
         )
+        self._record(method, path, status, usage, elapsed)
         proxy_request_completed.send(
             sender=self.__class__,
             proxy=self.proxy,
@@ -665,9 +668,32 @@ class ProxyForwarder:
             elapsed=elapsed,
         )
 
+    def _record(self, method: str, path: str, status: int, usage: Optional[Usage], elapsed: float) -> None:
+        """
+        Record the request for the Proxy's usage reports.
+
+        A failure is logged, and never fails the request.
+
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param status: The provider's HTTP status, or the Proxy's own error status.
+        :param usage: The token usage that the response reported, or None.
+        :param elapsed: How long the request took, in seconds.
+        """
+        # pylint: disable=C0415
+        from smarter.apps.proxy.tasks.queue import queue_record_proxy_request
+
+        try:
+            queue_record_proxy_request(
+                self.proxy, self.user_profile, self.smarter_api_key, method, path, status, usage, elapsed
+            )
+        # pylint: disable=broad-except
+        except Exception as e:
+            logger.error("Proxy %s: failed to record a request: %s", self.proxy.name, e)
+
     def _failed(self, method: str, path: str, error: ProxyError, started: float) -> None:
         """
-        Journal a request that the Proxy refused, or could not forward, and send ``proxy_request_failed``.
+        Journal and record a request that the Proxy refused, or could not forward, and send ``proxy_request_failed``.
 
         :param method: The HTTP method.
         :param path: The path, relative to the Proxy's base URL.
@@ -685,6 +711,7 @@ class ProxyForwarder:
             status=int(error.status),
             response=journal_error(error, elapsed),
         )
+        self._record(method, path, int(error.status), None, elapsed)
         proxy_request_failed.send(
             sender=self.__class__,
             proxy=self.proxy,

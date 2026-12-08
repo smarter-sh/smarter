@@ -551,3 +551,40 @@ class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
         with patch("smarter.apps.proxy.services.charge_authorization") as charge_authorization:
             check_budget(proxy, self.staff_user_profile, api_key)
         self.assertIn("smarterauthtoken-1234", charge_authorization.call_args.args[0])
+
+
+class TestRecordedRequests(ForwardingTestBase):
+    """Every request is recorded for the Proxy's usage reports, whether forwarded or refused."""
+
+    def setUp(self):
+        super().setUp()
+        self.forget_proxy_tasks()
+
+    def test_a_forwarded_request_is_recorded(self):
+        proxy = self.proxy("test_services_recorded")
+        response = self.forward(proxy)
+        self.assertEqual(response.status_code, 200)
+        calls = self.proxy_calls("record_proxy_request")
+        self.assertEqual(len(calls), 1)
+        call = calls[0]
+        self.assertEqual((call["proxy_id"], call["user_profile_id"]), (proxy.pk, self.non_admin_user_profile.pk))
+        self.assertEqual((call["method"], call["path"], call["status"]), ("POST", "chat/completions", 200))
+        self.assertEqual((call["prompt_tokens"], call["completion_tokens"], call["total_tokens"]), (12, 3, 15))
+        self.assertIsNone(call["key_id"])
+
+    def test_a_refused_request_is_recorded(self):
+        proxy = self.proxy("test_services_recorded_refused")
+        with patch(
+            "smarter.apps.proxy.services.charge_authorization",
+            side_effect=SmarterChargeAuthorizationError("resource lock"),
+        ):
+            with self.assertRaises(ProxyBudgetExceededError):
+                self.forward(proxy)
+        call = self.proxy_calls("record_proxy_request")[0]
+        self.assertEqual((call["status"], call["total_tokens"]), (402, 0))
+
+    def test_a_failure_to_record_never_fails_the_request(self):
+        proxy = self.proxy("test_services_recorded_failure")
+        with patch("smarter.apps.proxy.tasks.queue.queue_record_proxy_request", side_effect=RuntimeError("broker")):
+            response = self.forward(proxy)
+        self.assertEqual(response.status_code, 200)
