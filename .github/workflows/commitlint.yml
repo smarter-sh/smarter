@@ -195,14 +195,19 @@ jobs:
           echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
           echo "" >> prompt.txt
           git log --format=%B "$FIRST..$LAST" >> prompt.txt
+      - name: Install Copilot CLI
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        run: npm install -g @github/copilot
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v1
+        uses: actions/ai-inference@v3
         with:
-          model: openai/gpt-4.1-mini
+          model: gpt-4.1
           prompt-file: prompt.txt
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
