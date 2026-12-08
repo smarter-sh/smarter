@@ -204,7 +204,7 @@ jobs:
         continue-on-error: true
         uses: actions/ai-inference@v3
         with:
-          model: gpt-4.1
+          model: auto
           prompt-file: prompt.txt
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
