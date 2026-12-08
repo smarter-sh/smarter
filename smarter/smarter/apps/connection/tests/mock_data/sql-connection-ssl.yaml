@@ -24,7 +24,16 @@ spec:
     database: smarter
     timeout: 30
     useSsl: true
-    sslCert: /path/to/cert.pem
-    sslKey: /path/to/key.pem
-    sslCa: /path/to/ca.pem
+    sslCert: |
+      -----BEGIN CERTIFICATE-----
+      bm90IGEgcmVhbCBjZXJ0aWZpY2F0ZQ==
+      -----END CERTIFICATE-----
+    sslKey: |
+      -----BEGIN TEST KEY-----
+      bm90IGEgcmVhbCBrZXk=
+      -----END TEST KEY-----
+    sslCa: |
+      -----BEGIN CERTIFICATE-----
+      bm90IGEgcmVhbCBDQQ==
+      -----END CERTIFICATE-----
     authenticationMethod: tcpip
