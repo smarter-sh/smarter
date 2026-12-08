@@ -7,7 +7,9 @@ The tests never call a real LLM provider, DNS, or Celery:
   that :func:`~smarter.apps.proxy.services.configure_transport` installs. Without it, the
   forwarder refuses to call a provider from the unit tests.
 - :func:`~smarter.apps.proxy.services.host_addresses` is patched to return a public address.
-- :func:`~smarter.apps.proxy.services.record_charges` is patched, so that no Celery task is queued.
+- :func:`~smarter.apps.proxy.services.record_charges` and
+  :func:`~smarter.apps.proxy.journal.journal_proxy_request`, as the forwarder calls them, are
+  patched, so that no Celery task is queued.
 """
 
 import copy
@@ -140,6 +142,7 @@ class ProxyTestBase(TestAccountMixin):
     secret: Secret
     fake: FakeProvider
     record_charges: MagicMock
+    journal: MagicMock
     _patchers: list
 
     @classmethod
@@ -161,9 +164,11 @@ class ProxyTestBase(TestAccountMixin):
         cls.fake = FakeProvider()
         configure_transport(cls.fake.transport)
         cls.record_charges = MagicMock()
+        cls.journal = MagicMock()
         cls._patchers = [
             patch("smarter.apps.proxy.services.host_addresses", return_value=[PUBLIC_ADDRESS]),
             patch("smarter.apps.proxy.services.record_charges", cls.record_charges),
+            patch("smarter.apps.proxy.services.journal_proxy_request", cls.journal),
         ]
         for patcher in cls._patchers:
             patcher.start()
@@ -182,6 +187,7 @@ class ProxyTestBase(TestAccountMixin):
         super().setUp()
         self.fake.reset()
         self.record_charges.reset_mock()
+        self.journal.reset_mock()
 
     @classmethod
     def create_proxy(cls, name: str, user_profile: Optional[UserProfile] = None, **fields) -> Proxy:

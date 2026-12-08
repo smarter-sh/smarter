@@ -13,6 +13,8 @@ forwards the caller's request:
    status, headers and body. Server-sent event streams, e.g. ``"stream": true``, are streamed.
 4. It reads the token usage from the response, and charges it to the Proxy, the caller, and the
    caller's account.
+5. It journals the request: its method, path, status and usage, and, while the Proxy's
+   ``journal_bodies`` is on, the request's and the response's bodies. See :mod:`smarter.apps.proxy.journal`.
 
 The HTTP client is `httpx <https://www.python-httpx.org/>`_. Tests replace its transport with
 :func:`configure_transport`, and the forwarder refuses to call a real provider from the unit tests.
@@ -48,6 +50,7 @@ from smarter.apps.account.models.charge import ChargeTypes
 from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest import running_unit_tests
 
 from .const import DROPPED_REQUEST_HEADERS, DROPPED_RESPONSE_HEADERS
@@ -60,6 +63,12 @@ from .exceptions import (
     ProxyPathNotAllowedError,
     ProxyUpstreamError,
     ProxyUpstreamTimeoutError,
+)
+from .journal import (
+    BodyCapture,
+    journal_error,
+    journal_proxy_request,
+    journal_response_body,
 )
 from .models import Proxy
 from .signals import proxy_request_completed, proxy_request_failed
@@ -207,6 +216,16 @@ class Usage:
 
     def __bool__(self) -> bool:
         return bool(self.prompt_tokens or self.completion_tokens or self.total_tokens)
+
+    def as_dict(self) -> SmarterDictType:
+        """The usage, for the journal: its token counts and the model that answered."""
+        retval: SmarterDictType = {
+            "promptTokens": self.prompt_tokens,
+            "completionTokens": self.completion_tokens,
+            "totalTokens": self.total_tokens,
+            "model": self.model,
+        }
+        return retval
 
 
 def _int(data: Mapping, *keys: str) -> int:
@@ -415,6 +434,8 @@ class ProxyForwarder:
     def __init__(self, proxy: Proxy, user_profile: UserProfile):
         self.proxy = proxy
         self.user_profile = user_profile
+        self.query_string = ""
+        self.request_body = b""
 
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} proxy={self.proxy.name} user_profile={self.user_profile}>"
@@ -482,6 +503,8 @@ class ProxyForwarder:
             provider's error response is not an exception: it is returned as it is.
         """
         started = time.monotonic()
+        self.query_string = query_string
+        self.request_body = body
         try:
             url = self.check(path)
             if query_string:
@@ -513,7 +536,8 @@ class ProxyForwarder:
             raise error from e
 
         headers_out = returned_response_headers(self.proxy, upstream.headers)
-        if upstream.headers.get("content-type", "").startswith("text/event-stream"):
+        content_type = upstream.headers.get("content-type", "")
+        if content_type.startswith("text/event-stream"):
             response: HttpResponseBase = StreamingHttpResponse(
                 stream_asynchronously(self._stream(client, upstream, method, path, started)),
                 status=upstream.status_code,
@@ -529,12 +553,14 @@ class ProxyForwarder:
                 upstream.close()
                 client.close()
             usage = None
-            if "json" in upstream.headers.get("content-type", ""):
+            if "json" in content_type:
                 try:
                     usage = extract_usage(json.loads(content))
                 except (ValueError, TypeError):
                     usage = None
-            self._completed(method, path, upstream.status_code, usage, started)
+            captured = BodyCapture(self.proxy.journal_bodies)
+            captured.feed(content)
+            self._completed(method, path, upstream.status_code, usage, started, captured, content_type)
             response = HttpResponse(content, status=upstream.status_code)
         # Django's default content type is replaced by the provider's.
         del response.headers["Content-Type"]
@@ -544,11 +570,13 @@ class ProxyForwarder:
     def _stream(
         self, client: httpx.Client, upstream: httpx.Response, method: str, path: str, started: float
     ) -> Iterator[bytes]:
-        """Return the provider's event stream as it arrives, and charge its usage when it ends."""
+        """Return the provider's event stream as it arrives, and charge and journal it when it ends."""
         reader = SSEUsageReader()
+        captured = BodyCapture(self.proxy.journal_bodies)
         try:
             for chunk in upstream.iter_bytes():
                 reader.feed(chunk)
+                captured.feed(chunk)
                 yield chunk
         except httpx.HTTPError as e:
             logger.warning(
@@ -560,12 +588,51 @@ class ProxyForwarder:
             upstream.close()
             client.close()
             reader.close()
-            self._completed(method, path, upstream.status_code, reader.usage or None, started)
+            content_type = upstream.headers.get("content-type", "")
+            self._completed(method, path, upstream.status_code, reader.usage or None, started, captured, content_type)
 
-    def _completed(self, method: str, path: str, status: int, usage: Optional[Usage], started: float) -> None:
+    def _completed(
+        self,
+        method: str,
+        path: str,
+        status: int,
+        usage: Optional[Usage],
+        started: float,
+        captured: BodyCapture,
+        content_type: str,
+    ) -> None:
+        """
+        Charge the usage of a request that the provider answered, journal it, and send ``proxy_request_completed``.
+
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param status: The provider's HTTP status.
+        :param usage: The token usage that the response reported, or None.
+        :param started: When the request started, from :func:`time.monotonic`.
+        :param captured: The response's body, as far as the journal keeps it.
+        :param content_type: The response's content type.
+        """
         elapsed = time.monotonic() - started
         if usage:
             record_charges(self.proxy, self.user_profile, usage)
+        response: SmarterDictType = {
+            "status": status,
+            "elapsed": round(elapsed, 3),
+            "contentType": content_type,
+            "usage": usage.as_dict() if usage else None,
+        }
+        if captured.enabled:
+            response["body"] = journal_response_body(captured.body, content_type, captured.size)
+        journal_proxy_request(
+            self.proxy,
+            self.user_profile,
+            method,
+            path,
+            query_string=self.query_string,
+            request_body=self.request_body,
+            status=status,
+            response=response,
+        )
         proxy_request_completed.send(
             sender=self.__class__,
             proxy=self.proxy,
@@ -578,6 +645,25 @@ class ProxyForwarder:
         )
 
     def _failed(self, method: str, path: str, error: ProxyError, started: float) -> None:
+        """
+        Journal a request that the Proxy refused, or could not forward, and send ``proxy_request_failed``.
+
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param error: The error.
+        :param started: When the request started, from :func:`time.monotonic`.
+        """
+        elapsed = time.monotonic() - started
+        journal_proxy_request(
+            self.proxy,
+            self.user_profile,
+            method,
+            path,
+            query_string=self.query_string,
+            request_body=self.request_body,
+            status=int(error.status),
+            response=journal_error(error, elapsed),
+        )
         proxy_request_failed.send(
             sender=self.__class__,
             proxy=self.proxy,
@@ -585,7 +671,7 @@ class ProxyForwarder:
             method=method,
             path=path,
             error=error,
-            elapsed=time.monotonic() - started,
+            elapsed=elapsed,
         )
 
 

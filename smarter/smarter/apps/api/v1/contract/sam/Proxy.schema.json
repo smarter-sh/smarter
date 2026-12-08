@@ -154,6 +154,12 @@
           "title": "Isactive",
           "type": "boolean"
         },
+        "journalBodies": {
+          "default": true,
+          "description": "Proxy.spec.journalBodies[bool]: whether the journal entry of each forwarded request keeps the request's and the response's bodies, i.e. the prompts and the completions, with their credentials redacted. Set it to false to keep only the method, path, status and token usage.",
+          "title": "Journalbodies",
+          "type": "boolean"
+        },
         "provider": {
           "description": "Proxy.spec.provider[str]: the name of the Provider whose API the Proxy forwards to, e.g. openai. It must belong to, or be shared with, the manifest's owner.",
           "title": "Provider",

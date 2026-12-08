@@ -81,6 +81,7 @@ def proxy_spec_to_django_orm(spec: SAMProxySpec) -> SmarterDictType:
         "allowed_paths": list(spec.allowedPaths),
         "timeout": spec.timeout,
         "is_active": spec.isActive,
+        "journal_bodies": spec.journalBodies,
     }
 
 
@@ -95,6 +96,7 @@ def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
         allowedPaths=proxy.allowed_paths or [],
         timeout=proxy.timeout,
         isActive=proxy.is_active,
+        journalBodies=proxy.journal_bodies,
     )
 
 
@@ -351,6 +353,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             allowedPaths=["messages", "messages/count_tokens", "models", "models/*"],
             timeout=120,
             isActive=True,
+            journalBodies=True,
         )
         status = SAMProxyStatus(
             accountNumber=required(

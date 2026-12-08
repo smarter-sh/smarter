@@ -137,6 +137,13 @@ class Proxy(MetaDataWithOwnershipModel):
         help_text="The most seconds to wait for the provider's response.",
     )
     is_active = models.BooleanField(default=True, help_text="Inactive proxies refuse every request.")
+    journal_bodies = models.BooleanField(
+        default=True,
+        help_text=(
+            "Whether the journal entry of each forwarded request keeps the request's and the response's bodies, "
+            "with their credentials redacted. Without them, it keeps the method, path, status and token usage."
+        ),
+    )
 
     def __str__(self) -> str:
         return f"{self.name}"

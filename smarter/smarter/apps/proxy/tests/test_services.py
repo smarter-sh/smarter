@@ -2,6 +2,7 @@
 
 import datetime
 import socket
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -259,14 +260,18 @@ class TestTransport(ProxyTestBase):
         self.assertIsInstance(get_transport(), httpx.MockTransport)
 
 
-class TestProxyForwarder(ProxyTestBase):
-    """Test the forwarding of requests to the provider, and of its responses to the caller."""
+class ForwardingTestBase(ProxyTestBase):
+    """Forwards the tests' requests, as an OpenAI SDK would send them."""
 
     def forward(
         self, proxy: Proxy, path: str = "chat/completions", method: str = "POST", query: str = "", body=CHAT_BODY
     ):
         forwarder = ProxyForwarder(proxy, self.non_admin_user_profile)
         return forwarder.forward(method=method, path=path, query_string=query, headers=CALLER_HEADERS, body=body)
+
+
+class TestProxyForwarder(ForwardingTestBase):
+    """Test the forwarding of requests to the provider, and of its responses to the caller."""
 
     def test_repr(self):
         """Test that the forwarder's repr names its Proxy and user profile."""
@@ -335,7 +340,7 @@ class TestProxyForwarder(ProxyTestBase):
         self.assertEqual(response["Content-Type"], "text/event-stream")
         self.record_charges.assert_not_called()
         self.assertTrue(response.is_async)
-        self.assertEqual(read_stream(response), stream)
+        self.assertEqual(read_stream(cast(StreamingHttpResponse, response)), stream)
         self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15))
 
     def test_stream_closed_early(self):
@@ -457,6 +462,66 @@ class TestProxyForwarder(ProxyTestBase):
         response = self.forward(proxy)
         self.assertEqual(response.status_code, 307)
         self.assertEqual(len(self.fake.requests), 1)
+
+
+class TestProxyForwarderJournal(ForwardingTestBase):
+    """Test that the forwarder journals each request: forwarded, streamed, refused, or failed."""
+
+    def journaled(self) -> dict:
+        """The keyword arguments of the one journal entry of the test."""
+        self.journal.assert_called_once()
+        retval = dict(self.journal.call_args.kwargs)
+        return retval
+
+    def test_forward_is_journaled(self):
+        proxy = self.proxy("test_services_journal_forward")
+        self.forward(proxy, query="api-version=2024-10-21")
+        self.assertEqual(self.journal.call_args.args, (proxy, self.non_admin_user_profile, "POST", "chat/completions"))
+        journaled = self.journaled()
+        self.assertEqual(journaled["query_string"], "api-version=2024-10-21")
+        self.assertEqual(journaled["request_body"], CHAT_BODY)
+        self.assertEqual(journaled["status"], 200)
+        response = journaled["response"]
+        self.assertEqual(response["usage"]["totalTokens"], 15)
+        self.assertEqual(response["contentType"], "application/json")
+        self.assertEqual(response["body"], get_test_data("responses.yaml")["openai_chat_completion"])
+
+    def test_forward_without_bodies(self):
+        """Test that a Proxy whose journal_bodies is off journals no response body."""
+        proxy = self.proxy("test_services_journal_no_bodies", journal_bodies=False)
+        self.forward(proxy)
+        response = self.journaled()["response"]
+        self.assertNotIn("body", response)
+        self.assertEqual(response["usage"]["totalTokens"], 15)
+
+    def test_stream_is_journaled(self):
+        """Test that a stream is journaled when it ends, as the list of its events."""
+        proxy = self.proxy("test_services_journal_stream")
+        self.fake.queue(sse_response(get_test_text("openai-stream.txt")))
+        response = self.forward(proxy)
+        self.journal.assert_not_called()
+        read_stream(cast(StreamingHttpResponse, response))
+        journaled = self.journaled()
+        events = journaled["response"]["body"]
+        self.assertEqual(events[0]["choices"][0]["delta"]["content"], "Hel")
+        self.assertEqual(events[-1], "[DONE]")
+        self.assertEqual(journaled["response"]["usage"]["totalTokens"], 15)
+
+    def test_refusal_is_journaled(self):
+        proxy = self.proxy("test_services_journal_refused")
+        with self.assertRaises(ProxyPathNotAllowedError):
+            self.forward(proxy, path="files")
+        journaled = self.journaled()
+        self.assertEqual(journaled["status"], 403)
+        self.assertEqual(journaled["response"]["error"]["code"], ProxyPathNotAllowedError.code)
+        self.assertEqual(journaled["request_body"], CHAT_BODY)
+
+    def test_upstream_failure_is_journaled(self):
+        proxy = self.proxy("test_services_journal_unreachable")
+        self.fake.queue(httpx.ConnectError("connection refused"))
+        with self.assertRaises(ProxyUpstreamError):
+            self.forward(proxy)
+        self.assertEqual(self.journaled()["status"], 502)
 
 
 class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):

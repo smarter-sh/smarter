@@ -216,6 +216,11 @@ Manifest Reference
    * - ``spec.isActive``
      - ``true``
      - An inactive Proxy refuses every request.
+   * - ``spec.journalBodies``
+     - ``true``
+     - Whether the journal entry of each request keeps its prompt and the provider's completion.
+       Set it to ``false`` to keep only the method, path, status and token usage. See
+       `The Journal`_.
 
 Unknown fields are refused, to catch typos.
 
@@ -323,6 +328,32 @@ completion charge, to the Proxy, the caller, and the caller's account.
 Before forwarding a request, Smarter checks that no budget's resource lock forbids charges to
 any of them, and otherwise refuses it with 402.
 
+The Journal
+-----------
+
+While the :doc:`Smarter Journal <../smarter-platform/system-administration/costs-and-auditing/smarter-journal>`
+is on, a Proxy journals every request it receives: those it forwards, whatever the provider's
+status, those it refuses, e.g. with 403 for a path that is not allowed or 402 for a budget, and
+those that never reach the provider. Each entry's thing is ``Proxy`` and its command is
+``passthrough``, so ``GET /api/v1/journal/`` lists them beside the entries of the cli commands, under
+the caller's name.
+
+An entry's request document has the Proxy's name, the method, the path and the query string. Its
+response document has the provider's status, the seconds that the request took, its content type,
+and the token usage and model that it reported, or, for a request that failed, the error that the
+caller received. A stream is journaled when it ends, or when the caller disconnects.
+
+By default, both documents also keep the bodies: the prompt that the caller sent, and the
+completion that the provider returned, as JSON, or, for a server-sent event stream, as the list of
+its events' data. That is what makes the journal an audit trail of what each project sends to its
+provider. Set the Proxy's ``spec.journalBodies`` to ``false`` to keep only the metadata, e.g. for a
+Proxy whose prompts hold data that must not be stored twice.
+
+Credentials are never journaled. The provider's API key is in a header, and the journal keeps no
+headers. Values of the bodies and of the query whose keys name a credential, e.g. ``api_key``,
+``password`` or Gemini's ``key``, are replaced by ``********``. A body larger than 1 MiB, or one that
+isn't text, e.g. audio, is kept only as its size.
+
 Built-in Proxies
 ----------------
 
@@ -386,6 +417,7 @@ Technical Reference
    proxy/caching
    proxy/const
    proxy/exceptions
+   proxy/journal
    proxy/manifest
    proxy/models
    proxy/serializers

@@ -23,6 +23,7 @@ API key instead, and so never see the provider's.
         - models/*
       timeout: 120                        # seconds
       isActive: true
+      journalBodies: true                 # journal the prompts and completions
 
 A request to ``/api/v1/proxy/<name>/messages`` is forwarded to
 ``https://api.anthropic.com/v1/messages``.
@@ -202,6 +203,14 @@ class SAMProxySpec(ProxyBaseModel):
     isActive: bool = Field(
         default=True,
         description=f"{class_identifier}.isActive[bool]: inactive {MANIFEST_KIND} refuse every request.",
+    )
+    journalBodies: bool = Field(
+        default=True,
+        description=(
+            f"{class_identifier}.journalBodies[bool]: whether the journal entry of each forwarded request keeps "
+            "the request's and the response's bodies, i.e. the prompts and the completions, with their credentials "
+            "redacted. Set it to false to keep only the method, path, status and token usage."
+        ),
     )
 
     @field_validator("provider")
