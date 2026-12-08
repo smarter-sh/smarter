@@ -303,8 +303,14 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         self.addCleanup(Proxy.objects.filter(pk=proxy.pk).delete)
         return proxy
 
-    def api_key(self, user_profile: Optional[UserProfile] = None) -> str:
-        """A Smarter API key of a staff user, by default :attr:`staff_user`, for one test."""
+    def api_key(self, user_profile: Optional[UserProfile] = None, resource_scope: str = "") -> str:
+        """
+        A Smarter API key of a staff user, by default :attr:`staff_user`, for one test.
+
+        :param user_profile: The key's owner.
+        :param resource_scope: The record locator of the one resource that the key may call, or empty.
+        :returns: The key's token.
+        """
         user_profile = user_profile or self.staff_user_profile
         record, key = SmarterAuthToken.objects.create(  # type: ignore[misc]
             user_profile=user_profile,
@@ -312,6 +318,7 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
             user=user_profile.user,
             description="A Smarter API key, for unit testing.",
             is_active=True,
+            resource_scope=resource_scope,
         )
         self.addCleanup(SmarterAuthToken.objects.filter(pk=record.pk).delete)
         return key

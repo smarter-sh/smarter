@@ -9,7 +9,8 @@ and in total. It is enforced on each of the resources that it is attached to: a 
 :doc:`Account <smarter-account>`, an :doc:`LLMClient <smarter-llmclient>`, a
 :doc:`Provider <smarter-provider>`, a :doc:`Proxy <smarter-proxy>`, an
 :doc:`LLMHost <smarter-llmhost>` compute, a :doc:`Plugin <smarter-llmtool>`, a
-:doc:`Connection <smarter-connection>`, an :doc:`MCPClient <smarter-mcpclient>`, and more.
+:doc:`Connection <smarter-connection>`, an :doc:`MCPClient <smarter-mcpclient>`, an
+:doc:`API key <smarter-authtoken>`, and more.
 
 When a resource's spending reaches a limit, Smarter refuses further requests that would be
 charged to it, until the billing period renews or the budget is raised. An LLMClient's chat
@@ -28,6 +29,11 @@ From `budgets/student-monthly-allowance.yaml <https://github.com/smarter-sh/exam
 
 The web console's **Budgets** page, and the dashboard's **Budget vs Actual** chart, show each
 resource's spending against its budget.
+
+A budget can also be attached to an API key, as ``kind: SmarterAuthToken`` in ``spec.resources``,
+or in the web console: in a Proxy's **API Keys** tab, or in an API key's **Usage & Budgets** tab,
+which show the key's spending against each of its budgets. Every charge of a request made with
+the key, through a Proxy or an LLMClient's chat, counts against it.
 
 .. note::
 

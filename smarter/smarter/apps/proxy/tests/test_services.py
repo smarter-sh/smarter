@@ -29,6 +29,8 @@ from smarter.apps.proxy.services import (
     ProxyForwarder,
     SSEUsageReader,
     Usage,
+    budget_resource_locators,
+    check_budget,
     check_upstream_host,
     configure_transport,
     extract_usage,
@@ -301,7 +303,7 @@ class TestProxyForwarder(ForwardingTestBase):
         self.assertEqual(response["Content-Type"], "application/json")
         self.assertEqual(response[PROXY_RESPONSE_HEADER], proxy.name)
         self.assertEqual(json.loads(response.content), get_test_data("responses.yaml")["openai_chat_completion"])
-        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15))
+        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15), None)
         self.assertEqual(completed.call_args.kwargs["status"], 200)
         self.assertEqual(completed.call_args.kwargs["usage"], Usage(12, 3, 15))
 
@@ -341,7 +343,7 @@ class TestProxyForwarder(ForwardingTestBase):
         self.record_charges.assert_not_called()
         self.assertTrue(response.is_async)
         self.assertEqual(read_stream(cast(StreamingHttpResponse, response)), stream)
-        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15))
+        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15), None)
 
     def test_stream_closed_early(self):
         """Test that a client that disconnects mid-stream closes the provider's stream, which charges its usage so far."""
@@ -378,7 +380,7 @@ class TestProxyForwarder(ForwardingTestBase):
         self.assertEqual(request.headers["x-api-key"], API_KEY)
         self.assertEqual(request.headers["anthropic-version"], "2023-06-01")
         self.assertNotIn("authorization", request.headers)
-        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(14, 7, 21))
+        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(14, 7, 21), None)
 
     def test_inactive(self):
         failed = self.connect(proxy_request_failed)
@@ -538,3 +540,14 @@ class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
         kwargs = create_charge.delay.call_args.kwargs
         self.assertEqual(kwargs["resource_locator"], "account-b")
         self.assertEqual((kwargs["total_tokens"], kwargs["model"], kwargs["provider"]), (15, "gpt-test", None))
+
+    def test_the_api_key_is_charged_and_budgeted(self):
+        """A request is charged to the Smarter API key that sent it, and refused while its budget is locked."""
+        proxy = self.proxy("test_services_key_budget")
+        api_key = MagicMock(record_locator="smarterauthtoken-1234")
+        locators = budget_resource_locators(proxy, self.staff_user_profile, api_key)
+        self.assertEqual(locators[-1], "smarterauthtoken-1234")
+        self.assertNotIn("smarterauthtoken-1234", budget_resource_locators(proxy, self.staff_user_profile))
+        with patch("smarter.apps.proxy.services.charge_authorization") as charge_authorization:
+            check_budget(proxy, self.staff_user_profile, api_key)
+        self.assertIn("smarterauthtoken-1234", charge_authorization.call_args.args[0])

@@ -23,6 +23,7 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     url = serializers.SerializerMethodField()
     custom_url = serializers.SerializerMethodField()
     manifest_url = serializers.SerializerMethodField()
+    record_locator = serializers.SerializerMethodField()
 
     class Meta:
         model = Proxy
@@ -70,6 +71,10 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     def get_manifest_url(self, obj: Proxy) -> str:
         """The URL of the Proxy's detail view, which renders its manifest."""
         return obj.manifest_url
+
+    def get_record_locator(self, obj: Proxy) -> str:
+        """The Proxy's record locator, e.g. proxy-rc2x: the resource scope of the API keys that may call only it."""
+        return obj.record_locator
 
 
 __all__ = ["ProxySerializer"]

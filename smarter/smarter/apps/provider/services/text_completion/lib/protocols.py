@@ -37,6 +37,7 @@ from smarter.lib.django.http.shortcuts import (
     SmarterHttpResponseForbidden,
     SmarterHttpResponseNotFound,
 )
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.http import (
     SmarterJournaledJsonErrorResponse,
     SmarterJournaledJsonResponse,
@@ -82,6 +83,9 @@ class SmarterChatHarnessProtocol(Protocol):
         workbench, who is charged for it. None for any other prompt, which is charged to the
         LLMClient's owner.
     :type prompting_user_profile: Optional[UserProfile]
+    :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged too,
+        and whose budgets it must respect. None for a prompt that no key authenticated.
+    :type smarter_api_key: Optional[SmarterAuthToken]
 
     :returns: The response data.
     :rtype: Union[SmarterDictType, list]
@@ -94,6 +98,7 @@ class SmarterChatHarnessProtocol(Protocol):
         data: Union[SmarterDictType, list],
         plugins: Optional[List[PluginBase]] = None,
         prompting_user_profile: Optional[UserProfile] = None,
+        smarter_api_key: Optional[SmarterAuthToken] = None,
     ) -> SmarterChatCompletionResponseType: ...
 
 

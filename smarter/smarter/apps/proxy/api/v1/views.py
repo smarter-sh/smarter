@@ -12,6 +12,8 @@ The caller authenticates with a Smarter API key, in any of the headers that LLM 
 :mod:`smarter.apps.proxy.authentication`.
 """
 
+from typing import Optional
+
 from django.http import JsonResponse
 from django.http.response import HttpResponseBase
 from rest_framework.permissions import IsAuthenticated
@@ -27,6 +29,7 @@ from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.services import ProxyForwarder, proxies_for, resolve_proxy
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 
@@ -51,6 +54,18 @@ class ProxyApiViewBase(APIView):
         """
         return UserProfile.get_cached_object(user=request.user)  # type: ignore[arg-type]
 
+    def get_smarter_api_key(self, request: Request) -> Optional[SmarterAuthToken]:
+        """
+        Return the Smarter API key that authenticated the request.
+
+        :param request: The authenticated request.
+        :returns: The key, or None if the request was authenticated otherwise.
+        """
+        api_key = request.auth
+        if isinstance(api_key, SmarterAuthToken):
+            return api_key
+        return None
+
 
 class ProxyListView(ProxyApiViewBase):
     """The Proxies that the caller may use, with their URLs."""
@@ -63,7 +78,10 @@ class ProxyListView(ProxyApiViewBase):
         :returns: A :class:`ProxyApiProxies` document, as JSON.
         """
         user_profile = self.get_user_profile(request)
-        usable_proxies = proxies_for(user_profile).order_by("name")
+        usable_proxies = list(proxies_for(user_profile).order_by("name"))
+        api_key = self.get_smarter_api_key(request)
+        if api_key is not None and api_key.is_scoped:
+            usable_proxies = [proxy for proxy in usable_proxies if api_key.allows(proxy.record_locator)]
         proxies = [ProxyApiProxy.from_model(proxy, request) for proxy in usable_proxies]
         return JsonResponse(ProxyApiProxies(proxies=proxies).model_dump(mode="json"))
 
@@ -92,6 +110,22 @@ class ProxyPassthroughView(ProxyApiViewBase):
         proxy = resolve_proxy(name, user_profile)
         return proxy
 
+    def check_scope(self, request: Request, proxy: Proxy) -> None:
+        """
+        Refuse a Smarter API key that is scoped to another resource than the Proxy.
+
+        :param request: The authenticated request.
+        :param proxy: The Proxy that the request is for.
+        :raises ProxyNotFoundError: If the key may not call the Proxy, as if the Proxy were not shared with
+            the caller, so that a scoped key reveals nothing of the other Proxies.
+        """
+        api_key = self.get_smarter_api_key(request)
+        if api_key is None:
+            return
+        if api_key.allows(proxy.record_locator):
+            return
+        raise ProxyNotFoundError(f"Proxy {proxy.name} does not exist, or is not shared with you.")
+
     def passthrough(self, request: Request, name: str, path: str = "") -> HttpResponseBase:
         """
         Forward the request to the named Proxy's provider, and return the provider's response.
@@ -106,7 +140,9 @@ class ProxyPassthroughView(ProxyApiViewBase):
         try:
             user_profile = self.get_user_profile(request)
             proxy = self.get_proxy(request, name, user_profile)
-            return ProxyForwarder(proxy, user_profile).forward(
+            self.check_scope(request, proxy)
+            api_key = self.get_smarter_api_key(request)
+            return ProxyForwarder(proxy, user_profile, api_key).forward(
                 method=request.method or "GET",
                 path=path,
                 query_string=request.META.get("QUERY_STRING", ""),

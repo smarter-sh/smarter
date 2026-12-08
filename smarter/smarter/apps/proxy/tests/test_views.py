@@ -104,6 +104,7 @@ class TestProxyListApi(ProxyTestBase):
         self.assertEqual(item["apiKeySecretName"], self.secret.name)
         self.assertEqual(item["url"], "/api/v1/proxy/test_views_list_own/")
         self.assertEqual(item["manifestUrl"], own.manifest_url)
+        self.assertEqual(item["recordLocator"], own.record_locator)
         # header names are data, and are not camelCased.
         self.assertEqual(item["headers"], {"anthropic-version": "2023-06-01", "OpenAI-Beta": "v2"})
         owned = self.post(web_url(WebNames.listview, ownership_filter="owned"))

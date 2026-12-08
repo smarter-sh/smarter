@@ -95,6 +95,7 @@ RESOURCE_MODELS = {
     "StaticPlugin": "llmtool.PluginMeta",
     "WebsearchPlugin": "llmtool.PluginMeta",
     "ImageSearchPlugin": "llmtool.PluginMeta",
+    "SmarterAuthToken": "drf.SmarterAuthToken",
 }
 """The Django models of the kinds of resource, other than Account and User, that are owned by a user."""
 
