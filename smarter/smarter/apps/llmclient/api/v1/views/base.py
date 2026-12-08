@@ -46,6 +46,7 @@ from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterOptionallyAuthenticatedApiView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import authenticated_api_key
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
@@ -540,7 +541,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         2. **URL with custom domain**
             Example: ``https://api.example.com/llm-client/``
             - ``api.example.com``: The llmclient's custom domain.
-            - The custom domain must be verified (``LLMClientCustomDomain.verification_status == "Verified"``).
+            - The custom domain must be verified (``CustomDomain.verification_status == "Verified"``).
 
         The LLMClient instance hostname is determined by:
         ``llmclient.hostname == llmclient.custom_domain or llmclient.default_host``
@@ -653,6 +654,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         prompting_user = get_resolved_user(request.user)
         # and the owner pays for it, except in the workbench, where whoever is prompting pays.
         prompting_user_profile = self.get_workbench_user_profile(request, prompting_user)
+        # the Smarter API key that authenticated the prompt, if any, is charged too, and its budgets apply.
+        smarter_api_key = authenticated_api_key(request)
 
         def complete() -> HttpResponse:
             with acting_user(prompting_user):
@@ -662,6 +665,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                     prompt_data,
                     plugins=self.plugins,
                     prompting_user_profile=prompting_user_profile,
+                    smarter_api_key=smarter_api_key,
                 )
             if not self.include_diagnostics:
                 response = without_diagnostics(response)

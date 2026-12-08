@@ -17,7 +17,8 @@ CI pipelines, and it can be rotated in one place.
 
 Because every request passes through Smarter, Proxies also give you:
 
-- **Smarter API keys** in place of provider keys. They can be revoked per user.
+- **Smarter API keys** in place of provider keys. A Proxy's own keys may call that Proxy and
+  nothing else, and each can have a budget and an expiry of its own, and be revoked.
 - **Path restrictions**, e.g. to allow chat completions and embeddings, but not the provider
   account's files, fine-tuning jobs or settings.
 - **Budget controls.** A budget's resource lock refuses requests.
@@ -216,8 +217,51 @@ Manifest Reference
    * - ``spec.isActive``
      - ``true``
      - An inactive Proxy refuses every request.
+   * - ``spec.journalBodies``
+     - ``true``
+     - Whether the journal entry of each request keeps its prompt and the provider's completion.
+       Set it to ``false`` to keep only the method, path, status and token usage. See
+       `The Journal`_.
+   * - ``spec.customDomain``
+     - none
+     - The name of a :doc:`CustomDomain <smarter-custom-domain>` of your account, e.g.
+       ``llm_example_com``, on which the Proxy is also served, at ``https://<name>.<domain>/``. See
+       `Custom Domains`_.
 
 Unknown fields are refused, to catch typos.
+
+Custom Domains
+--------------
+
+A Proxy can also be served on a domain of your own, so that your users' SDKs call, e.g.,
+``https://openai.llm.example.com/`` rather than ``https://api.example.com/api/v1/proxy/openai/``.
+Register and verify the domain as a :doc:`CustomDomain <smarter-custom-domain>`, then name it in
+the Proxy's ``spec.customDomain``:
+
+.. code-block:: yaml
+
+    spec:
+      provider: openai
+      customDomain: llm_example_com
+
+The Proxy's custom host is ``<name>.<domain>``, with its name made RFC 1034 compliant, so the
+Proxy ``my_openai`` on ``llm.example.com`` answers at ``https://my-openai.llm.example.com/``. The
+root of the custom host is the provider's base URL: ``https://openai.llm.example.com/chat/completions``
+is forwarded to ``https://api.openai.com/v1/chat/completions``, exactly as
+``/api/v1/proxy/openai/chat/completions`` is, with the same Smarter API key, allowed paths, budgets
+and journal. Both urls keep working.
+
+- Several Proxies may share a domain, e.g. ``openai.llm.example.com`` and
+  ``anthropic.llm.example.com``. Two resources whose names make the same host, e.g. a Proxy and
+  an LLMClient both named ``support``, cannot share one: the second is refused when it is applied.
+- The CustomDomain must belong to your account.
+- Once the domain is verified, Smarter creates the host's DNS record, in the domain's own zone, and
+  its ingress, with a TLS certificate of its own, issued by the domain's certificate issuer. A
+  Proxy applied to a domain that is not verified yet is served on it as soon as the domain is.
+  ``describe`` then reports the custom url as ``status.url``.
+- Renaming a Proxy, removing its ``customDomain`` or deleting it removes its old host's DNS
+  record, ingress and certificate.
+- A CustomDomain cannot be deleted while a Proxy uses it.
 
 Authentication
 --------------
@@ -231,8 +275,32 @@ that LLM SDKs send their API key in, so that each SDK works unchanged:
 - ``x-goog-api-key: <key>``: Google Gemini.
 - ``api-key: <key>``: Azure OpenAI.
 
-None of them is forwarded to the provider. The web console's session does not authenticate the
-passthrough, so that other web sites cannot use it on a signed-in user's behalf.
+A key may be scoped to one Proxy, so that it calls that Proxy and nothing else: the Proxy's
+own keys. Issue them in the web console, in the **API Keys** tab of the Proxy's detail on the
+**Proxies** page, with an optional expiry. The token of a new key is shown once, with an example
+of the provider's SDK that uses it. The tab also shows each key's usage over the last 30 days, and
+its budgets, and revokes, activates and deletes keys. A Proxy's key is refused by every other
+Proxy, and by the rest of the Smarter API. Deleting the Proxy deletes its keys.
+
+None of them is forwarded to the provider. The web console's session does not authenticate
+``/api/v1/proxy/``, so that other web sites cannot use it on a signed-in user's behalf.
+
+The web console's Prompt Passthrough page
+-----------------------------------------
+
+The web console's **Prompt Passthrough** page, at ``/proxy/passthrough/``, sends a provider's
+native request through a Proxy, from the browser, and shows the provider's response as it is.
+Pick a Proxy and one of its allowed paths, and the page fills in a request in that provider's
+own format: OpenAI-style ``chat/completions``, Anthropic's ``v1/messages``, Cohere's ``v2/chat``
+or Gemini's ``generateContent``. It is in the console while ``SMARTER_APP_PROXY_ENABLE`` is
+true.
+
+The page sends its requests to ``/api/web/proxy/passthrough/<proxy name>/<path>``, which is
+authenticated by the console's session and its CSRF token instead of an API key, and lists the
+Proxies that the user may use with the Proxy list page's own api, ``/api/web/proxy/listview/``. Smarter forwards only the
+request's ``Content-Type`` and ``Accept`` headers, never the browser's cookies or other
+headers, and otherwise treats the request exactly as one sent to ``/api/v1/proxy/``: the same
+Proxies, allowed paths, limits and errors.
 
 Errors
 ------
@@ -301,10 +369,68 @@ Anthropic, Cohere v2), ``usageMetadata`` (Google Gemini), or ``meta.billed_units
 For a server-sent event stream, it reads the usage from the stream's events as they pass
 through, e.g. OpenAI's final chunk with ``stream_options: {"include_usage": true}``, or
 Anthropic's ``message_start`` and ``message_delta`` events. The usage is charged, as a
-completion charge, to the Proxy, the caller, and the caller's account.
+completion charge, to the Proxy, the caller, the caller's account, and the API key that the
+caller sent.
 
 Before forwarding a request, Smarter checks that no budget's resource lock forbids charges to
-any of them, and otherwise refuses it with 402.
+any of them, and otherwise refuses it with 402. A budget attached to an API key, e.g. in the
+Proxy's **API Keys** tab, caps what that one key may spend.
+
+Usage Reports
+~~~~~~~~~~~~~
+
+Smarter also records every request that a Proxy forwards, refuses or cannot forward: when it ended,
+who sent it, with which API key, its path, status and model, its tokens and cost, and how long it
+took. A worker writes the record once the request ends, so the request never waits for it. The
+**Usage** tab of the Proxy's detail, in the web console, reports them:
+
+- **The trend**: a bar per day, week, month or year of the chosen range, of the cost, tokens,
+  requests or errors.
+- **The detail**: a row per period, with its requests, errors, prompt, completion and total
+  tokens, and cost, the range's totals, and a CSV download of the rows.
+- **By user** and **by API key**: each one's usage over the range, costliest first. Choosing a user
+  or a key filters the trend and the detail by it, so the same tab reports one user's usage, or one
+  key's, over time. Requests sent without an API key, e.g. from the Prompt Passthrough page, are
+  grouped as *No API key*.
+
+The range defaults to the last 30 days, 12 weeks, 12 months or 5 years, up to today. Days are UTC
+days, and weeks start on Monday. A request fails when its status is 400 or more, e.g. a 402 that a
+budget refused, or a provider's 429.
+
+Who sees what follows the account: an account's admins see every user and API key of their own
+account, other users see only their own requests, and a superuser sees everyone's. No account
+sees another account's users or keys. The tab calls the web console api
+``/api/web/proxy/usage/<proxy id>/``, with the query string's ``granularity`` (``day``,
+``week``, ``month`` or ``year``), ``start`` and ``end`` (``YYYY-MM-DD``), ``user`` (a user
+profile id) and ``apiKey`` (a key id, or ``none``), each optional. Its JSON Schema is
+``proxy-usage.schema.json``, which ``make proxy-usage-contract`` writes. See
+:doc:`proxy/reports`.
+
+The Journal
+-----------
+
+While the :doc:`Smarter Journal <../smarter-platform/system-administration/costs-and-auditing/smarter-journal>`
+is on, a Proxy journals every request it receives: those it forwards, whatever the provider's
+status, those it refuses, e.g. with 403 for a path that is not allowed or 402 for a budget, and
+those that never reach the provider. Each entry's thing is ``Proxy`` and its command is
+``passthrough``, so ``GET /api/v1/journal/`` lists them beside the entries of the cli commands, under
+the caller's name.
+
+An entry's request document has the Proxy's name, the method, the path and the query string. Its
+response document has the provider's status, the seconds that the request took, its content type,
+and the token usage and model that it reported, or, for a request that failed, the error that the
+caller received. A stream is journaled when it ends, or when the caller disconnects.
+
+By default, both documents also keep the bodies: the prompt that the caller sent, and the
+completion that the provider returned, as JSON, or, for a server-sent event stream, as the list of
+its events' data. That is what makes the journal an audit trail of what each project sends to its
+provider. Set the Proxy's ``spec.journalBodies`` to ``false`` to keep only the metadata, e.g. for a
+Proxy whose prompts hold data that must not be stored twice.
+
+Credentials are never journaled. The provider's API key is in a header, and the journal keeps no
+headers. Values of the bodies and of the query whose keys name a credential, e.g. ``api_key``,
+``password`` or Gemini's ``key``, are replaced by ``********``. A body larger than 1 MiB, or one that
+isn't text, e.g. audio, is kept only as its size.
 
 Built-in Proxies
 ----------------
@@ -369,9 +495,14 @@ Technical Reference
    proxy/caching
    proxy/const
    proxy/exceptions
+   proxy/hosts
+   proxy/journal
+   proxy/middleware
    proxy/manifest
    proxy/models
+   proxy/reports
    proxy/serializers
    proxy/services
    proxy/signals
+   proxy/tasks
    proxy/views

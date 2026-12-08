@@ -1,8 +1,12 @@
 """Test the Proxy model, :mod:`smarter.apps.proxy.models`."""
 
-from smarter.apps.account.tests.factories import admin_user_factory
+from smarter.apps.account.tests.factories import (
+    admin_user_factory,
+    factory_account_teardown,
+    mortal_user_factory,
+)
 from smarter.apps.provider.models import Provider
-from smarter.apps.proxy.models import Proxy, normalize_path
+from smarter.apps.proxy.models import Proxy, ProxyRequestRecord, normalize_path
 from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import secret_factory
 
@@ -154,3 +158,51 @@ class TestProxyModel(ProxyTestBase):
         proxy.refresh_from_db()
         self.assertEqual(proxy.name, "test_model_renamed")
         self.assertEqual(proxy.url, "/api/v1/proxy/test_model_renamed/")
+
+
+class TestProxyCustomHost(ProxyTestBase):
+    """A Proxy's custom host is <name>.<domain>, once its domain is verified."""
+
+    def test_custom_host(self):
+        domain = self.custom_domain("llm.models-test.example.org")
+        proxy = self.proxy("test_models_Proxy", custom_domain=domain)
+        self.assertEqual(proxy.custom_host_name, "test-models-proxy.llm.models-test.example.org")
+        self.assertEqual(proxy.custom_host, proxy.custom_host_name)
+        self.assertEqual(proxy.custom_url, f"http://{proxy.custom_host}/")
+
+    def test_unverified(self):
+        domain = self.custom_domain("llm.models-unverified.example.org", verified=False)
+        proxy = self.proxy("test_models_unverified", custom_domain=domain)
+        self.assertEqual(proxy.custom_host_name, "test-models-unverified.llm.models-unverified.example.org")
+        self.assertIsNone(proxy.custom_host)
+        self.assertIsNone(proxy.custom_url)
+
+    def test_no_custom_domain(self):
+        proxy = self.proxy("test_models_plain")
+        self.assertIsNone(proxy.custom_host_name)
+        self.assertIsNone(proxy.custom_host)
+        self.assertIsNone(proxy.custom_url)
+
+
+class TestProxyRequestRecord(ProxyTestBase):
+    """A Proxy's request records are deleted with it, and outlive the user who sent them."""
+
+    def test_records_follow_their_proxy(self):
+        proxy = self.proxy("test_models_record")
+        user, account, user_profile = mortal_user_factory(account=self.account)
+        record = ProxyRequestRecord.objects.create(
+            proxy=proxy,
+            account=self.account,
+            user_profile=user_profile,
+            username=user.username,
+            method="POST",
+            path="chat/completions",
+            status=200,
+        )
+        self.assertIn("chat/completions", str(record))
+        factory_account_teardown(user=user, account=None, user_profile=user_profile)
+        record.refresh_from_db()
+        self.assertIsNone(record.user_profile)
+        self.assertEqual(record.username, user.username)
+        proxy.delete()
+        self.assertFalse(ProxyRequestRecord.objects.filter(pk=record.pk).exists())
