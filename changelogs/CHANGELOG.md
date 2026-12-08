@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.22-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.22-alpha.1...v1.0.22-alpha.2) (2026-12-08)
+
+### Bug Fixes
+
+* **llmtool:** log plugin rows' ids, not their content, in the model receivers ([6950a38](https://github.com/smarter-sh/smarter/commit/6950a38ba991f85ae9f09b753f938ee6b826c3ee)), closes [#1184](https://github.com/smarter-sh/smarter/issues/1184)
+
 ## [1.0.22-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.21...v1.0.22-alpha.1) (2026-12-08)
 
 ### Bug Fixes
