@@ -376,6 +376,36 @@ Before forwarding a request, Smarter checks that no budget's resource lock forbi
 any of them, and otherwise refuses it with 402. A budget attached to an API key, e.g. in the
 Proxy's **API Keys** tab, caps what that one key may spend.
 
+Usage Reports
+~~~~~~~~~~~~~
+
+Smarter also records every request that a Proxy forwards, refuses or cannot forward: when it ended,
+who sent it, with which API key, its path, status and model, its tokens and cost, and how long it
+took. A worker writes the record once the request ends, so the request never waits for it. The
+**Usage** tab of the Proxy's detail, in the web console, reports them:
+
+- **The trend**: a bar per day, week, month or year of the chosen range, of the cost, tokens,
+  requests or errors.
+- **The detail**: a row per period, with its requests, errors, prompt, completion and total
+  tokens, and cost, the range's totals, and a CSV download of the rows.
+- **By user** and **by API key**: each one's usage over the range, costliest first. Choosing a user
+  or a key filters the trend and the detail by it, so the same tab reports one user's usage, or one
+  key's, over time. Requests sent without an API key, e.g. from the Prompt Passthrough page, are
+  grouped as *No API key*.
+
+The range defaults to the last 30 days, 12 weeks, 12 months or 5 years, up to today. Days are UTC
+days, and weeks start on Monday. A request fails when its status is 400 or more, e.g. a 402 that a
+budget refused, or a provider's 429.
+
+Who sees what follows the account: an account's admins see every user and API key of their own
+account, other users see only their own requests, and a superuser sees everyone's. No account
+sees another account's users or keys. The tab calls the web console api
+``/api/web/proxy/usage/<proxy id>/``, with the query string's ``granularity`` (``day``,
+``week``, ``month`` or ``year``), ``start`` and ``end`` (``YYYY-MM-DD``), ``user`` (a user
+profile id) and ``apiKey`` (a key id, or ``none``), each optional. Its JSON Schema is
+``proxy-usage.schema.json``, which ``make proxy-usage-contract`` writes. See
+:doc:`proxy/reports`.
+
 The Journal
 -----------
 
@@ -470,6 +500,7 @@ Technical Reference
    proxy/middleware
    proxy/manifest
    proxy/models
+   proxy/reports
    proxy/serializers
    proxy/services
    proxy/signals

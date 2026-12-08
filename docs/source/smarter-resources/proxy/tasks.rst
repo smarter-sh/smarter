@@ -15,3 +15,13 @@ Tasks
     :members:
     :undoc-members:
     :show-inheritance:
+
+.. automodule:: smarter.apps.proxy.tasks.reports
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.proxy.tasks.reports.usage
+    :members:
+    :undoc-members:
+    :show-inheritance:

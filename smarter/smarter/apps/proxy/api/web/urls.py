@@ -3,7 +3,8 @@ URL configuration for the Proxy app's endpoints in the web console's api.
 
 These are mounted at ``/api/web/proxy/``. The Proxy list page's React app calls the list, clone, delete and
 rename endpoints (see :mod:`smarter.apps.proxy.views.listview.api`), and the Prompt Passthrough page calls
-the list too, and ``passthrough/<name>/<path>`` (see :mod:`smarter.apps.proxy.api.web.passthrough`). See
+the list too, and ``passthrough/<name>/<path>`` (see :mod:`smarter.apps.proxy.api.web.passthrough`). A
+Proxy's Usage tab calls ``usage/<proxy id>/`` (see :mod:`smarter.apps.proxy.api.web.reports.usage`). See
 :mod:`smarter.apps.api.web`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
@@ -16,6 +17,7 @@ from django.urls import path, re_path
 
 from smarter.apps.api.web.const import path_namespace
 from smarter.apps.proxy.api.web.passthrough import ProxyWebPassthroughView
+from smarter.apps.proxy.api.web.reports.usage import ProxyUsageView
 from smarter.apps.proxy.const import namespace
 from smarter.apps.proxy.views.listview.api import (
     ProxyListApiCloneView,
@@ -50,6 +52,7 @@ class ProxyApiWebReverseNames:
     rename = to_snake_case(ProxyListApiRenameView.__name__)
     passthrough = to_snake_case(ProxyWebPassthroughView.__name__)
     passthrough_root = to_snake_case(ProxyWebPassthroughView.__name__) + "_root"
+    usage = to_snake_case(ProxyUsageView.__name__)
 
 
 urlpatterns = [
@@ -73,6 +76,11 @@ urlpatterns = [
         "rename/<int:proxy_id>/<str:new_name>/",
         ProxyListApiRenameView.as_view(),
         name=ProxyApiWebReverseNames.rename,
+    ),
+    path(
+        "usage/<int:proxy_id>/",
+        ProxyUsageView.as_view(),
+        name=ProxyApiWebReverseNames.usage,
     ),
     path(
         "passthrough/<str:name>/",
