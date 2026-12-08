@@ -7,7 +7,11 @@ from pydantic import ValidationError
 
 from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.api.v1.cli.brokers import Brokers
-from smarter.apps.proxy.manifest.brokers.proxy import SAMProxyBroker
+from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.proxy.manifest.brokers.proxy import (
+    SAMProxyBroker,
+    SAMProxyBrokerError,
+)
 from smarter.apps.proxy.manifest.models.proxy.model import SAMProxy
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.secret.models import Secret
@@ -219,3 +223,101 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         """Test that a manifest that sets a credential header is refused."""
         with self.assertRaises((SAMValidationError, ValidationError)):
             _ = self.fresh_broker(self.changed_manifest(headers={"Authorization": "Bearer x"})).manifest
+
+
+class TestSAMProxyBrokerCustomDomain(TestSAMBrokerBaseClass, ProxyTestBase):
+    """Test spec.customDomain: a CustomDomain of the owner's account, on which the Proxy is also served."""
+
+    def setUp(self):
+        super().setUp()
+        self._here = os.path.abspath(os.path.dirname(__file__))
+        self._manifest_filespec = get_data_path("proxy.yaml")
+        self.addCleanup(Proxy.objects.filter(user_profile=self.user_profile, name__startswith=PROXY_NAME).delete)
+        self.domain = self.custom_domain("llm.broker-test.example.org")
+
+    @property
+    def SAMBrokerClass(self) -> type[SAMProxyBroker]:
+        return SAMProxyBroker
+
+    def manifest(self, **spec_changes) -> SmarterDictType:
+        """The test manifest, with parts of its spec replaced."""
+        manifest = get_test_data("proxy.yaml")
+        manifest["spec"].update(spec_changes)
+        return manifest
+
+    def apply(self, manifest: SmarterDictType):
+        broker = SAMProxyBroker(request=self.request, manifest=parse_manifest(json.dumps(manifest)))
+        return broker.apply(self.request)
+
+    def describe(self) -> SmarterDictType:
+        broker = SAMProxyBroker(request=self.request, manifest=parse_manifest(json.dumps(self.manifest())))
+        response = broker.describe(self.request)
+        return json.loads(response.content)["data"]
+
+    def test_apply_and_describe(self):
+        """The domain is resolved by name, describe names it, and status.url is the custom host's."""
+        self.apply(self.manifest(customDomain=self.domain.name))
+        proxy = Proxy.objects.get(user_profile=self.user_profile, name=PROXY_NAME)
+        self.assertEqual(proxy.custom_domain, self.domain)
+        self.assertEqual(proxy.custom_host, "test-proxy.llm.broker-test.example.org")
+        data = self.describe()
+        self.assertEqual(data["spec"]["customDomain"], self.domain.name)
+        self.assertEqual(data["status"]["url"], proxy.custom_url)
+        self.assertEqual(self.proxy_calls("deploy_custom_host"), [{"proxy_id": proxy.pk}])
+
+    def test_unverified_domain_keeps_the_platform_url(self):
+        """Until the domain is verified, status.url is the platform's, and nothing is deployed."""
+        domain = self.custom_domain("llm.unverified-test.example.org", verified=False)
+        self.apply(self.manifest(customDomain=domain.name))
+        data = self.describe()
+        self.assertTrue(data["status"]["url"].endswith(f"/api/v1/proxy/{PROXY_NAME}/"))
+        self.assertEqual(self.proxy_calls("deploy_custom_host"), [])
+
+    def test_removing_the_domain(self):
+        """Applying without customDomain stops serving the Proxy on its custom host."""
+        self.apply(self.manifest(customDomain=self.domain.name))
+        self.forget_proxy_tasks()
+        self.apply(self.manifest())
+        proxy = Proxy.objects.get(user_profile=self.user_profile, name=PROXY_NAME)
+        self.assertIsNone(proxy.custom_domain)
+        expected = [{"hostname": "test-proxy.llm.broker-test.example.org", "zone_id": "ZPROXYTEST"}]
+        self.assertEqual(self.proxy_calls("delete_custom_host"), expected)
+
+    def test_unknown_domain(self):
+        with self.assertRaises(SAMBrokerNotFoundError):
+            self.apply(self.manifest(customDomain="no_such_test_domain"))
+
+    def test_other_accounts_domain(self):
+        """Another account's CustomDomain is refused, so that a Proxy can't be served on it."""
+        _, other_account, other_user_profile = admin_user_factory()
+        self.addCleanup(other_account.delete)
+        domain = self.custom_domain("llm.other-account.example.org", user_profile=other_user_profile)
+        with self.assertRaises(SAMBrokerNotFoundError):
+            self.apply(self.manifest(customDomain=domain.name))
+
+    def test_host_taken_by_another_proxy(self):
+        """Two Proxies whose names make the same host can't share a domain."""
+        self.proxy("test-proxy", custom_domain=self.domain)
+        with self.assertRaises(SAMProxyBrokerError):
+            self.apply(self.manifest(customDomain=self.domain.name))
+
+    def test_host_taken_by_an_llmclient(self):
+        """A Proxy can't take the custom host of an LLMClient of the same name on the same domain."""
+        llmclient = LLMClient.objects.create(
+            user_profile=self.user_profile, name="test_proxy", description="test", custom_domain=self.domain
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
+        with self.assertRaises(SAMProxyBrokerError):
+            self.apply(self.manifest(customDomain=self.domain.name))
+
+    def test_invalid_name(self):
+        """A domain name in place of a CustomDomain's name is refused, with a hint."""
+        with self.assertRaises((SAMValidationError, ValidationError)):
+            self.apply(self.manifest(customDomain="llm.broker-test.example.org"))
+
+    def test_references(self):
+        """The Proxy's CustomDomain is among the resources it uses."""
+        self.apply(self.manifest(customDomain=self.domain.name))
+        proxy = Proxy.objects.get(user_profile=self.user_profile, name=PROXY_NAME)
+        kinds = {kind: list(rows) for kind, rows in SAMProxyBroker.references(proxy)}
+        self.assertEqual(kinds["CustomDomain"], [self.domain])

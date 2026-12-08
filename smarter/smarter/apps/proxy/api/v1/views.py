@@ -5,6 +5,8 @@ Proxy api/v1/proxy views: the Proxy passthrough.
 - ``GET proxy/``: the Proxies that the caller may use.
 - ``<METHOD> proxy/<name>/<path>``: forward the request to the Proxy's provider, at
   ``<baseUrl><path>``, with the provider's API key, and return the provider's response.
+- ``<METHOD> https://<name>.<domain>/<path>``: the same, on the custom host of a Proxy whose custom domain is
+  verified. See :mod:`smarter.apps.proxy.api.v1.custom_host_urls`.
 
 The caller authenticates with a Smarter API key, in any of the headers that LLM SDKs use. See
 :mod:`smarter.apps.proxy.authentication`.
@@ -19,7 +21,9 @@ from rest_framework.views import APIView
 from smarter.apps.account.models import UserProfile
 from smarter.apps.proxy.authentication import SmarterProxyAuthentication
 from smarter.apps.proxy.contract.models import ProxyApiProxies, ProxyApiProxy
-from smarter.apps.proxy.exceptions import ProxyError
+from smarter.apps.proxy.exceptions import ProxyError, ProxyNotFoundError
+from smarter.apps.proxy.middleware import proxy_id_of
+from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.services import ProxyForwarder, proxies_for, resolve_proxy
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -75,6 +79,19 @@ class ProxyPassthroughView(ProxyApiViewBase):
     # HEAD is handled by get(), as Django does for every view.
     http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
 
+    def get_proxy(self, request: Request, name: str, user_profile: UserProfile) -> Proxy:
+        """
+        The Proxy that the request is for: the one named in the url, of those that the caller may use.
+
+        :param request: The authenticated request.
+        :param name: The Proxy's name, from the url.
+        :param user_profile: The caller's profile.
+        :returns: The Proxy.
+        :raises ProxyNotFoundError: If the caller may use no Proxy of that name.
+        """
+        proxy = resolve_proxy(name, user_profile)
+        return proxy
+
     def passthrough(self, request: Request, name: str, path: str = "") -> HttpResponseBase:
         """
         Forward the request to the named Proxy's provider, and return the provider's response.
@@ -88,7 +105,7 @@ class ProxyPassthroughView(ProxyApiViewBase):
         """
         try:
             user_profile = self.get_user_profile(request)
-            proxy = resolve_proxy(name, user_profile)
+            proxy = self.get_proxy(request, name, user_profile)
             return ProxyForwarder(proxy, user_profile).forward(
                 method=request.method or "GET",
                 path=path,
@@ -155,4 +172,39 @@ class ProxyPassthroughView(ProxyApiViewBase):
         return self.passthrough(request, name, path)
 
 
-__all__ = ["ProxyListView", "ProxyPassthroughView"]
+class ProxyCustomHostPassthroughView(ProxyPassthroughView):
+    """
+    A Proxy's passthrough on its custom host, ``https://<name>.<domain>/<path>``.
+
+    The host names the Proxy: :class:`~smarter.apps.proxy.middleware.SmarterProxyCustomHostMiddleware`
+    found it, and the url has no name. The caller must still be allowed to use it, as on
+    ``/api/v1/proxy/<name>/``.
+    """
+
+    def get_proxy(self, request: Request, name: str, user_profile: UserProfile) -> Proxy:
+        """
+        The Proxy whose custom host the request is for, if the caller may use it.
+
+        :param request: The authenticated request, for a Proxy's custom host.
+        :param name: Unused: the url has no name.
+        :param user_profile: The caller's profile.
+        :returns: The Proxy.
+        :raises ProxyNotFoundError: If the request is not for a Proxy's custom host, or the caller may not use it.
+        """
+        proxy_id = proxy_id_of(request)  # type: ignore[arg-type]
+        proxy = None
+        if proxy_id is not None:
+            usable_proxies = proxies_for(user_profile).select_related(
+                "provider__api_key",
+                "api_key_secret",
+                "user_profile__user",
+                "user_profile__account",
+            )
+            proxy = usable_proxies.filter(pk=proxy_id).first()
+        if proxy is None:
+            host = request.get_host()
+            raise ProxyNotFoundError(f"No Proxy at {host} is shared with you.")
+        return proxy
+
+
+__all__ = ["ProxyCustomHostPassthroughView", "ProxyListView", "ProxyPassthroughView"]

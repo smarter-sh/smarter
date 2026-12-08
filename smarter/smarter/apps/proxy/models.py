@@ -14,6 +14,13 @@ key, and Smarter adds the provider's API key, which it keeps in a
 A Proxy is configured by a Proxy manifest. See
 :mod:`smarter.apps.proxy.manifest.models.proxy.spec`.
 
+A Proxy may also be served on a :class:`~smarter.apps.customdomain.models.CustomDomain`, at its custom
+host, ``<name>.<domain>``, whose root is the provider's base URL:
+
+.. code-block:: text
+
+    https://openai.llm.example.com/<path> --(provider API key)--> <base_url><path>
+
 Like other Smarter resources, a Proxy is owned by a user, and its visibility is
 determined by ownership and role: the built-in Proxies are owned by the Smarter admin,
 so every account may use them.
@@ -30,9 +37,13 @@ from smarter.apps.account.models import (
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
 )
+from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.provider.models import Provider
 from smarter.apps.secret.models import Secret
+from smarter.common.conf import smarter_settings
+from smarter.common.utils import rfc1034_compliant_str
 from smarter.lib import logging
+from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .const import DEFAULT_AUTH_HEADER, DEFAULT_AUTH_SCHEME, DEFAULT_TIMEOUT
@@ -79,6 +90,9 @@ class Proxy(MetaDataWithOwnershipModel):
         patterns, e.g. ``["chat/completions", "models/*"]``. Empty allows every path.
     :param timeout: The most seconds to wait for the provider's response.
     :param is_active: Inactive Proxies refuse every request.
+    :param journal_bodies: Whether the journal keeps each forwarded request's bodies.
+    :param custom_domain: The CustomDomain on which the Proxy is also served, at its
+        :attr:`custom_host`, or None. Several Proxies may share one.
     """
 
     # pylint: disable=C0115
@@ -142,6 +156,17 @@ class Proxy(MetaDataWithOwnershipModel):
         help_text=(
             "Whether the journal entry of each forwarded request keeps the request's and the response's bodies, "
             "with their credentials redacted. Without them, it keeps the method, path, status and token usage."
+        ),
+    )
+    custom_domain = models.ForeignKey(
+        CustomDomain,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="proxies",
+        help_text=(
+            "The custom domain on which the proxy is also served, at <name>.<domain>, e.g. openai.llm.example.com. "
+            "It must belong to the proxy owner's account."
         ),
     )
 
@@ -255,6 +280,53 @@ class Proxy(MetaDataWithOwnershipModel):
             )
         except NoReverseMatch:
             return ""
+
+    @property
+    def custom_host_name(self) -> Optional[str]:
+        """
+        The host on which the Proxy is served on its custom domain, ``<name>.<domain>``, whether or not the domain is verified.
+
+        The name is RFC 1034 compliant, e.g. ``my_proxy`` is ``my-proxy``. Its DNS record, ingress and
+        certificate are named after it.
+
+        :returns: The host, e.g. ``openai.llm.example.com``, or None if the Proxy has no custom domain.
+        """
+        if not self.custom_domain_id:  # type: ignore[attr-defined]
+            return None
+        if not self.name:
+            return None
+        # not rfc1034_compliant_name, which is cached: a renamed Proxy has a new host.
+        label = rfc1034_compliant_str(self.name)
+        host = f"{label}.{self.custom_domain.domain_name}".lower()  # type: ignore[union-attr]
+        return host
+
+    @property
+    def custom_host(self) -> Optional[str]:
+        """
+        The host at which the Proxy answers on its custom domain: :attr:`custom_host_name`, once the domain is verified.
+
+        :returns: The host, e.g. ``openai.llm.example.com``, or None if the Proxy has no verified custom domain.
+        """
+        host = self.custom_host_name
+        if not host:
+            return None
+        if not self.custom_domain.is_verified:  # type: ignore[union-attr]
+            return None
+        SmarterValidator.validate_domain(host)
+        return host
+
+    @property
+    def custom_url(self) -> Optional[str]:
+        """
+        The Proxy's url on its custom domain, which is the provider's base URL, e.g. ``https://openai.llm.example.com/``.
+
+        :returns: The url, or None if the Proxy has no verified custom domain.
+        """
+        host = self.custom_host
+        if not host:
+            return None
+        url = SmarterValidator.urlify(host, environment=smarter_settings.environment)
+        return url
 
     @property
     def manifest_url(self) -> str:

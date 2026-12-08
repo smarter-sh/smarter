@@ -17,6 +17,8 @@ from smarter.apps.customdomain.tests.base_classes import (
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.apps.provider.models import Provider
+from smarter.apps.proxy.models import Proxy
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
     SAMBrokerDependenciesError,
@@ -184,6 +186,21 @@ class TestSmarterCustomDomainBroker(
         response = self.new_broker().describe(self.request, **self.kwargs)
         dependencies = json.loads(response.content)["data"]["status"]["dependencies"]
         self.assertEqual(dependencies, [{"kind": "LLMClient", "name": llmclient.name}])
+
+    def test_delete_refused_while_a_proxy_uses_it(self):
+        """Delete() refuses to delete a CustomDomain that a Proxy uses, which would lose its custom host."""
+        self.broker.apply(self.request, **self.kwargs)
+        provider = Provider.objects.filter(name="openai").first()
+        assert provider is not None
+        proxy = Proxy.objects.create(name="test_custom_domain_proxy", user_profile=self.user_profile, provider=provider)
+        self.addCleanup(Proxy.objects.filter(pk=proxy.pk).delete)
+        # update(), rather than save(), so that no proxy task is queued.
+        Proxy.objects.filter(pk=proxy.pk).update(custom_domain=self.custom_domain())
+        dependents = {kind: list(rows) for kind, rows in SAMCustomDomainBroker.dependents(self.custom_domain())}
+        self.assertEqual(dependents["Proxy"], [proxy])
+        with self.assertRaises(SAMBrokerDependenciesError) as context:
+            self.new_broker().delete(self.request, **self.kwargs)
+        self.assertIn(f"Proxy {proxy.name}", str(context.exception))
 
     def test_deploy(self):
         """Deploy() queues the register_custom_domain task, which registers the domain with AWS."""

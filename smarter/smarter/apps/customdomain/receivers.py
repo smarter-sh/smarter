@@ -16,7 +16,7 @@ from .const import (
     CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND,
     CUSTOM_DOMAIN_LISTVIEW_CACHE_MODELS,
 )
-from .models import CustomDomain, CustomDomainDNS
+from .models import CustomDomain, CustomDomainDNS, get_cached_verified_domains
 from .signals import (
     broker_ready,
     custom_domain_verification_status_changed,
@@ -39,7 +39,7 @@ module_prefix = __name__
 @receiver(post_save, sender=CustomDomain)
 def custom_domain_saved(sender, instance: CustomDomain, created: bool, **kwargs):
     """
-    Log the creation or update of a CustomDomain, with its domain name.
+    Log the creation or update of a CustomDomain, with its domain name, and forget the cached verified domains.
 
     :param sender: The model class, ``CustomDomain``.
     :param instance: The saved CustomDomain.
@@ -50,12 +50,16 @@ def custom_domain_saved(sender, instance: CustomDomain, created: bool, **kwargs)
         logger.info("created %s", instance.domain_name)
     else:
         logger.info("updated %s", instance.domain_name)
+    # a verified domain's name may have changed, and Django's ALLOWED_HOSTS reads the list.
+    get_cached_verified_domains.invalidate()  # type: ignore[attr-defined]
 
 
 @receiver(post_delete, sender=CustomDomain)
 def custom_domain_deleted(sender, instance: CustomDomain, **kwargs):
     """
     Queue the deletion of a deleted CustomDomain's ClusterIssuer, which is cluster-scoped, so nothing else deletes it.
+
+    It also forgets the cached verified domains, which Django's ``ALLOWED_HOSTS`` reads.
 
     Only a domain with a DNS zone can have an issuer: verification creates it once the domain is delegated to the
     zone. The task is queued when the transaction commits, so a rolled-back deletion deletes nothing.
@@ -65,6 +69,8 @@ def custom_domain_deleted(sender, instance: CustomDomain, **kwargs):
     :param kwargs: Other signal arguments (unused).
     """
     logger.info("deleted %s", instance.domain_name)
+    # Django's ALLOWED_HOSTS reads the verified domains: a deleted one no longer serves anything.
+    get_cached_verified_domains.invalidate()  # type: ignore[attr-defined]
     if not instance.aws_hosted_zone_id:
         return
     queue_delete_cluster_issuer(instance.domain_name)

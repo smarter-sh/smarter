@@ -180,7 +180,7 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
 
 def proxies_for(user_profile: UserProfile) -> models.QuerySet[Proxy]:
     """The Proxies that a caller may read."""
-    return Proxy.objects.with_read_permission_for(user_profile.user).select_related("provider")  # type: ignore[attr-defined]
+    return Proxy.objects.with_read_permission_for(user_profile.user).select_related("provider", "custom_domain")  # type: ignore[attr-defined]
 
 
 ###############################################################################

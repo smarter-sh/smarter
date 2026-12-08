@@ -21,6 +21,7 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     api_key_secret_name = serializers.SerializerMethodField()
     upstream_url = serializers.SerializerMethodField()
     url = serializers.SerializerMethodField()
+    custom_url = serializers.SerializerMethodField()
     manifest_url = serializers.SerializerMethodField()
 
     class Meta:
@@ -61,6 +62,10 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     def get_url(self, obj: Proxy) -> str:
         """The path of the Proxy's passthrough endpoint, e.g. /api/v1/proxy/openai/."""
         return obj.url
+
+    def get_custom_url(self, obj: Proxy) -> str | None:
+        """The Proxy's url on its custom domain, e.g. https://openai.llm.example.com/, or None until one is verified."""
+        return obj.custom_url
 
     def get_manifest_url(self, obj: Proxy) -> str:
         """The URL of the Proxy's detail view, which renders its manifest."""
