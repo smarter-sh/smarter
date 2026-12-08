@@ -35,8 +35,8 @@ See :mod:`smarter.lib.django.listview`.
 LLMCLIENT_LISTVIEW_CACHE_MODELS = (
     "llmclient.LLMClient",
     "llmclient.LLMClientAPIKey",
-    "llmclient.LLMClientCustomDomain",
-    "llmclient.LLMClientCustomDomainDNS",
+    "customdomain.CustomDomain",
+    "customdomain.CustomDomainDNS",
     "llmclient.LLMClientExtensions",
     "llmclient.LLMClientGuardrails",
     "llmclient.LLMClientMCPClients",
@@ -52,16 +52,3 @@ LLMCLIENT_LISTVIEW_CACHE_MODELS = (
 
 nests, and the resources whose names it shows.
 """
-
-CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND = "LLMClientCustomDomain"
-"""The Custom Domain list's name in the list view cache.
-
-See :mod:`smarter.lib.django.listview`.
-"""
-
-CUSTOM_DOMAIN_LISTVIEW_CACHE_MODELS = (
-    "llmclient.LLMClientCustomDomain",
-    "llmclient.LLMClientCustomDomainDNS",
-    "llmclient.LLMClient",
-)
-"""The models whose changes alter what the Custom Domain list shows: the domain, its DNS records and its LLMClient."""

@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "smarter.apps.account",
     "smarter.apps.api",
     "smarter.apps.connection",
+    "smarter.apps.customdomain",
     "smarter.apps.dashboard",
     "smarter.apps.docs",
     "smarter.apps.doodle",

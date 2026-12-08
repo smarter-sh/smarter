@@ -184,6 +184,9 @@ env:
 
   SMARTER_APP_CONNECTION_ENABLE: true
 
+  # customdomain: custom domains, which LLMClients serve on.
+  SMARTER_APP_CUSTOMDOMAIN_ENABLE: true
+
   # dashboard: the web console's own features.
   SMARTER_APP_DASHBOARD_MANIFEST_DROPZONE_ENABLE: true
   SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE: true

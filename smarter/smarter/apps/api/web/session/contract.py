@@ -113,8 +113,9 @@ class ConsoleFlags(ConsoleSessionModel):
     """The console's optional features: which pages exist, and which tabs and widgets show."""
 
     connection: bool = Field(..., description="Whether the Connections pages exist.")
+    customdomain: bool = Field(..., description="Whether the Custom Domains pages exist.")
     guardrail: bool = Field(..., description="Whether the Guardrails pages exist.")
-    llmclient: bool = Field(..., description="Whether the LLMClients and Custom Domains pages exist.")
+    llmclient: bool = Field(..., description="Whether the LLMClients pages exist.")
     llmhost: bool = Field(..., description="Whether the LLMHosts pages exist.")
     llmtool: bool = Field(..., description="Whether the LLMTools and Extensions pages exist.")
     mcpclient: bool = Field(..., description="Whether the MCPClients pages exist.")
@@ -207,7 +208,7 @@ class ConsoleSidebar(ConsoleSessionModel):
     workbench: str = Field(..., description="The LLMClients list, the Prompt Engineer's Workbench.")
     orchestrators: Optional[str] = Field(..., description="The Orchestrators list, while orchestrators are enabled.")
     api_keys: str = Field(..., description="The API Keys list.")
-    custom_domains: Optional[str] = Field(..., description="The Custom Domains list, while LLMClients are enabled.")
+    custom_domains: Optional[str] = Field(..., description="The Custom Domains list, while Custom Domains are enabled.")
     extensions: Optional[str] = Field(..., description="The Extensions console, while LLMTools are enabled.")
     plugins: Optional[str] = Field(..., description="The LLM Tools list, while LLMTools are enabled.")
     mcpclients: Optional[str] = Field(..., description="The MCP Clients list, while MCPClients are enabled.")

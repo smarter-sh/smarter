@@ -52,7 +52,7 @@ from typing import Optional
 from django.db import transaction
 
 from smarter.apps.account.models import AccountContact
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.signals import (
     llmclient_deploy_failed,
@@ -70,7 +70,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
-from .utils import apply_ingress_manifest, is_taskable
+from .utils import apply_ingress_manifest
 from .verify_domain import (
     VERIFY_DOMAIN_INTERVAL,
     VERIFY_DOMAIN_MAX_ATTEMPTS,

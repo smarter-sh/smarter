@@ -87,6 +87,7 @@ from smarter.apps.account.models import (
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
 from smarter.apps.account.views.budget.urls import BudgetReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
+from smarter.apps.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.dashboard.views.dropzone.urls import DropzoneReverseNames
 from smarter.apps.dashboard.views.passthrough.urls import PassthroughReverseNames
 from smarter.apps.dashboard.views.terminal_emulator.names import (
@@ -97,7 +98,6 @@ from smarter.apps.docs.urls import DocsReverseNames
 from smarter.apps.guardrail.urls import GuardrailReverseNames
 from smarter.apps.infrastructure.urls import InfrastructureReverseNames
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.urls import LLMClientReverseNames
 from smarter.apps.llmhost.urls import LLMHostReverseNames
 from smarter.apps.llmtool.extension.urls import ExtensionReverseNames
 from smarter.apps.llmtool.models import (
@@ -212,8 +212,8 @@ def sidebar_context() -> SmarterDictType:
         ),
         (
             "custom_domains",
-            "app_llmclient_enable",
-            (LLMClientReverseNames.namespace, LLMClientReverseNames.custom_domain_listview),
+            "app_customdomain_enable",
+            (CustomDomainReverseNames.namespace, CustomDomainReverseNames.listview),
         ),
         ("proxies", "app_proxy_enable", (ProxyReverseNames.namespace, ProxyReverseNames.listview)),
         (

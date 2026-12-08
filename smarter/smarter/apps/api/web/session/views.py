@@ -170,6 +170,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
     is_superuser = user is not None and user.is_superuser
     return ConsoleFlags(
         connection=smarter_settings.app_connection_enable,
+        customdomain=smarter_settings.app_customdomain_enable,
         guardrail=smarter_settings.app_guardrail_enable,
         llmclient=smarter_settings.app_llmclient_enable,
         llmhost=smarter_settings.app_llmhost_enable,
