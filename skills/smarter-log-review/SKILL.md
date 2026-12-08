@@ -61,7 +61,6 @@ healthy deploy train people to ignore warnings. Known cases, as of this writing:
 | Message                                                                        | Where                                                      | Verdict                                                                                                                |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `No system role found in messages list, adding default system role`            | `apps/provider/services/text_completion/utils.py`          | Expected for the first prompt of a session: INFO or DEBUG. Also unprefixed.                                            |
-| `LLMClient <name> is not ready. DNS verification status is ...`                | `apps/llmclient/models/llmclient.py` (`ready`)             | A property read, not an event: a newly created LLMClient is never verified yet. DEBUG, and add the prefix.             |
 | `A record for <host> points at <alias>, not at the A record of ...`            | `apps/api/management/commands/verify_dns_configuration.py` | By design: CDN-fronted hosts are left alone (CLAUDE.md, DNS). INFO. It is also written to stdout, so it appears twice. |
 | `skipped built-in Vectorstore/Proxy <name>: ApiConnection ... does not exist.` | `apps/vectorstore/builtins.py`, `apps/proxy/builtins.py`   | Expected when an optional vendor key is unset (the command also prints `Skipped ...`). INFO.                           |
 
@@ -124,7 +123,7 @@ through Alloy.
 The standard is `smarter-logging`: every message starts with its formatted origin, then the
 unformatted `.function_name()`, with %-style args. Defects seen in practice:
 
-- No prefix at all: `initialize_<provider>`, `No system role found ...`, `LLMClient ... is not ready`,
+- No prefix at all: `initialize_<provider>`, `No system role found ...`,
   `User ... has been created.` (`create_user`).
 - Truncated prefixes: `lib.drf.models...` and `dashboard.receivers...` (no `smarter.`, and the latter
   is blue instead of the standard color). Use `logging.SmarterFormattedText.text(__name__)`.

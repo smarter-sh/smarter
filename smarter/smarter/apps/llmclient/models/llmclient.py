@@ -749,6 +749,10 @@ class LLMClient(MetaDataWithOwnershipModel):
         - has a verified DNS A record
         - has a valid, issued tls certificate.
 
+        Reading it is not an event: a new LLMClient is never ready until it is deployed, and web console pages
+        read it on every request. So it logs why it is False at DEBUG only. A caller for whom "not ready" is a
+        failure, e.g. a request to a deployed host, logs it at the level that fits.
+
         :returns: readiness status
         :rtype: bool
         """
@@ -756,7 +760,7 @@ class LLMClient(MetaDataWithOwnershipModel):
             return True
 
         if self.dns_verification_status != self.DnsVerificationStatusChoices.VERIFIED:
-            logger.warning(
+            logger.debug(
                 "LLMClient %s is not ready. DNS verification status is %s",
                 self.rfc1034_compliant_name,
                 self.dns_verification_status,
@@ -764,7 +768,7 @@ class LLMClient(MetaDataWithOwnershipModel):
             return False
 
         if self.tls_certificate_issuance_status != self.TlsCertificateIssuanceStatusChoices.ISSUED:
-            logger.warning(
+            logger.debug(
                 "LLMClient %s is not ready. TLS certificate issuance status is %s",
                 self.rfc1034_compliant_name,
                 self.tls_certificate_issuance_status,
@@ -772,7 +776,7 @@ class LLMClient(MetaDataWithOwnershipModel):
             return False
 
         if not self.deployed:
-            logger.warning("LLMClient %s is not ready. It is not deployed.", self.rfc1034_compliant_name)
+            logger.debug("LLMClient %s is not ready. It is not deployed.", self.rfc1034_compliant_name)
             return False
 
         return True
