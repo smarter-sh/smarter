@@ -2,12 +2,13 @@
 """Test the error and fallback branches of the prompt passthrough view, with the provider handler faked."""
 
 from http import HTTPStatus
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.test import Client
 from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.account.models import SmarterBudgetExceededError, UserProfile
+from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.prompt.api.v1.views import passthrough
 from smarter.apps.prompt.api.v1.views.tests.test_passthrough import namespace
@@ -88,27 +89,46 @@ class TestPassthroughViewBranches(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.PAYMENT_REQUIRED)
         self.assertEqual(response.json()["error"], "budget_exceeded")
 
-    def fake_user_profile_model(self, get_side_effect, first=None) -> MagicMock:
-        """A stand-in for the UserProfile model whose lookups fail as given."""
-        fake = MagicMock()
-        fake.DoesNotExist = UserProfile.DoesNotExist
-        fake.MultipleObjectsReturned = UserProfile.MultipleObjectsReturned
-        fake.objects.get.side_effect = get_side_effect
-        fake.objects.filter.return_value.first.return_value = first
-        return fake
-
     def test_missing_user_profile_is_forbidden(self):
-        with patch(f"{MODULE}.UserProfile", self.fake_user_profile_model(UserProfile.DoesNotExist())):
-            response = self.post(handler=MagicMock())
+        """A request whose view resolved no profile is refused before anything is charged."""
+        user_profile = PropertyMock(return_value=None)
+        with patch.object(passthrough.PassthroughChatViewSet, "user_profile", user_profile):
+            with patch(f"{MODULE}.charge_authorization") as charge:
+                response = self.post(handler=MagicMock())
         self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        charge.assert_not_called()
 
-    def test_multiple_user_profiles_without_a_first_is_forbidden(self):
-        with patch(f"{MODULE}.UserProfile", self.fake_user_profile_model(UserProfile.MultipleObjectsReturned())):
-            response = self.post(handler=MagicMock())
-        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+    def test_user_in_two_accounts_is_charged_and_runs_as_one_profile(self):
+        """
+        A user with a profile in each of two accounts is charged, and handled, as the view's one profile.
 
-    def test_multiple_user_profiles_selects_the_first(self):
-        fake = self.fake_user_profile_model(UserProfile.MultipleObjectsReturned(), first=self.user_profile)
-        with patch(f"{MODULE}.UserProfile", fake):
-            response = self.post(handler=MagicMock(return_value=chat_completion()))
+        The view resolves the newest profile, the second account's. The request used to look the
+        profile up again by user alone, take the first one, and log the username at WARNING (#1190).
+        """
+        other_user, other_account, other_profile = admin_user_factory()
+        second_profile = UserProfile.objects.create(user=self.admin_user, account=other_account, is_test=True)
+        UserProfile.get_cached_object(user=self.admin_user, invalidate=True)
+        # read before the rows are deleted
+        expected_pk = second_profile.pk
+        expected_locators = [second_profile.record_locator, other_account.record_locator]
+        try:
+            handler = MagicMock(return_value=chat_completion())
+            with patch(f"{MODULE}.charge_authorization") as charge:
+                with patch.object(passthrough, "logger") as mock_logger:
+                    response = self.post(handler=handler)
+        finally:
+            # Not factory_account_teardown(): it also deletes every is_test profile, this class's fixtures too.
+            second_profile.delete()
+            other_profile.delete()
+            other_user.delete()
+            other_account.delete()
+            UserProfile.get_cached_object(user=self.admin_user, invalidate=True)
+
         self.assertEqual(response.status_code, HTTPStatus.OK)
+        handled_profile = handler.call_args.args[1]
+        self.assertEqual(handled_profile.pk, expected_pk)
+        charged_locators = charge.call_args.args[0]
+        self.assertEqual(charged_locators, expected_locators)
+        mock_logger.warning.assert_not_called()
+        for logged_call in mock_logger.method_calls:
+            self.assertNotIn(self.admin_user.username, str(logged_call))
