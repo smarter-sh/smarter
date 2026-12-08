@@ -179,6 +179,24 @@ class TestAlloyKeepsWhatIsNotACredential(unittest.TestCase):
         self.assertEqual(redact("{'secret': True}"), "{'secret': True}")
         self.assertEqual(redact("password=nonexistent1"), "password=<redacted>")
 
+    def test_named_secret(self):
+        """A broker names a missing Secret as "<field>: Secret <name>": its name, not a value (#1186)."""
+        line = "spec.apiKey: Secret openai_api_key not found in the account of pk=1"
+        self.assertEqual(redact(line), line)
+        line = "spec.connection.password: Secret example_password not found"
+        self.assertEqual(redact(line), line)
+        self.assertEqual(redact("password: Secretive123"), "password: <redacted>")
+        self.assertEqual(redact("password=secret123"), "password=<redacted>")
+
+    def test_mysql_using_password(self):
+        """MySQL's "(using password: YES)" or "NO)" says whether a password was sent, not what it was (#1186)."""
+        line = "(1045, \"Access denied for user 'smarter'@'10.0.0.1' (using password: YES)\")"
+        expected = "(1045, \"Access denied for user 'smarter'@'<ip>' (using password: YES)\")"
+        self.assertEqual(redact(line), expected)
+        line = "Access denied for user 'smarter'@'localhost' (using password: NO)"
+        self.assertEqual(redact(line), line)
+        self.assertEqual(redact("password: YESterday1"), "password: <redacted>")
+
     def test_values_that_begin_like_literals(self):
         """A value that only begins with null, true or false is still redacted."""
         self.assertEqual(redact("password=nullified123"), "password=<redacted>")

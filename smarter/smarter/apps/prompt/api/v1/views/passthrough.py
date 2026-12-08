@@ -7,11 +7,7 @@ from django.core.handlers.asgi import ASGIRequest
 from django.http import HttpRequest, JsonResponse
 from openai.types.chat.chat_completion import ChatCompletion
 
-from smarter.apps.account.models import (
-    SmarterBudgetExceededError,
-    UserProfile,
-    charge_authorization,
-)
+from smarter.apps.account.models import SmarterBudgetExceededError, charge_authorization
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib.protocols import (
     OpenAICompatiblePassthroughProtocol,
@@ -123,10 +119,20 @@ class PassthroughChatViewSet(SmarterAuthenticatedNeverCachedWebView):
         | SmarterHttpErrorResponse
         | SmarterHttpResponseForbidden
     ):
-        """Handle POST requests to the passthrough endpoint for direct LLM provider API access."""
+        """
+        Handle POST requests to the passthrough endpoint for direct LLM provider API access.
+
+        The request runs as the view's own :attr:`user_profile`: the profile of the api key's account,
+        or for a session, the one that the user chose in the web console. The budget is charged to that
+        profile and its account, and the handler runs as that profile, so both use the same account
+        when a user belongs to several (#1190).
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return SmarterHttpResponseForbidden(request=request, error_message="User profile not found")
         try:
             charge_authorization(
-                [self.user_profile.record_locator, self.user_profile.account.record_locator],  # type: ignore
+                [user_profile.record_locator, user_profile.account.record_locator],
                 self.__class__.__name__,
             )
         except SmarterBudgetExceededError as e:
@@ -140,22 +146,6 @@ class PassthroughChatViewSet(SmarterAuthenticatedNeverCachedWebView):
             args,
             kwargs,
         )
-
-        # do we know who this is?
-        try:
-            user_profile = UserProfile.objects.get(user=request.user)
-            logger.debug("verified user_profile: %s", user_profile)
-        except UserProfile.DoesNotExist:
-            return SmarterHttpResponseForbidden(request=request, error_message="User profile not found")
-        except UserProfile.MultipleObjectsReturned:
-            user_profile = UserProfile.objects.filter(user=request.user).first()
-            if not user_profile:
-                return SmarterHttpResponseForbidden(request=request, error_message="User profile not found")
-            logger.warning(
-                "Multiple user profiles found for user: %s. Arbitrarily selecting the first one: %s",
-                request.user,
-                user_profile,
-            )
 
         try:
             data: SmarterDictType = json.loads(request.body.decode("utf-8"))
@@ -177,7 +167,7 @@ class PassthroughChatViewSet(SmarterAuthenticatedNeverCachedWebView):
                 self.handler,
                 SmarterFormattedText.json(data),
             )
-            retval = self.handler(request, user_profile, data, *args, **kwargs)  # type: ignore
+            retval = self.handler(request, user_profile, data, *args, **kwargs)  # type: ignore[arg-type]
         # pylint: disable=broad-except
         except Exception as e:
             logger.error("Error processing request: %s", e)
