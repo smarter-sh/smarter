@@ -5,6 +5,7 @@ The view's request-derived properties are replaced, so that each guard is reache
 """
 
 import asyncio
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import ExitStack
 from http import HTTPStatus
@@ -31,6 +32,8 @@ from smarter.apps.prompt.contract.models import (
 from smarter.apps.prompt.models import Prompt
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
+from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.drf.token_authentication import AUTHENTICATED_TOKEN_ATTRIBUTE
 from smarter.lib.typing import SmarterDictType
 
 MODULE = "smarter.apps.llmclient.api.v1.views.base"
@@ -308,8 +311,8 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin, TestLLMClientQueuedTask
             f"{smarter_settings.environment_api_domain}"
         )
 
-    def post(self, user=None, session=None):
-        """POST a prompt to the LLMClient's host, anonymously by default, with a session if given."""
+    def post(self, user=None, session=None, api_key=None):
+        """POST a prompt to the LLMClient's host, anonymously by default, with a session or an authenticated API key if given."""
         request = RequestFactory().post(
             "/prompt/",
             data=json.dumps({"messages": [{"role": "user", "content": "hello"}]}),
@@ -319,6 +322,8 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin, TestLLMClientQueuedTask
         request.user = user or AnonymousUser()
         if session is not None:
             request.session = session  # type: ignore[assignment]
+        if api_key is not None:
+            setattr(request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", user, api_key))
         handler = MagicMock(
             return_value=TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
         )
@@ -342,6 +347,14 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin, TestLLMClientQueuedTask
         self.assertEqual(handler.call_args.args[0], self.user_profile)
         # nobody is signed in, so the LLMClient's owner is charged for it.
         self.assertIsNone(handler.call_args.kwargs["prompting_user_profile"])
+        self.assertIsNone(handler.call_args.kwargs["smarter_api_key"])
+
+    def test_the_api_key_is_charged(self):
+        """A prompt that a Smarter API key authenticated passes the key on, to be charged and budgeted."""
+        api_key = SmarterAuthToken(key_id=uuid.uuid4())
+        response, handler = self.post(user=self.admin_user, api_key=api_key)
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertEqual(handler.call_args.kwargs["smarter_api_key"], api_key)
 
     def test_authenticated_prompt(self):
         response, handler = self.post(user=self.admin_user)

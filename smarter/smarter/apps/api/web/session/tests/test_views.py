@@ -191,7 +191,7 @@ class TestConsoleSessionView(TestAccountMixin):
         links = {
             **sidebar_context()["sidebar"],
             "terminal": "/dashboard/terminal/",
-            "prompt_passthrough": "/dashboard/passthrough/",
+            "prompt_passthrough": "/proxy/passthrough/",
         }
         superuser = mock.Mock(is_superuser=True, is_staff=False)
         console_flags = views.flags(None).model_copy(update={"terminal": True, "passthrough": False})

@@ -133,53 +133,6 @@ Example::
     pre_create_llmclient_request.send(sender=create_llmclient_request, llmclient_id=llmclient_id, request_data=request_data)
 """
 
-pre_register_custom_domain = Signal()
-"""
-Signal triggered before registering a custom domain.
-
-Arguments:
-    account_id (int): The ID of the account.
-    domain_name (str): The name of the domain to be registered.
-
-Example::
-
-    pre_register_custom_domain.send(sender=register_custom_domain, account_id=account_id, domain_name=domain_name)
-"""
-
-pre_create_custom_domain_dns_record = Signal()
-"""
-Signal triggered before creating a DNS record for a custom domain.
-
-Arguments:
-    llmclient_custom_domain_id (int): The ID of the llmclient custom domain.
-    record_name (str): The name of the DNS record.
-    record_type (str): The type of the DNS record (e.g., A, CNAME).
-    record_value (str): The value of the DNS record.
-    record_ttl (int): The TTL (time to live) for the DNS record.
-
-Example::
-
-        pre_create_custom_domain_dns_record.send(
-            sender=create_custom_domain_dns_record,
-            llmclient_custom_domain_id=llmclient_custom_domain_id,
-            record_name=record_name,
-            record_type=record_type,
-            record_value=record_value,
-            record_ttl=record_ttl,
-        )
-"""
-pre_verify_custom_domain = Signal()
-"""
-Signal triggered before verifying a custom domain.
-
-Arguments:
-    hosted_zone_id (str): The ID of the hosted zone for the custom domain.
-
-Example::
-
-    pre_verify_custom_domain.send(sender=verify_custom_domain, hosted_zone_id=hosted_zone_id)
-"""
-
 pre_verify_domain = Signal()
 """
 Signal triggered before verifying a domain.
@@ -270,52 +223,6 @@ Arguments:
 Example::
 
     post_create_llmclient_request.send(sender=create_llmclient_request, llmclient_id=llmclient_id, request_data=request_data)
-"""
-
-post_register_custom_domain = Signal()
-"""
-Signal triggered after registering a custom domain.
-
-Arguments:
-    account_id (int): The ID of the account.
-    domain_name (str): The name of the registered domain.
-
-Example::
-
-    post_register_custom_domain.send(sender=register_custom_domain, account_id=account_id, domain_name=domain_name)
-"""
-post_create_custom_domain_dns_record = Signal()
-"""
-Signal triggered after creating a DNS record for a custom domain.
-
-Arguments:
-    llmclient_custom_domain_id (int): The ID of the llmclient custom domain.
-    record_name (str): The name of the DNS record.
-    record_type (str): The type of the DNS record (e.g., A, CNAME).
-    record_value (str): The value of the DNS record.
-    record_ttl (int): The TTL (time to live) for the DNS record.
-
-Example::
-
-        post_create_custom_domain_dns_record.send(
-            sender=create_custom_domain_dns_record,
-            llmclient_custom_domain_id=llmclient_custom_domain_id,
-            record_name=record_name,
-            record_type=record_type,
-            record_value=record_value,
-            record_ttl=record_ttl,
-        )
-"""
-post_verify_custom_domain = Signal()
-"""
-Signal triggered after verifying a custom domain.
-
-Arguments:
-    hosted_zone_id (str): The ID of the hosted zone for the custom domain.
-
-Example::
-
-    post_verify_custom_domain.send(sender=verify_custom_domain, hosted_zone_id=hosted_zone_id)
 """
 
 post_verify_domain = Signal()

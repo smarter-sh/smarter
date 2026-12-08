@@ -80,8 +80,8 @@ the request body that Smarter sends to the LLM provider's ``v1/chat/completions`
 temperature, token limit and tools of the latest prompt (or the LLMClient's own, before the first prompt), and
 the system, user, assistant and tool messages, with the system prompt as the LLM receives it. Smarter's own
 messages and fields, and the provider's url and api key, are left out. Paste the file into the Prompt
-Passthrough page (:doc:`/smarter-framework/developer-reference/react-integration/prompt-passthrough`), or send
-it with curl and your own api key:
+Passthrough page (:doc:`/smarter-framework/developer-reference/react-integration/prompt-passthrough`), with the
+``chat/completions`` path of an OpenAI-compatible Proxy, or send it with curl and your own api key:
 
 .. code-block:: console
 

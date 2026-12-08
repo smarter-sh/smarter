@@ -62,6 +62,14 @@ git commit --author="Claude <noreply@anthropic.com>" \
 - When the user asks for the `git add` too, write it as a separate code block.
   List the paths explicitly. Leave out files that don't belong to the change
   (for example, untracked work for another task).
+- **Don't split a change into several commits when one commit's files need
+  another's.** pre-commit stashes unstaged edits to tracked files, but leaves
+  untracked files in place, so mypy checks the new files against the old
+  versions of the files they import, and fails. One split commit failed with
+  22 mypy errors this way: its new `hosts.py`, `tasks/` and tests imported the
+  unstaged `models.py` and `const.py`. Split only along a line that each commit
+  passes on its own, and check that by staging exactly its files and running
+  `pre-commit run` before handing the commands over.
 
 ## Subject line
 
@@ -140,6 +148,14 @@ now. A terse four-bullet body has been rejected as "too brief".
 - End with the current status, such as known skips, pre-existing failures, or
   follow-ups.
 - Use good grammar and plain sentences. Add links where they help.
+- **Never write a CI skip token anywhere in the message**, not even when
+  quoting one: `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`,
+  `[actions skip]`, or a `skip-checks: true` trailer. GitHub reads them in the
+  body too, and skips every workflow for the push. As the head of a pull request,
+  such a commit stops its required checks from ever starting, so the pull request
+  can't merge. To describe the token, write "the CI skip tag". Commit messages
+  that explained a skip-tag fix this way once blocked the pull requests of ten
+  repositories at once.
 
 ## Before writing
 

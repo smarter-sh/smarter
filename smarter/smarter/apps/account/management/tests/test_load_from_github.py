@@ -41,7 +41,10 @@ from smarter.lib.annotation.const import (
     SOURCE_REPOSITORY_ANNOTATION,
 )
 from smarter.lib.annotation.selectors import filter_by_annotations
-from smarter.lib.manifest.broker import SAMBrokerNotFoundError
+from smarter.lib.manifest.broker import (
+    SAMBrokerNotFoundError,
+    SAMBrokerPermissionError,
+)
 from smarter.lib.manifest.template import manifest_template_values
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.sam_apps import disabled_sam_apps
@@ -851,6 +854,22 @@ class TestLoadFromGithubApply(TestAccountMixin):
         filespec = self.write("bad.yaml", manifest("Secret", self.secret_name))
         with patch(f"{LOADER_MODULE}.call_command", side_effect=SystemExit(1)):
             self.assertEqual(self.command.apply(filespec, self.user_profile), "bad.yaml: SystemExit: 1")
+
+    def test_a_client_error_is_not_logged_as_an_error(self):
+        """A manifest that fails by its user's error is logged at WARNING; a platform failure at ERROR (#1196)."""
+        filespec = self.write("bad.yaml", manifest("Secret", self.secret_name))
+        refused = SAMBrokerPermissionError(message="Only superusers can apply Account manifests.", thing="Account")
+        with patch(f"{LOADER_MODULE}.call_command", side_effect=refused):
+            with self.assertLogs(LOADER_MODULE, level="DEBUG") as logs:
+                self.assertIsNotNone(self.command.apply(filespec, self.user_profile))
+        levels = [record.levelname for record in logs.records]
+        self.assertIn("WARNING", levels)
+        self.assertNotIn("ERROR", levels)
+
+        with patch(f"{LOADER_MODULE}.call_command", side_effect=RuntimeError("boom")):
+            with self.assertLogs(LOADER_MODULE, level="ERROR") as logs:
+                self.assertIsNotNone(self.command.apply(filespec, self.user_profile))
+        self.assertIn("RuntimeError: boom", logs.output[0])
 
 
 class TestLoadFromGithubLLMClients(TestAccountMixin, TestLLMClientQueuedTasksMixin):

@@ -161,10 +161,12 @@ students see only the resources that it teaches. Every flag defaults to true.
      - Resource kinds
    * - ``SMARTER_APP_CONNECTION_ENABLE``
      - ApiConnection, SqlConnection
+   * - ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``
+     - CustomDomain
    * - ``SMARTER_APP_GUARDRAIL_ENABLE``
      - Guardrail
    * - ``SMARTER_APP_LLMCLIENT_ENABLE``
-     - LLMClient, CustomDomain
+     - LLMClient
    * - ``SMARTER_APP_LLMHOST_ENABLE``
      - LLMHost, LLMHostCompute
    * - ``SMARTER_APP_LLMTOOL_ENABLE``

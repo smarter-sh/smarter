@@ -19,13 +19,13 @@ from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.manifests.enum import SAMKinds, sam_kind_icon
 from smarter.apps.connection.models import ApiConnection, SqlConnection
+from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.dashboard.resource_detail import resource_detail_url
 from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import (
     LLMClient,
-    LLMClientCustomDomain,
     LLMClientGuardrails,
     LLMClientMCPClients,
 )
@@ -471,7 +471,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
             SAMKinds.ACCOUNT.value: Account(),
             SAMKinds.API_CONNECTION.value: ApiConnection(),
             SAMKinds.BUDGET.value: Budget(),
-            SAMKinds.CUSTOM_DOMAIN.value: LLMClientCustomDomain(),
+            SAMKinds.CUSTOM_DOMAIN.value: CustomDomain(),
             SAMKinds.GUARDRAIL.value: Guardrail(config={"provider": "not_a_provider"}, user_profile=self.user_profile),
             SAMKinds.LLM_HOST.value: LLMHost(),
             SAMKinds.LLM_HOST_COMPUTE.value: LLMHostCompute(),

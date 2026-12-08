@@ -7,7 +7,11 @@ The tests never call a real LLM provider, DNS, or Celery:
   that :func:`~smarter.apps.proxy.services.configure_transport` installs. Without it, the
   forwarder refuses to call a provider from the unit tests.
 - :func:`~smarter.apps.proxy.services.host_addresses` is patched to return a public address.
-- :func:`~smarter.apps.proxy.services.record_charges` is patched, so that no Celery task is queued.
+- :func:`~smarter.apps.proxy.services.record_charges` and
+  :func:`~smarter.apps.proxy.journal.journal_proxy_request`, as the forwarder calls them, are
+  patched, so that no Celery task is queued.
+- :class:`TestProxyQueuedTasksMixin` patches every task of :mod:`smarter.apps.proxy.tasks.queue`, e.g. the
+  one that creates a custom host's DNS record and ingress, for every test class of :class:`ProxyTestBase`.
 """
 
 import copy
@@ -22,15 +26,19 @@ from django.http import StreamingHttpResponse
 from smarter.apps.account.models import User, UserProfile
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.models import CustomDomain, get_cached_verified_domains
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.services import configure_transport
+from smarter.apps.proxy.tasks import queue
 from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType
+from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 DATA_PATH = os.path.join(HERE, "data")
@@ -122,7 +130,75 @@ class FakeProvider:
         return httpx.MockTransport(self.handler)
 
 
-class ProxyTestBase(TestAccountMixin):
+def verify_custom_domain(custom_domain: CustomDomain) -> None:
+    """
+    Mark a CustomDomain verified, without the verification task, its signals or any DNS.
+
+    :param custom_domain: The CustomDomain, which is updated in place too.
+    """
+    verified = CustomDomain.VerificationStatusChoices.VERIFIED
+    CustomDomain.objects.filter(pk=custom_domain.pk).update(verification_status=verified)
+    custom_domain.verification_status = verified
+    get_cached_verified_domains.invalidate()  # type: ignore[attr-defined]
+
+
+def delete_custom_domain(custom_domain: CustomDomain) -> None:
+    """
+    Delete a test's CustomDomain, without queueing the deletion of a ClusterIssuer, which a domain with a zone has.
+
+    :param custom_domain: The CustomDomain.
+    """
+    rows = CustomDomain.objects.filter(pk=custom_domain.pk)
+    rows.update(aws_hosted_zone_id="")
+    rows.delete()
+
+
+class TestProxyQueuedTasksMixin(SmarterTestBase):
+    """
+    Keep every proxy task from reaching a worker, for a whole test class (ADR-030, rule 10).
+
+    It patches ``delay`` and ``apply_async`` on every task that :mod:`smarter.apps.proxy.tasks.queue` holds, from
+    ``setUpClass`` to ``tearDownClass``. :attr:`proxy_tasks` holds a stand-in for each task, by its function's
+    name, which :meth:`setUp` resets. List it last among a test class's bases.
+    """
+
+    proxy_tasks: dict[str, MagicMock]
+    _proxy_tasks_patcher: QueuedTasksPatcher
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._proxy_tasks_patcher = QueuedTasksPatcher(queue)
+        cls.proxy_tasks = cls._proxy_tasks_patcher.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._proxy_tasks_patcher.stop()
+
+    def setUp(self):
+        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        super().setUp()
+        self.forget_proxy_tasks()
+
+    def forget_proxy_tasks(self) -> None:
+        """Forget every call recorded so far."""
+        self._proxy_tasks_patcher.forget()
+
+    def proxy_calls(self, name: str) -> list[SmarterDictType]:
+        """
+        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+
+        :param name: The task's function's name, e.g. ``deploy_custom_host``.
+        :returns: The arguments of each call, in order.
+        """
+        calls = queued_calls(self.proxy_tasks[name])
+        return calls
+
+
+class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
     """
     Base class of the proxy app's tests.
 
@@ -140,6 +216,7 @@ class ProxyTestBase(TestAccountMixin):
     secret: Secret
     fake: FakeProvider
     record_charges: MagicMock
+    journal: MagicMock
     _patchers: list
 
     @classmethod
@@ -161,9 +238,11 @@ class ProxyTestBase(TestAccountMixin):
         cls.fake = FakeProvider()
         configure_transport(cls.fake.transport)
         cls.record_charges = MagicMock()
+        cls.journal = MagicMock()
         cls._patchers = [
             patch("smarter.apps.proxy.services.host_addresses", return_value=[PUBLIC_ADDRESS]),
             patch("smarter.apps.proxy.services.record_charges", cls.record_charges),
+            patch("smarter.apps.proxy.services.journal_proxy_request", cls.journal),
         ]
         for patcher in cls._patchers:
             patcher.start()
@@ -182,6 +261,27 @@ class ProxyTestBase(TestAccountMixin):
         super().setUp()
         self.fake.reset()
         self.record_charges.reset_mock()
+        self.journal.reset_mock()
+
+    def custom_domain(self, domain_name: str, verified: bool = True, user_profile: Optional[UserProfile] = None):
+        """
+        Create a CustomDomain for one test, verified by default, which is deleted after it.
+
+        :param domain_name: The domain, e.g. ``llm.proxy-test.example.org``.
+        :param verified: Whether to mark it verified.
+        :param user_profile: Its owner, by default the test account's admin.
+        :returns: The CustomDomain.
+        """
+        custom_domain = CustomDomain.objects.create(
+            user_profile=user_profile or self.user_profile,
+            domain_name=domain_name,
+            aws_hosted_zone_id="ZPROXYTEST",
+        )
+        self.addCleanup(get_cached_verified_domains.invalidate)
+        self.addCleanup(delete_custom_domain, custom_domain)
+        if verified:
+            verify_custom_domain(custom_domain)
+        return custom_domain
 
     @classmethod
     def create_proxy(cls, name: str, user_profile: Optional[UserProfile] = None, **fields) -> Proxy:
@@ -203,8 +303,14 @@ class ProxyTestBase(TestAccountMixin):
         self.addCleanup(Proxy.objects.filter(pk=proxy.pk).delete)
         return proxy
 
-    def api_key(self, user_profile: Optional[UserProfile] = None) -> str:
-        """A Smarter API key of a staff user, by default :attr:`staff_user`, for one test."""
+    def api_key(self, user_profile: Optional[UserProfile] = None, resource_scope: str = "") -> str:
+        """
+        A Smarter API key of a staff user, by default :attr:`staff_user`, for one test.
+
+        :param user_profile: The key's owner.
+        :param resource_scope: The record locator of the one resource that the key may call, or empty.
+        :returns: The key's token.
+        """
         user_profile = user_profile or self.staff_user_profile
         record, key = SmarterAuthToken.objects.create(  # type: ignore[misc]
             user_profile=user_profile,
@@ -212,6 +318,7 @@ class ProxyTestBase(TestAccountMixin):
             user=user_profile.user,
             description="A Smarter API key, for unit testing.",
             is_active=True,
+            resource_scope=resource_scope,
         )
         self.addCleanup(SmarterAuthToken.objects.filter(pk=record.pk).delete)
         return key

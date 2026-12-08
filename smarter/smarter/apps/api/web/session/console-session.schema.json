@@ -265,6 +265,11 @@
           "title": "Connection",
           "type": "boolean"
         },
+        "customdomain": {
+          "description": "Whether the Custom Domains pages exist.",
+          "title": "Customdomain",
+          "type": "boolean"
+        },
         "didYouKnow": {
           "description": "Whether the header shows a Did you know? tip.",
           "title": "Didyouknow",
@@ -276,7 +281,7 @@
           "type": "boolean"
         },
         "llmclient": {
-          "description": "Whether the LLMClients and Custom Domains pages exist.",
+          "description": "Whether the LLMClients pages exist.",
           "title": "Llmclient",
           "type": "boolean"
         },
@@ -306,7 +311,7 @@
           "type": "boolean"
         },
         "passthrough": {
-          "description": "Whether the Prompt Passthrough page exists.",
+          "description": "Whether the Prompt Passthrough page exists: it is the Proxy app's, so it follows its flag.",
           "title": "Passthrough",
           "type": "boolean"
         },
@@ -353,6 +358,7 @@
       },
       "required": [
         "connection",
+        "customdomain",
         "guardrail",
         "llmclient",
         "llmhost",
@@ -622,7 +628,7 @@
               "type": "null"
             }
           ],
-          "description": "The Custom Domains list, while LLMClients are enabled.",
+          "description": "The Custom Domains list, while Custom Domains are enabled.",
           "title": "Customdomains"
         },
         "dashboard": {

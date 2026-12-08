@@ -2,6 +2,7 @@
 
 import datetime
 import socket
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -28,6 +29,8 @@ from smarter.apps.proxy.services import (
     ProxyForwarder,
     SSEUsageReader,
     Usage,
+    budget_resource_locators,
+    check_budget,
     check_upstream_host,
     configure_transport,
     extract_usage,
@@ -259,14 +262,18 @@ class TestTransport(ProxyTestBase):
         self.assertIsInstance(get_transport(), httpx.MockTransport)
 
 
-class TestProxyForwarder(ProxyTestBase):
-    """Test the forwarding of requests to the provider, and of its responses to the caller."""
+class ForwardingTestBase(ProxyTestBase):
+    """Forwards the tests' requests, as an OpenAI SDK would send them."""
 
     def forward(
         self, proxy: Proxy, path: str = "chat/completions", method: str = "POST", query: str = "", body=CHAT_BODY
     ):
         forwarder = ProxyForwarder(proxy, self.non_admin_user_profile)
         return forwarder.forward(method=method, path=path, query_string=query, headers=CALLER_HEADERS, body=body)
+
+
+class TestProxyForwarder(ForwardingTestBase):
+    """Test the forwarding of requests to the provider, and of its responses to the caller."""
 
     def test_repr(self):
         """Test that the forwarder's repr names its Proxy and user profile."""
@@ -296,7 +303,7 @@ class TestProxyForwarder(ProxyTestBase):
         self.assertEqual(response["Content-Type"], "application/json")
         self.assertEqual(response[PROXY_RESPONSE_HEADER], proxy.name)
         self.assertEqual(json.loads(response.content), get_test_data("responses.yaml")["openai_chat_completion"])
-        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15))
+        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15), None)
         self.assertEqual(completed.call_args.kwargs["status"], 200)
         self.assertEqual(completed.call_args.kwargs["usage"], Usage(12, 3, 15))
 
@@ -335,8 +342,8 @@ class TestProxyForwarder(ProxyTestBase):
         self.assertEqual(response["Content-Type"], "text/event-stream")
         self.record_charges.assert_not_called()
         self.assertTrue(response.is_async)
-        self.assertEqual(read_stream(response), stream)
-        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15))
+        self.assertEqual(read_stream(cast(StreamingHttpResponse, response)), stream)
+        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(12, 3, 15), None)
 
     def test_stream_closed_early(self):
         """Test that a client that disconnects mid-stream closes the provider's stream, which charges its usage so far."""
@@ -373,7 +380,7 @@ class TestProxyForwarder(ProxyTestBase):
         self.assertEqual(request.headers["x-api-key"], API_KEY)
         self.assertEqual(request.headers["anthropic-version"], "2023-06-01")
         self.assertNotIn("authorization", request.headers)
-        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(14, 7, 21))
+        self.record_charges.assert_called_once_with(proxy, self.non_admin_user_profile, Usage(14, 7, 21), None)
 
     def test_inactive(self):
         failed = self.connect(proxy_request_failed)
@@ -459,6 +466,66 @@ class TestProxyForwarder(ProxyTestBase):
         self.assertEqual(len(self.fake.requests), 1)
 
 
+class TestProxyForwarderJournal(ForwardingTestBase):
+    """Test that the forwarder journals each request: forwarded, streamed, refused, or failed."""
+
+    def journaled(self) -> dict:
+        """The keyword arguments of the one journal entry of the test."""
+        self.journal.assert_called_once()
+        retval = dict(self.journal.call_args.kwargs)
+        return retval
+
+    def test_forward_is_journaled(self):
+        proxy = self.proxy("test_services_journal_forward")
+        self.forward(proxy, query="api-version=2024-10-21")
+        self.assertEqual(self.journal.call_args.args, (proxy, self.non_admin_user_profile, "POST", "chat/completions"))
+        journaled = self.journaled()
+        self.assertEqual(journaled["query_string"], "api-version=2024-10-21")
+        self.assertEqual(journaled["request_body"], CHAT_BODY)
+        self.assertEqual(journaled["status"], 200)
+        response = journaled["response"]
+        self.assertEqual(response["usage"]["totalTokens"], 15)
+        self.assertEqual(response["contentType"], "application/json")
+        self.assertEqual(response["body"], get_test_data("responses.yaml")["openai_chat_completion"])
+
+    def test_forward_without_bodies(self):
+        """Test that a Proxy whose journal_bodies is off journals no response body."""
+        proxy = self.proxy("test_services_journal_no_bodies", journal_bodies=False)
+        self.forward(proxy)
+        response = self.journaled()["response"]
+        self.assertNotIn("body", response)
+        self.assertEqual(response["usage"]["totalTokens"], 15)
+
+    def test_stream_is_journaled(self):
+        """Test that a stream is journaled when it ends, as the list of its events."""
+        proxy = self.proxy("test_services_journal_stream")
+        self.fake.queue(sse_response(get_test_text("openai-stream.txt")))
+        response = self.forward(proxy)
+        self.journal.assert_not_called()
+        read_stream(cast(StreamingHttpResponse, response))
+        journaled = self.journaled()
+        events = journaled["response"]["body"]
+        self.assertEqual(events[0]["choices"][0]["delta"]["content"], "Hel")
+        self.assertEqual(events[-1], "[DONE]")
+        self.assertEqual(journaled["response"]["usage"]["totalTokens"], 15)
+
+    def test_refusal_is_journaled(self):
+        proxy = self.proxy("test_services_journal_refused")
+        with self.assertRaises(ProxyPathNotAllowedError):
+            self.forward(proxy, path="files")
+        journaled = self.journaled()
+        self.assertEqual(journaled["status"], 403)
+        self.assertEqual(journaled["response"]["error"]["code"], ProxyPathNotAllowedError.code)
+        self.assertEqual(journaled["request_body"], CHAT_BODY)
+
+    def test_upstream_failure_is_journaled(self):
+        proxy = self.proxy("test_services_journal_unreachable")
+        self.fake.queue(httpx.ConnectError("connection refused"))
+        with self.assertRaises(ProxyUpstreamError):
+            self.forward(proxy)
+        self.assertEqual(self.journaled()["status"], 502)
+
+
 class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
     """Test that a request's tokens are charged to each of its budget resources, without failing the request."""
 
@@ -473,3 +540,51 @@ class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
         kwargs = create_charge.delay.call_args.kwargs
         self.assertEqual(kwargs["resource_locator"], "account-b")
         self.assertEqual((kwargs["total_tokens"], kwargs["model"], kwargs["provider"]), (15, "gpt-test", None))
+
+    def test_the_api_key_is_charged_and_budgeted(self):
+        """A request is charged to the Smarter API key that sent it, and refused while its budget is locked."""
+        proxy = self.proxy("test_services_key_budget")
+        api_key = MagicMock(record_locator="smarterauthtoken-1234")
+        locators = budget_resource_locators(proxy, self.staff_user_profile, api_key)
+        self.assertEqual(locators[-1], "smarterauthtoken-1234")
+        self.assertNotIn("smarterauthtoken-1234", budget_resource_locators(proxy, self.staff_user_profile))
+        with patch("smarter.apps.proxy.services.charge_authorization") as charge_authorization:
+            check_budget(proxy, self.staff_user_profile, api_key)
+        self.assertIn("smarterauthtoken-1234", charge_authorization.call_args.args[0])
+
+
+class TestRecordedRequests(ForwardingTestBase):
+    """Every request is recorded for the Proxy's usage reports, whether forwarded or refused."""
+
+    def setUp(self):
+        super().setUp()
+        self.forget_proxy_tasks()
+
+    def test_a_forwarded_request_is_recorded(self):
+        proxy = self.proxy("test_services_recorded")
+        response = self.forward(proxy)
+        self.assertEqual(response.status_code, 200)
+        calls = self.proxy_calls("record_proxy_request")
+        self.assertEqual(len(calls), 1)
+        call = calls[0]
+        self.assertEqual((call["proxy_id"], call["user_profile_id"]), (proxy.pk, self.non_admin_user_profile.pk))
+        self.assertEqual((call["method"], call["path"], call["status"]), ("POST", "chat/completions", 200))
+        self.assertEqual((call["prompt_tokens"], call["completion_tokens"], call["total_tokens"]), (12, 3, 15))
+        self.assertIsNone(call["key_id"])
+
+    def test_a_refused_request_is_recorded(self):
+        proxy = self.proxy("test_services_recorded_refused")
+        with patch(
+            "smarter.apps.proxy.services.charge_authorization",
+            side_effect=SmarterChargeAuthorizationError("resource lock"),
+        ):
+            with self.assertRaises(ProxyBudgetExceededError):
+                self.forward(proxy)
+        call = self.proxy_calls("record_proxy_request")[0]
+        self.assertEqual((call["status"], call["total_tokens"]), (402, 0))
+
+    def test_a_failure_to_record_never_fails_the_request(self):
+        proxy = self.proxy("test_services_recorded_failure")
+        with patch("smarter.apps.proxy.tasks.queue.queue_record_proxy_request", side_effect=RuntimeError("broker")):
+            response = self.forward(proxy)
+        self.assertEqual(response.status_code, 200)
