@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.0.22](https://github.com/smarter-sh/smarter/compare/v1.0.21...v1.0.22) (2026-12-08)
+
+### Bug Fixes
+
+* **llmtool:** log plugin rows' ids, not their content, in the model receivers ([6950a38](https://github.com/smarter-sh/smarter/commit/6950a38ba991f85ae9f09b753f938ee6b826c3ee)), closes [#1184](https://github.com/smarter-sh/smarter/issues/1184)
+* plugin log leaks, apply 500s and the passthrough api's profile ([a283f8c](https://github.com/smarter-sh/smarter/commit/a283f8c1ead5482a03212391a9e884fd3a5707a4)), closes [#1185](https://github.com/smarter-sh/smarter/issues/1185) [#1189](https://github.com/smarter-sh/smarter/issues/1189) [#990](https://github.com/smarter-sh/smarter/issues/990) [#1143](https://github.com/smarter-sh/smarter/issues/1143) [#1184](https://github.com/smarter-sh/smarter/issues/1184) [#1186](https://github.com/smarter-sh/smarter/issues/1186) [#1187](https://github.com/smarter-sh/smarter/issues/1187) [#1188](https://github.com/smarter-sh/smarter/issues/1188) [#1190](https://github.com/smarter-sh/smarter/issues/1190)
+
+## [1.0.22-alpha.2](https://github.com/smarter-sh/smarter/compare/v1.0.22-alpha.1...v1.0.22-alpha.2) (2026-12-08)
+
+### Bug Fixes
+
+* **llmtool:** log plugin rows' ids, not their content, in the model receivers ([6950a38](https://github.com/smarter-sh/smarter/commit/6950a38ba991f85ae9f09b753f938ee6b826c3ee)), closes [#1184](https://github.com/smarter-sh/smarter/issues/1184)
+
+## [1.0.22-alpha.1](https://github.com/smarter-sh/smarter/compare/v1.0.21...v1.0.22-alpha.1) (2026-12-08)
+
+### Bug Fixes
+
+* plugin log leaks, apply 500s and the passthrough api's profile ([a283f8c](https://github.com/smarter-sh/smarter/commit/a283f8c1ead5482a03212391a9e884fd3a5707a4)), closes [#1185](https://github.com/smarter-sh/smarter/issues/1185) [#1189](https://github.com/smarter-sh/smarter/issues/1189) [#990](https://github.com/smarter-sh/smarter/issues/990) [#1143](https://github.com/smarter-sh/smarter/issues/1143) [#1184](https://github.com/smarter-sh/smarter/issues/1184) [#1186](https://github.com/smarter-sh/smarter/issues/1186) [#1187](https://github.com/smarter-sh/smarter/issues/1187) [#1188](https://github.com/smarter-sh/smarter/issues/1188) [#1190](https://github.com/smarter-sh/smarter/issues/1190)
+
 ## [1.0.21](https://github.com/smarter-sh/smarter/compare/v1.0.20...v1.0.21) (2026-12-07)
 
 ### Bug Fixes

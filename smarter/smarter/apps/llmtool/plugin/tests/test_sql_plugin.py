@@ -29,6 +29,7 @@ from smarter.apps.llmtool.runner import ToolCallResult
 from smarter.apps.llmtool.serializers import PluginSqlSerializer
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
+from smarter.lib.manifest.broker.error_classes import SAMBrokerNotFoundError
 
 from .base_classes import (
     SQL_CONNECTION_NAME,
@@ -195,12 +196,12 @@ class TestSqlPlugin(PluginTestBase):
         self.assertEqual(self.sql_rows(plugin, {}), [{"one": 1}])
 
     def test_sql_missing_connection_raises(self):
-        """Test that a nonexistent connection raises SmarterSqlPluginError and leaves nothing behind."""
+        """Test that a nonexistent connection is not found, names the field, and leaves nothing behind (#1187)."""
         name = "sql_missing_connection"
         self.addCleanup(self.delete_plugin_by_name, name)
-        with self.assertRaises(SmarterSqlPluginError) as context:
+        with self.assertRaises(SAMBrokerNotFoundError) as context:
             SqlPlugin(manifest=self.sql_manifest(name, connection="no_such_connection"), user_profile=self.user_profile)
-        self.assertIn("no_such_connection", str(context.exception))
+        self.assertIn("spec.connection: SqlConnection no_such_connection not found", str(context.exception))
         self.assertFalse(PluginMeta.objects.filter(user_profile__account=self.account, name=name).exists())
 
     def test_sql_connection_of_another_account_is_not_found(self):
@@ -222,7 +223,7 @@ class TestSqlPlugin(PluginTestBase):
 
         self.addCleanup(cleanup)
         name = "sql_other_account"
-        with self.assertRaises(SmarterSqlPluginError):
+        with self.assertRaises(SAMBrokerNotFoundError):
             SqlPlugin(manifest=self.sql_manifest(name), user_profile=other_user_profile)
 
     def test_sql_connection_shared_by_another_account_is_found(self):
