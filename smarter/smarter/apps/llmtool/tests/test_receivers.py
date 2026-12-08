@@ -326,6 +326,28 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
                     self.assertIn("id 11, plugin id 22", self.logged())
                     self.assertNotIn(token, self.logged())
 
+    def test_model_saved_logs_ids_not_content(self):
+        """
+        Test that the plugin data receivers log a row's ids, never its content.
+
+        An ApiPlugin's headers may hold a credential, e.g. an Authorization header (#1184).
+        """
+        token = "Bearer test_receivers_token_never_logged"
+        headers = [{"name": "Authorization", "value": token}]
+        row = SimpleNamespace(pk=11, plugin_id=22, headers=headers, static_data={"token": token})
+        saved_receivers = (
+            receivers.models.handle_plugin_data_api_saved,
+            receivers.models.handle_plugin_data_sql_saved,
+            receivers.models.handle_plugin_data_saved,
+        )
+        for created in (True, False):
+            for saved_receiver in saved_receivers:
+                with self.subTest(receiver=saved_receiver.__name__, created=created):
+                    self.capture.clear()
+                    saved_receiver(sender=None, instance=row, created=created)
+                    self.assertIn("id 11, plugin id 22", self.logged())
+                    self.assertNotIn(token, self.logged())
+
     # -------------------------------------------------------------------------
     # request lifecycle signals
     # -------------------------------------------------------------------------
