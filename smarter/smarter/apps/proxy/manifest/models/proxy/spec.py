@@ -212,6 +212,15 @@ class SAMProxySpec(ProxyBaseModel):
             "redacted. Set it to false to keep only the method, path, status and token usage."
         ),
     )
+    customDomain: Optional[str] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.customDomain[str]: the name of a CustomDomain of the owner's account, e.g. "
+            "llm_example_com, on which the Proxy is also served once the domain is verified, at "
+            "https://<name>.<domain>/, e.g. https://openai.llm.example.com/, whose root is the provider's base URL. "
+            "Several Proxies may share a domain. Leave it out to serve the Proxy only at /api/v1/proxy/<name>/."
+        ),
+    )
 
     @field_validator("provider")
     @classmethod
@@ -244,6 +253,26 @@ class SAMProxySpec(ProxyBaseModel):
         if not RESOURCE_NAME.match(v):
             raise SAMValidationError(
                 f"apiKey: '{v}' is not a valid Secret name. It is the name of a Secret, not the API key itself."
+            )
+        return v
+
+    @field_validator("customDomain")
+    @classmethod
+    def validate_custom_domain(cls, v: Optional[str]) -> Optional[str]:
+        """
+        Strip ``customDomain``, and check that it is a CustomDomain's name rather than a domain name.
+
+        :param v: The CustomDomain's name, or None for none.
+        :returns: The stripped name, or None when it is None or blank.
+        :raises SAMValidationError: when it is not a valid CustomDomain name.
+        """
+        if v is None or not str(v).strip():
+            return None
+        v = str(v).strip()
+        if not RESOURCE_NAME.match(v):
+            raise SAMValidationError(
+                f"customDomain: '{v}' is not a valid CustomDomain name. It is the name of a CustomDomain, e.g. "
+                "llm_example_com, not the domain name itself."
             )
         return v
 

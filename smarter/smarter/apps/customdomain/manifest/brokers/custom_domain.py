@@ -366,21 +366,26 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     @classmethod
     def dependents(cls, instance: CustomDomain) -> SAMDependents:
-        """Return the LLMClient that uses a CustomDomain.
+        """Return the LLMClient and the Proxies that use a CustomDomain.
 
         LLMClient.custom_domain cascades deletes, so a CustomDomain cannot be deleted while
-        an LLMClient uses it.
+        an LLMClient uses it. A Proxy would lose its custom host, so it cannot be deleted while
+        a Proxy uses it either.
 
         :param instance: The CustomDomain.
         :type instance: CustomDomain
-        :return: The LLMClient whose ``custom_domain`` is the CustomDomain.
+        :return: The LLMClient and the Proxies whose ``custom_domain`` is the CustomDomain.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
         from smarter.apps.llmclient.models import LLMClient
+        from smarter.apps.proxy.models import Proxy
 
-        return [(SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(custom_domain=instance))]
+        return [
+            (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(custom_domain=instance)),
+            (SAMKinds.PROXY.value, Proxy.objects.filter(custom_domain=instance)),
+        ]
 
     @classmethod
     def references(cls, instance: CustomDomain) -> SAMDependents:
@@ -395,12 +400,11 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return a broker for the LLMClient that uses this CustomDomain.
+        """Return a broker for the LLMClient and each Proxy that use this CustomDomain.
 
-        LLMClient.custom_domain cascades deletes, so a CustomDomain cannot be deleted while
-        an LLMClient uses it.
+        A CustomDomain cannot be deleted while an LLMClient or a Proxy uses it: see :meth:`dependents`.
 
-        :return: A broker for the LLMClient whose ``custom_domain`` is this CustomDomain.
+        :return: A broker for the LLMClient and each Proxy whose ``custom_domain`` is this CustomDomain.
         :rtype: List[SAMDependency]
         """
         return self.dependency_brokers_for(self.custom_domain)

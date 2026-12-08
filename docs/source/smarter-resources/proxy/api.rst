@@ -15,6 +15,14 @@ true, which is the default.
     :undoc-members:
     :show-inheritance:
 
+A Proxy whose custom domain is verified answers at ``https://<name>.<domain>/<path>`` too, whose
+urls are these:
+
+.. automodule:: smarter.apps.proxy.api.v1.custom_host_urls
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 The web console's Prompt Passthrough page sends its requests through the session api,
 ``/api/web/proxy/passthrough/<name>/<path>``, and lists the Proxies it may use with
 the Proxy list page's own api, ``/api/web/proxy/listview/``. See `The Prompt Passthrough page`_ below.

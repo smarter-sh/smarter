@@ -221,8 +221,46 @@ Manifest Reference
      - Whether the journal entry of each request keeps its prompt and the provider's completion.
        Set it to ``false`` to keep only the method, path, status and token usage. See
        `The Journal`_.
+   * - ``spec.customDomain``
+     - none
+     - The name of a :doc:`CustomDomain <smarter-custom-domain>` of your account, e.g.
+       ``llm_example_com``, on which the Proxy is also served, at ``https://<name>.<domain>/``. See
+       `Custom Domains`_.
 
 Unknown fields are refused, to catch typos.
+
+Custom Domains
+--------------
+
+A Proxy can also be served on a domain of your own, so that your users' SDKs call, e.g.,
+``https://openai.llm.example.com/`` rather than ``https://api.example.com/api/v1/proxy/openai/``.
+Register and verify the domain as a :doc:`CustomDomain <smarter-custom-domain>`, then name it in
+the Proxy's ``spec.customDomain``:
+
+.. code-block:: yaml
+
+    spec:
+      provider: openai
+      customDomain: llm_example_com
+
+The Proxy's custom host is ``<name>.<domain>``, with its name made RFC 1034 compliant, so the
+Proxy ``my_openai`` on ``llm.example.com`` answers at ``https://my-openai.llm.example.com/``. The
+root of the custom host is the provider's base URL: ``https://openai.llm.example.com/chat/completions``
+is forwarded to ``https://api.openai.com/v1/chat/completions``, exactly as
+``/api/v1/proxy/openai/chat/completions`` is, with the same Smarter API key, allowed paths, budgets
+and journal. Both urls keep working.
+
+- Several Proxies may share a domain, e.g. ``openai.llm.example.com`` and
+  ``anthropic.llm.example.com``. Two resources whose names make the same host, e.g. a Proxy and
+  an LLMClient both named ``support``, cannot share one: the second is refused when it is applied.
+- The CustomDomain must belong to your account.
+- Once the domain is verified, Smarter creates the host's DNS record, in the domain's own zone, and
+  its ingress, with a TLS certificate of its own, issued by the domain's certificate issuer. A
+  Proxy applied to a domain that is not verified yet is served on it as soon as the domain is.
+  ``describe`` then reports the custom url as ``status.url``.
+- Renaming a Proxy, removing its ``customDomain`` or deleting it removes its old host's DNS
+  record, ingress and certificate.
+- A CustomDomain cannot be deleted while a Proxy uses it.
 
 Authentication
 --------------
@@ -417,10 +455,13 @@ Technical Reference
    proxy/caching
    proxy/const
    proxy/exceptions
+   proxy/hosts
    proxy/journal
+   proxy/middleware
    proxy/manifest
    proxy/models
    proxy/serializers
    proxy/services
    proxy/signals
+   proxy/tasks
    proxy/views

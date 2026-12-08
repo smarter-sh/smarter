@@ -4,14 +4,18 @@ Smarter Custom Domain
 Overview
 --------
 
-A Smarter **CustomDomain** serves :doc:`LLMClients <smarter-llmclient>` from a domain name of your
-own, such as ``customer-service-bot.example.com``, rather than from the platform's default domain. Like every
+A Smarter **CustomDomain** serves :doc:`LLMClients <smarter-llmclient>` and
+:doc:`Proxies <smarter-proxy>` from a domain name of your own, such as
+``customer-service-bot.example.com`` or ``openai.llm.example.com``, rather than from the platform's
+default domain. Like every
 other Smarter resource, a CustomDomain is declared in a manifest, is owned by the user who applies
 it, and is shared with the user's account.
 
 Smarter hosts a CustomDomain in an AWS Route53 hosted zone. Once you add the hosted zone's NS
-records to your root domain's DNS settings, Smarter verifies the domain, and the LLMClients that use
-it are reachable at ``https://<llmclient-name>.<domain-name>``, each with a TLS certificate of its own.
+records to your root domain's DNS settings, Smarter verifies the domain, and the LLMClients and
+Proxies that use it are reachable at ``https://<name>.<domain-name>``, each with a TLS certificate of
+its own. One LLMClient and any number of Proxies may use a domain, as long as no two of them make the
+same host.
 
 How It Works
 ------------
@@ -32,7 +36,8 @@ A CustomDomain is managed with the ``smarter`` CLI, and in the web console's Cus
   background. ``describe`` then reports the hosted zone, and the DNS records to
   add to your root domain's DNS settings, in ``status``.
 - ``delete`` deletes the Smarter resource and its certificate issuer, but not its Route53 hosted zone. A CustomDomain that an
-  LLMClient uses cannot be deleted: deleting it would delete the LLMClient.
+  LLMClient or a Proxy uses cannot be deleted: deleting it would delete the LLMClient, and take the
+  Proxy's custom host away.
 
 The web console's Custom Domains page lists your own CustomDomains, and those shared with you, and
 clones, renames and deletes them.
@@ -90,6 +95,12 @@ domain is verified, to deploy itself on it. The CustomDomain broker's ``dependen
 that a CustomDomain that one of them uses is never deleted. The app, its web console pages and its manifest are
 on while ``SMARTER_APP_CUSTOMDOMAIN_ENABLE`` is true, the default.
 
+Django refuses a request whose host is not in its ``ALLOWED_HOSTS``, before any of Smarter's own
+middleware sees it. ``ALLOWED_HOSTS`` is therefore
+:class:`~smarter.apps.customdomain.allowed_hosts.SmarterAllowedHosts`: the platform's own hosts, plus
+every host under a verified custom domain. Smarter's security middleware then accepts only the hosts
+that a resource answers, e.g. a Proxy's custom host, and refuses the rest with a 400.
+
 Technical Reference
 -------------------
 
@@ -97,6 +108,7 @@ Technical Reference
    :maxdepth: 1
 
    customdomain/admin
+   customdomain/allowed-hosts
    customdomain/cluster-issuer
    customdomain/const
    customdomain/exceptions
