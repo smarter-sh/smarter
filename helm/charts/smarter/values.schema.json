@@ -134,6 +134,7 @@
         "SMARTER_APP_API_THROTTLE_RATE_ANON": { "type": "string" },
         "SMARTER_APP_API_THROTTLE_RATE_USER": { "type": "string" },
         "SMARTER_APP_CONNECTION_ENABLE": { "type": "boolean" },
+        "SMARTER_APP_CUSTOMDOMAIN_ENABLE": { "type": "boolean" },
         "SMARTER_APP_DASHBOARD_MANIFEST_DROPZONE_ENABLE": { "type": "boolean" },
         "SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE": { "type": "boolean" },
         "SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE": { "type": "boolean" },

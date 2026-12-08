@@ -62,7 +62,7 @@ class TestRecordLocator(SmarterTestBase):
         """Test that each prefix is that of a model that has record locators."""
         self.assertIn("pluginmeta", console_paths())
         self.assertIn("vectorstoremeta", console_paths())
-        self.assertIn("llmclientcustomdomain", console_paths())
+        self.assertIn("customdomain", console_paths())
         for prefix in console_paths():
             self.assertEqual(prefix, prefix.lower())
             self.assertNotIn("-", prefix)

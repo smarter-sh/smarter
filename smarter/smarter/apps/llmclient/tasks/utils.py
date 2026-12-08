@@ -7,6 +7,7 @@ They are intended to be called asynchronously from the main application.
 
 import os
 from string import Template
+from typing import Optional
 
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
@@ -35,38 +36,25 @@ retargeted by :func:`smarter.apps.llmclient.tasks.retarget_ingresses.retarget_ll
 """
 
 
-def is_taskable() -> bool:
-    """Whether the cloud's DNS and certificate services are ready for task processing."""
-    # verifies that the cloud credentials are available and valid.
-    if not infrastructure.ready:
-        logger.info("the cloud provider is not ready. Request is not taskable.")
-        return False
-
-    if not infrastructure.dns.ready:
-        logger.info("the DNS service is not ready. Request is not taskable.")
-        return False
-
-    if not infrastructure.certificates.ready:
-        logger.info("the certificate service is not ready. Request is not taskable.")
-        return False
-
-    return True
-
-
-def apply_ingress_manifest(domain: str) -> None:
+def apply_ingress_manifest(domain: str, cluster_issuer: Optional[str] = None) -> None:
     """
     Create, or update, the Kubernetes ingress of an llmclient's hostname.
 
-    cert-manager issues the hostname's TLS certificate for the ingress, into the secret
-    ``<domain>-tls``.
+    cert-manager issues the hostname's own TLS certificate for the ingress, into the secret
+    ``<domain>-tls``: one certificate per host, never a wildcard.
 
     :param domain: The hostname, e.g. an llmclient's default host or custom host.
+    :param cluster_issuer: The cert-manager ClusterIssuer that issues it: for a custom host, its custom
+        domain's (see :func:`smarter.apps.customdomain.cluster_issuer.cluster_issuer_name`), or None for
+        the platform's, which can only answer challenges in the platform's own DNS zone.
     :raises SmarterException: If the manifest cannot be applied.
     """
+    if cluster_issuer is None:
+        # the platform's ClusterIssuer is named after the DNS zone that it answers challenges in
+        cluster_issuer = smarter_settings.environment_api_dns_domain
     ingress_values = {
         "app_name": smarter_settings.platform_name,
-        # the ClusterIssuer is named after the DNS zone that it answers challenges in
-        "cluster_issuer": smarter_settings.environment_api_dns_domain,
+        "cluster_issuer": cluster_issuer,
         "environment_namespace": smarter_settings.environment_namespace,
         "domain": domain,
         "service_name": API_SERVICE_NAME,

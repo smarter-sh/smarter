@@ -188,7 +188,7 @@
         },
         "verificationStatus": {
           "default": "Not Verified",
-          "description": "CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is Verified when its NS records are delegated to its hosted zone, and its TLS certificate is issued. Read only.",
+          "description": "CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is Verified when its NS records are delegated to its hosted zone, and its certificate issuer is ready. Read only.",
           "title": "Verificationstatus",
           "type": "string"
         },

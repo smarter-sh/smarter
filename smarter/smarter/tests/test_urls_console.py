@@ -26,18 +26,31 @@ TABLES: dict[str, list[SamAppUrls]] = {
     "api_web": SAM_APP_WEB_API_URLS,
 }
 
+NOT_IN_TABLE: dict[str, list[str]] = {
+    # an LLMClient's pages are its deployed host and the workbench, not a console app.
+    "console": ["app_llmclient_enable"],
+    # a Custom Domain is managed with the cli api and the console, with no REST api of its own.
+    "api_v1": ["app_customdomain_enable"],
+    "api_web": ["app_llmclient_enable"],
+}
+"""The SAM apps that have no urls in a table, by table."""
+
 
 class TestSamAppUrlTables(SmarterTestBase):
     """Test that each urlconf's table covers every SAM app, and that its urls are mounted."""
 
     def test_every_app_is_in_every_table(self):
-        """Test that every SAM app has urls in each table, and that each table names only SAM apps' flags."""
+        """Test that every SAM app but those in NOT_IN_TABLE has urls in each table, and that each names only SAM apps."""
         app_settings = [sam_app.setting for sam_app in SAM_APPS]
         for table_name, table in TABLES.items():
             table_settings = [app_urls.setting for app_urls in table]
+            exempt = NOT_IN_TABLE[table_name]
             with self.subTest(table=table_name):
                 for setting in app_settings:
-                    self.assertIn(setting, table_settings)
+                    if setting in exempt:
+                        self.assertNotIn(setting, table_settings)
+                    else:
+                        self.assertIn(setting, table_settings)
                 for setting in table_settings:
                     self.assertIn(setting, app_settings)
 

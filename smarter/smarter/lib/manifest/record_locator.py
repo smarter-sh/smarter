@@ -107,10 +107,11 @@ def console_paths() -> Mapping[str, ConsolePath]:
     from smarter.apps.account.views.budget.urls import BudgetReverseNames
     from smarter.apps.connection.models import ApiConnection, SqlConnection
     from smarter.apps.connection.urls import ConnectionReverseNames
+    from smarter.apps.customdomain.models import CustomDomain
+    from smarter.apps.customdomain.urls import CustomDomainReverseNames
     from smarter.apps.guardrail.models import Guardrail
     from smarter.apps.guardrail.urls import GuardrailReverseNames
-    from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
-    from smarter.apps.llmclient.urls import LLMClientReverseNames
+    from smarter.apps.llmclient.models import LLMClient
     from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
     from smarter.apps.llmhost.urls import LLMHostReverseNames
     from smarter.apps.llmtool.extension.views import detail_url as extension_detail_url
@@ -154,9 +155,7 @@ def console_paths() -> Mapping[str, ConsolePath]:
         Extension: extension_path,
         Guardrail: by_hashed_id(GuardrailReverseNames.namespace, GuardrailReverseNames.detailview),
         LLMClient: by_hashed_id(PromptReverseNames.namespace, PromptReverseNames.manifest_by_hashed_id),
-        LLMClientCustomDomain: by_hashed_id(
-            LLMClientReverseNames.namespace, LLMClientReverseNames.custom_domain_detailview
-        ),
+        CustomDomain: by_hashed_id(CustomDomainReverseNames.namespace, CustomDomainReverseNames.detailview),
         LLMHost: by_hashed_id(LLMHostReverseNames.namespace, LLMHostReverseNames.detailview),
         LLMHostCompute: by_hashed_id(LLMHostReverseNames.namespace, LLMHostReverseNames.compute_detailview),
         MCPClient: by_hashed_id(MCPClientReverseNames.namespace, MCPClientReverseNames.detailview),

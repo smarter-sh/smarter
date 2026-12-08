@@ -5,12 +5,8 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from django.test import RequestFactory
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.llmclient.models import (
-    LLMClient,
-    LLMClientAPIKey,
-    LLMClientCustomDomain,
-    LLMClientRequests,
-)
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey, LLMClientRequests
 from smarter.apps.llmclient.models.llmclient_helper import LLMClientHelper
 from smarter.common.exceptions import SmarterValueError
 
@@ -110,7 +106,7 @@ class TestLLMClientHelperLookups(TestAccountMixin):
 
     def test_init_with_custom_domain_and_requests(self):
         """A custom domain and LLMClientRequests passed in are kept."""
-        custom_domain = MagicMock(spec=LLMClientCustomDomain)
+        custom_domain = MagicMock(spec=CustomDomain)
         llmclient_requests = MagicMock(spec=LLMClientRequests)
         helper = LLMClientHelper(
             self.request,

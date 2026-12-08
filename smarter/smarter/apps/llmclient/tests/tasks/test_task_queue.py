@@ -23,17 +23,12 @@ QUEUED_TASKS = {
     "continue_default_api_deployment": (
         "smarter.apps.llmclient.tasks.deploy_default_api.continue_default_api_deployment"
     ),
-    "create_custom_domain_dns_record": (
-        "smarter.apps.llmclient.tasks.create_custom_domain_dns_record.create_custom_domain_dns_record"
-    ),
     "create_llmclient_request": "smarter.apps.llmclient.tasks.create_llmclient_request.create_llmclient_request",
     "delete_default_api": "smarter.apps.llmclient.tasks.delete_default_api.delete_default_api",
     "deploy_custom_api": "smarter.apps.llmclient.tasks.deploy_custom_api.deploy_custom_api",
     "deploy_default_api": "smarter.apps.llmclient.tasks.deploy_default_api.deploy_default_api",
     "destroy_domain_A_record": "smarter.apps.llmclient.tasks.destroy_domain_a_record.destroy_domain_A_record",
-    "register_custom_domain": "smarter.apps.llmclient.tasks.register_custom_domain.register_custom_domain",
     "undeploy_default_api": "smarter.apps.llmclient.tasks.undeploy_default_api.undeploy_default_api",
-    "verify_custom_domain": "smarter.apps.llmclient.tasks.verify_custom_domain.verify_custom_domain",
     "verify_domain": "smarter.apps.llmclient.tasks.verify_domain.verify_domain",
 }
 """The Celery name of each task that the queue module queues, which messages already waiting in Redis use."""
@@ -123,35 +118,6 @@ class TestQueue(SmarterTestBase):
             task.delay.assert_not_called()
             logger.debug.assert_called_once()
 
-    def test_register_custom_domain(self):
-        with run_on_commit_now() as on_commit, patch.object(queue, "register_custom_domain") as task:
-            queue.queue_register_custom_domain(7, "example.com")
-        on_commit.assert_called_once()
-        task.apply_async.assert_called_once_with(
-            kwargs={"account_id": 7, "domain_name": "example.com", "attempt": 1}, countdown=0
-        )
-
-    def test_register_custom_domain_again_later(self):
-        """The task tries again later through the same function, with the next attempt and a countdown."""
-        with run_on_commit_now(), patch.object(queue, "register_custom_domain") as task:
-            queue.queue_register_custom_domain(7, "example.com", attempt=2, countdown=60)
-        task.apply_async.assert_called_once_with(
-            kwargs={"account_id": 7, "domain_name": "example.com", "attempt": 2}, countdown=60
-        )
-
-    def test_verify_custom_domain(self):
-        with run_on_commit_now() as on_commit, patch.object(queue, "verify_custom_domain") as task:
-            queue.queue_verify_custom_domain("ZTESTQUEUE", sleep_interval=1800, max_attempts=48)
-        on_commit.assert_called_once()
-        expected = {
-            "hosted_zone_id": "ZTESTQUEUE",
-            "sleep_interval": 1800,
-            "max_attempts": 48,
-            "attempt": 0,
-            "task_id": None,
-        }
-        task.apply_async.assert_called_once_with(kwargs=expected, countdown=0)
-
     def test_continue_default_api_deployment(self):
         with run_on_commit_now() as on_commit, patch.object(queue, "continue_default_api_deployment") as task:
             queue.queue_continue_default_api_deployment(42, True, "task-1", "certificate", countdown=30, attempt=2)
@@ -164,20 +130,6 @@ class TestQueue(SmarterTestBase):
             "attempt": 2,
         }
         task.apply_async.assert_called_once_with(kwargs=expected, countdown=30)
-
-    def test_create_custom_domain_dns_record(self):
-        with run_on_commit_now() as on_commit, patch.object(queue, "create_custom_domain_dns_record") as task:
-            queue.queue_create_custom_domain_dns_record(3, "www", "CNAME", "example.com", 600, attempt=2, countdown=10)
-        on_commit.assert_called_once()
-        expected = {
-            "llmclient_custom_domain_id": 3,
-            "record_name": "www",
-            "record_type": "CNAME",
-            "record_value": "example.com",
-            "record_ttl": 600,
-            "attempt": 2,
-        }
-        task.apply_async.assert_called_once_with(kwargs=expected, countdown=10)
 
     def test_verify_domain(self):
         with run_on_commit_now() as on_commit, patch.object(queue, "verify_domain") as task:
@@ -262,10 +214,10 @@ class TestQueuedTasksMixinBehavior(TestLLMClientQueuedTasksMixin):
 
     def test_a_queue_function_is_recorded_not_sent(self):
         """A queue_* function's call is recorded, with its arguments, and sent nowhere."""
-        queue.queue_register_custom_domain(7, "example.com")
+        queue.queue_destroy_domain_A_record("llama.example.com")
         self.assertEqual(
-            self.llmclient_calls("register_custom_domain"),
-            [{"account_id": 7, "domain_name": "example.com", "attempt": 1}],
+            self.llmclient_calls("destroy_domain_A_record"),
+            [{"hostname": "llama.example.com", "api_host_domain": smarter_settings.environment_api_domain}],
         )
 
     def test_forget_llmclient_tasks(self):

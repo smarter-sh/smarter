@@ -84,6 +84,41 @@ class TaskSettings(BaseModel):
 
         raise SmarterConfigurationError(f"could not validate llmclient_tasks_create_ingress_manifest: {v}")
 
+    app_customdomain_tasks_create_cluster_issuer: bool = Field(
+        True,
+        description="True if a custom domain's verification creates its cert-manager ClusterIssuer.",
+        title="Custom Domain Tasks Create Cluster Issuer",
+    )
+    """
+    True if a custom domain's verification creates its cert-manager ClusterIssuer.
+
+    The issuer issues the TLS certificate of each host on the domain (see
+    :mod:`smarter.apps.customdomain.cluster_issuer`). When False, e.g. on a platform without
+    cert-manager, a custom domain is verified once its DNS is delegated to Smarter.
+
+    :type: bool
+    :default: ``True``
+    :raises SmarterConfigurationError: If the value is not a boolean.
+    """
+
+    @before_field_validator("app_customdomain_tasks_create_cluster_issuer")
+    def parse_app_customdomain_tasks_create_cluster_issuer(cls, v: Optional[Union[bool, str]]) -> bool:
+        """Validates the 'app_customdomain_tasks_create_cluster_issuer' field.
+
+        Args:
+            v (Optional[Union[bool, str]]): the app_customdomain_tasks_create_cluster_issuer value to validate
+        Returns:
+            bool: The validated app_customdomain_tasks_create_cluster_issuer.
+        """
+        if isinstance(v, bool):
+            return v
+        if v in THE_EMPTY_SET:
+            return field_default(cls, "app_customdomain_tasks_create_cluster_issuer")
+        if isinstance(v, str):
+            return v.lower() in ["true", "1", "t", "y", "yes"]
+
+        raise SmarterConfigurationError(f"could not validate app_customdomain_tasks_create_cluster_issuer: {v}")
+
     app_llmclient_tasks_default_ttl: int = Field(
         600,
         description="Default TTL (time to live) for DNS records created in AWS Route53 during LLMClient deployment.",

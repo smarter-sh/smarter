@@ -125,9 +125,9 @@ def models_by_record_locator_prefix() -> dict[str, type[models.Model]]:
 KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "apiconnection": "ApiConnection",
     "budget": "Budget",
+    "customdomain": "CustomDomain",
     "guardrail": "Guardrail",
     "llmclient": "LLMClient",
-    "llmclientcustomdomain": "CustomDomain",
     "llmhost": "LLMHost",
     "llmhostcompute": "LLMHostCompute",
     "mcpclient": "MCPClient",

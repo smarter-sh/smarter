@@ -11,6 +11,11 @@ from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.cluster_issuer import cluster_issuer_name
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.tests.base_classes import (
+    TestCustomDomainQueuedTasksMixin,
+)
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tasks import retarget_ingresses
 from smarter.apps.llmclient.tasks.utils import API_SERVICE_NAME, LEGACY_API_SERVICE_NAME
@@ -24,7 +29,7 @@ def ingress(service_name: str) -> dict:
     return {"spec": {"rules": [{"http": {"paths": [{"backend": backend, "path": "/"}]}}]}}
 
 
-class TestRetargetIngresses(TestAccountMixin):
+class TestRetargetIngresses(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
     """Only deployed LLMClients' ingresses that still name the old Service are rewritten."""
 
     def setUp(self):
@@ -68,11 +73,31 @@ class TestRetargetIngresses(TestAccountMixin):
         LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=False)
         self.assertNotIn(self.host, retarget_ingresses.deployed_hosts())
 
+    def test_custom_host_keeps_its_domains_issuer(self):
+        """A custom host's ingress is rewritten with its custom domain's ClusterIssuer, not the platform's."""
+        domain_name = f"test-retarget-{self.hash_suffix}.example.com".lower()
+        custom_domain = CustomDomain.objects.create(
+            user_profile=self.user_profile, domain_name=domain_name, aws_hosted_zone_id="ZRETARGET"
+        )
+        self.addCleanup(CustomDomain.objects.filter(pk=custom_domain.pk).delete)
+        custom_domain.set_verification_status(CustomDomain.VerificationStatusChoices.VERIFIED)
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(custom_domain=custom_domain)
+        custom_host = LLMClient.objects.get(pk=self.llmclient.pk).custom_host
+        assert custom_host is not None
+        hosts = retarget_ingresses.deployed_hosts()
+        self.assertIsNone(hosts[self.host])
+        self.assertEqual(hosts[custom_host], cluster_issuer_name(domain_name))
+        self.ingresses({custom_host: ingress(LEGACY_API_SERVICE_NAME)})
+        self.assertEqual(retarget_ingresses.retarget_llmclient_ingresses(), [custom_host])
+        self.apply_ingress_manifest.assert_called_once_with(
+            custom_host, cluster_issuer=cluster_issuer_name(domain_name)
+        )
+
     def test_rewrites_an_ingress_that_names_the_old_service(self):
         self.ingresses({self.host: ingress(LEGACY_API_SERVICE_NAME)})
         hosts = retarget_ingresses.retarget_llmclient_ingresses()
         self.assertEqual(hosts, [self.host])
-        self.apply_ingress_manifest.assert_called_once_with(self.host)
+        self.apply_ingress_manifest.assert_called_once_with(self.host, cluster_issuer=None)
 
     def test_leaves_retargeted_and_missing_ingresses_alone(self):
         """An ingress that names the new Service, or no ingress at all, is left alone."""
@@ -114,4 +139,4 @@ class TestRetargetIngresses(TestAccountMixin):
         output = io.StringIO()
         call_command("retarget_llmclient_ingresses", stdout=output)
         self.assertIn(f"Retargeted the ingress of {self.host}", output.getvalue())
-        self.apply_ingress_manifest.assert_called_once_with(self.host)
+        self.apply_ingress_manifest.assert_called_once_with(self.host, cluster_issuer=None)

@@ -9,9 +9,9 @@ own, such as ``customer-service-bot.example.com``, rather than from the platform
 other Smarter resource, a CustomDomain is declared in a manifest, is owned by the user who applies
 it, and is shared with the user's account.
 
-Smarter hosts a CustomDomain in an AWS Route53 hosted zone, with a TLS certificate. Once you add
-the hosted zone's NS records to your root domain's DNS settings, Smarter verifies the domain, and
-the LLMClients that use it are reachable at ``https://<llmclient-name>.<domain-name>``.
+Smarter hosts a CustomDomain in an AWS Route53 hosted zone. Once you add the hosted zone's NS
+records to your root domain's DNS settings, Smarter verifies the domain, and the LLMClients that use
+it are reachable at ``https://<llmclient-name>.<domain-name>``, each with a TLS certificate of its own.
 
 How It Works
 ------------
@@ -28,10 +28,10 @@ A CustomDomain is managed with the ``smarter`` CLI, and in the web console's Cus
 
 - ``apply`` creates, or updates, the CustomDomain. Its ``domainName`` can be changed until the
   domain is registered.
-- ``deploy`` registers the domain with AWS: Smarter creates its Route53 hosted zone and its TLS
-  certificate, in the background. ``describe`` then reports the hosted zone, and the DNS records to
+- ``deploy`` registers the domain with AWS: Smarter creates its Route53 hosted zone, in the
+  background. ``describe`` then reports the hosted zone, and the DNS records to
   add to your root domain's DNS settings, in ``status``.
-- ``delete`` deletes the Smarter resource, but not its Route53 hosted zone. A CustomDomain that an
+- ``delete`` deletes the Smarter resource and its certificate issuer, but not its Route53 hosted zone. A CustomDomain that an
   LLMClient uses cannot be deleted: deleting it would delete the LLMClient.
 
 The web console's Custom Domains page lists your own CustomDomains, and those shared with you, and
@@ -65,11 +65,47 @@ owner the result. ``status.verificationStatus`` is ``Not Verified``, ``Verifying
 
 1. its NS records are delegated to its Route53 hosted zone, i.e. your root domain's DNS settings
    include the NS records that ``describe`` reports, and
-2. its AWS Certificate Manager TLS certificate is issued. ACM validates the certificate with a DNS
-   record in the hosted zone, so it is issued once the domain is delegated. The certificate names
-   the domain itself, ``llmclients.example.com``, and no wildcard. It is the proof of delegation,
-   and is never served to browsers.
+2. its certificate issuer is ready. Once the domain is delegated, Smarter creates a cert-manager
+   ClusterIssuer for it, which answers Let's Encrypt's DNS-01 challenges in the domain's own hosted
+   zone. (The platform's own ClusterIssuer can only answer them in the platform's zone.)
 
 While it is not verified, ``status.verificationMessage`` says which step is not complete, and why.
 https itself is served by each LLMClient that uses the domain, on its own subdomain,
-``<llmclient>.<domain>``, with its own certificate, which the LLMClient's deployment manages.
+``<llmclient>.<domain>``, with its own ingress, and its own certificate, which the domain's issuer
+issues: one certificate per host, never a wildcard. The LLMClient's deployment manages both.
+
+The ClusterIssuer is named after the environment's namespace and the domain, e.g.
+``smarter-platform-prod-llmclients.example.com``, so that two environments in one cluster never share
+one. A platform without cert-manager sets ``SMARTER_APP_CUSTOMDOMAIN_TASKS_CREATE_CLUSTER_ISSUER`` to
+false: its custom domains are then verified once they are delegated. The infrastructure worker's
+ClusterRole lets it create and delete ClusterIssuers.
+
+Serving on a Custom Domain
+--------------------------
+
+Custom domains are a Django app of their own, ``smarter.apps.customdomain``, which knows nothing about the
+resources that serve on a domain. A resource that does, e.g. an LLMClient with its ``spec.customDomain``, refers
+to the CustomDomain, and listens for the ``custom_domain_verified`` signal, which the verification sends once the
+domain is verified, to deploy itself on it. The CustomDomain broker's ``dependents`` lists those resources, so
+that a CustomDomain that one of them uses is never deleted. The app, its web console pages and its manifest are
+on while ``SMARTER_APP_CUSTOMDOMAIN_ENABLE`` is true, the default.
+
+Technical Reference
+-------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   customdomain/admin
+   customdomain/cluster-issuer
+   customdomain/const
+   customdomain/exceptions
+   customdomain/management-commands
+   customdomain/manifest
+   customdomain/models
+   customdomain/receivers
+   customdomain/serializers
+   customdomain/signals
+   customdomain/tasks
+   customdomain/urls
+   customdomain/views

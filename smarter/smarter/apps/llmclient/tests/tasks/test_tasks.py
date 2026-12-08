@@ -9,6 +9,13 @@ from django.test import tag
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.tasks.create_custom_domain_dns_record import (
+    create_custom_domain_dns_record,
+)
+from smarter.apps.customdomain.tests.base_classes import (
+    TestCustomDomainQueuedTasksMixin,
+)
 from smarter.apps.infrastructure.providers import configure_provider
 from smarter.apps.infrastructure.providers.aws import AWSProvider
 from smarter.apps.infrastructure.providers.aws.certificates import ACMCertificateService
@@ -17,10 +24,7 @@ from smarter.apps.infrastructure.services import (
     KubectlKubernetesService,
     configure_kubernetes,
 )
-from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
-from smarter.apps.llmclient.tasks.create_custom_domain_dns_record import (
-    create_custom_domain_dns_record,
-)
+from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tasks.deploy_default_api import deploy_default_api
 from smarter.apps.llmclient.tasks.undeploy_default_api import undeploy_default_api
 from smarter.apps.llmclient.tasks.verify_domain import verify_domain
@@ -35,7 +39,7 @@ logger = logging.getSmarterLogger(__name__)
 
 
 @tag(INFRASTRUCTURE)
-class TestLLMClientTasks(TestAccountMixin):
+class TestLLMClientTasks(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
     """
     Test LLMClient tasks, with real AWS and Kubernetes.
 
@@ -84,8 +88,8 @@ class TestLLMClientTasks(TestAccountMixin):
     def tearDown(self):
         """Clean up test fixtures."""
         try:
-            LLMClientCustomDomain.objects.get(user_profile=self.smarter_user_profile).delete()
-        except LLMClientCustomDomain.DoesNotExist:
+            CustomDomain.objects.get(user_profile=self.smarter_user_profile).delete()
+        except CustomDomain.DoesNotExist:
             pass
 
         try:
@@ -124,7 +128,7 @@ class TestLLMClientTasks(TestAccountMixin):
         resolved_domain = self.dns.resolve_domain(self.domain_name)
         zone, _ = self.dns.get_or_create_zone(resolved_domain)
 
-        custom_domain, _ = LLMClientCustomDomain.objects.get_or_create(
+        custom_domain, _ = CustomDomain.objects.get_or_create(
             user_profile=self.smarter_user_profile,
             domain_name=resolved_domain,
             aws_hosted_zone_id=zone.id,

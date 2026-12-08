@@ -10,6 +10,10 @@ from django.urls import reverse
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from smarter.apps.api.v1.tests.base_class import ApiV1TestBase
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.tests.base_classes import (
+    TestCustomDomainQueuedTasksMixin,
+)
 from smarter.apps.llmclient.api.v1.urls import LLMClientApiV1ReverseViews as Names
 from smarter.apps.llmclient.api.v1.views.views import (
     LLMClientAPIKeyView,
@@ -20,7 +24,6 @@ from smarter.apps.llmclient.api.v1.views.views import (
 from smarter.apps.llmclient.models import (
     LLMClient,
     LLMClientAPIKey,
-    LLMClientCustomDomain,
     LLMClientExtensions,
     LLMClientPlugin,
 )
@@ -30,7 +33,7 @@ from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.unittest.error_responses import assert_reports_errors, raising
 
 
-class TestLLMClientApiErrors(ApiV1TestBase):
+class TestLLMClientApiErrors(ApiV1TestBase, TestCustomDomainQueuedTasksMixin):
     """Test that invalid requests and failing saves or deletes return error responses."""
 
     def setUp(self):
@@ -74,12 +77,12 @@ class TestLLMClientApiErrors(ApiV1TestBase):
 
     def test_custom_domain_get(self):
         """An LLMClient's custom domain is returned."""
-        domain = LLMClientCustomDomain.objects.create(
+        domain = CustomDomain.objects.create(
             user_profile=self.user_profile,
             aws_hosted_zone_id="Z0000000000TEST",
             domain_name=f"errors-{self.hash_suffix}.example.com",
         )
-        self.addCleanup(LLMClientCustomDomain.objects.filter(pk=domain.pk).delete)
+        self.addCleanup(CustomDomain.objects.filter(pk=domain.pk).delete)
         LLMClient.objects.filter(pk=self.llmclient.pk).update(custom_domain=domain)
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).update, custom_domain=None)
         url = self.url(

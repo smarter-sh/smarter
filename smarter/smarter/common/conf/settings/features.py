@@ -289,6 +289,19 @@ class FeatureSettings(BaseModel):
         bool: True if the vectorstore is enabled, False otherwise.
     """
 
+    app_customdomain_enable: bool = Field(
+        True,
+        description="True if the custom domain feature is enabled based on the current environment.",
+        title="Enable CustomDomain",
+    )
+    """Determines if the custom domain feature is enabled based on the current environment.
+
+    It mounts the CustomDomain web console pages, under ``/customdomain/``, and its manifest broker.
+
+    Returns:
+        bool: True if custom domains are enabled, False otherwise.
+    """
+
     app_proxy_enable: bool = Field(
         True,
         description="True if the proxy feature is enabled based on the current environment.",
@@ -304,6 +317,7 @@ class FeatureSettings(BaseModel):
 
     @before_field_validator(
         "app_connection_enable",
+        "app_customdomain_enable",
         "app_guardrail_enable",
         "app_llmclient_enable",
         "app_llmhost_enable",

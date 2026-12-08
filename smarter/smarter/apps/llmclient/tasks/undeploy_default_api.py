@@ -43,6 +43,7 @@ Exception
 
 from django.db import transaction
 
+from smarter.apps.infrastructure.services import is_taskable
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.signals import (
     post_undeploy_default_api,
@@ -54,7 +55,6 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 from .destroy_domain_a_record import destroy_domain_A_record
-from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]

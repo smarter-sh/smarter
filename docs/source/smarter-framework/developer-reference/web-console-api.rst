@@ -99,8 +99,8 @@ The actions are siblings of ``listview/``, so a React app derives them from its 
      - ``/api/web/connection/``
      - ``ConnectionApiWebReverseNames``
    * - Custom Domains
-     - ``/api/web/llmclient/custom-domains/``
-     - ``LLMClientApiWebReverseNames``
+     - ``/api/web/customdomain/``
+     - ``CustomDomainApiWebReverseNames``
    * - Guardrails
      - ``/api/web/guardrail/``
      - ``GuardrailApiWebReverseNames``
