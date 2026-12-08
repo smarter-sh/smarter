@@ -175,9 +175,9 @@ day, one at a time. See :mod:`smarter.apps.account.repositories.apply`.
 LLM Provider API Passthrough Tool
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Authors can use the console's LLM Provider API Passthrough Tool to send raw requests directly to any
-configured LLM provider API, with full control over request parameters and immediate visibility into
-raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
+Authors can use the console's LLM Provider API Passthrough Tool to send raw requests to any LLM provider
+API through a :doc:`Proxy </smarter-resources/smarter-proxy>`, in the provider's own format, with full control
+over request parameters and immediate visibility into raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
 and for evaluating new LLM providers.
 
 .. raw:: html

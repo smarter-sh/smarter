@@ -95,8 +95,6 @@ UNDOCUMENTED_ROUTES: dict[str, str] = {
     "manifests with the cli api.",
     HISTORY.path("smarter/{provider_name}/"): "The chat api of an LLM provider through Smarter, whose requests and "
     "responses are the provider's, not Smarter's.",
-    HISTORY.path("passthrough/{provider_name}/"): "A passthrough to an LLM provider's api, whose requests and "
-    "responses are the provider's, not Smarter's.",
     ORCHESTRATORS.path(f"{{id}}/{ORCHESTRATORS.name}/"): f"Running {ORCHESTRATORS.a} is not implemented yet: the "
     "route has no POST handler, and answers 405.",
 }

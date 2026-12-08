@@ -11,11 +11,13 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     """
     Serializer for the smarter.apps.proxy.models.Proxy model.
 
-    Used by the web console's list view and the ``smarter get proxies`` CLI command. The API key
+    Used by the web console's list view, whose list the Prompt Passthrough page reads too, and the
+    ``smarter get proxies`` CLI command. The API key
     is rendered as its Secret's name, never its value.
     """
 
     provider_name = serializers.SerializerMethodField()
+    provider_default_model = serializers.SerializerMethodField()
     api_key_secret_name = serializers.SerializerMethodField()
     upstream_url = serializers.SerializerMethodField()
     url = serializers.SerializerMethodField()
@@ -40,6 +42,13 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     def get_provider_name(self, obj: Proxy) -> str:
         """The name of the Provider whose API the Proxy forwards to."""
         return obj.provider.name
+
+    def get_provider_default_model(self, obj: Proxy) -> str | None:
+        """The Provider's default model, for the Prompt Passthrough page's example requests, or None without one."""
+        default_model = obj.provider.default_model
+        if not default_model:
+            return None
+        return default_model
 
     def get_api_key_secret_name(self, obj: Proxy) -> str | None:
         """The name of the Secret whose API key is added to requests: the Proxy's, else the Provider's."""

@@ -2,9 +2,9 @@
 URL configuration for the prompt API, including endpoints for prompt interactions and history.
 
 This module defines the URL patterns for the prompt API, which includes routes for prompt interactions,
- prompt history, tool call history, and plugin usage history. The prompt endpoints allow users to interact
- with various LLM providers through a passthrough mechanism, while the history endpoints provide access
- to past interactions and usage data.
+ prompt history, tool call history, and plugin usage history. The history endpoints provide access
+ to past interactions and usage data. Passthrough access to a provider's own api is a Proxy's: see
+ :mod:`smarter.apps.proxy`.
 
  The URL patterns are organized under the 'prompt' namespace and include:
 
@@ -36,7 +36,6 @@ from .views.history import (
     PluginUsageHistoryListView,
     PluginUsageHistoryView,
 )
-from .views.passthrough import PassthroughChatViewSet
 from .views.smarter import SmarterChatApiViewSet
 
 app_name = namespace
@@ -55,7 +54,6 @@ class PromptAPINamespace:
     pluginusagehistory_list = "pluginusagehistory_list"
     pluginusagehistory = "pluginusagehistory"
     smarter = "smarter"
-    passthrough = "passthrough"
 
 
 urlpatterns = [
@@ -82,5 +80,4 @@ urlpatterns = [
         name=PromptAPINamespace.pluginusagehistory,
     ),
     path("smarter/<str:provider_name>/", SmarterChatApiViewSet.as_view(), name=PromptAPINamespace.smarter),
-    path("passthrough/<str:provider_name>/", PassthroughChatViewSet.as_view(), name=PromptAPINamespace.passthrough),
 ]

@@ -29,9 +29,6 @@ from typing import (
     Union,
 )
 
-from openai.types.chat.chat_completion import ChatCompletion
-from rest_framework.request import Request
-
 from smarter.apps.account.models import UserProfile
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.models import Prompt
@@ -45,25 +42,6 @@ from smarter.lib.journal.http import (
     SmarterJournaledJsonResponse,
 )
 from smarter.lib.typing import SmarterDictType
-
-OpenAICompatibleChatCompletionResponseType = Union[
-    ChatCompletion,
-    SmarterHttpResponseForbidden,
-    SmarterHttpResponseNotFound,
-    SmarterHttpResponseBadRequest,
-    SmarterJournaledJsonErrorResponse,
-    SmarterJournaledJsonResponse,
-]
-"""
-OpenAICompatibleChatCompletionResponseType is a type alias that defines the expected.
-
-return type for OpenAI-compatible prompt provider handler functions. It can be either a
-ChatCompletion object (representing a successful response) or one of several specific
-error response types, including HTTP 403 Forbidden, HTTP 404 Not Found,
-HTTP 400 Bad Request, or journaled JSON error/response types. This allows
-for consistent handling of both successful and error responses across all
-prompt provider handlers that implement the OpenAICompatiblePassthroughProtocol.
-"""
 
 SmarterChatCompletionResponseType = Union[
     SmarterDictType,
@@ -83,34 +61,6 @@ HTTP 400 Bad Request, or journaled JSON error/response types. This allows
 for consistent handling of both successful and error responses across all
 prompt provider handlers that implement the SmarterChatHarnessProtocol.
 """
-
-
-class OpenAICompatiblePassthroughProtocol(Protocol):
-    """
-    A Protocol for OpenAI compatible passthrough functions.
-
-    Ensures that passthrough function call signature conforms to
-    this exact standard.
-
-    :param request: The DRF request object.
-    :type request: Request
-    :param user_profile: The user profile making the request.
-    :type user_profile: UserProfile
-    :param data: The OpenAI-compatible prompt completion request data.
-    :type data: SmarterDictType
-
-    :returns: The response data.
-    :rtype: OpenAICompatibleChatCompletionResponseType
-    """
-
-    def __call__(
-        self,
-        request: Request,
-        user_profile: UserProfile,
-        data: SmarterDictType,
-        *args,
-        **kwargs,
-    ) -> OpenAICompatibleChatCompletionResponseType: ...
 
 
 class SmarterChatHarnessProtocol(Protocol):
@@ -149,7 +99,5 @@ class SmarterChatHarnessProtocol(Protocol):
 
 __all__ = [
     "SmarterChatHarnessProtocol",
-    "OpenAICompatiblePassthroughProtocol",
-    "OpenAICompatibleChatCompletionResponseType",
     "SmarterChatCompletionResponseType",
 ]

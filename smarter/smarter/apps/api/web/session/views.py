@@ -184,7 +184,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
         vectorstore=smarter_settings.app_vectorstore_enable,
         manifest_drop_zone=smarter_settings.app_dashboard_manifest_dropzone_enable,
         terminal=terminal_enabled() and is_superuser,
-        passthrough=smarter_settings.app_dashboard_passthrough_prompt_enable,
+        passthrough=smarter_settings.app_proxy_enable,
         server_logs=server_logs_enabled(),
         did_you_know=switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_DID_YOU_KNOW),
         react_debug_mode=switch_is_active(SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
@@ -275,7 +275,7 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
     :returns: The links.
     """
     links = sidebar_context()["sidebar"]
-    prompt_passthrough = links["prompt_passthrough"] if console_flags.passthrough else None
+    prompt_passthrough = links.get("prompt_passthrough") if console_flags.passthrough else None
     terminal = links.get("terminal") if console_flags.terminal else None
     infrastructure_resources = links["infrastructure_resources"] if user.is_superuser else None
     admin = links["admin"] if user.is_staff else None

@@ -79,6 +79,7 @@ class TestProxyListApi(ProxyTestBase):
             "userProfile",
             "provider",
             "providerName",
+            "providerDefaultModel",
             "apiKeySecret",
             "apiKeySecretName",
             "baseUrl",
@@ -99,6 +100,7 @@ class TestProxyListApi(ProxyTestBase):
         ):
             self.assertIn(field, item)
         self.assertEqual(item["providerName"], self.provider.name)
+        self.assertEqual(item["providerDefaultModel"], self.provider.default_model or None)
         self.assertEqual(item["apiKeySecretName"], self.secret.name)
         self.assertEqual(item["url"], "/api/v1/proxy/test_views_list_own/")
         self.assertEqual(item["manifestUrl"], own.manifest_url)

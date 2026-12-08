@@ -127,7 +127,9 @@ class ConsoleFlags(ConsoleSessionModel):
     vectorstore: bool = Field(..., description="Whether the Vectorstores pages exist.")
     manifest_drop_zone: bool = Field(..., description="Whether the manifest drop zone page exists.")
     terminal: bool = Field(..., description="Whether the Terminal page exists for this user, a superuser.")
-    passthrough: bool = Field(..., description="Whether the Prompt Passthrough page exists.")
+    passthrough: bool = Field(
+        ..., description="Whether the Prompt Passthrough page exists: it is the Proxy app's, so it follows its flag."
+    )
     server_logs: bool = Field(..., description="Whether the Server Logs tabs show.")
     did_you_know: bool = Field(..., description="Whether the header shows a Did you know? tip.")
     react_debug_mode: bool = Field(..., description="Whether the React apps log their debugging output.")

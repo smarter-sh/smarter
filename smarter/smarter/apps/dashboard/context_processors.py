@@ -89,7 +89,6 @@ from smarter.apps.account.views.budget.urls import BudgetReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
 from smarter.apps.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.dashboard.views.dropzone.urls import DropzoneReverseNames
-from smarter.apps.dashboard.views.passthrough.urls import PassthroughReverseNames
 from smarter.apps.dashboard.views.terminal_emulator.names import (
     DashboardTerminalReverseNames,
 )
@@ -175,9 +174,6 @@ def sidebar_context() -> SmarterDictType:
         "sidebar": {
             "dashboard": console_reverse(DashboardReverseNames.namespace, DashboardReverseNames.dashboard),
             "workbench": console_reverse(PromptReverseNames.namespace, PromptReverseNames.listview),
-            "prompt_passthrough": console_reverse(
-                DashboardReverseNames.namespace, PassthroughReverseNames.namespace, PassthroughReverseNames.view
-            ),
             "budgets": console_reverse(BudgetReverseNames.namespace, BudgetReverseNames.listview),
             "infrastructure_resources": console_reverse(
                 InfrastructureReverseNames.namespace, InfrastructureReverseNames.listview
@@ -216,6 +212,8 @@ def sidebar_context() -> SmarterDictType:
             (CustomDomainReverseNames.namespace, CustomDomainReverseNames.listview),
         ),
         ("proxies", "app_proxy_enable", (ProxyReverseNames.namespace, ProxyReverseNames.listview)),
+        # the Prompt Passthrough page sends through a Proxy, so it is the Proxy app's.
+        ("prompt_passthrough", "app_proxy_enable", (ProxyReverseNames.namespace, ProxyReverseNames.passthrough)),
         (
             "vectorstores",
             "app_vectorstore_enable",

@@ -311,7 +311,7 @@
           "type": "boolean"
         },
         "passthrough": {
-          "description": "Whether the Prompt Passthrough page exists.",
+          "description": "Whether the Prompt Passthrough page exists: it is the Proxy app's, so it follows its flag.",
           "title": "Passthrough",
           "type": "boolean"
         },
