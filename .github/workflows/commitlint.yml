@@ -97,6 +97,14 @@ jobs:
         with:
           node-version: 24
 
+      - name: Cache commitlint npm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-commitlint-${{ hashFiles('commitlint.config.js') }}
+          restore-keys: |
+            ${{ runner.os }}-commitlint-
+
       # The packages that commitlint.config.js extends. --no-save leaves
       # package.json and package-lock.json as they are.
       - name: Install commitlint
@@ -298,3 +306,17 @@ jobs:
       #        An AI suggests these messages (check them before you use them):
       #        $AI_SUGGESTIONS
       #------------------------------------------------------------------------
+
+      - name: Publish Commitlint Job Summary
+        if: ${{ always() }}
+        env:
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "### Commitlint Validation Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Check | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Lint Status** | \`$LINT_OUTCOME\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Base Commit** | \`$FIRST\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Head Commit** | \`$LAST\` |" >> "$GITHUB_STEP_SUMMARY"
