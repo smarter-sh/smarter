@@ -194,13 +194,20 @@ Enforcement
 Budget versus actual
 ~~~~~~~~~~~~~~~~~~~~
 
-- The web console's dashboard has a **Budget vs Actual** chart of the budgets that apply to the user,
-  or to the resources they may see.
+- The web console's dashboard has a **Budget vs Actual** chart of the budgets that probably interest
+  the user. A user sees the budget that they are subject to themselves, and no chart at all when no
+  budget applies to them. A staff user chooses among their account's budgets, listed first, and those
+  of their account's users with spending against them in the last 30 days. A superuser chooses among
+  the budgets of every resource, e.g. an account, a provider or a proxy, with spending against them in
+  the last 30 days: over time there are many accounts, and most are idle. The list puts the budgets
+  that have used the most of their limit first, and shows at most ten. It leaves out plugins' budgets,
+  which are details of the LLMClients that call them; the **Budgets** page still lists them.
 - The **Budgets** page of the web console lists the budgets, with each resource's spending this
   billing period and in total, and a chart of its last 12 billing periods.
 - The dashboard API returns the same data, as JSON: ``POST /api/web/dashboard/budgets/`` for the status of
-  each budget, and ``POST /api/web/dashboard/budgets/<record locator>/series/?periods=12`` for a resource's
-  budget versus actual spending of each billing period.
+  each budget, ``POST /api/web/dashboard/budgets/chart/`` for those that the chart offers, with the kind
+  and name of each resource, and ``POST /api/web/dashboard/budgets/<record locator>/series/?periods=12``
+  for a resource's budget versus actual spending of each billing period.
 
 Users see the budgets attached to themselves and to the resources they own. Staff also see those of
 their account, its members and their resources. Superusers see every budget.
