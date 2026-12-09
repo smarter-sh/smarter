@@ -21,7 +21,8 @@ issue keys, as for every Smarter API key, and a scoped key only for a resource t
 """
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 from http import HTTPStatus
 from typing import Optional
@@ -40,9 +41,12 @@ from smarter.apps.account.models import (
 from smarter.apps.account.models.budget import is_visible, resolve_resource
 from smarter.apps.account.models.charge import Actuals, get_daily_actuals
 from smarter.lib import json, logging
+from smarter.lib.annotation.models import prefetch_annotations
+from smarter.lib.annotation.validation import SmarterAnnotationError
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.api.web.contract import (
+    MAX_EXPIRY_DAYS,
     ApiKeyBudget,
     ApiKeyBudgetOption,
     ApiKeyCreated,
@@ -187,6 +191,8 @@ def key_item(api_key: SmarterAuthToken, usage: ApiKeyUsage, can_manage: bool, no
         status=key_status(api_key, now),
         resource_scope=api_key.resource_scope,
         owner=api_key.user.get_username(),
+        tags=api_key.tags_list,
+        annotations=api_key.annotations,
         created_at=api_key.created,
         expires_at=api_key.expiry,
         last_used_at=api_key.last_used_at,
@@ -195,6 +201,28 @@ def key_item(api_key: SmarterAuthToken, usage: ApiKeyUsage, can_manage: bool, no
         budgets=key_budgets(api_key, now),
     )
     return retval
+
+
+def requested_expiry(body: ApiKeyCreateRequest, now: datetime) -> tuple[Optional[timedelta], str]:
+    """
+    How long a key that a request issues is valid: ``expiresInDays``, or until the end of the day ``expiresOn``, UTC.
+
+    :param body: The request.
+    :param now: The current time.
+    :returns: The time until the key expires, or None for never; and an error message for an expiry that is in
+        the past or too far away, else an empty string.
+    """
+    if body.expires_in_days:
+        return timedelta(days=body.expires_in_days), ""
+    if body.expires_on is None:
+        return None, ""
+    end_of_day = datetime.combine(body.expires_on + timedelta(days=1), time.min, tzinfo=dt_timezone.utc)
+    expiry = end_of_day - now
+    if expiry <= timedelta(0):
+        return None, "expiresOn is in the past."
+    if expiry > timedelta(days=MAX_EXPIRY_DAYS + 1):
+        return None, f"expiresOn is more than {MAX_EXPIRY_DAYS} days away."
+    return expiry, ""
 
 
 def attachable_budgets(user_profile: UserProfile) -> list[ApiKeyBudgetOption]:
@@ -304,6 +332,8 @@ class ApiKeyManagerView(ApiKeyManagerViewBase):
                 keys = keys.none()
         keys = keys.order_by("-created")
         api_keys = list(keys)
+        # one query for every key's annotations, not one per key.
+        prefetch_annotations(api_keys)
         managed_ids = set(
             SmarterAuthToken.objects.with_ownership_permission_for(user_profile.user)
             .filter(key_id__in=[api_key.key_id for api_key in api_keys])
@@ -347,17 +377,23 @@ class ApiKeyManagerView(ApiKeyManagerViewBase):
             return self.error("Only an account's administrators issue API keys.", HTTPStatus.FORBIDDEN)
         if body.resource_scope and not may_scope_to(user_profile, body.resource_scope):
             return self.error(f"{body.resource_scope} not found, or not yours.", HTTPStatus.FORBIDDEN)
-        expiry = None
-        if body.expires_in_days:
-            expiry = timedelta(days=body.expires_in_days)
-        api_key, token = SmarterAuthToken.objects.create(
-            user=user_profile.user,
-            user_profile=user_profile,
-            expiry=expiry,
-            name=body.name,
-            description=body.description,
-            resource_scope=body.resource_scope,
-        )
+        expiry, expiry_error = requested_expiry(body, timezone.now())
+        if expiry_error:
+            return self.error(expiry_error, HTTPStatus.BAD_REQUEST)
+        try:
+            api_key, token = SmarterAuthToken.objects.create(
+                user=user_profile.user,
+                user_profile=user_profile,
+                expiry=expiry,
+                name=body.name,
+                description=body.description,
+                resource_scope=body.resource_scope,
+                tags=body.tags,
+                annotations=body.annotations,
+            )
+        except SmarterAnnotationError as e:
+            logger.warning("invalid annotations from user %s: %s", user_profile.user.pk, e)
+            return self.error(str(e), HTTPStatus.BAD_REQUEST)
         self.changed()
         logger.info(
             "user %s issued API key %s, scope %s",

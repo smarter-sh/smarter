@@ -26,6 +26,7 @@
       "scheme": ""
     },
     "baseUrl": "https://api.anthropic.com/v1/",
+    "customDomain": null,
     "headers": {
       "anthropic-version": "2023-06-01"
     },
