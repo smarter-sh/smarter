@@ -4,7 +4,9 @@ URL configuration for the Proxy app's endpoints in the web console's api.
 These are mounted at ``/api/web/proxy/``. The Proxy list page's React app calls the list, clone, delete and
 rename endpoints (see :mod:`smarter.apps.proxy.views.listview.api`), and the Prompt Passthrough page calls
 the list too, and ``passthrough/<name>/<path>`` (see :mod:`smarter.apps.proxy.api.web.passthrough`). A
-Proxy's Usage tab calls ``usage/<proxy id>/`` (see :mod:`smarter.apps.proxy.api.web.reports.usage`). See
+Proxy's Usage tab calls ``usage/<proxy id>/`` (see :mod:`smarter.apps.proxy.api.web.reports.usage`), its History tab
+``history/<proxy id>/`` (see :mod:`smarter.apps.proxy.api.web.reports.history`), and its Details
+set its custom domain with ``custom-domain/<proxy id>/`` (see :mod:`smarter.apps.proxy.api.web.custom_domain`). See
 :mod:`smarter.apps.api.web`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
@@ -16,7 +18,9 @@ its root element, and the app calls them with the browser's Django session and C
 from django.urls import path, re_path
 
 from smarter.apps.api.web.const import path_namespace
+from smarter.apps.proxy.api.web.custom_domain import ProxyCustomDomainView
 from smarter.apps.proxy.api.web.passthrough import ProxyWebPassthroughView
+from smarter.apps.proxy.api.web.reports.history import ProxyHistoryView
 from smarter.apps.proxy.api.web.reports.usage import ProxyUsageView
 from smarter.apps.proxy.const import namespace
 from smarter.apps.proxy.views.listview.api import (
@@ -53,6 +57,8 @@ class ProxyApiWebReverseNames:
     passthrough = to_snake_case(ProxyWebPassthroughView.__name__)
     passthrough_root = to_snake_case(ProxyWebPassthroughView.__name__) + "_root"
     usage = to_snake_case(ProxyUsageView.__name__)
+    history = to_snake_case(ProxyHistoryView.__name__)
+    custom_domain = to_snake_case(ProxyCustomDomainView.__name__)
 
 
 urlpatterns = [
@@ -81,6 +87,16 @@ urlpatterns = [
         "usage/<int:proxy_id>/",
         ProxyUsageView.as_view(),
         name=ProxyApiWebReverseNames.usage,
+    ),
+    path(
+        "history/<int:proxy_id>/",
+        ProxyHistoryView.as_view(),
+        name=ProxyApiWebReverseNames.history,
+    ),
+    path(
+        "custom-domain/<int:proxy_id>/",
+        ProxyCustomDomainView.as_view(),
+        name=ProxyApiWebReverseNames.custom_domain,
     ),
     path(
         "passthrough/<str:name>/",

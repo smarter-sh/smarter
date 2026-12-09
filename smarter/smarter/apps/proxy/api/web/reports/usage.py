@@ -11,10 +11,12 @@ The user must be able to read the Proxy. Which of its requests they see is decid
 """
 
 from http import HTTPStatus
+from typing import Optional
 
 from django.http import HttpRequest, JsonResponse
 from pydantic import ValidationError
 
+from smarter.apps.account.models import UserProfile
 from smarter.apps.proxy.api.web.reports.usage_contract import ProxyUsageQuery
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.reports.usage import ProxyUsageQueryError, build_report
@@ -49,6 +51,21 @@ def query_of(request: HttpRequest) -> ProxyUsageQuery:
     return ProxyUsageQuery.model_validate(fields)
 
 
+def readable_proxy(user_profile: UserProfile, proxy_id: int) -> Optional[Proxy]:
+    """
+    A Proxy that a user may read, for its reports: any Proxy for a superuser, else one of :func:`proxies_for`.
+
+    :param user_profile: The user's profile.
+    :param proxy_id: The Proxy's id.
+    :returns: The Proxy, or None if there is none that they may read.
+    """
+    if user_profile.user.is_superuser:
+        proxies = Proxy.objects.all()
+    else:
+        proxies = proxies_for(user_profile)
+    return proxies.filter(pk=proxy_id).first()
+
+
 class ProxyUsageView(SmarterAuthenticatedNeverCachedWebView):
     """A Proxy's usage report."""
 
@@ -64,11 +81,7 @@ class ProxyUsageView(SmarterAuthenticatedNeverCachedWebView):
         if user_profile is None:
             return JsonResponse({"error": "Not signed in."}, status=HTTPStatus.UNAUTHORIZED)
         proxy_id: int = kwargs["proxy_id"]
-        if user_profile.user.is_superuser:
-            proxies = Proxy.objects.all()
-        else:
-            proxies = proxies_for(user_profile)
-        proxy = proxies.filter(pk=proxy_id).first()
+        proxy = readable_proxy(user_profile, proxy_id)
         if proxy is None:
             return JsonResponse({"error": f"Proxy {proxy_id} not found."}, status=HTTPStatus.NOT_FOUND)
         try:
@@ -83,4 +96,4 @@ class ProxyUsageView(SmarterAuthenticatedNeverCachedWebView):
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
 
 
-__all__ = ["ProxyUsageView", "query_of"]
+__all__ = ["ProxyUsageView", "query_of", "readable_proxy"]

@@ -3,6 +3,8 @@
 import os
 from datetime import timedelta
 
+from celery.schedules import crontab
+
 from smarter.common.conf import smarter_settings
 
 # Set the default Django settings module for the 'celery' program, and then instantiate the Celery
@@ -116,6 +118,12 @@ app.conf.beat_schedule = {
     "check-extension-updates": {
         "task": "smarter.apps.llmtool.tasks.check_extension_updates",
         "schedule": timedelta(days=1),
+        "options": OPERATIONAL,
+    },
+    "send-proxy-month-end-reports": {
+        "task": "smarter.apps.proxy.tasks.send_month_end_reports",
+        # the 1st of each month, UTC, once the last day's requests are recorded.
+        "schedule": crontab(minute=0, hour=6, day_of_month=1),
         "options": OPERATIONAL,
     },
     "index-smarter-project": {
