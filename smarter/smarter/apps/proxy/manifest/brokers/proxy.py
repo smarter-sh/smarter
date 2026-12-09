@@ -29,6 +29,12 @@ from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
+from smarter.apps.proxy.custom_domains import (
+    ProxyCustomDomainError,
+    ProxyCustomDomainNotFoundError,
+    check_custom_host_is_free,
+    resolve_custom_domain,
+)
 from smarter.apps.proxy.exceptions import ProxyNotFoundError
 from smarter.apps.proxy.manifest.models.proxy.const import MANIFEST_KIND
 from smarter.apps.proxy.manifest.models.proxy.metadata import SAMProxyMetadata
@@ -102,6 +108,22 @@ def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
         journalBodies=proxy.journal_bodies,
         customDomain=proxy.custom_domain.name if proxy.custom_domain else None,
     )
+
+
+def manifest_json(model: SAMProxy) -> SmarterDictType:
+    """
+    A Proxy's manifest as describe and example show it: without the fields that aren't set, except ``customDomain``.
+
+    ``spec.customDomain`` is shown even when it is not set, as null, so that the manifest shows where a Proxy's
+    custom domain goes.
+
+    :param model: The manifest.
+    :returns: The manifest's JSON.
+    """
+    retval = model.model_dump(mode="json", exclude_none=True)
+    spec = retval["spec"]
+    spec.setdefault("customDomain", None)
+    return retval
 
 
 def proxy_url(proxy: Proxy) -> Optional[str]:
@@ -262,7 +284,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         The CustomDomain named by spec.customDomain, or ``None`` if it is not set: the user's own, else their account's.
 
         Like the Secret, it must belong to the user's account, so that a Proxy cannot be served on another
-        account's domain.
+        account's domain. See :func:`smarter.apps.proxy.custom_domains.resolve_custom_domain`.
 
         :param name: The CustomDomain's name.
         :returns: The CustomDomain, or None.
@@ -272,58 +294,33 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             return None
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
-        custom_domain = CustomDomain.objects.filter(name=name, user_profile=self.user_profile).first()
-        if custom_domain is None:
-            custom_domain = (
-                CustomDomain.objects.filter(name=name, user_profile__account=self.user_profile.account)
-                .order_by("-updated_at")
-                .first()
-            )
-        if custom_domain is None:
+        try:
+            custom_domain = resolve_custom_domain(name, self.user_profile)
+        except ProxyCustomDomainNotFoundError as e:
             raise SAMBrokerNotFoundError(
-                f"spec.customDomain: CustomDomain {name} not found in the account of {self.user_profile}. A Proxy may "
-                "only use its own account's CustomDomains.",
+                f"spec.customDomain: {e}",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
-            )
+            ) from e
         return custom_domain
 
     def check_custom_host_is_free(self, proxy: Proxy) -> None:
         """
         Refuse a custom host that another Proxy, or an LLMClient, already has.
 
-        A resource's custom host is ``<name>.<domain>``, with its name made RFC 1034 compliant, so two resources of the
-        same name, e.g. ``my_proxy`` and ``my-proxy``, on the same domain would share a host.
+        See :func:`smarter.apps.proxy.custom_domains.check_custom_host_is_free`.
 
         :param proxy: The Proxy, before it is saved.
         :raises SAMProxyBrokerError: if the host is taken.
         """
-        # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmclient.models import LLMClient
-
-        host = proxy.custom_host_name
-        if not host:
-            return
-        command = SmarterJournalCliCommands.APPLY
-        label, _, _ = host.partition(".")
-        other_proxies = Proxy.objects.filter(custom_domain=proxy.custom_domain)
-        if proxy.pk:
-            other_proxies = other_proxies.exclude(pk=proxy.pk)
-        for other_proxy in other_proxies:
-            if other_proxy.rfc1034_compliant_name == label:
-                raise SAMProxyBrokerError(
-                    f"spec.customDomain: {host} is already the custom host of the {self.kind} {other_proxy.name}.",
-                    thing=self.kind,
-                    command=command,
-                )
-        llmclients = LLMClient.objects.filter(custom_domain=proxy.custom_domain)
-        for llmclient in llmclients:
-            if llmclient.rfc1034_compliant_name == label:
-                raise SAMProxyBrokerError(
-                    f"spec.customDomain: {host} is already the custom host of the LLMClient {llmclient.name}.",
-                    thing=self.kind,
-                    command=command,
-                )
+        try:
+            check_custom_host_is_free(proxy)
+        except ProxyCustomDomainError as e:
+            raise SAMProxyBrokerError(
+                f"spec.customDomain: {e}",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            ) from e
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
@@ -377,7 +374,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             spec=django_orm_to_proxy_spec(proxy),
             status=status,
         )
-        return model.model_dump(mode="json", exclude_none=True)
+        return manifest_json(model)
 
     ###########################################################################
     # Smarter abstract property implementations
@@ -459,7 +456,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             apiKeySecret="anthropic_api_key",
         )
         model = SAMProxy(apiVersion=self.api_version, kind=self.kind, metadata=meta_data, spec=spec, status=status)
-        return self.json_response_ok(command=command, data=model.model_dump(mode="json", exclude_none=True))
+        return self.json_response_ok(command=command, data=manifest_json(model))
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the Proxies that the user may read, optionally filtered by name."""
