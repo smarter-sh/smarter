@@ -169,8 +169,10 @@ it, and only its owner may change or delete it.
 
 ``smarter describe`` reports the Proxy's URL, the base URL that it forwards to, and the name of
 the Secret whose API key it sends. ``smarter manifest proxy`` prints an example manifest. In the
-web console, Proxies are listed under **Proxies**, where they can be cloned, renamed and deleted,
-and their URLs copied.
+web console, Proxies are listed under **Proxies**, with each one's URL, where they can be cloned,
+renamed and deleted, and their URLs copied. A Proxy's detail has an **Example** tab: a ``curl``
+command that calls one of its paths with the provider's native request, for its Provider's default
+model, and a Smarter API key in ``$SMARTER_API_KEY``.
 
 Manifest Reference
 ------------------
@@ -236,7 +238,9 @@ Custom Domains
 A Proxy can also be served on a domain of your own, so that your users' SDKs call, e.g.,
 ``https://openai.llm.example.com/`` rather than ``https://api.example.com/api/v1/proxy/openai/``.
 Register and verify the domain as a :doc:`CustomDomain <smarter-custom-domain>`, then name it in
-the Proxy's ``spec.customDomain``:
+the Proxy's ``spec.customDomain``, or choose it under **Custom domain** in the Details tab of the
+Proxy's detail in the web console, which lists your account's CustomDomains. Only the Proxy's
+owner may change it: clone a built-in Proxy to give it a domain.
 
 .. code-block:: yaml
 
@@ -254,7 +258,10 @@ and journal. Both urls keep working.
 - Several Proxies may share a domain, e.g. ``openai.llm.example.com`` and
   ``anthropic.llm.example.com``. Two resources whose names make the same host, e.g. a Proxy and
   an LLMClient both named ``support``, cannot share one: the second is refused when it is applied.
-- The CustomDomain must belong to your account.
+- The CustomDomain must belong to your account. The console saves it through the web console api
+  ``/api/web/proxy/custom-domain/<proxy id>/``: ``GET`` lists the CustomDomains that the Proxy may
+  have, ``POST`` with ``{"customDomain": "<name>"}``, or ``null``, sets or removes it, with the same
+  rules as the manifest.
 - Once the domain is verified, Smarter creates the host's DNS record, in the domain's own zone, and
   its ingress, with a TLS certificate of its own, issued by the domain's certificate issuer. A
   Proxy applied to a domain that is not verified yet is served on it as soon as the domain is.
@@ -382,29 +389,74 @@ Usage Reports
 Smarter also records every request that a Proxy forwards, refuses or cannot forward: when it ended,
 who sent it, with which API key, its path, status and model, its tokens and cost, and how long it
 took. A worker writes the record once the request ends, so the request never waits for it. The
-**Usage** tab of the Proxy's detail, in the web console, reports them:
+**Reports** tab of the Proxy's detail, in the web console, reports them. Choose a report, set its
+range, by default the current billing period (this calendar month, in UTC), and, as the report
+takes them, its granularity, the metric it ranks by, and its filters by user and by API key, then
+run it. Each report is a document that **Print** prints alone, and each of its tables has a CSV
+download:
 
-- **The trend**: a bar per day, week, month or year of the chosen range, of the cost, tokens,
-  requests or errors.
-- **The detail**: a row per period, with its requests, errors, prompt, completion and total
-  tokens, and cost, the range's totals, and a CSV download of the rows.
-- **By user** and **by API key**: each one's usage over the range, costliest first. Choosing a user
-  or a key filters the trend and the detail by it, so the same tab reports one user's usage, or one
-  key's, over time. Requests sent without an API key, e.g. from the Prompt Passthrough page, are
-  grouped as *No API key*.
+- **Usage by period**: a chart of the cost, tokens, requests or errors per day, week, month or
+  year, and a row per period with its requests, errors, error rate, prompt, completion and total
+  tokens, and cost, with the range's totals.
+- **Top 10**: the ten users, API keys, accounts, models, paths and days that rank first by cost,
+  tokens, requests or errors. A Proxy has one Provider, so its models rank instead of providers.
+- **Usage by API key**, **by user**, **by account**, **by model** and **by path**: each one's
+  usage over the range, costliest first. Requests sent without an API key, e.g. from the Prompt
+  Passthrough page, are grouped as *No API key*.
+- **Errors**: the failed requests and the error rate per period, the failures of each HTTP status,
+  and the API keys and users whose requests failed, most failures first.
 
-The range defaults to the last 30 days, 12 weeks, 12 months or 5 years, up to today. Days are UTC
+The **History** tab lists the same requests one by one, newest first: when, who, with which API
+key, the method and path, the status, the model, the tokens, the cost and how long each took, or
+only the ones that failed. It shows 50 at a time, and **Load more** fetches the next 50, so a Proxy
+with many thousands of requests opens as fast as one with ten. It calls
+``/api/web/proxy/history/<proxy id>/``, whose ``nextCursor`` is the ``before`` of the next page.
+
+Without a ``start`` and an ``end``, the api's range is the last 30 days, 12 weeks, 12 months or
+5 years, up to today. Days are UTC
 days, and weeks start on Monday. A request fails when its status is 400 or more, e.g. a 402 that a
 budget refused, or a provider's 429.
 
 Who sees what follows the account: an account's admins see every user and API key of their own
-account, other users see only their own requests, and a superuser sees everyone's. No account
+account, other users see only their own requests, and no report by user, and a superuser sees
+everyone's, and the report by account. No account
 sees another account's users or keys. The tab calls the web console api
 ``/api/web/proxy/usage/<proxy id>/``, with the query string's ``granularity`` (``day``,
 ``week``, ``month`` or ``year``), ``start`` and ``end`` (``YYYY-MM-DD``), ``user`` (a user
 profile id) and ``apiKey`` (a key id, or ``none``), each optional. Its JSON Schema is
 ``proxy-usage.schema.json``, which ``make proxy-usage-contract`` writes. See
 :doc:`proxy/reports`.
+
+Month-End Reports
+~~~~~~~~~~~~~~~~~
+
+On the 1st of each month, at 06:00 UTC, Smarter emails the month that just ended's usage of every
+Proxy to its Proxy report distribution lists, as one PDF attachment: the month's totals, then its
+usage by Proxy, by day, by account, by user, by API key, by model and by path, and its errors by
+HTTP status. Each table lists at most the 100 costliest rows; days are never cut.
+
+A superuser manages the lists in the Django admin, under **Proxy report distribution lists**: a
+name, the recipients' email addresses (one per line, or separated by commas), whether it is
+active, and an optional account. A list with an account receives that account's usage only; a list
+without one receives the whole platform's, every account included. A list receives each month's
+report once: it remembers the last month that it received, so a report that couldn't be sent is
+sent the next time the reports run, and nobody gets a second copy. A new platform starts with one
+list, ``smarter-admin``, which sends the whole platform's report to the platform's admin
+(``SMARTER_PLATFORM_EMAIL_ADMIN``); ``initialize_platform`` creates it only while there are no
+lists at all, so a list that you changed or deleted stays as you left it.
+
+The ``send_month_end_reports`` management command sends the same reports on demand: by default for
+the month that just ended, to every active list that hasn't received it.
+
+.. code-block:: console
+
+   python manage.py send_month_end_reports
+   python manage.py send_month_end_reports --month 2026-11 --list finance --force
+   python manage.py send_month_end_reports --dry-run
+
+``--month`` (``YYYY-MM``) picks another month, ``--list`` one list by name, active or not,
+``--force`` sends to lists that already received the month's report, and ``--dry-run`` builds the
+reports without sending anything. The command fails when a list couldn't receive its report.
 
 The Journal
 -----------

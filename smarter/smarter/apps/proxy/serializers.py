@@ -5,6 +5,10 @@ from rest_framework import serializers
 from smarter.apps.account.serializers import MetaDataWithOwnershipModelSerializer
 from smarter.apps.proxy.manifest.models.proxy.const import MANIFEST_KIND as PROXY_KIND
 from smarter.apps.proxy.models import Proxy
+from smarter.lib.openai.model_quirks import (
+    REASONING_EFFORT_NONE,
+    TOOLS_REQUIRE_NO_REASONING_MODELS,
+)
 
 
 class ProxySerializer(MetaDataWithOwnershipModelSerializer):
@@ -18,6 +22,7 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
 
     provider_name = serializers.SerializerMethodField()
     provider_default_model = serializers.SerializerMethodField()
+    provider_default_model_tools_reasoning_effort = serializers.SerializerMethodField()
     api_key_secret_name = serializers.SerializerMethodField()
     upstream_url = serializers.SerializerMethodField()
     url = serializers.SerializerMethodField()
@@ -51,6 +56,23 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
         if not default_model:
             return None
         return default_model
+
+    def get_provider_default_model_tools_reasoning_effort(self, obj: Proxy) -> str | None:
+        """
+        The reasoning_effort that a request with tools must send to the Provider's default model, or None.
+
+        Some of OpenAI's reasoning models accept function tools in v1/chat/completions only with
+        reasoning_effort 'none', and older models reject the parameter altogether, so the Prompt
+        Passthrough page sends it only when this says so. See
+        :data:`~smarter.lib.openai.model_quirks.TOOLS_REQUIRE_NO_REASONING_MODELS`.
+
+        :param obj: The Proxy.
+        :returns: ``"none"`` for such a model, else None.
+        """
+        default_model = obj.provider.default_model
+        if default_model not in TOOLS_REQUIRE_NO_REASONING_MODELS:
+            return None
+        return REASONING_EFFORT_NONE
 
     def get_api_key_secret_name(self, obj: Proxy) -> str | None:
         """The name of the Secret whose API key is added to requests: the Proxy's, else the Provider's."""

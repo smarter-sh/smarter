@@ -107,7 +107,8 @@ class Command(SmarterCommand):
            ``--username`` and ``--password``, or from ``smarter_settings.platform_admin_username`` and
            ``admin_password``, so that the init job passes no password on its command line.
         2. Initialize the Waffle switches, the Smarter project's index, the built-in Providers, the
-           official extensions and the vector store providers.
+           official extensions, the vector store providers, and, on a new platform, the Proxy report
+           distribution list of the platform's admin.
         3. Load the example manifests from GitHub, https://github.com/smarter-sh/example-manifests,
            and deploy their LLMClients. Then delete the example resources whose manifests were removed
            from it since an earlier initialization, with ``delete_retired_examples``.
@@ -198,6 +199,8 @@ class Command(SmarterCommand):
         # the Tavily and Brave Search api key Secrets, which the example manifests' WebsearchPlugins
         # and ImageSearchPlugins name.
         self.call_command_or_log("initialize the llmtool api keys", "initialize_llmtool_api_keys")
+        # the first recipient of the Proxies' month-end usage report: the platform's admin, on a new platform only.
+        self.call_command_or_log("initialize the Proxy report distribution lists", "initialize_proxy_report_lists")
 
         try:
             # after initialize_providers, whose Secrets, e.g. google_maps_api_key, configure the extensions.
