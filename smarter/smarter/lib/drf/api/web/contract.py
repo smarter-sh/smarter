@@ -18,7 +18,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 from pydantic.json_schema import models_json_schema
 
@@ -114,6 +114,10 @@ class ApiKeyItem(ApiKeysModel):
         ..., description="The record locator of the one resource that the key may call, or empty for the whole api."
     )
     owner: str = Field(..., description="The username of the key's owner.")
+    tags: list[str] = Field(..., description="The key's tags, e.g. to group the keys of one team or client.")
+    annotations: dict[str, str] = Field(
+        ..., description="The key's annotations: string keys and values, as in a manifest's metadata."
+    )
     created_at: Optional[datetime]
     expires_at: Optional[datetime] = Field(None, description="When the key expires, or null for never.")
     last_used_at: Optional[datetime] = Field(None, description="When the key was last used, to within a minute.")
@@ -138,13 +142,59 @@ class ApiKeyCreated(ApiKeysModel):
     token: str = Field(..., description="The key's secret token. Smarter keeps only its digest.")
 
 
+MAX_TAGS = 50
+"""The most tags that a key may have."""
+
+MAX_TAG_LENGTH = 100
+"""The longest tag."""
+
+MAX_EXPIRY_DAYS = 3650
+"""The furthest in the future that a key may expire, in days."""
+
+
 class ApiKeyCreateRequest(ApiKeysModel):
-    """The request to issue a key."""
+    """
+    The request to issue a key.
+
+    A key expires after ``expiresInDays``, or at the end of the day ``expiresOn``, or never: a request
+    gives one of them at most.
+    """
 
     name: str = Field(..., min_length=1, max_length=255)
     description: str = ""
-    expires_in_days: Optional[int] = Field(None, ge=1, le=3650, description="Days until the key expires, or null.")
+    expires_in_days: Optional[int] = Field(
+        None, ge=1, le=MAX_EXPIRY_DAYS, description="Days until the key expires, or null."
+    )
+    expires_on: Optional[date] = Field(
+        None, description="The last day on which the key works: it expires at the end of it, UTC. Or null."
+    )
     resource_scope: str = Field("", description="The record locator of the one resource that the key may call.")
+    tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS, description="The key's tags.")
+    annotations: dict[str, str] = Field(
+        default_factory=dict, description='The key\'s annotations, e.g. {"acme.com/team": "data"}.'
+    )
+
+    @model_validator(mode="after")
+    def one_expiry(self) -> "ApiKeyCreateRequest":
+        """Refuse a request that gives both expiresInDays and expiresOn."""
+        if self.expires_in_days is not None and self.expires_on is not None:
+            raise ValueError("Give expiresInDays or expiresOn, not both.")
+        return self
+
+    @model_validator(mode="after")
+    def clean_tags(self) -> "ApiKeyCreateRequest":
+        """Strip the tags, drop empty and repeated ones, and refuse one that is too long."""
+        cleaned: list[str] = []
+        for tag in self.tags:
+            stripped = tag.strip()
+            if not stripped:
+                continue
+            if len(stripped) > MAX_TAG_LENGTH:
+                raise ValueError(f"A tag may have at most {MAX_TAG_LENGTH} characters.")
+            if stripped not in cleaned:
+                cleaned.append(stripped)
+        self.tags = cleaned
+        return self
 
 
 class ApiKeyUpdateRequest(ApiKeysModel):
@@ -184,6 +234,9 @@ def contract_schema_json() -> str:
 
 
 __all__ = [
+    "MAX_EXPIRY_DAYS",
+    "MAX_TAGS",
+    "MAX_TAG_LENGTH",
     "REQUEST_MODELS",
     "RESPONSE_MODELS",
     "SCHEMA_ID",

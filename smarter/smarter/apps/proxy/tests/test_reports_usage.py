@@ -2,8 +2,6 @@
 
 import uuid
 from datetime import date, datetime, time, timedelta
-from datetime import timezone as dt_timezone
-from decimal import Decimal
 from typing import Optional
 
 from smarter.apps.account.models import UserProfile
@@ -29,7 +27,7 @@ from smarter.apps.proxy.reports.usage import (
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .base_classes import ProxyTestBase
+from .base_classes import ProxyTestBase, create_request_record
 
 KEY_ID = uuid.UUID("6b1f9a52-1d1c-4c58-9b0e-1c1f2a3b4c5d")
 """The key id of the records that an API key sent."""
@@ -98,7 +96,9 @@ class TestUsageReport(ProxyTestBase):
         cls.record(cls.user_profile, datetime(2026, 12, 1, 10), 1000, "0.10", key_id=KEY_ID)
         cls.record(cls.non_admin_user_profile, datetime(2026, 12, 1, 23, 59), 200, "0.02")
         cls.record(cls.non_admin_user_profile, datetime(2026, 12, 3, 0, 0), 0, "0", status=429)
-        cls.record(cls.staff_user_profile, datetime(2026, 12, 8, 12), 300, "0.03")
+        cls.record(
+            cls.staff_user_profile, datetime(2026, 12, 8, 12), 300, "0.03", model="gpt-5-mini", path="embeddings"
+        )
         cls.record(cls.other_user_profile, datetime(2026, 12, 2, 12), 5000, "0.50")
         cls.record(cls.user_profile, datetime(2026, 11, 30, 23, 59), 7000, "0.70")
 
@@ -118,26 +118,25 @@ class TestUsageReport(ProxyTestBase):
         cost: str,
         status: int = 200,
         key_id: Optional[uuid.UUID] = None,
+        model: str = "gpt-6-luna",
+        path: str = "chat/completions",
     ) -> None:
         """Record a request of the test Proxy, at a time in UTC."""
-        record = ProxyRequestRecord.objects.create(
-            proxy=cls.test_proxy,
-            account_id=user_profile.account_id,  # type: ignore[attr-defined]
-            user_profile=user_profile,
-            username=user_profile.user.username,
-            key_id=key_id,
-            key_name="test_reports_key" if key_id else "",
-            method="POST",
-            path="chat/completions",
+        key_name = ""
+        if key_id:
+            key_name = "test_reports_key"
+        create_request_record(
+            cls.test_proxy,
+            user_profile,
+            when,
+            total_tokens,
+            cost,
             status=status,
-            model="gpt-6-luna",
-            prompt_tokens=total_tokens // 2,
-            completion_tokens=total_tokens - total_tokens // 2,
-            total_tokens=total_tokens,
-            cost=Decimal(cost),
+            key_id=key_id,
+            key_name=key_name,
+            model=model,
+            path=path,
         )
-        # created_at is set on create: move it to the time of the test's request.
-        ProxyRequestRecord.objects.filter(pk=record.pk).update(created_at=when.replace(tzinfo=dt_timezone.utc))
 
     def report(self, user_profile: UserProfile, **query):
         """The test Proxy's report of December 2026, by day unless the query says otherwise."""
@@ -222,6 +221,30 @@ class TestUsageReport(ProxyTestBase):
         costs = [user.cost for user in report.users]
         self.assertEqual(costs, sorted(costs, reverse=True))
         self.assertEqual(report.users[0].username, self.user_profile.user.username)
+
+    def test_accounts_models_paths_and_statuses(self):
+        """The breakdowns by account, model and path are costliest first; statuses count the failed requests."""
+        everyone = self.report(self.user_profile)
+        account_numbers = [account.account_number for account in everyone.accounts]
+        self.assertEqual(account_numbers[0], self.other_account.account_number)  # type: ignore[attr-defined]
+        self.assertIn(self.account.account_number, account_numbers)
+        mine = next(account for account in everyone.accounts if account.account_id == self.account.pk)
+        self.assertEqual(mine.name, self.account.company_name)
+        self.assertEqual(mine.requests, 4)
+
+        report = self.report(self.staff_user_profile)
+        self.assertEqual(len(report.accounts), 1)
+        self.assertEqual([model.model for model in report.models], ["gpt-6-luna", "gpt-5-mini"])
+        self.assertEqual(report.models[1].total_tokens, 300)
+        paths = [(path.method, path.path, path.requests) for path in report.paths]
+        self.assertEqual(paths, [("POST", "chat/completions", 3), ("POST", "embeddings", 1)])
+        self.assertEqual([(status.status, status.requests) for status in report.statuses], [(429, 1)])
+
+    def test_breakdowns_follow_both_filters(self):
+        report = self.report(self.staff_user_profile, user=self.staff_user_profile.pk)
+        self.assertEqual([model.model for model in report.models], ["gpt-5-mini"])
+        self.assertEqual(report.statuses, [])
+        self.assertEqual(report.accounts[0].requests, 1)
 
     def test_invalid_api_key(self):
         with self.assertRaises(ProxyUsageQueryError):

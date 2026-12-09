@@ -31,10 +31,14 @@ from smarter.apps.account.models import UserProfile, user_administers_account
 from smarter.apps.proxy.api.web.reports.usage_contract import (
     NO_API_KEY,
     Granularity,
+    ProxyUsageAccount,
     ProxyUsageApiKey,
+    ProxyUsageLlmModel,
+    ProxyUsagePath,
     ProxyUsagePeriod,
     ProxyUsageQuery,
     ProxyUsageReport,
+    ProxyUsageStatus,
     ProxyUsageTotals,
     ProxyUsageUser,
     UsageScope,
@@ -328,6 +332,70 @@ def report_api_keys(records: QuerySet[ProxyRequestRecord]) -> list[ProxyUsageApi
     return retval
 
 
+def report_accounts(records: QuerySet[ProxyRequestRecord]) -> list[ProxyUsageAccount]:
+    """
+    Each account's usage, the costliest first.
+
+    :param records: The records.
+    :returns: One entry per account.
+    """
+    rows = records.values("account_id", "account__account_number", "account__company_name")
+    rows = rows.annotate(**sums()).order_by("-cost", "-total_tokens")
+    retval: list[ProxyUsageAccount] = []
+    for row in rows:
+        account = ProxyUsageAccount(
+            account_id=row["account_id"],
+            account_number=row["account__account_number"] or "",
+            name=row["account__company_name"] or "",
+            **totals_of(row),
+        )
+        retval.append(account)
+    return retval
+
+
+def report_models(records: QuerySet[ProxyRequestRecord]) -> list[ProxyUsageLlmModel]:
+    """
+    Each LLM model's usage, the costliest first.
+
+    :param records: The records.
+    :returns: One entry per model; the requests that no model answered are one entry, with an empty model.
+    """
+    rows = records.values("model").annotate(**sums()).order_by("-cost", "-total_tokens")
+    retval: list[ProxyUsageLlmModel] = []
+    for row in rows:
+        retval.append(ProxyUsageLlmModel(model=row["model"], **totals_of(row)))
+    return retval
+
+
+def report_paths(records: QuerySet[ProxyRequestRecord]) -> list[ProxyUsagePath]:
+    """
+    Each path's usage, by method, the costliest first.
+
+    :param records: The records.
+    :returns: One entry per method and path.
+    """
+    rows = records.values("method", "path").annotate(**sums()).order_by("-cost", "-total_tokens", "path")
+    retval: list[ProxyUsagePath] = []
+    for row in rows:
+        retval.append(ProxyUsagePath(method=row["method"], path=row["path"], **totals_of(row)))
+    return retval
+
+
+def report_statuses(records: QuerySet[ProxyRequestRecord]) -> list[ProxyUsageStatus]:
+    """
+    The failed requests of each HTTP status, the most frequent first.
+
+    :param records: The records.
+    :returns: One entry per status of 400 or more.
+    """
+    failed = records.filter(status__gte=ERROR_STATUS)
+    rows = failed.values("status").annotate(requests=Count("id")).order_by("-requests", "status")
+    retval: list[ProxyUsageStatus] = []
+    for row in rows:
+        retval.append(ProxyUsageStatus(status=row["status"], requests=row["requests"]))
+    return retval
+
+
 def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery) -> ProxyUsageReport:
     """
     A Proxy's usage report, as a user may see it.
@@ -362,6 +430,10 @@ def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery
         periods=report_periods(filtered, query.granularity, start, end),
         users=report_users(by_key),
         api_keys=report_api_keys(by_user),
+        accounts=report_accounts(filtered),
+        models=report_models(filtered),
+        paths=report_paths(filtered),
+        statuses=report_statuses(filtered),
     )
     return report
 
@@ -375,7 +447,11 @@ __all__ = [
     "period_start",
     "period_starts",
     "previous_period_start",
+    "report_accounts",
+    "report_models",
+    "report_paths",
     "report_range",
+    "report_statuses",
     "usage_scope",
     "visible_records",
 ]

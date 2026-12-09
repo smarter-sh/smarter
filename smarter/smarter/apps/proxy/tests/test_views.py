@@ -80,6 +80,7 @@ class TestProxyListApi(ProxyTestBase):
             "provider",
             "providerName",
             "providerDefaultModel",
+            "providerDefaultModelToolsReasoningEffort",
             "apiKeySecret",
             "apiKeySecretName",
             "baseUrl",

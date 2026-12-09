@@ -1,6 +1,7 @@
 """Test the web console's API key manager, :mod:`smarter.lib.drf.api.web.keys`."""
 
 from datetime import date, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 from http import HTTPStatus
 
@@ -16,7 +17,13 @@ from smarter.apps.account.tests.factories import (
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.lib import json
-from smarter.lib.drf.api.web.contract import ApiKeyCreated, ApiKeyItem, ApiKeyList
+from smarter.lib.drf.api.web.contract import (
+    MAX_EXPIRY_DAYS,
+    MAX_TAG_LENGTH,
+    ApiKeyCreated,
+    ApiKeyItem,
+    ApiKeyList,
+)
 from smarter.lib.drf.api.web.keys import (
     USAGE_DAYS,
     key_status,
@@ -26,6 +33,7 @@ from smarter.lib.drf.api.web.keys import (
 )
 from smarter.lib.drf.api.web.urls import AuthTokenApiWebReverseNames as WebNames
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.typing import SmarterDictType
 
 
 def web_url(name: str, **kwargs) -> str:
@@ -120,6 +128,45 @@ class TestApiKeyManagerApi(TestAccountMixin):
         self.assertIsNotNone(api_key.expiry)
         self.assertEqual(created.api_key.status, "active")
         self.assertEqual(len(created.api_key.usage.days), USAGE_DAYS)
+
+    def test_issue_a_key_with_tags_annotations_and_a_last_day(self):
+        """A key keeps its tags and annotations, and expiresOn makes it expire at the end of that day, UTC."""
+        last_day = timezone.now().date() + timedelta(days=10)
+        created = self.create(
+            name="mgr_tagged",
+            tags=[" team-data ", "notebook", "notebook", ""],
+            annotations={"acme.com/cost-center": "4410"},
+            expiresOn=last_day.isoformat(),
+        )
+        self.assertEqual(created.api_key.tags, ["team-data", "notebook"])
+        self.assertEqual(created.api_key.annotations, {"acme.com/cost-center": "4410"})
+        api_key = SmarterAuthToken.objects.get(key_id=created.api_key.key_id)
+        self.assertEqual(api_key.tags, ["team-data", "notebook"])
+        self.assertEqual(api_key.annotations, {"acme.com/cost-center": "4410"})
+        expiry = api_key.expiry.astimezone(dt_timezone.utc)
+        self.assertEqual(expiry.date(), last_day + timedelta(days=1))
+        self.assertEqual((expiry.hour, expiry.minute), (0, 0))
+        listed = ApiKeyList.model_validate(self.client.get(web_url(WebNames.keys)).json())
+        items = {item.key_id: item for item in listed.objects}
+        self.assertEqual(items[created.api_key.key_id].annotations, {"acme.com/cost-center": "4410"})
+
+    def test_invalid_expiry_tags_and_annotations(self):
+        """Two expiries, a past or too distant last day, a long tag and an invalid annotation key are 400."""
+        today = timezone.now().date()
+        bodies: list[SmarterDictType] = [
+            {"name": "mgr_two_expiries", "expiresInDays": 3, "expiresOn": (today + timedelta(days=3)).isoformat()},
+            {"name": "mgr_past", "expiresOn": (today - timedelta(days=2)).isoformat()},
+            {"name": "mgr_distant", "expiresOn": (today + timedelta(days=MAX_EXPIRY_DAYS + 5)).isoformat()},
+            {"name": "mgr_long_tag", "tags": ["x" * (MAX_TAG_LENGTH + 1)]},
+            {"name": "mgr_bad_annotation", "annotations": {"not a key!": "value"}},
+        ]
+        for body in bodies:
+            with self.subTest(name=body["name"]):
+                response = self.client.post(
+                    web_url(WebNames.keys), data=json.dumps(body), content_type="application/json"
+                )
+                self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, response.content)
+        self.assertFalse(SmarterAuthToken.objects.filter(name="mgr_bad_annotation").exists())
 
     def test_list_by_scope_with_usage_and_budgets(self):
         """The list has the scope's keys, their usage and budgets, and the budgets that may be attached."""

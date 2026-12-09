@@ -11,6 +11,7 @@ from smarter.lib.django.http.client_errors import (
     client_error_message,
 )
 from smarter.lib.django.listview import SmarterListApiView
+from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.caching import (
@@ -22,6 +23,20 @@ from smarter.lib.drf.serializers.authtoken import (
 )
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.SECRET_LOGGING])
+
+SORT_FIELDS = {
+    **DEFAULT_SORT_FIELDS,
+    "owner": "user__username",
+    "tags": "tags",
+    "resourceScope": "resource_scope",
+    "isActive": "is_active",
+    "lastUsedAt": "last_used_at",
+    "expiresAt": "expiry",
+}
+"""Every column of the API key list, and the field that sorts it.
+
+``tags`` sorts by the tags' JSON text, so that keys with the same first tag sort together.
+"""
 
 
 class AuthTokenListApiView(SmarterListApiView):
@@ -35,6 +50,7 @@ class AuthTokenListApiView(SmarterListApiView):
     model = AuthToken
     serializer_class = AuthTokenSerializer
     listview_cache_kind = "SmarterAuthToken"
+    sort_fields = SORT_FIELDS
 
 
 class AuthTokenListApiCloneView(SmarterAuthenticatedNeverCachedWebView):

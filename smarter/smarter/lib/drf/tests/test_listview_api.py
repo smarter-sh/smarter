@@ -1,6 +1,7 @@
 """Test the auth token list view's web console api, :mod:`smarter.lib.drf.views.listview.api`."""
 
 import uuid
+from datetime import timedelta
 from functools import partial
 from http import HTTPStatus
 
@@ -8,12 +9,14 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import IntegrityError
 from django.test import Client, RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.lib import json
 from smarter.lib.drf.api.web.urls import AuthTokenApiWebReverseNames as WebNames
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.drf.views.listview.api import (
+    SORT_FIELDS,
     AuthTokenListApiCloneView,
     AuthTokenListApiDeleteView,
     AuthTokenListApiRenameView,
@@ -101,7 +104,7 @@ class TestAuthTokenListApi(TestAccountMixin):
                 "count": 3,
                 "search": "listview_api_PAGE",
                 "ordering": "",
-                "sortFields": ["createdAt", "description", "name", "updatedAt"],
+                "sortFields": sorted(SORT_FIELDS),
                 "filter": "",
                 "filters": [],
                 "tags": [],
@@ -120,6 +123,60 @@ class TestAuthTokenListApi(TestAccountMixin):
         data = self.client.post(f"{url}?search=listview_api_page&ordering=-name&page_size=2&page=2").json()
         self.assertEqual(data["pagination"]["ordering"], "-name")
         self.assertEqual([obj["name"] for obj in data["objects"]], ["test_listview_api_page_0"])
+
+    def test_sort_by_every_column(self):
+        """Test that the list sorts by each of its columns, both ways, and returns each key's expiry and scope."""
+        self.assertEqual(
+            set(SORT_FIELDS),
+            {
+                "name",
+                "description",
+                "createdAt",
+                "updatedAt",
+                "owner",
+                "tags",
+                "resourceScope",
+                "isActive",
+                "lastUsedAt",
+                "expiresAt",
+            },
+        )
+        now = timezone.now()
+        early, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=self.user_profile,
+            name="test_listview_api_sort_a",
+            user=self.admin_user,
+            tags=["alpha"],
+            expiry=timedelta(days=1),
+        )
+        late, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=self.user_profile,
+            name="test_listview_api_sort_b",
+            user=self.admin_user,
+            tags=["beta"],
+            expiry=timedelta(days=9),
+            resource_scope=self.token.record_locator,
+        )
+        SmarterAuthToken.objects.filter(pk=early.pk).update(last_used_at=now - timedelta(hours=2), is_active=False)
+        SmarterAuthToken.objects.filter(pk=late.pk).update(last_used_at=now - timedelta(hours=1))
+        url = reverse(f"{WebNames.namespace}:{WebNames.listview}", kwargs={"ownership_filter": "owned"})
+        for column in ("tags", "expiresAt", "lastUsedAt", "isActive", "resourceScope"):
+            with self.subTest(column=column):
+                ascending = self.client.post(f"{url}?invalidate_cache=true&search=listview_api_sort&ordering={column}")
+                descending = self.client.post(
+                    f"{url}?invalidate_cache=true&search=listview_api_sort&ordering=-{column}"
+                )
+                ascending_names = [obj["name"] for obj in ascending.json()["objects"]]
+                descending_names = [obj["name"] for obj in descending.json()["objects"]]
+                self.assertEqual(ascending.json()["pagination"]["ordering"], column)
+                self.assertEqual(ascending_names, list(reversed(descending_names)))
+                self.assertEqual(len(ascending_names), 2)
+        data = self.client.post(f"{url}?invalidate_cache=true&search=listview_api_sort_b").json()
+        item = data["objects"][0]
+        self.assertEqual(item["resourceScope"], self.token.record_locator)
+        self.assertEqual(item["tags"], ["beta"])
+        self.assertIsNotNone(item["expiresAt"])
+        self.assertIsNotNone(item["lastUsedAt"])
 
     def test_clone(self):
         response, data = self.call(

@@ -75,6 +75,7 @@ pinecone                                # Pinecone vector database support
 qdrant-client                           # Qdrant vector database support: self-hosted, and Qdrant Cloud
 langchain-qdrant                        # LangChain QdrantVectorStore
 pypdf                                   # PDF text extraction, for vectorstore documents
+fpdf2                                   # PDF generation, for the Proxies' month-end usage reports
 numpy                                   # vectors for the Pinecone vectorstore backend, and the weather extension
 google-genai                            # Google Generative AI API
 llamaai                                 # Llama AI API

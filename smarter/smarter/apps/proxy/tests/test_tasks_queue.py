@@ -34,7 +34,7 @@ class TestQueueConvention(SmarterTestBase, QueueConventionTests):
     tasks_package = tasks
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
-    not_queued: frozenset[str] = frozenset()
+    not_queued = frozenset({"send_month_end_reports"})
 
 
 class TestQueue(ProxyTestBase):

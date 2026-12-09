@@ -86,8 +86,12 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         self.assertIsNone(self.broker.proxy)
 
     def test_example_manifest(self):
-        model = SAMProxy(**self.data(self.broker.example_manifest(self.request)))
+        data = self.data(self.broker.example_manifest(self.request))
+        model = SAMProxy(**data)
         self.assertEqual(model.spec.auth.header, "x-api-key")
+        # shown, though not set, so that the example shows where a custom domain goes.
+        self.assertIn("customDomain", data["spec"])
+        self.assertIsNone(data["spec"]["customDomain"])
 
     def test_apply(self):
         """Test that apply() creates the Proxy, and resolves its Provider and Secret by name."""
@@ -167,6 +171,8 @@ class TestSAMProxyBroker(TestSAMBrokerBaseClass, ProxyTestBase):
         self.assertEqual(model.status.apiKeySecret, self.secret.name)  # type: ignore[union-attr]
         self.assertEqual(model.status.accountNumber, self.account.account_number)  # type: ignore[union-attr]
         self.assertNotIn(API_KEY, json.dumps(data))
+        # a Proxy without a custom domain shows customDomain as null, so that the manifest shows where it goes.
+        self.assertIsNone(data["spec"]["customDomain"])
 
     def test_describe_round_trip(self):
         """Test that a described manifest applies, unchanged."""
