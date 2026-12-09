@@ -16,6 +16,10 @@ The tests never call a real LLM provider, DNS, or Celery:
 
 import copy
 import os
+import uuid
+from datetime import date, datetime
+from datetime import timezone as dt_timezone
+from decimal import Decimal
 from typing import Any, Callable, Optional, Union
 from unittest.mock import MagicMock, patch
 
@@ -24,11 +28,19 @@ from asgiref.sync import async_to_sync
 from django.http import StreamingHttpResponse
 
 from smarter.apps.account.models import User, UserProfile
-from smarter.apps.account.tests.factories import mortal_user_factory
+from smarter.apps.account.tests.factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.customdomain.models import CustomDomain, get_cached_verified_domains
+from smarter.apps.infrastructure.services import InMemoryEmailService, configure_email
 from smarter.apps.provider.models import Provider
-from smarter.apps.proxy.models import Proxy
+from smarter.apps.proxy.models import (
+    Proxy,
+    ProxyReportDistributionList,
+    ProxyRequestRecord,
+)
 from smarter.apps.proxy.services import configure_transport
 from smarter.apps.proxy.tasks import queue
 from smarter.apps.secret.models import Secret
@@ -66,6 +78,59 @@ def get_test_text(filename: str) -> bytes:
     """Return the contents of a file in ./data."""
     with open(get_data_path(filename), "rb") as f:
         return f.read()
+
+
+# pylint: disable=too-many-arguments
+def create_request_record(
+    proxy: Proxy,
+    user_profile: UserProfile,
+    when: datetime,
+    total_tokens: int,
+    cost: str,
+    status: int = 200,
+    key_id: Optional[uuid.UUID] = None,
+    key_name: str = "",
+    model: str = "gpt-6-luna",
+    path: str = "chat/completions",
+) -> ProxyRequestRecord:
+    """
+    Record a request of a Proxy, at a time in UTC, as :func:`~smarter.apps.proxy.tasks.reports.usage.record_proxy_request`.
+
+    would. The caller deletes it.
+
+    :param proxy: The Proxy.
+    :param user_profile: The caller.
+    :param when: The request's time, naive, in UTC.
+    :param total_tokens: Its tokens, half of them prompt tokens.
+    :param cost: Its cost, in USD, e.g. ``"0.10"``.
+    :param status: Its HTTP status.
+    :param key_id: The key_id of the API key that sent it, or None.
+    :param key_name: The key's name.
+    :param model: The model that answered.
+    :param path: Its path.
+    :returns: The record.
+    """
+    record = ProxyRequestRecord.objects.create(
+        proxy=proxy,
+        account_id=user_profile.account_id,  # type: ignore[attr-defined]
+        user_profile=user_profile,
+        username=user_profile.user.username,
+        key_id=key_id,
+        key_name=key_name,
+        method="POST",
+        path=path,
+        status=status,
+        model=model,
+        prompt_tokens=total_tokens // 2,
+        completion_tokens=total_tokens - total_tokens // 2,
+        total_tokens=total_tokens,
+        cost=Decimal(cost),
+    )
+    # created_at is set on create: move it to the time of the test's request.
+    created_at = when.replace(tzinfo=dt_timezone.utc)
+    ProxyRequestRecord.objects.filter(pk=record.pk).update(created_at=created_at)
+    record.created_at = created_at
+    return record
 
 
 def json_response(data: Any, status: int = 200, headers: Optional[SmarterDictType] = None) -> httpx.Response:
@@ -322,3 +387,74 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         )
         self.addCleanup(SmarterAuthToken.objects.filter(pk=record.pk).delete)
         return key
+
+
+MONTH_END_MONTH = date(2025, 3, 1)
+"""The month of the month-end tests' requests: a month that no other test records requests in."""
+
+MONTH_END_KEY_ID = uuid.UUID("0c6f3a1e-6c5b-4b7e-9d2a-3e4f5a6b7c8d")
+
+
+class MonthEndTestBase(ProxyTestBase):
+    """
+    The requests of one Proxy in March 2025, of two accounts, for the month-end report's tests, and an in-memory email.
+
+    service.
+
+    In March: the test account's admin's request with an API key on the 1st, at midnight; the non-admin's two, one
+    of which failed, the second at the month's last minute; and another account's user's. Outside it: one on the
+    last minute of February, and one at midnight on April 1st.
+    """
+
+    month_end_proxy: Proxy
+    other_user: User
+    other_account: object
+    other_user_profile: UserProfile
+    email: InMemoryEmailService
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.month_end_proxy = cls.create_proxy("test_month_end")
+        cls.other_user, cls.other_account, cls.other_user_profile = mortal_user_factory()
+        proxy = cls.month_end_proxy
+        create_request_record(
+            proxy, cls.user_profile, datetime(2025, 3, 1), 1000, "0.10", key_id=MONTH_END_KEY_ID, key_name="test_key"
+        )
+        create_request_record(proxy, cls.non_admin_user_profile, datetime(2025, 3, 15, 12), 200, "0.02")
+        create_request_record(proxy, cls.non_admin_user_profile, datetime(2025, 3, 31, 23, 59), 0, "0", status=500)
+        create_request_record(proxy, cls.other_user_profile, datetime(2025, 3, 10, 8), 5000, "0.50", model="gpt-6-sol")
+        create_request_record(proxy, cls.user_profile, datetime(2025, 2, 28, 23, 59), 7000, "0.70")
+        create_request_record(proxy, cls.user_profile, datetime(2025, 4, 1), 9000, "0.90")
+        cls.email = InMemoryEmailService()
+        configure_email(lambda: cls.email)
+
+    @classmethod
+    def tearDownClass(cls):
+        configure_email(None)
+        ProxyReportDistributionList.objects.filter(name__startswith="test_month_end").delete()
+        ProxyRequestRecord.objects.filter(proxy=cls.month_end_proxy).delete()
+        cls.month_end_proxy.delete()
+        factory_account_teardown(user=cls.other_user, account=cls.other_account, user_profile=cls.other_user_profile)  # type: ignore[arg-type]
+        super().tearDownClass()
+
+    def setUp(self):
+        super().setUp()
+        self.email.outbox.clear()
+
+    def distribution_list(
+        self, name: str, recipients: str = "ann@example.com\nbob@example.com", **fields
+    ) -> ProxyReportDistributionList:
+        """
+        Create a distribution list for one test, which is deleted after it.
+
+        :param name: Its name, after ``test_month_end_``.
+        :param recipients: Its recipients.
+        :param fields: Its other fields, e.g. ``account``.
+        :returns: The list.
+        """
+        distribution_list = ProxyReportDistributionList.objects.create(
+            name=f"test_month_end_{name}", recipients=recipients, **fields
+        )
+        self.addCleanup(ProxyReportDistributionList.objects.filter(pk=distribution_list.pk).delete)
+        return distribution_list

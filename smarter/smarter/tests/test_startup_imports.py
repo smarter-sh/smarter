@@ -19,6 +19,7 @@ PROJECT_DIRECTORY = Path(__file__).resolve().parent.parent.parent
 """The directory that holds the ``smarter`` package, from which a new process can import it."""
 
 LAZY_PACKAGES = {
+    "fpdf": "only the Proxies' month-end report renders a PDF (smarter.apps.proxy.reports.month_end_pdf).",
     "google.genai": "only the version api reported its version, which it now reads from the package's metadata.",
     "numpy": "qdrant_client imports it, and Smarter's own use of it is inside a function.",
     "pandas": "only the version api reported its version, which it now reads from the package's metadata.",
