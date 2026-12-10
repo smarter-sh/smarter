@@ -1,0 +1,8 @@
+# The files that a batch apply of this repository never applies (the web console's Apply page,
+# load_from_github), with gitignore's patterns. See IGNORE_FILE in
+# smarter/smarter/apps/account/repositories/loader.py.
+#
+# The tests' manifests are test data, e.g. an MCPClient whose endpoint is mcp.example.com, not
+# examples: applied to a platform, they leave resources that can't work (issue #1202). The examples
+# are in docs/source/example-manifests/.
+tests/
