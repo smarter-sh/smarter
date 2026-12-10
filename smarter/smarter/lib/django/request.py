@@ -53,6 +53,26 @@ from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
+extract_domain = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+"""
+Split a host name into its subdomain, domain and suffix, for two diagnostic fields.
+
+The fields are :attr:`SmarterRequestMixin.root_domain` and :attr:`SmarterRequestMixin.subdomain`.
+
+Why this exists: those two properties are the only code that uses tldextract, and the only code
+that reads them is :meth:`SmarterRequestMixin.to_json`, the diagnostic dump of what the mixin knows
+about a request. Nothing routes, authorizes or finds an LLMClient with them: that is done by the
+url patterns above and :attr:`SmarterRequestMixin.api_subdomain`, without tldextract.
+
+Why not ``tldextract.extract()``: telling ``example.co.uk`` from ``co.uk`` takes a list, the Public
+Suffix List, and ``tldextract.extract()`` downloads it from publicsuffix.org in each new process
+(the pods' disks are read-only and keep no copy). That was an outbound request from every app
+pod, for a debug field, to a host the egress proxy doesn't allow (#1085). This extractor uses the
+copy of the list that the tldextract package ships, and makes no request.
+
+If the diagnostic fields are ever removed, remove this, and tldextract from the requirements.
+"""
+
 # Match netloc: llmclient_name.account_number.api.environment_api_domain
 netloc_pattern_named_url = re.compile(
     rf"^(?P<llmclient_name>[a-zA-Z0-9\-]+)\.(?P<account_number>\d{{4}}-\d{{4}}-\d{{4}})\.api\.{re.escape(smarter_settings.environment_platform_domain)}(:\d+)?$"
@@ -1533,6 +1553,9 @@ class SmarterRequestMixin(AccountMixin):
         """
         Extract the root domain from the URL.
 
+        Diagnostic only: :meth:`to_json` reports it, and no other code reads it. See
+        :data:`extract_domain`.
+
         Example::
 
             request_mixin = SmarterRequestMixin(request)
@@ -1548,7 +1571,7 @@ class SmarterRequestMixin(AccountMixin):
             return None
         url = SmarterValidator.urlify(self.url, environment=smarter_settings.environment)  # type: ignore
         if url:
-            extracted = tldextract.extract(url)
+            extracted = extract_domain(url)
             if extracted.domain and extracted.suffix:
                 return f"{extracted.domain}.{extracted.suffix}"
             if extracted.domain:
@@ -1560,6 +1583,9 @@ class SmarterRequestMixin(AccountMixin):
     def subdomain(self) -> Optional[str]:
         """
         Extract the subdomain from the URL.
+
+        Diagnostic only: :meth:`to_json` reports it, and no other code reads it. To find the
+        LLMClient that a url names, use :attr:`api_subdomain`. See :data:`extract_domain`.
 
         Example::
 
@@ -1574,7 +1600,7 @@ class SmarterRequestMixin(AccountMixin):
             return None
         if not self.url:
             return None
-        extracted = tldextract.extract(self.url)
+        extracted = extract_domain(self.url)
         return extracted.subdomain or None
 
     @cached_property

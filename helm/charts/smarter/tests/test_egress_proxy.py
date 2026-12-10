@@ -28,6 +28,7 @@ from chart_render import (
     workloads,
 )
 
+VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
 WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
 
@@ -151,8 +152,32 @@ class TestEgressProxy(unittest.TestCase):
             "raw.githubusercontent.com",
             "sts.us-east-1.amazonaws.com",
             "api.am.example.com",
+            "cdn.example.com",
         ):
             self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_fixed_hosts_of_stage_1(self):
+        """The built-in providers, plugins and Jobs whose hosts stage 1's log found unlisted (#1085)."""
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in (
+            "api.meta.ai",
+            "api.search.brave.com",
+            "api.tavily.com",
+            "wikimedia.org",
+            "www.wikidata.org",
+            "status.aws.amazon.com",
+            "release-assets.githubusercontent.com",
+            "files.slack.com",
+            "deb.debian.org",
+            "awscli.amazonaws.com",
+        ):
+            self.assertIn(f'- "{host}"', acl)
+
+    def test_alloy_collects_its_log(self):
+        """Alloy ships the proxy's log to Loki, with the client pods' addresses, which name the kind of each pod."""
+        values = VALUES_PATH.read_text(encoding="utf-8")
+        self.assertIn("{{ .Values.global.appName }}-egress-proxy,mariadb)", values)
+        self.assertIn('component!=\\"{{ .Values.global.appName }}-egress-proxy\\"', values)
 
     def test_platform_pods_use_the_proxy(self):
         """Every container of each proxied kind sends its requests through the proxy."""

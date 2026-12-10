@@ -594,6 +594,7 @@ egressProxy:
     - api.together.xyz
     - api.together.ai
     - api.llama.com
+    - api.meta.ai
     # Pinecone, the managed vectorstore's control plane and indexes
     - api.pinecone.io
     - "*.pinecone.io"
@@ -603,15 +604,28 @@ egressProxy:
     - codeload.github.com
     - raw.githubusercontent.com
     - objects.githubusercontent.com
+    - release-assets.githubusercontent.com
     - smarter-sh.github.io
+    # the web search and image search plugins' providers
+    - api.search.brave.com
+    - api.tavily.com
+    # the Doodle's trending topics
+    - wikimedia.org
+    - www.wikidata.org
+    # the MCP server's status feeds
+    - status.aws.amazon.com
     # social sign-in
     - accounts.google.com
     - oauth2.googleapis.com
     - www.googleapis.com
     - www.linkedin.com
     - api.linkedin.com
-    # Slack, the Jobs' notifications
+    # Slack, the Jobs' notifications and their files
     - slack.com
+    - files.slack.com
+    # the backup Job's Debian container, which installs its tools with apt, and the AWS CLI
+    - deb.debian.org
+    - awscli.amazonaws.com
     # the blog, which the worker indexes
     - blog.smarter.sh
   # More hosts to send around the proxy, after the chart's own (smarter.egressProxyNoProxy).
@@ -1250,8 +1264,9 @@ alloy:
       # Alloy's configuration language. The chart passes it through tpl, so Helm
       # expressions work, and Alloy's own braces need no escaping.
       content: |
-        // The pods of the app, the Celery workers, beat and MariaDB, in this namespace only.
-        // The tool worker's pods are in another application-group, but the same namespace.
+        // The pods of the app, the Celery workers, beat, MariaDB and the egress proxy, in this
+        // namespace only. The tool worker's and the proxy's pods are in other application-groups,
+        // but the same namespace.
         discovery.kubernetes "pods" {
           role = "pod"
           namespaces {
@@ -1259,7 +1274,7 @@ alloy:
           }
           selectors {
             role  = "pod"
-            label = "app.kubernetes.io/name in ({{ .Values.global.appName }},{{ .Values.global.appName }}-api,{{ .Values.global.appName }}-worker,{{ .Values.global.appName }}-worker-infrastructure,{{ .Values.global.appName }}-worker-tools,{{ .Values.global.appName }}-worker-extensions,{{ .Values.global.appName }}-beat,mariadb)"
+            label = "app.kubernetes.io/name in ({{ .Values.global.appName }},{{ .Values.global.appName }}-api,{{ .Values.global.appName }}-worker,{{ .Values.global.appName }}-worker-infrastructure,{{ .Values.global.appName }}-worker-tools,{{ .Values.global.appName }}-worker-extensions,{{ .Values.global.appName }}-beat,{{ .Values.global.appName }}-egress-proxy,mariadb)"
           }
         }
 
@@ -1297,9 +1312,15 @@ alloy:
             expression = "([\\w.+-]+@[\\w-]+\\.[\\w.-]+)"
             replace    = "<email>"
           }
-          stage.replace {
-            expression = "\\b((?:\\d{1,3}\\.){3}\\d{1,3})\\b"
-            replace    = "<ip>"
+          // Every pod's lines but the egress proxy's: its lines hold no user's address, only
+          // the client pod's (inbound_remote_addr), which names the kind of pod that asked for
+          // each host, and the hosts' public addresses (#1085).
+          stage.match {
+            selector = "{component=~\".+\", component!=\"{{ .Values.global.appName }}-egress-proxy\"}"
+            stage.replace {
+              expression = "\\b((?:\\d{1,3}\\.){3}\\d{1,3})\\b"
+              replace    = "<ip>"
+            }
           }
           // A token, but not code that calls something, e.g. the traceback source line
           // stored_token = self.redis.get(self.name): the value must not run into a "(".
