@@ -6,7 +6,8 @@ Status
 Accepted. Phases 1 and 2 are implemented, and smarter-sh's deploy runs the tool worker. Phase 0's
 inventory of the code is done; its inventory of live traffic waits for phase 4's proxy. Phase 3 is in
 progress (issue #1084): each credential says which kinds of pod hold it, and pods report the ones they
-hold but don't use. Phase 4 is in progress (issue #1085): the chart deploys the proxy in report mode.
+hold but don't use. Phase 4 is in progress (issue #1085): the chart deploys the proxy in report mode,
+and decision 1 is implemented: a custom Provider's endpoint is called through the tool worker.
 
 Context
 -------
@@ -239,10 +240,10 @@ Phase 0, inventory
 
    .. image:: ../_static/adr-038/egress.svg
       :alt: For each process, the services in the cluster it reaches, the fixed hosts on the internet,
-            which seed phase 4's allowlist, and the hosts that a manifest author chooses. The app still reaches
-            custom LLM endpoints outside the tool worker, and the default worker the providers' and LLM
-            prices' pages; MCPClient catalogs and vectorstores go through it (#1081). The tool worker reaches
-            every host a tool call chooses.
+            which seed phase 4's allowlist, and the hosts that a manifest author chooses. Custom Providers'
+            endpoints and pages (#1085), MCPClient catalogs and vectorstores (#1081) go through the tool
+            worker; the default worker still reaches the LLM prices' pages. The tool worker reaches every
+            host a tool call chooses.
 
    **Which hosts each process contacts.** The fixed hosts, the seed of phase 4's allowlist:
 
@@ -274,9 +275,18 @@ Phase 0, inventory
      cluster's private network. Every operation of a managed database now goes through the runner, as
      the ``vectorstore`` kind (#1081), with the vectors embedded in the app, and the executor refuses a
      private address; the tool worker's network policy opens Qdrant Cloud's port, 6333.
-   - **An LLMClient's or LLMHost's custom endpoint**, as part 3 says.
-   - **A provider's website, terms and docs urls** (``provider.verification``), and an LLM price's
-     ``source_url`` (``llm_price_checker``): the worker.
+   - **A custom Provider's endpoint**, as part 3 says. An LLMClient has no endpoint of its own: it
+     names a Provider, whose ``base_url`` a superuser may set to any host, and a Proxy, which any account
+     may apply, may name a base url of its own. The app, and the
+     worker that verifies models, called it with the OpenAI SDK, LangChain and httpx, for chats,
+     guardrails, embeddings, model checks and Proxies. Every one of those clients now uses
+     ``smarter.apps.provider.egress.ProviderTransport``, which calls a built-in Provider's host
+     (``BUILTIN_PROVIDER_HOSTS``) or an LLMHost's from the process, and sends any other host through the
+     runner, as an ``http`` call that carries the request's bytes and the Provider's key (#1085). An
+     LLMHost's endpoint is in the cluster, which the tool worker can't reach; the platform created it.
+     A response through the tool worker comes back whole, so a Proxy's stream arrives as one chunk.
+   - **A provider's website, terms and docs urls** (``provider.verification``): the worker, now through
+     the runner (#1085). An LLM price's ``source_url`` (``llm_price_checker``): still the worker.
    - ``PluginDataApi.execute_request()`` still calls ``requests.get()`` itself, outside the runner.
      Nothing calls it, or the ``test()`` and ``sanitized_return_data()`` that wrap it, so they can be
      deleted. ``smarter.apps.api.utils.apply_manifest()``, which posts a manifest to the platform's
@@ -463,7 +473,9 @@ Decisions for the maintainers
 1. Custom LLM endpoints: through the tool worker, or added to the allowlist when a manifest is applied.
    Decided: through the tool worker. An LLMClient's or LLMHost's custom endpoint is a host that a manifest
    author chooses, like every other one that #1081 moved behind the runner, so the app's allowlist stays
-   fixed: the built-in providers only.
+   fixed: the built-in providers only. Implemented (#1085): a Provider's ``base_url`` is the endpoint, and
+   ``smarter.apps.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
+   in-cluster endpoint stays in the app.
 2. Email: SES's HTTPS api, closing 587, or 587 to SES only. Decided: SES's HTTPS api, through the proxy,
    with the pods' IAM roles; port 587 closes, and the SMTP user's password goes.
 3. Whether phase 2 ships before phase 3. Decided: it did, because the tool worker contains extensions,
