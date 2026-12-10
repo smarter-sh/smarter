@@ -261,7 +261,27 @@ jobs:
           $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
-
+      # Extra: a job summary on the run page, for pull requests from forks,
+      # which cannot get the comment above.
+      - name: Summarize the failure on the run page
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "### Commitlint: at least one commit message needs fixing"
+            echo ""
+            echo "Each message must start with type(scope): description, for example fix(secret): mask the value in the log."
+            echo ""
+            echo "Commits in this pull request, newest first:"
+            echo ""
+            git log --format='%h %s' "$FIRST..$LAST" | head -n 50 | cut -c1-200 | sed 's/^/    /'
+            echo ""
+            echo '- To fix your newest commit message: `git commit --amend`'
+            echo '- To fix an older commit message: `git rebase -i`'
+            echo '- Then update this pull request: `git push --force-with-lease`'
+          } >> "$GITHUB_STEP_SUMMARY"
       #------------------------------------------------------------------------
       # TODO 5 (optional): notify someone by name.
       #
