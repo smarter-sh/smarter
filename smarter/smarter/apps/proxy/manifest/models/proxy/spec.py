@@ -24,14 +24,17 @@ API key instead, and so never see the provider's.
       timeout: 120                        # seconds
       isActive: true
       journalBodies: true                 # journal the prompts and completions
+      guardrails:                         # the names of Guardrails. Optional.
+        - pii_redaction_input
 
 A request to ``/api/v1/proxy/<name>/messages`` is forwarded to
-``https://api.anthropic.com/v1/messages``.
+``https://api.anthropic.com/v1/messages``, after its input guardrails screened the caller's message. Its output
+guardrails screen the answer before it is returned.
 """
 
 import os
 import re
-from typing import ClassVar, Optional
+from typing import ClassVar, List, Optional
 from urllib.parse import urlparse
 
 from pydantic import ConfigDict, Field, field_validator
@@ -222,6 +225,20 @@ class SAMProxySpec(ProxyBaseModel):
         ),
     )
 
+    guardrails: Optional[List[str]] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.guardrails[list]. Optional. The names of the Guardrails that screen the requests "
+            f"that the {MANIFEST_KIND} relays, and the provider's answers. Example: ['pii_redaction_input']. Each "
+            "must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. "
+            "Input guardrails run on the caller's latest message before it is sent to the provider: a block is "
+            "refused, in the provider API's own error format, and never reaches the provider. Output guardrails run "
+            "on the answer before it is returned, streamed or not: a streamed answer is then read whole before any "
+            "of it is returned. Only the conversation APIs are screened: chat/completions, completions, responses, "
+            "messages and Gemini's generateContent."
+        ),
+    )
+
     @field_validator("provider")
     @classmethod
     def validate_provider(cls, v: str) -> str:
@@ -255,6 +272,27 @@ class SAMProxySpec(ProxyBaseModel):
                 f"apiKey: '{v}' is not a valid Secret name. It is the name of a Secret, not the API key itself."
             )
         return v
+
+    @field_validator("guardrails")
+    @classmethod
+    def validate_guardrails(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        """
+        Strip the names of ``guardrails``, check them, and drop duplicates.
+
+        :param v: The Guardrails' names, or None.
+        :returns: The stripped, unique names, in order, or None when there are none.
+        :raises SAMValidationError: when a name is not a valid Guardrail name.
+        """
+        if not v:
+            return None
+        retval: List[str] = []
+        for name in v:
+            name = str(name or "").strip()
+            if not RESOURCE_NAME.match(name):
+                raise SAMValidationError(f"guardrails: '{name}' is not a valid Guardrail name.")
+            if name not in retval:
+                retval.append(name)
+        return retval
 
     @field_validator("customDomain")
     @classmethod
