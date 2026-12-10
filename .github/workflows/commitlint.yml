@@ -247,8 +247,14 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+          AI_OUTCOME: ${{ steps.ai.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          AI_SECTION=""
+          if [ "$AI_OUTCOME" = "success" ] && [ -n "$AI_SUGGESTIONS" ]; then
+            AI_LIST=$(printf '%s\n' "$AI_SUGGESTIONS" | head -n 10 | cut -c1-200 | sed 's/^/    /')
+            AI_SECTION=$(printf 'An AI suggests these messages (check them before you use them):\n\n%s' "$AI_LIST")
+          fi
           gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
       
           See which commit failed, and why: $RUN_URL
@@ -257,8 +263,7 @@ jobs:
           To fix an older commit's message: git rebase -i
           Then update this pull request: git push --force-with-lease
           
-          An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          $AI_SECTION"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
       # Extra: a job summary on the run page, for pull requests from forks,
