@@ -122,7 +122,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     :class:`~smarter.apps.guardrail.models.Guardrail` Django ORM model, and implements the
     ``smarter`` CLI commands for Guardrails: ``apply``, ``describe``, ``get``, ``delete`` and
     ``example_manifest``. Guardrails are not deployed, so ``deploy`` and ``undeploy`` are not
-    implemented. LLMClients use Guardrails by listing them in their ``spec.guardrails``.
+    implemented. LLMClients and Proxies use Guardrails by listing them in their ``spec.guardrails``.
     """
 
     _manifest: Optional[SAMGuardrail] = None
@@ -191,7 +191,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     def status_for(self, guardrail: Guardrail) -> SmarterDictType:
         """Return a Guardrail's events of the last 30 days.
 
-        The LLMClients that use it are reported in ``status.dependencies``.
+        The LLMClients and Proxies that use it are reported in ``status.dependencies``.
         """
         since = timezone.now() - datetime.timedelta(days=STATUS_DAYS)
         counts = GuardrailEvent.objects.filter(guardrail=guardrail, created_at__gte=since).aggregate(
@@ -424,21 +424,41 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
 
     @classmethod
     def dependents(cls, instance: Guardrail) -> SAMDependents:
-        """Return the LLMClients that use a Guardrail.
+        """Return the LLMClients and Proxies that use a Guardrail.
 
         :param instance: The Guardrail.
         :type instance: Guardrail
-        :return: The LLMClients that list it in their ``spec.guardrails``.
+        :return: The LLMClients and Proxies that list it in their ``spec.guardrails``.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
         from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
+        from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 
         llmclients = LLMClient.objects.filter(
             id__in=LLMClientGuardrails.objects.filter(guardrail=instance).values("llmclient_id")
         )
-        return [(SAMKinds.LLM_CLIENT.value, llmclients)]
+        proxies = Proxy.objects.filter(id__in=ProxyGuardrails.objects.filter(guardrail=instance).values("proxy_id"))
+        return [(SAMKinds.LLM_CLIENT.value, llmclients), (SAMKinds.PROXY.value, proxies)]
+
+    @classmethod
+    def has_dependents(cls, instance: Guardrail) -> bool:
+        """Return True if an LLMClient or a Proxy uses a Guardrail, in one query.
+
+        A resource list asks this for every row that it shows, so the two kinds of :meth:`dependents` are
+        asked in one ``EXISTS``, rather than one each.
+
+        :param instance: The Guardrail.
+        :type instance: Guardrail
+        :return: Whether an LLMClient or a Proxy lists it in its ``spec.guardrails``.
+        :rtype: bool
+        """
+        if instance.pk is None:
+            return False
+        used = Q(llmclient_guardrails__isnull=False) | Q(proxy_guardrails__isnull=False)
+        retval = Guardrail.objects.filter(pk=instance.pk).filter(used).exists()
+        return retval
 
     @classmethod
     def references(cls, instance: Guardrail) -> SAMDependents:
@@ -460,9 +480,9 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the LLMClients that use this Guardrail.
+        """Return brokers for the LLMClients and Proxies that use this Guardrail.
 
-        :return: A broker for each LLMClient that lists this Guardrail in its ``spec.guardrails``.
+        :return: A broker for each LLMClient and Proxy that lists this Guardrail in its ``spec.guardrails``.
         :rtype: List[SAMDependency]
         """
         return self.dependency_brokers_for(self.guardrail)
@@ -470,7 +490,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Delete the Guardrail.
 
-        Refused while LLMClients use it.
+        Refused while LLMClients or Proxies use it.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.guardrail:

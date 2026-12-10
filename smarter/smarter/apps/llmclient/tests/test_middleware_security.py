@@ -4,6 +4,7 @@ from http import HTTPStatus
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
+from django.core.cache import cache
 from django.http import HttpResponse
 from django.test import RequestFactory, override_settings
 
@@ -53,10 +54,24 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def process(self, path: str):
-        request = RequestFactory().get(path, HTTP_HOST=self.host)
+    def process(self, path: str, ip: str = "127.0.0.1"):
+        request = RequestFactory().get(path, HTTP_HOST=self.host, REMOTE_ADDR=ip)
         request.user = AnonymousUser()
         return self.middleware.process_request(request)
+
+    def rejected(self, path: str, ip: str) -> HttpResponse:
+        """Return the response to a request that the middleware must answer itself, a 400 or a 429."""
+        response = self.process(path, ip=ip)
+        assert response is not None
+        return response
+
+    def public_ip(self, last_octet: int) -> str:
+        """Return a public ip, whose probe count is deleted after the test."""
+        ip = f"8.8.4.{last_octet}"
+        throttle_key = self.middleware.probe_throttle.get_throttle_key(ip)
+        cache.delete(throttle_key)
+        self.addCleanup(cache.delete, throttle_key)
+        return ip
 
     def test_the_deployed_hosts_paths_pass(self):
         """
@@ -72,6 +87,32 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
         """A path that the host doesn't serve, e.g. a scanner's, receives 400."""
         for path in ("/wp-json/", "/jsi18n/extra/"):
             with self.subTest(path=path), self.assertLogs(MODULE, level="WARNING"):
-                response = self.process(path)
-            self.assertIsNotNone(response)
+                response = self.rejected(path, ip="127.0.0.1")
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+
+    def test_sensitive_probes_of_a_rejected_host_are_throttled(self):
+        """
+        A scanner probing the host for sensitive files is throttled, as on the platform's own hosts.
+
+        The rejected probes used to count toward no throttle, so a scanner could send hundreds.
+        """
+        ip = self.public_ip(10)
+        limit = self.middleware.probe_throttle.THROTTLE_LIMIT
+        for _ in range(limit):
+            with self.assertLogs(MODULE, level="WARNING"):
+                response = self.rejected("/.env", ip=ip)
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+
+        # throttled: even a path that isn't sensitive gets the 429.
+        response = self.rejected("/wp-json/", ip=ip)
+        self.assertEqual(response.status_code, HTTPStatus.TOO_MANY_REQUESTS)
+        self.assertEqual(response["Retry-After"], str(self.middleware.probe_throttle.THROTTLE_TIMEOUT))
+
+    def test_other_rejected_paths_are_not_counted(self):
+        """A rejected path that isn't sensitive, e.g. a mistyped one, counts toward no throttle."""
+        ip = self.public_ip(11)
+        limit = self.middleware.probe_throttle.THROTTLE_LIMIT
+        for _ in range(limit + 1):
+            with self.assertLogs(MODULE, level="WARNING"):
+                response = self.rejected("/jsi18n/extra/", ip=ip)
             self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)

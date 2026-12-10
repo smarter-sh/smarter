@@ -60,8 +60,17 @@ The platform's pods present no TLS client certificate, which is how Smokescreen 
 apart, so every request gets the ACL's default rule (``allow_missing_role`` in ``config.yaml``; without
 it, Smokescreen refuses every request). Its action is ``egressProxy.action``: ``report`` (stage 1) or
 ``enforce`` (stage 2). Its allowlist is ``egressProxy.allowedDomains``, the fixed hosts of ADR-038's
-inventory, plus the AWS endpoints of ``env.AWS_REGION`` and the account manager's api,
-``api.am.<root domain>``. A leading ``*.`` matches every subdomain, not the domain itself.
+inventory and of stage 1's log, plus the AWS endpoints of ``env.AWS_REGION``, the account manager's api,
+``api.am.<root domain>``, and the platform's CDN, ``cdn.<root domain>``. A leading ``*.`` matches every
+subdomain, not the domain itself.
+
+Its LLM providers are the built-in Providers' hosts only, ``BUILTIN_PROVIDER_HOSTS`` in
+``smarter.apps.provider.const``, which a test keeps in step with the list. Any other Provider's
+``base_url``, and a Proxy's own base url, which any account may set, is a host that nobody knows in
+advance, so its requests, for chats, guardrails, embeddings, model checks and Proxies, go through the
+tool worker instead (:mod:`smarter.apps.provider.egress`, ADR-038's decision 1),
+and the list never grows with the platform's users. So do the fetches of a Provider's website, terms and
+docs pages. An LLMHost's endpoint, in the cluster, is called from the app, around the proxy.
 
 Smokescreen refuses private, link-local and metadata addresses whatever the action, so a request
 through it can't reach the cluster, the VPC or the instance metadata service.
@@ -100,7 +109,9 @@ The proxy logs JSON, one ``CANONICAL-PROXY-DECISION`` line per connection and on
   ``denied by rule 'Deny: Private Range'``.
 
 It never logs a path, a query string or a header: only hosts. Alloy ships its log to Loki with the
-other pods'.
+other pods', under the component ``smarter-egress-proxy``, and keeps its addresses: the stage that
+replaces every other pod's IP addresses with ``<ip>`` skips the proxy's lines, which hold no user's
+address, only the client pods' and the hosts'.
 
 Turning It On
 -------------
