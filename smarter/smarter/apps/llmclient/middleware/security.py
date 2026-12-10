@@ -4,7 +4,7 @@ import fnmatch
 from typing import Optional
 from urllib.parse import urlparse
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.middleware.security import SecurityMiddleware as DjangoSecurityMiddleware
 
 from smarter.apps.proxy.middleware import PROXY_ID_ATTRIBUTE
@@ -16,6 +16,11 @@ from smarter.lib.django import waffle
 from smarter.lib.django.http.shortcuts import (
     SmarterHttpResponseBadRequest,
     SmarterHttpResponseServerError,
+)
+from smarter.lib.django.middleware.sensitive_files import (
+    AsyncGetResponseCallable,
+    GetResponseCallable,
+    SmarterBlockSensitiveFilesMiddleware,
 )
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -72,7 +77,10 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
        Requests where the host matches a deployed LLMClient’s domain are allowed too.
 
     6. **Fallback:**
-       All other requests are rejected with a ``400 Bad Request`` response.
+       All other requests are rejected with a ``400 Bad Request`` response. A rejected request for a
+       sensitive path counts toward the throttle of
+       :class:`~smarter.lib.django.middleware.sensitive_files.SmarterBlockSensitiveFilesMiddleware`,
+       and a throttled client gets its ``429`` instead.
 
     **Example Usage:**
 
@@ -84,6 +92,12 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
              ...
          ]
     """
+
+    def __init__(self, get_response: GetResponseCallable | AsyncGetResponseCallable):
+        super().__init__(get_response)
+        # the sensitive-files middleware's throttle, which comes after this middleware, also counts
+        # the probes that this one rejects: see process_request.
+        self.probe_throttle = SmarterBlockSensitiveFilesMiddleware(get_response)
 
     def __call__(self, request):
 
@@ -252,8 +266,25 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
         # ---------------------------------------------------------------------
         # End of the road. Reject the request with a 400 Bad Request response.
         # ---------------------------------------------------------------------
+        return self.reject(request, masked_url)
+
+    def reject(self, request: HttpRequest, masked_url: str) -> HttpResponse:
+        """
+        Reject a request for a host that Smarter doesn't serve.
+
+        Most are scanners probing an LLMClient's host for other paths, e.g. ``/wp-json/`` or ``/.env``,
+        hundreds at a time: a sensitive path counts toward the same throttle as on the platform's own
+        hosts, and a throttled client gets its ``429``.
+
+        :param request: The request.
+        :param masked_url: The request's url, with its query string masked, for the log.
+        :returns: The ``429`` if the client is throttled, otherwise a ``400``.
+        """
+        throttled = self.probe_throttle.throttle_rejected_request(request)
+        if throttled is not None:
+            return throttled
+
         # a rejected request is the client's error, a 4xx, which Django logs as a warning too ("Bad Request: ...").
-        # Most are scanners probing an LLMClient's host for other paths, e.g. /wp-json/ or /.env.
         logger.warning("%s failed security tests.", masked_url)
         return SmarterHttpResponseBadRequest(
             request=request, error_message="SecurityMiddleware() Bad Request (400) - Invalid Hostname."
