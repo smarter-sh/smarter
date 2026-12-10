@@ -15,6 +15,7 @@ from .models import Guardrail, GuardrailEvent
 
 if TYPE_CHECKING:
     from smarter.apps.llmclient.models import LLMClient
+    from smarter.apps.proxy.models import Proxy
 
 
 class GuardrailSerializer(MetaDataWithOwnershipModelSerializer):
@@ -56,16 +57,20 @@ class GuardrailSerializer(MetaDataWithOwnershipModelSerializer):
 class GuardrailEventSerializer(serializers.ModelSerializer):
     """Serializer for the smarter.apps.guardrail.models.GuardrailEvent model.
 
-    Only ``reviewed`` is writable.
+    Only ``reviewed`` is writable. The account and API key of a Proxy's caller are left out: the guardrail's owner
+    may be another account than the caller's.
     """
 
     llmclient: "serializers.SlugRelatedField[LLMClient]" = serializers.SlugRelatedField(
         read_only=True, slug_field="name"
     )
+    proxy: "serializers.SlugRelatedField[Proxy]" = serializers.SlugRelatedField(
+        read_only=True, slug_field="name"
+    )  # pyright: ignore[reportAssignmentType]
 
     class Meta:
         model = GuardrailEvent
-        fields = "__all__"
+        exclude = ["account", "key_id"]
         read_only_fields = [field.name for field in GuardrailEvent._meta.fields if field.name != "reviewed"]
 
 

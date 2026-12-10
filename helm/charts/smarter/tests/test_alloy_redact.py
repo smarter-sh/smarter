@@ -85,6 +85,23 @@ class TestAlloyRedactStages(unittest.TestCase):
         for expression, _ in STAGES:
             self.assertEqual(expression.groups, 1, expression.pattern)
 
+    def test_proxy_keeps_its_addresses(self):
+        """
+        The address stage runs on every pod's lines but the egress proxy's (#1085).
+
+        Its lines name the client pod by its address, which says which kind of pod asked for a host.
+        The selector also needs a matcher that an empty value can't match, which LogQL requires.
+        """
+        text = VALUES_PATH.read_text(encoding="utf-8")
+        match_start = text.index("stage.match {", text.index(BLOCK_START))
+        match_block = text[match_start : text.index("\n          }\n", match_start)]
+        self.assertIn(
+            'selector = "{component=~\\".+\\", component!=\\"{{ .Values.global.appName }}-egress-proxy\\"}"',
+            match_block,
+        )
+        self.assertIn('replace    = "<ip>"', match_block)
+        self.assertEqual(text.count('replace    = "<ip>"'), 1)
+
     def test_no_lookaround(self):
         """RE2 has no lookahead or lookbehind, so Alloy would refuse an expression that uses them."""
         for expression, _ in STAGES:

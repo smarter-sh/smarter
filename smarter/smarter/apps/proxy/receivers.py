@@ -240,4 +240,11 @@ def forget_proxy_hosts_of_domain(sender, custom_domain_id: int, **kwargs):
 
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.lib.django.listview.
-connect_listview_cache("Proxy", "proxy.Proxy", "provider.Provider", "secret.Secret", "customdomain.CustomDomain")
+connect_listview_cache(
+    "Proxy",
+    "proxy.Proxy",
+    "provider.Provider",
+    "secret.Secret",
+    "customdomain.CustomDomain",
+    "proxy.ProxyGuardrails",
+)

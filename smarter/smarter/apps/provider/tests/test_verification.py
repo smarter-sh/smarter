@@ -248,9 +248,10 @@ class TestProviderModelVerification(ProviderTestBase):
         self.assertFalse(model_checks.verify_model_code_interpreter(provider_model=self.model))
 
     def test_api_key(self):
-        """Test that the checks give the openai client the provider's api key."""
-        model_checks.verify_model_streaming(provider_model=self.model)
-        self.assertEqual(self.openai.api_key, API_KEY)
+        """Test that the checks point the openai client at the provider, with its api key, through the egress rule."""
+        with patch.object(model_checks, "configure_openai_module") as configure:
+            model_checks.verify_model_streaming(provider_model=self.model)
+        configure.assert_called_once_with(self.model.provider.base_url, API_KEY)
 
     def test_summarization(self):
         """Test that a summary of 10 words or less succeeds."""
