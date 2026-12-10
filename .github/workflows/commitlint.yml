@@ -193,9 +193,9 @@ jobs:
           FIRST: ${{ github.event.pull_request.base.sha }}
           LAST: ${{ github.event.pull_request.head.sha }}
         run: |
-          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Use imperative mood (e.g. add, fix, update), keep the description lowercase with no trailing period, and keep each header under 72 characters. Answer with one suggested message per commit, and nothing else." > prompt.txt
           echo "" >> prompt.txt
-          git log --format=%B "$FIRST..$LAST" >> prompt.txt
+          git log --format=%B "$FIRST..$LAST" | head -c 2000 >> prompt.txt
       
       - name: Ask the AI
         id: ai
@@ -256,10 +256,10 @@ jobs:
       
           To fix your newest commit's message: git commit --amend
           To fix an older commit's message: git rebase -i
-          Then update this pull request: git push --force-with-lease"
+          Then update this pull request: git push --force-with-lease
 
-          An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          ### Suggested Commit Messages (review before using)
+          > $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
