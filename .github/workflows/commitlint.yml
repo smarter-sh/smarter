@@ -72,9 +72,9 @@ jobs:
     # "runs-on:" above.
     #
     # ----- UNCOMMENT FROM HERE -----
-    # permissions:
-    #   contents: read
-    #   pull-requests: write
+    permissions:
+      contents: read
+      pull-requests: write
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -117,12 +117,12 @@ jobs:
       #     failed.
       #
       # ----- UNCOMMENT FROM HERE -----
-      # - name: Check the commit messages
-      #   id: lint
-      #   env:
-      #     FIRST: ${{ github.event.pull_request.base.sha }}
-      #     LAST: ${{ github.event.pull_request.head.sha }}
-      #   run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
+      - name: Check the commit messages
+        id: lint
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -185,24 +185,24 @@ jobs:
       # https://github.com/actions/ai-inference
       #
       # ----- UNCOMMENT FROM HERE -----
-      # - name: Write the prompt for the AI
-      #   if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      #   env:
-      #     FIRST: ${{ github.event.pull_request.base.sha }}
-      #     LAST: ${{ github.event.pull_request.head.sha }}
-      #   run: |
-      #     echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
-      #     echo "" >> prompt.txt
-      #     git log --format=%B "$FIRST..$LAST" >> prompt.txt
-      #
-      # - name: Ask the AI
-      #   id: ai
-      #   if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      #   continue-on-error: true
-      #   uses: actions/ai-inference@v1
-      #   with:
-      #     model: openai/gpt-4.1-mini
-      #     prompt-file: prompt.txt
+      - name: Write the prompt for the AI
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+          echo "" >> prompt.txt
+          git log --format=%B "$FIRST..$LAST" >> prompt.txt
+      
+      - name: Ask the AI
+        id: ai
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/ai-inference@v1
+        with:
+          model: openai/gpt-4.1-mini
+          prompt-file: prompt.txt
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -237,22 +237,26 @@ jobs:
       # value through env: is the safe habit.
       #
       # ----- UNCOMMENT FROM HERE -----
-      # - name: Comment on the pull request
-      #   if: ${{ failure() && steps.lint.outcome == 'failure' }}
-      #   continue-on-error: true
-      #   env:
-      #     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      #     GH_REPO: ${{ github.repository }}
-      #     PR_NUMBER: ${{ github.event.pull_request.number }}
-      #     RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      #   run: |
-      #     gh pr comment "$PR_NUMBER" --body "At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
-      #
-      #     See which commit failed, and why: $RUN_URL
-      #
-      #     To fix your newest commit's message: git commit --amend
-      #     To fix an older commit's message: git rebase -i
-      #     Then update this pull request: git push --force-with-lease"
+      - name: Comment on the pull request
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
+          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+      
+          See which commit failed, and why: $RUN_URL
+      
+          To fix your newest commit's message: git commit --amend
+          To fix an older commit's message: git rebase -i
+          Then update this pull request: git push --force-with-lease"
+          An AI suggests these messages (check them before you use them):
+          $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
