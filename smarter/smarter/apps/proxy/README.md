@@ -31,15 +31,23 @@ Key features:
   (Anthropic), `x-goog-api-key` (Gemini) or `api-key` (Azure OpenAI)
 - `allowedPaths`, to limit callers to e.g. the inference endpoints
 - budget controls: a budget's resource lock refuses requests with 402
+- Guardrails (`spec.guardrails`) on the caller's latest message and the
+  provider's answer, streamed or not, for chat/completions, completions,
+  responses, Anthropic's messages and Gemini's generateContent. A block is
+  refused in the provider API's own error format
 - token usage is read from responses, including streams, and charged to the
   Proxy, the caller and the caller's account
 - built-in Proxies for the built-in Providers, which every account may use
 
 ## Layout
 
-- `models.py`: the `Proxy` Django ORM model
+- `models/`: the `Proxy` Django ORM model, `ProxyGuardrails`, and the usage
+  reports' models
 - `manifest/`: the Proxy manifest's Pydantic models, and its CLI broker
 - `services.py`: the passthrough, `resolve_proxy()` and `ProxyForwarder`
+- `guardrails/`: where each provider API keeps its text (`formats.py`), and
+  `ProxyGuardrailScreen` (`screen.py`), which runs the Proxy's guardrails on
+  each request and answer
 - `authentication.py`: callers' Smarter API keys, in any SDK's header
 - `api/v1/`: the passthrough endpoint, `/api/v1/proxy/<name>/<path>`
 - `api/web/`: the web console's list api, which the Prompt Passthrough page

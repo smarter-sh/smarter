@@ -26,6 +26,7 @@ single :class:`~smarter.apps.provider.services.text_completion.contracts.Pipelin
 
 import time
 from typing import TYPE_CHECKING, Iterable, Optional
+from uuid import UUID
 
 from smarter.apps.guardrail.models import (
     Guardrail,
@@ -55,7 +56,9 @@ from .strategies.base import StrategyContext
 from .text_extraction import read_segment
 
 if TYPE_CHECKING:
+    from smarter.apps.account.models import Account
     from smarter.apps.llmclient.models import LLMClient
+    from smarter.apps.proxy.models import Proxy
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
@@ -102,8 +105,12 @@ class GuardrailPipeline:
     :param llmclient: The LLMClient of the prompt, for the events.
     :param session_key: The session key of the prompt, for the events.
     :param record_events: Whether to record events. False for dry runs.
+    :param proxy: The Proxy that relays the request, for the events.
+    :param account: The account of the Proxy's caller, for the events.
+    :param key_id: The key_id of the Smarter API key that sent the Proxy's request, for the events.
     """
 
+    # pylint: disable=too-many-arguments
     def __init__(
         self,
         guardrails: Iterable[Guardrail],
@@ -111,11 +118,17 @@ class GuardrailPipeline:
         llmclient: Optional["LLMClient"] = None,
         session_key: Optional[str] = None,
         record_events: bool = True,
+        proxy: Optional["Proxy"] = None,
+        account: Optional["Account"] = None,
+        key_id: Optional[UUID] = None,
     ):
         self.guardrails = sorted((g for g in guardrails if g.is_active), key=lambda g: (g.priority, g.pk or 0))
         self.llmclient = llmclient
         self.session_key = session_key
         self.record_events = record_events
+        self.proxy = proxy
+        self.account = account
+        self.key_id = key_id
         self._engine = GuardrailEngine()
 
     @classmethod
@@ -131,6 +144,25 @@ class GuardrailPipeline:
         from smarter.apps.llmclient.models import LLMClientGuardrails
 
         return cls(LLMClientGuardrails.guardrails_for(llmclient), llmclient=llmclient, session_key=session_key)
+
+    @classmethod
+    def for_proxy(
+        cls, proxy: "Proxy", account: Optional["Account"] = None, key_id: Optional[UUID] = None
+    ) -> "GuardrailPipeline":
+        """
+        Return a pipeline for the guardrails of a Proxy, as listed in its manifest's ``spec.guardrails``.
+
+        :param proxy: The Proxy, whose guardrails the pipeline runs and records events for.
+        :param account: The account of the caller whose request the Proxy relays, for the events.
+        :param key_id: The key_id of the caller's Smarter API key, or None, for the events.
+        :returns: The pipeline.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.proxy.models import ProxyGuardrails
+
+        guardrails = ProxyGuardrails.guardrails_for(proxy)
+        pipeline = cls(guardrails, proxy=proxy, account=account, key_id=key_id)
+        return pipeline
 
     def guardrails_for(self, stage: GuardrailStage) -> list[Guardrail]:
         """Return the pipeline's guardrails that run on a stage."""
@@ -158,7 +190,14 @@ class GuardrailPipeline:
         """Record an event, unless this is a dry run."""
         if not self.record_events:
             return None
-        return record_event(llmclient=self.llmclient, session_key=self.session_key, **kwargs)
+        return record_event(
+            llmclient=self.llmclient,
+            session_key=self.session_key,
+            proxy=self.proxy,
+            account=self.account,
+            key_id=self.key_id,
+            **kwargs,
+        )
 
     # pylint: disable=too-many-locals
     def _run(self, *, payload: SmarterDictType, stage: GuardrailStage, request_uid: Optional[str]) -> PipelineResult:

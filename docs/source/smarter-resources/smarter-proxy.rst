@@ -22,6 +22,9 @@ Because every request passes through Smarter, Proxies also give you:
 - **Path restrictions**, e.g. to allow chat completions and embeddings, but not the provider
   account's files, fine-tuning jobs or settings.
 - **Budget controls.** A budget's resource lock refuses requests.
+- **Guardrails and content moderation.** One set of :doc:`Guardrails <smarter-guardrail>` in
+  front of every AI vendor: they screen each prompt before it reaches the provider, and each
+  answer before it reaches the caller. See `Guardrails`_.
 - **Usage accounting.** The tokens of each request, as the provider reports them, are charged
   to the Proxy, the caller, and the caller's account.
 
@@ -35,6 +38,7 @@ Because every request passes through Smarter, Proxies also give you:
    - :doc:`Smarter Provider <smarter-provider>`: a Proxy forwards to a Provider's API.
    - :doc:`Smarter Secret <smarter-secret>`: a Proxy's provider API key is a Secret.
    - :doc:`Smarter API keys <smarter-authtoken>`: callers authenticate with one.
+   - :doc:`Smarter Guardrail <smarter-guardrail>`: a Proxy's guardrails screen its traffic.
 
 How It Works
 ------------
@@ -52,11 +56,15 @@ it is a path relative to the Proxy's base URL, e.g. ``chat/completions``. For ea
    Proxy, else their account's, else the built-in one.
 2. Refuses the request if the Proxy is inactive, the path is not one of its ``allowedPaths``, or
    a budget forbids it.
-3. Removes the caller's credentials, cookies, and connection headers, adds the Proxy's
+3. Runs the Proxy's input guardrails on the caller's latest message. A guardrail that blocks it
+   refuses the request, which never reaches the provider. See `Guardrails`_.
+4. Removes the caller's credentials, cookies, and connection headers, adds the Proxy's
    ``headers``, and adds the provider's API key from the Proxy's Secret.
-4. Sends the request to ``<baseUrl><path>``, with the query string and body as they are, and
-   returns the provider's status, headers and body. Server-sent event streams are streamed.
-5. Reads the token usage from the response, or from the stream as it ends, and charges it.
+5. Sends the request to ``<baseUrl><path>``, with the query string as it is, and the body as it
+   is, or as the guardrails redacted it, and returns the provider's status, headers and body.
+   Server-sent event streams are streamed. The Proxy's output guardrails screen the answer first.
+6. Reads the token usage from the response, or from the stream as it ends, and charges it, with
+   the tokens of the guardrails' own LLM calls.
 
 Errors of the provider, e.g. a 429 rate limit, are returned to the caller as they are.
 
@@ -229,8 +237,91 @@ Manifest Reference
      - The name of a :doc:`CustomDomain <smarter-custom-domain>` of your account, e.g.
        ``llm_example_com``, on which the Proxy is also served, at ``https://<name>.<domain>/``. See
        `Custom Domains`_.
+   * - ``spec.guardrails``
+     - none
+     - The names of the :doc:`Guardrails <smarter-guardrail>` that screen the Proxy's requests
+       and answers, e.g. ``pii_redaction_input``. Each must be yours, or shared with you, such as
+       Smarter's built-in guardrails. See `Guardrails`_.
 
 Unknown fields are refused, to catch typos.
+
+.. _smarter-proxy-guardrails:
+
+Guardrails
+----------
+
+A Proxy's ``spec.guardrails`` puts :doc:`Guardrails <smarter-guardrail>`, the same ones that
+protect an LLMClient's prompts, in front of a provider's API. Because every request of every SDK
+passes through the Proxy, an organization can put one consistent set of rules in front of every
+AI vendor: PII redaction, prompt injection and jailbreak detection, content moderation, an LLM
+judge of its own policy, and so on.
+
+.. code-block:: yaml
+
+    spec:
+      provider: anthropic
+      guardrails:
+        - pii_redaction_input
+        - prompt_injection_keyword_input
+        - moderation_output
+
+- **Input guardrails** run on the caller's latest user message, after the Proxy's authentication,
+  allowed paths and budgets, and before the provider is called. They don't screen the system
+  prompt, nor the earlier turns of the conversation, which were screened when they were new. A
+  guardrail that blocks the message refuses the request with a 400 Bad Request, whose body is in
+  the provider API's own error format, so that the provider's SDK raises it like any request that
+  the provider refuses. The request never reaches the provider, and costs nothing. A guardrail
+  that redacts the message changes it in the request that is sent.
+- **Output guardrails** run on the provider's answer before it is returned: a block replaces it
+  with the same error, and a redaction is written into it. Only successful answers are screened:
+  a provider's error is returned as it is. The tokens of a blocked answer are still charged,
+  since the provider was paid for them.
+- **Streamed answers** (``"stream": true``) are screened whole. When the Proxy has output
+  guardrails, Smarter reads the provider's stream to its end, screens it, and only then returns
+  it, as one server-sent event stream, so that a blocked or redacted answer never reaches the
+  caller, even where the text that a guardrail matches is split across the stream's events. The
+  cost is latency: the caller's first token arrives when the provider's last one does, as if the
+  answer had not been streamed. A Proxy with input guardrails only still streams the answer as
+  it arrives. A redacted stream keeps the provider's events, with the redacted text in the first
+  piece of each answer and the other pieces emptied, so that the SDK, which adds the pieces up,
+  gets the redacted text.
+- **Every intervention is recorded** as a guardrail event, as for an LLMClient, with the Proxy,
+  and the caller's account and Smarter API key. Flagged and escalated events await review in the
+  Smarter admin, with those of LLMClients, and a Guardrail's events, at
+  ``/api/v1/guardrails/<id>/events/``, name the Proxy whose traffic triggered each one. A
+  blocked request is also in the Proxy's journal and usage reports, with its 400 status.
+- **The guardrails' own LLM calls are charged** like the relayed request: the tokens of an LLM
+  judge, or of the embeddings of a semantic guardrail, are charged to the Proxy, the caller, their
+  account and their API key, priced by the guardrail's provider.
+
+The guardrails screen the APIs that carry a conversation, wherever the Proxy's base URL puts them:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Path
+     - The caller's message
+     - The answer
+   * - ``chat/completions``
+     - the latest ``user`` message's ``content``, a string or ``text`` parts
+     - each choice's ``message.content`` and ``refusal``; a stream's ``delta.content``
+   * - ``completions``
+     - ``prompt``, a string or a list of strings
+     - each choice's ``text``
+   * - ``responses``
+     - ``input``, a string, or the latest ``user`` message's ``input_text`` parts
+     - each message's ``output_text`` and ``refusal`` parts; a stream's
+       ``response.output_text.delta`` events, and those that repeat the whole text
+   * - ``messages`` (Anthropic)
+     - the latest ``user`` message's ``content``, a string or ``text`` blocks
+     - each ``text`` block; a stream's ``text_delta`` events
+   * - ``models/<model>:generateContent``, ``:streamGenerateContent`` (Gemini)
+     - the latest ``user`` content's ``parts``
+     - each candidate's ``parts``, in a stream with ``alt=sse`` or a JSON array
+
+Other paths, e.g. ``embeddings``, ``models`` or ``messages/count_tokens``, are relayed
+unscreened.
 
 Custom Domains
 --------------
@@ -322,6 +413,10 @@ Errors of Smarter's own are JSON, in the shape that the OpenAI and Anthropic SDK
    * - Status
      - Code
      - Meaning
+   * - 400
+     - ``content_filter``
+     - A guardrail blocked the request, or the provider's answer. The body is in the provider API's
+       own error format: see `Guardrails`_.
    * - 401
      -
      - The Smarter API key is missing, invalid or inactive.
@@ -547,6 +642,7 @@ Technical Reference
    proxy/caching
    proxy/const
    proxy/exceptions
+   proxy/guardrails
    proxy/hosts
    proxy/journal
    proxy/middleware

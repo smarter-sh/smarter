@@ -5,8 +5,9 @@ Smarter API Proxy Manifest handler.
 The broker implements the ``smarter`` CLI commands for Proxies:
 
 - ``apply``: create or update the Proxy from its manifest. ``spec.provider`` and ``spec.apiKey``
-  are resolved to the Provider and Secret of those names that the user may read, and
-  ``spec.customDomain`` to the CustomDomain of that name in the user's account.
+  are resolved to the Provider and Secret of those names that the user may read,
+  ``spec.customDomain`` to the CustomDomain of that name in the user's account, and
+  ``spec.guardrails`` to the Guardrails of those names that the user may use.
 - ``describe``: the manifest, with the Proxy's URL (its custom domain's, once the domain is verified),
   and the URL and Secret it forwards with.
 - ``get``: the Proxies that the user may read, including the built-in ones.
@@ -27,6 +28,7 @@ from rest_framework.serializers import ModelSerializer
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.provider.models import Provider
 from smarter.apps.proxy.caching import invalidate_all_cached_proxies_for_user_profile
 from smarter.apps.proxy.custom_domains import (
@@ -44,7 +46,7 @@ from smarter.apps.proxy.manifest.models.proxy.spec import (
     SAMProxySpecAuth,
 )
 from smarter.apps.proxy.manifest.models.proxy.status import SAMProxyStatus
-from smarter.apps.proxy.models import Proxy
+from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.apps.proxy.serializers import ProxySerializer
 from smarter.apps.proxy.services import resolve_proxy
 from smarter.apps.proxy.signals import broker_ready
@@ -94,6 +96,22 @@ def proxy_spec_to_django_orm(spec: SAMProxySpec) -> SmarterDictType:
     }
 
 
+def guardrail_names(proxy: Proxy) -> list[str]:
+    """
+    The names of a Proxy's Guardrails, as its ``spec.guardrails`` lists them.
+
+    :param proxy: The Proxy.
+    :returns: The names, in order of the Guardrails' priority.
+    """
+    links = (
+        ProxyGuardrails.objects.filter(proxy=proxy)
+        .select_related("guardrail")
+        .order_by("guardrail__priority", "guardrail__id")
+    )
+    names = [link.guardrail.name for link in links]
+    return names
+
+
 def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
     """The spec of a Proxy, as it would be applied: its Secret is named only if it is the Proxy's own."""
     return SAMProxySpec(
@@ -107,6 +125,7 @@ def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
         isActive=proxy.is_active,
         journalBodies=proxy.journal_bodies,
         customDomain=proxy.custom_domain.name if proxy.custom_domain else None,
+        guardrails=guardrail_names(proxy) if proxy.pk else None,
     )
 
 
@@ -304,6 +323,50 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             ) from e
         return custom_domain
 
+    def resolve_guardrail(self, name: str) -> Guardrail:
+        """
+        The Guardrail named in spec.guardrails, the nearest that the user may use.
+
+        Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
+        built-in guardrails of the Smarter admin user. See :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+
+        :param name: The Guardrail's name.
+        :returns: The Guardrail.
+        :raises SAMBrokerNotFoundError: if the user may use no Guardrail of that name.
+        """
+        if not self.user_profile:
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
+        guardrail: Optional[Guardrail] = resolve_by_name_or_none(
+            Guardrail.objects, name, self.user_profile  # type: ignore[arg-type]
+        )
+        if guardrail is None:
+            raise SAMBrokerNotFoundError(
+                f"spec.guardrails: Guardrail {name} not found, or not shared with {self.user_profile}.",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
+        return guardrail
+
+    def apply_guardrails(self, proxy: Proxy, names: list[str]) -> None:
+        """
+        Link the Proxy to the Guardrails of spec.guardrails: add those that are missing, and remove the others.
+
+        :param proxy: The Proxy, saved.
+        :param names: The Guardrails' names.
+        :raises SAMBrokerNotFoundError: if the user may use no Guardrail of one of the names.
+        """
+        guardrails = [self.resolve_guardrail(name) for name in names]
+        wanted_ids = {guardrail.pk for guardrail in guardrails}
+        for link in ProxyGuardrails.objects.filter(proxy=proxy).select_related("guardrail"):
+            if link.guardrail_id in wanted_ids:  # type: ignore[attr-defined]
+                continue
+            link.delete()
+            logger.debug("detached Guardrail %s from Proxy %s", link.guardrail.name, proxy.name)
+        for guardrail in guardrails:
+            _, created = ProxyGuardrails.objects.get_or_create(proxy=proxy, guardrail=guardrail)
+            if created:
+                logger.debug("attached Guardrail %s to Proxy %s", guardrail.name, proxy.name)
+
     def check_custom_host_is_free(self, proxy: Proxy) -> None:
         """
         Refuse a custom host that another Proxy, or an LLMClient, already has.
@@ -442,6 +505,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             timeout=120,
             isActive=True,
             journalBodies=True,
+            guardrails=["pii_redaction_input", "moderation_output"],
         )
         status = SAMProxyStatus(
             accountNumber=required(
@@ -528,6 +592,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
                 raise SAMProxyBrokerError(
                     f"Failed to apply {self.kind} {self.manifest.metadata.name}: {e}", thing=self.kind, command=command
                 ) from e
+            self.apply_guardrails(proxy, self.manifest.spec.guardrails or [])
         self._proxy = proxy
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
@@ -577,11 +642,11 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     @classmethod
     def references(cls, instance: Proxy) -> SAMDependents:
-        """Return the resources that a Proxy uses: its Provider, the Secret of its api key, and its CustomDomain.
+        """Return the resources that a Proxy uses: its Provider, the Secret of its api key, its CustomDomain and Guardrails.
 
         :param instance: The Proxy.
         :type instance: Proxy
-        :return: Its Provider, Secret and CustomDomain.
+        :return: Its Provider, Secret, CustomDomain and Guardrails.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
@@ -593,6 +658,12 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             (SAMKinds.PROVIDER.value, Provider.objects.filter(pk=instance.provider_id)),  # type: ignore[attr-defined]
             (SAMKinds.SECRET.value, rows_with_pk(Secret.objects, instance.api_key_secret_id)),
             (SAMKinds.CUSTOM_DOMAIN.value, rows_with_pk(CustomDomain.objects, instance.custom_domain_id)),  # type: ignore[attr-defined]
+            (
+                SAMKinds.GUARDRAIL.value,
+                Guardrail.objects.filter(
+                    id__in=ProxyGuardrails.objects.filter(proxy_id=instance.pk).values("guardrail_id")
+                ),
+            ),
         ]
 
     @memoized_dependencies
@@ -669,6 +740,7 @@ __all__ = [
     "SAMProxyBroker",
     "SAMProxyBrokerError",
     "django_orm_to_proxy_spec",
+    "guardrail_names",
     "proxy_spec_to_django_orm",
     "proxy_url",
 ]

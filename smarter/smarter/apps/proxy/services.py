@@ -7,16 +7,20 @@ forwards the caller's request:
 
 1. It checks that the Proxy is active, that the path is one of its ``allowedPaths``, and that
    no budget forbids the charge.
-2. It removes the caller's credentials, cookies and hop-by-hop headers, adds the Proxy's
+2. It runs the Proxy's input guardrails (``spec.guardrails``) on the caller's latest message: a block is refused
+   in the provider API's own error format, and the provider is never called. See
+   :mod:`smarter.apps.proxy.guardrails`.
+3. It removes the caller's credentials, cookies and hop-by-hop headers, adds the Proxy's
    ``headers``, and adds the provider's API key from the Proxy's Secret.
-3. It sends the request to the provider, and returns the provider's response as it is:
+4. It sends the request to the provider, and returns the provider's response as it is:
    status, headers and body. Server-sent event streams, e.g. ``"stream": true``, are streamed. A
    provider at a host that isn't a built-in Provider's or an LLMHost's is called through the tool
    worker (ADR-038, :mod:`smarter.apps.provider.egress`), whose response arrives whole: its stream
-   comes as one chunk.
-4. It reads the token usage from the response, and charges it to the Proxy, the caller, and the
-   caller's account.
-5. It journals the request: its method, path, status and usage, and, while the Proxy's
+   comes as one chunk. If the Proxy has output guardrails, the answer, streamed or not, is read whole
+   and screened first: a block replaces it with an error, and a redaction is written into it.
+5. It reads the token usage from the response, and charges it, and the tokens of the guardrails' own
+   LLM calls, to the Proxy, the caller, and the caller's account.
+6. It journals the request: its method, path, status and usage, and, while the Proxy's
    ``journal_bodies`` is on, the request's and the response's bodies. See :mod:`smarter.apps.proxy.journal`.
 
 The HTTP client is `httpx <https://www.python-httpx.org/>`_. Tests replace its transport with
@@ -71,6 +75,7 @@ from .exceptions import (
     ProxyUpstreamError,
     ProxyUpstreamTimeoutError,
 )
+from .guardrails.screen import ProxyGuardrailScreen
 from .journal import (
     BodyCapture,
     journal_error,
@@ -340,7 +345,11 @@ class SSEUsageReader:
 # Charges
 ###############################################################################
 def record_charges(
-    proxy: Proxy, user_profile: UserProfile, usage: Usage, api_key: Optional[SmarterAuthToken] = None
+    proxy: Proxy,
+    user_profile: UserProfile,
+    usage: Usage,
+    api_key: Optional[SmarterAuthToken] = None,
+    provider: Optional[str] = None,
 ) -> None:
     """
     Charge a request's tokens to the Proxy, its Provider, the caller, the caller's account, and the API key that sent it.
@@ -351,10 +360,14 @@ def record_charges(
     :param user_profile: The caller.
     :param usage: The request's token usage.
     :param api_key: The Smarter API key that authenticated the request, or None, e.g. in the web console.
+    :param provider: The name of the Provider that priced the tokens, if not the Proxy's, e.g. a guardrail's LLM
+        judge's.
     """
     # pylint: disable=C0415
     from smarter.apps.account.tasks.queue import queue_create_charge
 
+    if provider is None and proxy.provider_id:  # type: ignore[attr-defined]
+        provider = proxy.provider.name
     for resource_locator in budget_resource_locators(proxy, user_profile, api_key):
         try:
             queue_create_charge(
@@ -363,12 +376,50 @@ def record_charges(
                 usage.prompt_tokens,
                 usage.completion_tokens,
                 usage.total_tokens,
-                provider=proxy.provider.name if proxy.provider_id else None,  # type: ignore[attr-defined]
+                provider=provider,
                 model=usage.model,
             )
         # pylint: disable=broad-except
         except Exception as e:
             logger.error("failed to charge %s: %s", resource_locator, e)
+
+
+def response_usage(content: bytes, content_type: str) -> Optional[Usage]:
+    """
+    The token usage of a whole response: a JSON body, or a whole server-sent event stream.
+
+    :param content: The response's body.
+    :param content_type: Its content type.
+    :returns: The usage, or None if it reports none.
+    """
+    if content_type.startswith("text/event-stream"):
+        reader = SSEUsageReader()
+        reader.feed(content)
+        reader.close()
+        return reader.usage or None
+    if "json" not in content_type:
+        return None
+    try:
+        usage = extract_usage(json.loads(content))
+    except (ValueError, TypeError):
+        usage = None
+    return usage
+
+
+def with_content_type(headers: list[tuple[str, str]], content_type: str) -> list[tuple[str, str]]:
+    """
+    Response headers, with their content type replaced.
+
+    :param headers: The headers.
+    :param content_type: The new content type.
+    :returns: The headers, without their own content type, followed by the new one.
+    """
+    retval = []
+    for name, value in headers:
+        if name.lower() != "content-type":
+            retval.append((name, value))
+    retval.append(("Content-Type", content_type))
+    return retval
 
 
 def budget_resource_locators(
@@ -467,6 +518,8 @@ class ProxyForwarder:
         self.smarter_api_key = smarter_api_key
         self.query_string = ""
         self.request_body = b""
+        # replaced by forward(), once it knows the request's path.
+        self.screen = ProxyGuardrailScreen(proxy, user_profile, smarter_api_key)
 
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} proxy={self.proxy.name} user_profile={self.user_profile}>"
@@ -530,14 +583,16 @@ class ProxyForwarder:
         :param query_string: The request's query string, which is forwarded as it is.
         :param headers: The request's headers.
         :param body: The request's body, which is forwarded as it is.
-        :raises ProxyError: if the request is refused, or the provider cannot be reached. A
-            provider's error response is not an exception: it is returned as it is.
+        :raises ProxyError: if the request is refused, e.g. by a guardrail, or the provider cannot be
+            reached. A provider's error response is not an exception: it is returned as it is.
         """
         started = time.monotonic()
         self.query_string = query_string
         self.request_body = body
+        self.screen = ProxyGuardrailScreen(self.proxy, self.user_profile, self.smarter_api_key, path)
         try:
             url = self.check(path)
+            body = self.screen_request(body)
             if query_string:
                 url = f"{url}?{query_string}"
             request_headers = forwarded_request_headers(self.proxy, headers, self.api_key())
@@ -571,35 +626,91 @@ class ProxyForwarder:
 
         headers_out = returned_response_headers(self.proxy, upstream.headers)
         content_type = upstream.headers.get("content-type", "")
-        if content_type.startswith("text/event-stream"):
+        is_stream = content_type.startswith("text/event-stream")
+        if is_stream and not self.screen.screens_response(upstream.status_code):
             response: HttpResponseBase = StreamingHttpResponse(
                 stream_asynchronously(self._stream(client, upstream, method, path, started)),
                 status=upstream.status_code,
             )
         else:
-            try:
-                content = upstream.read()
-            except httpx.HTTPError as e:
-                error = ProxyUpstreamError(f"Proxy {self.proxy.name}: the provider's response was interrupted: {e}")
-                self._failed(method, path, error, started)
-                raise error from e
-            finally:
-                upstream.close()
-                client.close()
-            usage = None
-            if "json" in content_type:
-                try:
-                    usage = extract_usage(json.loads(content))
-                except (ValueError, TypeError):
-                    usage = None
-            captured = BodyCapture(self.proxy.journal_bodies)
-            captured.feed(content)
-            self._completed(method, path, upstream.status_code, usage, started, captured, content_type)
-            response = HttpResponse(content, status=upstream.status_code)
+            response, blocked = self._read_whole(client, upstream, method, path, started)
+            if blocked:
+                headers_out = with_content_type(headers_out, "application/json")
         # Django's default content type is replaced by the provider's.
         del response.headers["Content-Type"]
         _set_headers(response, headers_out)
         return response
+
+    def screen_request(self, body: bytes) -> bytes:
+        """
+        Run the Proxy's input guardrails on the request, and charge their LLM calls.
+
+        :param body: The request's body.
+        :returns: The body to send, which the guardrails may have redacted. It is also the body that is journaled.
+        :raises ProxyGuardrailBlockedError: if a guardrail blocked the request.
+        """
+        try:
+            screened = self.screen.screen_request(body)
+        finally:
+            self.charge_guardrails()
+        self.request_body = screened
+        return screened
+
+    def charge_guardrails(self) -> None:
+        """Charge the tokens of the guardrails' LLM calls, e.g. an LLM judge's, like the request's."""
+        for guardrail_usage in self.screen.take_usage():
+            usage = Usage(
+                guardrail_usage.prompt_tokens,
+                guardrail_usage.completion_tokens,
+                guardrail_usage.total_tokens,
+                guardrail_usage.model,
+            )
+            record_charges(
+                self.proxy, self.user_profile, usage, self.smarter_api_key, provider=guardrail_usage.provider
+            )
+
+    def _read_whole(
+        self, client: httpx.Client, upstream: httpx.Response, method: str, path: str, started: float
+    ) -> tuple[HttpResponse, bool]:
+        """
+        Read the provider's whole response, screen it with the Proxy's output guardrails, and charge and journal it.
+
+        :param client: The HTTP client, which is closed.
+        :param upstream: The provider's response, which is closed.
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param started: When the request started, from :func:`time.monotonic`.
+        :returns: The response to return, and whether a guardrail blocked it, in which case its body is the error,
+            in JSON.
+        :raises ProxyUpstreamError: if the provider's response was interrupted.
+        """
+        content_type = upstream.headers.get("content-type", "")
+        try:
+            content = upstream.read()
+        except httpx.HTTPError as e:
+            error = ProxyUpstreamError(f"Proxy {self.proxy.name}: the provider's response was interrupted: {e}")
+            self._failed(method, path, error, started)
+            raise error from e
+        finally:
+            upstream.close()
+            client.close()
+        usage = response_usage(content, content_type)
+        status = upstream.status_code
+        blocked = False
+        if self.screen.screens_response(status):
+            screened = self.screen.screen_response(content, content_type)
+            self.charge_guardrails()
+            content = screened.content
+            if screened.blocked is not None:
+                blocked = True
+                content = json.dumps(screened.blocked.to_dict()).encode()
+                status = int(screened.blocked.status)
+                content_type = "application/json"
+        captured = BodyCapture(self.proxy.journal_bodies)
+        captured.feed(content)
+        self._completed(method, path, status, usage, started, captured, content_type)
+        response = HttpResponse(content, status=status)
+        return response, blocked
 
     def _stream(
         self, client: httpx.Client, upstream: httpx.Response, method: str, path: str, started: float
@@ -790,6 +901,8 @@ __all__ = [
     "proxies_for",
     "record_charges",
     "resolve_proxy",
+    "response_usage",
     "returned_response_headers",
     "stream_asynchronously",
+    "with_content_type",
 ]

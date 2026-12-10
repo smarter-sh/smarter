@@ -66,8 +66,8 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
     """
     GuardrailEvent model admin: the review queue of guardrails.
 
-    Events are read only, except ``reviewed``. A user sees the events of the guardrails, and of
-    the LLMClients, that they own.
+    Events are read only, except ``reviewed``. A user sees the events of the guardrails, the
+    LLMClients and the Proxies that they own.
     """
 
     model = GuardrailEvent
@@ -76,6 +76,7 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
         "created_at",
         "guardrail_name",
         "llmclient",
+        "proxy",
         "stage",
         "category",
         "disposition",
@@ -110,9 +111,10 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
         return False
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership of the guardrail or the LLMClient, and role."""
+        """Visibility is determined by ownership of the guardrail, the LLMClient or the Proxy, and role."""
         # pylint: disable=import-outside-toplevel
         from smarter.apps.llmclient.models import LLMClient
+        from smarter.apps.proxy.models import Proxy
 
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -120,7 +122,8 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
             return qs.none()
         guardrails = Guardrail.objects.with_ownership_permission_for(user=user).values("id")
         llmclients = LLMClient.objects.with_ownership_permission_for(user=user).values("id")
-        return qs.filter(Q(guardrail__in=guardrails) | Q(llmclient__in=llmclients))
+        proxies = Proxy.objects.with_ownership_permission_for(user=user).values("id")  # type: ignore[attr-defined]
+        return qs.filter(Q(guardrail__in=guardrails) | Q(llmclient__in=llmclients) | Q(proxy__in=proxies))
 
     @admin.action(description="Mark the selected events as reviewed")
     def mark_reviewed(self, request, queryset):

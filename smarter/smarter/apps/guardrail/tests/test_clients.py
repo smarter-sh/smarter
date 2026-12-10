@@ -19,8 +19,11 @@ from smarter.apps.guardrail.services.exceptions import (
 )
 from smarter.apps.guardrail.services.strategies.clients import (
     JUDGE_SYSTEM_MESSAGE,
+    GuardrailUsage,
     OpenAIGuardrailClient,
     default_client_for,
+    metered_usage,
+    record_usage,
 )
 from smarter.lib.openai.model_quirks import DEFAULT_TEMPERATURE_ONLY_MODELS
 
@@ -78,6 +81,43 @@ class TestGuardrailClients(GuardrailTestBase):
         # the text under judgement may try to instruct the judge, so the system message forbids it
         self.assertEqual(kwargs["messages"][0], {"role": "system", "content": JUDGE_SYSTEM_MESSAGE})
         self.assertEqual(kwargs["messages"][1], {"role": "user", "content": "prompt"})
+
+    def test_usage_is_metered(self):
+        """The tokens of the judge's and the embeddings' calls are recorded in a metered_usage context only."""
+        client, sdk = self.client()
+        client.provider_name = "test_provider"
+        message = SimpleNamespace(content='{"triggered": false}')
+        judge_usage = SimpleNamespace(prompt_tokens=40, completion_tokens=6, total_tokens=46)
+        sdk.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(message=message)], usage=judge_usage
+        )
+        embed_usage = SimpleNamespace(prompt_tokens=8, total_tokens=8)
+        sdk.embeddings.create.return_value = SimpleNamespace(
+            data=[SimpleNamespace(index=0, embedding=[1.0])], usage=embed_usage
+        )
+        client.judge("prompt", model="test-judge-model")
+        with metered_usage() as meter:
+            client.judge("prompt", model="test-judge-model")
+            client.embed(["a"], model="test-embedding-model")
+        self.assertEqual(
+            meter,
+            [
+                GuardrailUsage("test_provider", "test-judge-model", 40, 6, 46),
+                GuardrailUsage("test_provider", "test-embedding-model", 8, 0, 8),
+            ],
+        )
+
+    def test_record_usage(self):
+        """Missing, empty and non-integer counts are not recorded, and a missing total is the sum."""
+        with metered_usage() as meter:
+            record_usage("p", "m", None)
+            record_usage("p", "m", SimpleNamespace())
+            record_usage("p", "m", mock.MagicMock())
+            record_usage("p", "m", SimpleNamespace(prompt_tokens=3, completion_tokens=2))
+            with metered_usage() as inner:
+                record_usage("p", "inner", SimpleNamespace(prompt_tokens=1))
+        self.assertEqual(meter, [GuardrailUsage("p", "m", 3, 2, 5)])
+        self.assertEqual(inner, [GuardrailUsage("p", "inner", 1, 0, 1)])
 
     def test_judge_system_message_names_no_task(self):
         """

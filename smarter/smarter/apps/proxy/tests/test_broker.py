@@ -1,16 +1,21 @@
 # pylint: disable=wrong-import-position
 """Test SAMProxyBroker, :mod:`smarter.apps.proxy.manifest.brokers.proxy`."""
 
+import copy
 import os
 
 from pydantic import ValidationError
 
 from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.api.v1.cli.brokers import Brokers
+from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
+from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.proxy.manifest.brokers.proxy import (
     SAMProxyBroker,
     SAMProxyBrokerError,
+    guardrail_names,
 )
 from smarter.apps.proxy.manifest.models.proxy.model import SAMProxy
 from smarter.apps.proxy.models import Proxy
@@ -327,3 +332,81 @@ class TestSAMProxyBrokerCustomDomain(TestSAMBrokerBaseClass, ProxyTestBase):
         proxy = Proxy.objects.get(user_profile=self.user_profile, name=PROXY_NAME)
         kinds = {kind: list(rows) for kind, rows in SAMProxyBroker.references(proxy)}
         self.assertEqual(kinds["CustomDomain"], [self.domain])
+
+
+class TestSAMProxyBrokerGuardrails(TestSAMBrokerBaseClass, ProxyTestBase):
+    """Test spec.guardrails: the Guardrails that screen the Proxy's requests and answers."""
+
+    def setUp(self):
+        super().setUp()
+        self._here = os.path.abspath(os.path.dirname(__file__))
+        self._manifest_filespec = get_data_path("proxy.yaml")
+        self.addCleanup(Proxy.objects.filter(user_profile=self.user_profile, name__startswith=PROXY_NAME).delete)
+        self.pii = self.new_guardrail("test_proxy_broker_pii", priority=20)
+        self.moderation = self.new_guardrail("test_proxy_broker_moderation", stage="output", priority=10)
+
+    @property
+    def SAMBrokerClass(self) -> type[SAMProxyBroker]:
+        return SAMProxyBroker
+
+    def new_guardrail(self, name: str, **fields) -> Guardrail:
+        """A Guardrail of the test account's admin, for one test."""
+        data = {**copy.deepcopy(GUARDRAIL_DEFAULTS), **fields}
+        guardrail = Guardrail.objects.create(name=name, user_profile=self.user_profile, **data)
+        self.addCleanup(Guardrail.objects.filter(pk=guardrail.pk).delete)
+        return guardrail
+
+    def apply(self, guardrails):
+        manifest = get_test_data("proxy.yaml")
+        manifest["spec"]["guardrails"] = guardrails
+        broker = SAMProxyBroker(request=self.request, manifest=parse_manifest(json.dumps(manifest)))
+        return broker.apply(self.request)
+
+    def linked(self) -> list[str]:
+        proxy = Proxy.objects.get(user_profile=self.user_profile, name=PROXY_NAME)
+        return guardrail_names(proxy)
+
+    def describe(self) -> SmarterDictType:
+        manifest = get_test_data("proxy.yaml")
+        broker = SAMProxyBroker(request=self.request, manifest=parse_manifest(json.dumps(manifest)))
+        return json.loads(broker.describe(self.request).content)["data"]
+
+    def test_apply_and_describe(self):
+        """The Guardrails are resolved by name, and describe lists them in order of their priority."""
+        self.apply([self.pii.name, self.moderation.name, self.pii.name])
+        self.assertEqual(self.linked(), [self.moderation.name, self.pii.name])
+        self.assertEqual(self.describe()["spec"]["guardrails"], [self.moderation.name, self.pii.name])
+
+    def test_apply_replaces_and_removes(self):
+        """Applying again detaches the Guardrails that the manifest no longer lists."""
+        self.apply([self.pii.name, self.moderation.name])
+        self.apply([self.pii.name])
+        self.assertEqual(self.linked(), [self.pii.name])
+        self.apply([])
+        self.assertEqual(self.linked(), [])
+        self.assertNotIn("guardrails", self.describe()["spec"])
+
+    def test_unknown_guardrail(self):
+        """An unknown Guardrail is refused, and the Proxy's Guardrails are left as they were."""
+        self.apply([self.pii.name])
+        with self.assertRaises(SAMBrokerNotFoundError):
+            self.apply([self.moderation.name, "no_such_guardrail"])
+        self.assertEqual(self.linked(), [self.pii.name])
+
+    def test_invalid_name(self):
+        with self.assertRaises((SAMValidationError, ValidationError)):
+            self.apply(["not a name"])
+
+    def test_references_and_dependents(self):
+        """A Proxy uses its Guardrails, and a Guardrail that a Proxy uses can't be deleted."""
+        self.apply([self.pii.name])
+        proxy = Proxy.objects.get(user_profile=self.user_profile, name=PROXY_NAME)
+        references = {kind: list(rows) for kind, rows in SAMProxyBroker.references(proxy)}
+        self.assertEqual(references["Guardrail"], [self.pii])
+        dependents = {kind: list(rows) for kind, rows in SAMGuardrailBroker.dependents(self.pii)}
+        self.assertEqual(dependents["Proxy"], [proxy])
+        self.assertEqual(dependents["LLMClient"], [])
+        self.assertTrue(SAMGuardrailBroker.has_dependents(self.pii))
+        self.assertFalse(SAMGuardrailBroker.has_dependents(self.moderation))
+        self.apply([])
+        self.assertFalse(SAMGuardrailBroker.has_dependents(self.pii))

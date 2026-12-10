@@ -54,7 +54,9 @@ A Guardrail is a Smarter resource, defined by a YAML manifest, and managed with 
 
 An LLMClient uses Guardrails by listing them, by name, in its manifest's ``spec.guardrails``,
 alongside ``spec.plugins`` and ``spec.functions``. A name resolves to the user's own Guardrail
-first, and otherwise to a Guardrail shared with them, such as a built-in one.
+first, and otherwise to a Guardrail shared with them, such as a built-in one. A
+:doc:`Proxy <smarter-proxy>` lists them the same way, to screen the requests that it relays to a
+provider's API, and the provider's answers: see :ref:`smarter-proxy-guardrails`.
 
 .. code-block:: yaml
 
@@ -83,8 +85,9 @@ Guardrail that **blocks** stops the pipeline:
    in the conversation's history, so that it is not sent to the LLM on a later prompt.
  - A blocked **output** is replaced with the Guardrail's ``message``.
 
-Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, LLMClient, session,
-stage, disposition, confidence and a masked excerpt of the matched text. Events are visible in the
+Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
+session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
+a masked excerpt of the matched text. Events are visible in the
 Django admin, where they can be marked reviewed, and through the Guardrail api. Old events are
 purged daily, except flagged and escalated events that await review.
 
