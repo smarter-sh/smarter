@@ -27,6 +27,10 @@
     },
     "baseUrl": "https://api.anthropic.com/v1/",
     "customDomain": null,
+    "guardrails": [
+      "pii_redaction_input",
+      "moderation_output"
+    ],
     "headers": {
       "anthropic-version": "2023-06-01"
     },

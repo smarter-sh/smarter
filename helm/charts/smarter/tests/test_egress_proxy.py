@@ -13,6 +13,7 @@ They render the chart with helm. Run them from the repository's root:
     python -m unittest discover -s helm/charts/smarter/tests
 """
 
+import ast
 import re
 import unittest
 
@@ -28,8 +29,10 @@ from chart_render import (
     workloads,
 )
 
+VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
 WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
+PROVIDER_CONST_PATH = CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "provider" / "const.py"
 
 PROXY_NAME = f"{APP_NAME}-egress-proxy"
 PROXY_URL = f"http://{PROXY_NAME}.{NAMESPACE}.svc.cluster.local:4750"
@@ -70,6 +73,23 @@ def config_file(configmap: str, name: str) -> str:
 
 
 @needs_helm
+def builtin_provider_hosts() -> list[str]:
+    """Return BUILTIN_PROVIDER_HOSTS, read from the provider app's const.py without importing it."""
+    tree = ast.parse(PROVIDER_CONST_PATH.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+        if "BUILTIN_PROVIDER_HOSTS" not in names:
+            continue
+        hosts = []
+        for constant in ast.walk(node.value):
+            if isinstance(constant, ast.Constant) and isinstance(constant.value, str):
+                hosts.append(constant.value)
+        return sorted(hosts)
+    raise AssertionError(f"BUILTIN_PROVIDER_HOSTS is not in {PROVIDER_CONST_PATH}")
+
+
 class TestEgressProxyDisabled(unittest.TestCase):
     """Off by default, the chart renders no proxy, and no pod's requests go through one."""
 
@@ -151,8 +171,46 @@ class TestEgressProxy(unittest.TestCase):
             "raw.githubusercontent.com",
             "sts.us-east-1.amazonaws.com",
             "api.am.example.com",
+            "cdn.example.com",
         ):
             self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_fixed_hosts_of_stage_1(self):
+        """The built-in providers, plugins and Jobs whose hosts stage 1's log found unlisted (#1085)."""
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in (
+            "api.meta.ai",
+            "api.search.brave.com",
+            "api.tavily.com",
+            "wikimedia.org",
+            "www.wikidata.org",
+            "status.aws.amazon.com",
+            "release-assets.githubusercontent.com",
+            "files.slack.com",
+            "deb.debian.org",
+            "awscli.amazonaws.com",
+            "huggingface.co",
+        ):
+            self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_builtin_providers(self):
+        """
+        Every built-in Provider's host, which the app calls itself, is allowed.
+
+        A custom Provider's host is called through the tool worker (ADR-038, decision 1), so the app's list holds only
+        smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS. The test reads that constant from its source: these tests
+        run without Django.
+        """
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in builtin_provider_hosts():
+            with self.subTest(host=host):
+                self.assertIn(f'- "{host}"', acl)
+
+    def test_alloy_collects_its_log(self):
+        """Alloy ships the proxy's log to Loki, with the client pods' addresses, which name the kind of each pod."""
+        values = VALUES_PATH.read_text(encoding="utf-8")
+        self.assertIn("{{ .Values.global.appName }}-egress-proxy,mariadb)", values)
+        self.assertIn('component!=\\"{{ .Values.global.appName }}-egress-proxy\\"', values)
 
     def test_platform_pods_use_the_proxy(self):
         """Every container of each proxied kind sends its requests through the proxy."""

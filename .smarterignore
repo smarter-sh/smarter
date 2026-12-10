@@ -1,0 +1,11 @@
+# The files that a batch apply of this repository never applies (the web console's Apply page,
+# load_from_github), with gitignore's patterns. See IGNORE_FILE in
+# smarter/smarter/apps/account/repositories/loader.py.
+#
+# This repository holds no manifests to apply. Its Smarter manifests are test data (e.g. the tests'
+# MCPClient whose endpoint is mcp.example.com, issue #1202), command data (the plugin that
+# verify_api_v1_cli_endpoints applies), or the documentation's examples in
+# docs/source/example-manifests/: applied to a platform, they leave resources that can't work. Its
+# other YAML (the Helm chart, GitHub workflows, docker-compose, the doodle themes, Kubernetes
+# templates) isn't a Smarter manifest. So everything is ignored.
+/*
