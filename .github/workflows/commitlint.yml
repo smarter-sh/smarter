@@ -75,7 +75,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      models: read
+      copilot-requests: write
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -196,14 +196,33 @@ jobs:
           echo "" >> prompt.txt
           git log --format=%B "$FIRST..$LAST" >> prompt.txt
 
+      - name: Install GitHub Copilot CLI
+        id: install-copilot
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        run: |
+          npm install -g @github/copilot
+          NPM_GLOBAL_BIN="$(npm prefix -g)/bin"
+          echo "$NPM_GLOBAL_BIN" >> "$GITHUB_PATH"
+          export PATH="$NPM_GLOBAL_BIN:$PATH"
+          COPILOT_PATH="$(command -v copilot)"
+          if [ -z "$COPILOT_PATH" ]; then
+            echo "ERROR: Copilot CLI was not found after installation."
+            exit 1
+          fi
+          echo "Copilot installed at: $COPILOT_PATH"
+          echo "path=$COPILOT_PATH" >> "$GITHUB_OUTPUT"
+
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v1
+        uses: actions/ai-inference@v3
         with:
-          model: openai/gpt-4.1-mini
+          model: auto
           prompt-file: prompt.txt
+          copilot-cli-path: ${{ steps.install-copilot.outputs.path }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
