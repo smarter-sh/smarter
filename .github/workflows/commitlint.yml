@@ -246,15 +246,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
+          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh pr comment "$PR_NUMBER" --body "At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+          gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
       
           See which commit failed, and why: $RUN_URL
       
           To fix your newest commit's message: git commit --amend
           To fix an older commit's message: git rebase -i
           Then update this pull request: git push --force-with-lease"
+
+          An AI suggests these messages (check them before you use them):
+          $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
