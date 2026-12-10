@@ -64,6 +64,14 @@ inventory and of stage 1's log, plus the AWS endpoints of ``env.AWS_REGION``, th
 ``api.am.<root domain>``, and the platform's CDN, ``cdn.<root domain>``. A leading ``*.`` matches every
 subdomain, not the domain itself.
 
+Its LLM providers are the built-in Providers' hosts only, ``BUILTIN_PROVIDER_HOSTS`` in
+``smarter.apps.provider.const``, which a test keeps in step with the list. Any other Provider's
+``base_url``, and a Proxy's own base url, which any account may set, is a host that nobody knows in
+advance, so its requests, for chats, guardrails, embeddings, model checks and Proxies, go through the
+tool worker instead (:mod:`smarter.apps.provider.egress`, ADR-038's decision 1),
+and the list never grows with the platform's users. So do the fetches of a Provider's website, terms and
+docs pages. An LLMHost's endpoint, in the cluster, is called from the app, around the proxy.
+
 Smokescreen refuses private, link-local and metadata addresses whatever the action, so a request
 through it can't reach the cluster, the VPC or the instance metadata service.
 

@@ -29,6 +29,7 @@ from smarter.apps.prompt.signals import (
     prompt_finished,
     prompt_started,
 )
+from smarter.apps.provider.egress import configure_openai_module
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.exception_map import (
     exception_status_and_message,
@@ -181,8 +182,8 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
 
         prompt_started.send(sender=self.harness, prompt=self.prompt, data=self.data)
         self.iteration = 1
-        openai.api_key = self.api_key
-        openai.base_url = self.base_url
+        # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.provider.egress.
+        configure_openai_module(self.base_url, self.api_key)
 
         if not isinstance(self.prompt, Prompt):
             raise SmarterValueError(

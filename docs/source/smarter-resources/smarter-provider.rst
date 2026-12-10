@@ -23,6 +23,14 @@ A Provider belongs to the platform as a whole, so onboarding one is a platform
 administrator's job: only a superuser may apply or delete a Provider. Every
 account may use the Providers that the platform offers.
 
+Smarter calls the built-in Providers' APIs from its own pods. A Provider at any
+other ``base_url`` is called through the tool worker, which holds no credential
+of the platform's and reaches only public addresses, so its host never needs to
+be on the platform's egress allowlist (:doc:`ADR-038 <../adr/038-tool-isolation-and-egress>`).
+Such a Provider's responses arrive whole: a streamed response through a Proxy
+arrives as one chunk. A Provider whose ``base_url`` is an LLMHost's endpoint, in
+the cluster, is called from Smarter's pods.
+
 
 .. note::
 
@@ -44,6 +52,7 @@ Technical Reference
 
    provider/api
    provider/const
+   provider/egress
    provider/management
    provider/manifest
    provider/models

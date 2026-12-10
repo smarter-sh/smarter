@@ -35,6 +35,31 @@ The key's only source is that Secret (issue #1099): the init Job creates it from
 ``initialize_providers`` gives it to the Provider. No service reads the key from its environment.
 """
 
+BUILTIN_PROVIDER_HOSTS = frozenset(
+    {
+        "api.anthropic.com",
+        "api.cohere.ai",
+        "api.cohere.com",
+        "api.fireworks.ai",
+        "api.llama.com",
+        "api.meta.ai",
+        "api.mistral.ai",
+        "api.openai.com",
+        "api.together.ai",
+        "api.together.xyz",
+        "generativelanguage.googleapis.com",
+    }
+)
+"""
+The hosts of the built-in Providers' APIs, which the app calls itself.
+
+Any other Provider's ``base_url`` is a host that a manifest author chose, so a request to it goes through the
+tool worker instead (ADR-038, decision 1): see :mod:`smarter.apps.provider.egress`. These hosts are also the
+"LLM providers" in the Helm chart's ``egressProxy.allowedDomains``, the hosts the app's pods may reach. Tests
+keep the three lists in step: this one, the ``base_url`` of each Provider that ``initialize_providers``
+creates, and the chart's.
+"""
+
 TASK_NAME_PREFIX = "smarter.apps.provider.tasks"
 """
 The start of every provider task's Celery name, e.g. ``smarter.apps.provider.tasks.verify_provider``.

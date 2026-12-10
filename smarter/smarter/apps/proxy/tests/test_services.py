@@ -14,6 +14,13 @@ from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models.budget import SmarterChargeAuthorizationError
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.factories import admin_user_factory
+from smarter.apps.llmtool.plugin.tests.base_classes import (
+    SAFE_HTTP_DNS_PATCH,
+    FakeWebHost,
+    mock_web_host,
+    resolves_to,
+)
+from smarter.apps.provider.egress import ProviderTransport
 from smarter.apps.proxy.exceptions import (
     ProxyBudgetExceededError,
     ProxyConfigurationError,
@@ -260,6 +267,16 @@ class TestTransport(ProxyTestBase):
         finally:
             configure_transport(self.fake.transport)
         self.assertIsInstance(get_transport(), httpx.MockTransport)
+
+    def test_provider_transport_outside_tests(self):
+        """Outside the tests, the provider is called through ProviderTransport, which applies ADR-038's rule."""
+        configure_transport(None)
+        try:
+            with patch("smarter.apps.proxy.services.running_unit_tests", return_value=False):
+                transport = get_transport()
+        finally:
+            configure_transport(self.fake.transport)
+        self.assertIsInstance(transport, ProviderTransport)
 
 
 class ForwardingTestBase(ProxyTestBase):
@@ -588,3 +605,37 @@ class TestRecordedRequests(ForwardingTestBase):
         with patch("smarter.apps.proxy.tasks.queue.queue_record_proxy_request", side_effect=RuntimeError("broker")):
             response = self.forward(proxy)
         self.assertEqual(response.status_code, 200)
+
+
+class TestForwardThroughTheToolRunner(ForwardingTestBase):
+    """A Proxy whose provider is a custom host: its request goes through the tool runner (ADR-038, decision 1)."""
+
+    def setUp(self):
+        super().setUp()
+        configure_transport(lambda: ProviderTransport(direct=self.fake.transport()))
+        self.addCleanup(configure_transport, self.fake.transport)
+        self.fake.reset()
+
+    def test_stream_arrives_as_one_chunk(self):
+        """A custom provider's stream comes back whole, through the tool runner, and its usage is charged."""
+        proxy = self.proxy("test_services_custom_stream")
+        stream = get_test_text("openai-stream.txt")
+        host = FakeWebHost()
+        host.add(BASE_URL + "chat/completions", stream, headers={"Content-Type": "text/event-stream"})
+        with mock_web_host(host):
+            response = self.forward(proxy)
+            content = read_stream(cast(StreamingHttpResponse, response))
+        self.assertEqual(content, stream)
+        self.assertEqual(self.fake.requests, [])
+        call = host.calls[0]
+        self.assertEqual(call["data"], CHAT_BODY)
+        self.assertEqual(call["headers"]["authorization"], f"Bearer {API_KEY}")
+        self.assertEqual(self.record_charges.call_count, 1)
+
+    def test_refused_host_is_an_upstream_error(self):
+        """A custom provider at a private address is refused by the tool runner: the provider can't be reached."""
+        proxy = self.proxy("test_services_custom_private")
+        with mock_web_host() as host, patch(SAFE_HTTP_DNS_PATCH, side_effect=resolves_to("10.0.0.5")):
+            with self.assertRaises(ProxyUpstreamError):
+                self.forward(proxy)
+        self.assertEqual(host.requested, [])

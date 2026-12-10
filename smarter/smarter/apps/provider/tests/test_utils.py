@@ -2,9 +2,14 @@
 
 from unittest.mock import MagicMock, patch
 
-import requests
-
 from smarter.apps.account.tests.factories import admin_user_factory
+from smarter.apps.llmtool.plugin import safe_http
+from smarter.apps.llmtool.plugin.tests.base_classes import (
+    SAFE_HTTP_DNS_PATCH,
+    FakeWebHost,
+    mock_web_host,
+    resolves_to,
+)
 from smarter.apps.provider import utils
 from smarter.apps.secret.models import Secret
 
@@ -15,14 +20,25 @@ class TestProviderUtils(ProviderTestBase):
     """Test the provider utils."""
 
     def test_web_page(self):
-        page = MagicMock(status_code=200, text="<!DOCTYPE html><html>Terms of Service</html>")
-        with patch.object(utils.requests, "get", return_value=page):
-            self.assertTrue(utils.test_web_page("https://example.com/tos", "terms of service"))
-            self.assertFalse(utils.test_web_page("https://example.com/tos", "privacy policy"))
-        with patch.object(utils.requests, "get", return_value=MagicMock(status_code=404, text="")):
+        """A page that is HTML and holds the text passes; another page, an error status and a private host don't."""
+        url = "https://example.com/tos"
+        host = FakeWebHost()
+        host.add_html(url, "<!DOCTYPE html><html>Terms of Service</html>")
+        host.add("https://example.com/plain", b"Terms of Service")
+        with mock_web_host(host):
+            self.assertTrue(utils.test_web_page(url, "terms of service"))
+            self.assertFalse(utils.test_web_page(url, "privacy policy"))
+            self.assertFalse(utils.test_web_page("https://example.com/plain", "terms of service"))
+            self.assertFalse(utils.test_web_page("https://example.com/missing", ""))
+        with mock_web_host() as host, patch(SAFE_HTTP_DNS_PATCH, side_effect=resolves_to("10.0.0.5")):
+            self.assertFalse(utils.test_web_page(url, ""))
+        self.assertEqual(host.requested, [])
+
+    def test_web_page_goes_through_the_runner(self):
+        """The page is a host that the Provider's manifest names, so the tool runner fetches it (ADR-038)."""
+        with patch.object(utils, "fetch_with_runner", side_effect=safe_http.SafeHttpError("refused")) as fetch:
             self.assertFalse(utils.test_web_page("https://example.com/tos", ""))
-        with patch.object(utils.requests, "get", side_effect=requests.ConnectionError("down")):
-            self.assertFalse(utils.test_web_page("https://example.com/tos", ""))
+        self.assertEqual(fetch.call_args.args[0], "https://example.com/tos")
 
     def test_get_google_maps_api_key(self):
         """Test that the key is read from the smarter admin's Secret, its only source, never from the environment."""

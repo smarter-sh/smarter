@@ -583,7 +583,9 @@ egressProxy:
   # seed of stage 2's allowlist, which stage 1's log corrects. A leading "*." matches every subdomain,
   # not the domain itself.
   allowedDomains:
-    # the LLM providers
+    # the built-in LLM providers. A custom Provider's host is called through the tool worker (ADR-038), not
+    # from these pods. smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
+    # -------------------------------------------
     - api.openai.com
     - api.anthropic.com
     - generativelanguage.googleapis.com
@@ -596,9 +598,11 @@ egressProxy:
     - api.llama.com
     - api.meta.ai
     # Pinecone, the managed vectorstore's control plane and indexes
+    # -------------------------------------------
     - api.pinecone.io
     - "*.pinecone.io"
     # GitHub: load_from_github, skills, bug reports, indexing, smarter version, the extension registry
+    # -------------------------------------------
     - github.com
     - api.github.com
     - codeload.github.com
@@ -607,27 +611,37 @@ egressProxy:
     - release-assets.githubusercontent.com
     - smarter-sh.github.io
     # the web search and image search plugins' providers
+    # -------------------------------------------
     - api.search.brave.com
     - api.tavily.com
     # the Doodle's trending topics
+    # -------------------------------------------
     - wikimedia.org
     - www.wikidata.org
     # the MCP server's status feeds
+    # -------------------------------------------
     - status.aws.amazon.com
     # social sign-in
+    # -------------------------------------------
     - accounts.google.com
     - oauth2.googleapis.com
     - www.googleapis.com
     - www.linkedin.com
     - api.linkedin.com
     # Slack, the Jobs' notifications and their files
+    # -------------------------------------------
     - slack.com
     - files.slack.com
     # the backup Job's Debian container, which installs its tools with apt, and the AWS CLI
+    # -------------------------------------------
     - deb.debian.org
     - awscli.amazonaws.com
     # the blog, which the worker indexes
+    # -------------------------------------------
     - blog.smarter.sh
+    # the Hugging Face Hub, where LLMHost's model discovery finds models
+    # -------------------------------------------
+    - huggingface.co
   # More hosts to send around the proxy, after the chart's own (smarter.egressProxyNoProxy).
   noProxy: []
   resources:

@@ -24,6 +24,7 @@ from smarter.apps.guardrail.services.exceptions import (
     GuardrailConfigError,
     GuardrailProviderError,
 )
+from smarter.apps.provider.egress import provider_http_client
 from smarter.lib import json, logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 from smarter.lib.openai.model_quirks import (
@@ -154,7 +155,14 @@ class OpenAIGuardrailClient:
     """
 
     def __init__(self, api_key: str, base_url: Optional[str] = None):
-        self._client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=CLIENT_TIMEOUT, max_retries=1)
+        # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.provider.egress.
+        self._client = openai.OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=CLIENT_TIMEOUT,
+            max_retries=1,
+            http_client=provider_http_client(),
+        )
 
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         """

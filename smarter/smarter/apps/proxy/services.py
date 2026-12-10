@@ -10,7 +10,10 @@ forwards the caller's request:
 2. It removes the caller's credentials, cookies and hop-by-hop headers, adds the Proxy's
    ``headers``, and adds the provider's API key from the Proxy's Secret.
 3. It sends the request to the provider, and returns the provider's response as it is:
-   status, headers and body. Server-sent event streams, e.g. ``"stream": true``, are streamed.
+   status, headers and body. Server-sent event streams, e.g. ``"stream": true``, are streamed. A
+   provider at a host that isn't a built-in Provider's or an LLMHost's is called through the tool
+   worker (ADR-038, :mod:`smarter.apps.provider.egress`), whose response arrives whole: its stream
+   comes as one chunk.
 4. It reads the token usage from the response, and charges it to the Proxy, the caller, and the
    caller's account.
 5. It journals the request: its method, path, status and usage, and, while the Proxy's
@@ -26,7 +29,9 @@ Security
   returned. The caller's Smarter API key is never forwarded.
 - A Proxy's base URL may not be a private, loopback or link-local address, so that a Proxy (or
   a Provider) cannot be used to reach Smarter's internal network, e.g. a cloud metadata
-  service. Only Proxies that a superuser owns may.
+  service. Only Proxies that a superuser owns pass this check, and even theirs reach a private
+  address only when it is an LLMHost's: the tool worker, which calls every other custom host,
+  reaches public addresses only.
 """
 
 import ipaddress
@@ -48,6 +53,7 @@ from smarter.apps.account.models.budget import (
 )
 from smarter.apps.account.models.charge import ChargeTypes
 from smarter.apps.account.utils.hierarchy import resolve_by_name
+from smarter.apps.provider.egress import ProviderTransport
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
@@ -102,9 +108,12 @@ def configure_transport(factory: Optional[Callable[[], httpx.BaseTransport]]) ->
     _transport_factory = factory
 
 
-def get_transport() -> Optional[httpx.BaseTransport]:
+def get_transport() -> httpx.BaseTransport:
     """
-    The configured transport, or ``None`` for httpx's default, which calls the provider.
+    The configured transport, or :class:`~smarter.apps.provider.egress.ProviderTransport`, which calls the provider.
+
+    ``ProviderTransport`` calls a built-in Provider's host, or an LLMHost's, from the app, and any other host through
+    the tool worker (ADR-038), whose response comes back whole: a stream arrives as one chunk.
 
     :raises ProxyConfigurationError: in the unit tests, if no transport is configured, so that
         tests never call a real provider with a real API key.
@@ -115,7 +124,8 @@ def get_transport() -> Optional[httpx.BaseTransport]:
         raise ProxyConfigurationError(
             "Refusing to call a real LLM provider from the unit tests. Use configure_transport()."
         )
-    return None
+    transport = ProviderTransport()
+    return transport
 
 
 def host_addresses(host: str) -> list[str]:
@@ -531,10 +541,13 @@ class ProxyForwarder:
             if query_string:
                 url = f"{url}?{query_string}"
             request_headers = forwarded_request_headers(self.proxy, headers, self.api_key())
+            # trust_env=False: the environment's proxy settings would send the request past the transport, which
+            # applies them itself to the requests that the app sends.
             client = httpx.Client(
                 transport=get_transport(),
                 timeout=httpx.Timeout(float(self.proxy.timeout), connect=CONNECT_TIMEOUT),
                 follow_redirects=False,
+                trust_env=False,
             )
         except ProxyError as e:
             self._failed(method, path, e, started)

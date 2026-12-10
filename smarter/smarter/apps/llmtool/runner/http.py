@@ -36,6 +36,9 @@ class HttpToolCall(ToolCall):
     """
     A safe HTTP request, resolved for execution: the arguments of :func:`~smarter.apps.llmtool.plugin.safe_http.fetch`.
 
+    ``content`` is a raw request body, in base64 so that any bytes survive the trip as JSON, e.g. an LLM
+    provider's request (:mod:`smarter.apps.provider.egress`). Empty sends ``json_body``, if any.
+
     .. warning::
 
         ``headers`` may hold an api key. It is excluded from ``repr()``. Never log the call's
@@ -48,6 +51,7 @@ class HttpToolCall(ToolCall):
     headers: dict[str, str] = Field(default_factory=dict, repr=False)
     params: Optional[dict[str, JsonValue]] = None
     json_body: JsonValue = None
+    content: str = Field(default="", repr=False)
     timeout: float = safe_http.DEFAULT_TIMEOUT
     max_bytes: int = safe_http.DEFAULT_MAX_BYTES
     max_redirects: int = safe_http.DEFAULT_MAX_REDIRECTS
@@ -108,6 +112,9 @@ def execute_http_call(call: ToolCall) -> ToolCallResult:
     """
     if not isinstance(call, HttpToolCall):
         raise TypeError(f"execute_http_call() needs an HttpToolCall, not a {type(call).__name__}.")
+    content = None
+    if call.content:
+        content = base64.b64decode(call.content)
     try:
         # safe_http.fetch, rather than an imported fetch, so that a test that patches it, patches this.
         response = safe_http.fetch(
@@ -116,6 +123,7 @@ def execute_http_call(call: ToolCall) -> ToolCallResult:
             headers=call.headers,
             params=call.params,
             json_body=call.json_body,
+            content=content,
             timeout=call.timeout,
             max_bytes=call.max_bytes,
             max_redirects=call.max_redirects,
@@ -137,6 +145,7 @@ def fetch_with_runner(
     headers: Optional[dict[str, str]] = None,
     params: Optional[SmarterDictType] = None,
     json_body: JsonValue = None,
+    content: Optional[bytes] = None,
     timeout: float = safe_http.DEFAULT_TIMEOUT,
     max_bytes: int = safe_http.DEFAULT_MAX_BYTES,
     max_redirects: int = safe_http.DEFAULT_MAX_REDIRECTS,
@@ -153,12 +162,16 @@ def fetch_with_runner(
     :raises SafeHttpError: As ``fetch`` does: if a url is not permitted, the request fails or times
         out, the response status is not accepted, or the response is too large.
     """
+    encoded_content = ""
+    if content:
+        encoded_content = base64.b64encode(content).decode("ascii")
     call = HttpToolCall(
         url=url,
         method=method,
         headers=headers or {},
         params=params,
         json_body=json_body,
+        content=encoded_content,
         timeout=timeout,
         max_bytes=max_bytes,
         max_redirects=max_redirects,
