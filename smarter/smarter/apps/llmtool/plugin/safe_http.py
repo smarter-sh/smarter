@@ -324,6 +324,7 @@ def fetch(
     headers: Optional[dict[str, str]] = None,
     params: Optional[SmarterDictType] = None,
     json_body: Optional[JsonValue] = None,
+    content: Optional[bytes] = None,
     timeout: float = DEFAULT_TIMEOUT,
     max_bytes: int = DEFAULT_MAX_BYTES,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
@@ -345,6 +346,8 @@ def fetch(
     :param headers: Additional request headers. A User-Agent is added if absent.
     :param params: URL query string parameters.
     :param json_body: A JSON request body.
+    :param content: A request body of raw bytes, sent as it is, instead of ``json_body``, e.g. an LLM
+        provider's request, whose ``Content-Type`` header the caller sets.
     :param timeout: Seconds to wait for each request.
     :param max_bytes: The maximum size of the response body.
     :param max_redirects: The maximum number of redirects to follow.
@@ -391,6 +394,7 @@ def fetch(
         url: str,
         params: Optional[SmarterDictType],
         json_body: Optional[JsonValue],
+        request_content: Optional[bytes],
         max_bytes: int,
         accept_status: tuple[int, ...],
     ) -> tuple[int, dict[str, str], bytes]:
@@ -401,6 +405,7 @@ def fetch(
                 headers=request_headers,
                 params=params,
                 json=json_body,
+                data=request_content,
                 timeout=timeout,
                 allow_redirects=False,
                 stream=True,
@@ -429,7 +434,9 @@ def fetch(
     for _ in range(max_redirects + 1):
         # validated before every request, including each redirect, since a host's addresses can change.
         validate_request_url(url, require_https=require_https, permit_local_loopback=permit_local_loopback)
-        status_code, response_headers, content = get_response(method, url, params, json_body, max_bytes, accept_status)
+        status_code, response_headers, response_content = get_response(
+            method, url, params, json_body, content, max_bytes, accept_status
+        )
         location = response_headers.get("location")
         if status_code in REDIRECT_STATUS_CODES and location:
             redirects.append(url)
@@ -437,7 +444,9 @@ def fetch(
             request_headers = redirect_headers(request_headers, url, redirect_url)
             url = redirect_url
             if status_code in (301, 302, 303):
-                method, json_body = "GET", None
+                method = "GET"
+                json_body = None
+                content = None
             params = None
             if redirect_policy:
                 redirect_policy(url)
@@ -446,7 +455,7 @@ def fetch(
             url=url,
             status_code=status_code,
             headers=response_headers,
-            content=content,
+            content=response_content,
             redirects=redirects,
         )
     raise SafeHttpError(f"{url} redirected more than {max_redirects} times.")

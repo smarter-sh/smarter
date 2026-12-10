@@ -76,10 +76,36 @@ class ProxyUpstreamTimeoutError(ProxyError):
     code = "upstream_timeout"
 
 
+class ProxyGuardrailBlockedError(ProxyError):
+    """
+    A guardrail of the Proxy blocked the caller's request, or the provider's answer.
+
+    Its body is in the provider API's own error format, e.g. Anthropic's for ``messages``, so that the caller's SDK
+    raises it like any request that the provider refuses. See :func:`smarter.apps.proxy.guardrails.formats.vendor_error`.
+
+    :param message: The guardrail's message, for the caller.
+    :param body: The error response's body, in the provider API's format.
+    :param guardrail_stage: Where the guardrail blocked: ``input`` for the request, ``output`` for the answer.
+    """
+
+    status = HTTPStatus.BAD_REQUEST
+    code = "content_filter"
+
+    def __init__(self, message: str, body: SmarterDictType, guardrail_stage: str = "input"):
+        super().__init__(message)
+        self.body = body
+        self.guardrail_stage = guardrail_stage
+
+    def to_dict(self) -> SmarterDictType:
+        """The error, in the provider API's own format."""
+        return self.body
+
+
 __all__ = [
     "ProxyBudgetExceededError",
     "ProxyConfigurationError",
     "ProxyError",
+    "ProxyGuardrailBlockedError",
     "ProxyInactiveError",
     "ProxyNotFoundError",
     "ProxyPathNotAllowedError",

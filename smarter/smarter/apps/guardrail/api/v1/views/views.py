@@ -175,7 +175,7 @@ class GuardrailEventsView(GuardrailViewBase):
     def get(self, request: Request, *args, **kwargs):
         """Return the latest events, optionally filtered by ``?reviewed=true|false`` and ``?disposition=``."""
         guardrail = self.get_guardrail(request, owner=True, **kwargs)
-        events = guardrail.events.select_related("llmclient").all()  # type: ignore[attr-defined]
+        events = guardrail.events.select_related("llmclient", "proxy").all()  # type: ignore[attr-defined]
         reviewed = request.query_params.get("reviewed")
         if reviewed in ("true", "false"):
             events = events.filter(reviewed=reviewed == "true")

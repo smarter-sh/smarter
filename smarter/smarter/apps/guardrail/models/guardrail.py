@@ -174,6 +174,9 @@ class GuardrailEvent(TimestampedModel):
     """
     A guardrail that triggered, or failed to run, on a prompt.
 
+    The prompt is an LLMClient's (``llmclient`` and ``session_key``), or a request that a Proxy relayed
+    (``proxy``, and the caller's ``account`` and API key's ``key_id``).
+
     Events are the audit trail of guardrails: flagged and escalated events await review in the
     Smarter admin. For the pii and secrets categories, ``excerpt`` is masked, so that the
     event does not store the personal data or secret that the guardrail detected.
@@ -195,6 +198,27 @@ class GuardrailEvent(TimestampedModel):
         related_name="guardrail_events",
     )
     session_key = models.CharField(max_length=255, blank=True, null=True, help_text="The prompt's session key.")
+    proxy = models.ForeignKey(
+        "proxy.Proxy",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="guardrail_events",
+        help_text="The Proxy whose relayed request or answer triggered the guardrail, if any.",
+    )
+    account = models.ForeignKey(
+        "account.Account",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The account of the Proxy's caller, which was charged for the request.",
+    )
+    key_id = models.UUIDField(
+        null=True,
+        blank=True,
+        help_text="The key_id of the Smarter API key that sent the Proxy's request, or null, e.g. for the web console.",
+    )
     stage = models.CharField(max_length=16, choices=GuardrailStage)
     category = models.CharField(max_length=32, choices=GuardrailCategory)
     strategy = models.CharField(max_length=16, choices=GuardrailStrategy)
