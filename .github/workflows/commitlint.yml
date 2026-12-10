@@ -200,10 +200,36 @@ jobs:
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v1
-        with:
-          model: openai/gpt-4.1-mini
-          prompt-file: prompt.txt
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TRUSTED_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$TRUSTED_PR" != "true" ] || [ -z "$OPENAI_API_KEY" ]; then
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, json, urllib.request, uuid
+          prompt = open("prompt.txt", encoding="utf-8").read()[:12000]
+          payload = {
+              "model": "gpt-4o-mini",
+              "messages": [{"role": "user", "content": prompt}],
+              "max_tokens": 500,
+              "temperature": 0.2
+          }
+          req = urllib.request.Request(
+              "https://api.openai.com/v1/chat/completions",
+              data=json.dumps(payload).encode(),
+              headers={
+                  "Authorization": "Bearer " + os.environ["OPENAI_API_KEY"],
+                  "Content-Type": "application/json"
+              }
+          )
+          with urllib.request.urlopen(req, timeout=30) as r:
+              answer = json.load(r)["choices"][0]["message"]["content"]
+          marker = uuid.uuid4().hex
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"response<<{marker}\n{answer}\n{marker}\n")
+          PY
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
