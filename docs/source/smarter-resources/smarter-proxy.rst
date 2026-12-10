@@ -1,32 +1,63 @@
 Smarter Proxy
-=====================
+=============
 
 Overview
 --------
 
-A Smarter Proxy gives passthrough access to a third-party LLM provider's API, such as
-OpenAI's, Anthropic's or Google Gemini's, with an API key that Smarter keeps as a
-:doc:`Secret <smarter-secret>`.
+The Smarter Proxy is one checkpoint between every AI application in your organization and every LLM provider that
+they call, such as OpenAI, Anthropic and Google Gemini. Smarter holds the provider accounts' API keys, enforces
+budgets, screens prompts and answers with guardrails and content moderation, keeps a record of every request, and
+reports what each team spends, as it is spent. Your applications keep working as they are: each one changes only
+the address that it calls and the key that it sends.
 
-Callers use the provider's own SDK, unchanged. They set the SDK's base URL to the Proxy's URL,
-and use a Smarter API key in place of the provider's. Smarter forwards each request to the
-provider as it is, adds the provider's API key, and returns the provider's response as it is,
-including streams. The only difference from calling the provider directly is the API key: the
-provider's key never leaves Smarter, so it is never distributed to developers, applications or
-CI pipelines, and it can be rotated in one place.
+.. figure:: /_static/proxy/one-route.svg
+   :alt: Lines from four teams, Marketing, Customer support, Finance and Engineering, converge on the Smarter Proxy,
+         which holds the keys, budgets, usage and access in one place, then continue to the LLM providers: OpenAI,
+         Anthropic, Google Gemini and self-hosted models.
+   :width: 100%
 
-Because every request passes through Smarter, Proxies also give you:
+   Every team's AI traffic takes one route, through the Smarter Proxy.
 
-- **Smarter API keys** in place of provider keys. A Proxy's own keys may call that Proxy and
-  nothing else, and each can have a budget and an expiry of its own, and be revoked.
-- **Path restrictions**, e.g. to allow chat completions and embeddings, but not the provider
-  account's files, fine-tuning jobs or settings.
-- **Budget controls.** A budget's resource lock refuses requests.
-- **Guardrails and content moderation.** One set of :doc:`Guardrails <smarter-guardrail>` in
-  front of every AI vendor: they screen each prompt before it reaches the provider, and each
-  answer before it reaches the caller. See `Guardrails`_.
-- **Usage accounting.** The tokens of each request, as the provider reports them, are charged
-  to the Proxy, the caller, and the caller's account.
+**You can install Smarter for the Proxy alone.** It is on from the first login, and it needs nothing else from the
+platform: no LLMClients, plugins or manifests to write. Add your providers' API keys, give each team or application
+a Smarter API key, and point its SDK at the Proxy. See `Deploying the Proxy on Its Own`_. Smarter is free,
+open-source software that you install on your own infrastructure, a laptop for a trial or Kubernetes in your own
+cloud account or data center for production, so there is no managed service, subscription or vendor lock-in.
+
+Callers use the provider's own SDK, unchanged. They set the SDK's base URL to the Proxy's URL, and use a Smarter API
+key in place of the provider's. Smarter forwards each request to the provider as it is, adds the provider's API key,
+and returns the provider's response as it is, including streams. The provider's key never leaves Smarter, so it is
+never distributed to developers, applications or CI pipelines, and it can be rotated in one place.
+
+What You Control
+----------------
+
+Because every request passes through it, the Proxy gives an organization control of its AI spending, of which
+providers and endpoints its teams use, and of what data goes out and comes back, with a permanent record of all of it.
+
+.. figure:: /_static/proxy/controls.svg
+   :alt: Two columns of cards. Under Cost: budgets, cost transparency, and provider consolidation. Under Control:
+         provider control, access control and usage control. Below both: guardrails and content moderation on
+         every prompt and answer, and an audit trail of every request in the Smarter Journal.
+   :width: 100%
+
+- **Smarter API keys** in place of provider keys. A Proxy's own keys may call that Proxy and nothing else, and each
+  can have a budget and an expiry of its own, and be revoked. See `Authentication`_.
+- **Budgets that stop spending**, not only report it. A :doc:`Budget <smarter-budget>` caps what a Proxy, an
+  account, a user or an API key may spend, per hour, day, week or month, in dollars or tokens. At the limit, requests
+  are refused until the period renews or the budget is raised. See `Usage and Budgets`_.
+- **Cost transparency.** The tokens of each request, as the provider reports them, are charged to the Proxy, the
+  caller, the caller's account and their API key, and reported in the web console. See `Usage Reports`_.
+- **Provider consolidation.** One account and one bill per provider, owned by the organization rather than by the
+  team that signed up first, which also puts the organization in a stronger position when it negotiates.
+- **Path restrictions**, e.g. to allow chat completions and embeddings, but not the provider account's files,
+  fine-tuning jobs, batches or settings.
+- **Guardrails and content moderation.** One set of :doc:`Guardrails <smarter-guardrail>` in front of every AI
+  vendor: they screen each prompt before it reaches the provider, and each answer before it reaches the caller.
+  Teams can't get around them by switching providers or models. See `Guardrails`_.
+- **An audit trail.** Every request, including the ones that Smarter refuses, is written to the Smarter Journal:
+  who sent it, when, to which provider and model, what it cost, and, by default, the prompt and the answer word for
+  word. See `The Journal`_.
 
 .. note::
 
@@ -35,41 +66,79 @@ Because every request passes through Smarter, Proxies also give you:
 
 .. seealso::
 
+   - :doc:`Shadow AI <../case-studies/shadow-ai>`: a case study of an organization that put its existing AI
+     projects behind Proxies without stopping any of them.
    - :doc:`Smarter Provider <smarter-provider>`: a Proxy forwards to a Provider's API.
    - :doc:`Smarter Secret <smarter-secret>`: a Proxy's provider API key is a Secret.
    - :doc:`Smarter API keys <smarter-authtoken>`: callers authenticate with one.
    - :doc:`Smarter Guardrail <smarter-guardrail>`: a Proxy's guardrails screen its traffic.
+   - :doc:`Smarter Budget <smarter-budget>`: a budget's limit refuses a Proxy's requests.
 
 How It Works
 ------------
 
-.. code-block:: text
+A Proxy's URL is ``https://<your Smarter platform>/api/v1/proxy/<proxy name>/``. Everything after it is a path
+relative to the Proxy's base URL, so that, e.g., ``POST .../api/v1/proxy/openai/chat/completions`` is forwarded to
+``POST https://api.openai.com/v1/chat/completions``. Smarter takes six steps, in order, on every request:
 
-   your app (provider SDK)                Smarter                          LLM provider
-   ------------------------  Smarter API key  -----------------  provider API key  ----------------
-   POST .../api/v1/proxy/openai/chat/completions  ->  POST https://api.openai.com/v1/chat/completions
+.. figure:: /_static/proxy/six-steps.svg
+   :alt: From your application to the LLM provider and back: 1, who is calling: the caller's Smarter API key; 2, is
+         it allowed: an active Proxy, an allowed path, budget left; 3, check the prompt: input guardrails screen what
+         goes out; 4, proxy the call: Smarter sends it with the provider's API key; 5, check the answer: output
+         guardrails screen what comes back; 6, record it: a journal entry, and the tokens charged.
+   :width: 100%
 
-A Proxy's URL is ``https://<your Smarter platform>/api/v1/proxy/<proxy name>/``. Everything after
-it is a path relative to the Proxy's base URL, e.g. ``chat/completions``. For each request, Smarter:
+1. **Who is calling?** Smarter authenticates the caller's Smarter API key, and finds the Proxy by name: the caller's
+   own Proxy, else their account's, else the built-in one.
+2. **Is it allowed?** It refuses the request if the Proxy is inactive, the path is not one of its ``allowedPaths``,
+   or a budget forbids it.
+3. **Check the prompt.** It runs the Proxy's input guardrails on the caller's latest message. A guardrail that
+   blocks it refuses the request, which never reaches the provider. See `Guardrails`_.
+4. **Proxy the call.** It removes the caller's credentials, cookies, and connection headers, adds the Proxy's
+   ``headers`` and the provider's API key from the Proxy's Secret, and sends the request to ``<baseUrl><path>``,
+   with the query string as it is, and the body as it is, or as the guardrails redacted it.
+5. **Check the answer.** The Proxy's output guardrails screen the provider's answer, then Smarter returns the
+   provider's status, headers and body. Server-sent event streams are streamed.
+6. **Record it.** It reads the token usage from the response, or from the stream as it ends, and charges it, with
+   the tokens of the guardrails' own LLM calls, and writes the request to the journal.
 
-1. Authenticates the caller's Smarter API key, and finds the Proxy by name: the caller's own
-   Proxy, else their account's, else the built-in one.
-2. Refuses the request if the Proxy is inactive, the path is not one of its ``allowedPaths``, or
-   a budget forbids it.
-3. Runs the Proxy's input guardrails on the caller's latest message. A guardrail that blocks it
-   refuses the request, which never reaches the provider. See `Guardrails`_.
-4. Removes the caller's credentials, cookies, and connection headers, adds the Proxy's
-   ``headers``, and adds the provider's API key from the Proxy's Secret.
-5. Sends the request to ``<baseUrl><path>``, with the query string as it is, and the body as it
-   is, or as the guardrails redacted it, and returns the provider's status, headers and body.
-   Server-sent event streams are streamed. The Proxy's output guardrails screen the answer first.
-6. Reads the token usage from the response, or from the stream as it ends, and charges it, with
-   the tokens of the guardrails' own LLM calls.
+Nothing reaches a provider that hasn't passed the first three steps, and nothing reaches your application that
+hasn't passed the fifth. Errors of the provider, e.g. a 429 rate limit, are returned to the caller as they are.
 
-Errors of the provider, e.g. a 429 rate limit, are returned to the caller as they are.
+.. _smarter-proxy-deploying:
 
-Quick Start
------------
+Deploying the Proxy on Its Own
+------------------------------
+
+An organization can put its AI traffic behind the Proxy in its first month, one application at a time, without
+stopping any of them:
+
+1. **Install Smarter.** Follow the :doc:`Quick Start Guide <../smarter-platform/installation/quick-start>` to run it
+   on a laptop in about ten minutes, then the
+   :doc:`production deployment <../smarter-platform/installation/production-deployment>` guide to run it on
+   Kubernetes, in your own cloud account or data center, where it scales automatically.
+2. **Connect your providers.** Put each provider's API key in the platform's environment, e.g.
+   ``SMARTER_APP_PROVIDER_OPENAI_API_KEY`` or ``SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY`` in the ``.env`` file of the
+   Quick Start, and Smarter applies a built-in Proxy for each one. See `Built-in Proxies`_. To use another API key,
+   base URL or set of paths, apply a Proxy of your own instead. See `Creating a Proxy`_.
+3. **Give each team or application a key.** Issue it a Smarter API key in the **API Keys** tab of the Proxy's
+   detail, on the web console's **Proxies** page, with an expiry if you like. Each key is scoped to its Proxy. See
+   `Authentication`_.
+4. **Set budgets.** Attach a :doc:`Budget <smarter-budget>`, e.g. a monthly one, to each key, or to an account or the
+   Proxy itself. See `Usage and Budgets`_.
+5. **Set organization-wide guardrails.** Name the :doc:`Guardrails <smarter-guardrail>` that screen every prompt
+   and answer, e.g. for personal data, leaked secrets, prompt injection and content moderation, in your Proxy's
+   ``spec.guardrails``. See `Guardrails`_.
+6. **Move one application.** Change its SDK's base URL and API key (see `Calling a Proxy`_), then watch its spending
+   in the Proxy's **Reports** tab and its requests in the **History** tab and the journal.
+7. **Roll out to the rest.** Move the other applications, then rotate the provider API keys that they used to hold,
+   at each provider, so that the Proxy is the only way left to reach it.
+
+Each Proxy, Secret, Budget and Guardrail is declared in a short YAML manifest, so a change to any of them can go
+through the same review as the rest of your infrastructure.
+
+Calling a Proxy
+---------------
 
 Smarter includes a built-in Proxy for each of its built-in Providers that has an API key. Every
 account may use them. See `Built-in Proxies`_. To list the Proxies that you may use:
@@ -476,7 +545,18 @@ caller sent.
 
 Before forwarding a request, Smarter checks that no budget's resource lock forbids charges to
 any of them, and otherwise refuses it with 402. A budget attached to an API key, e.g. in the
-Proxy's **API Keys** tab, caps what that one key may spend.
+Proxy's **API Keys** tab, caps what that one key may spend. Budgets are enforced, not only
+reported: a team at its limit is paused until the budget's period renews, or until someone raises
+it. A budget can also only warn instead. The web console's **Budgets** page shows each resource's
+spending against its budget.
+
+.. figure:: /_static/proxy/budgets.svg
+   :alt: Sample figures. Marketing has spent 1,240 of 2,000 dollars, Support 4,400 of 5,000, Finance 340 of 1,000,
+         and Engineering has reached its limit: its requests are refused until next month, or until its budget is
+         raised.
+   :width: 100%
+
+   Sample figures: four teams' monthly budgets against their spending.
 
 Usage Reports
 ~~~~~~~~~~~~~
@@ -574,6 +654,12 @@ its events' data. That is what makes the journal an audit trail of what each pro
 provider. Set the Proxy's ``spec.journalBodies`` to ``false`` to keep only the metadata, e.g. for a
 Proxy whose prompts hold data that must not be stored twice.
 
+The journal is built for long-term storage, and nothing in it expires on a schedule. When a dispute, an
+audit, a regulatory inquiry or a lawsuit asks what was sent to an AI provider, by whom and when, the answer is a
+record rather than recollection, in one place, rather than scattered across provider accounts that individual teams
+opened. Its entries can be read in the web console, and exported with ``GET /api/v1/journal/``, e.g. to an archive
+or an e-discovery system.
+
 Credentials are never journaled. The provider's API key is in a header, and the journal keeps no
 headers. Values of the bodies and of the query whose keys name a credential, e.g. ``api_key``,
 ``password`` or Gemini's ``key``, are replaced by ``********``. A body larger than 1 MiB, or one that
@@ -630,6 +716,33 @@ key:
 
 Their manifests are in the ``smarter/proxies/`` folder of the :doc:`example manifests repository </smarter-framework/smarter-manifests/example-manifests>`, and are shown in
 :doc:`proxy/manifest/example-manifests`.
+
+The Rest of the Platform
+------------------------
+
+The Proxy is the first layer of the Smarter platform, and everything built above it inherits its credentials,
+budgets, access controls, guardrails, reports and audit trail. Smarter is a platform for building governed,
+production AI applications without writing code: people who aren't programmers describe an application in a short
+manifest, with the data and tools it may reach and the guardrails that govern it, and deploy it with one command.
+It is also a complete platform for teaching AI, used for corporate training and by universities and bootcamps, with
+:doc:`23 ready-to-teach courses <../smarter-instructors/example-courses/index>`.
+
+.. figure:: /_static/proxy/platform-layers.svg
+   :alt: Five stacked layers, with the Proxy at the base. From the bottom: the Proxy and governance (keys, budgets,
+         usage, access and audit); Guardrails (personal data, leaked secrets, prompt injection); knowledge and tools
+         (APIs, SQL, web search, MCP and your documents); LLMClients (chat applications that pair any model with
+         tools); Orchestrators (multi-agent workflows across applications).
+   :width: 100%
+
+   Everything above the Proxy inherits its controls.
+
+- :doc:`Guardrails <smarter-guardrail>` screen every message to and from a model.
+- Knowledge and tools, such as :doc:`plugins <smarter-llmtool>`, :doc:`MCP clients <smarter-mcpclient>` and
+  :doc:`vectorstores <smarter-vectorstore>`, let applications answer from your own systems, without the AI provider
+  ever holding their passwords.
+- :doc:`LLMClients <smarter-llmclient>` pair any provider's model with that knowledge and those guardrails, and can
+  be tested in the web console and embedded in a website or an intranet page.
+- :doc:`Orchestrators <smarter-orchestrator>` make several LLMClients work together.
 
 Technical Reference
 -------------------

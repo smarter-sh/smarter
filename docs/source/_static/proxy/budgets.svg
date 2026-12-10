@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
+<title id="t">Monthly LLM budget against actual spend, by team</title>
+<desc id="d">Sample figures. Marketing has spent 1,240 of 2,000 dollars, Support 4,400 of 5,000, Finance 340 of 1,000, and Engineering has reached its limit: its requests are refused until next month, or until its budget is raised.</desc>
+<rect width="1200" height="520" fill="#FFFFFF"/>
+<text x="55" y="75" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#1C2A4A" text-anchor="start">Monthly LLM budget against actual spend, by team</text>
+<text x="55" y="110" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#5B6478" text-anchor="start">Sample figures</text>
+<text x="55" y="195" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Marketing</text>
+<rect x="290" y="171" width="610" height="34" rx="17" fill="#E6EAF1"/>
+<rect x="290" y="171" width="378.2" height="34" rx="17" fill="#F7931E"/>
+<text x="1145" y="196" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="400" fill="#1C2A4A" text-anchor="end">$1,240 of $2,000</text>
+<text x="55" y="277" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Support</text>
+<rect x="290" y="253" width="610" height="34" rx="17" fill="#E6EAF1"/>
+<rect x="290" y="253" width="536.8" height="34" rx="17" fill="#14A39E"/>
+<text x="1145" y="278" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="400" fill="#1C2A4A" text-anchor="end">$4,400 of $5,000</text>
+<text x="55" y="359" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Finance</text>
+<rect x="290" y="335" width="610" height="34" rx="17" fill="#E6EAF1"/>
+<rect x="290" y="335" width="207.4" height="34" rx="17" fill="#F2B705"/>
+<text x="1145" y="360" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="400" fill="#1C2A4A" text-anchor="end">$340 of $1,000</text>
+<text x="55" y="441" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1C2A4A" text-anchor="start">Engineering</text>
+<rect x="290" y="417" width="610" height="34" rx="17" fill="#E6EAF1"/>
+<rect x="290" y="417" width="610.0" height="34" rx="17" fill="#2F6FE8"/>
+<text x="1145" y="442" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#D9461E" text-anchor="end">Limit reached</text>
+<text x="290" y="490" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="400" fill="#5B6478" text-anchor="start">Engineering's requests get 402 Payment Required until next month, or until someone raises its budget.</text>
+</svg>
