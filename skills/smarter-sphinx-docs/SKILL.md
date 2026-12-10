@@ -232,6 +232,20 @@ skills/smarter-sphinx-docs/scripts/adr-016-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/adr-030/queues.svg -o <scratchpad>/queues.png
 ```
 
+The Proxy page, `docs/source/smarter-resources/smarter-proxy.rst`, is the landing page of the
+Proxy as a product of its own: an organization can install Smarter for the Proxy alone. Its five
+illustrations, in `docs/source/_static/proxy/`, are redrawn from the blog post "Getting Started
+With the Smarter Proxy", in its look: one route for every team's traffic, the six steps on every
+request (the page's How It Works, in the same order), what you control, sample budgets, and the
+platform's layers above the Proxy. [scripts/proxy-diagrams.py](scripts/proxy-diagrams.py) draws
+them. Update them when the Proxy's steps, controls or the layers above it change. Prices and
+hosting offers from the blog post stay out of the docs:
+
+```console
+skills/smarter-sphinx-docs/scripts/proxy-diagrams.py
+rsvg-convert -w 1680 docs/source/_static/proxy/six-steps.svg -o <scratchpad>/six-steps.png
+```
+
 - **List only what's published.** Check each package on its registry before you
   list it there (`registry.npmjs.org/<name>`, `pypi.org/pypi/<name>/json`,
   `proxy.golang.org/<module>/@latest`, Docker Hub's and Artifact Hub's APIs).
