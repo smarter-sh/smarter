@@ -408,6 +408,17 @@ PIP_AUDIT_IGNORE += PYSEC-2026-217
 #   only OIDC backend, LinkedinOpenIdConnect, is off by default, and replaces the base class's
 #   validate_claims(), nonce check included. Held below 6 by in/constraints.in.
 PIP_AUDIT_IGNORE += CVE-2026-115910
+#   orjson 3.13.0: key substitution by hash collision in loads() (4403), heap overflows in
+#   dumps() of compact lists and nested arrays (4404, 4406), and a use-after-free in loads() of
+#   a released memoryview (4405). Unlike the others above, these DO reach Smarter: Pinecone's
+#   client serializes every vectorstore request body, user documents' text and metadata, with
+#   orjson.dumps, and langsmith and langgraph-sdk use it too. Smarter itself never imports it.
+#   Ignored only because no fixed release exists (every version since 3.10.6 is affected).
+#   Remove these four lines, and bump orjson in the lockfiles, as soon as orjson ships a fix.
+PIP_AUDIT_IGNORE += PYSEC-2026-4403
+PIP_AUDIT_IGNORE += PYSEC-2026-4404
+PIP_AUDIT_IGNORE += PYSEC-2026-4405
+PIP_AUDIT_IGNORE += PYSEC-2026-4406
 python-audit: ## Fail when a Python lockfile pins a release with a known vulnerability
 	pip install --quiet "pip-audit==$(PIP_AUDIT_VERSION)"
 	set -e; for lockfile in $(PIP_AUDIT_LOCKFILES); do \
