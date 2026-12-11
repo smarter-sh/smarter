@@ -1,0 +1,79 @@
+"""
+URL configuration for the account reports in the web console's api.
+
+These are mounted at ``/api/web/account/reports/``, from :mod:`smarter.apps.account.api.web.urls`, and the Reports
+page's Users reports call them:
+
+- ``users/``: the user list, banded by account.
+- ``accounts/``: the accounts that the user list's Account filter suggests.
+- ``user/<user profile id>/``: a user's detail.
+- ``account-summary/``: the account summary, one row per account.
+- ``account/<account id>/``: an account's detail.
+
+See :mod:`smarter.apps.account.api.web.reports.views`. A new report is a new path here, beside the others.
+
+These endpoints are part of Smarter's Django-React integration. See
+:doc:`/smarter-framework/developer-reference/react-integration`.
+"""
+
+from django.urls import path
+
+from smarter.apps.account.api.web.reports.views import (
+    AccountChoicesView,
+    AccountDetailView,
+    AccountSummaryView,
+    AccountUsersView,
+    UserDetailView,
+)
+from smarter.apps.account.const import namespace as account_namespace
+from smarter.apps.api.web.const import path_namespace
+from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace
+
+app_name = namespace
+
+
+class AccountReportsApiWebReverseNames:
+    """
+    Reverse view names for the account reports in the web console's api.
+
+    Example
+    -------
+    .. code-block:: python
+
+        from smarter.lib.django.shortcuts import reverse
+
+        url = reverse(
+            f"{AccountReportsApiWebReverseNames.namespace}:{AccountReportsApiWebReverseNames.user_detail}",
+            kwargs={"user_profile_id": user_profile.pk},
+        )
+    """
+
+    namespace = f"{path_namespace}:{account_namespace}:{namespace}"
+
+    users = to_snake_case(AccountUsersView.__name__)
+    account_choices = to_snake_case(AccountChoicesView.__name__)
+    user_detail = to_snake_case(UserDetailView.__name__)
+    account_summary = to_snake_case(AccountSummaryView.__name__)
+    account_detail = to_snake_case(AccountDetailView.__name__)
+
+
+urlpatterns = [
+    path("users/", AccountUsersView.as_view(), name=AccountReportsApiWebReverseNames.users),
+    path("accounts/", AccountChoicesView.as_view(), name=AccountReportsApiWebReverseNames.account_choices),
+    path(
+        "user/<int:user_profile_id>/",
+        UserDetailView.as_view(),
+        name=AccountReportsApiWebReverseNames.user_detail,
+    ),
+    path(
+        "account-summary/",
+        AccountSummaryView.as_view(),
+        name=AccountReportsApiWebReverseNames.account_summary,
+    ),
+    path(
+        "account/<int:account_id>/",
+        AccountDetailView.as_view(),
+        name=AccountReportsApiWebReverseNames.account_detail,
+    ),
+]

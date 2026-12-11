@@ -167,3 +167,62 @@ resource keeps its record locator in the reports, but has no name.
 
 Who sees what follows the account, as for the resources' reports. Their JSON Schema is ``cli-usage.schema.json``,
 which ``make cli-usage-contract`` writes. How they are built is in :doc:`/smarter-framework/smarter-api/code/reports`.
+
+Accounts and users
+------------------
+
+The Reports page also reports on people rather than resources, which is how an organization, or an instructor with a
+class, sees who uses the platform and what it costs. Choose **Accounts** or **Users** under *Report on*:
+
+- **Accounts**: one row per account, by company name, with when it was created, when it was last active, its number
+  of users, and its requests, tokens and cost in one month, this month by default. Its last activity is the later of
+  its last LLM call, at any time, and its users' last sign-in. The rows add up to the month's totals. Choose a company
+  name to open that account's detail (``/dashboard/reports/?kind=accounts&id=<account id>``): its attributes (number,
+  status, parent account, address, language, timezone and currency), its users, its LLMClients that aren't deployed,
+  and its lifetime usage, as the dashboard shows them for one user; its usage by month over a range, the last 12
+  months by default, as a chart and a table; how many of each kind of resource its users own; and their latest ten
+  commands that change something or use tokens, as the dashboard's *Recent Activity* lists them. The activity comes
+  from the journal, so it is empty while the journal isn't written.
+- **Users**: the users, banded by account. Each band lists an account's users by username, with each one's name,
+  whether they may sign in, when they last signed in, and their lifetime requests, tokens and cost, then the account's
+  subtotals; the bands' subtotals add up to the totals at the bottom. Its CSV is one flat table, with each user's
+  account, email, role and the day they joined. Choose a username to open that user's detail
+  (``/dashboard/reports/?kind=users&id=<user profile id>``): who they are, their lifetime usage, their usage by month
+  over a range, the last 12 months by default, as a chart and a table, and the resources that they own, of every
+  kind, each with its own lifetime usage. A resource's usage is every call that used it, whoever made it, so the
+  resources aren't added up.
+
+Both have an **Account** filter, a text box that keeps the accounts whose company name contains what you type, and
+suggests them as you type. A user's usage is their profile's charges, and an account's its own: every LLM call that
+they made, from any LLMClient, Proxy or guardrail, journaled or not, the same figures that their budgets read. A user
+with profiles in two accounts, e.g. a student enrolled in two courses, appears in both accounts' bands, with each
+profile's own usage.
+
+A superuser sees every account and user. An account's administrators see their own account and its users. Anyone else
+sees only themselves in the user list, and no account in the summary or its detail, since an account's usage is
+every one of its users'.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Report
+     - Path
+     - Query string, each field optional
+   * - Account summary
+     - ``/api/web/account/reports/account-summary/``
+     - ``month`` (``YYYY-MM``) and ``account`` (a part of a company name)
+   * - An account's detail
+     - ``/api/web/account/reports/account/<account id>/``
+     - ``start`` and ``end`` (``YYYY-MM-DD``); its first month is reported whole
+   * - User list
+     - ``/api/web/account/reports/users/``
+     - ``account``
+   * - A user's detail
+     - ``/api/web/account/reports/user/<user profile id>/``
+     - ``start`` and ``end`` (``YYYY-MM-DD``); its first month is reported whole
+   * - The Account filter's suggestions
+     - ``/api/web/account/reports/accounts/``
+     - ``q``, the text typed so far
+
+Their JSON Schema is ``account-reports.schema.json``, which ``make account-reports-contract`` writes. They are built
+by :mod:`smarter.apps.account.reports.users` and :mod:`smarter.apps.account.reports.accounts`.

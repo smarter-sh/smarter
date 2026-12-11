@@ -2,7 +2,8 @@
 URL configuration for the Account app's endpoints in the web console's api.
 
 These are mounted at ``/api/web/account/``. The Budget list page's React app calls the ones under
-``/api/web/account/budget/``, the Apply page the ones under ``/api/web/account/repository-apply/``, and the
+``/api/web/account/budget/``, the Apply page the ones under ``/api/web/account/repository-apply/``, the Reports
+page's Users reports the ones under ``/api/web/account/reports/``, and the
 single-page console calls the others, which sign in and out, sign
 up, activate an account and reset a password. See :mod:`smarter.apps.api.web`, :mod:`smarter.apps.account.views.budget.listview`
 and :mod:`smarter.apps.account.api.web.views`.
@@ -13,13 +14,14 @@ its root element, and the app calls them with the browser's Django session and C
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
-from django.urls import path
+from django.urls import include, path
 
 from smarter.apps.account.api.web.data_export import (
     DataExportDetailView,
     DataExportView,
 )
 from smarter.apps.account.api.web.profile_image import ProfileImageView
+from smarter.apps.account.api.web.reports import urls as reports_web_urls
 from smarter.apps.account.api.web.repository_apply import (
     RepositoryApplyDetailView,
     RepositoryApplyView,
@@ -44,6 +46,7 @@ from smarter.apps.account.views.budget.listview import (
 )
 from smarter.apps.api.web.const import path_namespace
 from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace as reports_namespace
 
 app_name = namespace
 
@@ -124,6 +127,8 @@ urlpatterns = [
         UserProfileSelectView.as_view(),
         name=AccountApiWebReverseNames.user_profile_select,
     ),
+    # the Reports page's Users reports: see smarter.apps.account.api.web.reports.
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
     path("budget/listview/", BudgetListApiView.as_view(), name=AccountApiWebReverseNames.budget_listview),
     path(
         "budget/delete/<int:budget_id>/",
