@@ -13,7 +13,7 @@ from smarter.apps.proxy.reports.month_end import (
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .base_classes import MONTH_END_KEY_ID, MONTH_END_MONTH, MonthEndTestBase
+from .base_classes import MONTH_END_KEY_NAME, MONTH_END_MONTH, MonthEndTestBase
 
 
 class TestMonths(SmarterTestBase):
@@ -74,10 +74,22 @@ class TestMonthEndReport(MonthEndTestBase):
         self.assertEqual(account_ids, [self.other_account.pk, self.account.pk])  # type: ignore[attr-defined]
         self.assertEqual(report.users[0].username, self.other_user.username)
         key_ids = {api_key.key_id for api_key in report.api_keys}
-        self.assertEqual(key_ids, {str(MONTH_END_KEY_ID), None})
+        self.assertEqual(key_ids, {str(self.month_end_api_key.key_id), None})
+        keys = {api_key.key_id: api_key for api_key in report.api_keys}
+        self.assertEqual(keys[str(self.month_end_api_key.key_id)].name, MONTH_END_KEY_NAME)
+        self.assertEqual(keys[str(self.month_end_api_key.key_id)].total_tokens, 1000)
         self.assertEqual([llm_model.model for llm_model in report.models], ["gpt-6-sol", "gpt-6-luna"])
-        self.assertEqual([(path.method, path.path) for path in report.paths], [("POST", "chat/completions")])
         self.assertEqual([(status.status, status.requests) for status in report.statuses], [(500, 1)])
+        self.assertNotIn("paths", report.to_json())
+
+    def test_proxies(self):
+        """Each Proxy's requests and errors, from its journal entries, beside its tokens and cost, from its charges."""
+        report = build_month_end_report(MONTH_END_MONTH, None)
+        proxy = report.proxies[0]
+        self.assertEqual(proxy.proxy_id, self.month_end_proxy.pk)
+        self.assertEqual((proxy.requests, proxy.errors), (4, 1))
+        self.assertEqual(proxy.total_tokens, 6200)
+        self.assertAlmostEqual(proxy.cost, 0.62)
 
     def test_one_account(self):
         """An account's own report has only its requests, and no breakdown by account."""
@@ -87,8 +99,10 @@ class TestMonthEndReport(MonthEndTestBase):
         self.assertEqual(report.totals.requests, 3)
         self.assertEqual(report.totals.total_tokens, 1200)
         self.assertEqual(report.accounts, [])
+        self.assertEqual(report.totals.errors, 1)
         usernames = {user.username for user in report.users}
-        self.assertEqual(usernames, {self.admin_user.username, self.non_admin_user.username})
+        self.assertEqual(usernames, {self.staff_user.username, self.non_admin_user.username})
+        self.assertEqual([proxy.total_tokens for proxy in report.proxies], [1200])
 
     def test_a_month_without_requests(self):
         report = build_month_end_report(date(2025, 1, 1), None)

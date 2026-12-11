@@ -32,6 +32,17 @@ arrives as one chunk. A Provider whose ``base_url`` is an LLMHost's endpoint, in
 the cluster, is called from Smarter's pods.
 
 
+Usage Reports
+-------------
+
+A Provider's usage reports count every call that Smarter made to it: an LLMClient's model calls, a
+:doc:`Proxy <smarter-proxy>`'s requests, and the :doc:`Guardrails <smarter-guardrail>`' own LLM
+calls, with their tokens and cost, per day, week, month or year, by user, account, Smarter API key,
+model and source. A superuser also sees what the provider itself billed over the same range, read
+from the provider's own cost and usage api with an admin key that a Secret named
+``<provider name>_admin_api_key`` holds, and how much of it Smarter didn't record. See
+:doc:`provider/reports`.
+
 .. note::
 
   The Smarter Provider app is included in v0.11.0 and later. It moves the management of LLM provider
@@ -56,6 +67,7 @@ Technical Reference
    provider/management
    provider/manifest
    provider/models
+   provider/reports
    provider/serializers
    provider/services
    provider/signals

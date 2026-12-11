@@ -43,6 +43,22 @@ tracks the following cost metrics:
      - The Provider LLM model used for the request. eg gpt-6-luna
    * - Reference
      - External provider billing reference. eg fp_b547601dbd
+   * - Journal key
+     - The key of the :doc:`journal </smarter-framework/smarter-api/smarter-journal>` entry of the request that
+       made the charge, or empty while the journal is off. A request is charged once to each resource that it used,
+       e.g. its LLMClient or Proxy, its Provider, the user, their account and their Smarter API key, and all of
+       those charges share the key.
+   * - Aggregated at
+     - When the charge was added to its hourly aggregate, if it is kept after that.
+
+Every hour, Celery Beat adds the open charges into ``AggregatedCharges``, one row per resource, charge type
+and hour, which budgets read. A charge without a journal key is then deleted. A charge with one is kept,
+marked aggregated, so that it is counted once, for as long as the journal keeps its entry
+(``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``, 12 months by default): the usage reports of
+:doc:`Providers </smarter-resources/provider/reports>` and :doc:`Proxies </smarter-resources/proxy/reports>` join
+the two, to say who made each call, with which key, through which LLMClient, Proxy or Guardrail. The daily
+``prune_journal_entries`` task deletes them together. See
+:doc:`/smarter-resources/account/commands/aggregate_charges`.
 
 Every user can read their own token usage, the series that the web console's dashboard charts, with
 an api key: ``GET /api/v1/accounts/usage/?periodicity=24_hours`` returns the tokens and cost of their
@@ -89,6 +105,12 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
       LLMPrices.cost_of(ChargeTypes.PROMPT_COMPLETION.value, "openai", "gpt-6-luna", total_tokens=200_000)
       # Decimal('0.12')
 
+  When the price has the provider's own input and output prices, as the catalog's and the price
+  checker's do, and the call's prompt and completion tokens are known, each kind of token is priced
+  at its own price, as the provider bills them: prompt tokens at the input price, completion tokens
+  at the output price. Otherwise every token is priced at the blended ``price``, as in the example
+  above.
+
   The provider is matched without regard to case. A charge whose charge type, provider and model
   have no price costs nothing, so budgets that measure cost do not see it until a price is added.
   Prices are not applied retroactively.
@@ -98,7 +120,7 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
   ``smarter/apps/account/data/llm_prices.yaml``, which ``manage.py initialize_llm_prices`` loads,
   and ``initialize_platform`` runs. The catalog records each model's input and output price, as its
   provider publishes it, with the page that published it, and stores one blended price, of three
-  input tokens to one output token: ``(3 × input + output) / 4``. Each model is priced for
+  input tokens to one output token: ``(3 × input + output) / 4``, for calls whose tokens are not split. Each model is priced for
   completion, plugin and tool charges alike. The catalog only starts a platform's prices, and
   never changes one that exists: the prices live in the database.
 
@@ -132,7 +154,10 @@ is created for each resource that took part in a request, so a budget sees its r
 the spending. Each model call is charged once, as a completion, to its provider, its LLMClient, its
 user and their account. The user is the LLMClient's owner, whoever chats with it once it is deployed,
 except in the web console's workbench, where the person who is prompting is the user, and their own
-budgets apply. When the model calls a plugin or an MCP server's tool, that call's tokens are
+budgets apply. A Proxy's request is charged, as a completion, to the Proxy, its Provider, the caller, their account and the Smarter
+API key that they sent. A guardrail's own LLM call, e.g. an LLM judge's, is charged as a completion to the
+Guardrail, the Provider that it called, the LLMClient or Proxy whose request it screened, and that request's user,
+account and API key, so budgets count it too. When the model calls a plugin or an MCP server's tool, that call's tokens are
 also charged, as a plugin or tool charge, to the plugin and its connection, or to the MCPClient, and
 to nothing else, so that no resource counts the same tokens twice.
 

@@ -267,6 +267,8 @@ your values file holds only the settings below.
         - The init job's and the nightly backup's notices in Slack.
       * - ``env.SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``
         - A read-only database account for the nightly backup. Unset, the backup uses the root account.
+      * - ``env.SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``
+        - How many months the journal keeps its entries, and the usage reports their detail. Unset, 12.
 
 3. Install the chart into the environment's namespace, ``smarter-<subdomain>-<environment>``:
 

@@ -101,6 +101,11 @@ class Charge(TimestampedModel):
     :param prompt_tokens: Integer. Number of prompt tokens used.
     :param completion_tokens: Integer. Number of completion tokens used.
     :param total_tokens: Integer. Total tokens used.
+    :param total_cost: Decimal. The cost in USD, priced when the charge was made.
+    :param model: String. The LLM that was called, or empty.
+    :param journal_key: String, optional. The key of the journal entry of the request that made the charge. The
+        usage reports of Providers and Proxies join a request's charges, and its journal entry, by it.
+    :param aggregated_at: Datetime, optional. When the charge was aggregated, if it is kept after that.
 
     **Example usage**::
 
@@ -127,6 +132,28 @@ class Charge(TimestampedModel):
     completion_tokens = models.IntegerField()
     total_tokens = models.IntegerField()
     total_cost = models.DecimalField(max_digits=18, decimal_places=8, default=Decimal("0"))
+    model = models.CharField(
+        max_length=255, blank=True, default="", help_text="The LLM that was called, or empty, e.g. for compute."
+    )
+    journal_key = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text=(
+            "The key of the SAMJournal entry of the request that made the charge, or null while the journal is off. "
+            "A request's charges, one per resource that it is charged to, share it."
+        ),
+    )
+    aggregated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text=(
+            "When the charge was added to AggregatedCharges. A charge with a journal key is kept, for the usage "
+            "reports, as long as its journal entry; any other charge is deleted once it is aggregated."
+        ),
+    )
 
     def save(self, *args, **kwargs):
         """
@@ -198,7 +225,7 @@ def aggregate_charges() -> int:
         last_id = Charge.objects.aggregate(last_id=Max("id"))["last_id"]
         if last_id is None:
             return 0
-        charges = Charge.objects.filter(id__lte=last_id)
+        charges = Charge.objects.filter(id__lte=last_id, aggregated_at__isnull=True)
 
         aggregates = (
             charges.annotate(
@@ -244,7 +271,12 @@ def aggregate_charges() -> int:
         )
 
         retval = charges.count()
-        charges.delete()
+        # a charge of a journaled request is kept, as long as its journal entry, for the usage reports: it is
+        # marked, so that it is never aggregated, nor counted by get_actuals, twice. Any other charge is deleted.
+        journaled = charges.filter(journal_key__isnull=False)
+        journaled.update(aggregated_at=timezone.now())
+        unjournaled = charges.filter(journal_key__isnull=True)
+        unjournaled.delete()
         return retval
 
     def aggregate_month_end_charges():
@@ -334,6 +366,8 @@ def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Op
     AggregatedCharges have the precision of an hour, so an hour is counted if it begins at or
     after start, and before end. Charges of a previous month are rolled up into days.
 
+    A charge that is kept after it is aggregated (``aggregated_at``) is counted once, in its aggregate.
+
     :param resource_locator: The TimestampedModel.record_locator of the resource.
     :param start: The beginning of the period. None means the beginning of time.
     :param end: The end of the period, exclusive. None means now.
@@ -348,7 +382,7 @@ def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Op
         "total_cost": Sum("total_cost"),
     }
 
-    charges = Charge.objects.filter(resource_locator=resource_locator, created_at__lt=end)
+    charges = Charge.objects.filter(resource_locator=resource_locator, created_at__lt=end, aggregated_at__isnull=True)
     if start:
         charges = charges.filter(created_at__gte=start)
     retval.add(charges.aggregate(**sums))
@@ -391,7 +425,9 @@ def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str
         "total_tokens": Sum("total_tokens"),
         "total_cost": Sum("total_cost"),
     }
-    charges = Charge.objects.filter(resource_locator__in=resource_locators, created_at__gte=start)
+    charges = Charge.objects.filter(
+        resource_locator__in=resource_locators, created_at__gte=start, aggregated_at__isnull=True
+    )
     charge_rows = (
         charges.annotate(year=ExtractYear("created_at"), month=ExtractMonth("created_at"), day=ExtractDay("created_at"))
         .values("resource_locator", "year", "month", "day")

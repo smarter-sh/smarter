@@ -43,7 +43,8 @@ def create_charge(*args, **kwargs):
     :param total_tokens: Integer, optional. Total number of tokens used.
     :param total_cost: Decimal or str, optional. The cost in USD, if the caller knows it, e.g. of compute.
     :param provider: String, optional. The LLM provider's name, to price the tokens with LLMPrices.
-    :param model: String, optional. The LLM's name, to price the tokens with LLMPrices.
+    :param model: String, optional. The LLM's name, to price the tokens with LLMPrices. The charge keeps it.
+    :param journal_key: String, optional. The key of the journal entry of the request that made the charge.
 
     Queued by :func:`~smarter.apps.account.tasks.queue.queue_create_charge`.
     """
@@ -54,12 +55,16 @@ def create_charge(*args, **kwargs):
     completion_tokens = kwargs.get("completion_tokens")
     total_tokens = kwargs.get("total_tokens")
     total_cost = kwargs.get("total_cost")
+    model = kwargs.get("model") or ""
+    journal_key = kwargs.get("journal_key")
     if total_cost is None:
         total_cost = LLMPrices.cost_of(
             charge_type=charge_type,
             provider=kwargs.get("provider"),
             model=kwargs.get("model"),
             total_tokens=total_tokens or 0,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
         )
 
     logger.debug(
@@ -80,6 +85,8 @@ def create_charge(*args, **kwargs):
             prompt_tokens=required(prompt_tokens, "prompt_tokens"),
             total_tokens=required(total_tokens, "total_tokens"),
             total_cost=Decimal(str(total_cost)),
+            model=model[:255],
+            journal_key=journal_key,
         )
     # pylint: disable=W0703
     except Exception as e:

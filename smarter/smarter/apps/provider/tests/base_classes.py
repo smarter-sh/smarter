@@ -2,14 +2,124 @@
 Base classes for the provider app's tests.
 
 :class:`TestProviderQueuedTasksMixin` keeps every provider task from reaching a worker, for a whole test class.
+:class:`FakeBillingApi` answers a provider's billing api (:mod:`smarter.apps.provider.billing`), so that no test
+sends a request to OpenAI or Anthropic.
 """
 
-from unittest.mock import MagicMock
+import copy
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Optional, Union
+from unittest.mock import MagicMock, patch
+
+import httpx
 
 from smarter.apps.provider.tasks import queue
+from smarter.common.utils import get_readonly_yaml_file
+from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
+
+HERE = os.path.abspath(os.path.dirname(__file__))
+DATA_PATH = os.path.join(HERE, "data")
+
+REAL_HTTPX_CLIENT = httpx.Client
+"""Httpx's own client, kept before a test patches it."""
+
+FakeBillingAnswer = Union[httpx.Response, Exception]
+
+
+def get_billing_data(filename: str) -> SmarterDictType:
+    """
+    Return the parsed contents of a yaml file of provider billing responses, in ./data.
+
+    :param filename: The file's name, e.g. ``openai_billing.yaml``.
+    :returns: A copy of its contents, which the caller may change.
+    """
+    path = os.path.join(DATA_PATH, filename)
+    retval = copy.deepcopy(get_readonly_yaml_file(path))
+    return retval
+
+
+def billing_json_response(body: object, status: int = 200) -> httpx.Response:
+    """
+    A billing api's JSON response.
+
+    :param body: The body.
+    :param status: The HTTP status.
+    :returns: The response.
+    """
+    content = json.dumps(body).encode()
+    retval = httpx.Response(status, content=content, headers={"content-type": "application/json"})
+    return retval
+
+
+class FakeBillingApi:
+    """
+    A fake provider billing api: it records each request, and answers it with the next answer queued for its path.
+
+    An answer is an :class:`httpx.Response`, or an exception to raise, e.g. :class:`httpx.ConnectError`. A path
+    whose answers are used up, or that has none, answers 404. Use it with :func:`fake_billing_api`.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+        self.answers: dict[str, list[FakeBillingAnswer]] = {}
+
+    def queue(self, path: str, *answers: FakeBillingAnswer) -> None:
+        """
+        Queue answers for a path.
+
+        :param path: The url's whole path, e.g. ``/v1/organization/costs``.
+        :param answers: The answers, in order.
+        """
+        queued = self.answers.setdefault(path, [])
+        queued.extend(answers)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        """Answer a request with the next answer of its path."""
+        self.requests.append(request)
+        queued = self.answers.get(request.url.path, [])
+        if not queued:
+            return billing_json_response({"error": {"message": "Not found."}}, status=404)
+        answer = queued.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def requests_to(self, path: str) -> list[httpx.Request]:
+        """
+        The requests to a path, in order.
+
+        :param path: The url's whole path.
+        :returns: The requests.
+        """
+        retval = [request for request in self.requests if request.url.path == path]
+        return retval
+
+
+@contextmanager
+def fake_billing_api(api: Optional[FakeBillingApi] = None) -> Iterator[FakeBillingApi]:
+    """
+    Answer every httpx client's requests with a :class:`FakeBillingApi`, within the context.
+
+    The billing readers create their own ``httpx.Client``; this gives each one the fake's transport, and keeps its
+    base url, headers and timeout.
+
+    :param api: The fake, or None for a new one.
+    :returns: The fake.
+    """
+    fake = api or FakeBillingApi()
+    transport = httpx.MockTransport(fake.handler)
+
+    def client(**kwargs) -> httpx.Client:
+        retval = REAL_HTTPX_CLIENT(transport=transport, **kwargs)
+        return retval
+
+    with patch.object(httpx, "Client", side_effect=client):
+        yield fake
 
 
 class TestProviderQueuedTasksMixin(SmarterTestBase):
@@ -62,4 +172,10 @@ class TestProviderQueuedTasksMixin(SmarterTestBase):
         return calls
 
 
-__all__ = ["TestProviderQueuedTasksMixin"]
+__all__ = [
+    "FakeBillingApi",
+    "TestProviderQueuedTasksMixin",
+    "billing_json_response",
+    "fake_billing_api",
+    "get_billing_data",
+]

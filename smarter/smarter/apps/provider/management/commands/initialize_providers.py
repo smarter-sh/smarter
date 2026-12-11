@@ -13,6 +13,7 @@ from django.utils import timezone
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import UserProfile
 from smarter.apps.provider.const import (
+    BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES,
     BUILTIN_PROVIDER_API_KEY_SECRET_NAMES,
     GOOGLE_MAPS_API_KEY_SECRET_NAME,
     GOOGLE_SERVICE_ACCOUNT_SECRET_NAME,
@@ -496,6 +497,23 @@ class Command(SmarterCommand):
                 "https://developers.google.com/maps/documentation/geocoding/get-api-key",
             )
 
+    def initialize_admin_api_keys(self):
+        """
+        Report whether the admin API key Secrets of the built-in Providers whose billing Smarter reads exist.
+
+        A Provider's usage report compares its vendor's billing with what Smarter recorded only with its admin key.
+        """
+        where_to_get_one = {
+            "anthropic": "https://console.anthropic.com/settings/admin-keys",
+            "openai": "https://platform.openai.com/settings/organization/admin-keys",
+        }
+        for provider_name, secret_name in BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES.items():
+            secret, _ = self.admin_secret(secret_name)
+            if secret is not None:
+                continue
+            used_for = f"the {provider_name} Provider's billing, in its usage report"
+            self.missing_api_key(secret_name, used_for, where_to_get_one[provider_name])
+
     def initialize_metaai(self):
         """Initialize Meta AI provider and its models."""
         API_KEY_SECRET_NAME = BUILTIN_PROVIDER_API_KEY_SECRET_NAMES["metaai"]
@@ -670,6 +688,7 @@ class Command(SmarterCommand):
             self.initialize_mistral()
             self.initialize_openai()
             self.initialize_togetheria()
+            self.initialize_admin_api_keys()
         # pylint: disable=broad-except
         except Exception as exc:
             self.handle_completed_failure(msg=f"initialize_providers: Error initializing providers: {exc}")

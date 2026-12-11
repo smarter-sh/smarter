@@ -4,8 +4,12 @@ Reports
 A Proxy's usage reports: the trend and detail of its requests, tokens, cost and errors, by
 period, user and API key. See `Usage Reports <../smarter-proxy.html#usage-reports>`_.
 
-The reports are built from :class:`~smarter.apps.proxy.models.ProxyRequestRecord`, one row per
-request, which :func:`~smarter.apps.proxy.tasks.reports.usage.record_proxy_request` writes.
+Nothing is recorded for the reports alone. The requests, their statuses, who sent them and with which Smarter API
+key are the Proxy's :class:`~smarter.lib.journal.models.SAMJournal` entries, whose ``resource_locator`` is the
+Proxy's. The tokens and their cost are the Proxy's :class:`~smarter.apps.account.models.Charge` rows, its guardrails'
+LLM calls included, which carry the key of their request's journal entry (``journal_key``). See
+:doc:`../account/reports` for the charges' side, and :doc:`/smarter-framework/smarter-api/smarter-journal` for the
+journal's. The periods and scopes are shared with the Provider's reports: :doc:`/smarter-framework/developer-reference/lib/reports`.
 
 .. automodule:: smarter.apps.proxy.reports
     :members:
@@ -51,8 +55,8 @@ the 1st of each month. See `Month-End Reports <../smarter-proxy.html#month-end-r
 The web console api
 -------------------
 
-``GET /api/web/proxy/usage/<proxy id>/`` answers a report, as the Proxy's **Reports** tab asks
-for it, and ``GET /api/web/proxy/history/<proxy id>/`` a page of its **History** tab.
+``GET /api/web/proxy/reports/usage/<proxy id>/`` answers a report, as the Proxy's **Reports** tab asks
+for it, and ``GET /api/web/proxy/reports/history/<proxy id>/`` a page of its **History** tab.
 
 .. automodule:: smarter.apps.proxy.api.web.reports
     :members:
@@ -65,6 +69,11 @@ for it, and ``GET /api/web/proxy/history/<proxy id>/`` a page of its **History**
     :show-inheritance:
 
 .. automodule:: smarter.apps.proxy.api.web.reports.history
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.proxy.api.web.reports.urls
     :members:
     :undoc-members:
     :show-inheritance:

@@ -126,11 +126,12 @@ The actions are siblings of ``listview/``, so a React app derives them from its 
      - ``/api/web/orchestrator/``
      - ``OrchestratorApiWebReverseNames``
    * - Providers
-     - ``/api/web/provider/``
-     - ``ProviderApiWebReverseNames``
+     - ``/api/web/provider/``, plus ``reports/usage/<id>/``, for its usage reports
+     - ``ProviderApiWebReverseNames``, ``ProviderReportsApiWebReverseNames``
    * - Proxies
-     - ``/api/web/proxy/``, plus ``passthrough/<name>/<path>``, for the Prompt Passthrough
-     - ``ProxyApiWebReverseNames``
+     - ``/api/web/proxy/``, plus ``passthrough/<name>/<path>``, for the Prompt Passthrough, and
+       ``reports/usage/<id>/`` and ``reports/history/<id>/``, for its usage reports
+     - ``ProxyApiWebReverseNames``, ``ProxyReportsApiWebReverseNames``
    * - Secrets
      - ``/api/web/secret/``
      - ``SecretApiWebReverseNames``
