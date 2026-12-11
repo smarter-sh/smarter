@@ -190,6 +190,18 @@ class TestRemoteToolRunner(SmarterTestBase):
         self.assertIn("unlabeled", line)
         self.assertNotIn("key=k", line)
 
+    def test_failed_call_to_a_known_failing_target_is_info(self):
+        """A failure is INFO when the label says the app already records the target as failing (issue #1211)."""
+        call_json = HttpToolCall(url="https://10.0.0.1/", timeout=1).model_dump_json()
+        label_json = ToolCallLabel(tool="test_mcpclient:catalog", known_failing=True).model_dump_json()
+        with mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger:
+            run_tool_call("http", call_json, label_json)
+        level, template, *args = tool_worker_logger.log.call_args.args
+        line = template % tuple(args)
+        self.assertEqual(level, logging.INFO)
+        self.assertIn("failed", line)
+        self.assertIn("tool=test_mcpclient:catalog", line)
+
     def test_outcome_and_label_descriptions(self):
         """Each outcome is described by its kind and status, and a label that can't be read never stops a call."""
         self.assertEqual(describe_tool_call_outcome(ToolCallResult(value=1)), "succeeded")

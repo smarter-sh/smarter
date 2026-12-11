@@ -6,7 +6,8 @@ Celery tasks that refresh MCPClients' catalogs.
 - :func:`refresh_mcpclients` refreshes every active MCPClient. Celery Beat runs it hourly.
 
 A server that cannot be reached is recorded in the MCPClient's status. It is not an error of the task, so the tasks
-do not retry. Each is queued by a function of :mod:`smarter.apps.mcpclient.tasks.queue`, never with ``.delay()``
+do not retry. It is logged once, by the ``mcpclient_connection_failed`` receiver, as a warning when the MCPClient
+begins failing and at INFO while it stays failing (issue #1211). Each is queued by a function of :mod:`smarter.apps.mcpclient.tasks.queue`, never with ``.delay()``
 (ADR-030, rule 10), or sent by Celery Beat.
 """
 
@@ -14,7 +15,10 @@ from typing import Optional
 
 from smarter.apps.mcpclient.caching import get_cached_catalog
 from smarter.apps.mcpclient.const import TASK_NAME_PREFIX
-from smarter.apps.mcpclient.exceptions import SmarterMCPClientException
+from smarter.apps.mcpclient.exceptions import (
+    SmarterMCPClientConnectionError,
+    SmarterMCPClientException,
+)
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
@@ -49,6 +53,13 @@ def refresh_mcpclient(mcpclient_id: int) -> Optional[str]:
             mcpclient.name,
             catalog.server_name,
             len(mcpclient.tools or []),
+        )
+    except SmarterMCPClientConnectionError as e:
+        # the mcpclient_connection_failed receiver logs the failure, as a warning only when it begins.
+        logger.debug(
+            "%s could not connect: %s",
+            mcpclient.name,
+            e,
         )
     except SmarterMCPClientException as e:
         logger.warning(
