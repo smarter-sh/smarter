@@ -4,10 +4,13 @@ from http import HTTPStatus
 from unittest.mock import Mock, patch
 
 from smarter.lib import json
+from smarter.lib.journal.context import journal_context
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.http import (
     SmarterJournaledJsonErrorResponse,
     SmarterJournaledJsonResponse,
+    warn_if_unlinked_prompt,
 )
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -219,3 +222,27 @@ class TestSmarterJournaledJsonErrorResponse(SmarterTestBase):
         logged = str(mock_logger.error.call_args)
         self.assertIn("Something broke.", logged)
         self.assertNotIn("support@example.com", logged)
+
+
+class TestWarnIfUnlinkedPrompt(SmarterTestBase):
+    """An LLMClient prompt journaled outside a journal context is logged, because its charges can't be attributed."""
+
+    def test_an_llmclient_prompt_outside_a_context_is_logged(self):
+        with patch("smarter.lib.journal.http.logger") as logger:
+            warn_if_unlinked_prompt(SmarterJournalThings.LLM_CLIENT, SmarterJournalCliCommands.PROMPT)
+        logger.warning.assert_called_once()
+
+    def test_inside_a_context_nothing_is_logged(self):
+        with patch("smarter.lib.django.waffle.switch_is_active", return_value=True):
+            with journal_context("llmclient-rMTAwMDAwMQx"):
+                with patch("smarter.lib.journal.http.logger") as logger:
+                    warn_if_unlinked_prompt("LLMClient", "prompt")
+        logger.warning.assert_not_called()
+
+    def test_other_entries_are_not_logged(self):
+        """A cli command, or the cli's own Prompt entry that wraps an LLMClient's, has no context of its own."""
+        with patch("smarter.lib.journal.http.logger") as logger:
+            warn_if_unlinked_prompt(SmarterJournalThings.PROMPT, SmarterJournalCliCommands.PROMPT)
+            warn_if_unlinked_prompt(SmarterJournalThings.LLM_CLIENT, SmarterJournalCliCommands.APPLY)
+            warn_if_unlinked_prompt(None, None)
+        logger.warning.assert_not_called()
