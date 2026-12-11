@@ -540,8 +540,9 @@ Anthropic, Cohere v2), ``usageMetadata`` (Google Gemini), or ``meta.billed_units
 For a server-sent event stream, it reads the usage from the stream's events as they pass
 through, e.g. OpenAI's final chunk with ``stream_options: {"include_usage": true}``, or
 Anthropic's ``message_start`` and ``message_delta`` events. The usage is charged, as a
-completion charge, to the Proxy, the caller, the caller's account, and the API key that the
-caller sent.
+completion charge, to the Proxy, its Provider, the caller, the caller's account, and the API key
+that the caller sent. The LLM calls of the Proxy's guardrails are charged the same way, and to the
+guardrail too. See :doc:`smarter-guardrail`.
 
 Before forwarding a request, Smarter checks that no budget's resource lock forbids charges to
 any of them, and otherwise refuses it with 402. A budget attached to an API key, e.g. in the
@@ -561,21 +562,23 @@ spending against its budget.
 Usage Reports
 ~~~~~~~~~~~~~
 
-Smarter also records every request that a Proxy forwards, refuses or cannot forward: when it ended,
-who sent it, with which API key, its path, status and model, its tokens and cost, and how long it
-took. A worker writes the record once the request ends, so the request never waits for it. The
-**Reports** tab of the Proxy's detail, in the web console, reports them. Choose a report, set its
-range, by default the current billing period (this calendar month, in UTC), and, as the report
-takes them, its granularity, the metric it ranks by, and its filters by user and by API key, then
-run it. Each report is a document that **Print** prints alone, and each of its tables has a CSV
-download:
+The Proxy's **Reports** and **History** tabs, in its detail in the web console, report every request that it
+forwarded, refused or could not forward. Nothing is recorded for the reports alone: they read what Smarter keeps
+anyway. The requests, whether they failed, their statuses, who sent each one and with which Smarter API key, are the
+Proxy's entries in `The Journal`_. The tokens and their cost are the Proxy's charges, the same that budgets count,
+which include the LLM calls of the Proxy's guardrails, e.g. an LLM judge's. Each request's charges carry the key of
+its journal entry, so a report can say who made each charge, from which account, and with which key.
+
+In the **Reports** tab, choose a report, set its range, by default the current billing period (this calendar month,
+in UTC), and, as the report takes them, its granularity, the metric it ranks by, and its filters by user and by API
+key, then run it. Each report is a document that **Print** prints alone, and each of its tables has a CSV download:
 
 - **Usage by period**: a chart of the cost, tokens, requests or errors per day, week, month or
   year, and a row per period with its requests, errors, error rate, prompt, completion and total
   tokens, and cost, with the range's totals.
-- **Top 10**: the ten users, API keys, accounts, models, paths and days that rank first by cost,
+- **Top 10**: the ten users, API keys, accounts, models and days that rank first by cost,
   tokens, requests or errors. A Proxy has one Provider, so its models rank instead of providers.
-- **Usage by API key**, **by user**, **by account**, **by model** and **by path**: each one's
+- **Usage by API key**, **by user**, **by account** and **by model**: each one's
   usage over the range, costliest first. Requests sent without an API key, e.g. from the Prompt
   Passthrough page, are grouped as *No API key*.
 - **Errors**: the failed requests and the error rate per period, the failures of each HTTP status,
@@ -583,9 +586,10 @@ download:
 
 The **History** tab lists the same requests one by one, newest first: when, who, with which API
 key, the method and path, the status, the model, the tokens, the cost and how long each took, or
-only the ones that failed. It shows 50 at a time, and **Load more** fetches the next 50, so a Proxy
+only the ones that failed. Each row is one journal entry, with the tokens and cost of the request's charge to the
+Proxy. It shows 50 at a time, and **Load more** fetches the next 50, so a Proxy
 with many thousands of requests opens as fast as one with ten. It calls
-``/api/web/proxy/history/<proxy id>/``, whose ``nextCursor`` is the ``before`` of the next page.
+``/api/web/proxy/reports/history/<proxy id>/``, whose ``nextCursor`` is the ``before`` of the next page.
 
 Without a ``start`` and an ``end``, the api's range is the last 30 days, 12 weeks, 12 months or
 5 years, up to today. Days are UTC
@@ -596,19 +600,27 @@ Who sees what follows the account: an account's admins see every user and API ke
 account, other users see only their own requests, and no report by user, and a superuser sees
 everyone's, and the report by account. No account
 sees another account's users or keys. The tab calls the web console api
-``/api/web/proxy/usage/<proxy id>/``, with the query string's ``granularity`` (``day``,
+``/api/web/proxy/reports/usage/<proxy id>/``, with the query string's ``granularity`` (``day``,
 ``week``, ``month`` or ``year``), ``start`` and ``end`` (``YYYY-MM-DD``), ``user`` (a user
 profile id) and ``apiKey`` (a key id, or ``none``), each optional. Its JSON Schema is
 ``proxy-usage.schema.json``, which ``make proxy-usage-contract`` writes. See
 :doc:`proxy/reports`.
+
+The reports reach as far back as the journal does: its entries, and the charges of their requests, are kept for
+``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default, then deleted together. A superuser's report,
+without a user or API key filter, still counts the tokens and cost of every charge that the Proxy ever had, from the
+hourly aggregated charges that budgets read, though no breakdown can name who made the older ones. While the journal
+is off (the ``ENABLE_JOURNAL`` switch), requests are neither journaled nor joined to their charges, so that
+superuser's totals are all that the reports have: no requests, errors, statuses, history or breakdowns.
 
 Month-End Reports
 ~~~~~~~~~~~~~~~~~
 
 On the 1st of each month, at 06:00 UTC, Smarter emails the month that just ended's usage of every
 Proxy to its Proxy report distribution lists, as one PDF attachment: the month's totals, then its
-usage by Proxy, by day, by account, by user, by API key, by model and by path, and its errors by
-HTTP status. Each table lists at most the 100 costliest rows; days are never cut.
+usage by Proxy, by day, by account, by user, by API key and by model, and its errors by
+HTTP status. It is built from the same journal entries and charges as the **Reports** tab, so both report the same
+numbers. Each table lists at most the 100 costliest rows; days are never cut.
 
 A superuser manages the lists in the Django admin, under **Proxy report distribution lists**: a
 name, the recipients' email addresses (one per line, or separated by commas), whether it is
@@ -654,11 +666,15 @@ its events' data. That is what makes the journal an audit trail of what each pro
 provider. Set the Proxy's ``spec.journalBodies`` to ``false`` to keep only the metadata, e.g. for a
 Proxy whose prompts hold data that must not be stored twice.
 
-The journal is built for long-term storage, and nothing in it expires on a schedule. When a dispute, an
+The journal is built for long-term storage. When a dispute, an
 audit, a regulatory inquiry or a lawsuit asks what was sent to an AI provider, by whom and when, the answer is a
 record rather than recollection, in one place, rather than scattered across provider accounts that individual teams
 opened. Its entries can be read in the web console, and exported with ``GET /api/v1/journal/``, e.g. to an archive
-or an e-discovery system.
+or an e-discovery system. An entry is kept for ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default,
+so export what must be kept longer.
+
+Each entry also records the Proxy (its ``resource_locator``) and the caller's Smarter API key (its
+``api_key_locator``), and its key is shared with the request's charges, as `Usage Reports`_ describes.
 
 Credentials are never journaled. The provider's API key is in a header, and the journal keeps no
 headers. Values of the bodies and of the query whose keys name a credential, e.g. ``api_key``,

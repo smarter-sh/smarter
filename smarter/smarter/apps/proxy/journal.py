@@ -25,7 +25,6 @@ from django.utils import timezone
 from pydantic import JsonValue
 
 from smarter.apps.account.models import UserProfile
-from smarter.common.utils import hash_factory
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.serializers import (
@@ -35,6 +34,7 @@ from smarter.lib.django.http.serializers import (
     serialize_body_bytes,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.journal.context import new_journal_key
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.signals import journal_entry_failed
 from smarter.lib.journal.tasks.entries import SAMJournalEntryRecord
@@ -169,6 +169,8 @@ def journal_proxy_request(
     request_body: bytes = b"",
     status: int,
     response: SmarterDictType,
+    key: Optional[str] = None,
+    api_key_locator: str = "",
 ) -> Optional[str]:
     """
     Queue the journal entry of one request that a Proxy forwarded, refused, or could not forward.
@@ -184,6 +186,8 @@ def journal_proxy_request(
     :param request_body: The request's body, which is kept only while the Proxy's ``journal_bodies`` is on.
     :param status: The provider's HTTP status, or the error's.
     :param response: The response document: e.g. the status, elapsed seconds, usage, and body.
+    :param key: The entry's key, which the request's charges carry, or None for a new one.
+    :param api_key_locator: The record locator of the Smarter API key that sent the request, or empty.
     :returns: The entry's key, or None if nothing was journaled.
     """
     if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_JOURNAL):
@@ -204,7 +208,9 @@ def journal_proxy_request(
             request["body"] = serialize_body_bytes(request_body)
         response_data = json.to_jsonable(response)
         record = SAMJournalEntryRecord(
-            key=hash_factory(length=64),
+            key=key or new_journal_key(),
+            resource_locator=proxy.record_locator,
+            api_key_locator=api_key_locator,
             created_at=timezone.now(),
             user_id=user_id,
             thing=thing,

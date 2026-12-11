@@ -8,5 +8,4 @@ Django ORM
 
    models/proxy
    models/proxy-guardrails
-   models/proxy-request-record
    models/report-distribution-list

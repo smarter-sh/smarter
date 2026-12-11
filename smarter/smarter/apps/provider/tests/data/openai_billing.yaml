@@ -1,0 +1,115 @@
+# Responses of OpenAI's organization Costs, Usage and project API keys apis, in the shapes that OpenAI documents,
+# for November 1st and 2nd, 2026 (UTC), in two pages each. The test's platform key is sk-proj-abc-platform-wxyz,
+# which the redacted value of key_platform shows.
+#
+# Costs: $0.25 + $0.05 on November 1st, $0.70 on November 2nd: $1.00 in all.
+costs_page_1:
+  object: page
+  data:
+    - object: bucket
+      start_time: 1793491200
+      end_time: 1793577600
+      results:
+        - object: organization.costs.result
+          amount:
+            value: 0.25
+            currency: usd
+          line_item: gpt-6-luna, input
+          project_id: proj_smarter
+        - object: organization.costs.result
+          amount:
+            value: 0.05
+            currency: usd
+          line_item: gpt-6-luna, output
+          project_id: proj_smarter
+  has_more: true
+  next_page: page_costs_2
+costs_page_2:
+  object: page
+  data:
+    - object: bucket
+      start_time: 1793577600
+      end_time: 1793664000
+      results:
+        - object: organization.costs.result
+          amount:
+            value: 0.70
+            currency: usd
+          line_item: gpt-6-luna, input
+          project_id: proj_developers
+  has_more: false
+  next_page: null
+usage_page_1:
+  object: page
+  data:
+    - object: bucket
+      start_time: 1793491200
+      end_time: 1793577600
+      results:
+        - object: organization.usage.completions.result
+          input_tokens: 1000
+          output_tokens: 200
+          input_cached_tokens: 0
+          input_audio_tokens: 0
+          output_audio_tokens: 0
+          num_model_requests: 4
+          project_id: proj_smarter
+          user_id: null
+          api_key_id: key_platform
+          model: null
+          batch: null
+  has_more: true
+  next_page: page_usage_2
+usage_page_2:
+  object: page
+  data:
+    - object: bucket
+      start_time: 1793577600
+      end_time: 1793664000
+      results:
+        - object: organization.usage.completions.result
+          input_tokens: 500
+          output_tokens: 100
+          input_cached_tokens: 0
+          input_audio_tokens: 0
+          output_audio_tokens: 0
+          num_model_requests: 2
+          project_id: proj_smarter
+          user_id: null
+          api_key_id: key_platform
+          model: null
+          batch: null
+        - object: organization.usage.completions.result
+          input_tokens: 9000
+          output_tokens: 1000
+          input_cached_tokens: 0
+          input_audio_tokens: 0
+          output_audio_tokens: 0
+          num_model_requests: 3
+          project_id: proj_developers
+          user_id: null
+          api_key_id: key_developer
+          model: null
+          batch: null
+  has_more: false
+  next_page: null
+project_keys_proj_smarter:
+  object: list
+  data:
+    - object: organization.project.api_key
+      redacted_value: sk-proj-abc...wxyz
+      name: Smarter platform
+      created_at: 1790000000
+      last_used_at: 1793577600
+      id: key_platform
+      owner:
+        type: service_account
+  first_id: key_platform
+  last_id: key_platform
+  has_more: false
+error_invalid_key:
+  error:
+    message: Incorrect API key provided.
+    type: invalid_request_error
+    param: null
+    code: invalid_api_key

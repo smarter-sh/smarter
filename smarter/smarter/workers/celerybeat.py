@@ -65,6 +65,11 @@ app.conf.beat_schedule = {
         "schedule": timedelta(hours=6),
         "options": OPERATIONAL,
     },
+    "prune-journal-entries": {
+        "task": "smarter.lib.journal.tasks.prune_journal_entries",
+        "schedule": timedelta(days=1),
+        "options": OPERATIONAL,
+    },
     "prune-journal-blobs": {
         "task": "smarter.lib.journal.tasks.prune_journal_blobs",
         "schedule": timedelta(days=7),

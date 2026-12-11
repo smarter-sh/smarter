@@ -1,0 +1,139 @@
+# Responses of Anthropic's Admin api cost and usage reports, and its API keys list, in the shapes that Anthropic
+# documents, for November 1st and 2nd, 2026 (UTC). Cost amounts are decimal strings in cents. The test's platform
+# key is sk-ant-api03-R2D-platform-igAA, which the hint of apikey_platform shows.
+#
+# Costs: 120.5 + 30 cents on November 1st, 49.5 cents on November 2nd: $2.00 in all.
+cost_page_1:
+  data:
+    - starting_at: "2026-11-01T00:00:00Z"
+      ending_at: "2026-11-02T00:00:00Z"
+      results:
+        - currency: USD
+          amount: "120.5"
+          workspace_id: wrkspc_smarter
+          description: Claude Sonnet Usage - Input Tokens
+          cost_type: tokens
+          context_window: 0-200k
+          model: claude-sonnet
+          service_tier: standard
+          token_type: uncached_input_tokens
+        - currency: USD
+          amount: "30"
+          workspace_id: null
+          description: Claude Sonnet Usage - Output Tokens
+          cost_type: tokens
+          context_window: 0-200k
+          model: claude-sonnet
+          service_tier: standard
+          token_type: output_tokens
+  has_more: true
+  next_page: page_cost_2
+cost_page_2:
+  data:
+    - starting_at: "2026-11-02T00:00:00Z"
+      ending_at: "2026-11-03T00:00:00Z"
+      results:
+        - currency: USD
+          amount: "49.5"
+          workspace_id: wrkspc_smarter
+          description: Claude Sonnet Usage - Input Tokens
+          cost_type: tokens
+          context_window: 0-200k
+          model: claude-sonnet
+          service_tier: standard
+          token_type: uncached_input_tokens
+        - currency: USD
+          amount: not-a-number
+          workspace_id: wrkspc_smarter
+          description: Web search
+          cost_type: web_search
+          context_window: null
+          model: null
+          service_tier: null
+          token_type: null
+  has_more: false
+  next_page: null
+usage_page_1:
+  data:
+    - starting_at: "2026-11-01T00:00:00Z"
+      ending_at: "2026-11-02T00:00:00Z"
+      results:
+        - uncached_input_tokens: 1000
+          cache_creation:
+            ephemeral_1h_input_tokens: 10
+            ephemeral_5m_input_tokens: 20
+          cache_read_input_tokens: 200
+          output_tokens: 300
+          server_tool_use:
+            web_search_requests: 0
+          api_key_id: apikey_platform
+          workspace_id: wrkspc_smarter
+          model: null
+          service_tier: null
+          context_window: null
+    - starting_at: "2026-11-02T00:00:00Z"
+      ending_at: "2026-11-03T00:00:00Z"
+      results:
+        - uncached_input_tokens: 70
+          cache_creation:
+            ephemeral_1h_input_tokens: 0
+            ephemeral_5m_input_tokens: 0
+          cache_read_input_tokens: 0
+          output_tokens: 30
+          server_tool_use:
+            web_search_requests: 0
+          api_key_id: apikey_platform
+          workspace_id: wrkspc_smarter
+          model: null
+          service_tier: null
+          context_window: null
+        - uncached_input_tokens: 50000
+          cache_creation:
+            ephemeral_1h_input_tokens: 0
+            ephemeral_5m_input_tokens: 0
+          cache_read_input_tokens: 0
+          output_tokens: 5000
+          server_tool_use:
+            web_search_requests: 0
+          api_key_id: null
+          workspace_id: null
+          model: null
+          service_tier: null
+          context_window: null
+  has_more: false
+  next_page: null
+api_keys_page_1:
+  data:
+    - id: apikey_platform
+      type: api_key
+      name: Smarter platform
+      workspace_id: wrkspc_smarter
+      created_at: "2026-10-01T00:00:00Z"
+      created_by:
+        id: user_01
+        type: user
+      partial_key_hint: sk-ant-api03-R2D...igAA
+      status: active
+  has_more: true
+  first_id: apikey_platform
+  last_id: apikey_platform
+api_keys_page_2:
+  data:
+    - id: apikey_developer
+      type: api_key
+      name: A developer's key
+      workspace_id: null
+      created_at: "2026-10-02T00:00:00Z"
+      created_by:
+        id: user_02
+        type: user
+      partial_key_hint: sk-ant-api03-Zz9...k0Qa
+      status: active
+  has_more: false
+  first_id: apikey_developer
+  last_id: apikey_developer
+error_permission:
+  type: error
+  error:
+    type: permission_error
+    message: This API key does not have permission to read the cost report.
