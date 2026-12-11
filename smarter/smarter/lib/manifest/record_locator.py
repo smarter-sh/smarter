@@ -27,7 +27,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Callable, Optional
 
+from django.apps import apps
 from django.conf import settings
+from django.db import models
 from django.urls import NoReverseMatch
 
 from smarter.lib import logging
@@ -47,6 +49,26 @@ def record_locator_prefix(model_class: type) -> str:
     :returns: The prefix, without the hyphen.
     """
     return model_class.__name__.lower()
+
+
+@functools.cache
+def models_by_record_locator_prefix() -> dict[str, type[models.Model]]:
+    """
+    Return each Django model that has record locators, by the prefix of its record locators.
+
+    A model has record locators when it has ``get_object_by_locator()``, as every
+    :class:`~smarter.lib.django.models.timestamped_model.TimestampedModel` has. The installed models don't
+    change while the process runs, so the map is computed once per process. Callers must not change it.
+
+    :returns: The models, e.g. ``{"guardrail": Guardrail, ...}``.
+    :rtype: dict[str, type[models.Model]]
+    """
+    retval: dict[str, type[models.Model]] = {}
+    for model in apps.get_models():
+        get_object_by_locator = getattr(model, "get_object_by_locator", None)
+        if callable(get_object_by_locator):
+            retval[record_locator_prefix(model)] = model
+    return retval
 
 
 def parse_record_locator(record_locator: str) -> tuple[str, str]:
@@ -211,6 +233,7 @@ __all__ = [
     "by_hashed_id",
     "console_paths",
     "console_url",
+    "models_by_record_locator_prefix",
     "parse_record_locator",
     "record_locator_prefix",
 ]

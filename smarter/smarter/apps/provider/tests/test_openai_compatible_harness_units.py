@@ -736,6 +736,16 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         )
         self.assertEqual(self.append_message.call_args.kwargs["content"], json.dumps({"result": 2}))
 
+    def test_extension_tool_call_is_charged_to_its_extension(self):
+        """An extension tool's call is charged to its Extension, as an MCPClient's is, for its usage reports."""
+        toolkit = self.extension_toolkit({"result": 2})
+        toolkit.extension_for.return_value.record_locator = "extension-test"
+        self.process("ext_calculator_calculator")
+        handle_tool_called = OpenAICompatibleHarness.handle_tool_called
+        self.assertEqual(
+            handle_tool_called.call_args.kwargs["extra_resource_locators"], ["extension-test"]  # type: ignore[attr-defined]
+        )
+
     def test_tool_call_refused_by_a_budget(self):
         function = MagicMock()
         self.process("calculator", function=function, refusal="over budget")

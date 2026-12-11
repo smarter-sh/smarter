@@ -125,6 +125,10 @@ class TestOpenApiDocument(ApiV1CliTestBase):
             committed = file.read()
         self.assertEqual(committed, openapi_json(), f"openapi.json is out of date. {REGENERATE}")
 
+    def test_document_is_built_once(self):
+        """The generated document is cached for the process, so every contract test reads the same one."""
+        self.assertIs(openapi_document(), openapi_document())
+
     def test_document_is_a_valid_model(self):
         document = OpenApiDocument.model_validate(committed_document())
         self.assertEqual(document.openapi, "3.1.0", f"openapi.json is not an OpenAPI 3.1 document. {REGENERATE}")

@@ -44,7 +44,20 @@ queues carries it (``Charge.journal_key``), and the entry, written when the resp
 the command ``prompt``, whose ``resource_locator`` is the Guardrail's
 (:mod:`smarter.apps.guardrail.services.charges`).
 
+A cli command sent to one resource (``apply``, ``describe``, ``delete``, ``deploy``, ``undeploy`` or ``logs``) costs
+no tokens, but names its resource too: the broker's response opens a
+:func:`~smarter.lib.journal.context.journal_resource` with the resource's record locator
+(:meth:`~smarter.lib.manifest.broker.abstract_broker_class.AbstractBroker.journal_resource_locator`), which sets the
+locator and keeps the key. ``delete`` reads the locator before the resource is gone. A ``smarter prompt`` names its
+LLMClient in each of the entries that it writes.
+
 .. automodule:: smarter.lib.journal.context
+   :members:
+
+An entry's message, the one line that the activity feeds and the cli history show for it, e.g. the error that it
+answered:
+
+.. automodule:: smarter.lib.journal.messages
    :members:
 
 Retention

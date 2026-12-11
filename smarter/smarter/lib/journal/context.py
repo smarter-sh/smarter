@@ -66,6 +66,33 @@ def journal_context(resource_locator: str = "") -> Iterator[Optional[str]]:
         _resource_locator.reset(locator_token)
 
 
+@contextmanager
+def journal_resource(resource_locator: str) -> Iterator[None]:
+    """
+    Name the resource of the entries journaled inside the context, keeping the current entry key.
+
+    A cli command learns which resource it acts on only once its broker has found it, or created it, so it can't
+    open a :func:`journal_context` up front. Its broker names the resource as it builds its response instead:
+
+    .. code-block:: python
+
+        with journal_resource(broker.journal_resource_locator(command)):
+            return SmarterJournaledJsonResponse(...)  # its entry has the locator
+
+    An empty locator keeps the current context's.
+
+    :param resource_locator: The record locator of the resource, or empty.
+    """
+    if not resource_locator:
+        yield
+        return
+    locator_token = _resource_locator.set(resource_locator)
+    try:
+        yield
+    finally:
+        _resource_locator.reset(locator_token)
+
+
 def current_journal_key() -> Optional[str]:
     """The key of the current :func:`journal_context`'s entry, or None outside one, or while the journal is off."""
     retval = _journal_key.get()
@@ -84,5 +111,6 @@ __all__ = [
     "current_resource_locator",
     "journal_context",
     "journal_is_enabled",
+    "journal_resource",
     "new_journal_key",
 ]
