@@ -7,12 +7,12 @@
 # is what the blog post needs.
 #
 # usage, from the repository root:
-#   skills/blog.smarter.sh-release-announcement/scripts/release-sources.sh changelogs/CHANGELOG-v0.16.md
+#   skills/blog.smarter.sh-release-announcement/scripts/release-sources.sh changelogs/v0/CHANGELOG-v0.16.md
 set -euo pipefail
 
 CHANGELOG="${1:-}"
 if [ -z "$CHANGELOG" ] || [ ! -f "$CHANGELOG" ]; then
-  echo "usage: $0 changelogs/CHANGELOG-vX.Y.md" >&2
+  echo "usage: $0 changelogs/v<major>/CHANGELOG-vX.YY.md" >&2
   exit 1
 fi
 

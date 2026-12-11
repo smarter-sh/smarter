@@ -1,6 +1,6 @@
 ---
 name: blog.smarter.sh-release-announcement
-description: Use when asked to write a release announcement, release notes post, or blog post for a Smarter version (e.g. "write the blog post for v0.16"), for blog.smarter.sh. Covers gathering the material from changelogs/CHANGELOG.md (latest/stable) or changelogs/CHANGELOG-vX.Y.md (older releases) and the full commit bodies, the post's structure (theme, summary table, one section per feature with a real manifest, fixes, upgrading, what's next), the writing style, public-repo hygiene, and what to check before handing it over.
+description: Use when asked to write a release announcement, release notes post, or blog post for a Smarter version (e.g. "write the blog post for v0.16"), for blog.smarter.sh. Covers gathering the material from changelogs/CHANGELOG.md (latest/stable) or changelogs/v<major>/CHANGELOG-vX.YY.md (older releases) and the full commit bodies, the post's structure (theme, summary table, one section per feature with a real manifest, fixes, upgrading, what's next), the writing style, public-repo hygiene, and what to check before handing it over.
 ---
 
 # blog.smarter.sh Release Announcement
@@ -22,8 +22,8 @@ rules, its limits and its upgrade steps, and that is what the post is made of.
 
 1. Find the release's changelog. The latest/stable release is in
    `changelogs/CHANGELOG.md`. Older releases are archived as
-   `changelogs/CHANGELOG-v0.XX.md` (e.g. `CHANGELOG-v0.19.md`), one file per
-   minor version. Unless the user says otherwise,
+   `changelogs/v<major>/CHANGELOG-vX.YY.md` (e.g. `changelogs/v0/CHANGELOG-v0.19.md`,
+   `changelogs/v1/CHANGELOG-v1.03.md`), one file per minor version. Unless the user says otherwise,
    **everything in that file is part of the release**, including alpha and
    patch entries. The same commit often appears under several versions. Count
    it once.
@@ -43,7 +43,7 @@ rules, its limits and its upgrade steps, and that is what the post is made of.
    # latest/stable
    skills/blog.smarter.sh-release-announcement/scripts/release-sources.sh changelogs/CHANGELOG.md
    # an older release
-   skills/blog.smarter.sh-release-announcement/scripts/release-sources.sh changelogs/CHANGELOG-vX.Y.md
+   skills/blog.smarter.sh-release-announcement/scripts/release-sources.sh changelogs/v1/CHANGELOG-v1.03.md
    ```
 
 4. For each new resource kind, find its built-in or example manifests, usually
@@ -90,7 +90,7 @@ In this order:
    this" or migration paragraph.
 8. **What's next**, then links to the changelog on GitHub
    (`https://github.com/smarter-sh/smarter/blob/main/changelogs/CHANGELOG.md`
-   for latest/stable, `.../CHANGELOG-vX.Y.md` once it is archived),
+   for latest/stable, `.../v<major>/CHANGELOG-vX.YY.md` once it is archived),
    the docs and the repository.
 
 Separate the major sections with `---`.
