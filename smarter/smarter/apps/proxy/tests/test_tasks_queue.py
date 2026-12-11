@@ -4,9 +4,7 @@ from unittest.mock import patch
 
 from smarter.apps.proxy import tasks
 from smarter.apps.proxy.const import TASK_NAME_PREFIX
-from smarter.apps.proxy.services import Usage
 from smarter.apps.proxy.tasks import queue
-from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
 
@@ -17,7 +15,6 @@ PREFIX = f"{TASK_NAME_PREFIX}."
 QUEUED_TASKS = {
     "deploy_custom_host": f"{PREFIX}deploy_custom_host",
     "delete_custom_host": f"{PREFIX}delete_custom_host",
-    "record_proxy_request": f"{PREFIX}record_proxy_request",
 }
 """The Celery name of each task that queue.py queues."""
 
@@ -68,51 +65,3 @@ class TestQueue(ProxyTestBase):
         self.assertEqual(
             self.proxy_calls("delete_custom_host"), [{"hostname": "a.llm.example.org", "zone_id": "ZQUEUE"}]
         )
-
-    def test_record_proxy_request(self):
-        """The request is queued with ids and values: the key's id, the usage's counts and model, milliseconds."""
-        proxy = self.proxy("test_queue_record")
-        self.forget_proxy_tasks()
-        with run_on_commit_now() as on_commit:
-            queue.queue_record_proxy_request(
-                proxy,
-                self.staff_user_profile,
-                None,
-                "POST",
-                "chat/completions",
-                200,
-                Usage(3, 2, 5, "gpt-6-luna"),
-                0.25,
-            )
-        on_commit.assert_called_once()
-        self.assertEqual(
-            self.proxy_calls("record_proxy_request"),
-            [
-                {
-                    "proxy_id": proxy.pk,
-                    "user_profile_id": self.staff_user_profile.pk,
-                    "key_id": None,
-                    "method": "POST",
-                    "path": "chat/completions",
-                    "status": 200,
-                    "model": "gpt-6-luna",
-                    "prompt_tokens": 3,
-                    "completion_tokens": 2,
-                    "total_tokens": 5,
-                    "elapsed_ms": 250,
-                }
-            ],
-        )
-
-    def test_record_a_refused_request_with_a_key(self):
-        proxy = self.proxy("test_queue_record_refused")
-        self.forget_proxy_tasks()
-        api_key, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
-            user_profile=self.staff_user_profile, user=self.staff_user, name="test_queue_record_key"
-        )
-        self.addCleanup(api_key.delete)
-        with run_on_commit_now():
-            queue.queue_record_proxy_request(proxy, self.staff_user_profile, api_key, "POST", "x", 403, None, 0.0)
-        call = self.proxy_calls("record_proxy_request")[0]
-        self.assertEqual(call["key_id"], str(api_key.key_id))
-        self.assertEqual((call["status"], call["total_tokens"], call["model"]), (403, 0, None))

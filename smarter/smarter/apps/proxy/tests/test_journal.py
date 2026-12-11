@@ -17,6 +17,8 @@ from smarter.lib.django.http.serializers import (
     MAX_SERIALIZED_BODY_SIZE,
     REDACTED_VALUE,
 )
+from smarter.lib.journal.context import new_journal_key
+from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.signals import journal_entry_failed
 
@@ -110,7 +112,7 @@ class TestJournalDocuments(ProxyTestBase):
 class TestJournalProxyRequest(ProxyTestBase):
     """Test the queuing of a Proxy's journal entries."""
 
-    def journal_request(self, proxy, status: int = 200) -> Optional[str]:
+    def journal_request(self, proxy, status: int = 200, **kwargs) -> Optional[str]:
         return journal_proxy_request(
             proxy,
             self.non_admin_user_profile,
@@ -120,6 +122,7 @@ class TestJournalProxyRequest(ProxyTestBase):
             request_body=CHAT_BODY,
             status=status,
             response=RESPONSE,
+            **kwargs,
         )
 
     def test_journaled(self, queue: MagicMock, _switch: MagicMock):
@@ -144,6 +147,21 @@ class TestJournalProxyRequest(ProxyTestBase):
         )
         self.assertEqual(record.response, RESPONSE)
         self.assertNotIn("AIza-secret", json.dumps(record.model_dump(mode="json")))
+        self.assertRegex(record.key, JOURNAL_KEY_PATTERN)
+        self.assertEqual(record.resource_locator, proxy.record_locator)
+        self.assertEqual(record.api_key_locator, "")
+
+    def test_key_and_api_key(self, queue: MagicMock, _switch: MagicMock):
+        """The entry has the key that the request's charges carry, and the Smarter API key that sent it."""
+        proxy = self.proxy("test_journal_key_and_api_key")
+        journal_key = new_journal_key()
+        api_key_locator = "smarterauthtoken-6b1f9a52-1d1c-4c58-9b0e-1c1f2a3b4c5d"
+        key = self.journal_request(proxy, key=journal_key, api_key_locator=api_key_locator)
+        self.assertEqual(key, journal_key)
+        record = queue.call_args.args[0]
+        self.assertEqual(record.key, journal_key)
+        self.assertEqual(record.api_key_locator, api_key_locator)
+        self.assertEqual(record.resource_locator, proxy.record_locator)
 
     def test_without_bodies(self, queue: MagicMock, _switch: MagicMock):
         proxy = self.proxy("test_journal_without_bodies", journal_bodies=False)

@@ -11,6 +11,9 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.django.http.serializers import HttpAuthenticatedRequestSerializer
+from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.drf.token_authentication import AUTHENTICATED_TOKEN_ATTRIBUTE
+from smarter.lib.journal.context import journal_context
 from smarter.lib.journal.enum import (
     SCLIResponseMetadata,
     SmarterJournalApiResponseKeys,
@@ -27,6 +30,26 @@ from smarter.lib.unittest.narrowing import json_object
 
 class TestJournaledResponses(TestAccountMixin):
     """Test the journaled responses, and that each is journaled, for an authenticated and an anonymous request."""
+
+    smarter_auth_token: SmarterAuthToken
+    token_key: str
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.smarter_auth_token, cls.token_key = SmarterAuthToken.objects.create(
+            user_profile=cls.user_profile,
+            name=cls.name,
+            user=cls.admin_user,
+            description="TestJournaledResponses() test api key",
+        )  # type: ignore
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.smarter_auth_token.delete()
+        finally:
+            super().tearDownClass()
 
     def setUp(self):
         super().setUp()
@@ -211,3 +234,58 @@ class TestJournaledResponses(TestAccountMixin):
         )
         journal = self.journal(response)
         self.assertIsNone(journal.user)
+
+    def test_entry_has_the_journal_contexts_key_and_resource(self):
+        """Test that inside a journal context, the entry has the context's key, which the request's charges carry."""
+        locator = "llmclient-rMTAwMDAwMQx"
+        with journal_context(locator) as key:
+            response = SmarterJournaledJsonResponse(
+                request=self.request(self.admin_user),
+                data={"data": {"a": 1}},
+                thing="LLMClient",
+                command=SmarterJournalCliCommands.PROMPT,
+                status=HTTPStatus.OK,
+            )
+        journal = self.journal(response)
+        self.assertIsNotNone(key)
+        self.assertEqual(journal.key, key)
+        self.assertEqual(journal.resource_locator, locator)
+
+    def test_entry_outside_a_journal_context(self):
+        """Test that outside a journal context, the entry has a new key, and no resource."""
+        response = SmarterJournaledJsonResponse(
+            request=self.request(self.admin_user),
+            data={"data": {"a": 1}},
+            thing="Guardrail",
+            command=SmarterJournalCliCommands.APPLY,
+            status=HTTPStatus.OK,
+        )
+        journal = self.journal(response)
+        self.assertEqual(journal.resource_locator, "")
+
+    def test_entry_has_the_authenticating_api_key(self):
+        """Test that a request that a Smarter API key authenticated is journaled with the key's locator."""
+        request = self.request(self.admin_user)
+        authentication = (self.token_key.encode(), self.admin_user, self.smarter_auth_token)
+        setattr(request, AUTHENTICATED_TOKEN_ATTRIBUTE, authentication)
+        response = SmarterJournaledJsonResponse(
+            request=request,
+            data={"data": {"a": 1}},
+            thing="Guardrail",
+            command=SmarterJournalCliCommands.APPLY,
+            status=HTTPStatus.OK,
+        )
+        journal = self.journal(response)
+        self.assertEqual(journal.api_key_locator, self.smarter_auth_token.record_locator)
+
+    def test_session_request_has_no_api_key(self):
+        """Test that a request that a session authenticated, without an API key, is journaled without one."""
+        response = SmarterJournaledJsonResponse(
+            request=self.request(self.admin_user),
+            data={"data": {"a": 1}},
+            thing="Guardrail",
+            command=SmarterJournalCliCommands.APPLY,
+            status=HTTPStatus.OK,
+        )
+        journal = self.journal(response)
+        self.assertEqual(journal.api_key_locator, "")

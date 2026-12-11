@@ -1,0 +1,887 @@
+{
+  "$defs": {
+    "ProviderBilledApiKey": {
+      "additionalProperties": false,
+      "description": "One of the provider's own API keys, and its usage over the range, from the provider's usage api.\n\nEvery key of the provider's organization is listed, not only Smarter's, so that usage from outside Smarter, e.g.\na developer's key, can be found.",
+      "properties": {
+        "hint": {
+          "description": "The provider's redacted form of the key, e.g. 'sk-abc...wxyz', or empty.",
+          "title": "Hint",
+          "type": "string"
+        },
+        "inputTokens": {
+          "title": "Inputtokens",
+          "type": "integer"
+        },
+        "isPlatformKey": {
+          "description": "Whether it is the key that this Smarter platform sends with its requests (production_api_key).",
+          "title": "Isplatformkey",
+          "type": "boolean"
+        },
+        "keyId": {
+          "description": "The provider's id of the key, or empty for usage without one.",
+          "title": "Keyid",
+          "type": "string"
+        },
+        "name": {
+          "description": "The key's name at the provider, or empty if it could not be read.",
+          "title": "Name",
+          "type": "string"
+        },
+        "outputTokens": {
+          "title": "Outputtokens",
+          "type": "integer"
+        },
+        "projectId": {
+          "description": "The key's project or workspace, or empty.",
+          "title": "Projectid",
+          "type": "string"
+        },
+        "requests": {
+          "description": "The model requests that the provider counted, or 0 if it counts none.",
+          "title": "Requests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyId",
+        "name",
+        "hint",
+        "projectId",
+        "requests",
+        "inputTokens",
+        "outputTokens",
+        "isPlatformKey"
+      ],
+      "title": "ProviderBilledApiKey",
+      "type": "object"
+    },
+    "ProviderBilledDay": {
+      "additionalProperties": false,
+      "description": "What the provider billed for one day, in UTC.",
+      "properties": {
+        "cost": {
+          "description": "In USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "day": {
+          "format": "date",
+          "title": "Day",
+          "type": "string"
+        }
+      },
+      "required": [
+        "day",
+        "cost"
+      ],
+      "title": "ProviderBilledDay",
+      "type": "object"
+    },
+    "ProviderBilledLineItem": {
+      "additionalProperties": false,
+      "description": "What the provider billed for one line of its invoice over the range, e.g. a model's input tokens.",
+      "properties": {
+        "cost": {
+          "description": "In USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "name": {
+          "description": "The provider's name for the line, e.g. 'gpt-6-luna, input'.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "cost"
+      ],
+      "title": "ProviderBilledLineItem",
+      "type": "object"
+    },
+    "ProviderBilledProject": {
+      "additionalProperties": false,
+      "description": "What the provider billed to one of its projects (OpenAI) or workspaces (Anthropic) over the range.",
+      "properties": {
+        "cost": {
+          "description": "In USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "projectId": {
+          "description": "The provider's id of the project or workspace, or empty for the default.",
+          "title": "Projectid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "cost"
+      ],
+      "title": "ProviderBilledProject",
+      "type": "object"
+    },
+    "ProviderBilling": {
+      "additionalProperties": false,
+      "description": "What the provider itself billed over the report's range, and how it compares with what Smarter recorded.\n\n``billedCost`` is the provider's whole organization: every key, every project, Smarter's and others'.\n``recordedCost`` is every call that Smarter recorded to this Provider, for every account, whatever the report's\nfilters. ``unrecordedCost``, their difference, is what was billed for usage that didn't go through this platform\n(or that Smarter couldn't price). A provider reports its costs some hours late, so the last day may be incomplete.",
+      "properties": {
+        "apiKeys": {
+          "description": "The most tokens first.",
+          "items": {
+            "$ref": "#/$defs/ProviderBilledApiKey"
+          },
+          "title": "Apikeys",
+          "type": "array"
+        },
+        "billedCost": {
+          "default": 0.0,
+          "description": "In USD.",
+          "title": "Billedcost",
+          "type": "number"
+        },
+        "days": {
+          "description": "Oldest first.",
+          "items": {
+            "$ref": "#/$defs/ProviderBilledDay"
+          },
+          "title": "Days",
+          "type": "array"
+        },
+        "fetchedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the provider's api was read, or null.",
+          "title": "Fetchedat"
+        },
+        "lineItems": {
+          "description": "Costliest first.",
+          "items": {
+            "$ref": "#/$defs/ProviderBilledLineItem"
+          },
+          "title": "Lineitems",
+          "type": "array"
+        },
+        "message": {
+          "description": "Why the billing could not be read, or empty.",
+          "title": "Message",
+          "type": "string"
+        },
+        "projects": {
+          "description": "Costliest first.",
+          "items": {
+            "$ref": "#/$defs/ProviderBilledProject"
+          },
+          "title": "Projects",
+          "type": "array"
+        },
+        "recordedCost": {
+          "default": 0.0,
+          "description": "In USD.",
+          "title": "Recordedcost",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "not_configured",
+            "unsupported",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unrecordedCost": {
+          "default": 0.0,
+          "description": "billedCost minus recordedCost, in USD.",
+          "title": "Unrecordedcost",
+          "type": "number"
+        },
+        "vendor": {
+          "description": "Whose billing api was read, e.g. 'openai', or empty.",
+          "title": "Vendor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "vendor",
+        "fetchedAt",
+        "billedCost",
+        "recordedCost",
+        "unrecordedCost",
+        "days",
+        "lineItems",
+        "projects",
+        "apiKeys"
+      ],
+      "title": "ProviderBilling",
+      "type": "object"
+    },
+    "ProviderUsageAccount": {
+      "additionalProperties": false,
+      "description": "One account's usage over the report's range.",
+      "properties": {
+        "accountId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's id, or null if it was deleted.",
+          "title": "Accountid"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "name": {
+          "description": "The account's company name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "accountId",
+        "accountNumber",
+        "name"
+      ],
+      "title": "ProviderUsageAccount",
+      "type": "object"
+    },
+    "ProviderUsageApiKey": {
+      "additionalProperties": false,
+      "description": "One Smarter API key's usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The key's public identifier, or null for calls without a key.",
+          "title": "Keyid"
+        },
+        "name": {
+          "description": "The key's name, or empty for calls without a key.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "keyId",
+        "name"
+      ],
+      "title": "ProviderUsageApiKey",
+      "type": "object"
+    },
+    "ProviderUsageLlmModel": {
+      "additionalProperties": false,
+      "description": "One LLM model's usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "model": {
+          "description": "The model that answered, or empty if the provider named none.",
+          "title": "Model",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "model"
+      ],
+      "title": "ProviderUsageLlmModel",
+      "type": "object"
+    },
+    "ProviderUsagePeriod": {
+      "additionalProperties": false,
+      "description": "The usage of one day, week, month or year.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "end": {
+          "description": "The period's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "start",
+        "end"
+      ],
+      "title": "ProviderUsagePeriod",
+      "type": "object"
+    },
+    "ProviderUsageQuery": {
+      "additionalProperties": false,
+      "description": "The report that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the calls of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the calls of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "ProviderUsageQuery",
+      "type": "object"
+    },
+    "ProviderUsageReport": {
+      "additionalProperties": false,
+      "description": "A Provider's usage report: its totals, one row per period, oldest first, and the usage of each user, API key,.\n\naccount, model and source, and, for a superuser, the provider's own billing.\n\nA superuser's unfiltered totals and periods count every call that Smarter charged to the Provider, journaled or\nnot. Every breakdown, and every other report, counts the journaled calls only, whose charges name their user,\naccount, key and source, for as long as the journal keeps them.\n\nperiods, totals, accounts, models and sources are filtered by both user and apiKey. users is filtered by apiKey\nonly, and apiKeys by user only, so that each lists every choice that the other filter leaves. Each breakdown is\ncostliest first. billing is null unless the user is a superuser.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Apikey"
+        },
+        "apiKeys": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageApiKey"
+          },
+          "title": "Apikeys",
+          "type": "array"
+        },
+        "billing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderBilling"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageLlmModel"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsagePeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "providerId": {
+          "title": "Providerid",
+          "type": "integer"
+        },
+        "providerName": {
+          "title": "Providername",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageSource"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/ProviderUsageTotals"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "providerId",
+        "providerName",
+        "granularity",
+        "start",
+        "end",
+        "user",
+        "apiKey",
+        "scope",
+        "totals",
+        "periods",
+        "users",
+        "apiKeys",
+        "accounts",
+        "models",
+        "sources",
+        "billing"
+      ],
+      "title": "ProviderUsageReport",
+      "type": "object"
+    },
+    "ProviderUsageSource": {
+      "additionalProperties": false,
+      "description": "The usage of one LLMClient, Proxy or Guardrail over the report's range: the calls that it made.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "name": {
+          "description": "The LLMClient's, Proxy's or Guardrail's name, or empty if it was deleted.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "llmclient",
+            "proxy",
+            "guardrail"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "source",
+        "name"
+      ],
+      "title": "ProviderUsageSource",
+      "type": "object"
+    },
+    "ProviderUsageTotals": {
+      "additionalProperties": false,
+      "description": "The usage of a set of calls to the Provider.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests"
+      ],
+      "title": "ProviderUsageTotals",
+      "type": "object"
+    },
+    "ProviderUsageUser": {
+      "additionalProperties": false,
+      "description": "One user's usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's profile id, or null if it was deleted, or the calls were not journaled.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "userProfileId",
+        "username"
+      ],
+      "title": "ProviderUsageUser",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/provider-usage.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of a Provider's usage reports. Generated from smarter.apps.provider.api.web.reports.usage_contract; do not edit.",
+  "title": "Smarter Provider usage api contract"
+}

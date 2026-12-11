@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="t d">
+<title id="t">Everything above the Proxy inherits its controls</title>
+<desc id="d">Five stacked layers, with the Proxy at the base. From the bottom: the Proxy and governance (keys, budgets, usage, access and audit); Guardrails (personal data, leaked secrets, prompt injection); knowledge and tools (APIs, SQL, web search, MCP and your documents); LLMClients (chat applications that pair any model with tools); Orchestrators (multi-agent workflows across applications).</desc>
+<rect width="1200" height="800" fill="#FFFFFF"/>
+<ellipse cx="340" cy="754" rx="250" ry="30" fill="#E6EAF1"/>
+<polygon points="120,610 340,698 340,728 120,640" fill="#1C2A4A"/>
+<polygon points="340,698 560,610 560,640 340,728" fill="#131D35"/>
+<polygon points="340,522 560,610 340,698 120,610" fill="#2D3D63"/>
+<circle cx="582" cy="622" r="5" fill="#1C2A4A"/>
+<line x1="582" y1="622" x2="640" y2="622" stroke="#97A1B3" stroke-width="2"/>
+<text x="660" y="618" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="28" font-weight="700" fill="#1C2A4A" text-anchor="start">Proxy and governance</text>
+<text x="660" y="650" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#5B6478" text-anchor="start">Keys, budgets, usage, access and audit</text>
+<polygon points="120,502 340,590 340,620 120,532" fill="#D9780F"/>
+<polygon points="340,590 560,502 560,532 340,620" fill="#B5620B"/>
+<polygon points="340,414 560,502 340,590 120,502" fill="#F7931E"/>
+<circle cx="582" cy="514" r="5" fill="#1C2A4A"/>
+<line x1="582" y1="514" x2="640" y2="514" stroke="#97A1B3" stroke-width="2"/>
+<text x="660" y="510" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="28" font-weight="700" fill="#1C2A4A" text-anchor="start">Guardrails</text>
+<text x="660" y="542" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#5B6478" text-anchor="start">Personal data, leaked secrets, prompt injection</text>
+<polygon points="120,394 340,482 340,512 120,424" fill="#14918D"/>
+<polygon points="340,482 560,394 560,424 340,512" fill="#0F7572"/>
+<polygon points="340,306 560,394 340,482 120,394" fill="#1DB5B0"/>
+<circle cx="582" cy="406" r="5" fill="#1C2A4A"/>
+<line x1="582" y1="406" x2="640" y2="406" stroke="#97A1B3" stroke-width="2"/>
+<text x="660" y="402" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="28" font-weight="700" fill="#1C2A4A" text-anchor="start">Knowledge and tools</text>
+<text x="660" y="434" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#5B6478" text-anchor="start">APIs, SQL, web search, MCP and your documents</text>
+<polygon points="120,286 340,374 340,404 120,316" fill="#2C63D0"/>
+<polygon points="340,374 560,286 560,316 340,404" fill="#2050B0"/>
+<polygon points="340,198 560,286 340,374 120,286" fill="#3F7BEE"/>
+<circle cx="582" cy="298" r="5" fill="#1C2A4A"/>
+<line x1="582" y1="298" x2="640" y2="298" stroke="#97A1B3" stroke-width="2"/>
+<text x="660" y="294" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="28" font-weight="700" fill="#1C2A4A" text-anchor="start">LLMClients</text>
+<text x="660" y="326" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#5B6478" text-anchor="start">Chat applications that pair any model with tools</text>
+<polygon points="120,178 340,266 340,296 120,208" fill="#E0A915"/>
+<polygon points="340,266 560,178 560,208 340,296" fill="#C08F0C"/>
+<polygon points="340,90 560,178 340,266 120,178" fill="#FFC633"/>
+<circle cx="582" cy="190" r="5" fill="#1C2A4A"/>
+<line x1="582" y1="190" x2="640" y2="190" stroke="#97A1B3" stroke-width="2"/>
+<text x="660" y="186" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="28" font-weight="700" fill="#1C2A4A" text-anchor="start">Orchestrators</text>
+<text x="660" y="218" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#5B6478" text-anchor="start">Multi-agent workflows across applications</text>
+</svg>

@@ -7,7 +7,11 @@ from typing import Optional, Union
 from pydantic import BaseModel, Field
 
 from smarter.common.conf.const import THE_EMPTY_SET
-from smarter.common.conf.util import before_field_validator, field_default
+from smarter.common.conf.util import (
+    before_field_validator,
+    field_default,
+    parse_int_setting,
+)
 from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError
 
@@ -172,6 +176,42 @@ class PlatformSettings(BaseModel):
         examples=["platform", "ubc"],
         title="Platform Subdomain",
     )
+
+    platform_journal_retention_months: int = Field(
+        12,
+        ge=1,
+        description="How many months the SAM journal keeps an entry, and the token charges of its request.",
+        examples=[12],
+        title="Journal Retention Months",
+    )
+    """
+    How many months the SAM journal keeps an entry, and the token charges of its request.
+
+    Celery Beat runs :func:`smarter.lib.journal.tasks.retention.prune_journal_entries` every day. It deletes the
+    journal entries that are older than this, and the :class:`~smarter.apps.account.models.Charge` rows of their
+    requests, which the usage reports of Providers and Proxies join to the journal. A charge without a journal entry,
+    e.g. while the journal is off, is aggregated and deleted every hour, as it always was. Read from
+    ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``.
+
+    :type: int
+    :default: ``12``
+    :raises SmarterConfigurationError: If the value is not a positive integer.
+    """
+
+    @before_field_validator("platform_journal_retention_months")
+    def parse_platform_journal_retention_months(cls, v: Optional[Union[int, str]]) -> int:
+        """
+        Validate ``platform_journal_retention_months``.
+
+        :param v: The number of months, or a string of it. Empty means the default.
+        :returns: The number of months.
+        """
+        return parse_int_setting(
+            "platform_journal_retention_months",
+            v,
+            field_default(cls, "platform_journal_retention_months"),
+            minimum=1,
+        )
 
     platform_root_domain: str = Field(
         "example.com",

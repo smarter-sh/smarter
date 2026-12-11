@@ -1,9 +1,13 @@
 """Test smarter.apps.account.tasks.queue, the one place that queues the account app's Celery tasks (#1098)."""
 
+from unittest.mock import patch
+
 from smarter.apps.account import tasks
 from smarter.apps.account.tasks import queue
 from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.journal.context import journal_context, new_journal_key
 from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
 
 PREFIX = "smarter.apps.account.tasks."
@@ -23,6 +27,15 @@ BEAT_TASKS = (
     "send_slack_invitation_emails",
 )
 """The tasks that only Celery Beat sends, by their names, which its schedule names."""
+
+SWITCH_IS_ACTIVE = "smarter.lib.django.waffle.switch_is_active"
+"""Where the journal context reads the ENABLE_JOURNAL switch."""
+
+
+def only_the_journal_switch(switch_name, *args, **kwargs) -> bool:
+    """A stand-in for waffle's switch_is_active: only ENABLE_JOURNAL is on."""
+    retval = switch_name == SmarterWaffleSwitches.ENABLE_JOURNAL
+    return retval
 
 
 class TestAccountQueue(TestAccountMixin, TestAccountQueuedTasksMixin, QueueConventionTests):
@@ -65,6 +78,37 @@ class TestAccountQueue(TestAccountMixin, TestAccountQueuedTasksMixin, QueueConve
                     "total_tokens": 15,
                     "provider": "openai",
                     "model": "gpt-4o",
+                    "journal_key": None,
                 }
             ],
         )
+
+    def queued_journal_keys(self) -> list:
+        """The journal_key of each create_charge queued so far."""
+        retval = [call["journal_key"] for call in self.account_calls("create_charge")]
+        return retval
+
+    def test_create_charge_takes_the_journal_contexts_key(self):
+        """Inside a journal_context, while the journal is on, a charge carries the request's journal key."""
+        with patch(SWITCH_IS_ACTIVE, side_effect=only_the_journal_switch):
+            with journal_context("test://charge") as journal_key:
+                queue.queue_create_charge("test://charge", "prompt_completion", 10, 5, 15)
+        self.assertIsNotNone(journal_key)
+        self.assertEqual(self.queued_journal_keys(), [journal_key])
+
+    def test_create_charge_has_no_journal_key_while_the_journal_is_off(self):
+        """While the ENABLE_JOURNAL switch is off, a journal_context has no key, and neither does the charge."""
+        with patch(SWITCH_IS_ACTIVE, return_value=False):
+            with journal_context("test://charge") as journal_key:
+                queue.queue_create_charge("test://charge", "prompt_completion", 10, 5, 15)
+        self.assertIsNone(journal_key)
+        self.assertEqual(self.queued_journal_keys(), [None])
+
+    def test_create_charge_an_explicit_journal_key_wins(self):
+        """A caller's own journal key, e.g. a guardrail call's entry, is queued instead of the context's."""
+        explicit_key = new_journal_key()
+        with patch(SWITCH_IS_ACTIVE, side_effect=only_the_journal_switch):
+            with journal_context("test://charge") as journal_key:
+                queue.queue_create_charge("test://charge", "prompt_completion", 10, 5, 15, journal_key=explicit_key)
+        self.assertNotEqual(journal_key, explicit_key)
+        self.assertEqual(self.queued_journal_keys(), [explicit_key])
