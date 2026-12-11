@@ -106,7 +106,9 @@ What protects against it today
   one pins a release with a known vulnerability. It runs even when nothing in the lockfile changed,
   because new advisories are published against old releases. An advisory that doesn't reach Smarter,
   such as one in a part of a package that Smarter never imports, is ignored by its id in the
-  ``Makefile``, with the reason, until the package is upgraded past it.
+  ``Makefile``, with the reason, until the package is upgraded past it. So, for a time, is one that
+  does reach Smarter but has no fixed release to upgrade to; its reason says so, and it is removed as
+  soon as a fix ships.
 - **Image scanning.** Each environment's ECR repository scans every pushed image for known
   vulnerabilities.
 - **A signed Helm chart and a signed image.** Each release's chart and Docker image are signed with
