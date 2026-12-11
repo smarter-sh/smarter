@@ -50,7 +50,7 @@ from smarter.apps.proxy.reports.usage import (
     sum_periods,
     token_totals,
 )
-from smarter.lib.journal.enum import SmarterJournalThings
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.reports.entries import entry_counts
 from smarter.lib.reports.periods import next_period_start
@@ -200,6 +200,7 @@ def month_entries(month: date, account: Optional[Account]) -> QuerySet[SAMJourna
     first_time, after_last_time = month_bounds(month)
     entries = SAMJournal.objects.filter(
         thing=SmarterJournalThings.PROXY.value,
+        command=SmarterJournalCliCommands.PASSTHROUGH.value,
         resource_locator__startswith=PROXY_PREFIX,
         created_at__gte=first_time,
         created_at__lt=after_last_time,

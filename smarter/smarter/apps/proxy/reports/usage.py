@@ -60,7 +60,7 @@ from smarter.apps.proxy.api.web.reports.usage_contract import (
     ProxyUsageUser,
 )
 from smarter.apps.proxy.models import Proxy
-from smarter.lib.journal.enum import SmarterJournalThings
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.reports.contract import Granularity
 from smarter.lib.reports.entries import (
@@ -111,6 +111,7 @@ def proxy_entries(proxy: Proxy, start: date, end: date) -> QuerySet[SAMJournal]:
     retval = SAMJournal.objects.filter(
         resource_locator=proxy.record_locator,
         thing=SmarterJournalThings.PROXY.value,
+        command=SmarterJournalCliCommands.PASSTHROUGH.value,
         created_at__gte=first_time,
         created_at__lt=after_last_time,
     )

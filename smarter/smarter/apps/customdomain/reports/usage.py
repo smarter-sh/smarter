@@ -1,9 +1,10 @@
 """
 A CustomDomain's usage reports: the requests and LLM calls of the LLMClients and Proxies that it serves.
 
-A CustomDomain records no requests of its own: the LLMClients and Proxies that are served on it do, in the journal
+A CustomDomain answers no prompts of its own: the LLMClients and Proxies that are served on it do, in the journal
 and in their charges. Its reports, built by :mod:`smarter.lib.reports.engine.usage`, add up the usage of the resources
-that use the domain now, and ``sources`` says how much of it was each one's.
+that use the domain now, and ``sources`` says how much of it was each one's. Its own journal entries are the cli
+commands sent to it, e.g. its ``apply`` and ``deploy``, which its ``commands`` breakdown counts.
 
 A request is counted whichever host it was sent to, the domain's or the platform's own, and a resource that has
 moved to another domain takes its past usage with it: the journal records the resource that a request was sent to,
@@ -28,12 +29,14 @@ class CustomDomainReportKind(ResourceReportKind):
 
     def locators(self, resource: Model) -> list[str]:
         """
-        The record locators of the LLMClients and Proxies that the domain serves.
+        The domain's own record locator, then those of the LLMClients and Proxies that it serves.
+
+        The domain's own journal entries are the cli commands sent to it, e.g. its ``apply``.
 
         :param resource: The CustomDomain.
-        :returns: The locators; none if it serves nothing.
+        :returns: The locators.
         """
-        retval: list[str] = []
+        retval: list[str] = [resource.record_locator]  # type: ignore[attr-defined]
         for llmclient in LLMClient.objects.filter(custom_domain_id=resource.pk).order_by("id"):
             retval.append(llmclient.record_locator)
         for proxy in Proxy.objects.filter(custom_domain_id=resource.pk).order_by("id"):

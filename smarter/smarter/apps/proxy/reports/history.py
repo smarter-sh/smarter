@@ -23,7 +23,7 @@ from smarter.apps.proxy.api.web.reports.usage_contract import (
     ProxyHistoryQuery,
 )
 from smarter.apps.proxy.models import Proxy
-from smarter.lib.journal.enum import SmarterJournalThings
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.storage import JournalStorageError
 from smarter.lib.reports.entries import (
@@ -143,7 +143,11 @@ def build_history_page(proxy: Proxy, user_profile: UserProfile, query: ProxyHist
     :raises UsageQueryError: if the query can't be answered, e.g. an invalid cursor or API key.
     """
     scope = usage_scope(user_profile)
-    entries = SAMJournal.objects.filter(resource_locator=proxy.record_locator, thing=SmarterJournalThings.PROXY.value)
+    entries = SAMJournal.objects.filter(
+        resource_locator=proxy.record_locator,
+        thing=SmarterJournalThings.PROXY.value,
+        command=SmarterJournalCliCommands.PASSTHROUGH.value,
+    )
     entries = visible_entries(entries, user_profile, scope)
     entries = entries_of_user(entries, query.user)
     entries = entries_of_api_key(entries, query.api_key)
