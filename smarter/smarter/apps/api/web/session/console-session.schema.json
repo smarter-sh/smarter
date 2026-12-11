@@ -607,6 +607,11 @@
           "title": "Budgets",
           "type": "string"
         },
+        "cliActivity": {
+          "description": "The CLI Activity page: the cli's usage reports and history.",
+          "title": "Cliactivity",
+          "type": "string"
+        },
         "connections": {
           "anyOf": [
             {
@@ -795,6 +800,11 @@
           "description": "The Proxies list, while proxies are enabled.",
           "title": "Proxies"
         },
+        "reports": {
+          "description": "The Reports page: the usage reports of every kind of resource, and the cli's, in one place.",
+          "title": "Reports",
+          "type": "string"
+        },
         "secrets": {
           "anyOf": [
             {
@@ -861,6 +871,8 @@
         "workbench",
         "orchestrators",
         "apiKeys",
+        "cliActivity",
+        "reports",
         "customDomains",
         "extensions",
         "plugins",

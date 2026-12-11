@@ -89,6 +89,18 @@ class TestMCPClientReceivers(MCPClientTestBase):
         # tool arguments may contain user data, and are not logged
         self.assertNotIn("private", logged)
 
+    def test_connection_failed_warns_only_when_failing_begins(self):
+        """Test that a first failure is a warning, and a repeated one is INFO (issue #1211)."""
+        mcpclient_connection_failed.send(sender=self.__class__, mcpclient=self.mcpclient, error="first refusal")
+        mcpclient_connection_failed.send(
+            sender=self.__class__, mcpclient=self.mcpclient, error="second refusal", repeated=True
+        )
+        warnings = self.capture.text(logging.WARNING)
+        infos = self.capture.text(logging.INFO)
+        self.assertIn("first refusal", warnings)
+        self.assertNotIn("second refusal", warnings)
+        self.assertIn("second refusal", infos)
+
     def test_called_is_logged(self):
         """Test that a request to an MCPClient's api is logged at DEBUG, with the MCPClient's id."""
         mcpclient_called.send(sender=self.__class__, mcpclient=self.mcpclient, request=None, args=(), kwargs={})
