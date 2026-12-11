@@ -280,6 +280,22 @@ jobs:
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
+      # When the check passes after an earlier failure, update that same
+      # comment, so the pull request no longer shows an out-of-date warning.
+      # Without --create-if-none, gh exits with an error when the workflow has
+      # never commented, which is the normal case for a pull request that
+      # passed first time; "|| echo" turns that into a quiet note in the log.
+      - name: Mark the comment as resolved
+        if: ${{ success() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR_NUMBER" --edit-last --body "Resolved: every commit message in this pull request now follows the Conventional Commits format. Passing run: $RUN_URL" || echo "No earlier Commitlint comment to update."
+
       #------------------------------------------------------------------------
       # TODO 5 (optional): notify someone by name.
       #
