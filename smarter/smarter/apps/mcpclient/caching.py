@@ -50,6 +50,11 @@ from django.db import models
 from django.utils import timezone
 
 from smarter.apps.account.models.user_profile import UserProfile
+from smarter.apps.llmtool.runner import (
+    ToolCallLabel,
+    current_tool_call_label,
+    labeled_tool_calls,
+)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
@@ -288,13 +293,33 @@ def record_connection_failure(mcpclient: MCPClient, error: str) -> None:
     _invalidate_mcpclient_listview()
 
 
+def catalog_call_label(mcpclient: MCPClient, known_failing: bool) -> ToolCallLabel:
+    """
+    Label the call that lists an MCPClient's catalog, for the tool worker's log.
+
+    A call made inside a labeled tool call, e.g. while a chat calls a tool, keeps that label.
+
+    :param mcpclient: The MCPClient.
+    :param known_failing: Whether the MCPClient's last connection failed, so that the tool worker logs another
+        failure at INFO.
+    :returns: The label.
+    """
+    current = current_tool_call_label()
+    if current is None:
+        label = ToolCallLabel(tool=f"{mcpclient.name}:catalog", known_failing=known_failing)
+    else:
+        label = current.model_copy(update={"known_failing": known_failing})
+    return label
+
+
 def connect(mcpclient: MCPClient) -> MCPServerCatalog:
     """
     Connect to an MCPClient's server, through the tool runner, and return its catalog, without caching.
 
     The result is recorded in the MCPClient's status fields, and
     :data:`~smarter.apps.mcpclient.signals.mcpclient_connected` or
-    :data:`~smarter.apps.mcpclient.signals.mcpclient_connection_failed` is sent.
+    :data:`~smarter.apps.mcpclient.signals.mcpclient_connection_failed` is sent. A failure says whether the
+    MCPClient was already failing (``repeated``), so that only the first of a run of failures is a warning.
 
     :param mcpclient: The MCPClient.
     :returns: The catalog.
@@ -302,12 +327,17 @@ def connect(mcpclient: MCPClient) -> MCPServerCatalog:
     :raises SmarterMCPClientConnectionError: If the server cannot be reached.
     :raises SmarterMCPClientConfigurationError: If the MCPClient is misconfigured.
     """
+    was_failing = mcpclient.status == MCPConnectionStatus.ERROR
+    label = catalog_call_label(mcpclient, known_failing=was_failing)
     try:
         # listed through the tool runner, like every connection to the server (ADR-038).
-        catalog = discover_catalog(MCPServerConnection(mcpclient))
+        with labeled_tool_calls(label):
+            catalog = discover_catalog(MCPServerConnection(mcpclient))
     except SmarterMCPClientConnectionError as e:
         record_connection_failure(mcpclient, e.message)
-        mcpclient_connection_failed.send(sender=get_cached_catalog, mcpclient=mcpclient, error=e.message)
+        mcpclient_connection_failed.send(
+            sender=get_cached_catalog, mcpclient=mcpclient, error=e.message, repeated=was_failing
+        )
         raise
     record_connection(mcpclient, catalog)
     mcpclient_connected.send(sender=get_cached_catalog, mcpclient=mcpclient, catalog=catalog)
