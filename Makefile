@@ -23,7 +23,7 @@ include .env
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -519,6 +519,14 @@ PROVIDER_USAGE_CONTRACT_SCHEMA := smarter/apps/provider/api/web/reports/provider
 provider-usage-contract: ## Regenerate the Provider usage api contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_provider_usage_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA) smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's account reports api contract (the user list, a user's detail, the account summary
+# and an account's detail) from its Pydantic models, in the smarter-api container. smarter-console copies it with its
+# make contracts.
+ACCOUNT_REPORTS_CONTRACT_SCHEMA := smarter/apps/account/api/web/reports/account-reports.schema.json
+account-reports-contract: ## Regenerate the account reports api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_account_reports_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(ACCOUNT_REPORTS_CONTRACT_SCHEMA) smarter/$(ACCOUNT_REPORTS_CONTRACT_SCHEMA)
 
 # Regenerate the web console's resource usage api contract (the usage reports of LLMClients, API keys,
 # CustomDomains, Extensions, LLM tools and MCPClients) from its Pydantic models, in the smarter-api
