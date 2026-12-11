@@ -70,9 +70,15 @@ class ProviderUsageUser(ProviderUsageTotals):
     """One user's usage over the report's range."""
 
     user_profile_id: Optional[int] = Field(
-        ..., description="The user's profile id, or null if it was deleted, or the calls were not journaled."
+        ..., description="The user's profile id, or null if it was deleted, or the calls can't be attributed."
     )
-    username: str
+    username: str = Field(
+        ...,
+        description=(
+            "The user's username; empty if the user was deleted; '(not attributed)' for the calls that no user can "
+            "be named for, e.g. calls that weren't journaled, so that the users add up to the report's totals."
+        ),
+    )
 
 
 class ProviderUsageApiKey(ProviderUsageTotals):

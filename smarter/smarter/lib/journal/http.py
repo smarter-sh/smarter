@@ -65,6 +65,32 @@ def journal_user_id(request: HttpRequest) -> Optional[int]:
     return user_id
 
 
+def warn_if_unlinked_prompt(
+    thing: Optional[Union[SmarterJournalThings, str]], command: Optional[Union[SmarterJournalCliCommands, str]]
+) -> None:
+    """
+    Warn when an LLMClient's prompt is journaled outside a :func:`~smarter.lib.journal.context.journal_context`.
+
+    Its entry then gets a key of its own, which none of the prompt's charges carry: the charges are aggregated and
+    deleted, and no usage report can say who made the prompt. Every LLMClient prompt should open a context before it
+    calls the LLM (see :class:`~smarter.apps.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`).
+
+    :param thing: The entry's thing.
+    :param command: The entry's command.
+    """
+    if current_journal_key() is not None:
+        return
+    if journal_field(thing) != str(SmarterJournalThings.LLM_CLIENT):
+        return
+    if journal_field(command) != str(SmarterJournalCliCommands.PROMPT):
+        return
+    logger.warning(
+        "an LLMClient prompt was journaled outside a journal context: its charges can't be linked to its entry, "
+        "so the usage reports can't attribute them. resource_locator=%s",
+        current_resource_locator() or "(none)",
+    )
+
+
 def journal_field(value: Optional[Union[SmarterJournalThings, SmarterJournalCliCommands, str]]) -> str:
     """
     Return the value of ``SAMJournal.thing`` or ``SAMJournal.command``.
@@ -231,6 +257,7 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         # pylint: disable=broad-exception-caught
         try:
             response_data = json.to_jsonable(data)
+            warn_if_unlinked_prompt(thing, command)
             key = current_journal_key() or new_journal_key()
             api_key = authenticated_api_key(request)
             api_key_locator = api_key.record_locator if api_key is not None else ""

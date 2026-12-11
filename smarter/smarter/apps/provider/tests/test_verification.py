@@ -253,6 +253,34 @@ class TestProviderModelVerification(ProviderTestBase):
             model_checks.verify_model_streaming(provider_model=self.model)
         configure.assert_called_once_with(self.model.provider.base_url, API_KEY)
 
+    def test_a_checks_tokens_are_charged_to_the_provider(self):
+        """A check's chat completion is billed like any prompt's, so its tokens are charged to the Provider alone."""
+        response = completion("Hola")
+        response.usage = SimpleNamespace(prompt_tokens=12, completion_tokens=3, total_tokens=15)
+        self.openai.chat.completions.create.return_value = response
+        with patch.object(model_checks, "queue_create_charge") as charge:
+            self.assertTrue(model_checks.verify_model_translation(provider_model=self.model))
+        charge.assert_called_once_with(
+            self.provider.record_locator,
+            "completion",
+            12,
+            3,
+            15,
+            provider=self.provider.name,
+            model=self.model.name,
+        )
+        self.assertEqual(self.openai.chat.completions.create.call_args.kwargs["model"], self.model.name)
+
+    def test_a_response_without_token_counts_is_not_charged(self):
+        """A stream, or a response whose usage has no integer counts, is not charged."""
+        with patch.object(model_checks, "queue_create_charge") as charge:
+            model_checks.charge_verification(self.model, SimpleNamespace())
+            model_checks.charge_verification(self.model, SimpleNamespace(usage=None))
+            partial = SimpleNamespace(prompt_tokens=1, completion_tokens=None, total_tokens=1)
+            model_checks.charge_verification(self.model, SimpleNamespace(usage=partial))
+            self.assertTrue(model_checks.verify_model_text_input(provider_model=self.model))
+        charge.assert_not_called()
+
     def test_summarization(self):
         """Test that a summary of 10 words or less succeeds."""
         self.openai.chat.completions.create.return_value = completion("A short summary of seven words here.")

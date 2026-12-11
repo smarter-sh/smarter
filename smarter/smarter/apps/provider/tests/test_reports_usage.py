@@ -15,11 +15,14 @@ from smarter.apps.provider.api.web.reports.usage_contract import (
     ProviderBilling,
     ProviderUsageQuery,
     ProviderUsageReport,
+    ProviderUsageTotals,
 )
 from smarter.apps.provider.reports.usage import (
+    UNATTRIBUTED_USERNAME,
     build_report,
     periods_of_days,
     recorded_cost,
+    remainder_of,
     source_names,
     source_of,
 )
@@ -88,12 +91,14 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         report = self.report(self.user_profile)
         users = [(user.user_profile_id, user.requests) for user in report.users]
         expected_users = [
+            (None, 3),
             (self.non_admin_user_profile.pk, 1),
             (self.staff_user_profile.pk, 1),
             (self.other_user_profile.pk, 2),
         ]
         self.assertEqual(users, expected_users)
-        self.assertEqual(report.users[0].username, self.non_admin_user.username)
+        self.assertEqual(report.users[0].username, UNATTRIBUTED_USERNAME)
+        self.assertEqual(report.users[1].username, self.non_admin_user.username)
         api_keys = [(api_key.key_id, api_key.name, api_key.requests) for api_key in report.api_keys]
         self.assertEqual(api_keys, [(None, "", 3), (str(self.api_key.key_id), self.api_key.name, 1)])
         accounts = [(account.account_id, account.requests) for account in report.accounts]
@@ -103,6 +108,32 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         self.assertEqual(models, [(LUNA, 2), (LUNA_MINI, 1), (UNPRICED, 1)])
         self.assertEqual(report.models[2].unpriced_requests, 1)
         self.assertEqual(report.models[2].total_tokens, 1000)
+
+    def test_users_add_up_to_the_totals(self):
+        """A whole report's aggregated calls, which no user can be named for, are one row, so the users add up."""
+        report = self.report(self.user_profile)
+        unattributed = report.users[0]
+        self.assertIsNone(unattributed.user_profile_id)
+        self.assertEqual(unattributed.total_tokens, 900)
+        self.assertAlmostEqual(unattributed.cost, 0.90)
+        self.assertEqual(sum(user.requests for user in report.users), report.totals.requests)
+        self.assertEqual(sum(user.total_tokens for user in report.users), report.totals.total_tokens)
+        self.assertAlmostEqual(sum(user.cost for user in report.users), report.totals.cost)
+        self.assertEqual(sum(user.unpriced_requests for user in report.users), report.totals.unpriced_requests)
+
+    def test_no_unattributed_row_when_every_call_is_attributed(self):
+        """An account administrator's totals are their charges' own, so there is no remainder row."""
+        report = self.report(self.staff_user_profile)
+        self.assertNotIn(None, [user.user_profile_id for user in report.users])
+
+    def test_remainder_of_is_never_negative(self):
+        """Rows that count more than the totals, e.g. after a backfill, leave no negative remainder."""
+        report = self.report(self.user_profile)
+        empty = ProviderUsageTotals()
+        remainder = remainder_of(empty, report.users)
+        self.assertEqual(remainder.requests, 0)
+        self.assertEqual(remainder.total_tokens, 0)
+        self.assertEqual(remainder.cost, 0.0)
 
     def test_sources(self):
         """Each LLMClient, Proxy and Guardrail; a guardrail's call is the Guardrail's, not its LLMClient's."""
@@ -250,7 +281,9 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         query = {"start": date(2026, 9, 1), "end": date(2026, 9, 30), "api_key": NO_API_KEY}
         report = self.report(self.user_profile, **query)
         self.assertEqual(report.totals.requests, 1)
-        self.assertEqual([(user.user_profile_id, user.username) for user in report.users], [(None, "")])
+        self.assertEqual(
+            [(user.user_profile_id, user.username) for user in report.users], [(None, UNATTRIBUTED_USERNAME)]
+        )
         self.assertEqual([account.account_id for account in report.accounts], [None])
         self.assertEqual(report.sources, [])
         # an account administrator can't see whose it was, so it isn't theirs.

@@ -858,10 +858,11 @@
               "type": "null"
             }
           ],
-          "description": "The user's profile id, or null if it was deleted, or the calls were not journaled.",
+          "description": "The user's profile id, or null if it was deleted, or the calls can't be attributed.",
           "title": "Userprofileid"
         },
         "username": {
+          "description": "The user's username; empty if the user was deleted; '(not attributed)' for the calls that no user can be named for, e.g. calls that weren't journaled, so that the users add up to the report's totals.",
           "title": "Username",
           "type": "string"
         }
