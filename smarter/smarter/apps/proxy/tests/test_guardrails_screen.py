@@ -231,7 +231,7 @@ class TestProxyGuardrailScreen(ProxyTestBase):
         self.assertEqual(self.last_event(monitor).disposition, "monitored")
 
     def test_judge_tokens_are_charged(self):
-        """The tokens of a guardrail's LLM judge are charged like the request's, priced by the judge's provider."""
+        """The tokens of a guardrail's LLM judge are journaled and charged on their own, to the Guardrail and the Proxy."""
         judge = self.guardrail(
             "test_proxy_input_judge", strategy="llm_judge", config={"judgePrompt": "{text}"}, action="flag"
         )
@@ -239,10 +239,21 @@ class TestProxyGuardrailScreen(ProxyTestBase):
         with fake_client(MeteredJudgeClient()):
             response = self.post("openai_chat")
         self.assertEqual(response.status_code, HTTPStatus.OK)
-        providers = [call.kwargs.get("provider") for call in self.record_charges.call_args_list]
-        self.assertEqual(providers, [JUDGE_PROVIDER, None])
-        judge_usage = self.record_charges.call_args_list[0].args[2]
+        # the request's own tokens, priced by the Proxy's Provider.
+        self.record_charges.assert_called_once()
+        self.assertEqual(self.record_charges.call_args.args[2].total_tokens, 15)
+        charged = []
+        for call in self.charge_guardrail_usage.call_args_list:
+            meter, user_profile, source_locator, smarter_api_key = call.args
+            self.assertEqual(user_profile, self.staff_user_profile)
+            self.assertEqual(source_locator, self.test_proxy.record_locator)
+            self.assertEqual(smarter_api_key.key_id, self.key_id())
+            charged.extend(meter)
+        self.assertEqual(len(charged), 1)
+        judge_usage = charged[0]
+        self.assertEqual(judge_usage.provider, JUDGE_PROVIDER)
         self.assertEqual((judge_usage.prompt_tokens, judge_usage.completion_tokens), (50, 5))
+        self.assertEqual(judge_usage.guardrail_locator, judge.record_locator)
         self.assertEqual(self.last_event(judge).disposition, "flagged")
 
     ###########################################################################

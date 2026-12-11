@@ -12,9 +12,10 @@ OpenAI-compatible Smarter :class:`~smarter.apps.provider.models.Provider`.
 ``provider`` field, ``openai`` by default, as its owner may read it.
 
 The tokens of each call are recorded, as a :class:`GuardrailUsage`, in the meter of the
-:func:`metered_usage` context that the call runs in, if any, so that the caller can charge them,
-e.g. the Proxy, to the Proxy, its caller and their account. Outside such a context they are not
-recorded.
+:func:`metered_usage` context that the call runs in, if any, so that the caller can charge them
+(:func:`smarter.apps.guardrail.services.charges.charge_guardrail_usage`). Each names the Guardrail that made the
+call, which the pipeline sets with :func:`metering_guardrail`, and the Provider that it called. Outside a
+:func:`metered_usage` context they are not recorded.
 """
 
 import hashlib
@@ -69,6 +70,9 @@ class GuardrailUsage:
     :ivar prompt_tokens: The prompt's tokens.
     :ivar completion_tokens: The completion's tokens; none for embeddings.
     :ivar total_tokens: All of the tokens.
+    :ivar provider_locator: The Provider's record locator, which the tokens are charged to, or empty.
+    :ivar guardrail_locator: The record locator of the Guardrail that made the call, which the tokens are charged
+        to, or empty outside a :func:`metering_guardrail` context.
     """
 
     provider: str
@@ -76,9 +80,26 @@ class GuardrailUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    provider_locator: str = ""
+    guardrail_locator: str = ""
 
 
 _usage_meter: ContextVar[Optional[list[GuardrailUsage]]] = ContextVar("guardrail_usage_meter", default=None)
+_metered_guardrail: ContextVar[str] = ContextVar("metered_guardrail", default="")
+
+
+@contextmanager
+def metering_guardrail(guardrail_locator: str) -> Iterator[None]:
+    """
+    Name the Guardrail whose LLM provider calls are made within the context, in their :class:`GuardrailUsage`.
+
+    :param guardrail_locator: The Guardrail's record locator.
+    """
+    token = _metered_guardrail.set(guardrail_locator)
+    try:
+        yield
+    finally:
+        _metered_guardrail.reset(token)
 
 
 @contextmanager
@@ -118,14 +139,17 @@ def token_count(usage: Any, name: str) -> int:
     return 0
 
 
-def record_usage(provider: str, model: str, usage: Any) -> None:
+def record_usage(provider: str, model: str, usage: Any, provider_locator: str = "") -> None:
     """
     Record the tokens of a call in the current :func:`metered_usage` context's meter, if there is one.
+
+    The call is the current :func:`metering_guardrail` context's Guardrail's.
 
     :param provider: The Provider's name.
     :param model: The model.
     :param usage: The response's ``usage``: an OpenAI SDK usage object, with ``prompt_tokens`` and, for chat
         completions, ``completion_tokens`` and ``total_tokens``; or None, e.g. for moderations, which report none.
+    :param provider_locator: The Provider's record locator, or empty.
     """
     meter = _usage_meter.get()
     if meter is None or usage is None:
@@ -144,6 +168,8 @@ def record_usage(provider: str, model: str, usage: Any) -> None:
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
+            provider_locator=provider_locator,
+            guardrail_locator=_metered_guardrail.get(),
         )
     )
 
@@ -249,10 +275,18 @@ class OpenAIGuardrailClient:
     :param api_key: The API key.
     :param base_url: The API's base URL, or ``None`` for OpenAI's.
     :param provider_name: The Provider's name, for the :class:`GuardrailUsage` of its calls.
+    :param provider_locator: The Provider's record locator, for the :class:`GuardrailUsage` of its calls.
     """
 
-    def __init__(self, api_key: str, base_url: Optional[str] = None, provider_name: str = DEFAULT_PROVIDER):
+    def __init__(
+        self,
+        api_key: str,
+        base_url: Optional[str] = None,
+        provider_name: str = DEFAULT_PROVIDER,
+        provider_locator: str = "",
+    ):
         self.provider_name = provider_name
+        self.provider_locator = provider_locator
         # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.provider.egress.
         self._client = openai.OpenAI(
             api_key=api_key,
@@ -275,7 +309,7 @@ class OpenAIGuardrailClient:
             response = self._client.embeddings.create(model=model, input=texts)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The embeddings call failed: {e}") from e
-        record_usage(self.provider_name, model, getattr(response, "usage", None))
+        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
         items_in_order = sorted(response.data, key=lambda item: item.index)
         vectors = []
         for item in items_in_order:
@@ -327,7 +361,7 @@ class OpenAIGuardrailClient:
             response = self.create_judge_completion(kwargs)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The LLM judge call failed: {e}") from e
-        record_usage(self.provider_name, model, getattr(response, "usage", None))
+        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
         return parse_verdict(response.choices[0].message.content)
 
     def create_judge_completion(self, kwargs: dict):
@@ -383,7 +417,10 @@ def default_client_for(guardrail: Guardrail) -> GuardrailClient:
     key = f"{provider.pk}:{provider.updated_at}:{hashlib.sha256(api_key.encode()).hexdigest()[:12]}"
     if key not in _clients:
         _clients[key] = OpenAIGuardrailClient(
-            api_key=api_key, base_url=provider.base_url or None, provider_name=provider.name
+            api_key=api_key,
+            base_url=provider.base_url or None,
+            provider_name=provider.name,
+            provider_locator=provider.record_locator,
         )
     return _clients[key]
 
@@ -413,6 +450,7 @@ __all__ = [
     "GuardrailClient",
     "GuardrailUsage",
     "metered_usage",
+    "metering_guardrail",
     "record_usage",
     "JudgeVerdict",
     "ModerationResult",

@@ -53,6 +53,7 @@ from .actions import apply_action
 from .engine import GuardrailEngine
 from .events import record_event, stage_name
 from .strategies.base import StrategyContext
+from .strategies.clients import metering_guardrail
 from .text_extraction import read_segment
 
 if TYPE_CHECKING:
@@ -211,7 +212,9 @@ class GuardrailPipeline:
         halted = False
 
         for guardrail in self.guardrails_for(stage):
-            outcome = self._engine.evaluate(guardrail, working, stage, context)
+            # its LLM provider calls are charged to it: see smarter.apps.guardrail.services.charges.
+            with metering_guardrail(guardrail.record_locator):
+                outcome = self._engine.evaluate(guardrail, working, stage, context)
             outcomes.append(outcome)
 
             if outcome.error:

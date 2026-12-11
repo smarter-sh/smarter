@@ -1,9 +1,11 @@
-"""Run an LLMClient's input and output guardrails on a prompt."""
+"""Run an LLMClient's input and output guardrails on a prompt, and charge their LLM calls."""
 
-from typing import Optional
+from contextlib import contextmanager
+from typing import Iterator, Optional
 
 from openai.types.chat.chat_completion import ChatCompletion
 
+from smarter.apps.account.models import UserProfile
 from smarter.apps.guardrail.services import (
     GuardrailBlockedError,
     GuardrailPipeline,
@@ -11,6 +13,8 @@ from smarter.apps.guardrail.services import (
     PipelineDisposition,
     PipelineResult,
 )
+from smarter.apps.guardrail.services.charges import charge_guardrail_usage
+from smarter.apps.guardrail.services.strategies.clients import metered_usage
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
@@ -62,6 +66,25 @@ class GuardrailsMixin(SmarterChatProviderBase):
             content += f" Failed to run: {', '.join(sorted(set(failed)))}."
         self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
 
+    @contextmanager
+    def charged_guardrail_calls(self, llmclient_locator: str) -> Iterator[None]:
+        """
+        Journal and charge the guardrails' LLM calls made within the context, e.g. an LLM judge's.
+
+        Each is charged to its Guardrail, the Provider that it called, the LLMClient, and the user, the account and
+        the Smarter API key that a completion of the prompt is charged to. See
+        :mod:`smarter.apps.guardrail.services.charges`. They are charged even when a guardrail blocks the prompt.
+
+        :param llmclient_locator: The LLMClient's record locator.
+        """
+        with metered_usage() as meter:
+            try:
+                yield
+            finally:
+                billed_user_profile = self.billed_user_profile
+                if isinstance(billed_user_profile, UserProfile):
+                    charge_guardrail_usage(meter, billed_user_profile, llmclient_locator, self._smarter_api_key)
+
     def handle_input_guardrails(self) -> None:
         """
         Run the LLMClient's input guardrails on the user's message.
@@ -81,7 +104,8 @@ class GuardrailsMixin(SmarterChatProviderBase):
         if not pipeline.guardrails:
             return
         self.guardrail_pipeline = pipeline
-        result = pipeline.run_pre({"messages": messages})
+        with self.charged_guardrail_calls(llmclient.record_locator):
+            result = pipeline.run_pre({"messages": messages})
         if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
             messages = result.payload["messages"]
             self.messages = messages
@@ -118,7 +142,11 @@ class GuardrailsMixin(SmarterChatProviderBase):
         if self.guardrail_pipeline is None or not self.guardrail_pipeline.guardrails_for(GuardrailStage.POST):
             return response
         payload = json.loads(response.model_dump_json())
-        result = self.guardrail_pipeline.run_post(payload)
+        llmclient_locator = ""
+        if self.guardrail_pipeline.llmclient is not None:
+            llmclient_locator = self.guardrail_pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
+            result = self.guardrail_pipeline.run_post(payload)
         self.append_guardrail_message("output", result)
         if result.blocked:
             payload["choices"] = payload["choices"][:1]

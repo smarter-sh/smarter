@@ -1,0 +1,102 @@
+"""Test :mod:`smarter.lib.journal.context`, the journal entry key and resource of the request being handled."""
+
+from unittest.mock import patch
+
+from smarter.lib.journal.context import (
+    JOURNAL_KEY_LENGTH,
+    current_journal_key,
+    current_resource_locator,
+    journal_context,
+    journal_is_enabled,
+    new_journal_key,
+)
+from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+SWITCH = "smarter.lib.django.waffle.switch_is_active"
+LLMCLIENT_LOCATOR = "llmclient-rMTAwMDAwMQx"
+PROXY_LOCATOR = "proxy-rMTAwMDAwMgx"
+
+
+class TestJournalContext(SmarterTestBase):
+    """Test that a journal context chooses a key only while the journal is on, and restores the outer one."""
+
+    def journal_on(self) -> None:
+        """Turn the ENABLE_JOURNAL switch on, for this test."""
+        patcher = patch(SWITCH, return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def journal_off(self) -> None:
+        """Turn the ENABLE_JOURNAL switch off, for this test."""
+        patcher = patch(SWITCH, return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_new_journal_key(self):
+        """A new key is a valid journal key, and different each time."""
+        first = new_journal_key()
+        second = new_journal_key()
+        self.assertEqual(len(first), JOURNAL_KEY_LENGTH)
+        self.assertRegex(first, JOURNAL_KEY_PATTERN)
+        self.assertNotEqual(first, second)
+
+    def test_journal_is_enabled_follows_the_switch(self):
+        with patch(SWITCH, return_value=True):
+            self.assertTrue(journal_is_enabled())
+        with patch(SWITCH, return_value=False):
+            self.assertFalse(journal_is_enabled())
+
+    def test_outside_a_context(self):
+        """Outside a context, there is no key and no resource."""
+        self.assertIsNone(current_journal_key())
+        self.assertEqual(current_resource_locator(), "")
+
+    def test_key_and_locator_while_the_journal_is_on(self):
+        """Inside a context, the key that it yields is the current key, and the resource is the one given."""
+        self.journal_on()
+        with journal_context(LLMCLIENT_LOCATOR) as key:
+            self.assertIsNotNone(key)
+            assert key is not None
+            self.assertRegex(key, JOURNAL_KEY_PATTERN)
+            self.assertEqual(current_journal_key(), key)
+            self.assertEqual(current_resource_locator(), LLMCLIENT_LOCATOR)
+        self.assertIsNone(current_journal_key())
+        self.assertEqual(current_resource_locator(), "")
+
+    def test_no_key_while_the_journal_is_off(self):
+        """While the journal is off, a context has no key, but still has its resource."""
+        self.journal_off()
+        with journal_context(LLMCLIENT_LOCATOR) as key:
+            self.assertIsNone(key)
+            self.assertIsNone(current_journal_key())
+            self.assertEqual(current_resource_locator(), LLMCLIENT_LOCATOR)
+
+    def test_context_without_a_resource(self):
+        """A context opened without a resource has a key, and an empty resource."""
+        self.journal_on()
+        with journal_context() as key:
+            self.assertEqual(current_journal_key(), key)
+            self.assertEqual(current_resource_locator(), "")
+
+    def test_nested_contexts_restore_the_outer_key_and_locator(self):
+        """A nested context has its own key and resource, and the outer context's come back when it ends."""
+        self.journal_on()
+        with journal_context(LLMCLIENT_LOCATOR) as outer_key:
+            with journal_context(PROXY_LOCATOR) as inner_key:
+                self.assertNotEqual(inner_key, outer_key)
+                self.assertEqual(current_journal_key(), inner_key)
+                self.assertEqual(current_resource_locator(), PROXY_LOCATOR)
+            self.assertEqual(current_journal_key(), outer_key)
+            self.assertEqual(current_resource_locator(), LLMCLIENT_LOCATOR)
+        self.assertIsNone(current_journal_key())
+        self.assertEqual(current_resource_locator(), "")
+
+    def test_context_is_restored_after_an_exception(self):
+        """An exception inside a context still restores the key and resource that were current before it."""
+        self.journal_on()
+        with self.assertRaises(ValueError):
+            with journal_context(LLMCLIENT_LOCATOR):
+                raise ValueError("the request failed")
+        self.assertIsNone(current_journal_key())
+        self.assertEqual(current_resource_locator(), "")

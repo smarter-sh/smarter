@@ -1,6 +1,6 @@
 """Test a Proxy's history api, :mod:`smarter.apps.proxy.api.web.reports.history`."""
 
-from decimal import Decimal
+from datetime import datetime
 from http import HTTPStatus
 
 from django.test import Client, RequestFactory
@@ -11,14 +11,16 @@ from smarter.apps.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.proxy.api.web.reports.history import history_query_of
+from smarter.apps.proxy.api.web.reports.urls import (
+    ProxyReportsApiWebReverseNames as Names,
+)
 from smarter.apps.proxy.api.web.reports.usage_contract import (
     MAX_HISTORY_PAGE_SIZE,
     ProxyHistoryPage,
 )
-from smarter.apps.proxy.api.web.urls import ProxyApiWebReverseNames as Names
-from smarter.apps.proxy.models import Proxy, ProxyRequestRecord
+from smarter.apps.proxy.models import Proxy
 
-from .base_classes import ProxyTestBase
+from .base_classes import ProxyTestBase, create_request, delete_requests
 
 
 def history_url(proxy_id: int) -> str:
@@ -47,22 +49,13 @@ class TestProxyHistoryApi(ProxyTestBase):
     def setUpClass(cls):
         super().setUpClass()
         cls.test_proxy = cls.create_proxy("test_api_web_history")
-        for tokens in (10, 20, 30):
-            ProxyRequestRecord.objects.create(
-                proxy=cls.test_proxy,
-                account_id=cls.account.pk,
-                user_profile=cls.staff_user_profile,
-                username=cls.staff_user.username,
-                method="POST",
-                path="chat/completions",
-                status=200,
-                total_tokens=tokens,
-                cost=Decimal("0.01"),
-            )
+        for minute, tokens in enumerate((10, 20, 30)):
+            when = datetime(2026, 12, 1, 12, minute)
+            create_request(cls.test_proxy, cls.staff_user_profile, when, tokens, "0.01")
 
     @classmethod
     def tearDownClass(cls):
-        ProxyRequestRecord.objects.filter(proxy=cls.test_proxy).delete()
+        delete_requests(cls.test_proxy)
         cls.test_proxy.delete()
         super().tearDownClass()
 
@@ -73,7 +66,7 @@ class TestProxyHistoryApi(ProxyTestBase):
         return client
 
     def test_url(self):
-        self.assertEqual(history_url(7), "/api/web/proxy/history/7/")
+        self.assertEqual(history_url(7), "/api/web/proxy/reports/history/7/")
 
     def test_pages(self):
         client = self.client_for(self.staff_user)
@@ -90,11 +83,18 @@ class TestProxyHistoryApi(ProxyTestBase):
         self.assertIsNone(second.next_cursor)
         ids = [entry.id for entry in first.entries + second.entries]
         self.assertEqual(len(set(ids)), 3)
+        self.assertEqual([entry.total_tokens for entry in first.entries + second.entries], [30, 20, 10])
+        self.assertIsInstance(response.json()["entries"][0]["id"], str)
 
     def test_invalid_queries(self):
         client = self.client_for(self.staff_user)
         url = history_url(self.test_proxy.pk)
-        for query in ({"limit": str(MAX_HISTORY_PAGE_SIZE + 1)}, {"before": "not-a-cursor"}, {"apiKey": "not-a-key"}):
+        invalid_queries = (
+            {"limit": str(MAX_HISTORY_PAGE_SIZE + 1)},
+            {"before": "not-a-cursor"},
+            {"apiKey": "not-a-key"},
+        )
+        for query in invalid_queries:
             with self.subTest(query=query):
                 response = client.get(url, query)
                 self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
