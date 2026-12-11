@@ -71,6 +71,53 @@ git commit --author="Claude <noreply@anthropic.com>" \
   passes on its own, and check that by staging exactly its files and running
   `pre-commit run` before handing the commands over.
 
+## Commits made on GitHub
+
+The local commitlint hook checks only commits made on the command line. Commits
+made in GitHub's web interface skip it, and GitHub writes their messages itself:
+
+- Copilot Autofix of a CodeQL finding: `Potential fix for pull request finding
+'CodeQL / Information exposure through an exception'`, with a `Co-authored-by:
+Copilot Autofix powered by AI` trailer;
+- "Commit suggestion" in a review: `Apply suggestions from code review`;
+- the web editor: `Update views.py`.
+
+None of these is a conventional commit. The **commitlint** workflow
+(`.github/workflows/commitlint.yml`) checks every commit of a pull request, from
+its base to its head, so one of them fails the pull request with
+`type-empty`, `subject-empty`, and usually `header-max-length` too.
+This happened on smarter-sh/smarter#1218: two Autofix commits, with
+91-character headers, failed it, although every commit written from this skill
+passed.
+
+When the user asks about such a failure:
+
+1. Reproduce it locally over the pull request's range:
+
+   ```console
+   npx --yes -p @commitlint/cli -p @commitlint/config-conventional \
+     -p @commitlint/config-angular -p @commitlint/format \
+     commitlint --from origin/main --to origin/alpha
+   ```
+
+2. Read what each of those commits changed (`git show <sha>`). An Autofix is
+   code that nobody reviewed, so check it against the tests and the skills before
+   giving it a message. On #1218, the Autofix commits replaced the reports'
+   `UsageQueryError` messages, which are written for the user ("The range ends
+   before it starts."), with "Invalid usage query.". That broke a test that asserts
+   the message, logged a user's bad input at ERROR with a traceback
+   (`logger.exception`), and handled the two views differently.
+3. Write, never run, the commands that give each of them a conventional
+   message, or that fold them into the commit they fix. For example, run
+   `git rebase -i origin/main` with `reword` on each of them (or `fixup` onto
+   the commit that introduced the code), then `git push --force-with-lease
+origin alpha`. Force-pushing a shared branch is the user's decision: say that
+   it rewrites the branch.
+
+To prevent it, tell the user to commit such fixes locally, or to replace the
+message that GitHub proposes, if its dialog offers one, with a conventional
+header (e.g. `fix(account): ...`).
+
 ## Subject line
 
 `<type>(<scope>): <subject>`, checked by commitlint

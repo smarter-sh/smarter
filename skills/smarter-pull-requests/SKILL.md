@@ -45,7 +45,17 @@ git status -sb                                         # is the local branch ahe
 git log --oneline origin/main..origin/alpha            # the commits
 git log --format='### %h %s%n%n%b' origin/main..origin/alpha   # their full messages
 git diff --stat origin/main...origin/alpha | tail -1   # files, additions, deletions
+# commitlint, as the commitlint workflow runs it on the pull request: every commit, base to head
+npx --yes -p @commitlint/cli -p @commitlint/config-conventional -p @commitlint/config-angular \
+  -p @commitlint/format commitlint --from origin/main --to origin/alpha
 ```
+
+Run commitlint before you open the pull request, and again whenever commits are added to it on
+GitHub (Copilot Autofix, "Commit suggestion", the web editor). Those skip the local hook and come
+with messages such as `Potential fix for pull request finding '...'`, which fail the pull request's
+commitlint check. If one fails, say so before opening the pull request, and write the commands that
+fix it, as `smarter-git-commits` ("Commits made on GitHub") describes. Describe an Autofix commit
+in the description like any other, from what its diff does.
 
 Leave out `chore(release): ...` commits (semantic-release's) and merge commits, but read a merge
 commit's pull request for the issue it fixed. Read every commit's body: the description is built
