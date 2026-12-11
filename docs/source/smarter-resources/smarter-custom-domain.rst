@@ -101,6 +101,13 @@ middleware sees it. ``ALLOWED_HOSTS`` is therefore
 every host under a verified custom domain. Smarter's security middleware then accepts only the hosts
 that a resource answers, e.g. a Proxy's custom host, and refuses the rest with a 400.
 
+Usage Reports
+-------------
+
+A Custom Domain reports the usage of the LLMClients and Proxies that are served on it, added up: their requests,
+LLM calls, tokens and cost over time, by user, API key, model, Provider and resource. Its history lists their
+requests one by one, newest first, and the summary lists every domain that the user may read. See :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 
@@ -116,6 +123,7 @@ Technical Reference
    customdomain/manifest
    customdomain/models
    customdomain/receivers
+   customdomain/reports
    customdomain/serializers
    customdomain/signals
    customdomain/tasks

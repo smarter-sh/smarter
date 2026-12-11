@@ -24,6 +24,7 @@ For more information about DRF, see the `official Django REST framework document
     drf/middleware
     drf/models
     drf/parsers
+    drf/reports
     drf/serializers
     drf/signals
     drf/tasks

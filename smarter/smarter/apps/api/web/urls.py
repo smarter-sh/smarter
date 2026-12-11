@@ -26,6 +26,8 @@ from smarter.apps.guardrail.api.web import urls as guardrail_web_urls
 from smarter.apps.guardrail.const import namespace as guardrail_namespace
 from smarter.apps.infrastructure.api.web import urls as infrastructure_web_urls
 from smarter.apps.infrastructure.const import namespace as infrastructure_namespace
+from smarter.apps.llmclient.api.web import urls as llmclient_web_urls
+from smarter.apps.llmclient.const import namespace as llmclient_namespace
 from smarter.apps.llmhost.api.web import urls as llmhost_web_urls
 from smarter.apps.llmhost.const import namespace as llmhost_namespace
 from smarter.apps.llmtool.api.web import urls as llmtool_web_urls
@@ -72,6 +74,7 @@ urlpatterns = [
     path("authtoken/", include(drf_web_urls, namespace=drf_namespace)),
     path(f"{dashboard_namespace}/", include(dashboard_web_urls, namespace=dashboard_namespace)),
     path(f"{infrastructure_namespace}/", include(infrastructure_web_urls, namespace=infrastructure_namespace)),
+    path(f"{llmclient_namespace}/", include(llmclient_web_urls, namespace=llmclient_namespace)),
     path(f"{prompt_namespace}/", include(prompt_web_urls, namespace=prompt_namespace)),
 ]
 

@@ -24,7 +24,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from django.db.models import Count, Expression, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models import Count, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models.expressions import BaseExpression
 
 from smarter.apps.account.models import Account, Charge, ChargeTypes, UserProfile
 from smarter.apps.account.models.charge import get_daily_actuals
@@ -87,7 +88,56 @@ def sibling_locator(*prefixes: str) -> Subquery:
     return Subquery(first_locator)
 
 
-def annotate_siblings(charges: QuerySet[Charge], **columns: Expression) -> QuerySet[Charge]:
+def call_sibling_locator(*prefixes: str) -> Subquery:
+    """
+    The record locator of the resource with one of these prefixes that the same LLM call was charged to.
+
+    A request may make several LLM calls, e.g. a guardrail's and the LLMClient's own, through different Providers.
+    Each call is charged to every resource that it used, with the same model and tokens, so a sibling with the same
+    journal key, model and tokens is one of the same call's: the Provider that answered it, or the Guardrail that
+    made it. A tool's charge has the tokens of the LLM call that called the tool, so it finds that call's siblings.
+
+    :param prefixes: Record locator prefixes, without the hyphen, e.g. ``provider``.
+    :returns: A subquery for ``annotate()``, null if the charge has no journal key or no such sibling.
+    """
+    condition = Q()
+    for prefix in prefixes:
+        condition |= Q(resource_locator__startswith=f"{prefix}-")
+    siblings = Charge.objects.filter(
+        condition,
+        journal_key=OuterRef("journal_key"),
+        model=OuterRef("model"),
+        prompt_tokens=OuterRef("prompt_tokens"),
+        completion_tokens=OuterRef("completion_tokens"),
+    )
+    siblings = siblings.exclude(resource_locator=OuterRef("resource_locator"))
+    first_locator = siblings.values("resource_locator")[:1]
+    return Subquery(first_locator)
+
+
+def resource_charges(
+    resource_locators: list[str], charge_types: Iterable[str], first_time: datetime, after_last_time: datetime
+) -> QuerySet[Charge]:
+    """
+    Some resources' charges of some types, over a range of time.
+
+    :param resource_locators: The resources' record locators.
+    :param charge_types: The charges' types, e.g. completion for an LLMClient's LLM calls, or tool for an MCPClient's
+        calls.
+    :param first_time: The range's first moment.
+    :param after_last_time: The moment after the range.
+    :returns: The charges.
+    """
+    charges = Charge.objects.filter(
+        resource_locator__in=resource_locators,
+        charge_type__in=list(charge_types),
+        created_at__gte=first_time,
+        created_at__lt=after_last_time,
+    )
+    return charges
+
+
+def annotate_siblings(charges: QuerySet[Charge], **columns: BaseExpression) -> QuerySet[Charge]:
     """
     Add the record locators of the user, account and Smarter API key that each charge's request was charged to.
 
@@ -425,6 +475,7 @@ __all__ = [
     "ResolvedApiKey",
     "ResolvedUser",
     "annotate_siblings",
+    "call_sibling_locator",
     "api_key_filter_locator",
     "api_key_id",
     "api_key_locator",
@@ -437,6 +488,7 @@ __all__ = [
     "resolve_accounts",
     "resolve_api_keys",
     "resolve_users",
+    "resource_charges",
     "resource_daily_totals",
     "sibling_locator",
     "totals_of",

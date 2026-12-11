@@ -1,0 +1,106 @@
+Usage Reports
+=============
+
+Every resource that does work on a user's behalf reports its usage over time: how often it was used, by whom, with
+which API key, how many LLM calls and tokens that took, and what it cost. Proxies and Providers have reports of their
+own, with month-end emails: see :doc:`/smarter-resources/smarter-proxy` and :doc:`/smarter-resources/smarter-provider`.
+The other resources' reports are read on demand, in the web console, and are not part of any scheduled
+distribution:
+
+- :doc:`LLMClients </smarter-resources/smarter-llmclient>`: the prompts that it answered, the LLM calls that they
+  took, its guardrails' checks included, and the tools that it called;
+- :doc:`Smarter API keys </smarter-resources/smarter-authtoken>`: every request sent with the key, whatever its
+  command, and the LLM calls of its prompts;
+- :doc:`Custom Domains </smarter-resources/smarter-custom-domain>`: the usage of the LLMClients and Proxies that
+  are served on the domain, added up;
+- :doc:`LLM tools </smarter-resources/smarter-llmtool>` (plugins), Extensions and
+  :doc:`MCP Clients </smarter-resources/smarter-mcpclient>`: the tool's calls, the prompts that made them, and the
+  LLMClient that sent them.
+
+What they count
+---------------
+
+Nothing is recorded for the reports alone: they read what Smarter keeps anyway.
+
+- **Requests** are the journal's entries (:doc:`smarter-journal`): one for each api request, which records who sent
+  it, with which API key, to which resource, with which command, and its HTTP status. A request **fails** when its
+  status is 400 or more. A tool's requests are the prompts that called it.
+- **Calls**, their **tokens** and their **cost** are charges (:doc:`cost-accounting`): one for each LLM call, for each
+  resource that the call used, or for a tool, one for each of its calls, with the tokens of the LLM call that called
+  it. A guardrail's check, e.g. an LLM judge's, is an LLM call of its own, charged to the LLMClient that it guarded,
+  and journaled as a request of the guardrail's. A call whose cost isn't known, e.g. an unpriced model, counts its
+  tokens but no cost, and the reports count those calls as **unpriced**.
+
+A request's charges carry the key of its journal entry, so a report can say who made each call, from which account,
+with which key, through which Provider and model, and from which LLMClient, Proxy or guardrail.
+
+The reports
+-----------
+
+Each kind of resource has three reports:
+
+- **Usage**: one resource's requests, errors, calls, tokens and cost per day, week, month or year, with the range's
+  totals and its breakdowns. Which breakdowns a resource has depends on its kind: its users, API keys, accounts,
+  models, Providers, sources (the LLMClient, Proxy or guardrail that made the call), tools, commands (e.g. ``prompt``
+  or ``apply``) and failed requests by HTTP status. An API key's report has no breakdown by user, key or account,
+  since a key has one owner, and a tool's has no breakdown by tool or command.
+- **History**: one resource's requests one by one, newest first: when, who, with which API key, the command, the
+  status, what it was sent to, and the model, calls, tokens and cost of its charges. It is read 50 at a time, up to
+  200, and each page names the next one, so a resource with many thousands of requests opens as fast as one with
+  ten. It can list only the requests that failed.
+- **Summary**: every resource of the kind that the user may read, unused ones too, with each one's usage over the
+  range and when it was last used.
+
+Who sees what follows the account. A superuser sees everyone's usage, and the breakdown by account. An account's
+administrators see every user and key of their own account. Other users see only their own requests. No account sees
+another account's users or keys, and a resource that the user may not read is not found.
+
+Periods are UTC days, and weeks start on Monday. Without a ``start`` and an ``end``, a report's range is the last 30
+days, 12 weeks, 12 months or 5 years, up to today, by its granularity; a summary's is the last 12 months.
+
+The reports reach as far back as the journal does: its entries, and the charges of their requests, are kept for
+``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default, then deleted together. A superuser's usage report,
+without a user or API key filter, still counts the calls, tokens and cost of every charge that the resource ever had,
+from the hourly aggregated charges that budgets read. Those older calls, and the calls made while the journal was off
+(the ``ENABLE_JOURNAL`` switch), are attributed to no user: the report lists them as *(not attributed)*.
+
+The web console api
+-------------------
+
+Each kind's reports are under its app's path in the web console api:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Kind
+     - Summary
+     - Usage and history
+   * - LLMClient
+     - ``/api/web/llmclient/reports/summary/``
+     - ``/api/web/llmclient/reports/usage/<id>/``, ``.../history/<id>/``
+   * - API key
+     - ``/api/web/authtoken/reports/summary/``
+     - ``/api/web/authtoken/reports/usage/<key id>/``, ``.../history/<key id>/``
+   * - Custom Domain
+     - ``/api/web/customdomain/reports/summary/``
+     - ``/api/web/customdomain/reports/usage/<id>/``, ``.../history/<id>/``
+   * - LLM tool (plugin)
+     - ``/api/web/llmtool/reports/summary/``
+     - ``/api/web/llmtool/reports/usage/<id>/``, ``.../history/<id>/``
+   * - Extension
+     - ``/api/web/llmtool/reports/extensions/summary/``
+     - ``/api/web/llmtool/reports/extensions/usage/<slug>/``, ``.../history/<slug>/``
+   * - MCP Client
+     - ``/api/web/mcpclient/reports/summary/``
+     - ``/api/web/mcpclient/reports/usage/<id>/``, ``.../history/<id>/``
+
+Their query strings, each field optional:
+
+- usage: ``granularity`` (``day``, ``week``, ``month`` or ``year``), ``start`` and ``end`` (``YYYY-MM-DD``), ``user``
+  (a user profile id) and ``apiKey`` (a key id, or ``none`` for requests sent without one);
+- history: ``before`` (the previous page's ``nextCursor``), ``limit``, ``user``, ``apiKey`` and ``errorsOnly``;
+- summary: ``granularity``, ``start`` and ``end``.
+
+An invalid query is a 400, with the reason, and a resource that the user may not read is a 404. The answers' JSON
+Schema is ``resource-usage.schema.json``, which ``make resource-usage-contract`` writes, and from which the web console
+generates its types. How the reports are built is in :doc:`/smarter-framework/developer-reference/lib/reports`.

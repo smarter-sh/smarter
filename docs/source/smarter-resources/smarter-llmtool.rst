@@ -226,6 +226,14 @@ Example Manifest
 
 From `plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/plugins/sql/stackademy-sql.yaml>`__ in the :doc:`Stackademy example project </smarter-framework/smarter-manifests/stackademy>`.
 
+Usage Reports
+-------------
+
+A plugin, and an Extension, report their calls over time: how often an LLM called the tool, in which prompts, by
+whom, with which API key, from which LLMClient, and the tokens and cost of the LLM calls that called it. Its history
+lists the prompts that called it, newest first, and the summary lists every plugin, or every Extension, that the user
+may read, unused ones too. See :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 
@@ -245,6 +253,7 @@ Technical Reference
    llmtool/nlp
    llmtool/signals
    llmtool/receivers
+   llmtool/reports
    llmtool/runner
    llmtool/tasks
    llmtool/views
