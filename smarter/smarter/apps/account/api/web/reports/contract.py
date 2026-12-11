@@ -1,0 +1,381 @@
+"""
+The contract of the account reports: the JSON of their api, as Pydantic models.
+
+The web console's Reports page reports on an organization's people from these:
+
+- the user list (:class:`AccountUsersReport`): every user that the signed-in user may see, banded by account, with
+  when each last signed in, whether they are active, and what they have spent over their lifetime;
+- the account choices (:class:`AccountChoices`): the accounts whose company name contains some text, for the user
+  list's Account filter to suggest as the user types;
+- a user's detail (:class:`UserDetailReport`): one user, their usage by month, and the resources that they own;
+- the account summary (:class:`AccountSummaryReport`): one row per account, with when it was created, when it was
+  last active, its users, and its requests, tokens and cost in one month;
+- an account's detail (:class:`AccountDetailReport`): one account, its attributes, its users, how many of each kind of
+  resource it has, its recent activity, and its usage by month.
+
+A user's usage is their profile's charges: every LLM call that they made, from any LLMClient, Proxy or guardrail,
+whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.account.api.web.reports.views`,
+builds every response from these models. The JSON is camelCase.
+
+``manage.py export_account_reports_schema`` writes the models' JSON Schema to ``account-reports.schema.json``, beside
+this module, from which the web console generates its TypeScript types (``make account-reports-contract``). A test
+fails if the committed schema is out of date.
+
+It imports nothing of Django, so that the schema can be generated from it alone.
+"""
+
+from datetime import date, datetime
+from pathlib import Path
+from typing import Optional
+
+from pydantic import BaseModel, Field
+from pydantic.json_schema import models_json_schema
+
+from smarter.lib import json
+from smarter.lib.json_schema import smarter_schema_id
+from smarter.lib.reports.contract import UsageReportModel, UsageScope
+from smarter.lib.typing import SmarterDictType
+
+SCHEMA_PATH = Path(__file__).parent / "account-reports.schema.json"
+"""The committed JSON Schema of the contract."""
+SCHEMA_ID = smarter_schema_id("account-reports.schema.json")
+
+MAX_FILTER_LENGTH = 255
+"""The longest text that a filter may have: the length of an account's company name."""
+
+MAX_ACCOUNT_CHOICES = 20
+"""The most accounts that the Account filter suggests at once."""
+
+MONTH_PATTERN = r"^[0-9]{4}-(0[1-9]|1[0-2])$"
+"""A month, as the account summary's query names it: YYYY-MM."""
+
+
+class UserUsageTotals(UsageReportModel):
+    """What a set of LLM calls adds up to."""
+
+    requests: int = Field(default=0, description="The LLM calls.")
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    cost: float = Field(default=0.0, description="The cost of the tokens, in USD, at Smarter's LLM prices.")
+
+
+class AccountUser(UserUsageTotals):
+    """One user of an account, with their lifetime usage in it."""
+
+    user_profile_id: int = Field(..., description="The user's profile id in the account, for the user's detail.")
+    username: str
+    full_name: str = Field(..., description="The user's first and last names, or empty.")
+    email: str
+    is_active: bool = Field(..., description="Whether the user may sign in.")
+    is_account_admin: bool = Field(..., description="Whether the user administers the account.")
+    date_joined: datetime = Field(..., description="When the user joined the account.")
+    last_login: Optional[datetime] = Field(..., description="When the user last signed in, or null if never.")
+
+
+class AccountUsersBand(UsageReportModel):
+    """One account's band of the user list: its users, and their subtotals (``totals``), their lifetime usage added up."""
+
+    account_id: int
+    account_number: str
+    company_name: str
+    is_active: bool = Field(..., description="Whether the account is active.")
+    totals: UserUsageTotals
+    users: list[AccountUser] = Field(..., description="Its users, by username.")
+
+
+class AccountUsersReport(UsageReportModel):
+    """The user list: every user that the signed-in user may see, banded by account, and every band's ``totals``."""
+
+    scope: UsageScope
+    account: Optional[str] = Field(
+        ..., description="The Account filter: only the accounts whose company name contains it, or null for all."
+    )
+    users: int = Field(..., description="The users of every band.")
+    totals: UserUsageTotals
+    accounts: list[AccountUsersBand] = Field(..., description="The bands, by company name.")
+
+
+class AccountUsersQuery(UsageReportModel):
+    """The query string of the user list."""
+
+    account: Optional[str] = Field(
+        default=None,
+        max_length=MAX_FILTER_LENGTH,
+        description="Only the accounts whose company name contains this, ignoring case.",
+    )
+
+
+class AccountChoice(UsageReportModel):
+    """An account that the Account filter suggests."""
+
+    account_id: int
+    account_number: str
+    company_name: str
+
+
+class AccountChoices(UsageReportModel):
+    """The accounts that the Account filter suggests for some text."""
+
+    query: str = Field(..., description="The text that the user typed.")
+    accounts: list[AccountChoice] = Field(
+        ..., description=f"The accounts that contain it, by company name, at most {MAX_ACCOUNT_CHOICES}."
+    )
+
+
+class AccountChoicesQuery(UsageReportModel):
+    """The query string of the account choices."""
+
+    q: str = Field(
+        default="",
+        max_length=MAX_FILTER_LENGTH,
+        description="The text that the user typed: the start of, or any part of, a company name.",
+    )
+
+
+class UserUsageMonth(UserUsageTotals):
+    """A user's usage in one month."""
+
+    start: date = Field(..., description="The month's first day.")
+    end: date = Field(..., description="The month's last day.")
+
+
+class OwnedResource(UserUsageTotals):
+    """
+    A resource that the user owns, with its own lifetime usage.
+
+    A resource's usage is every call that used it, whoever made it, so the resources don't add up to the user's.
+    """
+
+    kind: str = Field(..., description="The resource's model, e.g. LLMClient, Secret or SmarterAuthToken.")
+    resource_id: Optional[int] = Field(
+        ..., description="The resource's id, or null for one whose id isn't a number, e.g. a Smarter API key."
+    )
+    name: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserDetailReport(UsageReportModel):
+    """
+    One user: who they are, their usage by month, and the resources that they own.
+
+    ``lifetime`` is their usage since they joined the account, and ``totals`` the months' usage, added up.
+    """
+
+    scope: UsageScope
+    user_profile_id: int
+    username: str
+    full_name: str = Field(..., description="The user's first and last names, or empty.")
+    email: str
+    is_active: bool = Field(..., description="Whether the user may sign in.")
+    is_account_admin: bool = Field(..., description="Whether the user administers the account.")
+    date_joined: datetime = Field(..., description="When the user joined the account.")
+    last_login: Optional[datetime] = Field(..., description="When the user last signed in, or null if never.")
+    account_id: int
+    account_number: str
+    company_name: str
+    start: date = Field(..., description="The first day of the report's first month.")
+    end: date = Field(..., description="The report's last day.")
+    lifetime: UserUsageTotals
+    totals: UserUsageTotals
+    months: list[UserUsageMonth] = Field(..., description="The usage of each month of the range, oldest first.")
+    resources: list[OwnedResource] = Field(..., description="The resources that the user owns, by kind and name.")
+
+
+class UserDetailQuery(UsageReportModel):
+    """The query string of a user's detail."""
+
+    start: Optional[date] = Field(
+        default=None, description="The range's first day, or null for the last 12 months. Its month is reported whole."
+    )
+    end: Optional[date] = Field(default=None, description="The range's last day, or null for today.")
+
+
+class AccountSummaryRow(UserUsageTotals):
+    """
+    One account of the summary, with its usage in the month: the calls charged to the account, from any of its users.
+
+    ``lastActivity`` is the later of the account's last LLM call, at any time, and its users' last sign-in.
+    """
+
+    account_id: int
+    account_number: str
+    company_name: str
+    is_active: bool = Field(..., description="Whether the account is active.")
+    created_at: datetime = Field(..., description="When the account was created.")
+    last_activity: Optional[datetime] = Field(
+        ..., description="The later of its last LLM call and its users' last sign-in, or null if it has neither."
+    )
+    users: int = Field(..., description="Its users.")
+
+
+class AccountSummaryReport(UsageReportModel):
+    """The account summary: one row per account that the signed-in user may see, with its usage in one month."""
+
+    scope: UsageScope
+    month: str = Field(..., description="The month, YYYY-MM.")
+    start: date = Field(..., description="The month's first day.")
+    end: date = Field(..., description="The month's last day.")
+    account: Optional[str] = Field(
+        ..., description="The Account filter: only the accounts whose company name contains it, or null for all."
+    )
+    users: int = Field(..., description="The users of every row.")
+    totals: UserUsageTotals
+    accounts: list[AccountSummaryRow] = Field(..., description="The accounts, by company name.")
+
+
+class AccountSummaryQuery(UsageReportModel):
+    """The query string of the account summary."""
+
+    month: Optional[str] = Field(
+        default=None, pattern=MONTH_PATTERN, description="The month, YYYY-MM, or null for this month, in UTC."
+    )
+    account: Optional[str] = Field(
+        default=None,
+        max_length=MAX_FILTER_LENGTH,
+        description="Only the accounts whose company name contains this, ignoring case.",
+    )
+
+
+class ResourceCount(UsageReportModel):
+    """How many resources of one kind an account's users own."""
+
+    kind: str = Field(..., description="The resources' model, e.g. LLMClient, Secret or SmarterAuthToken.")
+    count: int
+
+
+class AccountActivity(UsageReportModel):
+    """One journaled command that one of the account's users ran, as the dashboard's Recent Activity lists it."""
+
+    created_at: Optional[datetime] = Field(..., description="When the command ran.")
+    username: Optional[str] = Field(..., description="Who ran it, or null if anonymous.")
+    thing: str = Field(..., description="The kind of resource that it ran on, e.g. Plugin.")
+    command: str = Field(..., description="The command, e.g. apply or prompt.")
+    status_code: int = Field(..., description="The http status of its response.")
+    total_tokens: Optional[int] = Field(
+        ..., description="The tokens that it used, for a prompt or a passthrough that reported them, or null."
+    )
+
+
+class AccountDetailReport(UsageReportModel):
+    """
+    One account: its attributes, its users, its resources, its recent activity and its usage by month.
+
+    An account's usage is the calls charged to it, from any of its users. ``lifetime`` is its usage since it was
+    created, and ``totals`` the months' usage, added up. ``lastActivity`` is the later of its last LLM call and its
+    users' last sign-in. ``activity`` is empty while the journal isn't written: see ``journalEnabled``.
+    """
+
+    scope: UsageScope
+    account_id: int
+    account_number: str
+    company_name: str
+    is_active: bool = Field(..., description="Whether the account is active.")
+    is_default_account: bool = Field(..., description="Whether it is the organization's default account.")
+    parent: Optional[str] = Field(..., description="The company name of the account above it, or null.")
+    phone_number: str
+    address1: str
+    address2: str
+    city: str
+    state: str
+    postal_code: str
+    country: str
+    language: str
+    timezone: str
+    currency: str
+    created_at: datetime = Field(..., description="When the account was created.")
+    updated_at: datetime = Field(..., description="When the account was last changed.")
+    users: int = Field(..., description="Its users.")
+    last_login: Optional[datetime] = Field(..., description="When one of its users last signed in, or null if never.")
+    last_activity: Optional[datetime] = Field(
+        ..., description="The later of its last LLM call and its users' last sign-in, or null if it has neither."
+    )
+    pending_deployments: int = Field(..., description="Its LLMClients that aren't deployed.")
+    resources: list[ResourceCount] = Field(..., description="How many of each kind of resource it has, by kind.")
+    journal_enabled: bool = Field(..., description="Whether the journal is being written.")
+    activity: list[AccountActivity] = Field(..., description="Its users' latest journaled commands, newest first.")
+    start: date = Field(..., description="The first day of the report's first month.")
+    end: date = Field(..., description="The report's last day.")
+    lifetime: UserUsageTotals
+    totals: UserUsageTotals
+    months: list[UserUsageMonth] = Field(..., description="The usage of each month of the range, oldest first.")
+
+
+class AccountDetailQuery(UserDetailQuery):
+    """The query string of an account's detail: its range, as a user's detail has."""
+
+
+RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
+    AccountUsersReport,
+    AccountChoices,
+    UserDetailReport,
+    AccountSummaryReport,
+    AccountDetailReport,
+)
+"""The api's responses, whose schemas describe what the api sends.
+
+Their dependencies are included with them.
+"""
+
+REQUEST_MODELS: tuple[type[BaseModel], ...] = (
+    AccountUsersQuery,
+    AccountChoicesQuery,
+    UserDetailQuery,
+    AccountSummaryQuery,
+    AccountDetailQuery,
+)
+"""The api's requests."""
+
+
+def contract_schema() -> SmarterDictType:
+    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    models = [(model, "serialization") for model in RESPONSE_MODELS]
+    models += [(model, "validation") for model in REQUEST_MODELS]
+    _, schema = models_json_schema(
+        models,  # type: ignore[arg-type]
+        title="Smarter account reports api contract",
+        description=(
+            "The requests and responses of the account reports: the user list, the account choices, a user's "
+            "detail, the account summary and an account's detail. Generated from "
+            "smarter.apps.account.api.web.reports.contract; do not edit."
+        ),
+    )
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": SCHEMA_ID, **schema}
+
+
+def contract_schema_json() -> str:
+    """The contract's JSON Schema, as the text of ``account-reports.schema.json``."""
+    return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
+
+
+__all__ = [
+    "MAX_ACCOUNT_CHOICES",
+    "MAX_FILTER_LENGTH",
+    "MONTH_PATTERN",
+    "REQUEST_MODELS",
+    "RESPONSE_MODELS",
+    "SCHEMA_ID",
+    "SCHEMA_PATH",
+    "AccountActivity",
+    "AccountChoice",
+    "AccountChoices",
+    "AccountChoicesQuery",
+    "AccountDetailQuery",
+    "AccountDetailReport",
+    "AccountSummaryQuery",
+    "AccountSummaryReport",
+    "AccountSummaryRow",
+    "AccountUser",
+    "AccountUsersBand",
+    "AccountUsersQuery",
+    "AccountUsersReport",
+    "OwnedResource",
+    "ResourceCount",
+    "UserDetailQuery",
+    "UserDetailReport",
+    "UserUsageMonth",
+    "UserUsageTotals",
+    "contract_schema",
+    "contract_schema_json",
+]

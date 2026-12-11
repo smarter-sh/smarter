@@ -19,3 +19,32 @@ hourly :class:`~smarter.apps.account.models.AggregatedCharges`. See
     :members:
     :undoc-members:
     :show-inheritance:
+
+Account reports
+---------------
+
+The Reports page's **Accounts** and **Users** subjects: the account summary, one row per account with its users and
+its usage in a month; an account's detail, with its attributes, resource counts, recent activity and usage by
+month; the user list, banded by account, with each user's last sign-in, status and lifetime usage; and
+a user's detail, with their usage by month and the resources that they own. See
+:doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
+.. automodule:: smarter.apps.account.reports.accounts
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.account.reports.users
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.account.api.web.reports.contract
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.account.api.web.reports.views
+    :members:
+    :undoc-members:
+    :show-inheritance:
