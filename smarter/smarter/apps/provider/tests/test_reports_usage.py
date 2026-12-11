@@ -15,14 +15,13 @@ from smarter.apps.provider.api.web.reports.usage_contract import (
     ProviderBilling,
     ProviderUsageQuery,
     ProviderUsageReport,
-    ProviderUsageTotals,
 )
 from smarter.apps.provider.reports.usage import (
+    TOTALS_FIELDS,
     UNATTRIBUTED_USERNAME,
     build_report,
     periods_of_days,
     recorded_cost,
-    remainder_of,
     source_names,
     source_of,
 )
@@ -33,6 +32,8 @@ from smarter.apps.provider.tests.usage_fixtures import (
     ProviderUsageTestBase,
 )
 from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.reports.remainder import UNATTRIBUTED
+from smarter.lib.reports.tests.footing import assert_foots
 
 NOVEMBER_START = date(2026, 11, 1)
 NOVEMBER_END = date(2026, 11, 30)
@@ -100,14 +101,20 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         self.assertEqual(report.users[0].username, UNATTRIBUTED_USERNAME)
         self.assertEqual(report.users[1].username, self.non_admin_user.username)
         api_keys = [(api_key.key_id, api_key.name, api_key.requests) for api_key in report.api_keys]
-        self.assertEqual(api_keys, [(None, "", 3), (str(self.api_key.key_id), self.api_key.name, 1)])
-        accounts = [(account.account_id, account.requests) for account in report.accounts]
-        self.assertEqual(accounts, [(self.account.pk, 2), (self.other_account.pk, 2)])
-        self.assertEqual(report.accounts[0].account_number, self.account.account_number)
+        self.assertEqual(api_keys, [(None, UNATTRIBUTED, 6), (str(self.api_key.key_id), self.api_key.name, 1)])
+        accounts = [(account.account_id, account.name, account.requests) for account in report.accounts]
+        expected_accounts = [
+            (None, UNATTRIBUTED, 3),
+            (self.account.pk, self.account.company_name, 2),
+            (self.other_account.pk, self.other_account.company_name, 2),
+        ]
+        self.assertEqual(accounts, expected_accounts)
+        self.assertEqual(report.accounts[0].account_number, "")
+        self.assertEqual(report.accounts[1].account_number, self.account.account_number)
         models = [(model.model, model.requests) for model in report.models]
-        self.assertEqual(models, [(LUNA, 2), (LUNA_MINI, 1), (UNPRICED, 1)])
-        self.assertEqual(report.models[2].unpriced_requests, 1)
-        self.assertEqual(report.models[2].total_tokens, 1000)
+        self.assertEqual(models, [(UNATTRIBUTED, 3), (LUNA, 2), (LUNA_MINI, 1), (UNPRICED, 1)])
+        self.assertEqual(report.models[3].unpriced_requests, 1)
+        self.assertEqual(report.models[3].total_tokens, 1000)
 
     def test_users_add_up_to_the_totals(self):
         """A whole report's aggregated calls, which no user can be named for, are one row, so the users add up."""
@@ -121,31 +128,44 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         self.assertAlmostEqual(sum(user.cost for user in report.users), report.totals.cost)
         self.assertEqual(sum(user.unpriced_requests for user in report.users), report.totals.unpriced_requests)
 
+    def test_every_breakdown_foots(self):
+        """Every scope and filter: each breakdown that the filters don't narrow adds up to the totals."""
+        reports = [
+            self.report(self.user_profile),
+            self.report(self.user_profile, granularity="week"),
+            self.report(self.staff_user_profile),
+            self.report(self.non_admin_user_profile),
+            self.report(self.user_profile, user=self.non_admin_user_profile.pk),
+            self.report(self.user_profile, api_key=str(self.api_key.key_id)),
+            self.report(self.user_profile, api_key=NO_API_KEY),
+        ]
+        for report in reports:
+            with self.subTest(scope=report.scope, user=report.user, api_key=report.api_key):
+                if report.user is None:
+                    assert_foots(self, report.users, report.totals, TOTALS_FIELDS, "users")
+                if report.api_key is None:
+                    assert_foots(self, report.api_keys, report.totals, TOTALS_FIELDS, "api_keys")
+                assert_foots(self, report.accounts, report.totals, TOTALS_FIELDS, "accounts")
+                assert_foots(self, report.models, report.totals, TOTALS_FIELDS, "models")
+                assert_foots(self, report.sources, report.totals, TOTALS_FIELDS, "sources")
+
     def test_no_unattributed_row_when_every_call_is_attributed(self):
         """An account administrator's totals are their charges' own, so there is no remainder row."""
         report = self.report(self.staff_user_profile)
         self.assertNotIn(None, [user.user_profile_id for user in report.users])
-
-    def test_remainder_of_is_never_negative(self):
-        """Rows that count more than the totals, e.g. after a backfill, leave no negative remainder."""
-        report = self.report(self.user_profile)
-        empty = ProviderUsageTotals()
-        remainder = remainder_of(empty, report.users)
-        self.assertEqual(remainder.requests, 0)
-        self.assertEqual(remainder.total_tokens, 0)
-        self.assertEqual(remainder.cost, 0.0)
 
     def test_sources(self):
         """Each LLMClient, Proxy and Guardrail; a guardrail's call is the Guardrail's, not its LLMClient's."""
         report = self.report(self.user_profile)
         sources = [(source.source, source.name, source.requests) for source in report.sources]
         expected = [
+            (None, UNATTRIBUTED, 3),
             ("proxy", self.proxy.name, 1),
             ("llmclient", self.llmclient.name, 2),
             ("guardrail", self.guardrail.name, 1),
         ]
         self.assertEqual(sources, expected)
-        guardrail = report.sources[2]
+        guardrail = report.sources[3]
         self.assertEqual(guardrail.total_tokens, 50)
         self.assertAlmostEqual(guardrail.cost, 0.05)
 
@@ -265,7 +285,7 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         self.assertLess(report.start, report.end)
 
     def test_unjournaled_charges(self):
-        """A charge without a journal key has no user, account, key or source: its breakdowns are nameless."""
+        """A charge without a journal key has no user, account, key or source: its breakdowns' rows are unattributed."""
         charge = Charge.objects.create(
             resource_locator=self.provider.record_locator,
             charge_type=ChargeTypes.PROMPT_COMPLETION.value,
@@ -284,8 +304,10 @@ class TestProviderUsageReport(ProviderUsageTestBase):
         self.assertEqual(
             [(user.user_profile_id, user.username) for user in report.users], [(None, UNATTRIBUTED_USERNAME)]
         )
-        self.assertEqual([account.account_id for account in report.accounts], [None])
-        self.assertEqual(report.sources, [])
+        self.assertEqual([(account.account_id, account.name) for account in report.accounts], [(None, UNATTRIBUTED)])
+        self.assertEqual(
+            [(source.source, source.name, source.requests) for source in report.sources], [(None, UNATTRIBUTED, 1)]
+        )
         # an account administrator can't see whose it was, so it isn't theirs.
         account_report = self.report(self.staff_user_profile, start=date(2026, 9, 1), end=date(2026, 9, 30))
         self.assertEqual(account_report.totals.requests, 0)

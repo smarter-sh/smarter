@@ -16,7 +16,7 @@ from smarter.lib import logging
 from smarter.workers.celery import app
 
 if TYPE_CHECKING:
-    from smarter.apps.llmtool.runner import ToolCallResult
+    from smarter.apps.llmtool.runner import ToolCallLabel, ToolCallResult
 
 tool_worker_logger = logging.getSmarterLogger(__name__)
 """The tool worker's logger, which no switch silences: the tool worker has no database to read one from."""
@@ -44,23 +44,38 @@ def describe_tool_call_outcome(result: "ToolCallResult") -> str:
     return outcome
 
 
-def describe_tool_call_label(label_json: Optional[str]) -> str:
+def read_tool_call_label(label_json: Optional[str]) -> Optional["ToolCallLabel"]:
     """
-    Describe the label that the app sent with a tool call, for the tool worker's log.
+    Read the label that the app sent with a tool call.
 
     :param label_json: The :class:`~smarter.apps.llmtool.runner.models.ToolCallLabel`, as JSON, or None.
-    :returns: The label's description, or ``unlabeled``.
+    :returns: The label, or None when there is none or it can't be read.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.llmtool.runner import ToolCallLabel
 
     if not label_json:
-        return "unlabeled"
+        return None
     try:
         label = ToolCallLabel.model_validate_json(label_json)
     # a label that can't be read never stops the call.
     # pylint: disable=broad-exception-caught
     except Exception:
+        return None
+    return label
+
+
+def describe_tool_call_label(label_json: Optional[str]) -> str:
+    """
+    Describe the label that the app sent with a tool call, for the tool worker's log.
+
+    :param label_json: The :class:`~smarter.apps.llmtool.runner.models.ToolCallLabel`, as JSON, or None.
+    :returns: The label's description, ``unlabeled``, or ``unreadable label``.
+    """
+    if not label_json:
+        return "unlabeled"
+    label = read_tool_call_label(label_json)
+    if label is None:
         return "unreadable label"
     description = label.describe()
     return description
@@ -137,7 +152,8 @@ def log_tool_call(kind: str, label_json: Optional[str], result: "ToolCallResult"
 
     It logs at INFO, through :data:`tool_worker_logger`, which no waffle switch silences: the tool worker
     has no database to read a switch from. A call that couldn't be made, or that the tool answered with an
-    error, is a WARNING.
+    error, is a WARNING, unless its label says that the app already records its target as failing
+    (:attr:`~smarter.apps.llmtool.runner.models.ToolCallLabel.known_failing`).
 
     :param kind: The call's ``kind``.
     :param label_json: The call's label, as JSON, or None.
@@ -148,9 +164,13 @@ def log_tool_call(kind: str, label_json: Optional[str], result: "ToolCallResult"
     task_id = run_tool_call.request.id or "-"
     description = describe_tool_call_label(label_json)
     outcome = describe_tool_call_outcome(result)
+    label = read_tool_call_label(label_json)
     level = logging.INFO
     if result.failure is not None or result.is_error:
         level = logging.WARNING
+        # the app warned when the target began failing, and records it in the target's status.
+        if label is not None and label.known_failing:
+            level = logging.INFO
     tool_worker_logger.log(
         level,
         "%s call %s %s in %.3fs: %s",
@@ -166,6 +186,7 @@ __all__ = [
     "describe_tool_call_label",
     "describe_tool_call_outcome",
     "log_tool_call",
+    "read_tool_call_label",
     "run_tool_call",
     "tool_worker_logger",
 ]

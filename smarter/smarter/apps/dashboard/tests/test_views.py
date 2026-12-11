@@ -1,5 +1,5 @@
 """
-Test the dashboard's tool pages: the Terminal and the manifest drop zone.
+Test the dashboard's tool pages: the Terminal, the manifest drop zone, CLI Activity and Reports.
 
 They are the single-page console's (ADR-035). This module also tests the sidebar's Terminal item, and the paths of
 the dashboard's endpoints in the web console's api. The Prompt Passthrough page is the Proxy app's: see
@@ -109,6 +109,28 @@ class TestDashboardReactViews(TestAccountMixin):
         url = reverse(DASHBOARD, DropzoneReverseNames.namespace, DropzoneReverseNames.dropzone)
         self.assertEqual(url, "/dashboard/dropzone/")
         assert_console_page(self, url)
+
+    def test_cli_activity(self):
+        """CLI Activity is the console's page, for every signed-in user, and the sidebar links to it."""
+        url = reverse(DASHBOARD, DashboardReverseNames.cli_activity)
+        self.assertEqual(url, "/dashboard/cli-activity/")
+        assert_console_page(self, url)
+        self.client.force_login(self.non_admin_user)
+        assert_console_page(self, url)
+        sidebar_context.invalidate()
+        self.addCleanup(sidebar_context.invalidate)
+        self.assertEqual(sidebar_context()["sidebar"]["cli_activity"], url)
+
+    def test_reports(self):
+        """Reports is the console's page, for every signed-in user, and the sidebar links to it."""
+        url = reverse(DASHBOARD, DashboardReverseNames.reports)
+        self.assertEqual(url, "/dashboard/reports/")
+        assert_console_page(self, url)
+        self.client.force_login(self.non_admin_user)
+        assert_console_page(self, url)
+        sidebar_context.invalidate()
+        self.addCleanup(sidebar_context.invalidate)
+        self.assertEqual(sidebar_context()["sidebar"]["reports"], url)
 
     def test_web_api_paths(self):
         """Test that the dashboard's endpoints are in the web console's api, at /api/web/dashboard/."""
