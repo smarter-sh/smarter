@@ -1,0 +1,1171 @@
+{
+  "$defs": {
+    "AccountActivity": {
+      "additionalProperties": false,
+      "description": "One journaled command that one of the account's users ran, as the dashboard's Recent Activity lists it.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply or prompt.",
+          "title": "Command",
+          "type": "string"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the command ran.",
+          "title": "Createdat"
+        },
+        "statusCode": {
+          "description": "The http status of its response.",
+          "title": "Statuscode",
+          "type": "integer"
+        },
+        "thing": {
+          "description": "The kind of resource that it ran on, e.g. Plugin.",
+          "title": "Thing",
+          "type": "string"
+        },
+        "totalTokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tokens that it used, for a prompt or a passthrough that reported them, or null.",
+          "title": "Totaltokens"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who ran it, or null if anonymous.",
+          "title": "Username"
+        }
+      },
+      "required": [
+        "createdAt",
+        "username",
+        "thing",
+        "command",
+        "statusCode",
+        "totalTokens"
+      ],
+      "title": "AccountActivity",
+      "type": "object"
+    },
+    "AccountChoice": {
+      "additionalProperties": false,
+      "description": "An account that the Account filter suggests.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountId",
+        "accountNumber",
+        "companyName"
+      ],
+      "title": "AccountChoice",
+      "type": "object"
+    },
+    "AccountChoices": {
+      "additionalProperties": false,
+      "description": "The accounts that the Account filter suggests for some text.",
+      "properties": {
+        "accounts": {
+          "description": "The accounts that contain it, by company name, at most 20.",
+          "items": {
+            "$ref": "#/$defs/AccountChoice"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "query": {
+          "description": "The text that the user typed.",
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "accounts"
+      ],
+      "title": "AccountChoices",
+      "type": "object"
+    },
+    "AccountChoicesQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the account choices.",
+      "properties": {
+        "q": {
+          "default": "",
+          "description": "The text that the user typed: the start of, or any part of, a company name.",
+          "maxLength": 255,
+          "title": "Q",
+          "type": "string"
+        }
+      },
+      "title": "AccountChoicesQuery",
+      "type": "object"
+    },
+    "AccountDetailQuery": {
+      "additionalProperties": false,
+      "description": "The query string of an account's detail: its range, as a user's detail has.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day, or null for today.",
+          "title": "End"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day, or null for the last 12 months. Its month is reported whole.",
+          "title": "Start"
+        }
+      },
+      "title": "AccountDetailQuery",
+      "type": "object"
+    },
+    "AccountDetailReport": {
+      "additionalProperties": false,
+      "description": "One account: its attributes, its users, its resources, its recent activity and its usage by month.\n\nAn account's usage is the calls charged to it, from any of its users. ``lifetime`` is its usage since it was\ncreated, and ``totals`` the months' usage, added up. ``lastActivity`` is the later of its last LLM call and its\nusers' last sign-in. ``activity`` is empty while the journal isn't written: see ``journalEnabled``.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "activity": {
+          "description": "Its users' latest journaled commands, newest first.",
+          "items": {
+            "$ref": "#/$defs/AccountActivity"
+          },
+          "title": "Activity",
+          "type": "array"
+        },
+        "address1": {
+          "title": "Address1",
+          "type": "string"
+        },
+        "address2": {
+          "title": "Address2",
+          "type": "string"
+        },
+        "city": {
+          "title": "City",
+          "type": "string"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "country": {
+          "title": "Country",
+          "type": "string"
+        },
+        "createdAt": {
+          "description": "When the account was created.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "end": {
+          "description": "The report's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isDefaultAccount": {
+          "description": "Whether it is the organization's default account.",
+          "title": "Isdefaultaccount",
+          "type": "boolean"
+        },
+        "journalEnabled": {
+          "description": "Whether the journal is being written.",
+          "title": "Journalenabled",
+          "type": "boolean"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "lastActivity": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The later of its last LLM call and its users' last sign-in, or null if it has neither.",
+          "title": "Lastactivity"
+        },
+        "lastLogin": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When one of its users last signed in, or null if never.",
+          "title": "Lastlogin"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "months": {
+          "description": "The usage of each month of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/UserUsageMonth"
+          },
+          "title": "Months",
+          "type": "array"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The company name of the account above it, or null.",
+          "title": "Parent"
+        },
+        "pendingDeployments": {
+          "description": "Its LLMClients that aren't deployed.",
+          "title": "Pendingdeployments",
+          "type": "integer"
+        },
+        "phoneNumber": {
+          "title": "Phonenumber",
+          "type": "string"
+        },
+        "postalCode": {
+          "title": "Postalcode",
+          "type": "string"
+        },
+        "resources": {
+          "description": "How many of each kind of resource it has, by kind.",
+          "items": {
+            "$ref": "#/$defs/ResourceCount"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "description": "The first day of the report's first month.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "timezone": {
+          "title": "Timezone",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "updatedAt": {
+          "description": "When the account was last changed.",
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "users": {
+          "description": "Its users.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scope",
+        "accountId",
+        "accountNumber",
+        "companyName",
+        "isActive",
+        "isDefaultAccount",
+        "parent",
+        "phoneNumber",
+        "address1",
+        "address2",
+        "city",
+        "state",
+        "postalCode",
+        "country",
+        "language",
+        "timezone",
+        "currency",
+        "createdAt",
+        "updatedAt",
+        "users",
+        "lastLogin",
+        "lastActivity",
+        "pendingDeployments",
+        "resources",
+        "journalEnabled",
+        "activity",
+        "start",
+        "end",
+        "lifetime",
+        "totals",
+        "months"
+      ],
+      "title": "AccountDetailReport",
+      "type": "object"
+    },
+    "AccountSummaryQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the account summary.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the accounts whose company name contains this, ignoring case.",
+          "title": "Account"
+        },
+        "month": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The month, YYYY-MM, or null for this month, in UTC.",
+          "title": "Month"
+        }
+      },
+      "title": "AccountSummaryQuery",
+      "type": "object"
+    },
+    "AccountSummaryReport": {
+      "additionalProperties": false,
+      "description": "The account summary: one row per account that the signed-in user may see, with its usage in one month.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Account filter: only the accounts whose company name contains it, or null for all.",
+          "title": "Account"
+        },
+        "accounts": {
+          "description": "The accounts, by company name.",
+          "items": {
+            "$ref": "#/$defs/AccountSummaryRow"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "end": {
+          "description": "The month's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "month": {
+          "description": "The month, YYYY-MM.",
+          "title": "Month",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "description": "The month's first day.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "users": {
+          "description": "The users of every row.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scope",
+        "month",
+        "start",
+        "end",
+        "account",
+        "users",
+        "totals",
+        "accounts"
+      ],
+      "title": "AccountSummaryReport",
+      "type": "object"
+    },
+    "AccountSummaryRow": {
+      "additionalProperties": false,
+      "description": "One account of the summary, with its usage in the month: the calls charged to the account, from any of its users.\n\n``lastActivity`` is the later of the account's last LLM call, at any time, and its users' last sign-in.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "createdAt": {
+          "description": "When the account was created.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "lastActivity": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The later of its last LLM call and its users' last sign-in, or null if it has neither.",
+          "title": "Lastactivity"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The LLM calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "users": {
+          "description": "Its users.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "accountId",
+        "accountNumber",
+        "companyName",
+        "isActive",
+        "createdAt",
+        "lastActivity",
+        "users"
+      ],
+      "title": "AccountSummaryRow",
+      "type": "object"
+    },
+    "AccountUser": {
+      "additionalProperties": false,
+      "description": "One user of an account, with their lifetime usage in it.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "dateJoined": {
+          "description": "When the user joined the account.",
+          "format": "date-time",
+          "title": "Datejoined",
+          "type": "string"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "fullName": {
+          "description": "The user's first and last names, or empty.",
+          "title": "Fullname",
+          "type": "string"
+        },
+        "isAccountAdmin": {
+          "description": "Whether the user administers the account.",
+          "title": "Isaccountadmin",
+          "type": "boolean"
+        },
+        "isActive": {
+          "description": "Whether the user may sign in.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "lastLogin": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the user last signed in, or null if never.",
+          "title": "Lastlogin"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The LLM calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "description": "The user's profile id in the account, for the user's detail.",
+          "title": "Userprofileid",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "userProfileId",
+        "username",
+        "fullName",
+        "email",
+        "isActive",
+        "isAccountAdmin",
+        "dateJoined",
+        "lastLogin"
+      ],
+      "title": "AccountUser",
+      "type": "object"
+    },
+    "AccountUsersBand": {
+      "additionalProperties": false,
+      "description": "One account's band of the user list: its users, and their subtotals (``totals``), their lifetime usage added up.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "totals": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "users": {
+          "description": "Its users, by username.",
+          "items": {
+            "$ref": "#/$defs/AccountUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accountId",
+        "accountNumber",
+        "companyName",
+        "isActive",
+        "totals",
+        "users"
+      ],
+      "title": "AccountUsersBand",
+      "type": "object"
+    },
+    "AccountUsersQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the user list.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the accounts whose company name contains this, ignoring case.",
+          "title": "Account"
+        }
+      },
+      "title": "AccountUsersQuery",
+      "type": "object"
+    },
+    "AccountUsersReport": {
+      "additionalProperties": false,
+      "description": "The user list: every user that the signed-in user may see, banded by account, and every band's ``totals``.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Account filter: only the accounts whose company name contains it, or null for all.",
+          "title": "Account"
+        },
+        "accounts": {
+          "description": "The bands, by company name.",
+          "items": {
+            "$ref": "#/$defs/AccountUsersBand"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "users": {
+          "description": "The users of every band.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scope",
+        "account",
+        "users",
+        "totals",
+        "accounts"
+      ],
+      "title": "AccountUsersReport",
+      "type": "object"
+    },
+    "OwnedResource": {
+      "additionalProperties": false,
+      "description": "A resource that the user owns, with its own lifetime usage.\n\nA resource's usage is every call that used it, whoever made it, so the resources don't add up to the user's.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The resource's model, e.g. LLMClient, Secret or SmarterAuthToken.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The LLM calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "resourceId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The resource's id, or null for one whose id isn't a number, e.g. a Smarter API key.",
+          "title": "Resourceid"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "kind",
+        "resourceId",
+        "name",
+        "createdAt",
+        "updatedAt"
+      ],
+      "title": "OwnedResource",
+      "type": "object"
+    },
+    "ResourceCount": {
+      "additionalProperties": false,
+      "description": "How many resources of one kind an account's users own.",
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "The resources' model, e.g. LLMClient, Secret or SmarterAuthToken.",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ],
+      "title": "ResourceCount",
+      "type": "object"
+    },
+    "UserDetailQuery": {
+      "additionalProperties": false,
+      "description": "The query string of a user's detail.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day, or null for today.",
+          "title": "End"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day, or null for the last 12 months. Its month is reported whole.",
+          "title": "Start"
+        }
+      },
+      "title": "UserDetailQuery",
+      "type": "object"
+    },
+    "UserDetailReport": {
+      "additionalProperties": false,
+      "description": "One user: who they are, their usage by month, and the resources that they own.\n\n``lifetime`` is their usage since they joined the account, and ``totals`` the months' usage, added up.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "dateJoined": {
+          "description": "When the user joined the account.",
+          "format": "date-time",
+          "title": "Datejoined",
+          "type": "string"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "end": {
+          "description": "The report's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "fullName": {
+          "description": "The user's first and last names, or empty.",
+          "title": "Fullname",
+          "type": "string"
+        },
+        "isAccountAdmin": {
+          "description": "Whether the user administers the account.",
+          "title": "Isaccountadmin",
+          "type": "boolean"
+        },
+        "isActive": {
+          "description": "Whether the user may sign in.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "lastLogin": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the user last signed in, or null if never.",
+          "title": "Lastlogin"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "months": {
+          "description": "The usage of each month of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/UserUsageMonth"
+          },
+          "title": "Months",
+          "type": "array"
+        },
+        "resources": {
+          "description": "The resources that the user owns, by kind and name.",
+          "items": {
+            "$ref": "#/$defs/OwnedResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "description": "The first day of the report's first month.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/UserUsageTotals"
+        },
+        "userProfileId": {
+          "title": "Userprofileid",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "userProfileId",
+        "username",
+        "fullName",
+        "email",
+        "isActive",
+        "isAccountAdmin",
+        "dateJoined",
+        "lastLogin",
+        "accountId",
+        "accountNumber",
+        "companyName",
+        "start",
+        "end",
+        "lifetime",
+        "totals",
+        "months",
+        "resources"
+      ],
+      "title": "UserDetailReport",
+      "type": "object"
+    },
+    "UserUsageMonth": {
+      "additionalProperties": false,
+      "description": "A user's usage in one month.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "end": {
+          "description": "The month's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The LLM calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The month's first day.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "start",
+        "end"
+      ],
+      "title": "UserUsageMonth",
+      "type": "object"
+    },
+    "UserUsageTotals": {
+      "additionalProperties": false,
+      "description": "What a set of LLM calls adds up to.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The LLM calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost"
+      ],
+      "title": "UserUsageTotals",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/account-reports.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary and an account's detail. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
+  "title": "Smarter account reports api contract"
+}
