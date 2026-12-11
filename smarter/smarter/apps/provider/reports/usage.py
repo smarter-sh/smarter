@@ -89,6 +89,9 @@ SOURCE_COLUMN = "source_locator"
 SOURCE_MODELS: dict[CallSource, type] = {"llmclient": LLMClient, "proxy": Proxy, "guardrail": Guardrail}
 """The model of each kind of source, whose lower-cased name is its record locator prefix."""
 
+UNATTRIBUTED_USERNAME = "(not attributed)"
+"""The username of the entry of ``users`` for the calls that no user can be named for: see :func:`report_users`."""
+
 
 def provider_charges(provider: Provider, start: date, end: date) -> QuerySet[Charge]:
     """
@@ -206,21 +209,67 @@ def sum_periods(periods: list[ProviderUsagePeriod]) -> ProviderUsageTotals:
     return retval
 
 
-def report_users(charges: QuerySet[Charge]) -> list[ProviderUsageUser]:
+def remainder_of(totals: ProviderUsageTotals, rows: list[ProviderUsageUser]) -> ProviderUsageTotals:
     """
-    Each user's usage, the costliest first.
+    The part of a report's totals that its rows don't account for.
+
+    :param totals: The report's totals.
+    :param rows: The rows of a breakdown.
+    :returns: The totals less the rows' sums, never below zero.
+    """
+    accounted = ProviderUsageTotals()
+    for row in rows:
+        accounted.requests += row.requests
+        accounted.prompt_tokens += row.prompt_tokens
+        accounted.completion_tokens += row.completion_tokens
+        accounted.total_tokens += row.total_tokens
+        accounted.cost += row.cost
+        accounted.unpriced_requests += row.unpriced_requests
+    retval = ProviderUsageTotals(
+        requests=max(totals.requests - accounted.requests, 0),
+        prompt_tokens=max(totals.prompt_tokens - accounted.prompt_tokens, 0),
+        completion_tokens=max(totals.completion_tokens - accounted.completion_tokens, 0),
+        total_tokens=max(totals.total_tokens - accounted.total_tokens, 0),
+        cost=max(round(totals.cost - accounted.cost, 8), 0.0),
+        unpriced_requests=max(totals.unpriced_requests - accounted.unpriced_requests, 0),
+    )
+    return retval
+
+
+def report_users(charges: QuerySet[Charge], totals: Optional[ProviderUsageTotals] = None) -> list[ProviderUsageUser]:
+    """
+    Each user's usage, the costliest first, and the usage that no user can be named for.
+
+    The calls of unjournaled requests have no user. Their charges are deleted once they are aggregated, so a whole
+    report's totals, which count every charge (:func:`resource_daily_totals`), can be more than its users' sums: the
+    difference is unattributed too. The unattributed calls are one entry, with a null id and the username
+    :data:`UNATTRIBUTED_USERNAME`, so that the entries always add up to the totals.
 
     :param charges: The charges.
-    :returns: One entry per user; the calls of deleted users, or of unjournaled requests, are one entry, with a
-        null id.
+    :param totals: The report's totals, when they count more than ``charges``; None when they count the same charges.
+    :returns: One entry per user, and one for the unattributed calls, if there are any. The calls of deleted users
+        are one entry, with a null id and an empty username.
     """
     rows = grouped(charges, USER_COLUMN)
     users = resolve_users(row[USER_COLUMN] for row in rows)
     retval: list[ProviderUsageUser] = []
+    unattributed = ProviderUsageUser(user_profile_id=None, username=UNATTRIBUTED_USERNAME)
     for row in rows:
+        row_totals = totals_of(row)
+        if row[USER_COLUMN] is None:
+            unattributed = ProviderUsageUser(user_profile_id=None, username=UNATTRIBUTED_USERNAME, **row_totals)
+            continue
         user = users[row[USER_COLUMN]]
-        entry = ProviderUsageUser(user_profile_id=user.user_profile_id, username=user.username, **totals_of(row))
+        entry = ProviderUsageUser(user_profile_id=user.user_profile_id, username=user.username, **row_totals)
         retval.append(entry)
+    if totals is not None:
+        remainder = remainder_of(totals, retval)
+        unattributed = ProviderUsageUser(
+            user_profile_id=None, username=UNATTRIBUTED_USERNAME, **remainder.model_dump(by_alias=False)
+        )
+    if unattributed.requests > 0 or unattributed.total_tokens > 0:
+        retval.append(unattributed)
+        retval.sort(key=lambda entry: (-entry.cost, -entry.total_tokens))
     return retval
 
 
@@ -385,6 +434,11 @@ def build_report(provider: Provider, user_profile: UserProfile, query: ProviderU
     billing = None
     if scope == "all":
         billing = read_billing(provider, start, end, recorded_cost(provider, start, end))
+    totals = sum_periods(periods)
+    # a whole report's totals count every charge, aggregated or not; its users, the charges that are kept.
+    users_totals: Optional[ProviderUsageTotals] = None
+    if is_whole:
+        users_totals = totals
     report = ProviderUsageReport(
         provider_id=provider.pk,
         provider_name=provider.name,
@@ -394,9 +448,9 @@ def build_report(provider: Provider, user_profile: UserProfile, query: ProviderU
         user=query.user,
         api_key=query.api_key,
         scope=scope,
-        totals=sum_periods(periods),
+        totals=totals,
         periods=periods,
-        users=report_users(by_key),
+        users=report_users(by_key, users_totals),
         api_keys=report_api_keys(by_user),
         accounts=report_accounts(filtered),
         models=report_models(filtered),
@@ -409,11 +463,13 @@ def build_report(provider: Provider, user_profile: UserProfile, query: ProviderU
 __all__ = [
     "SOURCE_COLUMN",
     "SOURCE_MODELS",
+    "UNATTRIBUTED_USERNAME",
     "build_report",
     "periods_of_charges",
     "periods_of_days",
     "provider_charges",
     "recorded_cost",
+    "remainder_of",
     "report_accounts",
     "report_api_keys",
     "report_models",

@@ -46,10 +46,17 @@ The built-in Providers are shared by every account, so no account ever sees anot
 
 A superuser's report, without a user or API key filter, counts every charge that the Provider ever had, from the hourly
 aggregated charges too, as budgets do: calls made while the journal was off, and calls older than the journal's
-retention, are in its totals and periods, though no breakdown can name who made them. Every other report, and every
+retention, are in its totals and periods, though no breakdown can name who made them. Its users breakdown shows them
+as one row, ``(not attributed)``, so that its users always add up to its totals. Every other report, and every
 breakdown, counts the journaled calls, whose charges are kept as long as their journal entries,
 ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default. While the journal is off, those superuser totals
 are all that the reports have.
+
+The journal keeps each prompt's response, with the provider's token usage, so the charges of journaled prompts that
+can't be linked to their entries can be created again from it:
+:doc:`migrations_backfill_journal_charges </smarter-resources/account/commands/migrations_backfill_journal_charges>`. A model's verification
+checks, which call the provider with the Provider's own API key, are charged to the Provider alone, so they are in its
+totals, and in the ``(not attributed)`` row.
 
 The web console api
 -------------------

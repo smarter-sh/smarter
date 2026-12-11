@@ -1,8 +1,11 @@
 """Unit tests of ApiV1CliPromptApiView's message list, error message and validation helpers, with its request-derived properties patched."""
 
-from unittest.mock import PropertyMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
+from urllib.parse import urlparse
 
 from django.http import QueryDict
+from django.test import RequestFactory
+from rest_framework.request import Request
 
 from smarter.apps.api.v1.cli.views.nonbrokered.prompt import (
     APIV1CLIChatViewError,
@@ -10,6 +13,10 @@ from smarter.apps.api.v1.cli.views.nonbrokered.prompt import (
 )
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json
+from smarter.lib.drf.token_authentication import (
+    AUTHENTICATED_TOKEN_ATTRIBUTE,
+    authenticated_api_key,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 SESSION_KEY = "9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126"
@@ -97,6 +104,31 @@ class TestPromptViewUnits(SmarterTestBase):
         with patch.object(ApiV1CliPromptApiView, "parsed_url", new_callable=PropertyMock, return_value="x"):
             with self.assertRaises(SmarterConfigurationError):
                 view.chat_request_factory(request_body=[])  # type: ignore[arg-type]
+
+    def test_chat_request_carries_the_api_key(self):
+        """The LLMClient's request is authenticated by the cli's key, so the prompt is charged to the key."""
+        view = self.view(data={})
+        parsed_url = urlparse("http://example.com:9357/api/v1/llmclients/1/chat/")
+        patcher = patch.object(ApiV1CliPromptApiView, "parsed_url", new_callable=PropertyMock, return_value=parsed_url)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        api_key = MagicMock(name="api key")
+        cli_request = RequestFactory().post("/api/v1/cli/prompt/x/")
+        setattr(cli_request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", MagicMock(name="user"), api_key))
+        view.request = Request(cli_request)
+        chat_request = view.chat_request_factory(request_body={"session_key": SESSION_KEY})
+        self.assertIs(authenticated_api_key(chat_request), api_key)
+
+    def test_chat_request_without_an_api_key(self):
+        """A request that no key authenticated, e.g. a web console session's, makes one that no key did either."""
+        view = self.view(data={})
+        parsed_url = urlparse("http://example.com:9357/api/v1/llmclients/1/chat/")
+        patcher = patch.object(ApiV1CliPromptApiView, "parsed_url", new_callable=PropertyMock, return_value=parsed_url)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        view.request = Request(RequestFactory().post("/api/v1/cli/prompt/x/"))
+        chat_request = view.chat_request_factory(request_body={"session_key": SESSION_KEY})
+        self.assertIsNone(authenticated_api_key(chat_request))
 
     def test_prompt_error_message(self):
         """The error message comes from the provider's error body, else the status code."""

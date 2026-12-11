@@ -194,6 +194,8 @@ class ToolCallsMixin(PromptCacheMixin):
                         "version": extension.installed_version.version if extension.installed_version else None,
                         "tool": self.extension_toolkit.tool_name_for(function_name),
                     }
+                    # charged to the extension, as an MCPClient's call is, for its usage reports.
+                    extra_resource_locators.append(extension.record_locator)
 
             elif self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
                 mcpclient = self.mcp_toolkit.mcpclient_for(function_name)
