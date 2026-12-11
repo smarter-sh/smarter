@@ -1,0 +1,196 @@
+"""Test the account reports api, :mod:`smarter.apps.account.api.web.reports.views`, as the Reports page calls it."""
+
+from http import HTTPStatus
+
+from django.test import Client, RequestFactory
+from django.urls import reverse
+
+from smarter.apps.account.api.web.reports.contract import (
+    AccountChoices,
+    AccountChoicesQuery,
+    AccountDetailReport,
+    AccountSummaryReport,
+    AccountUsersQuery,
+    AccountUsersReport,
+    UserDetailQuery,
+    UserDetailReport,
+)
+from smarter.apps.account.api.web.reports.urls import (
+    AccountReportsApiWebReverseNames as Names,
+)
+from smarter.apps.account.api.web.reports.views import INVALID_RANGE, query_fields
+from smarter.apps.account.models import User
+from smarter.apps.account.tests.account_reports_fixtures import (
+    AUTUMN,
+    AccountReportsTestBase,
+)
+
+
+def users_url() -> str:
+    """The url of the user list."""
+    retval = reverse(f"{Names.namespace}:{Names.users}")
+    return retval
+
+
+def choices_url() -> str:
+    """The url of the account choices."""
+    retval = reverse(f"{Names.namespace}:{Names.account_choices}")
+    return retval
+
+
+def detail_url(user_profile_id: int) -> str:
+    """The url of a user's detail."""
+    retval = reverse(f"{Names.namespace}:{Names.user_detail}", kwargs={"user_profile_id": user_profile_id})
+    return retval
+
+
+def account_detail_url(account_id: int) -> str:
+    """The url of an account's detail."""
+    retval = reverse(f"{Names.namespace}:{Names.account_detail}", kwargs={"account_id": account_id})
+    return retval
+
+
+def summary_url() -> str:
+    """The url of the account summary."""
+    retval = reverse(f"{Names.namespace}:{Names.account_summary}")
+    return retval
+
+
+class TestQueryFields(AccountReportsTestBase):
+    """The query string of a report."""
+
+    def test_query_fields(self):
+        """A model's fields, by alias, and nothing else; an empty field is left out."""
+        request = RequestFactory().get("/", {"account": "Acme", "q": "x", "start": ""})
+        self.assertEqual(query_fields(request, AccountUsersQuery), {"account": "Acme"})
+        self.assertEqual(query_fields(request, AccountChoicesQuery), {"q": "x"})
+        self.assertEqual(query_fields(request, UserDetailQuery), {})
+
+
+class TestAccountReportsApi(AccountReportsTestBase):
+    """Test the api, as the Reports page calls it."""
+
+    def client_for(self, user: User) -> Client:
+        """A client signed in as a user, for one test."""
+        client = Client()
+        client.force_login(user)
+        self.addCleanup(client.logout)
+        return client
+
+    def test_the_user_list(self):
+        """An administrator gets their account's users, banded."""
+        response = self.client_for(self.staff_user).get(users_url())
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = response.json()
+        self.assertIn("accounts", data)
+        report = AccountUsersReport.model_validate(data)
+        self.assertEqual(report.scope, "account")
+        self.assertEqual(report.users, 4)
+        self.assertEqual(report.totals.requests, 7)
+
+    def test_the_user_list_filtered(self):
+        response = self.client_for(self.admin_user).get(users_url(), {"account": self.other_account.company_name})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = AccountUsersReport.model_validate(response.json())
+        self.assertEqual(report.scope, "all")
+        self.assertEqual([band.account_id for band in report.accounts], [self.other_account.pk])
+
+    def test_the_account_choices(self):
+        response = self.client_for(self.admin_user).get(choices_url(), {"q": self.other_account.company_name})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        choices = AccountChoices.model_validate(response.json())
+        self.assertEqual([choice.account_id for choice in choices.accounts], [self.other_account.pk])
+
+    def test_a_users_detail(self):
+        response = self.client_for(self.staff_user).get(detail_url(self.non_admin_user_profile.pk), AUTUMN)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = response.json()
+        self.assertIn("userProfileId", data)
+        report = UserDetailReport.model_validate(data)
+        self.assertEqual(report.totals.requests, 6)
+        self.assertEqual(len(report.months), 3)
+
+    def test_a_members_own_detail(self):
+        response = self.client_for(self.non_admin_user).get(detail_url(self.non_admin_user_profile.pk), AUTUMN)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        self.assertEqual(response.json()["scope"], "own")
+
+    def test_a_user_who_may_not_be_seen(self):
+        """Another account's user, or another member of the account, is not found."""
+        staff = self.client_for(self.staff_user)
+        response = staff.get(detail_url(self.other_user_profile.pk))
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+        member = self.client_for(self.non_admin_user)
+        response = member.get(detail_url(self.staff_user_profile.pk))
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+
+    def test_the_account_summary(self):
+        response = self.client_for(self.staff_user).get(summary_url(), {"month": "2026-11"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = response.json()
+        self.assertIn("lastActivity", data["accounts"][0])
+        report = AccountSummaryReport.model_validate(data)
+        self.assertEqual(report.scope, "account")
+        self.assertEqual(report.totals.requests, 2)
+
+    def test_an_accounts_detail(self):
+        response = self.client_for(self.staff_user).get(account_detail_url(self.account.pk), AUTUMN)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = response.json()
+        self.assertIn("pendingDeployments", data)
+        report = AccountDetailReport.model_validate(data)
+        self.assertEqual(report.scope, "account")
+        self.assertEqual(report.users, 4)
+        self.assertEqual(report.totals.requests, 4)
+
+    def test_an_account_that_may_not_be_seen(self):
+        """Another account, for an administrator, or their own, for a member, is not found."""
+        response = self.client_for(self.staff_user).get(account_detail_url(self.other_account.pk))
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+        response = self.client_for(self.non_admin_user).get(account_detail_url(self.account.pk))
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+
+    def test_invalid_queries(self):
+        client = self.client_for(self.admin_user)
+        too_long = "x" * 256
+        response = client.get(users_url(), {"account": too_long})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertIn("error", response.json())
+        response = client.get(choices_url(), {"q": too_long})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        for month in ("2026-13", "November", "2026-1"):
+            response = client.get(summary_url(), {"month": month})
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, month)
+        url = detail_url(self.non_admin_user_profile.pk)
+        response = client.get(url, {"start": "yesterday"})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        url = account_detail_url(self.account.pk)
+        response = client.get(url, {"end": "today"})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+
+    def test_ranges_that_cant_be_reported(self):
+        """A range that ends before it starts, or is too long, gets one fixed message, never the exception's own."""
+        client = self.client_for(self.admin_user)
+        urls = (detail_url(self.non_admin_user_profile.pk), account_detail_url(self.account.pk))
+        ranges = (
+            {"start": "2026-11-02", "end": "2026-11-01"},
+            {"start": "1900-01-01", "end": "2026-11-01"},
+        )
+        for url in urls:
+            for query in ranges:
+                response = client.get(url, query)
+                self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, (url, query))
+                self.assertEqual(response.json(), {"error": INVALID_RANGE})
+
+    def test_signed_out(self):
+        """Signed out, the api redirects to sign in, or refuses."""
+        urls = (
+            users_url(),
+            choices_url(),
+            detail_url(self.non_admin_user_profile.pk),
+            summary_url(),
+            account_detail_url(self.account.pk),
+        )
+        for url in urls:
+            response = Client().get(url)
+            self.assertIn(response.status_code, (HTTPStatus.FOUND, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN))

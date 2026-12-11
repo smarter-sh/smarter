@@ -1,7 +1,7 @@
 # pylint: disable=wrong-import-position
 """Test Charge model."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
@@ -14,6 +14,8 @@ from smarter.apps.account.models.charge import (
     aggregate_charges,
     get_actuals,
     get_daily_actuals,
+    get_last_charged,
+    get_lifetime_actuals,
 )
 from smarter.apps.account.tasks.billing import create_charge
 from smarter.apps.account.tests.mixins import TestAccountMixin
@@ -126,6 +128,84 @@ class TestGetDailyActuals(TestAccountMixin):
         self.assertEqual(get_daily_actuals([], start), {})
 
 
+class TestGetLifetimeActuals(TestAccountMixin):
+    """Test get_lifetime_actuals(): several resources' spending since they existed, aggregated or not."""
+
+    def test_open_and_aggregated_charges(self):
+        """A resource's actuals add its open charges and every aggregated hour, however old; others are apart."""
+        first = f"widget-{self.hash_suffix}c"
+        second = f"widget-{self.hash_suffix}d"
+        charge = Charge.objects.create(
+            resource_locator=first,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            prompt_tokens=3,
+            completion_tokens=2,
+            total_tokens=5,
+            total_cost=Decimal("0.10"),
+        )
+        self.addCleanup(charge.delete)
+        aggregated = AggregatedCharges.objects.create(
+            resource_locator=first,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            year=2019,
+            month=3,
+            day=1,
+            hour=0,
+            records=4,
+            prompt_tokens=30,
+            completion_tokens=10,
+            total_tokens=40,
+            total_cost=Decimal("1.00"),
+        )
+        self.addCleanup(aggregated.delete)
+        actuals = get_lifetime_actuals([first, second])
+        self.assertEqual(actuals[first].records, 5)
+        self.assertEqual(actuals[first].prompt_tokens, 33)
+        self.assertEqual(actuals[first].total_tokens, 45)
+        self.assertEqual(actuals[first].total_cost, Decimal("1.10"))
+        self.assertEqual(actuals[second].records, 0)
+        self.assertEqual(get_lifetime_actuals([]), {})
+
+
+class TestGetLastCharged(TestAccountMixin):
+    """Test get_last_charged(): when several resources were last charged, aggregated or not."""
+
+    def test_open_and_aggregated_charges(self):
+        """An open charge's time, or an aggregated hour's start, whichever is later; an uncharged resource is absent."""
+        first = f"widget-{self.hash_suffix}e"
+        second = f"widget-{self.hash_suffix}f"
+        third = f"widget-{self.hash_suffix}g"
+        charge = Charge.objects.create(
+            resource_locator=first,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            prompt_tokens=3,
+            completion_tokens=2,
+            total_tokens=5,
+        )
+        self.addCleanup(charge.delete)
+        for locator, year in ((first, 2019), (second, 2020)):
+            aggregated = AggregatedCharges.objects.create(
+                resource_locator=locator,
+                charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+                year=year,
+                month=3,
+                day=1,
+                hour=7,
+                records=1,
+                prompt_tokens=3,
+                completion_tokens=2,
+                total_tokens=5,
+            )
+            self.addCleanup(aggregated.delete)
+        last = get_last_charged([first, second, third])
+        charge.refresh_from_db()
+        self.assertEqual(last[first], charge.created_at)
+        expected = timezone.make_aware(datetime(2020, 3, 1, 7), timezone.get_default_timezone())
+        self.assertEqual(last[second], expected)
+        self.assertNotIn(third, last)
+        self.assertEqual(get_last_charged([]), {})
+
+
 class TestAggregateJournaledCharges(TestAccountMixin):
     """
     Test aggregate_charges() with the charges of journaled requests, which it keeps, and of others, which it deletes.
@@ -194,5 +274,7 @@ class TestAggregateJournaledCharges(TestAccountMixin):
                 daily = get_daily_actuals([resource_locator], start)[resource_locator]
                 self.assertEqual(sum(day.records for day in daily.values()), 4)
                 self.assertEqual(sum(day.total_tokens for day in daily.values()), 20)
+                lifetime = get_lifetime_actuals([resource_locator])[resource_locator]
+                self.assertEqual((lifetime.records, lifetime.total_tokens), (4, 20))
             finally:
                 transaction.set_rollback(True)

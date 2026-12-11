@@ -10,7 +10,8 @@ Classes & Constants
 
 - :class:`Charge`: Represents a single billing event for a user profile, including provider, charge type, token usage, and references.
 - :data:`ChargeTypes`: List of available charge types (completion, plugin, tool, compute).
-- :class:`Actuals`, :func:`get_actuals`: what a resource has actually spent in a period of time.
+- :class:`Actuals`, :func:`get_actuals`: what a resource has actually spent in a period of time;
+  :func:`get_daily_actuals` and :func:`get_lifetime_actuals`, the same for several resources at once.
 
 Key Features
 ------------
@@ -450,6 +451,76 @@ def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str
     return retval
 
 
+def get_lifetime_actuals(resource_locators: list[str]) -> dict[str, Actuals]:
+    """
+    What each of several resources has spent since it existed, in two queries.
+
+    As :func:`get_actuals` with no start and no end: a resource's open charges, and every hour of its
+    :class:`AggregatedCharges`, which are kept for ever. A charge that is kept after it is aggregated is counted
+    once, in its aggregate.
+
+    :param resource_locators: The record locators of the resources, e.g. user profiles'.
+    :returns: Each resource's actuals. A resource without any charge has empty actuals.
+    """
+    retval: dict[str, Actuals] = {}
+    for resource_locator in resource_locators:
+        retval[resource_locator] = Actuals()
+    if not resource_locators:
+        return retval
+    sums = {
+        "records": Count("id"),
+        "prompt_tokens": Sum("prompt_tokens"),
+        "completion_tokens": Sum("completion_tokens"),
+        "total_tokens": Sum("total_tokens"),
+        "total_cost": Sum("total_cost"),
+    }
+    charges = Charge.objects.filter(resource_locator__in=resource_locators, aggregated_at__isnull=True)
+    charge_rows = charges.values("resource_locator").annotate(**sums)
+    sums["records"] = Sum("records")
+    aggregated = AggregatedCharges.objects.filter(resource_locator__in=resource_locators)
+    aggregated_rows = aggregated.values("resource_locator").annotate(**sums)
+    for rows in (charge_rows, aggregated_rows):
+        for row in rows:
+            actuals = retval[row["resource_locator"]]
+            actuals.add(dict(row))
+    return retval
+
+
+def get_last_charged(resource_locators: list[str]) -> dict[str, datetime]:
+    """
+    When each of several resources was last charged, in two queries.
+
+    An open charge has its time; an aggregated hour, whose charges may have been deleted, counts as its start, in
+    ``TIME_ZONE``, as the aggregates are kept.
+
+    :param resource_locators: The record locators of the resources, e.g. accounts'.
+    :returns: Each charged resource's latest charge. A resource that was never charged isn't in it.
+    """
+    retval: dict[str, datetime] = {}
+    if not resource_locators:
+        return retval
+    charges = Charge.objects.filter(resource_locator__in=resource_locators)
+    charge_rows = charges.values("resource_locator").annotate(last=Max("created_at"))
+    for row in charge_rows:
+        retval[row["resource_locator"]] = row["last"]
+    hour_key = ExpressionWrapper(
+        F("year") * 1000000 + F("month") * 10000 + F("day") * 100 + F("hour"), output_field=BigIntegerField()
+    )
+    aggregated = AggregatedCharges.objects.filter(resource_locator__in=resource_locators)
+    aggregated_rows = aggregated.values("resource_locator").annotate(last=Max(hour_key))
+    for row in aggregated_rows:
+        key = row["last"]
+        year, rest = divmod(key, 1000000)
+        month, rest = divmod(rest, 10000)
+        day, hour = divmod(rest, 100)
+        naive = datetime(year, month, day, hour)
+        hour_start = timezone.make_aware(naive, timezone.get_default_timezone())
+        locator = row["resource_locator"]
+        if locator not in retval or hour_start > retval[locator]:
+            retval[locator] = hour_start
+    return retval
+
+
 __all__ = [
     "Actuals",
     "Charge",
@@ -457,4 +528,6 @@ __all__ = [
     "ChargeTypes",
     "get_actuals",
     "get_daily_actuals",
+    "get_last_charged",
+    "get_lifetime_actuals",
 ]
