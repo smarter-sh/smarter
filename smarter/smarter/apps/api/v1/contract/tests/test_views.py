@@ -5,6 +5,7 @@ from http import HTTPStatus
 from django.test import Client
 
 from smarter.apps.api.v1.contract.const import OPENAPI_PATH
+from smarter.apps.api.v1.contract.views import committed_openapi_document
 from smarter.apps.api.v1.urls import ApiV1ReverseNames
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
@@ -35,3 +36,14 @@ class TestApiV1OpenApiJsonView(SmarterTestBase):
         self.assertEqual(document["servers"][0], this_platform)
         self.assertEqual(document["servers"][1:], committed["servers"])
         self.assertEqual({**document, "servers": committed["servers"]}, committed)
+
+    def test_cached_document_is_not_changed(self):
+        """The committed document is parsed once, and adding this platform's server doesn't change it."""
+        first = self.client.get(self.url).json()
+        second = self.client.get(self.url).json()
+        self.assertEqual(first, second)
+        cached = committed_openapi_document(OPENAPI_PATH)
+        self.assertIs(committed_openapi_document(OPENAPI_PATH), cached)
+        with open(OPENAPI_PATH, encoding="utf-8") as file:
+            committed = json.load(file)
+        self.assertEqual(cached["servers"], committed["servers"])

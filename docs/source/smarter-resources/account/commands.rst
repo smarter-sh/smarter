@@ -19,6 +19,7 @@ manage.py Commands
    commands/initialize_proxy_report_lists
    commands/load_from_github
    commands/merge_duplicate_users
+   commands/migrations_backfill_journal_charges
    commands/reset_cache
    commands/send_slack_invitation_email
    commands/send_welcome_email

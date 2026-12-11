@@ -14,10 +14,8 @@ from smarter.apps.account.tests.factories import (
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.dashboard.views.views.api.activity import (
-    MAX_MESSAGE_LENGTH,
     PAGE_SIZE,
     activity_scope,
-    journal_message,
     journal_total_tokens,
 )
 from smarter.apps.dashboard.views.views.api.urls import DashboardApiReverseNames
@@ -27,6 +25,7 @@ from smarter.apps.prompt.contract.models import (
 )
 from smarter.apps.proxy.services import Usage
 from smarter.lib import json
+from smarter.lib.journal.messages import MAX_MESSAGE_LENGTH, journal_message
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.typing import SmarterDictType
 

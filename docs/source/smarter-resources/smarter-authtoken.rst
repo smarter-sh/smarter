@@ -48,6 +48,15 @@ status. Every column but the actions sorts the list, the search box and a tag na
 **Create key** issues a key without a scope, with the same fields as the Proxy's tab. An API key's
 detail there has a **Usage & Budgets** tab: the same view of that one key, whatever its scope.
 
+Usage Reports
+-------------
+
+A Smarter API key reports its usage over time: every request sent with it, whatever its command, e.g. ``prompt``,
+``apply`` or ``deploy``, which ones failed, and the LLM calls that its prompts took, with their tokens and cost, by
+model, by Provider, and by the LLMClient or Proxy that made them, with the tools that they called. Its history lists
+its requests one by one, newest first, and the summary lists every key that the user may read, with when each was
+last used. See :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 

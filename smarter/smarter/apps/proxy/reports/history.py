@@ -11,12 +11,9 @@ of a page is the time and key of its last request, and the next page is the requ
 the same, however deep.
 """
 
-from datetime import datetime
-from datetime import timezone as dt_timezone
 from decimal import Decimal
-from typing import Optional
 
-from django.db.models import Q, QuerySet, Sum
+from django.db.models import Sum
 
 from smarter.apps.account.models import Charge, UserProfile
 from smarter.apps.account.reports.charges import resolve_api_keys
@@ -26,66 +23,21 @@ from smarter.apps.proxy.api.web.reports.usage_contract import (
     ProxyHistoryQuery,
 )
 from smarter.apps.proxy.models import Proxy
-from smarter.apps.proxy.reports.usage import (
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
+from smarter.lib.journal.models import SAMJournal
+from smarter.lib.journal.storage import JournalStorageError
+from smarter.lib.reports.entries import (
     ERROR_STATUS,
-    ProxyUsageQueryError,
+    cursor_of,
     entries_of_api_key,
     entries_of_user,
     first_profiles,
+    page_of,
+    parse_cursor,
     visible_entries,
 )
-from smarter.lib.journal.enum import SmarterJournalThings
-from smarter.lib.journal.models import SAMJournal
-from smarter.lib.journal.storage import JournalStorageError
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
-
-CURSOR_SEPARATOR = "_"
-"""Separates the microseconds since the epoch and the entry's key, in a cursor."""
-
-
-def cursor_of(entry: SAMJournal) -> str:
-    """
-    The cursor after a request: its time, in microseconds since the epoch, and its entry's key.
-
-    :param entry: The last request of a page.
-    :returns: The cursor, e.g. ``1796731200000000_3f2a...``.
-    """
-    created_at: datetime = entry.created_at  # type: ignore[assignment]
-    microseconds = round(created_at.timestamp() * 1_000_000)
-    return f"{microseconds}{CURSOR_SEPARATOR}{entry.key}"
-
-
-def parse_cursor(cursor: str) -> tuple[datetime, str]:
-    """
-    The time and key of a cursor.
-
-    :param cursor: A cursor of :func:`cursor_of`.
-    :returns: The time, in UTC, and the key.
-    :raises ProxyUsageQueryError: if it isn't a cursor.
-    """
-    microseconds, separator, key = cursor.partition(CURSOR_SEPARATOR)
-    if not separator or not microseconds.isdigit() or not key.isalnum():
-        raise ProxyUsageQueryError("before must be the nextCursor of a page.")
-    created_at = datetime.fromtimestamp(int(microseconds) / 1_000_000, tz=dt_timezone.utc)
-    return created_at, key
-
-
-def before(entries: QuerySet[SAMJournal], cursor: Optional[str]) -> QuerySet[SAMJournal]:
-    """
-    The requests before a cursor, or all of them without one.
-
-    :param entries: The requests.
-    :param cursor: The cursor, or None.
-    :returns: The requests.
-    :raises ProxyUsageQueryError: if the cursor is invalid.
-    """
-    if cursor is None:
-        return entries
-    created_at, key = parse_cursor(cursor)
-    earlier = Q(created_at__lt=created_at)
-    same_time_lower_key = Q(created_at=created_at, key__lt=key)
-    return entries.filter(earlier | same_time_lower_key)
 
 
 def document(entry: SAMJournal, name: str) -> SmarterDictType:
@@ -188,23 +140,20 @@ def build_history_page(proxy: Proxy, user_profile: UserProfile, query: ProxyHist
     :param user_profile: The user's profile.
     :param query: The page's cursor, size and filters.
     :returns: The page.
-    :raises ProxyUsageQueryError: if the query can't be answered, e.g. an invalid cursor or API key.
+    :raises UsageQueryError: if the query can't be answered, e.g. an invalid cursor or API key.
     """
     scope = usage_scope(user_profile)
-    entries = SAMJournal.objects.filter(resource_locator=proxy.record_locator, thing=SmarterJournalThings.PROXY.value)
+    entries = SAMJournal.objects.filter(
+        resource_locator=proxy.record_locator,
+        thing=SmarterJournalThings.PROXY.value,
+        command=SmarterJournalCliCommands.PASSTHROUGH.value,
+    )
     entries = visible_entries(entries, user_profile, scope)
     entries = entries_of_user(entries, query.user)
     entries = entries_of_api_key(entries, query.api_key)
     if query.errors_only:
         entries = entries.filter(status_code__gte=ERROR_STATUS)
-    entries = before(entries, query.before)
-    newest_first = entries.order_by("-created_at", "-key")
-    # one more than the page, to know whether there is a next page.
-    rows = list(newest_first[: query.limit + 1])
-    page_rows = rows[: query.limit]
-    next_cursor: Optional[str] = None
-    if len(rows) > query.limit:
-        next_cursor = cursor_of(page_rows[-1])
+    page_rows, next_cursor = page_of(entries, query.before, query.limit)
     keys = [entry.key for entry in page_rows]
     charges = request_charges(proxy, keys)
     profiles = first_profiles(entry.user_id for entry in page_rows)
@@ -221,3 +170,4 @@ def build_history_page(proxy: Proxy, user_profile: UserProfile, query: ProxyHist
 
 
 __all__ = ["build_history_page", "cursor_of", "document", "parse_cursor", "request_charges"]
+"""``cursor_of`` and ``parse_cursor`` are :mod:`smarter.lib.reports.entries`'s, which every resource's history shares."""
