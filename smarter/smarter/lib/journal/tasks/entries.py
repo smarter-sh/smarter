@@ -80,6 +80,14 @@ class SAMJournalEntryRecord(BaseModel):
     sources: list[SAMJournalSourceReference] = Field(
         default_factory=list, description="The parts of the response that the task reads from the database."
     )
+    api_key_locator: str = Field(
+        default="", max_length=255, description="SAMJournal.api_key_locator: the Smarter API key that authenticated it."
+    )
+    resource_locator: str = Field(
+        default="",
+        max_length=255,
+        description="SAMJournal.resource_locator: the resource that the request was sent to.",
+    )
 
 
 def write_journal_entry(record: SAMJournalEntryRecord) -> Optional[SAMJournal]:
@@ -103,6 +111,8 @@ def write_journal_entry(record: SAMJournalEntryRecord) -> Optional[SAMJournal]:
         thing=record.thing,
         command=record.command,
         status_code=record.status_code,
+        resource_locator=record.resource_locator,
+        api_key_locator=record.api_key_locator,
         request=record.request,
         response=response,
     )

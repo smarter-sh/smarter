@@ -335,6 +335,17 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
         self.command.initialize_google_maps()
         self.assertEqual(self.command.missing_api_keys, [])
 
+    def test_admin_api_keys(self):
+        """Test that the admin keys' Secrets, which read OpenAI's and Anthropic's billing, are found or recorded as missing."""
+        self.command.initialize_admin_api_keys()
+        missing = [entry[0] for entry in self.command.missing_api_keys]
+        self.assertEqual(missing, ["anthropic_admin_api_key", "openai_admin_api_key"])
+        self.command.missing_api_keys = []
+        self.admin_secret("openai_admin_api_key", "openai-admin-key")
+        self.command.initialize_admin_api_keys()
+        missing = [entry[0] for entry in self.command.missing_api_keys]
+        self.assertEqual(missing, ["anthropic_admin_api_key"])
+
     def test_log_missing_api_keys(self):
         """Test that the missing Secrets are logged in one banner, with how to set them, and nothing when none are."""
         with patch.object(initialize_providers.logger, "error") as error:

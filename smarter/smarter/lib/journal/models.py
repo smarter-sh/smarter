@@ -311,6 +311,23 @@ class SAMJournal(models.Model):
         help_text="The response's skeleton, compressed. See smarter.lib.journal.storage."
     )
     status_code = models.PositiveSmallIntegerField(default=200)
+    resource_locator = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "The record locator of the resource that the request was sent to, e.g. an LLMClient's, a Proxy's or a "
+            "Guardrail's, or empty. The request's token charges carry the entry's key: see Charge.journal_key."
+        ),
+    )
+    api_key_locator = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="The record locator of the Smarter API key that authenticated the request, or empty, e.g. for a session's.",
+    )
 
     objects = SAMJournalManager()
 

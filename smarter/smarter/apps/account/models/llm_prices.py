@@ -69,6 +69,38 @@ def get_cached_price(charge_type: str, provider: str, model: str) -> Optional[De
     )
 
 
+@cache_results()
+def get_cached_split_price(charge_type: str, provider: str, model: str) -> Optional[tuple[Decimal, Decimal]]:
+    """
+    Return the provider's own prices, in USD per million input and output tokens, or None.
+
+    A price that the catalog or the Smarter LLM Price Checker set has both. A person's price may
+    have neither, and is then priced as one blended price by :func:`get_cached_price`. Cached, and
+    invalidated, as :func:`get_cached_price` is.
+
+    :param charge_type: The charge type.
+    :type charge_type: str
+    :param provider: The provider's name, lowercased.
+    :type provider: str
+    :param model: The model's name.
+    :type model: str
+    :returns: The input and output prices, or None if there is no price or it lacks either one.
+    :rtype: Optional[tuple[Decimal, Decimal]]
+    """
+    row = (
+        LLMPrices.objects.filter(charge_type=charge_type, provider__iexact=provider, model=model)
+        .values_list("input_price", "output_price")
+        .first()
+    )
+    if row is None:
+        return None
+    input_price, output_price = row
+    if input_price is None or output_price is None:
+        return None
+    retval = (input_price, output_price)
+    return retval
+
+
 class LLMPriceSource(models.TextChoices):
     """
     Who set an :class:`LLMPrices` row's price.
@@ -173,30 +205,80 @@ class LLMPrices(TimestampedModel):
     def save(self, *args, **kwargs):
         """Save the price, and invalidate its cached value."""
         super().save(*args, **kwargs)
-        get_cached_price.invalidate(self.charge_type, self.provider.lower(), self.model)  # type: ignore[attr-defined]
+        self.invalidate_cached_prices()
 
     def delete(self, *args, **kwargs):
         """Delete the price, and invalidate its cached value."""
         retval = super().delete(*args, **kwargs)
-        get_cached_price.invalidate(self.charge_type, self.provider.lower(), self.model)  # type: ignore[attr-defined]
+        self.invalidate_cached_prices()
         return retval
+
+    def invalidate_cached_prices(self) -> None:
+        """Invalidate the cached prices of the row's charge type, provider and model."""
+        provider = self.provider.lower()
+        get_cached_price.invalidate(self.charge_type, provider, self.model)  # type: ignore[attr-defined]
+        get_cached_split_price.invalidate(self.charge_type, provider, self.model)  # type: ignore[attr-defined]
 
     @classmethod
     def cost_of(
-        cls, charge_type: Optional[str], provider: Optional[str], model: Optional[str], total_tokens: int
+        cls,
+        charge_type: Optional[str],
+        provider: Optional[str],
+        model: Optional[str],
+        total_tokens: int,
+        prompt_tokens: Optional[int] = None,
+        completion_tokens: Optional[int] = None,
     ) -> Decimal:
         """
-        The cost in USD of total_tokens, where price is USD per million tokens.
+        The cost in USD of a call's tokens, from the prices in USD per million tokens.
 
-        Budgets that measure cost use it. Without a price for the charge type, provider and
-        model, the cost is 0.
+        When the call's prompt and completion tokens are known, and the price has the provider's own
+        input and output prices, each kind of token is priced at its own price, as the provider bills
+        them. Otherwise every token is priced at the blended ``price``. Budgets that measure cost use
+        it. Without a price for the charge type, provider and model, the cost is 0.
+
+        :param charge_type: The charge type, e.g. ``completion``.
+        :param provider: The provider's name, matched ignoring case.
+        :param model: The model's name.
+        :param total_tokens: All of the call's tokens.
+        :param prompt_tokens: The call's prompt (input) tokens, if known.
+        :param completion_tokens: The call's completion (output) tokens, if known.
+        :returns: The cost, to eight decimal places.
         """
         if not (charge_type and provider and model and total_tokens):
             return Decimal("0")
-        price = get_cached_price(charge_type, provider.lower(), model)
+        provider_key = provider.lower()
+        million = Decimal(1000000)
+        has_split_tokens = prompt_tokens is not None and completion_tokens is not None
+        if has_split_tokens:
+            split_price = get_cached_split_price(charge_type, provider_key, model)
+            if split_price is not None:
+                input_price, output_price = split_price
+                input_cost = Decimal(prompt_tokens) * input_price  # type: ignore[arg-type]
+                output_cost = Decimal(completion_tokens) * output_price  # type: ignore[arg-type]
+                split_cost = (input_cost + output_cost) / million
+                return split_cost.quantize(Decimal("0.00000001"))
+        price = get_cached_price(charge_type, provider_key, model)
         if price is None:
             return Decimal("0")
-        return (Decimal(total_tokens) * price / Decimal(1000000)).quantize(Decimal("0.00000001"))
+        blended_cost = Decimal(total_tokens) * price / million
+        return blended_cost.quantize(Decimal("0.00000001"))
+
+    @classmethod
+    def is_priced(cls, charge_type: Optional[str], provider: Optional[str], model: Optional[str]) -> bool:
+        """
+        Whether a charge type, provider and model have a price, so that :meth:`cost_of` can price their tokens.
+
+        :param charge_type: The charge type.
+        :param provider: The provider's name, matched ignoring case.
+        :param model: The model's name.
+        :returns: True if there is a price.
+        """
+        if not (charge_type and provider and model):
+            return False
+        price = get_cached_price(charge_type, provider.lower(), model)
+        retval = price is not None
+        return retval
 
 
-__all__ = ["LLMPriceSource", "LLMPrices"]
+__all__ = ["LLMPriceSource", "LLMPrices", "get_cached_price", "get_cached_split_price"]

@@ -57,10 +57,12 @@ from smarter.apps.account.models.budget import (
 )
 from smarter.apps.account.models.charge import ChargeTypes
 from smarter.apps.account.utils.hierarchy import resolve_by_name
+from smarter.apps.guardrail.services.charges import charge_guardrail_usage
 from smarter.apps.provider.egress import ProviderTransport
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.journal.context import journal_is_enabled, new_journal_key
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest import running_unit_tests
 
@@ -349,7 +351,7 @@ def record_charges(
     user_profile: UserProfile,
     usage: Usage,
     api_key: Optional[SmarterAuthToken] = None,
-    provider: Optional[str] = None,
+    journal_key: Optional[str] = None,
 ) -> None:
     """
     Charge a request's tokens to the Proxy, its Provider, the caller, the caller's account, and the API key that sent it.
@@ -360,13 +362,14 @@ def record_charges(
     :param user_profile: The caller.
     :param usage: The request's token usage.
     :param api_key: The Smarter API key that authenticated the request, or None, e.g. in the web console.
-    :param provider: The name of the Provider that priced the tokens, if not the Proxy's, e.g. a guardrail's LLM
-        judge's.
+    :param journal_key: The key of the request's journal entry, which the charges carry, or None while the journal
+        is off.
     """
     # pylint: disable=C0415
     from smarter.apps.account.tasks.queue import queue_create_charge
 
-    if provider is None and proxy.provider_id:  # type: ignore[attr-defined]
+    provider = None
+    if proxy.provider_id:  # type: ignore[attr-defined]
         provider = proxy.provider.name
     for resource_locator in budget_resource_locators(proxy, user_profile, api_key):
         try:
@@ -378,6 +381,7 @@ def record_charges(
                 usage.total_tokens,
                 provider=provider,
                 model=usage.model,
+                journal_key=journal_key,
             )
         # pylint: disable=broad-except
         except Exception as e:
@@ -518,6 +522,10 @@ class ProxyForwarder:
         self.smarter_api_key = smarter_api_key
         self.query_string = ""
         self.request_body = b""
+        # chosen by forward(): the key of the request's journal entry, which its charges carry. It is passed on
+        # explicitly, not through smarter.lib.journal.context, because a stream is charged and journaled after
+        # forward() has returned.
+        self.journal_key: Optional[str] = None
         # replaced by forward(), once it knows the request's path.
         self.screen = ProxyGuardrailScreen(proxy, user_profile, smarter_api_key)
 
@@ -552,6 +560,12 @@ class ProxyForwarder:
         if not value:
             raise ProxyConfigurationError(f"Proxy {self.proxy.name}: its API key Secret {secret.name} is empty.")
         return value
+
+    def api_key_locator(self) -> str:
+        """The record locator of the Smarter API key that sent the request, or empty, for its journal entry."""
+        if self.smarter_api_key is None:
+            return ""
+        return self.smarter_api_key.record_locator
 
     def check(self, path: str) -> str:
         """
@@ -589,6 +603,9 @@ class ProxyForwarder:
         started = time.monotonic()
         self.query_string = query_string
         self.request_body = body
+        self.journal_key = None
+        if journal_is_enabled():
+            self.journal_key = new_journal_key()
         self.screen = ProxyGuardrailScreen(self.proxy, self.user_profile, self.smarter_api_key, path)
         try:
             url = self.check(path)
@@ -657,17 +674,15 @@ class ProxyForwarder:
         return screened
 
     def charge_guardrails(self) -> None:
-        """Charge the tokens of the guardrails' LLM calls, e.g. an LLM judge's, like the request's."""
-        for guardrail_usage in self.screen.take_usage():
-            usage = Usage(
-                guardrail_usage.prompt_tokens,
-                guardrail_usage.completion_tokens,
-                guardrail_usage.total_tokens,
-                guardrail_usage.model,
-            )
-            record_charges(
-                self.proxy, self.user_profile, usage, self.smarter_api_key, provider=guardrail_usage.provider
-            )
+        """
+        Journal and charge the guardrails' LLM calls, e.g. an LLM judge's.
+
+        Each is charged to its Guardrail, the Provider that it called, the Proxy, the caller, their account and the
+        API key, with a journal entry of its own. See :mod:`smarter.apps.guardrail.services.charges`.
+        """
+        charge_guardrail_usage(
+            self.screen.take_usage(), self.user_profile, self.proxy.record_locator, self.smarter_api_key
+        )
 
     def _read_whole(
         self, client: httpx.Client, upstream: httpx.Response, method: str, path: str, started: float
@@ -747,7 +762,7 @@ class ProxyForwarder:
         content_type: str,
     ) -> None:
         """
-        Charge the usage of a request that the provider answered, journal and record it, and send.
+        Charge the usage of a request that the provider answered, journal it, and send.
 
         ``proxy_request_completed``.
 
@@ -761,7 +776,7 @@ class ProxyForwarder:
         """
         elapsed = time.monotonic() - started
         if usage:
-            record_charges(self.proxy, self.user_profile, usage, self.smarter_api_key)
+            record_charges(self.proxy, self.user_profile, usage, self.smarter_api_key, journal_key=self.journal_key)
         response: SmarterDictType = {
             "status": status,
             "elapsed": round(elapsed, 3),
@@ -779,8 +794,9 @@ class ProxyForwarder:
             request_body=self.request_body,
             status=status,
             response=response,
+            key=self.journal_key,
+            api_key_locator=self.api_key_locator(),
         )
-        self._record(method, path, status, usage, elapsed)
         proxy_request_completed.send(
             sender=self.__class__,
             proxy=self.proxy,
@@ -792,32 +808,9 @@ class ProxyForwarder:
             elapsed=elapsed,
         )
 
-    def _record(self, method: str, path: str, status: int, usage: Optional[Usage], elapsed: float) -> None:
-        """
-        Record the request for the Proxy's usage reports.
-
-        A failure is logged, and never fails the request.
-
-        :param method: The HTTP method.
-        :param path: The path, relative to the Proxy's base URL.
-        :param status: The provider's HTTP status, or the Proxy's own error status.
-        :param usage: The token usage that the response reported, or None.
-        :param elapsed: How long the request took, in seconds.
-        """
-        # pylint: disable=C0415
-        from smarter.apps.proxy.tasks.queue import queue_record_proxy_request
-
-        try:
-            queue_record_proxy_request(
-                self.proxy, self.user_profile, self.smarter_api_key, method, path, status, usage, elapsed
-            )
-        # pylint: disable=broad-except
-        except Exception as e:
-            logger.error("Proxy %s: failed to record a request: %s", self.proxy.name, e)
-
     def _failed(self, method: str, path: str, error: ProxyError, started: float) -> None:
         """
-        Journal and record a request that the Proxy refused, or could not forward, and send ``proxy_request_failed``.
+        Journal a request that the Proxy refused, or could not forward, and send ``proxy_request_failed``.
 
         :param method: The HTTP method.
         :param path: The path, relative to the Proxy's base URL.
@@ -834,8 +827,9 @@ class ProxyForwarder:
             request_body=self.request_body,
             status=int(error.status),
             response=journal_error(error, elapsed),
+            key=self.journal_key,
+            api_key_locator=self.api_key_locator(),
         )
-        self._record(method, path, int(error.status), None, elapsed)
         proxy_request_failed.send(
             sender=self.__class__,
             proxy=self.proxy,

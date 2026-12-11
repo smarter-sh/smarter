@@ -8,6 +8,7 @@ exception, e.g. a TypeError or an AttributeError, is a bug in the validator.
 """
 
 import inspect
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Optional
@@ -209,6 +210,30 @@ class TestSettingsValidators(SmarterTestBase):
         for value in ("forever", "0", "-1"):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
+
+    def test_platform_journal_retention_months(self):
+        """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
+        validator = Settings.parse_platform_journal_retention_months
+        self.assertEqual(call(validator, "6", {}), 6)
+        self.assertEqual(call(validator, 24, {}), 24)
+        self.assertEqual(call(validator, "1", {}), 1)
+        self.assertEqual(call(validator, "", {}), 12)
+        self.assertEqual(call(validator, None, {}), 12)
+        for value in ("a year", "0", "-1"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_platform_journal_retention_months_from_the_environment(self):
+        """Test that SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS sets the journal's retention, and 12 without it."""
+        environment = dict(os.environ)
+        environment["SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS"] = "3"
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 3)
+        environment.pop("SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS")
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 12)
 
     def test_sql_port(self):
         """Test that the database port parses an environment variable's string, defaults, and rejects non-ports."""

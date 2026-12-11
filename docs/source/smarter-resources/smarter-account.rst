@@ -40,6 +40,7 @@ Technical Reference
    account/llm_price_checker
    account/models
    account/receivers
+   account/reports
    account/repository_apply
    account/repository_loader
    account/repository_owners

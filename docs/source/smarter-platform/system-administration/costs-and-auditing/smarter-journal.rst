@@ -19,6 +19,13 @@ DJANGO-WAFFLE `Switches` page. It is not necessary to restart any services when 
 the journal. ``manage.py initialize_waffle`` creates only the switches that don't exist, so a platform
 whose journal was turned off keeps it off.
 
+The usage reports of :doc:`Providers </smarter-resources/provider/reports>` and
+:doc:`Proxies </smarter-resources/proxy/reports>` are built from the journal's entries and the token charges that
+share their keys, so a platform whose journal is off has no breakdowns of its usage by user, account, API key or
+source: a superuser sees only its totals. An entry is kept for ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months,
+12 by default, then deleted, with its request's charges, by the daily ``prune_journal_entries`` task. See
+:doc:`/smarter-framework/smarter-api/smarter-journal`.
+
 .. raw:: html
 
    <img src="https://cdn.smarter.sh/images/smarter-waffle-journal.png"

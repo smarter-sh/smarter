@@ -8,11 +8,17 @@ Test :mod:`smarter.apps.guardrail.services.pipeline` and :mod:`smarter.apps.guar
     be documented.
 """
 
+from types import SimpleNamespace
+
 from smarter.apps.guardrail.models import GuardrailDisposition
 from smarter.apps.guardrail.services import GuardrailPipeline, PipelineDisposition
 from smarter.apps.guardrail.services.engine import GuardrailEngine
 from smarter.apps.guardrail.services.pipeline import fold
 from smarter.apps.guardrail.services.strategies.base import StrategyContext
+from smarter.apps.guardrail.services.strategies.clients import (
+    metered_usage,
+    record_usage,
+)
 from smarter.apps.guardrail.signals import (
     guardrail_blocked,
     guardrail_escalated,
@@ -176,6 +182,32 @@ class TestGuardrailPipeline(GuardrailTestBase):
         event = self.events(judge).get()
         self.assertEqual(event.excerpt, "forbidden")
         self.assertAlmostEqual(event.confidence, 0.95)
+
+    def test_each_guardrails_calls_are_metered_to_it(self):
+        """Each guardrail's LLM calls are recorded with its own record locator, which they are charged to."""
+        first = self.new_guardrail(
+            "test_pipeline_metered_first",
+            strategy="llm_judge",
+            config={"judgePrompt": "Judge {text}"},
+            action="flag",
+            priority=1,
+        )
+        second = self.new_guardrail(
+            "test_pipeline_metered_second",
+            strategy="llm_judge",
+            config={"judgePrompt": "Judge {text}"},
+            action="flag",
+            priority=2,
+        )
+        usage = SimpleNamespace(prompt_tokens=40, completion_tokens=6, total_tokens=46)
+        client = FakeGuardrailClient(usage=usage, provider_locator="provider-test-pipeline")
+        with fake_client(client), metered_usage() as meter:
+            GuardrailPipeline([second, first]).run_pre(input_payload("forbidden"))
+            # a call after the pipeline is no guardrail's.
+            record_usage("fake_provider", "after", usage)
+        guardrail_locators = [call.guardrail_locator for call in meter]
+        self.assertEqual(guardrail_locators, [first.record_locator, second.record_locator, ""])
+        self.assertEqual(meter[0].provider_locator, "provider-test-pipeline")
 
     def test_dry_run(self):
         """Test that a pipeline without record_events records no events."""

@@ -1,7 +1,6 @@
 """Test a Proxy's usage api, :mod:`smarter.apps.proxy.api.web.reports.usage`."""
 
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime
 from http import HTTPStatus
 
 from django.test import Client, RequestFactory
@@ -11,12 +10,15 @@ from smarter.apps.account.tests.factories import (
     factory_account_teardown,
     mortal_user_factory,
 )
+from smarter.apps.proxy.api.web.reports.urls import (
+    ProxyReportsApiWebReverseNames as Names,
+)
 from smarter.apps.proxy.api.web.reports.usage import query_of
 from smarter.apps.proxy.api.web.reports.usage_contract import ProxyUsageReport
-from smarter.apps.proxy.api.web.urls import ProxyApiWebReverseNames as Names
-from smarter.apps.proxy.models import Proxy, ProxyRequestRecord
+from smarter.apps.proxy.models import Proxy
+from smarter.lib.reports.periods import today_utc
 
-from .base_classes import ProxyTestBase
+from .base_classes import ProxyTestBase, create_request, delete_requests
 
 
 def usage_url(proxy_id: int) -> str:
@@ -45,21 +47,14 @@ class TestProxyUsageApi(ProxyTestBase):
     def setUpClass(cls):
         super().setUpClass()
         cls.test_proxy = cls.create_proxy("test_api_web_usage")
-        ProxyRequestRecord.objects.create(
-            proxy=cls.test_proxy,
-            account_id=cls.account.pk,
-            user_profile=cls.staff_user_profile,
-            username=cls.staff_user.username,
-            method="POST",
-            path="chat/completions",
-            status=200,
-            total_tokens=42,
-            cost=Decimal("0.01"),
-        )
+        # today, so that the default range of a monthly report has it.
+        today = today_utc()
+        when = datetime(today.year, today.month, today.day)
+        create_request(cls.test_proxy, cls.staff_user_profile, when, 42, "0.01")
 
     @classmethod
     def tearDownClass(cls):
-        ProxyRequestRecord.objects.filter(proxy=cls.test_proxy).delete()
+        delete_requests(cls.test_proxy)
         cls.test_proxy.delete()
         super().tearDownClass()
 
@@ -70,7 +65,7 @@ class TestProxyUsageApi(ProxyTestBase):
         return client
 
     def test_url(self):
-        self.assertEqual(usage_url(7), "/api/web/proxy/usage/7/")
+        self.assertEqual(usage_url(7), "/api/web/proxy/reports/usage/7/")
 
     def test_report(self):
         response = self.client_for(self.staff_user).get(usage_url(self.test_proxy.pk), {"granularity": "month"})
@@ -82,6 +77,7 @@ class TestProxyUsageApi(ProxyTestBase):
         self.assertEqual(report.totals.requests, 1)
         self.assertEqual(report.totals.total_tokens, 42)
         self.assertIn("apiKeys", response.json())
+        self.assertNotIn("paths", response.json())
 
     def test_invalid_queries(self):
         client = self.client_for(self.staff_user)

@@ -225,6 +225,16 @@ Like asynchronous task queue configuration, the Beat scheduler relies on the sam
 In AWS, Beat keeps its schedule state in Redis with RedBeat (``CELERY_BEAT_SCHEDULER``), so that a restarted Beat pod
 picks up where the last one stopped. Locally it uses Celery's default file-based scheduler.
 
+One schedule has a setting of its own. ``prune_journal_entries`` runs every day and deletes the
+:doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`'s entries that are older than
+``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months (``smarter_settings.platform_journal_retention_months``, a
+positive whole number, 12 by default), and the token charges of their requests. The usage reports of Providers and
+Proxies read both, so this is also how far back their breakdowns reach.
+
+.. code-block:: ini
+
+   SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS=24
+
 6. Helm Chart Configuration
 ---------------------------
 

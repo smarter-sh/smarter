@@ -54,8 +54,6 @@ class TestRenderPdf(MonthEndTestBase):
             "test_key",
             "By model",
             "gpt-6-sol",
-            "By path",
-            "chat/completions",
             "Errors by HTTP status",
             "500",
             "$0.62",
@@ -63,6 +61,7 @@ class TestRenderPdf(MonthEndTestBase):
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
+        self.assertNotIn("By path", text)
 
     def test_one_account(self):
         """An account's own report has no section by account."""

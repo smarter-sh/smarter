@@ -99,7 +99,9 @@ class TestProxyWebPassthroughApi(ProxyTestBase):
         self.assertEqual(request.method, "POST")
         self.assertEqual(request.headers["authorization"], f"Bearer {API_KEY}")
         self.assertEqual(json.loads(request.content), CHAT)
-        self.record_charges.assert_called_once_with(self.test_proxy, self.staff_user_profile, Usage(12, 3, 15), None)
+        self.record_charges.assert_called_once_with(
+            self.test_proxy, self.staff_user_profile, Usage(12, 3, 15), None, journal_key=None
+        )
 
     def test_browser_headers_are_not_forwarded(self):
         """Test that the browser's cookies, CSRF token and other headers never reach the provider."""

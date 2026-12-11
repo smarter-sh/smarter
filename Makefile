@@ -23,7 +23,7 @@ include .env
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract api-keys-contract proxy-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -501,6 +501,13 @@ PROXY_USAGE_CONTRACT_SCHEMA := smarter/apps/proxy/api/web/reports/proxy-usage.sc
 proxy-usage-contract: ## Regenerate the Proxy usage api contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_proxy_usage_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(PROXY_USAGE_CONTRACT_SCHEMA) smarter/$(PROXY_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's Provider usage api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it with its make contracts.
+PROVIDER_USAGE_CONTRACT_SCHEMA := smarter/apps/provider/api/web/reports/provider-usage.schema.json
+provider-usage-contract: ## Regenerate the Provider usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_provider_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA) smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA)
 
 # Regenerate the LLMClient deployment page's contract from its Pydantic models, in the smarter-api
 # container. smarter-console copies it into @smarter/llmclient-deployment with its make contracts.

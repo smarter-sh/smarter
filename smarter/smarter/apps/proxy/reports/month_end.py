@@ -5,8 +5,8 @@ whole platform.
 
 It is the report that :class:`~smarter.apps.proxy.models.ProxyReportDistributionList` receives on the 1st of each
 month, as a PDF (:mod:`smarter.apps.proxy.reports.month_end_pdf`), sent by
-:mod:`smarter.apps.proxy.reports.month_end_delivery`. It is built from
-:class:`~smarter.apps.proxy.models.ProxyRequestRecord` rows with the helpers of the web console's usage reports
+:mod:`smarter.apps.proxy.reports.month_end_delivery`. It is built
+from the Proxies' journal entries and charges, with the helpers of the web console's usage reports
 (:mod:`smarter.apps.proxy.reports.usage`), so that both report the same numbers.
 
 Months are in UTC, the platform's time zone.
@@ -20,31 +20,41 @@ from django.db.models import QuerySet
 from django.utils import timezone
 from pydantic import Field
 
-from smarter.apps.account.models import Account
+from smarter.apps.account.models import Account, Charge, ChargeTypes, UserProfile
+from smarter.apps.account.reports.charges import (
+    ACCOUNT_COLUMN,
+    annotate_siblings,
+    grouped,
+    locator_id,
+)
 from smarter.apps.proxy.api.web.reports.usage_contract import (
     ProxyUsageAccount,
     ProxyUsageApiKey,
     ProxyUsageLlmModel,
     ProxyUsageModel,
-    ProxyUsagePath,
     ProxyUsagePeriod,
     ProxyUsageStatus,
     ProxyUsageTotals,
     ProxyUsageUser,
 )
-from smarter.apps.proxy.models import ProxyRequestRecord
+from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.reports.usage import (
-    next_period_start,
+    costliest_first,
+    entry_counts,
+    merged,
     report_accounts,
     report_api_keys,
     report_models,
-    report_paths,
     report_periods,
     report_statuses,
     report_users,
-    sums,
-    totals_of,
+    sum_periods,
+    token_totals,
 )
+from smarter.lib.journal.enum import SmarterJournalThings
+from smarter.lib.journal.models import SAMJournal
+from smarter.lib.reports.periods import next_period_start
+from smarter.lib.typing import SmarterDictType
 
 ALL_ACCOUNTS = "All accounts"
 """The name of the whole platform's report, which every account's usage is part of."""
@@ -78,7 +88,6 @@ class MonthEndReport(ProxyUsageModel):
     users: list[ProxyUsageUser]
     api_keys: list[ProxyUsageApiKey]
     models: list[ProxyUsageLlmModel]
-    paths: list[ProxyUsagePath]
     statuses: list[ProxyUsageStatus]
 
     @property
@@ -163,37 +172,93 @@ def parse_month(text: str) -> date:
     return retval
 
 
-def month_records(month: date, account: Optional[Account]) -> QuerySet[ProxyRequestRecord]:
+PROXY_PREFIX = "proxy-"
+"""The beginning of every Proxy's record locator."""
+
+
+def month_bounds(month: date) -> tuple[datetime, datetime]:
     """
-    The records of a month, of one account or of the whole platform.
+    The times that a month covers.
 
     :param month: The month's first day.
-    :param account: The account, or None for every account.
-    :returns: The records.
+    :returns: Its first time, and the first time of the next month, in UTC.
     """
     next_month = next_period_start("month", month)
     first_time = datetime.combine(month, time.min, tzinfo=dt_timezone.utc)
     after_last_time = datetime.combine(next_month, time.min, tzinfo=dt_timezone.utc)
-    records = ProxyRequestRecord.objects.filter(created_at__gte=first_time, created_at__lt=after_last_time)
+    return first_time, after_last_time
+
+
+def month_entries(month: date, account: Optional[Account]) -> QuerySet[SAMJournal]:
+    """
+    The journal entries of every Proxy's requests in a month, of one account or of the whole platform.
+
+    :param month: The month's first day.
+    :param account: The account, or None for every account.
+    :returns: The entries.
+    """
+    first_time, after_last_time = month_bounds(month)
+    entries = SAMJournal.objects.filter(
+        thing=SmarterJournalThings.PROXY.value,
+        resource_locator__startswith=PROXY_PREFIX,
+        created_at__gte=first_time,
+        created_at__lt=after_last_time,
+    )
     if account is not None:
-        records = records.filter(account=account)
-    return records
+        account_users = UserProfile.objects.filter(account=account).values("user_id")
+        entries = entries.filter(user_id__in=account_users)
+    return entries
 
 
-def report_proxies(records: QuerySet[ProxyRequestRecord]) -> list[MonthEndProxy]:
+def month_charges(month: date, account: Optional[Account]) -> QuerySet[Charge]:
+    """
+    Every Proxy's charges for model calls in a month, of one account or of the whole platform.
+
+    :param month: The month's first day.
+    :param account: The account, or None for every account.
+    :returns: The charges, with the columns of :func:`~smarter.apps.account.reports.charges.annotate_siblings`.
+    """
+    first_time, after_last_time = month_bounds(month)
+    charges = Charge.objects.filter(
+        resource_locator__startswith=PROXY_PREFIX,
+        charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+        created_at__gte=first_time,
+        created_at__lt=after_last_time,
+    )
+    charges = annotate_siblings(charges)
+    if account is not None:
+        charges = charges.filter(**{ACCOUNT_COLUMN: account.record_locator})
+    return charges
+
+
+def report_proxies(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> list[MonthEndProxy]:
     """
     Each Proxy's usage, the costliest first.
 
-    :param records: The records.
-    :returns: One entry per Proxy.
+    :param entries: The entries.
+    :param charges: The charges.
+    :returns: One entry per Proxy, that still exists.
     """
-    rows = records.values("proxy_id", "proxy__name", "proxy__provider__name")
-    rows = rows.annotate(**sums()).order_by("-cost", "-total_tokens", "proxy__name")
+    counts = entry_counts(entries, "resource_locator")
+    tokens: dict[object, SmarterDictType] = {}
+    for row in grouped(charges, "resource_locator"):
+        tokens[row["resource_locator"]] = token_totals(row)
+    totals_by_proxy = merged(counts, tokens)
+    ids_by_locator: dict[object, Optional[int]] = {}
+    for record_locator in totals_by_proxy:
+        ids_by_locator[record_locator] = locator_id(Proxy, str(record_locator))
+    ids = [proxy_id for proxy_id in ids_by_locator.values() if proxy_id is not None]
+    names: dict[int, SmarterDictType] = {}
+    for proxy_row in Proxy.objects.filter(id__in=ids).values("id", "name", "provider__name"):
+        names[proxy_row["id"]] = dict(proxy_row)
     retval: list[MonthEndProxy] = []
-    for row in rows:
-        provider = row["proxy__provider__name"] or ""
-        proxy = MonthEndProxy(proxy_id=row["proxy_id"], name=row["proxy__name"], provider=provider, **totals_of(row))
-        retval.append(proxy)
+    for record_locator, totals in costliest_first(totals_by_proxy.items()):
+        proxy_id = ids_by_locator[record_locator]
+        found = names.get(proxy_id) if proxy_id is not None else None
+        if found is None:
+            continue
+        provider = found["provider__name"] or ""
+        retval.append(MonthEndProxy(proxy_id=found["id"], name=found["name"], provider=provider, **totals))
     return retval
 
 
@@ -206,13 +271,14 @@ def build_month_end_report(month: date, account: Optional[Account]) -> MonthEndR
     :returns: The report.
     """
     end = last_day_of_month(month)
-    records = month_records(month, account)
-    overall = records.aggregate(**sums())
+    entries = month_entries(month, account)
+    charges = month_charges(month, account)
+    days = report_periods(entries, charges, "day", month, end)
     account_id: Optional[int] = None
     account_name = ALL_ACCOUNTS
     accounts: list[ProxyUsageAccount] = []
     if account is None:
-        accounts = report_accounts(records)
+        accounts = report_accounts(entries, charges)
     else:
         account_id = account.pk
         account_name = str(account.company_name)
@@ -222,14 +288,13 @@ def build_month_end_report(month: date, account: Optional[Account]) -> MonthEndR
         account_id=account_id,
         account_name=account_name,
         generated_at=timezone.now(),
-        totals=ProxyUsageTotals(**totals_of(overall)),
-        proxies=report_proxies(records),
-        days=report_periods(records, "day", month, end),
+        totals=sum_periods(days),
+        proxies=report_proxies(entries, charges),
+        days=days,
         accounts=accounts,
-        users=report_users(records),
-        api_keys=report_api_keys(records),
-        models=report_models(records),
-        paths=report_paths(records),
-        statuses=report_statuses(records),
+        users=report_users(entries, charges),
+        api_keys=report_api_keys(entries, charges),
+        models=report_models(charges),
+        statuses=report_statuses(entries),
     )
     return report

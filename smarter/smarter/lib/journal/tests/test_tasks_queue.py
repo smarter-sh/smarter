@@ -29,7 +29,7 @@ class TestJournalQueue(TestJournalQueuedTasksMixin, QueueConventionTests):
     tasks_package = tasks
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
-    not_queued = frozenset({"prune_journal_blobs"})
+    not_queued = frozenset({"prune_journal_blobs", "prune_journal_entries"})
 
     def test_the_mixin_patches_every_queued_task(self):
         """Each task that queue.py holds is patched, its delay and its apply_async, so a new one can't be missed."""

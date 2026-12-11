@@ -47,6 +47,7 @@ from smarter.lib import logging
 from smarter.lib.django.views import SmarterOptionallyAuthenticatedApiView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.token_authentication import authenticated_api_key
+from smarter.lib.journal.context import journal_context
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
@@ -656,43 +657,47 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         prompting_user_profile = self.get_workbench_user_profile(request, prompting_user)
         # the Smarter API key that authenticated the prompt, if any, is charged too, and its budgets apply.
         smarter_api_key = authenticated_api_key(request)
+        llmclient_locator = self.llmclient.record_locator
 
         def complete() -> HttpResponse:
-            with acting_user(prompting_user):
-                response = handler(
-                    user_profile,
-                    prompt,
-                    prompt_data,
-                    plugins=self.plugins,
-                    prompting_user_profile=prompting_user_profile,
-                    smarter_api_key=smarter_api_key,
+            # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
+            # usage reports of its Provider join them by. See smarter.lib.journal.context.
+            with journal_context(llmclient_locator):
+                with acting_user(prompting_user):
+                    response = handler(
+                        user_profile,
+                        prompt,
+                        prompt_data,
+                        plugins=self.plugins,
+                        prompting_user_profile=prompting_user_profile,
+                        smarter_api_key=smarter_api_key,
+                    )
+                if not self.include_diagnostics:
+                    response = without_diagnostics(response)
+                if contract == CHAT_CONTRACT_V2:
+                    data, error, status = prompt_result_v2(response)
+                    response = {SmarterJournalApiResponseKeys.DATA: data}
+                    if error:
+                        response[SmarterJournalApiResponseKeys.ERROR] = error
+                else:
+                    # the prompt's own status, e.g. the status of the LLM provider's error response.
+                    status = (
+                        response.get("statusCode", HTTPStatus.OK.value)
+                        if isinstance(response, dict)
+                        else HTTPStatus.OK.value
+                    )
+                    response = {
+                        SmarterJournalApiResponseKeys.DATA: response,
+                    }
+                response = SmarterJournaledJsonResponse(
+                    request=request,
+                    data=response,
+                    command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
+                    thing=SmarterJournalThings(SmarterJournalThings.LLM_CLIENT),
+                    status=status,
+                    safe=False,
                 )
-            if not self.include_diagnostics:
-                response = without_diagnostics(response)
-            if contract == CHAT_CONTRACT_V2:
-                data, error, status = prompt_result_v2(response)
-                response = {SmarterJournalApiResponseKeys.DATA: data}
-                if error:
-                    response[SmarterJournalApiResponseKeys.ERROR] = error
-            else:
-                # the prompt's own status, e.g. the status of the LLM provider's error response.
-                status = (
-                    response.get("statusCode", HTTPStatus.OK.value)
-                    if isinstance(response, dict)
-                    else HTTPStatus.OK.value
-                )
-                response = {
-                    SmarterJournalApiResponseKeys.DATA: response,
-                }
-            response = SmarterJournaledJsonResponse(
-                request=request,
-                data=response,
-                command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
-                thing=SmarterJournalThings(SmarterJournalThings.LLM_CLIENT),
-                status=status,
-                safe=False,
-            )
-            return response
+                return response
 
         def on_error(e: Exception) -> HttpResponse:
             return SmarterJournaledJsonErrorResponse(

@@ -239,6 +239,16 @@ class SAMJournalApiOrmModel(BaseModel):
     request: SAMJournalApiJson = Field(..., description="SAMJournal.request: the serialized http request.")
     response: SAMJournalApiJson = Field(..., description="SAMJournal.response: the response's JSON body.")
     status_code: int = Field(..., ge=0, le=65535, description="SAMJournal.status_code: the http status.")
+    resource_locator: str = Field(
+        default="",
+        max_length=255,
+        description="SAMJournal.resource_locator: the record locator of the resource that the request was sent to.",
+    )
+    api_key_locator: str = Field(
+        default="",
+        max_length=255,
+        description="SAMJournal.api_key_locator: the record locator of the Smarter API key that authenticated it.",
+    )
 
     @classmethod
     def from_model(cls, journal: "SAMJournal") -> "SAMJournalApiOrmModel":
@@ -259,6 +269,8 @@ class SAMJournalApiOrmModel(BaseModel):
             "request": journal.request,
             "response": journal.response,
             "status_code": journal.status_code,
+            "resource_locator": journal.resource_locator,
+            "api_key_locator": journal.api_key_locator,
         }
         model = cls.model_validate(fields)
         return model

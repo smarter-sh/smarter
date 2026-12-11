@@ -19,7 +19,7 @@ from pydantic import JsonValue
 
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.mixins import SmarterHelperMixin
-from smarter.common.utils import hash_factory, is_authenticated_request
+from smarter.common.utils import is_authenticated_request
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.serializers import (
@@ -27,9 +27,11 @@ from smarter.lib.django.http.serializers import (
     HttpAuthenticatedRequestSerializer,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import authenticated_api_key
 from smarter.lib.json import SmarterJSONEncoder
 from smarter.lib.typing import SmarterDictType
 
+from .context import current_journal_key, current_resource_locator, new_journal_key
 from .contract.models import (
     SAMJournalApiEnvelope,
     SAMJournalApiErrorBody,
@@ -128,7 +130,8 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
     - :doc:`/smarter-framework/developer-reference/smarter-journal/model` for the database model used
       to store journal entries.
     - :class:`django.http.JsonResponse` for inherited response behavior.
-    - :func:`smarter.common.utils.hash_factory` for key generation.
+    - :mod:`smarter.lib.journal.context`: the key of a request that opened a journal context, which its
+      charges carry, and the resource it was sent to.
     - :mod:`smarter.lib.django.http.serializers` for request serialization.
     - :class:`smarter.lib.journal.contract.models.SAMJournalApiEnvelope`, the contract of the ``api``
       and ``metadata`` keys.
@@ -207,7 +210,9 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         """
         Queue the response's journal entry, to be saved by a Celery worker.
 
-        The entry's key is chosen now, so that the response can return it. If the entry can be neither
+        The entry's key is the current :func:`~smarter.lib.journal.context.journal_context`'s, which the request's
+        charges carry too, or a new one outside a context. Either way it is chosen before the entry is queued, so
+        that the response can return it. If the entry can be neither
         queued nor saved, ``journal_entry_failed`` is sent, whose receiver logs the gap in the journal,
         and the response is returned without a key.
 
@@ -226,8 +231,13 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         # pylint: disable=broad-exception-caught
         try:
             response_data = json.to_jsonable(data)
+            key = current_journal_key() or new_journal_key()
+            api_key = authenticated_api_key(request)
+            api_key_locator = api_key.record_locator if api_key is not None else ""
             record = SAMJournalEntryRecord(
-                key=hash_factory(length=64),
+                key=key,
+                resource_locator=current_resource_locator(),
+                api_key_locator=api_key_locator,
                 created_at=timezone.now(),
                 user_id=user_id,
                 thing=journal_field(thing),

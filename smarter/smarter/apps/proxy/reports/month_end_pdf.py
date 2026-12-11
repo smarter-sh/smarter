@@ -2,7 +2,7 @@
 The month-end usage report as a PDF, the one attachment of its email.
 
 :func:`render_pdf` lays out a :class:`~smarter.apps.proxy.reports.month_end.MonthEndReport` on US Letter pages with
-fpdf2: the month's totals, then one table per breakdown (by Proxy, day, account, user, Smarter API key, model, path,
+fpdf2: the month's totals, then one table per breakdown (by Proxy, day, account, user, Smarter API key and model,
 and the errors by HTTP status), each under its own heading. The PDF's built-in fonts cover Latin-1 only, so other
 characters, e.g. in a username, are printed as ``?``.
 """
@@ -282,7 +282,7 @@ def who_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
 
 def what_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
     """
-    The sections of what was asked: by model and path, and the errors by HTTP status.
+    The sections of what was asked: by model, and the errors by HTTP status.
 
     :param pdf: The PDF.
     :param report: The report.
@@ -292,11 +292,6 @@ def what_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
         name = llm_model.model or NO_MODEL_LABEL
         models.append(([name], llm_model))
     pdf.breakdown("By model", ["Model"], models)
-
-    paths: Breakdown = []
-    for path in report.paths:
-        paths.append(([path.method, path.path], path))
-    pdf.breakdown("By path", ["Method", "Path"], paths, label_width=1.5)
 
     pdf.heading("Errors by HTTP status")
     if not report.statuses:

@@ -57,6 +57,7 @@ class TestBootstrapSecrets(unittest.TestCase):
     def test_every_secret_name_is_one_that_the_platform_reads(self):
         """The names are those of the Secrets that the init commands look for: the platform's constants."""
         expected = {
+            "anthropic_admin_api_key",
             "anthropic_api_key",
             "brave_search_api_key",
             "cohere_api_key",
@@ -66,6 +67,7 @@ class TestBootstrapSecrets(unittest.TestCase):
             "google_service_account",
             "llama_api_key",
             "mistral_api_key",
+            "openai_admin_api_key",
             "openai_api_key",
             "pinecone_api_key",
             "qdrant_cloud_api_key",

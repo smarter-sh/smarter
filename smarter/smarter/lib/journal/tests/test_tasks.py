@@ -45,6 +45,8 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
             status_code=HTTPStatus.CREATED,
             request={"url": "http://localhost:9357/api/v1/cli/apply/"},
             response={"data": {"a": 1}},
+            resource_locator="",
+            api_key_locator="",
         )
         self.addCleanup(SAMJournal.objects.filter(key=record.key).delete)
         return record
@@ -72,6 +74,34 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertEqual(entry.status_code, HTTPStatus.CREATED)
         self.assertEqual(entry.request, record.request)
         self.assertEqual(entry.response, record.response)
+
+    def test_write_journal_entry_with_locators(self):
+        """Test that the resource and the API key that a record names are saved on the entry."""
+        record = self.record()
+        record.resource_locator = "llmclient-rMTAwMDAwMQx"
+        record.api_key_locator = "smarterauthtoken-rMTAwMDAwMgx"
+        write_journal_entry(record)
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.resource_locator, "llmclient-rMTAwMDAwMQx")
+        self.assertEqual(entry.api_key_locator, "smarterauthtoken-rMTAwMDAwMgx")
+
+    def test_write_journal_entry_without_locators(self):
+        """Test that a record that names no resource or API key, e.g. a session's, saves both empty."""
+        record = self.record()
+        write_journal_entry(record)
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.resource_locator, "")
+        self.assertEqual(entry.api_key_locator, "")
+
+    def test_create_journal_entry_with_locators(self):
+        """Test that the locators survive the record's trip through JSON, as the worker receives it."""
+        record = self.record()
+        record.resource_locator = "proxy-rMTAwMDAwMwx"
+        record.api_key_locator = "smarterauthtoken-rMTAwMDAwNAx"
+        create_journal_entry(record.model_dump(mode="json"))
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.resource_locator, "proxy-rMTAwMDAwMwx")
+        self.assertEqual(entry.api_key_locator, "smarterauthtoken-rMTAwMDAwNAx")
 
     def test_write_journal_entry_is_idempotent(self):
         """Test that a retry of a saved entry does nothing."""

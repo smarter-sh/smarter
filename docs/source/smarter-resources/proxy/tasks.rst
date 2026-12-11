@@ -21,11 +21,6 @@ Tasks
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.proxy.tasks.reports.usage
-    :members:
-    :undoc-members:
-    :show-inheritance:
-
 .. automodule:: smarter.apps.proxy.tasks.reports.month_end
     :members:
     :undoc-members:

@@ -7,27 +7,33 @@ The tests never call a real LLM provider, DNS, or Celery:
   that :func:`~smarter.apps.proxy.services.configure_transport` installs. Without it, the
   forwarder refuses to call a provider from the unit tests.
 - :func:`~smarter.apps.proxy.services.host_addresses` is patched to return a public address.
-- :func:`~smarter.apps.proxy.services.record_charges` and
-  :func:`~smarter.apps.proxy.journal.journal_proxy_request`, as the forwarder calls them, are
+- :func:`~smarter.apps.proxy.services.record_charges`,
+  :func:`~smarter.apps.proxy.journal.journal_proxy_request` and
+  :func:`~smarter.apps.guardrail.services.charges.charge_guardrail_usage`, as the forwarder calls them, are
   patched, so that no Celery task is queued.
+- :func:`~smarter.lib.journal.context.journal_is_enabled`, as the forwarder calls it, is patched to False, so that
+  a request's journal key doesn't depend on the database's ``ENABLE_JOURNAL`` switch. A test turns it on with
+  ``self.journal_enabled.return_value = True``.
+- :func:`create_request` writes a request's journal entry and charges, as the forwarder leaves them, for the
+  usage reports' tests.
 - :class:`TestProxyQueuedTasksMixin` patches every task of :mod:`smarter.apps.proxy.tasks.queue`, e.g. the
   one that creates a custom host's DNS record and ingress, for every test class of :class:`ProxyTestBase`.
 """
 
 import copy
 import os
-import uuid
 from datetime import date, datetime
 from datetime import timezone as dt_timezone
-from decimal import Decimal
 from typing import Any, Callable, Optional, Union
 from unittest.mock import MagicMock, patch
 
 import httpx
 from asgiref.sync import async_to_sync
+from django.db.models import Max
 from django.http import StreamingHttpResponse
 
-from smarter.apps.account.models import User, UserProfile
+from smarter.apps.account.models import Charge, ChargeTypes, User, UserProfile
+from smarter.apps.account.tasks.billing import create_charge
 from smarter.apps.account.tests.factories import (
     factory_account_teardown,
     mortal_user_factory,
@@ -36,18 +42,25 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.customdomain.models import CustomDomain, get_cached_verified_domains
 from smarter.apps.infrastructure.services import InMemoryEmailService, configure_email
 from smarter.apps.provider.models import Provider
-from smarter.apps.proxy.models import (
-    Proxy,
-    ProxyReportDistributionList,
-    ProxyRequestRecord,
+from smarter.apps.proxy.journal import journal_proxy_request
+from smarter.apps.proxy.models import Proxy, ProxyReportDistributionList
+from smarter.apps.proxy.services import (
+    Usage,
+    budget_resource_locators,
+    configure_transport,
 )
-from smarter.apps.proxy.services import configure_transport
 from smarter.apps.proxy.tasks import queue
 from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.journal.context import new_journal_key
+from smarter.lib.journal.models import SAMJournal
+from smarter.lib.journal.tasks.entries import (
+    SAMJournalEntryRecord,
+    write_journal_entry,
+)
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
@@ -80,57 +93,143 @@ def get_test_text(filename: str) -> bytes:
         return f.read()
 
 
+def create_charges(
+    proxy: Proxy,
+    user_profile: UserProfile,
+    usage: Usage,
+    cost: str,
+    created_at: datetime,
+    api_key: Optional[SmarterAuthToken] = None,
+    journal_key: Optional[str] = None,
+) -> list[int]:
+    """
+    Charge a request's tokens, as :func:`~smarter.apps.proxy.services.record_charges` does, at a time in UTC.
+
+    One :class:`~smarter.apps.account.models.Charge` for each resource of
+    :func:`~smarter.apps.proxy.services.budget_resource_locators`, written by the task that the worker runs,
+    :func:`~smarter.apps.account.tasks.billing.create_charge`, with the request's journal key, or none for a
+    request that wasn't journaled. The caller deletes them.
+
+    :param proxy: The Proxy.
+    :param user_profile: The caller.
+    :param usage: The request's tokens and model.
+    :param cost: The cost of each charge, in USD, e.g. ``"0.10"``.
+    :param created_at: The charges' time.
+    :param api_key: The Smarter API key that sent the request, or None.
+    :param journal_key: The key of the request's journal entry, or None.
+    :returns: The charges' ids.
+    """
+    locators = budget_resource_locators(proxy, user_profile, api_key)
+    last_id = Charge.objects.aggregate(last_id=Max("id"))["last_id"] or 0
+    for resource_locator in locators:
+        create_charge(
+            resource_locator=resource_locator,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            total_tokens=usage.total_tokens,
+            total_cost=cost,
+            provider=proxy.provider.name,
+            model=usage.model,
+            journal_key=journal_key,
+        )
+    charges = Charge.objects.filter(id__gt=last_id, resource_locator__in=locators)
+    if journal_key is None:
+        charges = charges.filter(journal_key__isnull=True)
+    else:
+        charges = charges.filter(journal_key=journal_key)
+    # created_at is set on create: move it to the time of the test's request.
+    charges.update(created_at=created_at)
+    retval = list(charges.values_list("id", flat=True))
+    return retval
+
+
 # pylint: disable=too-many-arguments
-def create_request_record(
+def create_request(
     proxy: Proxy,
     user_profile: UserProfile,
     when: datetime,
-    total_tokens: int,
-    cost: str,
+    total_tokens: int = 0,
+    cost: str = "0",
     status: int = 200,
-    key_id: Optional[uuid.UUID] = None,
-    key_name: str = "",
+    api_key: Optional[SmarterAuthToken] = None,
     model: str = "gpt-6-luna",
     path: str = "chat/completions",
-) -> ProxyRequestRecord:
+    elapsed: float = 0.5,
+    key: Optional[str] = None,
+) -> str:
     """
-    Record a request of a Proxy, at a time in UTC, as :func:`~smarter.apps.proxy.tasks.reports.usage.record_proxy_request`.
+    A request of a Proxy, at a time in UTC, as the forwarder leaves it: its journal entry and its charges.
 
-    would. The caller deletes it.
+    The entry is the one that :func:`~smarter.apps.proxy.journal.journal_proxy_request` queues, with the response
+    document of :class:`~smarter.apps.proxy.services.ProxyForwarder`, saved by the journal's task,
+    :func:`~smarter.lib.journal.tasks.entries.write_journal_entry`. A request with tokens is charged, with the entry's
+    key: :func:`create_charges`. The caller deletes both, e.g. with :func:`delete_requests`.
 
     :param proxy: The Proxy.
     :param user_profile: The caller.
     :param when: The request's time, naive, in UTC.
-    :param total_tokens: Its tokens, half of them prompt tokens.
-    :param cost: Its cost, in USD, e.g. ``"0.10"``.
+    :param total_tokens: Its tokens, half of them prompt tokens; none for a request that no model answered.
+    :param cost: The cost of each of its charges, in USD, e.g. ``"0.10"``.
     :param status: Its HTTP status.
-    :param key_id: The key_id of the API key that sent it, or None.
-    :param key_name: The key's name.
+    :param api_key: The Smarter API key that sent it, or None.
     :param model: The model that answered.
     :param path: Its path.
-    :returns: The record.
+    :param elapsed: The seconds that it took.
+    :param key: The entry's key, or None for a new one.
+    :returns: The entry's key.
     """
-    record = ProxyRequestRecord.objects.create(
-        proxy=proxy,
-        account_id=user_profile.account_id,  # type: ignore[attr-defined]
-        user_profile=user_profile,
-        username=user_profile.user.username,
-        key_id=key_id,
-        key_name=key_name,
-        method="POST",
-        path=path,
-        status=status,
-        model=model,
-        prompt_tokens=total_tokens // 2,
-        completion_tokens=total_tokens - total_tokens // 2,
-        total_tokens=total_tokens,
-        cost=Decimal(cost),
-    )
-    # created_at is set on create: move it to the time of the test's request.
     created_at = when.replace(tzinfo=dt_timezone.utc)
-    ProxyRequestRecord.objects.filter(pk=record.pk).update(created_at=created_at)
-    record.created_at = created_at
-    return record
+    journal_key = key or new_journal_key()
+    usage: Optional[Usage] = None
+    if total_tokens:
+        prompt_tokens = total_tokens // 2
+        completion_tokens = total_tokens - prompt_tokens
+        usage = Usage(prompt_tokens, completion_tokens, total_tokens, model)
+        create_charges(proxy, user_profile, usage, cost, created_at, api_key, journal_key)
+    usage_document = None
+    if usage is not None:
+        usage_document = usage.as_dict()
+    response: SmarterDictType = {
+        "status": status,
+        "elapsed": elapsed,
+        "contentType": "application/json",
+        "usage": usage_document,
+    }
+    api_key_locator = ""
+    if api_key is not None:
+        api_key_locator = api_key.record_locator
+    records: list[SAMJournalEntryRecord] = []
+    with (
+        patch("smarter.lib.django.waffle.switch_is_active", return_value=True),
+        patch("smarter.apps.proxy.journal.queue_journal_entry", side_effect=records.append),
+    ):
+        journal_proxy_request(
+            proxy,
+            user_profile,
+            "POST",
+            path,
+            status=status,
+            response=response,
+            key=journal_key,
+            api_key_locator=api_key_locator,
+        )
+    # the entry's time is when the response was made: move it to the time of the test's request.
+    record = records[0].model_copy(update={"created_at": created_at})
+    write_journal_entry(record)
+    return journal_key
+
+
+def delete_requests(proxy: Proxy) -> None:
+    """
+    Delete a Proxy's journal entries, and the charges of their requests.
+
+    :param proxy: The Proxy.
+    """
+    entries = SAMJournal.objects.filter(resource_locator=proxy.record_locator)
+    keys = list(entries.values_list("key", flat=True))
+    Charge.objects.filter(journal_key__in=keys).delete()
+    entries.delete()
 
 
 def json_response(data: Any, status: int = 200, headers: Optional[SmarterDictType] = None) -> httpx.Response:
@@ -282,6 +381,8 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
     fake: FakeProvider
     record_charges: MagicMock
     journal: MagicMock
+    charge_guardrail_usage: MagicMock
+    journal_enabled: MagicMock
     _patchers: list
 
     @classmethod
@@ -304,10 +405,14 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         configure_transport(cls.fake.transport)
         cls.record_charges = MagicMock()
         cls.journal = MagicMock()
+        cls.charge_guardrail_usage = MagicMock()
+        cls.journal_enabled = MagicMock(return_value=False)
         cls._patchers = [
             patch("smarter.apps.proxy.services.host_addresses", return_value=[PUBLIC_ADDRESS]),
             patch("smarter.apps.proxy.services.record_charges", cls.record_charges),
             patch("smarter.apps.proxy.services.journal_proxy_request", cls.journal),
+            patch("smarter.apps.proxy.services.charge_guardrail_usage", cls.charge_guardrail_usage),
+            patch("smarter.apps.proxy.services.journal_is_enabled", cls.journal_enabled),
         ]
         for patcher in cls._patchers:
             patcher.start()
@@ -327,6 +432,9 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         self.fake.reset()
         self.record_charges.reset_mock()
         self.journal.reset_mock()
+        self.charge_guardrail_usage.reset_mock()
+        self.journal_enabled.reset_mock()
+        self.journal_enabled.return_value = False
 
     def custom_domain(self, domain_name: str, verified: bool = True, user_profile: Optional[UserProfile] = None):
         """
@@ -392,7 +500,8 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
 MONTH_END_MONTH = date(2025, 3, 1)
 """The month of the month-end tests' requests: a month that no other test records requests in."""
 
-MONTH_END_KEY_ID = uuid.UUID("0c6f3a1e-6c5b-4b7e-9d2a-3e4f5a6b7c8d")
+MONTH_END_KEY_NAME = "test_key"
+"""The name of the Smarter API key that sent one of the month-end tests' requests."""
 
 
 class MonthEndTestBase(ProxyTestBase):
@@ -401,12 +510,13 @@ class MonthEndTestBase(ProxyTestBase):
 
     service.
 
-    In March: the test account's admin's request with an API key on the 1st, at midnight; the non-admin's two, one
-    of which failed, the second at the month's last minute; and another account's user's. Outside it: one on the
-    last minute of February, and one at midnight on April 1st.
+    In March: the staff user's request with an API key on the 1st, at midnight; the non-admin's two, one of which
+    failed, the second at the month's last minute; and another account's user's. Outside it: one on the last minute
+    of February, and one at midnight on April 1st.
     """
 
     month_end_proxy: Proxy
+    month_end_api_key: SmarterAuthToken
     other_user: User
     other_account: object
     other_user_profile: UserProfile
@@ -417,15 +527,19 @@ class MonthEndTestBase(ProxyTestBase):
         super().setUpClass()
         cls.month_end_proxy = cls.create_proxy("test_month_end")
         cls.other_user, cls.other_account, cls.other_user_profile = mortal_user_factory()
-        proxy = cls.month_end_proxy
-        create_request_record(
-            proxy, cls.user_profile, datetime(2025, 3, 1), 1000, "0.10", key_id=MONTH_END_KEY_ID, key_name="test_key"
+        cls.month_end_api_key, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=cls.staff_user_profile,
+            user=cls.staff_user,
+            name=MONTH_END_KEY_NAME,
+            description="A Smarter API key, for unit testing.",
         )
-        create_request_record(proxy, cls.non_admin_user_profile, datetime(2025, 3, 15, 12), 200, "0.02")
-        create_request_record(proxy, cls.non_admin_user_profile, datetime(2025, 3, 31, 23, 59), 0, "0", status=500)
-        create_request_record(proxy, cls.other_user_profile, datetime(2025, 3, 10, 8), 5000, "0.50", model="gpt-6-sol")
-        create_request_record(proxy, cls.user_profile, datetime(2025, 2, 28, 23, 59), 7000, "0.70")
-        create_request_record(proxy, cls.user_profile, datetime(2025, 4, 1), 9000, "0.90")
+        proxy = cls.month_end_proxy
+        create_request(proxy, cls.staff_user_profile, datetime(2025, 3, 1), 1000, "0.10", api_key=cls.month_end_api_key)
+        create_request(proxy, cls.non_admin_user_profile, datetime(2025, 3, 15, 12), 200, "0.02")
+        create_request(proxy, cls.non_admin_user_profile, datetime(2025, 3, 31, 23, 59), status=500)
+        create_request(proxy, cls.other_user_profile, datetime(2025, 3, 10, 8), 5000, "0.50", model="gpt-6-sol")
+        create_request(proxy, cls.user_profile, datetime(2025, 2, 28, 23, 59), 7000, "0.70")
+        create_request(proxy, cls.user_profile, datetime(2025, 4, 1), 9000, "0.90")
         cls.email = InMemoryEmailService()
         configure_email(lambda: cls.email)
 
@@ -433,8 +547,9 @@ class MonthEndTestBase(ProxyTestBase):
     def tearDownClass(cls):
         configure_email(None)
         ProxyReportDistributionList.objects.filter(name__startswith="test_month_end").delete()
-        ProxyRequestRecord.objects.filter(proxy=cls.month_end_proxy).delete()
+        delete_requests(cls.month_end_proxy)
         cls.month_end_proxy.delete()
+        SmarterAuthToken.objects.filter(pk=cls.month_end_api_key.pk).delete()
         factory_account_teardown(user=cls.other_user, account=cls.other_account, user_profile=cls.other_user_profile)  # type: ignore[arg-type]
         super().tearDownClass()
 

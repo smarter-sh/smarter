@@ -159,6 +159,16 @@ Strategies
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
 each prompt, so order them after the local Guardrails.
 
+A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
+embeddings, cost tokens like any other model call, and are charged like one: to the Guardrail, to
+its provider, to the LLMClient or :doc:`Proxy <smarter-proxy>` whose prompt or request it screened,
+and to that request's user, account and Smarter API key. Their :doc:`Budgets <smarter-budget>`
+count them, and the usage reports of the :doc:`Provider <provider/reports>` and of the Proxy show
+them, under the Guardrail's name. Each call is also an entry of its own in the
+:doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`, with the thing
+``Guardrail`` and the command ``prompt``, which records the provider, the model and the tokens,
+never the screened text. See :mod:`smarter.apps.guardrail.services.charges`.
+
 Actions
 ~~~~~~~
 

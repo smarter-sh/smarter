@@ -3,16 +3,25 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from typing import Optional
 
+from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from smarter.apps.account.models import AggregatedCharges, Charge, ChargeTypes
-from smarter.apps.account.models.charge import get_daily_actuals
+from smarter.apps.account.models.charge import (
+    aggregate_charges,
+    get_actuals,
+    get_daily_actuals,
+)
+from smarter.apps.account.tasks.billing import create_charge
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.provider.models import Provider
 
 # our stuff
 from smarter.lib import logging
+from smarter.lib.journal.context import new_journal_key
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -115,3 +124,75 @@ class TestGetDailyActuals(TestAccountMixin):
         yesterday_actuals = actuals[first][yesterday.date()]
         self.assertEqual((yesterday_actuals.records, yesterday_actuals.total_cost), (4, Decimal("1.00")))
         self.assertEqual(get_daily_actuals([], start), {})
+
+
+class TestAggregateJournaledCharges(TestAccountMixin):
+    """
+    Test aggregate_charges() with the charges of journaled requests, which it keeps, and of others, which it deletes.
+
+    aggregate_charges() rolls up every Charge in the database, so each test runs inside a transaction that is
+    rolled back.
+    """
+
+    def create_charges(self, resource_locator: str, journal_key: Optional[str], count: int) -> None:
+        """Charge a resource for ``count`` requests, as create_charge() does, with or without a journal key."""
+        for _ in range(count):
+            create_charge(
+                resource_locator=resource_locator,
+                charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+                prompt_tokens=3,
+                completion_tokens=2,
+                total_tokens=5,
+                total_cost="0.10",
+                model="gpt-4o",
+                journal_key=journal_key,
+            )
+
+    def test_keeps_journaled_charges_and_deletes_the_others(self):
+        """A journaled charge is kept and marked; an unjournaled one is deleted; both are aggregated, once."""
+        resource_locator = self.user_profile.record_locator
+        journal_key = new_journal_key()
+        with transaction.atomic():
+            try:
+                self.create_charges(resource_locator, journal_key, 1)
+                self.create_charges(resource_locator, None, 2)
+
+                self.assertGreaterEqual(aggregate_charges(), 3)
+                sums = {"records": 3, "tokens": 15}
+                aggregated = AggregatedCharges.objects.filter(resource_locator=resource_locator)
+                self.assertEqual(aggregated.aggregate(records=Sum("records"), tokens=Sum("total_tokens")), sums)
+                remaining = Charge.objects.filter(resource_locator=resource_locator)
+                self.assertEqual(list(remaining.values_list("journal_key", flat=True)), [journal_key])
+                self.assertIsNotNone(remaining.get().aggregated_at)
+
+                # a second run doesn't aggregate the kept charge again.
+                aggregate_charges()
+                aggregated = AggregatedCharges.objects.filter(resource_locator=resource_locator)
+                self.assertEqual(aggregated.aggregate(records=Sum("records"), tokens=Sum("total_tokens")), sums)
+                self.assertEqual(Charge.objects.filter(resource_locator=resource_locator).count(), 1)
+            finally:
+                transaction.set_rollback(True)
+
+    def test_actuals_count_a_kept_charge_once(self):
+        """Get_actuals() and get_daily_actuals() count a kept charge in its aggregate, not again by itself."""
+        resource_locator = self.user_profile.record_locator
+        start = timezone.now() - timedelta(days=1)
+        with transaction.atomic():
+            try:
+                self.create_charges(resource_locator, new_journal_key(), 2)
+                self.create_charges(resource_locator, None, 1)
+                before = get_actuals(resource_locator, start=start)
+                self.assertEqual((before.records, before.total_tokens), (3, 15))
+
+                aggregate_charges()
+                # a new charge, not yet aggregated, is counted by itself.
+                self.create_charges(resource_locator, new_journal_key(), 1)
+
+                actuals = get_actuals(resource_locator, start=start)
+                self.assertEqual((actuals.records, actuals.total_tokens), (4, 20))
+                self.assertEqual(actuals.total_cost, Decimal("0.40"))
+                daily = get_daily_actuals([resource_locator], start)[resource_locator]
+                self.assertEqual(sum(day.records for day in daily.values()), 4)
+                self.assertEqual(sum(day.total_tokens for day in daily.values()), 20)
+            finally:
+                transaction.set_rollback(True)

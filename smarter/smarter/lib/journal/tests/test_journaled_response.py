@@ -16,9 +16,11 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 class TestSmarterJournaledJsonResponse(SmarterTestBase):
     """Test the SmarterJournaledJsonResponse class."""
 
+    # a Mock request isn't authenticated by an API key, but its auto-created attributes look like one.
+    @patch("smarter.lib.journal.http.authenticated_api_key", return_value=None)
     @patch("smarter.lib.journal.http.waffle")
     @patch("smarter.lib.journal.http.queue_journal_entry")
-    def test_response_with_authenticated_user(self, mock_queue, mock_waffle):
+    def test_response_with_authenticated_user(self, mock_queue, mock_waffle, mock_api_key):
         mock_waffle.switch_is_active.return_value = True
         mock_request = Mock()
         mock_request.user.is_authenticated = True
@@ -45,10 +47,14 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
         record = mock_queue.call_args.args[0]
         self.assertEqual(data["metadata"]["key"], record.key)
         self.assertRegex(record.key, JOURNAL_KEY_PATTERN)
+        mock_api_key.assert_called_once_with(mock_request)
+        self.assertEqual(record.api_key_locator, "")
 
+    # a Mock request isn't authenticated by an API key, but its auto-created attributes look like one.
+    @patch("smarter.lib.journal.http.authenticated_api_key", return_value=None)
     @patch("smarter.lib.journal.http.waffle")
     @patch("smarter.lib.journal.http.queue_journal_entry")
-    def test_response_with_anonymous_user(self, mock_queue, mock_waffle):
+    def test_response_with_anonymous_user(self, mock_queue, mock_waffle, mock_api_key):
         mock_waffle.switch_is_active.return_value = True
         mock_request = Mock()
         mock_request.user.is_authenticated = False
@@ -73,6 +79,8 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
         record = mock_queue.call_args.args[0]
         self.assertEqual(data["metadata"]["key"], record.key)
         self.assertRegex(record.key, JOURNAL_KEY_PATTERN)
+        mock_api_key.assert_called_once_with(mock_request)
+        self.assertEqual(record.api_key_locator, "")
 
     @patch("smarter.lib.journal.http.waffle")
     def test_response_waffle_inactive(self, mock_waffle):
