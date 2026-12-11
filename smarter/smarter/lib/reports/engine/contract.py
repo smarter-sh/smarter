@@ -114,22 +114,45 @@ class ResourceUsageUser(ResourceUsageTotals):
 class ResourceUsageApiKey(ResourceUsageTotals):
     """One Smarter API key's usage over the report's range."""
 
-    key_id: Optional[str] = Field(..., description="The key's public identifier, or null for requests without a key.")
-    name: str = Field(..., description="The key's name, or empty for requests without a key.")
+    key_id: Optional[str] = Field(
+        ..., description="The key's public identifier, or null for the usage that no key can be named for."
+    )
+    name: str = Field(
+        ...,
+        description=(
+            "The key's name; '(not attributed)' for the usage that no key can be named for, requests without a key "
+            "and calls that weren't journaled, so that the keys add up to the totals."
+        ),
+    )
 
 
 class ResourceUsageAccount(ResourceUsageTotals):
     """One account's usage over the report's range."""
 
-    account_id: Optional[int] = Field(..., description="The account's id, or null if it was deleted.")
-    account_number: str
-    name: str = Field(..., description="The account's company name.")
+    account_id: Optional[int] = Field(
+        ..., description="The account's id, or null for the usage that no account can be named for."
+    )
+    account_number: str = Field(..., description="The account's number, or empty for the unattributed usage.")
+    name: str = Field(
+        ...,
+        description=(
+            "The account's company name; '(not attributed)' for the usage that no account can be named for: anonymous "
+            "requests, deleted accounts and calls that weren't journaled, so that the accounts add up to the totals."
+        ),
+    )
 
 
 class ResourceUsageLlmModel(ResourceUsageTotals):
     """One LLM model's usage over the report's range."""
 
-    model: str = Field(..., description="The model that answered, or empty if the provider named none.")
+    model: str = Field(
+        ...,
+        description=(
+            "The model that answered, or empty if the provider named none; '(not attributed)' for the calls that no "
+            "model can be named for, so that the models' calls, tokens and cost add up to the totals. A request that "
+            "called two models counts in both, so their requests don't."
+        ),
+    )
 
 
 class ResourceUsageRelated(ResourceUsageTotals):
@@ -144,11 +167,20 @@ class ResourceUsageRelated(ResourceUsageTotals):
         ...,
         description=(
             "The resource's kind, as its record locator names it: llmclient, proxy, guardrail, provider, pluginmeta "
-            "(a plugin), mcpclient, extension or vectorsearch."
+            "(a plugin), mcpclient, extension or vectorsearch; empty for the unattributed calls."
         ),
     )
-    id: Optional[int] = Field(..., description="The resource's id, or null if it was deleted.")
-    name: str = Field(..., description="The resource's name, or empty if it was deleted.")
+    id: Optional[int] = Field(
+        ..., description="The resource's id, or null if it was deleted, or for the unattributed calls."
+    )
+    name: str = Field(
+        ...,
+        description=(
+            "The resource's name, or empty if it was deleted; '(not attributed)' for the calls that no Provider or "
+            "source can be named for, e.g. those that weren't journaled, so that their calls, tokens and cost add up "
+            "to the totals."
+        ),
+    )
 
 
 class ResourceUsageCommand(UsageReportModel):

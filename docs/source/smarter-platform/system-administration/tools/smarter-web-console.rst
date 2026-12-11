@@ -277,6 +277,15 @@ Django Admin Console
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Django Admin Console"/>
 
+Reports
+~~~~~~~
+
+The Reports page, the last item of the Workbench section of the sidebar, puts every usage report in one place:
+those of LLMClients, API keys, Custom Domains, LLM tools, Extensions, MCP Clients, Providers, Proxies and the
+Smarter cli. Choose what to report on, then a resource, and it shows the same reports as the resource's own Reports
+tab. Without a resource, a kind shows its summary, with every resource of the kind that you may read. See
+:doc:`../costs-and-auditing/usage-reports`.
+
 Terminal
 ~~~~~~~~
 

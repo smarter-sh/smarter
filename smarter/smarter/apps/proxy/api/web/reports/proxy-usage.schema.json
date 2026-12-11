@@ -233,10 +233,11 @@
               "type": "null"
             }
           ],
-          "description": "The account's id, or null if it was deleted, or the requests were not journaled.",
+          "description": "The account's id, or null for the usage that no account can be named for.",
           "title": "Accountid"
         },
         "accountNumber": {
+          "description": "The account's number, or empty for the unattributed usage.",
           "title": "Accountnumber",
           "type": "string"
         },
@@ -258,7 +259,7 @@
           "type": "integer"
         },
         "name": {
-          "description": "The account's company name.",
+          "description": "The account's company name; '(not attributed)' for the usage that no account can be named for: anonymous requests, deleted accounts and tokens that weren't journaled, so that the accounts add up to the totals.",
           "title": "Name",
           "type": "string"
         },
@@ -322,11 +323,11 @@
               "type": "null"
             }
           ],
-          "description": "The key's public identifier, or null for requests without a key.",
+          "description": "The key's public identifier, or null for the usage that no key can be named for.",
           "title": "Keyid"
         },
         "name": {
-          "description": "The key's name, or empty for requests without a key.",
+          "description": "The key's name; '(not attributed)' for the usage that no key can be named for, requests without a key and tokens that weren't journaled, so that the keys add up to the totals.",
           "title": "Name",
           "type": "string"
         },
@@ -381,7 +382,7 @@
           "type": "integer"
         },
         "model": {
-          "description": "The model that answered, or empty for requests that no model answered.",
+          "description": "The model that answered, or empty for requests that no model answered; '(not attributed)' for the tokens that no model can be named for, so that the models' tokens and cost add up to the totals. A model's requests are its calls, so they don't.",
           "title": "Model",
           "type": "string"
         },
@@ -791,10 +792,11 @@
               "type": "null"
             }
           ],
-          "description": "The user's profile id, or null if it was deleted.",
+          "description": "The user's profile id, or null for the usage that no user can be named for.",
           "title": "Userprofileid"
         },
         "username": {
+          "description": "The user's username; '(not attributed)' for the usage that no user can be named for: anonymous requests, deleted users and tokens that weren't journaled, so that the users add up to the totals.",
           "title": "Username",
           "type": "string"
         }

@@ -26,7 +26,7 @@ account, so no account ever sees another account's users. Periods are in UTC: :m
 
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, TypeVar
 
 from django.db.models import CharField, QuerySet
 from django.db.models.functions import Coalesce
@@ -80,6 +80,7 @@ from smarter.lib.reports.periods import (
     report_range,
     today_utc,
 )
+from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
@@ -89,8 +90,17 @@ SOURCE_COLUMN = "source_locator"
 SOURCE_MODELS: dict[CallSource, type] = {"llmclient": LLMClient, "proxy": Proxy, "guardrail": Guardrail}
 """The model of each kind of source, whose lower-cased name is its record locator prefix."""
 
-UNATTRIBUTED_USERNAME = "(not attributed)"
+UNATTRIBUTED_USERNAME = UNATTRIBUTED
 """The username of the entry of ``users`` for the calls that no user can be named for: see :func:`report_users`."""
+
+TOTALS_FIELDS = ("requests", "prompt_tokens", "completion_tokens", "total_tokens", "cost", "unpriced_requests")
+"""Every field of :class:`~smarter.apps.provider.api.web.reports.usage_contract.ProviderUsageTotals`.
+
+Each call is one
+request, of one user, key, account, model and source, so every breakdown's rows add up to the totals in all of them.
+"""
+
+Row = TypeVar("Row", bound=ProviderUsageTotals)
 
 
 def provider_charges(provider: Provider, start: date, end: date) -> QuerySet[Charge]:
@@ -209,30 +219,14 @@ def sum_periods(periods: list[ProviderUsagePeriod]) -> ProviderUsageTotals:
     return retval
 
 
-def remainder_of(totals: ProviderUsageTotals, rows: list[ProviderUsageUser]) -> ProviderUsageTotals:
+def costliest_rows(rows: list[Row]) -> list[Row]:
     """
-    The part of a report's totals that its rows don't account for.
+    Breakdown rows, the costliest first, then the most tokens, as :func:`grouped` sorts them.
 
-    :param totals: The report's totals.
-    :param rows: The rows of a breakdown.
-    :returns: The totals less the rows' sums, never below zero.
+    :param rows: The rows, in :func:`grouped`'s order, which breaks ties.
+    :returns: The rows, sorted.
     """
-    accounted = ProviderUsageTotals()
-    for row in rows:
-        accounted.requests += row.requests
-        accounted.prompt_tokens += row.prompt_tokens
-        accounted.completion_tokens += row.completion_tokens
-        accounted.total_tokens += row.total_tokens
-        accounted.cost += row.cost
-        accounted.unpriced_requests += row.unpriced_requests
-    retval = ProviderUsageTotals(
-        requests=max(totals.requests - accounted.requests, 0),
-        prompt_tokens=max(totals.prompt_tokens - accounted.prompt_tokens, 0),
-        completion_tokens=max(totals.completion_tokens - accounted.completion_tokens, 0),
-        total_tokens=max(totals.total_tokens - accounted.total_tokens, 0),
-        cost=max(round(totals.cost - accounted.cost, 8), 0.0),
-        unpriced_requests=max(totals.unpriced_requests - accounted.unpriced_requests, 0),
-    )
+    retval = sorted(rows, key=lambda row: (-row.cost, -row.total_tokens))
     return retval
 
 
@@ -246,62 +240,89 @@ def report_users(charges: QuerySet[Charge], totals: Optional[ProviderUsageTotals
     :data:`UNATTRIBUTED_USERNAME`, so that the entries always add up to the totals.
 
     :param charges: The charges.
-    :param totals: The report's totals, when they count more than ``charges``; None when they count the same charges.
+    :param totals: The report's totals; None when the users aren't meant to add up to them: a report of one user.
     :returns: One entry per user, and one for the unattributed calls, if there are any. The calls of deleted users
         are one entry, with a null id and an empty username.
     """
     rows = grouped(charges, USER_COLUMN)
     users = resolve_users(row[USER_COLUMN] for row in rows)
     retval: list[ProviderUsageUser] = []
-    unattributed = ProviderUsageUser(user_profile_id=None, username=UNATTRIBUTED_USERNAME)
+    unattributed: SmarterDictType = {}
     for row in rows:
         row_totals = totals_of(row)
         if row[USER_COLUMN] is None:
-            unattributed = ProviderUsageUser(user_profile_id=None, username=UNATTRIBUTED_USERNAME, **row_totals)
+            unattributed = row_totals
             continue
         user = users[row[USER_COLUMN]]
         entry = ProviderUsageUser(user_profile_id=user.user_profile_id, username=user.username, **row_totals)
         retval.append(entry)
-    if totals is not None:
-        remainder = remainder_of(totals, retval)
-        unattributed = ProviderUsageUser(
-            user_profile_id=None, username=UNATTRIBUTED_USERNAME, **remainder.model_dump(by_alias=False)
-        )
-    if unattributed.requests > 0 or unattributed.total_tokens > 0:
-        retval.append(unattributed)
-        retval.sort(key=lambda entry: (-entry.cost, -entry.total_tokens))
-    return retval
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProviderUsageUser(user_profile_id=None, username=UNATTRIBUTED_USERNAME, **values),
+    )
+    return costliest_rows(retval)
 
 
-def report_api_keys(charges: QuerySet[Charge]) -> list[ProviderUsageApiKey]:
+def report_api_keys(
+    charges: QuerySet[Charge], totals: Optional[ProviderUsageTotals] = None
+) -> list[ProviderUsageApiKey]:
     """
     Each Smarter API key's usage, the costliest first.
 
+    The calls without a key, and the part of the totals that no key can be named for, are one entry, with a null key
+    id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param charges: The charges.
-    :returns: One entry per key; the calls without a key are one entry, with a null key id.
+    :param totals: The report's totals; None when the keys aren't meant to add up to them: a report of one key.
+    :returns: One entry per key, and one for the unattributed calls, if there are any.
     """
     rows = grouped(charges, API_KEY_COLUMN)
     api_keys = resolve_api_keys(row[API_KEY_COLUMN] for row in rows)
     retval: list[ProviderUsageApiKey] = []
+    unattributed: SmarterDictType = {}
     for row in rows:
         api_key = api_keys[row[API_KEY_COLUMN]]
-        entry = ProviderUsageApiKey(key_id=api_key.key_id, name=api_key.name, **totals_of(row))
-        retval.append(entry)
-    return retval
+        if api_key.key_id is None:
+            unattributed = totals_of(row)
+            continue
+        retval.append(ProviderUsageApiKey(key_id=api_key.key_id, name=api_key.name, **totals_of(row)))
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProviderUsageApiKey(key_id=None, name=UNATTRIBUTED, **values),
+    )
+    return costliest_rows(retval)
 
 
-def report_accounts(charges: QuerySet[Charge]) -> list[ProviderUsageAccount]:
+def report_accounts(
+    charges: QuerySet[Charge], totals: Optional[ProviderUsageTotals] = None
+) -> list[ProviderUsageAccount]:
     """
     Each account's usage, the costliest first.
 
+    The calls without an account, those of deleted accounts, and the part of the totals that no account can be named
+    for, are one entry, with a null account id, no account number and the name
+    :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param charges: The charges.
-    :returns: One entry per account; the calls of deleted accounts are one entry, with a null account id.
+    :param totals: The report's totals; None to leave out the calls that the charges don't count.
+    :returns: One entry per account, and one for the unattributed calls, if there are any.
     """
     rows = grouped(charges, ACCOUNT_COLUMN)
     accounts = resolve_accounts(row[ACCOUNT_COLUMN] for row in rows)
     retval: list[ProviderUsageAccount] = []
+    unattributed: SmarterDictType = {}
     for row in rows:
         account = accounts[row[ACCOUNT_COLUMN]]
+        if account.account_id is None:
+            for name, value in totals_of(row).items():
+                unattributed[name] = unattributed.get(name, 0) + value
+            continue
         entry = ProviderUsageAccount(
             account_id=account.account_id,
             account_number=account.account_number,
@@ -309,21 +330,37 @@ def report_accounts(charges: QuerySet[Charge]) -> list[ProviderUsageAccount]:
             **totals_of(row),
         )
         retval.append(entry)
-    return retval
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProviderUsageAccount(account_id=None, account_number="", name=UNATTRIBUTED, **values),
+    )
+    return costliest_rows(retval)
 
 
-def report_models(charges: QuerySet[Charge]) -> list[ProviderUsageLlmModel]:
+def report_models(
+    charges: QuerySet[Charge], totals: Optional[ProviderUsageTotals] = None
+) -> list[ProviderUsageLlmModel]:
     """
     Each LLM model's usage, the costliest first.
 
+    The part of the totals that no model can be named for, the calls of charges deleted once they were aggregated, is
+    one entry, with the model :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param charges: The charges.
-    :returns: One entry per model.
+    :param totals: The report's totals; None to leave out the calls that the charges don't count.
+    :returns: One entry per model, and one for the unattributed calls, if there are any.
     """
     rows = grouped(charges, "model")
     retval: list[ProviderUsageLlmModel] = []
     for row in rows:
         retval.append(ProviderUsageLlmModel(model=row["model"], **totals_of(row)))
-    return retval
+    with_unattributed(
+        retval, {}, totals, TOTALS_FIELDS, lambda values: ProviderUsageLlmModel(model=UNATTRIBUTED, **values)
+    )
+    return costliest_rows(retval)
 
 
 def source_of(record_locator: str) -> tuple[Optional[CallSource], Optional[int]]:
@@ -370,24 +407,40 @@ def source_names(record_locators: list[str]) -> dict[str, tuple[CallSource, str]
     return retval
 
 
-def report_sources(charges: QuerySet[Charge]) -> list[ProviderUsageSource]:
+def report_sources(
+    charges: QuerySet[Charge], totals: Optional[ProviderUsageTotals] = None
+) -> list[ProviderUsageSource]:
     """
     The usage of each LLMClient, Proxy and Guardrail that called the Provider, the costliest first.
 
+    The calls whose source is unknown, those of unjournaled requests, and the part of the totals that no source can
+    be named for, are one entry, with a null source and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param charges: The charges.
-    :returns: One entry per source. The calls of unjournaled requests, whose source is unknown, are left out.
+    :param totals: The report's totals; None to leave out the calls that the charges don't count.
+    :returns: One entry per source, and one for the unattributed calls, if there are any.
     """
     rows = grouped(charges, SOURCE_COLUMN)
     locators = [row[SOURCE_COLUMN] for row in rows if row[SOURCE_COLUMN]]
     sources = source_names(locators)
     retval: list[ProviderUsageSource] = []
+    unattributed: SmarterDictType = {}
     for row in rows:
         record_locator = row[SOURCE_COLUMN]
         if record_locator not in sources:
+            for name, value in totals_of(row).items():
+                unattributed[name] = unattributed.get(name, 0) + value
             continue
         source, name = sources[record_locator]
         retval.append(ProviderUsageSource(source=source, name=name, **totals_of(row)))
-    return retval
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProviderUsageSource(source=None, name=UNATTRIBUTED, **values),
+    )
+    return costliest_rows(retval)
 
 
 def recorded_cost(provider: Provider, start: date, end: date) -> Decimal:
@@ -435,10 +488,10 @@ def build_report(provider: Provider, user_profile: UserProfile, query: ProviderU
     if scope == "all":
         billing = read_billing(provider, start, end, recorded_cost(provider, start, end))
     totals = sum_periods(periods)
-    # a whole report's totals count every charge, aggregated or not; its users, the charges that are kept.
-    users_totals: Optional[ProviderUsageTotals] = None
-    if is_whole:
-        users_totals = totals
+    # a whole report's totals count every charge, aggregated or not; its breakdowns, the charges that are kept. Each
+    # breakdown that the filters don't narrow names the rest as unattributed, so that it adds up to the totals.
+    users_totals = totals if query.user is None else None
+    api_keys_totals = totals if query.api_key is None else None
     report = ProviderUsageReport(
         provider_id=provider.pk,
         provider_name=provider.name,
@@ -451,10 +504,10 @@ def build_report(provider: Provider, user_profile: UserProfile, query: ProviderU
         totals=totals,
         periods=periods,
         users=report_users(by_key, users_totals),
-        api_keys=report_api_keys(by_user),
-        accounts=report_accounts(filtered),
-        models=report_models(filtered),
-        sources=report_sources(filtered),
+        api_keys=report_api_keys(by_user, api_keys_totals),
+        accounts=report_accounts(filtered, totals),
+        models=report_models(filtered, totals),
+        sources=report_sources(filtered, totals),
         billing=billing,
     )
     return report
@@ -469,7 +522,8 @@ __all__ = [
     "periods_of_days",
     "provider_charges",
     "recorded_cost",
-    "remainder_of",
+    "TOTALS_FIELDS",
+    "costliest_rows",
     "report_accounts",
     "report_api_keys",
     "report_models",

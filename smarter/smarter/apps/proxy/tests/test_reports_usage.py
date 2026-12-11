@@ -12,6 +12,8 @@ from smarter.apps.account.tests.factories import (
 from smarter.apps.proxy.api.web.reports.usage_contract import ProxyUsageQuery
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.reports.usage import (
+    TOKEN_FIELDS,
+    TOTALS_FIELDS,
     ProxyUsageQueryError,
     build_report,
     proxy_entries,
@@ -22,7 +24,9 @@ from smarter.lib.journal.context import new_journal_key
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.tasks.entries import SAMJournalEntryRecord, write_journal_entry
 from smarter.lib.reports.contract import NO_API_KEY
+from smarter.lib.reports.remainder import UNATTRIBUTED
 from smarter.lib.reports.scope import usage_scope
+from smarter.lib.reports.tests.footing import assert_foots
 
 from .base_classes import ProxyTestBase, create_charges, create_request, delete_requests
 
@@ -140,14 +144,36 @@ class TestUsageReport(ProxyTestBase):
         self.assertEqual(report.totals.total_tokens, 300)
 
     def test_unjournaled_tokens_have_no_user_or_account(self):
-        """The tokens of a request that wasn't journaled are one entry of each breakdown, with a null id."""
+        """The tokens of a request that wasn't journaled are each breakdown's unattributed entry, with a null id."""
         report = self.report(self.user_profile)
         accounts = [account for account in report.accounts if account.account_id is None]
         self.assertEqual(len(accounts), 1)
-        self.assertEqual((accounts[0].requests, accounts[0].total_tokens), (0, 400))
+        self.assertEqual((accounts[0].name, accounts[0].requests, accounts[0].total_tokens), (UNATTRIBUTED, 0, 400))
         users = [user for user in report.users if user.user_profile_id is None]
         self.assertEqual(len(users), 1)
-        self.assertEqual((users[0].username, users[0].total_tokens), ("", 400))
+        self.assertEqual((users[0].username, users[0].total_tokens), (UNATTRIBUTED, 400))
+        models = [model for model in report.models if model.model == UNATTRIBUTED]
+        self.assertEqual(models, [], "every charge names its model")
+
+    def test_every_breakdown_foots(self):
+        """Every scope and filter: each breakdown that the filters don't narrow adds up to the totals."""
+        reports = [
+            self.report(self.user_profile),
+            self.report(self.staff_user_profile),
+            self.report(self.non_admin_user_profile),
+            self.report(self.user_profile, api_key=NO_API_KEY),
+            self.report(self.user_profile, user=self.user_profile.pk),
+            self.report(self.staff_user_profile, api_key=str(self.test_api_key.key_id)),
+            self.report(self.staff_user_profile, user=self.non_admin_user_profile.pk),
+        ]
+        for report in reports:
+            with self.subTest(scope=report.scope, user=report.user, api_key=report.api_key):
+                if report.user is None:
+                    assert_foots(self, report.users, report.totals, TOTALS_FIELDS, "users")
+                if report.api_key is None:
+                    assert_foots(self, report.api_keys, report.totals, TOTALS_FIELDS, "api_keys")
+                assert_foots(self, report.accounts, report.totals, TOTALS_FIELDS, "accounts")
+                assert_foots(self, report.models, report.totals, TOKEN_FIELDS, "models")
 
     def test_an_account_administrator_sees_their_account(self):
         report = self.report(self.staff_user_profile)
@@ -217,7 +243,7 @@ class TestUsageReport(ProxyTestBase):
         self.assertEqual(keys[key_id].name, KEY_NAME)
         self.assertEqual((keys[key_id].requests, keys[key_id].errors), (2, 1))
         self.assertEqual((keys[None].requests, keys[None].errors), (3, 1))
-        self.assertEqual(keys[None].name, "")
+        self.assertEqual(keys[None].name, UNATTRIBUTED)
 
     def test_requests_without_a_key(self):
         report = self.report(self.staff_user_profile, api_key=NO_API_KEY)

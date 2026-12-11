@@ -291,6 +291,8 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         workbench=links["workbench"],
         orchestrators=links.get("orchestrators"),
         api_keys=links["api_keys"],
+        cli_activity=links["cli_activity"],
+        reports=links["reports"],
         custom_domains=links.get("custom_domains"),
         extensions=links.get("extensions"),
         plugins=links.get("plugins"),

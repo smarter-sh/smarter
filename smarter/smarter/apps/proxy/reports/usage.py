@@ -83,6 +83,7 @@ from smarter.lib.reports.periods import (
     report_range,
     today_utc,
 )
+from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
@@ -93,6 +94,11 @@ Key = TypeVar("Key", bound=Hashable)
 
 TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens", "cost")
 """The fields of :class:`~smarter.apps.proxy.api.web.reports.usage_contract.ProxyUsageTotals` that charges sum."""
+
+TOTALS_FIELDS = ("requests", "errors") + TOKEN_FIELDS
+"""Every field of :class:`~smarter.apps.proxy.api.web.reports.usage_contract.ProxyUsageTotals`."""
+
+Row = TypeVar("Row", bound=ProxyUsageTotals)
 
 
 ###############################################################################
@@ -172,6 +178,37 @@ def merged(counts: Mapping[Key, tuple[int, int]], tokens: Mapping[Key, SmarterDi
             totals[name] = 0
         totals.update(tokens.get(value, {}))
         retval[value] = totals
+    return retval
+
+
+def empty_totals() -> SmarterDictType:
+    """Every field of a total, at zero."""
+    retval: SmarterDictType = {}
+    for name in TOTALS_FIELDS:
+        retval[name] = 0
+    retval["cost"] = 0.0
+    return retval
+
+
+def add_totals(totals: SmarterDictType, more: Mapping[str, object]) -> None:
+    """
+    Add one row's totals to another's.
+
+    :param totals: The totals to add to, changed in place.
+    :param more: The :data:`TOTALS_FIELDS` to add.
+    """
+    for name in TOTALS_FIELDS:
+        totals[name] += more.get(name, 0)  # type: ignore[operator]
+
+
+def costliest_rows(rows: list[Row]) -> list[Row]:
+    """
+    Breakdown rows, the costliest first, then the most requested, then the most tokens.
+
+    :param rows: The rows.
+    :returns: The rows, sorted.
+    """
+    retval = sorted(rows, key=lambda row: (-row.cost, -row.requests, -row.total_tokens))
     return retval
 
 
@@ -273,14 +310,20 @@ def sum_periods(periods: list[ProxyUsagePeriod]) -> ProxyUsageTotals:
     return retval
 
 
-def report_users(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> list[ProxyUsageUser]:
+def report_users(
+    entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None
+) -> list[ProxyUsageUser]:
     """
     Each user's usage, the costliest first.
 
+    The requests of anonymous callers and deleted users, the tokens of unjournaled requests, and the part of the
+    totals that no user can be named for, e.g. those of charges deleted once they were aggregated, are one entry,
+    with a null id and the username :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param entries: The entries.
     :param charges: The charges.
-    :returns: One entry per user; the tokens of unjournaled requests, or of deleted users, are one entry, with a
-        null id.
+    :param totals: The report's totals; None when the users aren't meant to add up to them: a report of one user.
+    :returns: One entry per user, and one for the unattributed usage, if there is any.
     """
     counts = entry_counts(entries, "user_id")
     rows = grouped(charges, USER_COLUMN)
@@ -292,22 +335,36 @@ def report_users(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> li
     totals_by_user = merged(counts, tokens)
     profiles = first_profiles(totals_by_user)
     retval: list[ProxyUsageUser] = []
-    for user_id_key, totals in costliest_first(totals_by_user.items()):
+    unattributed = empty_totals()
+    for user_id_key, user_totals in totals_by_user.items():
         profile = profiles.get(user_id_key)
         if profile is None:
-            retval.append(ProxyUsageUser(user_profile_id=None, username="", **totals))
+            add_totals(unattributed, user_totals)
             continue
-        retval.append(ProxyUsageUser(user_profile_id=profile["id"], username=profile["user__username"], **totals))
-    return retval
+        retval.append(ProxyUsageUser(user_profile_id=profile["id"], username=profile["user__username"], **user_totals))
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProxyUsageUser(user_profile_id=None, username=UNATTRIBUTED, **values),
+    )
+    return costliest_rows(retval)
 
 
-def report_api_keys(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> list[ProxyUsageApiKey]:
+def report_api_keys(
+    entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None
+) -> list[ProxyUsageApiKey]:
     """
     Each Smarter API key's usage, the costliest first.
 
+    The requests without a key, and the part of the totals that no key can be named for, are one entry, with a null
+    key id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param entries: The entries.
     :param charges: The charges.
-    :returns: One entry per key; the requests without a key are one entry, with a null key id.
+    :param totals: The report's totals; None when the keys aren't meant to add up to them: a report of one key.
+    :returns: One entry per key, and one for the unattributed usage, if there is any.
     """
     counts: dict[Optional[str], tuple[int, int]] = {}
     for locator, count in entry_counts(entries, "api_key_locator").items():
@@ -318,21 +375,37 @@ def report_api_keys(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) ->
     totals_by_key = merged(counts, tokens)
     api_keys = resolve_api_keys(totals_by_key)
     retval: list[ProxyUsageApiKey] = []
-    for locator, totals in costliest_first(totals_by_key.items()):
+    unattributed = empty_totals()
+    for locator, key_totals in totals_by_key.items():
         api_key = api_keys[locator]
-        retval.append(ProxyUsageApiKey(key_id=api_key.key_id, name=api_key.name, **totals))
-    return retval
+        if api_key.key_id is None:
+            add_totals(unattributed, key_totals)
+            continue
+        retval.append(ProxyUsageApiKey(key_id=api_key.key_id, name=api_key.name, **key_totals))
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProxyUsageApiKey(key_id=None, name=UNATTRIBUTED, **values),
+    )
+    return costliest_rows(retval)
 
 
-def report_accounts(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> list[ProxyUsageAccount]:
+def report_accounts(
+    entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None
+) -> list[ProxyUsageAccount]:
     """
     Each account's usage, the costliest first.
 
-    A request's account is its user's: the account of the user's profile.
+    A request's account is its user's: the account of the user's profile. The usage of no account, or a deleted one,
+    the tokens of unjournaled requests, and the part of the totals that no account can be named for are one entry,
+    with a null account id, no account number and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 
     :param entries: The entries.
     :param charges: The charges.
-    :returns: One entry per account; the tokens of unjournaled requests are one entry, with a null account id.
+    :param totals: The report's totals; None to leave out the part that the entries and charges don't count.
+    :returns: One entry per account, and one for the unattributed usage, if there is any.
     """
     user_counts = entry_counts(entries, "user_id")
     profiles = first_profiles(user_counts)
@@ -352,15 +425,25 @@ def report_accounts(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) ->
     for account_row in Account.objects.filter(id__in=ids).values("id", "account_number", "company_name"):
         names[account_row["id"]] = dict(account_row)
     retval: list[ProxyUsageAccount] = []
-    for account_id, totals in costliest_first(totals_by_account.items()):
+    unattributed = empty_totals()
+    for account_id, account_totals in totals_by_account.items():
         found = names.get(account_id)
         if found is None:
-            retval.append(ProxyUsageAccount(account_id=None, account_number="", name="", **totals))
+            add_totals(unattributed, account_totals)
             continue
         account_number = found["account_number"] or ""
         name = found["company_name"] or ""
-        retval.append(ProxyUsageAccount(account_id=found["id"], account_number=account_number, name=name, **totals))
-    return retval
+        retval.append(
+            ProxyUsageAccount(account_id=found["id"], account_number=account_number, name=name, **account_totals)
+        )
+    with_unattributed(
+        retval,
+        unattributed,
+        totals,
+        TOTALS_FIELDS,
+        lambda values: ProxyUsageAccount(account_id=None, account_number="", name=UNATTRIBUTED, **values),
+    )
+    return costliest_rows(retval)
 
 
 def locator_account_id(record_locator: Optional[str]) -> Optional[int]:
@@ -374,18 +457,24 @@ def locator_account_id(record_locator: Optional[str]) -> Optional[int]:
     return retval
 
 
-def report_models(charges: QuerySet[Charge]) -> list[ProxyUsageLlmModel]:
+def report_models(charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None) -> list[ProxyUsageLlmModel]:
     """
     Each LLM model's usage, the costliest first: its calls, the guardrails' included, as its requests.
 
+    The models' requests are calls, not the report's requests, so only their :data:`TOKEN_FIELDS` add up to the
+    totals. The tokens that no model can be named for, e.g. those of charges deleted once they were aggregated, are
+    one entry, with the model :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+
     :param charges: The charges.
-    :returns: One entry per model.
+    :param totals: The report's totals; None to leave out the tokens that the charges don't count.
+    :returns: One entry per model, and one for the unattributed tokens, if there are any.
     """
     retval: list[ProxyUsageLlmModel] = []
     for row in grouped(charges, "model"):
-        totals = token_totals(row)
-        retval.append(ProxyUsageLlmModel(model=row["model"], requests=row["requests"], errors=0, **totals))
-    return retval
+        row_totals = token_totals(row)
+        retval.append(ProxyUsageLlmModel(model=row["model"], requests=row["requests"], errors=0, **row_totals))
+    with_unattributed(retval, {}, totals, TOKEN_FIELDS, lambda values: ProxyUsageLlmModel(model=UNATTRIBUTED, **values))
+    return costliest_rows(retval)
 
 
 def report_statuses(entries: QuerySet[SAMJournal]) -> list[ProxyUsageStatus]:
@@ -427,6 +516,11 @@ def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery
     if scope == "all" and query.user is None and query.api_key is None:
         whole = proxy
     periods = report_periods(filtered_entries, filtered_charges, query.granularity, start, end, whole)
+    totals = sum_periods(periods)
+    # a whole report's totals count every charge, aggregated or not; its breakdowns, the charges that are kept. Each
+    # breakdown that the filters don't narrow names the rest as unattributed, so that it adds up to the totals.
+    users_totals = totals if query.user is None else None
+    api_keys_totals = totals if query.api_key is None else None
     report = ProxyUsageReport(
         proxy_id=proxy.pk,
         proxy_name=proxy.name,
@@ -436,12 +530,12 @@ def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery
         user=query.user,
         api_key=query.api_key,
         scope=scope,
-        totals=sum_periods(periods),
+        totals=totals,
         periods=periods,
-        users=report_users(entries_by_key, charges_by_key),
-        api_keys=report_api_keys(entries_by_user, charges_by_user),
-        accounts=report_accounts(filtered_entries, filtered_charges),
-        models=report_models(filtered_charges),
+        users=report_users(entries_by_key, charges_by_key, users_totals),
+        api_keys=report_api_keys(entries_by_user, charges_by_user, api_keys_totals),
+        accounts=report_accounts(filtered_entries, filtered_charges, totals),
+        models=report_models(filtered_charges, totals),
         statuses=report_statuses(filtered_entries),
     )
     return report
@@ -449,9 +543,13 @@ def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery
 
 __all__ = [
     "TOKEN_FIELDS",
+    "TOTALS_FIELDS",
     "ProxyUsageQueryError",
     "build_report",
+    "add_totals",
     "costliest_first",
+    "costliest_rows",
+    "empty_totals",
     "merged",
     "proxy_charges",
     "proxy_entries",

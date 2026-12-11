@@ -173,6 +173,8 @@ def sidebar_context() -> SmarterDictType:
     context = {
         "sidebar": {
             "dashboard": console_reverse(DashboardReverseNames.namespace, DashboardReverseNames.dashboard),
+            "cli_activity": console_reverse(DashboardReverseNames.namespace, DashboardReverseNames.cli_activity),
+            "reports": console_reverse(DashboardReverseNames.namespace, DashboardReverseNames.reports),
             "workbench": console_reverse(PromptReverseNames.namespace, PromptReverseNames.listview),
             "budgets": console_reverse(BudgetReverseNames.namespace, BudgetReverseNames.listview),
             "infrastructure_resources": console_reverse(

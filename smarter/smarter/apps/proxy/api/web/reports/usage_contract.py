@@ -61,31 +61,61 @@ class ProxyUsagePeriod(ProxyUsageTotals):
 class ProxyUsageUser(ProxyUsageTotals):
     """One user's usage over the report's range."""
 
-    user_profile_id: Optional[int] = Field(..., description="The user's profile id, or null if it was deleted.")
-    username: str
+    user_profile_id: Optional[int] = Field(
+        ..., description="The user's profile id, or null for the usage that no user can be named for."
+    )
+    username: str = Field(
+        ...,
+        description=(
+            "The user's username; '(not attributed)' for the usage that no user can be named for: anonymous "
+            "requests, deleted users and tokens that weren't journaled, so that the users add up to the totals."
+        ),
+    )
 
 
 class ProxyUsageApiKey(ProxyUsageTotals):
     """One Smarter API key's usage over the report's range."""
 
-    key_id: Optional[str] = Field(..., description="The key's public identifier, or null for requests without a key.")
-    name: str = Field(..., description="The key's name, or empty for requests without a key.")
+    key_id: Optional[str] = Field(
+        ..., description="The key's public identifier, or null for the usage that no key can be named for."
+    )
+    name: str = Field(
+        ...,
+        description=(
+            "The key's name; '(not attributed)' for the usage that no key can be named for, requests without a key "
+            "and tokens that weren't journaled, so that the keys add up to the totals."
+        ),
+    )
 
 
 class ProxyUsageAccount(ProxyUsageTotals):
     """One account's usage over the report's range."""
 
     account_id: Optional[int] = Field(
-        ..., description="The account's id, or null if it was deleted, or the requests were not journaled."
+        ..., description="The account's id, or null for the usage that no account can be named for."
     )
-    account_number: str
-    name: str = Field(..., description="The account's company name.")
+    account_number: str = Field(..., description="The account's number, or empty for the unattributed usage.")
+    name: str = Field(
+        ...,
+        description=(
+            "The account's company name; '(not attributed)' for the usage that no account can be named for: "
+            "anonymous requests, deleted accounts and tokens that weren't journaled, so that the accounts add up to "
+            "the totals."
+        ),
+    )
 
 
 class ProxyUsageLlmModel(ProxyUsageTotals):
     """One LLM model's usage over the report's range."""
 
-    model: str = Field(..., description="The model that answered, or empty for requests that no model answered.")
+    model: str = Field(
+        ...,
+        description=(
+            "The model that answered, or empty for requests that no model answered; '(not attributed)' for the "
+            "tokens that no model can be named for, so that the models' tokens and cost add up to the totals. A "
+            "model's requests are its calls, so they don't."
+        ),
+    )
 
 
 class ProxyUsageStatus(ProxyUsageModel):

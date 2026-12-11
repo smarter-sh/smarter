@@ -37,14 +37,17 @@ from smarter.lib.reports.engine.contract import (
     ResourceUsageTotals,
 )
 from smarter.lib.reports.engine.usage import (
+    CALL_FIELDS,
+    TOTALS_FIELDS,
     UNATTRIBUTED_USERNAME,
     ResourceReportKind,
     build_history_page,
     build_summary,
     build_usage_report,
-    remainder_of,
 )
 from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.reports.remainder import UNATTRIBUTED
+from smarter.lib.reports.tests.footing import assert_foots
 
 from .base_classes import END, JUDGE_MODEL, START, Call, ResourceReportsTestBase, at
 
@@ -146,6 +149,7 @@ class TestLLMClientUsageReport(ResourceReportsScenario):
         self.assertEqual(api_keys[str(self.api_key.key_id)].requests, 2)
         self.assertEqual(api_keys[str(self.api_key.key_id)].calls, 2)
         self.assertEqual(api_keys[None].requests, 4)
+        self.assertEqual(api_keys[None].name, UNATTRIBUTED)
         accounts = {account.account_id: account for account in report.accounts}
         self.assertEqual(accounts[self.account.pk].requests, 5)
         self.assertEqual(accounts[self.other_account.pk].calls, 1)  # type: ignore[attr-defined]
@@ -201,6 +205,56 @@ class TestLLMClientUsageReport(ResourceReportsScenario):
         self.assertEqual(by_user.totals.calls, 1)
         nobody = self.usage(LLMCLIENT_REPORTS, self.llmclient, user=0)
         self.assertEqual(nobody.totals.requests, 0)
+
+    def assert_breakdowns_foot(self, report: ResourceUsageReport) -> None:
+        """
+        Assert that each breakdown that the report's filters don't narrow adds up to its totals.
+
+        :param report: The report.
+        """
+        if report.user is None and "users" in report.breakdowns:
+            assert_foots(self, report.users, report.totals, TOTALS_FIELDS, "users")
+        if report.api_key is None and "apiKeys" in report.breakdowns:
+            assert_foots(self, report.api_keys, report.totals, TOTALS_FIELDS, "api_keys")
+        if "accounts" in report.breakdowns:
+            assert_foots(self, report.accounts, report.totals, TOTALS_FIELDS, "accounts")
+        for name in ("models", "providers", "sources"):
+            if name in report.breakdowns:
+                assert_foots(self, getattr(report, name), report.totals, CALL_FIELDS, name)
+
+    def test_every_breakdown_foots(self):
+        """Every scope, filter and kind: the unjournaled call is each breakdown's unattributed row."""
+        reports = [
+            self.usage(LLMCLIENT_REPORTS, self.llmclient),
+            self.usage(LLMCLIENT_REPORTS, self.llmclient, self.staff_user_profile),
+            self.usage(LLMCLIENT_REPORTS, self.llmclient, self.non_admin_user_profile),
+            self.usage(LLMCLIENT_REPORTS, self.llmclient, api_key=str(self.api_key.key_id)),
+            self.usage(LLMCLIENT_REPORTS, self.llmclient, api_key=NO_API_KEY),
+            self.usage(LLMCLIENT_REPORTS, self.llmclient, user=self.non_admin_user_profile.pk),
+            self.usage(API_KEY_REPORTS, self.api_key),
+            self.usage(CUSTOM_DOMAIN_REPORTS, self.custom_domain),
+            self.usage(MCPCLIENT_REPORTS, self.mcpclient),
+            self.usage(PLUGIN_REPORTS, self.plugin),
+        ]
+        for report in reports:
+            with self.subTest(kind=report.kind, scope=report.scope, user=report.user, api_key=report.api_key):
+                self.assert_breakdowns_foot(report)
+
+    def test_the_unattributed_rows(self):
+        """The superuser's unjournaled call names no key, account or provider."""
+        report = self.usage(LLMCLIENT_REPORTS, self.llmclient)
+        unattributed_key = [api_key for api_key in report.api_keys if api_key.key_id is None]
+        self.assertEqual([api_key.name for api_key in unattributed_key], [UNATTRIBUTED])
+        self.assertEqual(unattributed_key[0].requests, 4, "the requests without a key")
+        self.assertEqual(unattributed_key[0].calls, 5, "and the unjournaled call")
+        unattributed_account = [account for account in report.accounts if account.account_id is None]
+        self.assertEqual([(account.name, account.calls) for account in unattributed_account], [(UNATTRIBUTED, 1)])
+        self.assertEqual(unattributed_account[0].account_number, "")
+        unattributed = [row for row in report.providers if row.name == UNATTRIBUTED]
+        self.assertEqual([(row.kind, row.id, row.calls, row.requests) for row in unattributed], [("", None, 1, 0)])
+        sources = [source.name for source in report.sources]
+        self.assertNotIn(UNATTRIBUTED, sources, "an LLMClient's own charge names it, journaled or not")
+        self.assertNotIn(UNATTRIBUTED, [model.model for model in report.models], "every charge names its model")
 
     def test_invalid_queries(self):
         with self.assertRaises(UsageQueryError):
@@ -395,15 +449,6 @@ class TestHelpers(ResourceReportsTestBase):
         ).annotate(provider_locator=call_sibling_locator("provider"))
         found = {charge.total_tokens: charge.provider_locator for charge in charges}  # type: ignore[attr-defined]
         self.assertEqual(found, {12: self.provider.record_locator, 24: self.judge_provider.record_locator})
-
-    def test_remainder_of_is_never_negative(self):
-        totals = ResourceUsageTotals(requests=1, calls=2, total_tokens=10, cost=0.5)
-        rows = [{"requests": 3, "calls": 1, "total_tokens": 4, "cost": 0.1}]
-        remainder = remainder_of(totals, rows)
-        self.assertEqual(remainder["requests"], 0)
-        self.assertEqual(remainder["calls"], 1)
-        self.assertEqual(remainder["total_tokens"], 6)
-        self.assertAlmostEqual(remainder["cost"], 0.4)
 
     def test_readable_extensions(self):
         """A user sees the Extensions available to their account; a superuser, every one."""

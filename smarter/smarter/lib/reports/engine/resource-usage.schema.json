@@ -396,10 +396,11 @@
               "type": "null"
             }
           ],
-          "description": "The account's id, or null if it was deleted.",
+          "description": "The account's id, or null for the usage that no account can be named for.",
           "title": "Accountid"
         },
         "accountNumber": {
+          "description": "The account's number, or empty for the unattributed usage.",
           "title": "Accountnumber",
           "type": "string"
         },
@@ -427,7 +428,7 @@
           "type": "integer"
         },
         "name": {
-          "description": "The account's company name.",
+          "description": "The account's company name; '(not attributed)' for the usage that no account can be named for: anonymous requests, deleted accounts and calls that weren't journaled, so that the accounts add up to the totals.",
           "title": "Name",
           "type": "string"
         },
@@ -506,11 +507,11 @@
               "type": "null"
             }
           ],
-          "description": "The key's public identifier, or null for requests without a key.",
+          "description": "The key's public identifier, or null for the usage that no key can be named for.",
           "title": "Keyid"
         },
         "name": {
-          "description": "The key's name, or empty for requests without a key.",
+          "description": "The key's name; '(not attributed)' for the usage that no key can be named for, requests without a key and calls that weren't journaled, so that the keys add up to the totals.",
           "title": "Name",
           "type": "string"
         },
@@ -612,7 +613,7 @@
           "type": "integer"
         },
         "model": {
-          "description": "The model that answered, or empty if the provider named none.",
+          "description": "The model that answered, or empty if the provider named none; '(not attributed)' for the calls that no model can be named for, so that the models' calls, tokens and cost add up to the totals. A request that called two models counts in both, so their requests don't.",
           "title": "Model",
           "type": "string"
         },
@@ -839,16 +840,16 @@
               "type": "null"
             }
           ],
-          "description": "The resource's id, or null if it was deleted.",
+          "description": "The resource's id, or null if it was deleted, or for the unattributed calls.",
           "title": "Id"
         },
         "kind": {
-          "description": "The resource's kind, as its record locator names it: llmclient, proxy, guardrail, provider, pluginmeta (a plugin), mcpclient, extension or vectorsearch.",
+          "description": "The resource's kind, as its record locator names it: llmclient, proxy, guardrail, provider, pluginmeta (a plugin), mcpclient, extension or vectorsearch; empty for the unattributed calls.",
           "title": "Kind",
           "type": "string"
         },
         "name": {
-          "description": "The resource's name, or empty if it was deleted.",
+          "description": "The resource's name, or empty if it was deleted; '(not attributed)' for the calls that no Provider or source can be named for, e.g. those that weren't journaled, so that their calls, tokens and cost add up to the totals.",
           "title": "Name",
           "type": "string"
         },

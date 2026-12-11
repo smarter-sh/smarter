@@ -210,6 +210,10 @@ class ConsoleSidebar(ConsoleSessionModel):
     workbench: str = Field(..., description="The LLMClients list, the Prompt Engineer's Workbench.")
     orchestrators: Optional[str] = Field(..., description="The Orchestrators list, while orchestrators are enabled.")
     api_keys: str = Field(..., description="The API Keys list.")
+    cli_activity: str = Field(..., description="The CLI Activity page: the cli's usage reports and history.")
+    reports: str = Field(
+        ..., description="The Reports page: the usage reports of every kind of resource, and the cli's, in one place."
+    )
     custom_domains: Optional[str] = Field(..., description="The Custom Domains list, while Custom Domains are enabled.")
     extensions: Optional[str] = Field(..., description="The Extensions console, while LLMTools are enabled.")
     plugins: Optional[str] = Field(..., description="The LLM Tools list, while LLMTools are enabled.")
