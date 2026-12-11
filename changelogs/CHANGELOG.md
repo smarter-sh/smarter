@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.5.1](https://github.com/smarter-sh/smarter/compare/v1.5.0...v1.5.1) (2026-12-11)
+
+### Bug Fixes
+
+* bump to v1.7.0 ([97c70b3](https://github.com/smarter-sh/smarter/commit/97c70b338ece05250773ef84134828009b858395))
+
 ## [1.5.0](https://github.com/smarter-sh/smarter/compare/v1.4.1...v1.5.0) (2026-12-11)
 
 ### Features
