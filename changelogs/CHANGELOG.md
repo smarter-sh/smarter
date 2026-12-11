@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.5.3](https://github.com/smarter-sh/smarter/compare/v1.5.2...v1.5.3) (2026-12-11)
+
+### Bug Fixes
+
+* **account:** add account and user reports to the reports api ([7a37e6b](https://github.com/smarter-sh/smarter/commit/7a37e6bc76cf79a6cf1295e7bc4a1f2319b2edad))
+* **account:** answer a bad report range without the exception text ([7ab1eae](https://github.com/smarter-sh/smarter/commit/7ab1eaec5c9c4a6863ec452661a20e590f377f87))
+* bump to v1.7.2 ([f736e2c](https://github.com/smarter-sh/smarter/commit/f736e2c0bd516bdb093a1e894a6b41ca7b52642c))
+
 ## [1.5.2](https://github.com/smarter-sh/smarter/compare/v1.5.1...v1.5.2) (2026-12-11)
 
 ### Bug Fixes
