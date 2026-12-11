@@ -18,6 +18,9 @@ from smarter.apps.proxy.reports.usage import (
 )
 from smarter.apps.proxy.services import Usage
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.journal.context import new_journal_key
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
+from smarter.lib.journal.tasks.entries import SAMJournalEntryRecord, write_journal_entry
 from smarter.lib.reports.contract import NO_API_KEY
 from smarter.lib.reports.scope import usage_scope
 
@@ -63,6 +66,21 @@ class TestUsageReport(ProxyTestBase):
         create_request(proxy, cls.user_profile, datetime(2026, 12, 8, 12), 300, "0.03", model="gpt-5-mini")
         create_request(proxy, cls.other_user_profile, datetime(2026, 12, 2, 12), 5000, "0.50")
         create_request(proxy, cls.user_profile, datetime(2026, 11, 30, 23, 59), 7000, "0.70")
+        # a cli apply of the Proxy names it too, but is not one of its requests: the reports count passthroughs only.
+        write_journal_entry(
+            SAMJournalEntryRecord(
+                key=new_journal_key(),
+                resource_locator=proxy.record_locator,
+                api_key_locator="",
+                created_at=datetime(2026, 12, 2, 9, tzinfo=dt_timezone.utc),
+                user_id=cls.staff_user.pk,
+                thing=SmarterJournalThings.PROXY.value,
+                command=SmarterJournalCliCommands.APPLY.value,
+                status_code=200,
+                request={},
+                response={},
+            )
+        )
         # charged while the journal was off: no journal key, so no entry and no siblings.
         unjournaled = Usage(200, 200, 400, "gpt-6-luna")
         when = datetime(2026, 12, 5, 6, tzinfo=dt_timezone.utc)

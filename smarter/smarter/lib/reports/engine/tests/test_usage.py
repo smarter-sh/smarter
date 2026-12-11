@@ -7,7 +7,8 @@ The prompts of May 2033, of the test LLMClient (:class:`~smarter.lib.reports.eng
    MCPClient;
 2. day 2, the account's administrator, with the API key: two calls, and a call of the Extension;
 3. day 3, the non-admin: failed (500) before any call;
-4. day 4, the administrator, with the API key: a cli ``apply``, without calls;
+4. day 4, the administrator, with the API key: a cli ``apply``, without calls (day 2's prompt, sent with the cli,
+   also left the cli's own ``Prompt`` and ``ChatConfig`` entries, which name the LLMClient but aren't its requests);
 5. day 10, a user of another account: one call;
 6. day 11, the superuser, while the journal was off: one call, with no entry and no journal key;
 7. day 12, the non-admin: one call and a call of the MCPClient, then failed (502).
@@ -70,6 +71,9 @@ class ResourceReportsScenario(ResourceReportsTestBase):
         )
         cls.record_prompt(cls.non_admin_user_profile, at(3), calls=(), status=500)
         cls.record_prompt(cls.staff_user_profile, at(4), calls=(), api_key=cls.api_key, command="apply")
+        # day 2's prompt was sent with the cli: its own entries name the LLMClient too, but aren't its requests.
+        cls.record_prompt(cls.staff_user_profile, at(2), calls=(), api_key=cls.api_key, thing="Prompt")
+        cls.record_prompt(cls.staff_user_profile, at(2), calls=(), api_key=cls.api_key, thing="ChatConfig")
         cls.record_prompt(cls.other_user_profile, at(10), calls=(Call(400, 80, "0.05"),))
         cls.record_prompt(cls.user_profile, at(11), calls=(Call(1000, 0, "0.1"),), journaled=False)
         cls.record_prompt(
@@ -228,7 +232,8 @@ class TestOtherUsageReports(ResourceReportsScenario):
         llmclient_report = self.usage(LLMCLIENT_REPORTS, self.llmclient)
         self.assertEqual(report.totals, llmclient_report.totals)
         self.assertEqual([(source.kind, source.calls) for source in report.sources], [("llmclient", 7)])
-        self.assertEqual(CUSTOM_DOMAIN_REPORTS.locators(self.custom_domain), [self.llmclient.record_locator])
+        expected = [self.custom_domain.record_locator, self.llmclient.record_locator]
+        self.assertEqual(CUSTOM_DOMAIN_REPORTS.locators(self.custom_domain), expected)
 
     def test_an_mcpclients_report(self):
         """A tool's calls, the prompts that made them, and the LLMClient that sent them."""

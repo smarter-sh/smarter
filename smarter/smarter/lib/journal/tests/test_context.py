@@ -8,6 +8,7 @@ from smarter.lib.journal.context import (
     current_resource_locator,
     journal_context,
     journal_is_enabled,
+    journal_resource,
     new_journal_key,
 )
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
@@ -99,4 +100,28 @@ class TestJournalContext(SmarterTestBase):
             with journal_context(LLMCLIENT_LOCATOR):
                 raise ValueError("the request failed")
         self.assertIsNone(current_journal_key())
+        self.assertEqual(current_resource_locator(), "")
+
+    def test_journal_resource_names_the_resource_and_keeps_the_key(self):
+        """A journal resource names the entry's resource, keeps the current key, and restores the outer resource."""
+        self.journal_on()
+        with journal_context(LLMCLIENT_LOCATOR) as key:
+            with journal_resource(PROXY_LOCATOR):
+                self.assertEqual(current_journal_key(), key)
+                self.assertEqual(current_resource_locator(), PROXY_LOCATOR)
+            self.assertEqual(current_resource_locator(), LLMCLIENT_LOCATOR)
+        with journal_resource(PROXY_LOCATOR):
+            self.assertIsNone(current_journal_key())
+            self.assertEqual(current_resource_locator(), PROXY_LOCATOR)
+        self.assertEqual(current_resource_locator(), "")
+
+    def test_an_empty_journal_resource_keeps_the_current_one(self):
+        with journal_context(LLMCLIENT_LOCATOR):
+            with journal_resource(""):
+                self.assertEqual(current_resource_locator(), LLMCLIENT_LOCATOR)
+
+    def test_journal_resource_is_restored_after_an_exception(self):
+        with self.assertRaises(ValueError):
+            with journal_resource(PROXY_LOCATOR):
+                raise ValueError("the command failed")
         self.assertEqual(current_resource_locator(), "")

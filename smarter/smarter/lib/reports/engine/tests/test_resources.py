@@ -1,6 +1,10 @@
 """Test :mod:`smarter.lib.reports.engine.resources`: the resources that record locators name."""
 
-from smarter.lib.reports.engine.resources import kind_of, resolve_resources
+from smarter.lib.reports.engine.resources import (
+    kind_of,
+    locator_models,
+    resolve_resources,
+)
 
 from .base_classes import ResourceReportsTestBase
 
@@ -39,3 +43,21 @@ class TestResources(ResourceReportsTestBase):
         self.assertEqual(set(resolved), {"widget-abc", "llmclient-zzzzzzzz"})
         self.assertEqual((resolved["widget-abc"].kind, resolved["widget-abc"].resource_id), ("widget", None))
         self.assertEqual(resolved["llmclient-zzzzzzzz"].name, "")
+
+    def test_any_kind_of_resource(self):
+        """A kind that the reports don't name otherwise, e.g. a Secret or an API key, is resolved too."""
+        secret = self.secret.record_locator
+        api_key = self.api_key.record_locator
+        resolved = resolve_resources([secret, api_key])
+        self.assertEqual((resolved[secret].kind, resolved[secret].resource_id), ("secret", self.secret.pk))
+        self.assertEqual(resolved[secret].name, self.secret.name)
+        self.assertEqual((resolved[api_key].kind, resolved[api_key].name), ("smarterauthtoken", self.api_key.name))
+        self.assertIsNone(resolved[api_key].resource_id)
+
+    def test_locator_models(self):
+        """Every model with record locators, with the field that names it, if it has one."""
+        models = locator_models()
+        self.assertEqual(models["secret"][1], "name")
+        self.assertEqual(models["extension"][1], "display_name")
+        self.assertEqual(models["provider"][1], "name")
+        self.assertEqual(models["charge"][1], "", "a charge has no name")

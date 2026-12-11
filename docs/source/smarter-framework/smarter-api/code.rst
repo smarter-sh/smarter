@@ -8,5 +8,6 @@ Class Reference
    code/cli
    code/commands
    code/enum
+   code/reports
    code/signals
    code/urls

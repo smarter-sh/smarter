@@ -34,6 +34,13 @@ Nothing is recorded for the reports alone: they read what Smarter keeps anyway.
 A request's charges carry the key of its journal entry, so a report can say who made each call, from which account,
 with which key, through which Provider and model, and from which LLMClient, Proxy or guardrail.
 
+A cli command that is sent to one resource, ``apply``, ``describe``, ``delete``, ``deploy``, ``undeploy`` or ``logs``,
+names that resource in its entry too, so a resource's report also counts the commands that changed or read it, e.g.
+an LLMClient's ``apply`` beside its ``prompt``, and a Custom Domain's report counts its own commands besides those of
+its LLMClients and Proxies. Entries recorded before resources were named this way count only toward the reports that
+read charges. A ``smarter prompt`` from the cli counts once, as the LLMClient's prompt, although it journals a request
+of its own.
+
 The reports
 -----------
 
@@ -104,3 +111,40 @@ Their query strings, each field optional:
 An invalid query is a 400, with the reason, and a resource that the user may not read is a 404. The answers' JSON
 Schema is ``resource-usage.schema.json``, which ``make resource-usage-contract`` writes, and from which the web console
 generates its types. How the reports are built is in :doc:`/smarter-framework/developer-reference/lib/reports`.
+
+CLI activity
+------------
+
+The cli's own reports describe how the Smarter api is used, across every kind of resource, rather than one
+resource's usage. They are read on demand too:
+
+- **Usage**: the cli requests per day, week, month or year, with each period's errors, users, new users and
+  commands, the range's totals (requests, errors, users, API keys, accounts and anonymous requests), and its
+  breakdowns: commands with their users, kinds of resource with their commands, users with when each first and last
+  used the cli, API keys, accounts (for a superuser), failed requests by HTTP status, the commands that failed most,
+  and the resources that the commands were sent to, with how many of their requests changed them. A user is new in
+  the period of their first cli request ever, not of the range.
+- **History**: the cli requests one by one, newest first, read like a resource's history, each with what it was sent
+  to (the resource's kind, name and record locator) and its message, e.g. the error that it answered.
+
+A cli request is a journal entry whose command is one of the cli's: ``apply``, ``delete``, ``deploy``, ``describe``,
+``get``, ``logs``, ``undeploy``, ``whoami`` and the others that :doc:`/smarter-framework/smarter-cli` sends. A
+``smarter prompt`` counts once. The web console reaches the same api, so its requests are counted as well. A deleted
+resource keeps its record locator in the reports, but has no name.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Report
+     - Path
+     - Query string, each field optional
+   * - Usage
+     - ``/api/web/cli/reports/usage/``
+     - ``granularity``, ``start``, ``end``, ``user``, ``apiKey``, ``command`` and ``thing`` (a kind, e.g. ``Secret``)
+   * - History
+     - ``/api/web/cli/reports/history/``
+     - ``before``, ``limit``, ``user``, ``apiKey``, ``command``, ``thing``, ``resource`` (a record locator),
+       ``errorsOnly`` and ``changesOnly`` (only ``apply``, ``delete``, ``deploy`` and ``undeploy``)
+
+Who sees what follows the account, as for the resources' reports. Their JSON Schema is ``cli-usage.schema.json``,
+which ``make cli-usage-contract`` writes. How they are built is in :doc:`/smarter-framework/smarter-api/code/reports`.

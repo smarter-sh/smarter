@@ -64,6 +64,7 @@ from smarter.apps.account.reports.charges import (
     resource_daily_totals,
     visible_charges,
 )
+from smarter.lib.journal.enum import SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.reports.contract import Granularity, UsageScope
 from smarter.lib.reports.engine.contract import (
@@ -135,6 +136,13 @@ TOOL_CHARGE_TYPES = (ChargeTypes.PLUGIN.value, ChargeTypes.TOOL.value)
 ###############################################################################
 # What a kind of resource counts
 ###############################################################################
+CLI_PROMPT_THINGS = (SmarterJournalThings.PROMPT.value, SmarterJournalThings.PROMPT_CONFIG.value)
+"""The things of a cli prompt's own journal entries, which name the LLMClient that the prompt was sent to.
+
+The LLMClient's own entry of the prompt, whose thing is ``LLMClient``, is the request that its reports count.
+"""
+
+
 class ResourceReportKind:
     """
     What the reports of one kind of resource count, and who may read them.
@@ -267,7 +275,9 @@ class ResourceReportKind:
             ).values("journal_key")
             return SAMJournal.objects.filter(key__in=keys)
         condition = {f"{self.entry_column}__in": locators}
-        retval = SAMJournal.objects.filter(**condition)
+        entries = SAMJournal.objects.filter(**condition)
+        # a cli prompt's own entries name its LLMClient too, but the LLMClient's entry of the prompt is its request.
+        retval = entries.exclude(thing__in=CLI_PROMPT_THINGS)
         return retval
 
 
@@ -1104,7 +1114,8 @@ def summary_last_used(
             retval[row["resource_locator"]] = row["last"]
         return retval
     condition = {f"{kind.entry_column}__in": locators}
-    entries = visible_entries(SAMJournal.objects.filter(**condition), user_profile, scope)
+    requests = SAMJournal.objects.filter(**condition).exclude(thing__in=CLI_PROMPT_THINGS)
+    entries = visible_entries(requests, user_profile, scope)
     rows = entries.values(kind.entry_column).annotate(last=Max("created_at"))
     for row in rows:
         retval[row[kind.entry_column]] = row["last"]
@@ -1151,7 +1162,8 @@ def build_summary(
         all_locators.extend(resource_locators)
     times = {"created_at__gte": first_time, "created_at__lt": after_last_time}
     charges = scoped_charges(kind, all_locators, user_profile, scope, **times)
-    entries = visible_entries(SAMJournal.objects.filter(**times), user_profile, scope)
+    requests = SAMJournal.objects.filter(**times).exclude(thing__in=CLI_PROMPT_THINGS)
+    entries = visible_entries(requests, user_profile, scope)
     request_counts = summary_requests(kind, all_locators, charges, entries)
     calls = summary_calls(all_locators, charges, scope, start, end)
     last_used = summary_last_used(kind, all_locators, user_profile, scope)
@@ -1184,6 +1196,7 @@ def build_summary(
 
 __all__ = [
     "CALL_FIELDS",
+    "CLI_PROMPT_THINGS",
     "PROVIDER_COLUMN",
     "SOURCE_COLUMN",
     "TOOL_CHARGE_TYPES",
