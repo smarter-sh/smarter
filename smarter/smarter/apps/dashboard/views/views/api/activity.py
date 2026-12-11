@@ -33,22 +33,16 @@ from smarter.lib.django.views import SmarterAuthenticatedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 from smarter.lib.journal.contract.models import SAMJournalApiEntry
 from smarter.lib.journal.enum import (
-    SmarterJournalApiResponseErrorKeys,
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
 )
+from smarter.lib.journal.messages import journal_message
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.signals import journal_entry_accessed
 from smarter.lib.typing import SmarterDictType
 
 PAGE_SIZE = 10
 """The entries of a page of the activity."""
-
-MAX_MESSAGE_LENGTH = 200
-"""The longest message of an entry, in characters.
-
-A longer one is truncated.
-"""
 
 TOKEN_COMMANDS = (
     SmarterJournalCliCommands.PROMPT.value,
@@ -95,24 +89,6 @@ class ActivityPage(BaseModel):
     scope: ActivityScope = Field(..., description="Whose activity the user sees.")
     items: list[ActivityItem] = Field(..., description="The page's entries, newest first.")
     pagination: ListViewPagination = Field(..., description="The page's number, size, and the count of every page.")
-
-
-def journal_message(response: object) -> Optional[str]:
-    """
-    The message of a journaled response, or the description of its error.
-
-    :param response: The journaled response's JSON.
-    :returns: The message, truncated to :data:`MAX_MESSAGE_LENGTH`, or None if it has none.
-    """
-    if not isinstance(response, dict):
-        return None
-    message = response.get(SmarterJournalApiResponseKeys.MESSAGE)
-    error = response.get(SmarterJournalApiResponseKeys.ERROR)
-    if not message and isinstance(error, dict):
-        message = error.get(SmarterJournalApiResponseErrorKeys.DESCRIPTION)
-    if not isinstance(message, str):
-        return None
-    return message[:MAX_MESSAGE_LENGTH]
 
 
 def prompt_total_tokens(response: dict) -> Optional[int]:

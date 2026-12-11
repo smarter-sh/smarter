@@ -6,6 +6,7 @@ clone, delete and rename endpoints, and ``listview/extensions/`` for its read-on
 The Extensions pages' React app calls the endpoints under ``extensions/``: see
 :mod:`smarter.apps.llmtool.extension.api.web.urls`. See also :mod:`smarter.apps.api.web` and
 :mod:`smarter.apps.llmtool.views.listview.api`.
+The usage reports of plugins and Extensions are under ``reports/``: :mod:`smarter.apps.llmtool.api.web.reports.urls`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
 console page reverses their urls and passes them to the page's React app, in the attributes of
@@ -16,6 +17,7 @@ its root element, and the app calls them with the browser's Django session and C
 from django.urls import include, path, re_path
 
 from smarter.apps.api.web.const import path_namespace
+from smarter.apps.llmtool.api.web.reports import urls as reports_web_urls
 from smarter.apps.llmtool.const import namespace
 from smarter.apps.llmtool.extension.api.web import urls as extension_web_urls
 from smarter.apps.llmtool.extension.urls import namespace as extension_namespace
@@ -27,6 +29,7 @@ from smarter.apps.llmtool.views.listview.api import (
     PluginListApiView,
 )
 from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace as reports_namespace
 
 app_name = namespace
 
@@ -85,4 +88,5 @@ urlpatterns = [
         name=PluginApiWebReverseNames.rename,
     ),
     path("extensions/", include(extension_web_urls, namespace=extension_namespace)),
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
 ]

@@ -75,6 +75,16 @@ class TestStackademyCourseCatalogueView(TestAccountMixin):
         response = Client().post(self.url, {}, headers={"Authorization": f"Bearer {PASSWORD}"})
         self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
 
+    def test_catalogue_is_read_once(self):
+        """Test that the catalogue file is read once per process, and that filtering doesn't change the cached courses."""
+        courses = stackademy.load_courses(stackademy.STACKADEMY_COURSES)
+        count = len(courses)
+        self.get({"max_cost": "100", "description": "ai"})
+        with mock.patch("builtins.open", side_effect=AssertionError("the catalogue was read again")):
+            again = stackademy.load_courses(stackademy.STACKADEMY_COURSES)
+        self.assertIs(again, courses)
+        self.assertEqual(len(again), count)
+
     def test_invalid_catalogue(self):
         """Test that a course catalogue file that is not valid JSON is a configuration error."""
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:

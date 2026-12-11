@@ -2,6 +2,7 @@
 """Smarter API command-line interface 'delete' view."""
 
 from smarter.lib import logging
+from smarter.lib.journal.enum import SmarterJournalCliCommands
 
 from .base import CliBaseApiView
 
@@ -46,5 +47,7 @@ class ApiV1CliDeleteApiView(CliBaseApiView):
         )
         if self.broker is None:
             raise ValueError(f"No broker found for kind '{kind}' in {self.formatted_class_name}")
+        # its journal entry names the resource, whose record locator is found while it still exists.
+        self.broker.journal_resource_locator(SmarterJournalCliCommands.DELETE)
         response = self.broker.delete(request=request, kwargs=kwargs)
         return response

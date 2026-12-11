@@ -29,7 +29,7 @@ from collections.abc import Hashable, Iterable, Mapping
 from datetime import date, timedelta
 from typing import Optional, TypeVar
 
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, QuerySet
 
 from smarter.apps.account.models import Account, Charge, UserProfile
 from smarter.apps.account.reports.charges import (
@@ -37,7 +37,6 @@ from smarter.apps.account.reports.charges import (
     API_KEY_COLUMN,
     USER_COLUMN,
     annotate_siblings,
-    api_key_filter_locator,
     charges_of_api_key,
     charges_of_user,
     grouped,
@@ -61,9 +60,18 @@ from smarter.apps.proxy.api.web.reports.usage_contract import (
     ProxyUsageUser,
 )
 from smarter.apps.proxy.models import Proxy
-from smarter.lib.journal.enum import SmarterJournalThings
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
-from smarter.lib.reports.contract import NO_API_KEY, Granularity, UsageScope
+from smarter.lib.reports.contract import Granularity
+from smarter.lib.reports.entries import (
+    ERROR_STATUS,
+    entries_of_api_key,
+    entries_of_user,
+    entry_counts,
+    entry_sums,
+    first_profiles,
+    visible_entries,
+)
 from smarter.lib.reports.periods import (
     TRUNCATE,
     UsageQueryError,
@@ -77,9 +85,6 @@ from smarter.lib.reports.periods import (
 )
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
-
-ERROR_STATUS = 400
-"""The lowest HTTP status that counts as an error."""
 
 ProxyUsageQueryError = UsageQueryError
 """A report that can't be made, e.g. a range that ends before it starts: :class:`~smarter.lib.reports.periods.UsageQueryError`."""
@@ -106,84 +111,10 @@ def proxy_entries(proxy: Proxy, start: date, end: date) -> QuerySet[SAMJournal]:
     retval = SAMJournal.objects.filter(
         resource_locator=proxy.record_locator,
         thing=SmarterJournalThings.PROXY.value,
+        command=SmarterJournalCliCommands.PASSTHROUGH.value,
         created_at__gte=first_time,
         created_at__lt=after_last_time,
     )
-    return retval
-
-
-def visible_entries(
-    entries: QuerySet[SAMJournal], user_profile: UserProfile, scope: UsageScope
-) -> QuerySet[SAMJournal]:
-    """
-    The entries that a user may see.
-
-    :param entries: The entries.
-    :param user_profile: The user's profile.
-    :param scope: The user's :func:`~smarter.lib.reports.scope.usage_scope`.
-    :returns: The entries.
-    """
-    if scope == "account":
-        account_id = user_profile.account_id  # type: ignore[attr-defined]
-        account_users = UserProfile.objects.filter(account_id=account_id).values("user_id")
-        return entries.filter(user_id__in=account_users)
-    if scope == "own":
-        return entries.filter(user_id=user_profile.user_id)  # type: ignore[attr-defined]
-    return entries
-
-
-def entries_of_user(entries: QuerySet[SAMJournal], user: Optional[int]) -> QuerySet[SAMJournal]:
-    """
-    Only the entries of one user.
-
-    :param entries: The entries.
-    :param user: A user's profile id, or None for every entry.
-    :returns: The entries; none if the user doesn't exist.
-    """
-    if user is None:
-        return entries
-    user_profile = UserProfile.objects.filter(pk=user).first()
-    if user_profile is None:
-        return entries.none()
-    return entries.filter(user_id=user_profile.user_id)  # type: ignore[attr-defined]
-
-
-def entries_of_api_key(entries: QuerySet[SAMJournal], api_key: Optional[str]) -> QuerySet[SAMJournal]:
-    """
-    Only the entries of one Smarter API key, or of no key.
-
-    :param entries: The entries.
-    :param api_key: A key id, :data:`~smarter.lib.reports.contract.NO_API_KEY`, or None for every entry.
-    :returns: The entries.
-    :raises UsageQueryError: if the key id is not a UUID.
-    """
-    if api_key is None:
-        return entries
-    if api_key == NO_API_KEY:
-        return entries.filter(api_key_locator="")
-    locator = api_key_filter_locator(api_key)
-    return entries.filter(api_key_locator=locator)
-
-
-def entry_sums() -> SmarterDictType:
-    """The aggregates of a set of entries: their requests, and the errors among them."""
-    failed = Q(status_code__gte=ERROR_STATUS)
-    retval: SmarterDictType = {"requests": Count("key"), "errors": Count("key", filter=failed)}
-    return retval
-
-
-def entry_counts(entries: QuerySet[SAMJournal], column: str) -> dict[object, tuple[int, int]]:
-    """
-    The requests and errors of each value of a column.
-
-    :param entries: The entries.
-    :param column: The column, e.g. ``user_id``.
-    :returns: The requests and errors of each value.
-    """
-    rows = entries.values(column).annotate(**entry_sums())
-    retval: dict[object, tuple[int, int]] = {}
-    for row in rows:
-        retval[row[column]] = (row["requests"], row["errors"])
     return retval
 
 
@@ -339,25 +270,6 @@ def sum_periods(periods: list[ProxyUsagePeriod]) -> ProxyUsageTotals:
         retval.requests += period.requests
         retval.errors += period.errors
         add_tokens(retval, period.model_dump(by_alias=False))  # type: ignore[arg-type]
-    return retval
-
-
-def first_profiles(user_ids: Iterable[object]) -> dict[object, SmarterDictType]:
-    """
-    The profile of each of some users: the first, for a user with several.
-
-    :param user_ids: The users' ids.
-    :returns: Each user's profile: its ``id``, ``account_id`` and ``user__username``.
-    """
-    ids = [user_id for user_id in user_ids if user_id is not None]
-    rows = (
-        UserProfile.objects.filter(user_id__in=ids)
-        .order_by("id")
-        .values("id", "user_id", "account_id", "user__username")
-    )
-    retval: dict[object, SmarterDictType] = {}
-    for row in rows:
-        retval.setdefault(row["user_id"], row)
     return retval
 
 
@@ -536,16 +448,10 @@ def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery
 
 
 __all__ = [
-    "ERROR_STATUS",
     "TOKEN_FIELDS",
     "ProxyUsageQueryError",
     "build_report",
     "costliest_first",
-    "entries_of_api_key",
-    "entries_of_user",
-    "entry_counts",
-    "entry_sums",
-    "first_profiles",
     "merged",
     "proxy_charges",
     "proxy_entries",
@@ -557,5 +463,4 @@ __all__ = [
     "report_users",
     "sum_periods",
     "token_totals",
-    "visible_entries",
 ]
