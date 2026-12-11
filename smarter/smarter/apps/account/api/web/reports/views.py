@@ -48,10 +48,16 @@ from smarter.apps.account.reports.users import (
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
+
+INVALID_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} months."
+"""The answer to a detail's range that can't be reported, whichever rule it breaks.
+
+The message is fixed, rather than the exception's own, so that nothing of an exception ever reaches the response.
+"""
 
 
 def query_fields(request: HttpRequest, query_model: type[BaseModel]) -> SmarterDictType:
@@ -80,6 +86,12 @@ def bad_request(error: ValidationError) -> JsonResponse:
     """
     messages = [detail["msg"] for detail in error.errors()]
     retval = JsonResponse({"error": "; ".join(messages)}, status=HTTPStatus.BAD_REQUEST)
+    return retval
+
+
+def invalid_range() -> JsonResponse:
+    """The answer to a range that can't be reported: 400, with :data:`INVALID_RANGE`."""
+    retval = JsonResponse({"error": INVALID_RANGE}, status=HTTPStatus.BAD_REQUEST)
     return retval
 
 
@@ -155,8 +167,9 @@ class UserDetailView(SmarterAuthenticatedNeverCachedWebView):
             report = build_user_detail(user_profile, profile, query)
         except ValidationError as e:
             return bad_request(e)
-        except UsageQueryError as e:
-            return JsonResponse({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+        except UsageQueryError:
+            logger.debug("detail of user profile %s: a range that can't be reported", profile.pk)
+            return invalid_range()
         logger.debug("detail of user profile %s, scope %s", profile.pk, report.scope)
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
 
@@ -206,8 +219,9 @@ class AccountDetailView(SmarterAuthenticatedNeverCachedWebView):
             report = build_account_detail(user_profile, account, query)
         except ValidationError as e:
             return bad_request(e)
-        except UsageQueryError as e:
-            return JsonResponse({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+        except UsageQueryError:
+            logger.debug("detail of account %s: a range that can't be reported", account.pk)
+            return invalid_range()
         logger.debug("detail of account %s, scope %s", account.pk, report.scope)
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
 
@@ -218,7 +232,9 @@ __all__ = [
     "AccountSummaryView",
     "AccountUsersView",
     "UserDetailView",
+    "INVALID_RANGE",
     "bad_request",
+    "invalid_range",
     "not_signed_in",
     "query_fields",
 ]

@@ -18,7 +18,7 @@ from smarter.apps.account.api.web.reports.contract import (
 from smarter.apps.account.api.web.reports.urls import (
     AccountReportsApiWebReverseNames as Names,
 )
-from smarter.apps.account.api.web.reports.views import query_fields
+from smarter.apps.account.api.web.reports.views import INVALID_RANGE, query_fields
 from smarter.apps.account.models import User
 from smarter.apps.account.tests.account_reports_fixtures import (
     AUTUMN,
@@ -164,14 +164,23 @@ class TestAccountReportsApi(AccountReportsTestBase):
         url = detail_url(self.non_admin_user_profile.pk)
         response = client.get(url, {"start": "yesterday"})
         self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
-        response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
-        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
-        self.assertIn("ends before it starts", response.json()["error"])
         url = account_detail_url(self.account.pk)
         response = client.get(url, {"end": "today"})
         self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
-        response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
-        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+
+    def test_ranges_that_cant_be_reported(self):
+        """A range that ends before it starts, or is too long, gets one fixed message, never the exception's own."""
+        client = self.client_for(self.admin_user)
+        urls = (detail_url(self.non_admin_user_profile.pk), account_detail_url(self.account.pk))
+        ranges = (
+            {"start": "2026-11-02", "end": "2026-11-01"},
+            {"start": "1900-01-01", "end": "2026-11-01"},
+        )
+        for url in urls:
+            for query in ranges:
+                response = client.get(url, query)
+                self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, (url, query))
+                self.assertEqual(response.json(), {"error": INVALID_RANGE})
 
     def test_signed_out(self):
         """Signed out, the api redirects to sign in, or refuses."""
