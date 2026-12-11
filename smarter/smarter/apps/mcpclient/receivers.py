@@ -92,15 +92,23 @@ def handle_mcpclient_connected(sender, mcpclient: MCPClient, catalog, **kwargs):
 
 
 @receiver(mcpclient_connection_failed, dispatch_uid="mcpclient_connection_failed")
-def handle_mcpclient_connection_failed(sender, mcpclient: MCPClient, error: str, **kwargs):
+def handle_mcpclient_connection_failed(sender, mcpclient: MCPClient, error: str, repeated: bool = False, **kwargs):
     """
-    Log a failed connection to an MCP server, as a warning.
+    Log a failed connection to an MCP server: a warning when the MCPClient begins failing, else INFO.
+
+    The hourly refresh reconnects to every active MCPClient, so a server that stays unreachable would warn
+    every hour (issue #1211). Its status already tells its owner, so only the first failure of a run warns.
 
     :param sender: The signal's sender.
     :param mcpclient: The MCPClient.
     :param error: The error.
+    :param repeated: Whether the MCPClient's last connection had failed too.
     """
-    logger.warning(
+    level = logging.WARNING
+    if repeated:
+        level = logging.INFO
+    logger.log(
+        level,
         "%s: %s",
         mcpclient.name,
         error,
