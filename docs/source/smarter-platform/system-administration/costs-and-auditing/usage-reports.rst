@@ -17,6 +17,13 @@ distribution:
   :doc:`MCP Clients </smarter-resources/smarter-mcpclient>`: the tool's calls, the prompts that made them, and the
   LLMClient that sent them.
 
+Each resource's reports are on its **Reports** tab. All of them, the Providers', the Proxies' and the Smarter cli's
+included, are also in one place: the web console's **Reports** page (``/dashboard/reports/``), the last item of the
+sidebar's Workbench section. Choose what to report on, then a resource, and the page shows that resource's reports,
+the same as its tab. Without a resource, a kind shows its summary: every resource of the kind that you may read, with
+its usage. The page's address names the choice, e.g. ``/dashboard/reports/?kind=llmclient&id=12``, so a report can be
+linked to.
+
 What they count
 ---------------
 
@@ -58,6 +65,14 @@ Each kind of resource has three reports:
 - **Summary**: every resource of the kind that the user may read, unused ones too, with each one's usage over the
   range and when it was last used.
 
+Every table of a report has a totals row, so that its reader can check that it foots, and downloads with it as CSV.
+A column's total is the report's own, e.g. the range's requests that the api counted, and the web console adds up the
+column's rows beside it: a column whose rows add up to anything else is named under the table, with both figures,
+rather than hidden. A table without totals of its own, e.g. a Top 10, totals its rows. A column of distinct counts
+isn't added up, since its rows share what it counts: a user who sent requests on two days counts once in the range,
+and a request that called two models, or that an LLMClient and its guardrail both made, appears in both rows of the
+breakdown by model or by source. Their calls, tokens and cost foot; their requests and errors are the range's own.
+
 Who sees what follows the account. A superuser sees everyone's usage, and the breakdown by account. An account's
 administrators see every user and key of their own account. Other users see only their own requests. No account sees
 another account's users or keys, and a resource that the user may not read is not found.
@@ -69,7 +84,10 @@ The reports reach as far back as the journal does: its entries, and the charges 
 ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default, then deleted together. A superuser's usage report,
 without a user or API key filter, still counts the calls, tokens and cost of every charge that the resource ever had,
 from the hourly aggregated charges that budgets read. Those older calls, and the calls made while the journal was off
-(the ``ENABLE_JOURNAL`` switch), are attributed to no user: the report lists them as *(not attributed)*.
+(the ``ENABLE_JOURNAL`` switch), name no user, API key, account, Provider or source. Each breakdown lists them, with
+the requests that it can't name for its own reasons (anonymous requests, requests without a key), as one row,
+*(not attributed)*, so that every breakdown foots to the report's totals. A breakdown that a filter narrows, e.g. the
+users of a report of one user, isn't meant to foot, and lists only what it found.
 
 The web console api
 -------------------
@@ -116,7 +134,8 @@ CLI activity
 ------------
 
 The cli's own reports describe how the Smarter api is used, across every kind of resource, rather than one
-resource's usage. They are read on demand too:
+resource's usage. They are read on demand too, on the web console's **CLI Activity** page (``/dashboard/cli-activity/``,
+in the sidebar's Governance section), which every signed-in user may open:
 
 - **Usage**: the cli requests per day, week, month or year, with each period's errors, users, new users and
   commands, the range's totals (requests, errors, users, API keys, accounts and anonymous requests), and its

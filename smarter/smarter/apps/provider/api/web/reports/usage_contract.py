@@ -84,29 +84,60 @@ class ProviderUsageUser(ProviderUsageTotals):
 class ProviderUsageApiKey(ProviderUsageTotals):
     """One Smarter API key's usage over the report's range."""
 
-    key_id: Optional[str] = Field(..., description="The key's public identifier, or null for calls without a key.")
-    name: str = Field(..., description="The key's name, or empty for calls without a key.")
+    key_id: Optional[str] = Field(
+        ..., description="The key's public identifier, or null for the calls that no key can be named for."
+    )
+    name: str = Field(
+        ...,
+        description=(
+            "The key's name; '(not attributed)' for the calls that no key can be named for, those without a key and "
+            "those that weren't journaled, so that the keys add up to the report's totals."
+        ),
+    )
 
 
 class ProviderUsageAccount(ProviderUsageTotals):
     """One account's usage over the report's range."""
 
-    account_id: Optional[int] = Field(..., description="The account's id, or null if it was deleted.")
-    account_number: str
-    name: str = Field(..., description="The account's company name.")
+    account_id: Optional[int] = Field(
+        ..., description="The account's id, or null for the calls that no account can be named for."
+    )
+    account_number: str = Field(..., description="The account's number, or empty for the unattributed calls.")
+    name: str = Field(
+        ...,
+        description=(
+            "The account's company name; '(not attributed)' for the calls that no account can be named for, those of "
+            "deleted accounts and those that weren't journaled, so that the accounts add up to the report's totals."
+        ),
+    )
 
 
 class ProviderUsageLlmModel(ProviderUsageTotals):
     """One LLM model's usage over the report's range."""
 
-    model: str = Field(..., description="The model that answered, or empty if the provider named none.")
+    model: str = Field(
+        ...,
+        description=(
+            "The model that answered, or empty if the provider named none; '(not attributed)' for the calls that no "
+            "model can be named for, so that the models add up to the report's totals."
+        ),
+    )
 
 
 class ProviderUsageSource(ProviderUsageTotals):
     """The usage of one LLMClient, Proxy or Guardrail over the report's range: the calls that it made."""
 
-    source: CallSource
-    name: str = Field(..., description="The LLMClient's, Proxy's or Guardrail's name, or empty if it was deleted.")
+    source: Optional[CallSource] = Field(
+        ..., description="The kind of the source, or null for the calls that no source can be named for."
+    )
+    name: str = Field(
+        ...,
+        description=(
+            "The LLMClient's, Proxy's or Guardrail's name, or empty if it was deleted; '(not attributed)' for the "
+            "calls that no source can be named for, e.g. those that weren't journaled, so that the sources add up to "
+            "the report's totals."
+        ),
+    )
 
 
 class ProviderBilledDay(UsageReportModel):
