@@ -23,7 +23,7 @@ from smarter.apps.account.reports.charges import (
     resolve_api_keys,
 )
 from smarter.lib.django.models.timestamped_model import TimestampedModel
-from smarter.lib.manifest.record_locator import record_locator_prefix
+from smarter.lib.manifest.record_locator import models_by_record_locator_prefix
 
 RESOURCE_MODELS: dict[str, tuple[str, str, str]] = {
     "customdomain": ("customdomain", "CustomDomain", "name"),
@@ -78,7 +78,7 @@ def locator_models() -> dict[str, tuple[type[Model], str]]:
     :returns: Each locator prefix's model and name field, which is empty for a model without one.
     """
     retval: dict[str, tuple[type[Model], str]] = {}
-    for model_class in apps.get_models():
+    for prefix, model_class in models_by_record_locator_prefix().items():
         if not issubclass(model_class, TimestampedModel):
             continue
         field_names = {field.name for field in model_class._meta.get_fields()}
@@ -87,7 +87,7 @@ def locator_models() -> dict[str, tuple[type[Model], str]]:
             if candidate in field_names:
                 name_field = candidate
                 break
-        retval[record_locator_prefix(model_class)] = (model_class, name_field)
+        retval[prefix] = (model_class, name_field)
     for kind, (app_label, model_name, name_field) in RESOURCE_MODELS.items():
         retval[kind] = (apps.get_model(app_label, model_name), name_field)
     return retval
