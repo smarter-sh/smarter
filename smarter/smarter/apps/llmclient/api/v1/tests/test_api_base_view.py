@@ -13,10 +13,12 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
-from django.http import StreamingHttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.test import RequestFactory, override_settings
 
-from smarter.apps.account.models import UserProfile
+from smarter.apps.account.models import ChargeTypes, UserProfile
+from smarter.apps.account.tasks.queue import queue_create_charge
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.factories import platform_staff_profile_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.api.v1.views.base import LLMClientApiBaseViewSet
@@ -32,8 +34,17 @@ from smarter.apps.prompt.contract.models import (
 from smarter.apps.prompt.models import Prompt
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
+from smarter.lib.django import waffle
+from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.drf.token_authentication import AUTHENTICATED_TOKEN_ATTRIBUTE
+from smarter.lib.journal.enum import (
+    SCLIResponseMetadata,
+    SmarterJournalApiResponseKeys,
+    SmarterJournalCliCommands,
+    SmarterJournalThings,
+)
+from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
 from smarter.lib.typing import SmarterDictType
 
 MODULE = "smarter.apps.llmclient.api.v1.views.base"
@@ -292,7 +303,9 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         self.assertNotIn("stacktrace", json.loads(response.content)["error"])
 
 
-class TestLLMClientApiForDeployedHosts(TestAccountMixin, TestLLMClientQueuedTasksMixin):
+class TestLLMClientApiForDeployedHosts(
+    TestAccountMixin, TestLLMClientQueuedTasksMixin, TestAccountQueuedTasksMixin, TestJournalQueuedTasksMixin
+):
     """Test the prompt api as a deployed LLMClient's own host serves it, to anonymous clients and api keys."""
 
     def setUp(self):
@@ -463,3 +476,86 @@ class TestLLMClientApiForDeployedHosts(TestAccountMixin, TestLLMClientQueuedTask
         response, handler = self.post()
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND, response.content[:500])
         handler.assert_not_called()
+
+    def prompt_with_journal(self, handler, journal_on: bool, user=None, api_key=None) -> HttpResponse:
+        """
+        POST a prompt to the LLMClient's host, with the ENABLE_JOURNAL switch on or off, and the others as they are.
+
+        :param handler: The prompt's handler, which stands in for the provider's harness.
+        :param journal_on: Whether the journal is on.
+        :param user: The user, anonymous by default.
+        :param api_key: The Smarter API key that authenticated the request, if any.
+        :returns: The response.
+        """
+        switch_is_active = waffle.switch_is_active
+
+        def journal_switch(switch_name: str) -> bool:
+            if switch_name == SmarterWaffleSwitches.ENABLE_JOURNAL:
+                return journal_on
+            return switch_is_active(switch_name)
+
+        request = RequestFactory().post(
+            "/prompt/",
+            data=json.dumps({"messages": [{"role": "user", "content": "hello"}]}),
+            content_type="application/json",
+            HTTP_HOST=self.host,
+        )
+        request.user = user or AnonymousUser()
+        if api_key is not None:
+            setattr(request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", user, api_key))
+        with (
+            override_settings(ALLOWED_HOSTS=["*"]),
+            patch("smarter.lib.django.waffle.switch_is_active", side_effect=journal_switch),
+            patch(HARNESS) as harness,
+        ):
+            harness.get_smarter_harness.return_value = MagicMock(side_effect=handler)
+            response = DefaultLLMClientApiView.as_view()(request)
+        assert isinstance(response, HttpResponse)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        return response
+
+    def test_the_prompts_journal_entry_and_charges_share_one_key(self):
+        """A prompt's journal entry is its LLMClient's, and the charges its harness queues carry its key."""
+        llmclient_locator = self.llmclient.record_locator
+        api_key = SmarterAuthToken(key_id=uuid.uuid4())
+
+        def handler(*args, **kwargs):
+            # as ChatDbMixin.db_insert_charge does: no journal_key, which is the journal context's.
+            queue_create_charge(
+                llmclient_locator,
+                ChargeTypes.PROMPT_COMPLETION.value,
+                10,
+                5,
+                15,
+                provider="openai",
+                model="gpt-6-luna",
+            )
+            return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
+
+        response = self.prompt_with_journal(handler, journal_on=True, user=self.admin_user, api_key=api_key)
+        body = json.loads(response.content)
+        key = body[SmarterJournalApiResponseKeys.METADATA][SCLIResponseMetadata.KEY]
+        delay = self.journal_tasks["create_journal_entry"].delay
+        delay.assert_called_once()
+        entry = delay.call_args.args[0]
+        self.assertEqual(entry["key"], key)
+        self.assertEqual(entry["resource_locator"], llmclient_locator)
+        self.assertEqual(entry["api_key_locator"], api_key.record_locator)
+        self.assertEqual(entry["thing"], SmarterJournalThings.LLM_CLIENT.value)
+        self.assertEqual(entry["command"], SmarterJournalCliCommands.PROMPT.value)
+        [charge] = self.account_calls("create_charge")
+        self.assertEqual(charge["journal_key"], key)
+        self.assertEqual(charge["resource_locator"], llmclient_locator)
+
+    def test_a_prompt_has_no_journal_key_while_the_journal_is_off(self):
+        """While the journal is off, nothing is journaled, and the prompt's charges carry no key."""
+        llmclient_locator = self.llmclient.record_locator
+
+        def handler(*args, **kwargs):
+            queue_create_charge(llmclient_locator, ChargeTypes.PROMPT_COMPLETION.value, 10, 5, 15)
+            return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
+
+        self.prompt_with_journal(handler, journal_on=False)
+        self.journal_tasks["create_journal_entry"].delay.assert_not_called()
+        [charge] = self.account_calls("create_charge")
+        self.assertIsNone(charge["journal_key"])

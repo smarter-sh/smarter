@@ -17,6 +17,7 @@ from smarter.apps.account.tasks.billing import (
 )
 from smarter.apps.account.tasks.contacts import send_slack_invitation_emails
 from smarter.apps.account.tasks.llm_prices import check_llm_prices
+from smarter.lib.journal.context import new_journal_key
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 BILLING = "smarter.apps.account.tasks.billing"
@@ -56,9 +57,46 @@ class TestAccountTasks(SmarterTestBase):
                 model="gpt-4o",
             )
         cost_of.assert_called_once_with(
-            charge_type=ChargeTypes.PROMPT_COMPLETION.value, provider="openai", model="gpt-4o", total_tokens=0
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            provider="openai",
+            model="gpt-4o",
+            total_tokens=0,
+            prompt_tokens=0,
+            completion_tokens=0,
         )
         self.assertEqual(Charge.objects.get(resource_locator=self.resource_locator).total_cost, Decimal("0.5"))
+
+    def test_create_charge_stores_the_model_and_journal_key(self):
+        """The charge keeps the LLM it called and its request's journal key, which the usage reports join by."""
+        journal_key = new_journal_key()
+        create_charge(
+            resource_locator=self.resource_locator,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            prompt_tokens=10,
+            completion_tokens=5,
+            total_tokens=15,
+            total_cost="0.25",
+            model="gpt-4o",
+            journal_key=journal_key,
+        )
+        charge = Charge.objects.get(resource_locator=self.resource_locator)
+        self.assertEqual(charge.model, "gpt-4o")
+        self.assertEqual(charge.journal_key, journal_key)
+        self.assertIsNone(charge.aggregated_at)
+
+    def test_create_charge_without_a_model_or_journal_key(self):
+        """A charge of compute has no model, and one made while the journal is off has no key."""
+        create_charge(
+            resource_locator=self.resource_locator,
+            charge_type=ChargeTypes.PROMPT_COMPLETION.value,
+            prompt_tokens=0,
+            completion_tokens=0,
+            total_tokens=0,
+            total_cost="0.01",
+        )
+        charge = Charge.objects.get(resource_locator=self.resource_locator)
+        self.assertEqual(charge.model, "")
+        self.assertIsNone(charge.journal_key)
 
     def test_create_charge_logs_errors(self):
         with patch.object(Charge.objects, "create", side_effect=RuntimeError("db down")):

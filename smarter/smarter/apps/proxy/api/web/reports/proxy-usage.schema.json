@@ -25,8 +25,9 @@
           "type": "integer"
         },
         "id": {
+          "description": "The key of the request's journal entry.",
           "title": "Id",
-          "type": "integer"
+          "type": "string"
         },
         "keyId": {
           "anyOf": [
@@ -224,8 +225,16 @@
       "description": "One account's usage over the report's range.",
       "properties": {
         "accountId": {
-          "title": "Accountid",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's id, or null if it was deleted, or the requests were not journaled.",
+          "title": "Accountid"
         },
         "accountNumber": {
           "title": "Accountnumber",
@@ -404,66 +413,6 @@
       "title": "ProxyUsageLlmModel",
       "type": "object"
     },
-    "ProxyUsagePath": {
-      "additionalProperties": false,
-      "description": "The usage of one path of the provider's api over the report's range.",
-      "properties": {
-        "completionTokens": {
-          "default": 0,
-          "title": "Completiontokens",
-          "type": "integer"
-        },
-        "cost": {
-          "default": 0.0,
-          "description": "The cost of the tokens, in USD.",
-          "title": "Cost",
-          "type": "number"
-        },
-        "errors": {
-          "default": 0,
-          "description": "The requests that failed: an HTTP status of 400 or more.",
-          "title": "Errors",
-          "type": "integer"
-        },
-        "method": {
-          "description": "The HTTP method, e.g. POST.",
-          "title": "Method",
-          "type": "string"
-        },
-        "path": {
-          "description": "The path, relative to the Proxy's base URL, e.g. chat/completions.",
-          "title": "Path",
-          "type": "string"
-        },
-        "promptTokens": {
-          "default": 0,
-          "title": "Prompttokens",
-          "type": "integer"
-        },
-        "requests": {
-          "default": 0,
-          "title": "Requests",
-          "type": "integer"
-        },
-        "totalTokens": {
-          "default": 0,
-          "title": "Totaltokens",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "requests",
-        "errors",
-        "promptTokens",
-        "completionTokens",
-        "totalTokens",
-        "cost",
-        "method",
-        "path"
-      ],
-      "title": "ProxyUsagePath",
-      "type": "object"
-    },
     "ProxyUsagePeriod": {
       "additionalProperties": false,
       "description": "The usage of one day, week, month or year.",
@@ -601,7 +550,7 @@
     },
     "ProxyUsageReport": {
       "additionalProperties": false,
-      "description": "A Proxy's usage report: its totals, one row per period, oldest first, and the usage of each user, API key,\naccount, model and path, and the failed requests of each status.\n\nperiods, totals, accounts, models, paths and statuses are filtered by both user and apiKey. users is filtered by\napiKey only, and apiKeys by user only, so that each lists every choice that the other filter leaves. Each\nbreakdown is costliest first; statuses are the most frequent first.",
+      "description": "A Proxy's usage report: its totals, one row per period, oldest first, the usage of each user, API key, account.\n\nand model, and the failed requests of each status.\n\nA superuser's unfiltered tokens and costs count every charge that the Proxy ever had, journaled or not. Every\nbreakdown, and every other report, counts the journaled requests only. A model's requests are its LLM calls,\nthe guardrails' included, and it has no errors.\n\nperiods, totals, accounts, models and statuses are filtered by both user and apiKey. users is filtered by\napiKey only, and apiKeys by user only, so that each lists every choice that the other filter leaves. Each\nbreakdown is costliest first; statuses are the most frequent first.",
       "properties": {
         "accounts": {
           "items": {
@@ -648,13 +597,6 @@
             "$ref": "#/$defs/ProxyUsageLlmModel"
           },
           "title": "Models",
-          "type": "array"
-        },
-        "paths": {
-          "items": {
-            "$ref": "#/$defs/ProxyUsagePath"
-          },
-          "title": "Paths",
           "type": "array"
         },
         "periods": {
@@ -730,7 +672,6 @@
         "apiKeys",
         "accounts",
         "models",
-        "paths",
         "statuses"
       ],
       "title": "ProxyUsageReport",
