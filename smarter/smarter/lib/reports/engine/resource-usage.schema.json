@@ -1,0 +1,1315 @@
+{
+  "$defs": {
+    "ResourceHistoryEntry": {
+      "additionalProperties": false,
+      "description": "One request: a journal entry, and the calls that it was charged for.",
+      "properties": {
+        "calls": {
+          "description": "The request's LLM calls, or its calls of the tool.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "command": {
+          "description": "The command, e.g. prompt or apply.",
+          "title": "Command",
+          "type": "string"
+        },
+        "completionTokens": {
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "description": "In USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "createdAt": {
+          "description": "When the request ended, in UTC.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "id": {
+          "description": "The key of the request's journal entry.",
+          "title": "Id",
+          "type": "string"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The API key's public identifier, or null for none.",
+          "title": "Keyid"
+        },
+        "keyName": {
+          "title": "Keyname",
+          "type": "string"
+        },
+        "model": {
+          "description": "The LLM model of the request's calls, or empty.",
+          "title": "Model",
+          "type": "string"
+        },
+        "promptTokens": {
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "status": {
+          "description": "The HTTP status of the response.",
+          "title": "Status",
+          "type": "integer"
+        },
+        "targetKind": {
+          "description": "The kind of the resource that the request was sent to, e.g. llmclient, or empty.",
+          "title": "Targetkind",
+          "type": "string"
+        },
+        "targetName": {
+          "description": "That resource's name, or empty.",
+          "title": "Targetname",
+          "type": "string"
+        },
+        "thing": {
+          "description": "The kind of thing that the request was about, e.g. LLMClient.",
+          "title": "Thing",
+          "type": "string"
+        },
+        "totalTokens": {
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The caller's profile id, or null if there is none.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "userProfileId",
+        "username",
+        "keyId",
+        "keyName",
+        "thing",
+        "command",
+        "status",
+        "targetKind",
+        "targetName",
+        "model",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost"
+      ],
+      "title": "ResourceHistoryEntry",
+      "type": "object"
+    },
+    "ResourceHistoryPage": {
+      "additionalProperties": false,
+      "description": "A page of a resource's history, newest first.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/ResourceHistoryEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "llmclient",
+            "apikey",
+            "customdomain",
+            "extension",
+            "llmtool",
+            "mcpclient"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The cursor of the next page, or null on the last page.",
+          "title": "Nextcursor"
+        },
+        "resourceId": {
+          "description": "The resource's identifier in the reports' urls: its id, or an API key's key id, or an Extension's slug.",
+          "title": "Resourceid",
+          "type": "string"
+        },
+        "resourceName": {
+          "title": "Resourcename",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "resourceId",
+        "resourceName",
+        "scope",
+        "entries",
+        "nextCursor"
+      ],
+      "title": "ResourceHistoryPage",
+      "type": "object"
+    },
+    "ResourceHistoryQuery": {
+      "additionalProperties": false,
+      "description": "The page of a resource's history that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The nextCursor of the previous page, for the requests before it. By default, the newest.",
+          "title": "Before"
+        },
+        "errorsOnly": {
+          "default": false,
+          "description": "Only the requests that failed: a status of 400 or more.",
+          "title": "Errorsonly",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "ResourceHistoryQuery",
+      "type": "object"
+    },
+    "ResourceSummaryQuery": {
+      "additionalProperties": false,
+      "description": "The summary that a request asks for: its query string.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "month",
+          "description": "Only the default range: the last 12 months.",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        }
+      },
+      "title": "ResourceSummaryQuery",
+      "type": "object"
+    },
+    "ResourceSummaryRow": {
+      "additionalProperties": false,
+      "description": "One resource's usage over the summary's range.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the resource was last used, in any range, as far back as the journal and the charges go; null if it never was, or not since then.",
+          "title": "Lastusedat"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "resourceId": {
+          "description": "The resource's identifier in the reports' urls: its id, or an API key's key id, or an Extension's slug.",
+          "title": "Resourceid",
+          "type": "string"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "resourceId",
+        "name",
+        "lastUsedAt"
+      ],
+      "title": "ResourceSummaryRow",
+      "type": "object"
+    },
+    "ResourceUsageAccount": {
+      "additionalProperties": false,
+      "description": "One account's usage over the report's range.",
+      "properties": {
+        "accountId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's id, or null if it was deleted.",
+          "title": "Accountid"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "name": {
+          "description": "The account's company name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "accountId",
+        "accountNumber",
+        "name"
+      ],
+      "title": "ResourceUsageAccount",
+      "type": "object"
+    },
+    "ResourceUsageApiKey": {
+      "additionalProperties": false,
+      "description": "One Smarter API key's usage over the report's range.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The key's public identifier, or null for requests without a key.",
+          "title": "Keyid"
+        },
+        "name": {
+          "description": "The key's name, or empty for requests without a key.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "keyId",
+        "name"
+      ],
+      "title": "ResourceUsageApiKey",
+      "type": "object"
+    },
+    "ResourceUsageCommand": {
+      "additionalProperties": false,
+      "description": "The requests of one journal command, e.g. a cli's ``apply`` of an LLMClient manifest.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. prompt, apply or get.",
+          "title": "Command",
+          "type": "string"
+        },
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "thing": {
+          "description": "The kind of thing that the request was about, e.g. LLMClient.",
+          "title": "Thing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thing",
+        "command",
+        "requests",
+        "errors"
+      ],
+      "title": "ResourceUsageCommand",
+      "type": "object"
+    },
+    "ResourceUsageLlmModel": {
+      "additionalProperties": false,
+      "description": "One LLM model's usage over the report's range.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "model": {
+          "description": "The model that answered, or empty if the provider named none.",
+          "title": "Model",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "model"
+      ],
+      "title": "ResourceUsageLlmModel",
+      "type": "object"
+    },
+    "ResourceUsagePeriod": {
+      "additionalProperties": false,
+      "description": "The usage of one day, week, month or year.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "end": {
+          "description": "The period's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "start",
+        "end"
+      ],
+      "title": "ResourceUsagePeriod",
+      "type": "object"
+    },
+    "ResourceUsageQuery": {
+      "additionalProperties": false,
+      "description": "The report that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "ResourceUsageQuery",
+      "type": "object"
+    },
+    "ResourceUsageRelated": {
+      "additionalProperties": false,
+      "description": "The usage of another resource that took part in the requests: a Provider, a source or a tool.\n\nA source is the LLMClient, Proxy or Guardrail that made an LLM call. A tool is a plugin, an MCPClient, an\nExtension or a Vectorsearch that an LLM called during the requests: its ``calls`` are its own calls.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The resource's id, or null if it was deleted.",
+          "title": "Id"
+        },
+        "kind": {
+          "description": "The resource's kind, as its record locator names it: llmclient, proxy, guardrail, provider, pluginmeta (a plugin), mcpclient, extension or vectorsearch.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "The resource's name, or empty if it was deleted.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "kind",
+        "id",
+        "name"
+      ],
+      "title": "ResourceUsageRelated",
+      "type": "object"
+    },
+    "ResourceUsageReport": {
+      "additionalProperties": false,
+      "description": "A resource's usage report: its totals, one row per period, oldest first, and its breakdowns.\n\nA superuser's unfiltered calls, tokens and cost count every charge that the resource ever had, journaled or not,\nas budgets do. Everything else counts the journaled requests, for as long as the journal keeps them.\n\nperiods, totals, and every breakdown but users and apiKeys are filtered by both user and apiKey. users is\nfiltered by apiKey only, and apiKeys by user only, so that each lists every choice that the other filter leaves.\nEach breakdown is costliest first. ``breakdowns`` names those that apply to the resource's kind.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Apikey"
+        },
+        "apiKeys": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageApiKey"
+          },
+          "title": "Apikeys",
+          "type": "array"
+        },
+        "breakdowns": {
+          "items": {
+            "enum": [
+              "users",
+              "apiKeys",
+              "accounts",
+              "models",
+              "providers",
+              "sources",
+              "tools",
+              "commands",
+              "statuses"
+            ],
+            "type": "string"
+          },
+          "title": "Breakdowns",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageCommand"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "llmclient",
+            "apikey",
+            "customdomain",
+            "extension",
+            "llmtool",
+            "mcpclient"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageLlmModel"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsagePeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "providers": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageRelated"
+          },
+          "title": "Providers",
+          "type": "array"
+        },
+        "resourceId": {
+          "description": "The resource's identifier in the reports' urls: its id, or an API key's key id, or an Extension's slug.",
+          "title": "Resourceid",
+          "type": "string"
+        },
+        "resourceName": {
+          "title": "Resourcename",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageRelated"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageStatus"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageRelated"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "totals": {
+          "$ref": "#/$defs/ResourceUsageTotals"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/ResourceUsageUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "resourceId",
+        "resourceName",
+        "granularity",
+        "start",
+        "end",
+        "user",
+        "apiKey",
+        "scope",
+        "breakdowns",
+        "totals",
+        "periods",
+        "users",
+        "apiKeys",
+        "accounts",
+        "models",
+        "providers",
+        "sources",
+        "tools",
+        "commands",
+        "statuses"
+      ],
+      "title": "ResourceUsageReport",
+      "type": "object"
+    },
+    "ResourceUsageStatus": {
+      "additionalProperties": false,
+      "description": "The failed requests of one HTTP status.",
+      "properties": {
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "requests"
+      ],
+      "title": "ResourceUsageStatus",
+      "type": "object"
+    },
+    "ResourceUsageSummary": {
+      "additionalProperties": false,
+      "description": "The usage of every resource of a kind that the user may read, the costliest first, then the most used.\n\nIt lists the resources that nobody used in the range too, with zeros, so that unused ones can be found.",
+      "properties": {
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "llmclient",
+            "apikey",
+            "customdomain",
+            "extension",
+            "llmtool",
+            "mcpclient"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ResourceSummaryRow"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/ResourceUsageTotals"
+        }
+      },
+      "required": [
+        "kind",
+        "start",
+        "end",
+        "scope",
+        "totals",
+        "resources"
+      ],
+      "title": "ResourceUsageSummary",
+      "type": "object"
+    },
+    "ResourceUsageTotals": {
+      "additionalProperties": false,
+      "description": "The usage of a set of requests.\n\n``requests`` and ``errors`` are journal entries: for an LLMClient, an API key or a CustomDomain, the requests\nthat were sent to it; for a tool, the requests whose LLM called it. ``calls`` and the tokens are charges: an LLM\ncall each, a guardrail's included, or for a tool, one call of the tool, with the tokens of the LLM call that\ncalled it.\n\nIn the breakdowns that only charges know of (models, providers, sources and tools), ``requests`` counts the\njournal entries whose keys the charges carry, and ``errors`` is 0. A guardrail's check is journaled as an entry\nof its own, so a guardrail's calls count its checks.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls"
+      ],
+      "title": "ResourceUsageTotals",
+      "type": "object"
+    },
+    "ResourceUsageUser": {
+      "additionalProperties": false,
+      "description": "One user's usage over the report's range.",
+      "properties": {
+        "calls": {
+          "default": 0,
+          "description": "The LLM calls, or a tool's calls.",
+          "title": "Calls",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The journaled requests.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedCalls": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedcalls",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's profile id, or null for the usage that no user can be named for.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "description": "The user's username, or '(not attributed)' for the usage that no user can be named for: anonymous requests, calls that weren't journaled, and deleted users, so that the users add up to the totals.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "calls",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedCalls",
+        "userProfileId",
+        "username"
+      ],
+      "title": "ResourceUsageUser",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/resource-usage.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the usage reports of LLMClients, API keys, CustomDomains, Extensions, LLM tools and MCPClients. Generated from smarter.lib.reports.engine.contract; do not edit.",
+  "title": "Smarter resource usage api contract"
+}

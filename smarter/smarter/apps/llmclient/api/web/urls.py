@@ -1,0 +1,35 @@
+"""
+URL configuration for the LLMClient app's endpoints in the web console's api.
+
+These are mounted at ``/api/web/llmclient/``. An LLMClient's usage reports are under ``reports/``:
+:mod:`smarter.apps.llmclient.api.web.reports.urls`. The LLMClient list page's own endpoints are the prompt app's,
+:mod:`smarter.apps.prompt.api.web.urls`.
+
+These endpoints are part of Smarter's Django-React integration. See
+:doc:`/smarter-framework/developer-reference/react-integration`.
+"""
+
+from django.urls import include, path
+
+from smarter.apps.api.web.const import path_namespace
+from smarter.apps.llmclient.api.web.reports import urls as reports_web_urls
+from smarter.apps.llmclient.const import namespace
+from smarter.lib.reports.const import namespace as reports_namespace
+
+app_name = namespace
+
+
+class LLMClientApiWebReverseNames:
+    """
+    Reverse view names for the LLMClient app's endpoints in the web console's api.
+
+    Its usage reports' names are in
+    :class:`smarter.apps.llmclient.api.web.reports.urls.LLMClientReportsApiWebReverseNames`.
+    """
+
+    namespace = f"{path_namespace}:{namespace}"
+
+
+urlpatterns = [
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
+]

@@ -40,7 +40,6 @@ from smarter.apps.proxy.api.web.reports.usage_contract import (
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.reports.usage import (
     costliest_first,
-    entry_counts,
     merged,
     report_accounts,
     report_api_keys,
@@ -53,6 +52,7 @@ from smarter.apps.proxy.reports.usage import (
 )
 from smarter.lib.journal.enum import SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
+from smarter.lib.reports.entries import entry_counts
 from smarter.lib.reports.periods import next_period_start
 from smarter.lib.typing import SmarterDictType
 
