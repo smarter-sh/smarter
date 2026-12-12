@@ -200,7 +200,7 @@ jobs:
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v1
+        uses: actions/ai-inference@v2
         with:
           model: openai/gpt-4.1-mini
           prompt-file: prompt.txt
