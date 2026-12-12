@@ -96,7 +96,8 @@ Comparing with the provider's billing
 A provider bills its whole organization: every key and every project, including usage that never went through
 Smarter, such as a developer's own key or a test suite. A superuser's report puts the two side by side, as its
 ``billing``: what the provider billed over the range, what Smarter recorded, and the difference, ``unrecordedCost``,
-billed minus recorded. Smarter reads the provider's own cost and usage apis for it:
+billed minus recorded. In the web console, each of a superuser's usage reports states the provider's bill under its
+totals, and the **Provider billing** report breaks it down. Smarter reads the provider's own cost and usage apis for it:
 
 - **OpenAI**: the organization's Costs and Usage apis, with an OpenAI organization **Admin key**;
 - **Anthropic**: the Admin API's cost and usage reports, with an Anthropic **Admin API key** (``sk-ant-admin...``).
