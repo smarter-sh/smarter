@@ -196,6 +196,21 @@ jobs:
           echo "" >> prompt.txt
           git log --format=%B "$FIRST..$LAST" >> prompt.txt
       
+      - name: Diagnose GitHub Models inference
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl --silent --show-error \
+            --write-out "\nHTTP Status: %{http_code}\nContent Type: %{content_type}\n" \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Content-Type: application/json" \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --data '{"model":"openai/gpt-4.1-mini","messages":[{"role":"user","content":"Say hi"}],"max_tokens":10}' \
+            https://models.github.ai/inference/chat/completions
+
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
