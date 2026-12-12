@@ -209,7 +209,7 @@ Snippets' `site-css` snippets. The Code Snippets REST API
 (`/wp-json/code-snippets/v1/snippets`) accepts the same login and nonce as
 `wp.py`.
 
-Every article ends with the author's signature: "Lawrence McDaniel – Author,
+Every article ends with the author's signature: "Lawrence McDaniel – Creator of
 The Smarter Project", with the name linked to lawrencemcdaniel.com, and a
 one-line bio under it. Announcements (category 4) don't.
 That is snippet 7, "Posts: author signature", a `the_content` filter plus its
