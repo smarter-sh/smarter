@@ -204,6 +204,7 @@ jobs:
         with:
           model: openai/gpt-4.1-mini
           prompt-file: prompt.txt
+          token: ${{ secrets.GITHUB_TOKEN }}
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
