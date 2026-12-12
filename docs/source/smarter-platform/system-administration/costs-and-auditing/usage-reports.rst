@@ -172,7 +172,8 @@ Guardrails
 ----------
 
 The guardrail reports show what :doc:`Guardrails </smarter-resources/smarter-guardrail>` caught, where, and what still
-needs a person's review. They are part of the web console's api, and read the events that Guardrails record:
+needs a person's review. In the web console, they are the Guardrails subject of the Reports page, and the Reports tab of
+each Guardrail in the Guardrails list. They read the events that Guardrails record:
 
 - **Summary**: every Guardrail that the user may read, those that never triggered too, with its findings, errors,
   blocked, redacted and monitored events over a range of days, how many of its events await review, and when it last
@@ -194,7 +195,8 @@ An event excerpts a prompt, so who sees it follows the LLMClient or Proxy whose 
 superuser sees every event. An account's administrators see those of their account's LLMClients and Proxies, and of
 the requests that their account sent to any Proxy. Other users see those of their own LLMClients and Proxies.
 Only a superuser, or an administrator of the event's account, may mark it as reviewed: the owner of an LLMClient, e.g.
-a student, sees its events but can't dismiss them.
+a student, sees its events but can't dismiss them. The excerpts appear on the page only, never in a printed report or a
+CSV file.
 
 .. list-table::
    :header-rows: 1
