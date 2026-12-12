@@ -1,5 +1,6 @@
 """Test the journaled json responses of :mod:`smarter.lib.journal.http` with the journal switch on."""
 
+import time
 from http import HTTPStatus
 from typing import Optional
 from unittest.mock import patch
@@ -23,6 +24,7 @@ from smarter.lib.journal.http import (
     SmarterJournaledJsonErrorResponse,
     SmarterJournaledJsonResponse,
 )
+from smarter.lib.journal.middleware import REQUEST_STARTED_ATTRIBUTE
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.tasks.entries import write_journal_entry
 from smarter.lib.unittest.narrowing import json_object
@@ -95,6 +97,33 @@ class TestJournaledResponses(TestAccountMixin):
         metadata = json.loads(response.content)[SmarterJournalApiResponseKeys.METADATA]
         self.assertEqual(metadata["command"], "apply")
         self.assertEqual(metadata["thing"], "Guardrail")
+
+    def test_duration(self):
+        """The entry has the time since the request started, else since its context was opened, else none."""
+        request = self.request(self.admin_user)
+
+        def entry() -> SAMJournal:
+            """Answer the request, and return its entry."""
+            command = SmarterJournalCliCommands.GET
+            response = SmarterJournaledJsonResponse(
+                request=request, data={"data": {}}, thing="Guardrail", command=command
+            )
+            return self.journal(response)
+
+        unknown = entry()
+        self.assertIsNone(unknown.duration_ms)
+        with journal_context():
+            later = time.monotonic() + 2
+            with patch("smarter.lib.journal.http.time.monotonic", return_value=later):
+                in_context = entry()
+        assert in_context.duration_ms is not None
+        self.assertGreaterEqual(in_context.duration_ms, 1999)
+        self.assertLess(in_context.duration_ms, 3000)
+        setattr(request, REQUEST_STARTED_ATTRIBUTE, time.monotonic() - 60)
+        with journal_context():
+            timed = entry()
+        assert timed.duration_ms is not None
+        self.assertGreaterEqual(timed.duration_ms, 60_000)
 
     def test_anonymous_request(self):
         """Test that an anonymous request is journaled, without a user."""

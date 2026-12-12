@@ -135,6 +135,9 @@ GGUF models on CPU, and embedding models, such as
 `sentence-transformers/all-MiniLM-L6-v2 <https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2>`__,
 the most downloaded model of all on Hugging Face.
 
+The web console's Reports page shows which LLMHosts are running, what they did, and what their nodes cost: see
+:doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 
@@ -146,6 +149,7 @@ Technical Reference
    llmhost/management
    llmhost/manifest
    llmhost/models
+   llmhost/reports
    llmhost/serializers
    llmhost/signals
    llmhost/tasks

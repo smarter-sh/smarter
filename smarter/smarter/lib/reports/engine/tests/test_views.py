@@ -23,6 +23,12 @@ from smarter.apps.llmtool.api.web.reports.urls import LLMToolReportsApiWebRevers
 from smarter.apps.mcpclient.api.web.reports.urls import (
     MCPClientReportsApiWebReverseNames,
 )
+from smarter.apps.vectorsearch.api.web.reports.urls import (
+    VectorsearchReportsApiWebReverseNames,
+)
+from smarter.apps.vectorstore.api.web.reports.urls import (
+    VectorstoreReportsApiWebReverseNames,
+)
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.drf.api.web.reports.urls import ApiKeyReportsApiWebReverseNames
 from smarter.lib.reports.engine.contract import (
@@ -62,6 +68,8 @@ class TestResourceReportViews(ResourceReportsTestBase):
         domain = CustomDomainReportsApiWebReverseNames
         llmtool = LLMToolReportsApiWebReverseNames
         mcpclient = MCPClientReportsApiWebReverseNames
+        search = VectorsearchReportsApiWebReverseNames
+        store = VectorstoreReportsApiWebReverseNames
         cls.routes = [
             Route(
                 "llmclient",
@@ -95,6 +103,8 @@ class TestResourceReportViews(ResourceReportsTestBase):
                 "mcpclient_id",
                 0,
             ),
+            Route("vectorsearch", search.namespace, search.summary, search.usage, search.history, "vectorsearch_id", 0),
+            Route("vectorstore", store.namespace, store.summary, store.usage, store.history, "vectorstore_id", 0),
         ]
 
     def resource_of(self, route: Route) -> tuple[Model, object]:
@@ -106,6 +116,8 @@ class TestResourceReportViews(ResourceReportsTestBase):
             "llmtool": (self.plugin, self.plugin.pk),
             "extension": (self.extension, self.extension.slug),
             "mcpclient": (self.mcpclient, self.mcpclient.pk),
+            "vectorsearch": (self.vectorsearch, self.vectorsearch.pk),
+            "vectorstore": (self.vectorstore, self.vectorstore.pk),
         }
         return resources[route.kind]
 
@@ -131,6 +143,8 @@ class TestResourceReportViews(ResourceReportsTestBase):
             "llmtool": "/api/web/llmtool/reports/",
             "extension": "/api/web/llmtool/reports/extensions/",
             "mcpclient": "/api/web/mcpclient/reports/",
+            "vectorsearch": "/api/web/vectorsearch/reports/",
+            "vectorstore": "/api/web/vectorstore/reports/",
         }
         for route in self.routes:
             with self.subTest(kind=route.kind):

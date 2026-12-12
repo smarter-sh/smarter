@@ -51,6 +51,20 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.addCleanup(SAMJournal.objects.filter(key=record.key).delete)
         return record
 
+    def test_the_duration(self):
+        """The entry has the record's duration.
+
+        One that was queued before there was a duration has none.
+        """
+        record = self.record().model_copy(update={"duration_ms": 1234})
+        self.assertIsNotNone(write_journal_entry(record))
+        self.assertEqual(SAMJournal.objects.get(key=record.key).duration_ms, 1234)
+        queued = self.record().model_dump(mode="json")
+        del queued["duration_ms"]
+        older = SAMJournalEntryRecord.model_validate(queued)
+        self.assertIsNotNone(write_journal_entry(older))
+        self.assertIsNone(SAMJournal.objects.get(key=older.key).duration_ms)
+
     def delay(self) -> MagicMock:
         """The stand-in for create_journal_entry's delay."""
         return self.journal_tasks["create_journal_entry"].delay

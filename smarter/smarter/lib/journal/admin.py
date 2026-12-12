@@ -181,8 +181,8 @@ class SAMJournalAdmin(SmarterStaffOnlyModelAdmin):
     read from its documents.
     """
 
-    readonly_fields = ("created_at", "prompt", "reply", "request", "response")
-    list_display = ("created_at", "user", "thing", "command", "status_code")
+    readonly_fields = ("created_at", "duration_ms", "prompt", "reply", "request", "response")
+    list_display = ("created_at", "user", "thing", "command", "status_code", "duration_ms")
     raw_id_fields = ("user",)
     search_fields = ("key", "user__username", "user__email", "thing", "command")
     ordering = ("-created_at",)
