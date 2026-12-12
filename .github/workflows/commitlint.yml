@@ -240,6 +240,7 @@ jobs:
         run: |
           if [ -z "$AI_API_KEY" ]; then
             echo "::notice::No AI_API_KEY secret, so the comment goes out without AI suggestions."
+            echo "status=skipped: no AI_API_KEY secret" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           jq -n --arg model "$AI_MODEL" --rawfile prompt prompt.txt \
@@ -253,14 +254,17 @@ jobs:
             --data @request.json "${AI_BASE_URL%/}/chat/completions") || STATUS=000
           if [ "$STATUS" != "200" ]; then
             echo "::warning::The AI request failed (HTTP $STATUS), so the comment goes out without suggestions."
+            echo "status=failed: HTTP $STATUS" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           jq -r '.choices[0].message.content // ""' response.json \
             | grep -E '^[a-z]+(\([^)]+\))?!?: .+' > suggestions.txt || true
           if [ ! -s suggestions.txt ]; then
             echo "::warning::The AI replied, but with no Conventional Commits message, so the comment goes out without suggestions."
+            echo "status=discarded: the reply held no Conventional Commits message" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          echo "status=received from $AI_MODEL" >> "$GITHUB_OUTPUT"
           DELIMITER="AI_$(openssl rand -hex 8)"
           {
             echo "response<<$DELIMITER"
@@ -340,6 +344,59 @@ jobs:
           } > comment.md
           gh pr comment "$PR_NUMBER" --body-file comment.md
       # ----- UNCOMMENT TO HERE -----
+
+      # A job summary is a Markdown page that GitHub shows at the top of the
+      # run, free for every workflow: whatever a step appends to the file in
+      # $GITHUB_STEP_SUMMARY appears there. This one lists each commit of the
+      # pull request with its own result, the title's result, and why there
+      # is or isn't an AI suggestion, so a maintainer reading the run sees
+      # the whole picture without searching the log. It runs whether the
+      # checks passed or failed. Commit subjects and the title are text that
+      # anyone can write: they reach the script through env: or git, and any
+      # "|" in them is escaped so that it can't break the table.
+      - name: Write the run summary
+        if: ${{ !cancelled() }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TITLE_OUTCOME: ${{ steps.title.outcome }}
+          AI_STATUS: ${{ steps.ai.outputs.status || 'not needed' }}
+          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+        run: |
+          result() { case "$1" in success) echo "✅ pass" ;; failure) echo "❌ fail" ;; *) echo "➖ $1" ;; esac; }
+          cell() { printf '%s' "$1" | sed 's/|/\\|/g'; }
+          {
+            echo "## Commitlint"
+            echo
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Commit messages | $(result "$LINT_OUTCOME") |"
+            echo "| Pull request title: $(cell "$TITLE") | $(result "$TITLE_OUTCOME") |"
+            echo "| AI suggestions | $AI_STATUS |"
+            echo
+            echo "### Commits, oldest first"
+            echo
+            echo "| Commit | First line | Result |"
+            echo "| --- | --- | --- |"
+            for sha in $(git rev-list --reverse "$FIRST..$LAST"); do
+              if git log -1 --format=%B "$sha" | npx commitlint > /dev/null 2>&1; then
+                verdict="✅ pass"
+              else
+                verdict="❌ fail"
+              fi
+              echo "| ${sha:0:7} | $(cell "$(git log -1 --format=%s "$sha")") | $verdict |"
+            done
+            if [ -n "$AI_SUGGESTIONS" ]; then
+              echo
+              echo "### AI suggestions"
+              echo
+              echo '```'
+              echo "$AI_SUGGESTIONS"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       #------------------------------------------------------------------------
 
       #------------------------------------------------------------------------
