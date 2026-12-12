@@ -59,7 +59,7 @@ jobs:
   commitlint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-
+    if: ${{ github.actor != 'dependabot[bot]' && github.actor != 'pre-commit-ci[bot]' }}
     #--------------------------------------------------------------------------
     # TODO 1: let this job comment on the pull request.
     #
@@ -192,10 +192,21 @@ jobs:
           FIRST: ${{ github.event.pull_request.base.sha }}
           LAST: ${{ github.event.pull_request.head.sha }}
         run: |
-          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Use imperative mood (e.g. add, fix, update), keep the description lowercase with no trailing period, and keep each header under 72 characters. Answer with one suggested message per commit, and nothing else." > prompt.txt
-          echo "" >> prompt.txt
-          git log --format=%B "$FIRST..$LAST" | head -c 2000 >> prompt.txt
-      
+          {
+            echo "Rewrite each git commit message below into Conventional Commits format: type(scope): description."
+            echo "Allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test."
+            echo "Rules: imperative mood, lowercase description, no trailing period, max 72 characters."
+            echo "Reply with ONLY the rewritten commit messages, one per line."
+            echo ""
+            echo "Failing commit messages, newest first:"
+            echo "--------------------------------------"
+            for sha in $(git rev-list "$FIRST..$LAST"); do
+              if ! git log -1 --format=%B "$sha" | npx commitlint > /dev/null 2>&1; then
+                git log -1 --format=%B "$sha"
+                echo "---"
+              fi
+            done | head -c 2000
+          } > prompt.txt
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
@@ -249,7 +260,7 @@ jobs:
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
       
           See which commit failed, and why: $RUN_URL
       
@@ -261,7 +272,15 @@ jobs:
           > $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
-
+      - name: Mark the comment as resolved
+        if: ${{ success() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR_NUMBER" --edit-last --body "Resolved: every commit message in this pull request now follows the Conventional Commits format. Passing run: $RUN_URL" || echo "No earlier Commitlint comment to update."  
       #------------------------------------------------------------------------
       # TODO 5 (optional): notify someone by name.
       #
