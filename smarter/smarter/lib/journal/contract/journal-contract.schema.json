@@ -200,6 +200,20 @@
           "description": "SAMJournal.created_at.",
           "title": "Created At"
         },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SAMJournal.duration_ms: how long the request took, or null if it isn't known.",
+          "title": "Duration Ms"
+        },
         "key": {
           "description": "SAMJournal.key, the entry's primary key.",
           "pattern": "^[a-f0-9]{64}$",

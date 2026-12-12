@@ -10,9 +10,10 @@ its root element, and the app calls them with the browser's Django session and C
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
-from django.urls import path, re_path
+from django.urls import include, path, re_path
 
 from smarter.apps.api.web.const import path_namespace
+from smarter.apps.vectorstore.api.web.reports import urls as reports_web_urls
 from smarter.apps.vectorstore.const import namespace
 from smarter.apps.vectorstore.views.listview.api import (
     VectorstoreListApiCloneView,
@@ -21,6 +22,7 @@ from smarter.apps.vectorstore.views.listview.api import (
     VectorstoreListApiView,
 )
 from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace as reports_namespace
 
 app_name = namespace
 
@@ -69,4 +71,5 @@ urlpatterns = [
         VectorstoreListApiRenameView.as_view(),
         name=VectorstoreApiWebReverseNames.rename,
     ),
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
 ]

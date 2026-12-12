@@ -140,7 +140,9 @@
             "customdomain",
             "extension",
             "llmtool",
-            "mcpclient"
+            "mcpclient",
+            "vectorsearch",
+            "vectorstore"
           ],
           "title": "Kind",
           "type": "string"
@@ -968,7 +970,9 @@
             "customdomain",
             "extension",
             "llmtool",
-            "mcpclient"
+            "mcpclient",
+            "vectorsearch",
+            "vectorstore"
           ],
           "title": "Kind",
           "type": "string"
@@ -1122,7 +1126,9 @@
             "customdomain",
             "extension",
             "llmtool",
-            "mcpclient"
+            "mcpclient",
+            "vectorsearch",
+            "vectorstore"
           ],
           "title": "Kind",
           "type": "string"

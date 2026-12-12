@@ -88,6 +88,9 @@ class SAMJournalEntryRecord(BaseModel):
         max_length=255,
         description="SAMJournal.resource_locator: the resource that the request was sent to.",
     )
+    duration_ms: Optional[int] = Field(
+        default=None, ge=0, description="SAMJournal.duration_ms: how long the request took, or null if it isn't known."
+    )
 
 
 def write_journal_entry(record: SAMJournalEntryRecord) -> Optional[SAMJournal]:
@@ -113,6 +116,7 @@ def write_journal_entry(record: SAMJournalEntryRecord) -> Optional[SAMJournal]:
         status_code=record.status_code,
         resource_locator=record.resource_locator,
         api_key_locator=record.api_key_locator,
+        duration_ms=record.duration_ms,
         request=record.request,
         response=response,
     )

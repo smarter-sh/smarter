@@ -57,7 +57,8 @@ marked aggregated, so that it is counted once, for as long as the journal keeps 
 (``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``, 12 months by default): the usage reports of
 :doc:`Providers </smarter-resources/provider/reports>` and :doc:`Proxies </smarter-resources/proxy/reports>` join
 the two, to say who made each call, with which key, through which LLMClient, Proxy or Guardrail. The daily
-``prune_journal_entries`` task deletes them together. See
+``prune_journal_entries`` task deletes them together. When a month ends, its hourly rows are rolled up into one row
+per day. See
 :doc:`/smarter-resources/account/commands/aggregate_charges`.
 
 Every user can read their own token usage, the series that the web console's dashboard charts, with
@@ -111,7 +112,10 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
   at the output price. Otherwise every token is priced at the blended ``price``, as in the example
   above.
 
-  The provider is matched without regard to case. A charge whose charge type, provider and model
+  The provider is matched without regard to case. A provider answers a request for e.g.
+  ``gpt-4o-mini`` with the name of the dated release that served it, ``gpt-4o-mini-2024-07-18``,
+  and a Proxy's calls are charged with that name, so a dated release that has no price of its own
+  has its base model's. A charge whose charge type, provider and model
   have no price costs nothing, so budgets that measure cost do not see it until a price is added.
   Prices are not applied retroactively.
 
