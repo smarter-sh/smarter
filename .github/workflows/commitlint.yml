@@ -200,7 +200,7 @@ jobs:
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.MODELS_TOKEN }}
         run: |
           curl --silent --show-error \
             --write-out "\nHTTP Status: %{http_code}\nContent Type: %{content_type}\n" \
@@ -210,13 +210,6 @@ jobs:
             --header "X-GitHub-Api-Version: 2022-11-28" \
             --data '{"model":"openai/gpt-4.1-mini","messages":[{"role":"user","content":"Say hi"}],"max_tokens":10}' \
             https://models.github.ai/inference/chat/completions
-          echo "---- legacy endpoint ----"
-          curl --silent --show-error \
-            --write-out "\nHTTP Status: %{http_code}\nContent Type: %{content_type}\n" \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data '{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"Say hi"}],"max_tokens":10}' \
-            https://models.inference.ai.azure.com/chat/completions
 
       - name: Ask the AI
         id: ai
@@ -226,6 +219,7 @@ jobs:
         with:
           model: openai/gpt-4.1-mini
           prompt-file: prompt.txt
+          token: ${{ secrets.MODELS_TOKEN }}
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
