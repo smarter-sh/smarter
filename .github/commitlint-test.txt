@@ -1,3 +1,4 @@
 commitlint retest
 retest ai step
 retest ai step
+diagnose models
