@@ -241,10 +241,23 @@ jobs:
             -H "Authorization: Bearer $OPENAI_API_KEY" \
             -H "Content-Type: application/json" \
             --data @request.json > response.json || { cat response.json; exit 1; }
+          # Treat the model response as untrusted data.
+          if ! suggestions=$(jq -er '.choices[0].message.content | select(type == "string" and length > 0)' response.json); then
+            echo "::warning::The AI returned no usable suggestions."
+            exit 0
+          fi
+
+          # Validate every suggestion against the repository's rules
+          # before exposing the response to the PR comment.
+          if ! validated=$(printf '%s\n' "$suggestions" | bash .github/scripts/validate-commit-suggestions.sh); then
+            echo "::warning::AI suggestions failed validation and were withheld."
+            exit 0
+          fi
+
           DELIMITER="AI_$(openssl rand -hex 8)"
           {
             echo "response<<$DELIMITER"
-            jq -r '.choices[0].message.content' response.json
+            printf '%s\n' "$validated"
             echo "$DELIMITER"
           } >> "$GITHUB_OUTPUT"
       # ----- UNCOMMENT TO HERE -----
