@@ -5,3 +5,4 @@ diagnose models
 diagnose legacy endpoint
 models token
 copilot cli
+copilot diagnose
