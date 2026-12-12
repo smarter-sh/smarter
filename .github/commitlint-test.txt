@@ -6,3 +6,4 @@ diagnose legacy endpoint
 models token
 copilot cli
 copilot diagnose
+one bad commit
