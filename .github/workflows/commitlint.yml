@@ -195,20 +195,6 @@ jobs:
           echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
           echo "" >> prompt.txt
           git log --format=%B "$FIRST..$LAST" >> prompt.txt
-      
-      - name: Diagnose GitHub Models API
-        if: ${{ failure() && steps.lint.outcome == 'failure' }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          curl --silent --show-error \
-            --output /dev/null \
-            --write-out "HTTP Status: %{http_code}\nContent Type: %{content_type}\n" \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "Accept: application/vnd.github+json" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            https://models.github.ai/catalog/models
 
       - name: Ask the AI
         id: ai
