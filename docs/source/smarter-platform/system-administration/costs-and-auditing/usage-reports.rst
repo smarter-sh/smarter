@@ -21,9 +21,12 @@ distribution:
 
 Each resource's reports are on its **Reports** tab. All of them, the Providers', the Proxies' and the Smarter cli's
 included, are also in one place: the web console's **Reports** page (``/dashboard/reports/``), the last item of the
-sidebar's Workbench section. Choose what to report on, then a resource, and the page shows that resource's reports,
-the same as its tab. Without a resource, a kind shows its summary: every resource of the kind that you may read, with
-its usage. The page's address names the choice, e.g. ``/dashboard/reports/?kind=llmclient&id=12``, so a report can be
+sidebar's Workbench section. It shows every report as a card, with the question that it answers, in five sections:
+Costs, Security, Applications and tools, People, and Health. Its search finds a report by what you want to know, e.g.
+*slow* finds Latency. A chosen report has links to the others of its section. A kind of resource, e.g. LLMClients,
+shows its summary first: every resource of the kind that you may read, with its usage. Choose a resource, by its name
+in the summary or from the menu, to see its reports, the same as its tab. Providers and Proxies have no summary, and
+show their names to choose from. The page's address names the choice, e.g. ``/dashboard/reports/?kind=llmclient&id=12``, so a report can be
 linked to.
 
 What they count
@@ -233,7 +236,7 @@ Accounts and users
 ------------------
 
 The Reports page also reports on people rather than resources, which is how an organization, or an instructor with a
-class, sees who uses the platform and what it costs. Choose **Accounts** or **Users** under *Report on*:
+class, sees who uses the platform and what it costs. Choose **Accounts** or **Users** in its People section:
 
 - **Accounts**: one row per account, by company name, with when it was created, when it was last active, its number
   of users, and its requests, tokens and cost in one month, this month by default. Its last activity is the later of
