@@ -124,6 +124,21 @@ jobs:
           LAST: ${{ github.event.pull_request.head.sha }}
         run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
       # ----- UNCOMMENT TO HERE -----
+
+      # The pull request's title gets the same check. When a maintainer uses
+      # "Squash and merge", GitHub offers the title as the one commit message
+      # that lands on main, so a title like "Update stuff" would reach
+      # semantic-release even when every commit in the branch is well written.
+      # "!cancelled()" runs this step even after the commit check failed, so
+      # the author learns about both problems at once. The title is text that
+      # anyone can type, so it reaches the script through env:, and commitlint
+      # reads it from standard input.
+      - name: Check the pull request title
+        id: title
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | npx commitlint --verbose
       #------------------------------------------------------------------------
 
       #------------------------------------------------------------------------
@@ -287,7 +302,7 @@ jobs:
       #
       # ----- UNCOMMENT FROM HERE -----
       - name: Comment on the pull request
-        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        if: ${{ failure() && (steps.lint.outcome == 'failure' || steps.title.outcome == 'failure') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -296,17 +311,34 @@ jobs:
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response || '(none this time, see the run log for why)' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          TITLE_OUTCOME: ${{ steps.title.outcome }}
+        # The comment now covers a failed commit, a failed title, or both, so
+        # its text is built line by line in a file and posted with --body-file.
         run: |
-          gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
-
-          See which commit failed, and why: $RUN_URL
-
-          To fix your newest commit's message: git commit --amend
-          To fix an older commit's message: git rebase -i
-          Then update this pull request: git push --force-with-lease
-
-          An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          {
+            if [ "$LINT_OUTCOME" = "failure" ]; then
+              echo "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log."
+            else
+              echo "@$NOTIFY Every commit message passes, but this pull request's title doesn't follow the Conventional Commits format: type(scope): description."
+            fi
+            if [ "$LINT_OUTCOME" = "failure" ] && [ "$TITLE_OUTCOME" = "failure" ]; then
+              echo
+              echo "The pull request's title fails the check too. A squash merge turns the title into the commit message on main, so please edit it on this page as well."
+            fi
+            echo
+            echo "See which check failed, and why: $RUN_URL"
+            if [ "$LINT_OUTCOME" = "failure" ]; then
+              echo
+              echo "To fix your newest commit's message: git commit --amend"
+              echo "To fix an older commit's message: git rebase -i"
+              echo "Then update this pull request: git push --force-with-lease"
+              echo
+              echo "An AI suggests these messages (check them before you use them):"
+              echo "$AI_SUGGESTIONS"
+            fi
+          } > comment.md
+          gh pr comment "$PR_NUMBER" --body-file comment.md
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
