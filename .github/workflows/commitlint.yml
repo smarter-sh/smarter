@@ -200,6 +200,16 @@ jobs:
         continue-on-error: true
         run: npm install -g @github/copilot
 
+      - name: Diagnose the Copilot CLI
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
+        run: |
+          copilot --version
+          copilot -p "Say hi" -s --no-ask-user --model gpt-4.1 2>&1 | tail -20
+          echo "exit: ${PIPESTATUS[0]}"
+
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
