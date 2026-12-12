@@ -219,8 +219,9 @@ jobs:
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.COMMITLINT_AI_API_KEY || secrets.OPENAI_API_KEY }}
           MODEL: ${{ vars.COMMITLINT_AI_MODEL || 'gpt-4o-mini' }}
+          AI_BASE_URL: ${{ vars.COMMITLINT_AI_BASE_URL || 'https://api.openai.com/v1' }}
           SYSTEM_PROMPT: >-
             You rewrite git commit messages in the Conventional Commits format:
             type(scope): description. The types are build, chore, ci, docs,
@@ -237,7 +238,7 @@ jobs:
           jq -n --arg model "$MODEL" --arg system "$SYSTEM_PROMPT" --rawfile user prompt.txt \
             '{model: $model, temperature: 0, max_completion_tokens: 300,
               messages: [{role: "system", content: $system}, {role: "user", content: $user}]}' > request.json
-          curl -sS --fail-with-body https://api.openai.com/v1/chat/completions \
+          curl -sS --fail-with-body "$AI_BASE_URL/chat/completions" \
             -H "Authorization: Bearer $OPENAI_API_KEY" \
             -H "Content-Type: application/json" \
             --data @request.json > response.json || { cat response.json; exit 1; }
