@@ -208,9 +208,20 @@ jobs:
           FIRST: ${{ github.event.pull_request.base.sha }}
           LAST: ${{ github.event.pull_request.head.sha }}
         run: |
-          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+          # Only the messages that fail go to the AI, so it does not rewrite
+          # commits that are already fine, and the prompt stays small.
+          : > failing.txt
+          for SHA in $(git rev-list --reverse "$FIRST..$LAST"); do
+            if ! git log -1 --format=%B "$SHA" | npx commitlint > /dev/null 2>&1; then
+              {
+                echo "--- commit ${SHA:0:7} ---"
+                git log -1 --format=%B "$SHA"
+              } >> failing.txt
+            fi
+          done
+          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Keep each message to one line of at most 72 characters. Answer with one suggested message per commit, in the same order, and nothing else." > prompt.txt
           echo "" >> prompt.txt
-          git log --format=%B "$FIRST..$LAST" >> prompt.txt
+          cat failing.txt >> prompt.txt
 
       # GitHub Models, which actions/ai-inference@v1 called, was retired on
       # July 30, 2026, so that step could no longer return a suggestion. This
