@@ -10,7 +10,9 @@ views do not create or update them:
 - ``DELETE guardrails/<hashed_id>/``: delete a Guardrail that the user owns.
 - ``POST guardrails/<hashed_id>/evaluate/``: dry-run a Guardrail on a text, e.g. to test a new
   guardrail. The JSON body is ``{"text": "...", "stage": "input"}``. It records no events.
-- ``GET guardrails/<hashed_id>/events/``: the latest events of a Guardrail that the user owns.
+- ``GET guardrails/<hashed_id>/events/``: the latest events of a Guardrail that the user owns, on the LLMClients and
+  Proxies that they manage. An event excerpts a prompt, so the owner of a Guardrail that other accounts use doesn't
+  see theirs: see :func:`~smarter.apps.guardrail.services.visibility.visible_events`.
 
 The responses are built from the models of :mod:`smarter.apps.guardrail.contract.models`, which the
 Smarter api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``.
@@ -43,6 +45,7 @@ from smarter.apps.guardrail.contract.models import (
 from smarter.apps.guardrail.models import Guardrail, GuardrailStage
 from smarter.apps.guardrail.serializers import GuardrailSerializer
 from smarter.apps.guardrail.services import GuardrailPipeline
+from smarter.apps.guardrail.services.visibility import visible_events
 from smarter.apps.guardrail.signals import guardrail_called
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -170,12 +173,13 @@ class GuardrailEvaluateView(GuardrailViewBase):
 
 
 class GuardrailEventsView(GuardrailViewBase):
-    """The latest events of a Guardrail that the user owns."""
+    """The latest events of a Guardrail that the user owns, on the LLMClients and Proxies that they manage."""
 
     def get(self, request: Request, *args, **kwargs):
         """Return the latest events, optionally filtered by ``?reviewed=true|false`` and ``?disposition=``."""
         guardrail = self.get_guardrail(request, owner=True, **kwargs)
-        events = guardrail.events.select_related("llmclient", "proxy").all()  # type: ignore[attr-defined]
+        all_events = guardrail.events.select_related("llmclient", "proxy")  # type: ignore[attr-defined]
+        events = visible_events(request.user, all_events)
         reviewed = request.query_params.get("reviewed")
         if reviewed in ("true", "false"):
             events = events.filter(reviewed=reviewed == "true")

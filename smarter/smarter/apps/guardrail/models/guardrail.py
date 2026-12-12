@@ -12,6 +12,7 @@ Guardrail models.
     be documented.
 """
 
+from django.conf import settings
 from django.db import models
 
 from smarter.apps.account.models import (
@@ -95,6 +96,16 @@ class GuardrailDisposition(models.TextChoices):
     ESCALATED = "escalated", "Escalated"
     MONITORED = "monitored", "Monitored (would have acted)"
     ERROR = "error", "Error"
+
+
+AWAITING_REVIEW = (GuardrailDisposition.FLAGGED, GuardrailDisposition.ESCALATED)
+"""The dispositions of events that await review, and are kept until they are reviewed."""
+
+
+def awaiting_review() -> models.Q:
+    """The condition of the :class:`GuardrailEvent` rows that await review: flagged or escalated, and not reviewed."""
+    retval = models.Q(disposition__in=AWAITING_REVIEW, reviewed=False)
+    return retval
 
 
 class Guardrail(MetaDataWithOwnershipModel):
@@ -233,12 +244,24 @@ class GuardrailEvent(TimestampedModel):
     rationale = models.TextField(blank=True, null=True)
     error = models.TextField(blank=True, null=True, help_text="Why the guardrail failed to run, if it did.")
     reviewed = models.BooleanField(default=False)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who marked the event as reviewed, or null, e.g. if it was reviewed before this was recorded.",
+    )
+    reviewed_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the event was marked as reviewed, or null."
+    )
 
     def __str__(self) -> str:
         return f"{self.guardrail_name} {self.stage} {self.disposition}"
 
 
 __all__ = [
+    "AWAITING_REVIEW",
     "Guardrail",
     "GuardrailAction",
     "GuardrailCategory",
@@ -247,4 +270,5 @@ __all__ = [
     "GuardrailMode",
     "GuardrailStage",
     "GuardrailStrategy",
+    "awaiting_review",
 ]
