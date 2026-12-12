@@ -73,9 +73,10 @@ jobs:
     #
     # ----- UNCOMMENT FROM HERE -----
     permissions:
-       contents: read
-       pull-requests: write
-       copilot-requests: write
+      contents: read
+      pull-requests: write
+      copilot-requests: write
+
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -121,9 +122,10 @@ jobs:
       - name: Check the commit messages
         id: lint
         env:
-           FIRST: ${{ github.event.pull_request.base.sha }}
-           LAST: ${{ github.event.pull_request.head.sha }}
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
         run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
+
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -189,25 +191,29 @@ jobs:
       - name: Write the prompt for the AI
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         env:
-           FIRST: ${{ github.event.pull_request.base.sha }}
-           LAST: ${{ github.event.pull_request.head.sha }}
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
         run: |
-           echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
-           echo "" >> prompt.txt
-           git log --format=%B "$FIRST..$LAST" >> prompt.txt
+          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+          echo "" >> prompt.txt
+          git log --format=%B "$FIRST..$LAST" >> prompt.txt
 
       - name: Install GitHub Copilot CLI
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
         run: npm install -g @github/copilot
-      
+
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
         uses: actions/ai-inference@v1
         with:
-         model: gpt-4.1
-         prompt-file: prompt.txt
-         token: ${{ github.token }}
+          model: gpt-4.1
+          prompt-file: prompt.txt
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+
+
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -262,7 +268,7 @@ jobs:
           Then update this pull request: git push --force-with-lease
           
           An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS""
+          $AI_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
