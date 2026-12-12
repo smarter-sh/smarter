@@ -10,12 +10,17 @@ Admin configuration for the guardrail app.
 """
 
 from django.contrib import admin
-from django.db.models import Q
+from django.utils import timezone
 
 from smarter.apps.account.models import User, get_resolved_user
 from smarter.apps.dashboard.admin import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
+)
+from smarter.apps.guardrail.services.events import review_events
+from smarter.apps.guardrail.services.visibility import (
+    reviewable_events,
+    visible_events,
 )
 from smarter.lib import logging
 
@@ -66,8 +71,10 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
     """
     GuardrailEvent model admin: the review queue of guardrails.
 
-    Events are read only, except ``reviewed``. A user sees the events of the guardrails, the
-    LLMClients and the Proxies that they own.
+    Events are read only, except ``reviewed``, which records who reviewed the event, and when. A user sees the
+    events of the LLMClients and the Proxies that they manage, whose prompts the events excerpt: see
+    :func:`~smarter.apps.guardrail.services.visibility.visible_events`. Only an administrator of the account, or a
+    superuser, may review them.
     """
 
     model = GuardrailEvent
@@ -83,6 +90,8 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
         "severity",
         "confidence",
         "reviewed",
+        "reviewed_by",
+        "reviewed_at",
     ]
     list_filter = ["disposition", "reviewed", "stage", "category", "severity", "mode"]
     search_fields = ["guardrail_name", "session_key", "rationale"]
@@ -92,13 +101,19 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make every field read-only except ``reviewed``.
+        Make every field read-only except ``reviewed``, and that too for a user who may not review the event.
 
         :param request: The admin request.
         :param obj: The GuardrailEvent being edited, or None.
-        :returns: The names of every GuardrailEvent field other than ``reviewed``.
+        :returns: The names of every GuardrailEvent field other than ``reviewed``, or of every field.
         """
-        return [field.name for field in GuardrailEvent._meta.fields if field.name != "reviewed"]
+        names = [field.name for field in GuardrailEvent._meta.fields]
+        if obj is not None:
+            user = get_resolved_user(request.user)  # type: ignore
+            if not reviewable_events(user).filter(pk=obj.pk).exists():
+                return names
+        names.remove("reviewed")
+        return names
 
     def has_add_permission(self, request, obj=None):
         """
@@ -111,32 +126,38 @@ class GuardrailEventAdmin(SmarterCustomerModelAdmin):
         return False
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership of the guardrail, the LLMClient or the Proxy, and role."""
-        # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmclient.models import LLMClient
-        from smarter.apps.proxy.models import Proxy
-
+        """Visibility is determined by ownership of the LLMClient or the Proxy, and role."""
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
-        if not isinstance(user, User):
-            return qs.none()
-        guardrails = Guardrail.objects.with_ownership_permission_for(user=user).values("id")
-        llmclients = LLMClient.objects.with_ownership_permission_for(user=user).values("id")
-        proxies = Proxy.objects.with_ownership_permission_for(user=user).values("id")  # type: ignore[attr-defined]
-        return qs.filter(Q(guardrail__in=guardrails) | Q(llmclient__in=llmclients) | Q(proxy__in=proxies))
+        return visible_events(user, qs)
+
+    def save_model(self, request, obj, form, change):
+        """
+        Save an event's ``reviewed``, with who reviewed it, and when, or neither once it is unticked.
+
+        :param request: The admin request, whose user is the reviewer.
+        :param obj: The GuardrailEvent.
+        :param form: The admin form, which says whether ``reviewed`` changed.
+        :param change: Unused: events are never added here.
+        """
+        if "reviewed" in form.changed_data:
+            obj.reviewed_by = get_resolved_user(request.user) if obj.reviewed else None
+            obj.reviewed_at = timezone.now() if obj.reviewed else None
+        super().save_model(request, obj, form, change)
 
     @admin.action(description="Mark the selected events as reviewed")
     def mark_reviewed(self, request, queryset):
         """
         Mark events as reviewed.
 
-        Updates the rows with ``QuerySet.update()``, so no model signals are sent, then reports the
-        count to the admin user.
+        Records the admin user as their reviewer, then reports the count of those that were marked: those that the
+        user may review, and that weren't reviewed yet.
 
         :param request: The admin request.
         :param queryset: The selected GuardrailEvents.
         """
-        updated = queryset.update(reviewed=True)
+        user = get_resolved_user(request.user)  # type: ignore
+        updated = review_events(queryset, user) if isinstance(user, User) else 0
         self.message_user(request, f"{updated} event(s) marked as reviewed.")
 
 

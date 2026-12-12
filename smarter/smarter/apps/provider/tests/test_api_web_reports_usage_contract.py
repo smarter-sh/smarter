@@ -46,6 +46,12 @@ class TestProviderUsageContract(SmarterTestBase):
             "ProviderBilling",
             "ProviderBilledApiKey",
             "ProviderUsageQuery",
+            "ModelCostsReport",
+            "ModelCostRow",
+            "ModelCostsQuery",
+            "ModelCostDetailReport",
+            "ModelCostDetailQuery",
+            "ModelPrice",
         )
         for name in names:
             self.assertIn(name, definitions)

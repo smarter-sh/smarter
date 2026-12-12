@@ -279,6 +279,10 @@ each other's resources at all. This maps naturally onto a classroom:
 - **One account per student or per project team**, when work must be kept separate, for
   example for individually graded assignments.
 
+Once the class is under way, the web console's *Class progress* report lists every student of an account, those who
+haven't started first, with what each one built, sent and applied. See
+:doc:`smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 On a shared instance, create accounts, users and API keys with ``manage.py`` commands in the
 ``smarter-api`` container (see :doc:`smarter-platform/system-administration/accounts-and-access/user-management` and
 :doc:`smarter-platform/system-administration/accounts-and-access/api-keys`):

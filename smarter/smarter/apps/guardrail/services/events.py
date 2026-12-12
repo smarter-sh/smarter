@@ -9,11 +9,15 @@ four characters, and secrets only their length.
 from typing import TYPE_CHECKING, Optional
 from uuid import UUID
 
+from django.db.models import QuerySet
+from django.utils import timezone
+
 from smarter.apps.guardrail.models import (
     Guardrail,
     GuardrailCategory,
     GuardrailEvent,
 )
+from smarter.apps.guardrail.services.visibility import reviewable_events
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailFinding,
     GuardrailStage,
@@ -22,7 +26,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 
 if TYPE_CHECKING:
-    from smarter.apps.account.models import Account
+    from smarter.apps.account.models import Account, User
     from smarter.apps.llmclient.models import LLMClient
     from smarter.apps.proxy.models import Proxy
 
@@ -138,4 +142,23 @@ def record_event(  # pylint: disable=too-many-arguments
         return None
 
 
-__all__ = ["excerpt", "mask", "record_event", "stage_name"]
+def review_events(events: QuerySet[GuardrailEvent], user: "User") -> int:
+    """
+    Mark events as reviewed, with who reviewed them, and when.
+
+    Only the events that the user may review are marked
+    (:func:`~smarter.apps.guardrail.services.visibility.reviewable_events`): those of an account that they
+    administer, or any for a superuser. An event that was already reviewed keeps its first reviewer. The rows are
+    updated in the database, so no model signals are sent.
+
+    :param events: The events. The others are left as they are.
+    :param user: Who reviewed them.
+    :returns: The number of events that were not reviewed yet, and now are.
+    """
+    unreviewed = reviewable_events(user, events).filter(reviewed=False)
+    retval = unreviewed.update(reviewed=True, reviewed_by=user, reviewed_at=timezone.now())
+    logger.info("user %s marked %s guardrail event(s) as reviewed.", user.pk, retval)
+    return retval
+
+
+__all__ = ["excerpt", "mask", "record_event", "review_events", "stage_name"]

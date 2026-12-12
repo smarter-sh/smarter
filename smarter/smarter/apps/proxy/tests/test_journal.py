@@ -150,6 +150,13 @@ class TestJournalProxyRequest(ProxyTestBase):
         self.assertRegex(record.key, JOURNAL_KEY_PATTERN)
         self.assertEqual(record.resource_locator, proxy.record_locator)
         self.assertEqual(record.api_key_locator, "")
+        self.assertIsNone(record.duration_ms)
+
+    def test_duration(self, queue: MagicMock, _switch: MagicMock):
+        """The entry has the seconds that the request took, in milliseconds."""
+        self.journal_request(self.proxy("test_journal_duration"), elapsed=1.2345)
+        record = queue.call_args.args[0]
+        self.assertEqual(record.duration_ms, 1234)
 
     def test_key_and_api_key(self, queue: MagicMock, _switch: MagicMock):
         """The entry has the key that the request's charges carry, and the Smarter API key that sent it."""

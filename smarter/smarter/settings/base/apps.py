@@ -62,6 +62,11 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # notes when the request started, for its journal entry's duration. It is first, so that the time
+    # includes the rest of the middleware.
+    # -------------------------------
+    "smarter.lib.journal.middleware.SmarterRequestTimerMiddleware",
+    #
     # this is a diagnostic middleware used for local development and testing.
     # It enforces the return type of all middleware in the request chain.
     # It should be placed at the beginning of the chain to catch any issues

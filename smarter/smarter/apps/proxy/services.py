@@ -796,6 +796,7 @@ class ProxyForwarder:
             response=response,
             key=self.journal_key,
             api_key_locator=self.api_key_locator(),
+            elapsed=elapsed,
         )
         proxy_request_completed.send(
             sender=self.__class__,
@@ -829,6 +830,7 @@ class ProxyForwarder:
             response=journal_error(error, elapsed),
             key=self.journal_key,
             api_key_locator=self.api_key_locator(),
+            elapsed=elapsed,
         )
         proxy_request_failed.send(
             sender=self.__class__,

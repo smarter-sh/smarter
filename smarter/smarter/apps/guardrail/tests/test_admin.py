@@ -8,6 +8,8 @@ Test :mod:`smarter.apps.guardrail.admin`.
     be documented.
 """
 
+from unittest.mock import patch
+
 from django.contrib.auth.models import AnonymousUser
 from django.test import Client, RequestFactory
 
@@ -45,6 +47,13 @@ class TestGuardrailAdmin(GuardrailTestBase):
     def model_admin(self, model):
         return smarter_restricted_admin_site._registry[model]  # pylint: disable=W0212
 
+    def mark_reviewed(self, request, e: GuardrailEvent) -> None:
+        """Run the admin's mark_reviewed action on an event, without its message."""
+        model_admin = self.model_admin(GuardrailEvent)
+        assert isinstance(model_admin, GuardrailEventAdmin)
+        with patch.object(model_admin, "message_user"):
+            model_admin.mark_reviewed(request, GuardrailEvent.objects.filter(pk=e.pk))
+
     def test_registered(self):
         """Test that the ModelAdmins are registered."""
         self.assertIsInstance(self.model_admin(Guardrail), GuardrailAdmin)
@@ -60,7 +69,7 @@ class TestGuardrailAdmin(GuardrailTestBase):
         self.assertFalse(self.model_admin(Guardrail).get_queryset(self.request(AnonymousUser())).exists())
 
     def test_event_queryset(self):
-        """Test that a user sees the events of their own Guardrails and LLMClients, and only those."""
+        """Test that a user sees the events of their own LLMClients, and not of their Guardrails elsewhere."""
         own = self.new_guardrail("test_admin_event_own", user_profile=self.non_admin_user_profile)
         other = self.new_guardrail("test_admin_event_other")
         llmclient = LLMClient.objects.create(
@@ -70,7 +79,7 @@ class TestGuardrailAdmin(GuardrailTestBase):
         own_event, other_event, llmclient_event = event(own), event(other), event(None, llmclient)
         self.addCleanup(GuardrailEvent.objects.filter(pk=llmclient_event.pk).delete)
         qs = self.model_admin(GuardrailEvent).get_queryset(self.request(self.non_admin_user))
-        self.assertIn(own_event, qs)
+        self.assertNotIn(own_event, qs)
         self.assertIn(llmclient_event, qs)
         self.assertNotIn(other_event, qs)
 
@@ -84,10 +93,47 @@ class TestGuardrailAdmin(GuardrailTestBase):
         g = self.new_guardrail("test_admin_review")
         e = event(g)
         request = self.request()
-        request._messages = type("Messages", (), {"add": lambda *args, **kwargs: None})()  # pylint: disable=W0212
-        model_admin.mark_reviewed(request, GuardrailEvent.objects.filter(pk=e.pk))
+        self.mark_reviewed(request, e)
         e.refresh_from_db()
         self.assertTrue(e.reviewed)
+        self.assertEqual(e.reviewed_by, self.admin_user)
+        self.assertIsNotNone(e.reviewed_at)
+
+    def test_event_review_in_the_form(self):
+        """Test that ticking reviewed records who and when, that unticking it clears them, and saving alone neither."""
+        e = event(self.new_guardrail("test_admin_review_form"))
+        client = Client()
+        client.force_login(self.admin_user)
+        self.addCleanup(client.logout)
+        path = f"/admin/guardrail/guardrailevent/{e.pk}/change/"
+        self.assertEqual(client.post(path, {"reviewed": "on"}).status_code, 302)
+        e.refresh_from_db()
+        self.assertEqual(e.reviewed_by, self.admin_user)
+        reviewed_at = e.reviewed_at
+        self.assertIsNotNone(reviewed_at)
+        client.post(path, {"reviewed": "on"})
+        e.refresh_from_db()
+        self.assertEqual(e.reviewed_at, reviewed_at)
+        client.post(path, {})
+        e.refresh_from_db()
+        self.assertFalse(e.reviewed)
+        self.assertIsNone(e.reviewed_by)
+        self.assertIsNone(e.reviewed_at)
+
+    def test_event_review_by_the_llmclients_owner(self):
+        """Test that the owner of an LLMClient sees its events in the admin, and can't mark them as reviewed."""
+        llmclient = LLMClient.objects.create(name="test_admin_owner", user_profile=self.non_admin_user_profile)
+        self.addCleanup(llmclient.delete)
+        e = event(None, llmclient)
+        self.addCleanup(GuardrailEvent.objects.filter(pk=e.pk).delete)
+        model_admin = self.model_admin(GuardrailEvent)
+        request = self.request(self.non_admin_user)
+        self.assertIn(e, model_admin.get_queryset(request))
+        self.assertIn("reviewed", model_admin.get_readonly_fields(request, e))
+        self.assertNotIn("reviewed", model_admin.get_readonly_fields(self.request(), e))
+        self.mark_reviewed(request, e)
+        e.refresh_from_db()
+        self.assertFalse(e.reviewed)
 
     def test_changelists(self):
         """Test that the admin user can open both changelists."""

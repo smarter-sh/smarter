@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.5.4](https://github.com/smarter-sh/smarter/compare/v1.5.3...v1.5.4) (2026-12-12)
+
+### Bug Fixes
+
+* **account:** add a latency report, and time each journaled request ([7791912](https://github.com/smarter-sh/smarter/commit/77919128de7fb61471ea5206cecd9e393b98a6e1))
+* **account:** add an errors report of the requests that failed ([c833027](https://github.com/smarter-sh/smarter/commit/c83302715398b34036001d8db76d385cdb9fa131))
+* **account:** add class progress reports to the web api ([c69702f](https://github.com/smarter-sh/smarter/commit/c69702f909b9bf67df15e36693b1e6d733a0b7d5))
+* **account:** add model cost, budget, credential and vector reports ([549c864](https://github.com/smarter-sh/smarter/commit/549c86440625a0cca55ccfae9d073f6880635da8))
+* bump to v1.7.3 ([0c4a5e0](https://github.com/smarter-sh/smarter/commit/0c4a5e05352058a82769697ff3c07c809e2b38a2))
+* **guardrail:** add guardrail reports and event review to the web api ([5120b43](https://github.com/smarter-sh/smarter/commit/5120b4332d6d3d1cdc712d1144b0bdb3a75d19ea))
+* **guardrail:** stop guardrail owners reading other accounts' prompts ([2bcb9a9](https://github.com/smarter-sh/smarter/commit/2bcb9a930098c1bad9f221f0b4a99154c29b12d3))
+* **llmhost:** add the LLMHosts report to the web api ([73a0e8f](https://github.com/smarter-sh/smarter/commit/73a0e8f1c3df7c024dd3c4452af2e1a4964e8b73))
+* **requirements:** bump django to 6.0.11 for 7 published advisories ([9f938b6](https://github.com/smarter-sh/smarter/commit/9f938b64d59703f19c94e12e84fe9d553d729e39))
+
 ## [1.5.3](https://github.com/smarter-sh/smarter/compare/v1.5.2...v1.5.3) (2026-12-11)
 
 ### Bug Fixes

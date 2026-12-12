@@ -144,3 +144,4 @@ class TestSAMJournalAdmin(SmarterTestBase):
         """Test that the list's thing and command are the model's choice fields, which the admin sorts by."""
         self.assertIn("thing", SAMJournalAdmin.list_display)
         self.assertIn("command", SAMJournalAdmin.list_display)
+        self.assertIn("duration_ms", SAMJournalAdmin.list_display)
