@@ -10,7 +10,7 @@ Nothing is recorded for the reports alone. What a student did is their journal e
 spent is their profile's charges. So:
 
 - the journal is written only while the ``ENABLE_JOURNAL`` switch is on, and kept for
-  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months: a range starts no earlier than :func:`earliest_day`;
+  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months: a range starts no earlier than :func:`~smarter.lib.reports.entries.earliest_day`;
 - a request that no user signed in for, e.g. a prompt to a deployed LLMClient, is nobody's;
 - an entry names a user, not an account: the requests of a user of several accounts are counted in each;
 - a deleted LLMClient isn't counted.
@@ -60,17 +60,21 @@ from smarter.apps.account.reports.users import (
 from smarter.apps.account.utils.hierarchy import descendant_ids
 from smarter.apps.llmclient.models import LLMClient
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
-from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
+from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.models import SAMJournal
-from smarter.lib.journal.retention import retention_cutoff
-from smarter.lib.reports.entries import ERROR_STATUS
+from smarter.lib.reports.entries import (
+    ERROR_STATUS,
+    IS_OWN_REQUEST,
+    IS_PROMPT,
+    TO_LLMCLIENT,
+    earliest_day,
+    journal_range,
+)
 from smarter.lib.reports.periods import (
     TRUNCATE,
-    UsageQueryError,
     as_date,
     period_starts,
     range_bounds,
-    report_range,
     today_utc,
 )
 from smarter.lib.reports.scope import usage_scope
@@ -81,19 +85,6 @@ SERVER_ERROR_STATUS = 500
 
 LIMIT_STATUSES = (402, 429)
 """The HTTP statuses of a spent budget and of too many requests, which aren't a student's mistakes either."""
-
-IS_PROMPT_COMMAND = Q(command=SmarterJournalCliCommands.PROMPT.value)
-TO_LLMCLIENT = Q(thing=SmarterJournalThings.LLM_CLIENT.value)
-
-IS_OWN_REQUEST = ~IS_PROMPT_COMMAND | TO_LLMCLIENT
-"""The condition of the entries that are requests of their own.
-
-A prompt that the cli sends is journaled twice, as the cli's and as the LLMClient's, and a guardrail's check of it once
-more: only the LLMClient's counts.
-"""
-
-IS_PROMPT = (IS_PROMPT_COMMAND & TO_LLMCLIENT) | Q(command=SmarterJournalCliCommands.PASSTHROUGH.value)
-"""The condition of the prompts: those sent to an LLMClient, and those sent to a Proxy."""
 
 IS_APPLIED = Q(command=SmarterJournalCliCommands.APPLY.value, status_code__lt=ERROR_STATUS)
 """The condition of the manifests that were applied."""
@@ -115,32 +106,17 @@ STATUS_ORDER: tuple[ProgressStatus, ...] = ("not_started", "unknown", "inactive"
 ###############################################################################
 # What both reports share
 ###############################################################################
-def earliest_day(today: date) -> date:
-    """
-    The first day whose journal entries are all kept.
-
-    :param today: Today, in UTC.
-    :returns: The day after the retention's cutoff.
-    """
-    cutoff = retention_cutoff()
-    retval = min(as_date(cutoff) + timedelta(days=1), today)
-    return retval
-
-
 def progress_range(query: StudentProgressQuery, today: date) -> tuple[date, date]:
     """
     The range of days that a progress report covers.
 
     :param query: The report's query.
     :param today: Today, in UTC.
-    :returns: The first and last days. A start before :func:`earliest_day` is moved to it.
+    :returns: The first and last days: see :func:`~smarter.lib.reports.entries.journal_range`.
     :raises UsageQueryError: if the range ends before it starts, or before the earliest day.
     """
-    start, end = report_range(query.granularity, query.start, query.end, today)
-    start = max(start, earliest_day(today))
-    if end < start:
-        raise UsageQueryError("The range ends before the journal's earliest day.")
-    return start, end
+    retval = journal_range(query.granularity, query.start, query.end, today)
+    return retval
 
 
 def count_aggregates(within: Optional[Q] = None) -> SmarterDictType:
@@ -652,7 +628,6 @@ __all__ = [
     "class_periods",
     "class_profiles",
     "class_totals",
-    "earliest_day",
     "journal_by_user",
     "llmclients_by_profile",
     "milestone",

@@ -18,7 +18,6 @@ from smarter.apps.account.reports.progress import (
     build_class_progress,
     build_student_progress,
     class_account,
-    earliest_day,
     progress_range,
     progress_status,
 )
@@ -29,6 +28,8 @@ from smarter.apps.account.tests.factories import (
 )
 from smarter.apps.llmclient.models import LLMClient
 from smarter.lib.journal.models import SAMJournal
+from smarter.lib.reports import entries
+from smarter.lib.reports.entries import earliest_day
 from smarter.lib.reports.periods import UsageQueryError, period_start, today_utc
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -200,7 +201,7 @@ class TestProgress(AccountReportsTestBase):
     def test_cost_is_the_ranges(self):
         """The student's charges of the range, aggregated or not."""
         query = {"start": date(2026, 11, 1), "end": date(2026, 11, 30)}
-        with patch.object(progress, "earliest_day", return_value=date(2026, 1, 1)):
+        with patch.object(entries, "earliest_day", return_value=date(2026, 1, 1)):
             report = self.class_report(self.staff_user_profile, **query)
         self.assertAlmostEqual(self.row_of(report, self.non_admin_user_profile).cost, 0.45)
         self.assertAlmostEqual(report.totals.cost, 0.45)

@@ -388,6 +388,37 @@ A superuser sees every user's credentials, an account's administrator their acco
 ``GET /api/web/account/reports/credentials/`` answers the report. It has no query string, and its JSON Schema is part of
 ``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.credentials`.
 
+Latency
+-------
+
+The **Latency** subject shows how long requests to Smarter took over a range of days, 30 by default: the typical
+request, which is the **median**, and the slow end, the **95th** and **99th percentiles**. A 95th percentile of 8 seconds
+means that 95 of every 100 requests took 8 seconds or less. Choose what to report on:
+
+- **Prompts**: the prompts sent to LLMClients and the requests sent through Proxies, which wait for an LLM, by period,
+  by resource and by model;
+- **Commands**: every other request, e.g. ``apply`` or ``get``, by period, by command and by resource.
+
+They are never mixed, because a prompt takes seconds and a command milliseconds. Each report also lists the 20 slowest
+requests, with when each was made, by whom, its resource, its model and its HTTP status.
+
+A request's time is measured on the server, until its response was ready, and recorded in its
+:doc:`journal entry <smarter-journal>`. For a Proxy's request, it runs until the provider's response ended, so a streamed
+answer's time is that of the whole stream. The network between Smarter and its client isn't included. So:
+
+- while the journal isn't written (the ``ENABLE_JOURNAL`` switch), nothing new is counted, and a range starts no earlier
+  than the journal's retention allows;
+- a request from before its time was recorded is counted as **untimed**, and is in no percentile;
+- the percentiles are of the requests that succeeded. A refused request is answered at once, so counting it would make a
+  failing service look fast. Failed requests are counted as errors, and the slowest are listed, e.g. one that ended in a
+  provider's timeout;
+- a prompt that called several models counts as the first one's.
+
+A superuser sees every request, an account's administrator those of their account's users, and anyone else only their
+own. ``GET /api/web/account/reports/latency/`` answers the report, with the query string's ``kind`` (``prompts`` or
+``commands``), ``granularity``, ``start`` and ``end``, each optional. Its JSON Schema is part of
+``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.latency`.
+
 LLMHosts
 --------
 

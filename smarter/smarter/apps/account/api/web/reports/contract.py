@@ -19,7 +19,9 @@ The web console's Reports page reports on an organization's people from these:
 - the budget history (:class:`BudgetHistoryReport`): one row per resource that has a budget, with its spending in each
   of the last billing periods, and which of them reached the limit;
 - the credentials (:class:`CredentialsReport`): every Secret and Smarter API key, with when each was last used and
-  when it expires, never its value.
+  when it expires, never its value;
+- the latency (:class:`LatencyReport`): how long the requests of a range took, by period, resource, command and LLM, and
+  the slowest of them.
 
 A user's usage is their profile's charges: every LLM call that they made, from any LLMClient, Proxy or guardrail,
 whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.account.api.web.reports.views`,
@@ -41,7 +43,7 @@ from pydantic.json_schema import models_json_schema
 
 from smarter.lib import json
 from smarter.lib.json_schema import smarter_schema_id
-from smarter.lib.reports.contract import UsageReportModel, UsageScope
+from smarter.lib.reports.contract import Granularity, UsageReportModel, UsageScope
 from smarter.lib.typing import SmarterDictType
 
 SCHEMA_PATH = Path(__file__).parent / "account-reports.schema.json"
@@ -637,6 +639,114 @@ class CredentialsReport(UsageReportModel):
     credentials: list[CredentialRow]
 
 
+###############################################################################
+# Latency
+###############################################################################
+LatencyKind = Literal["prompts", "commands"]
+"""The requests that a latency report covers: those that wait for an LLM, or every other.
+
+They are never added up: a prompt takes seconds and a command milliseconds, so a percentile of both would describe
+neither.
+"""
+
+MAX_SLOWEST_REQUESTS = 20
+"""The most requests that the list of the slowest has."""
+
+
+class LatencyTimes(UsageReportModel):
+    """
+    How long a set of requests took.
+
+    The times are of the requests that succeeded and have one: ``requests`` less ``errors`` less ``untimed``. A refused
+    request is answered at once, so counting it would make a failing service look fast. Each time is a request's own,
+    by the nearest-rank method, never an average of two, and null if there is none.
+    """
+
+    requests: int = Field(default=0, description="Every request, failed ones included.")
+    errors: int = Field(default=0, description="Those that failed, with an HTTP status of 400 or more.")
+    untimed: int = Field(
+        default=0, description="Those that succeeded, and whose time isn't known, e.g. from before it was recorded."
+    )
+    median_ms: Optional[int] = Field(default=None, description="Half of the requests took this long or less.")
+    p95_ms: Optional[int] = Field(default=None, description="95% of the requests took this long or less.")
+    p99_ms: Optional[int] = Field(default=None, description="99% of the requests took this long or less.")
+
+
+class LatencyPeriod(LatencyTimes):
+    """How long the requests of a day, week, month or year took."""
+
+    start: date = Field(..., description="The period's first day. A week starts on Monday.")
+
+
+class LatencyResource(LatencyTimes):
+    """How long the requests to one resource took."""
+
+    kind: str = Field(..., description="The resource's kind, e.g. llmclient, or empty for requests that name none.")
+    resource_id: Optional[int] = Field(..., description="Its id, or null for a deleted one.")
+    name: str = Field(..., description="Its name, or empty for a deleted one.")
+
+
+class LatencyCommand(LatencyTimes):
+    """How long one command of one kind of resource took."""
+
+    thing: str = Field(..., description="The kind of resource, e.g. Guardrail.")
+    command: str = Field(..., description="The command, e.g. apply.")
+
+
+class LatencyModel(LatencyTimes):
+    """How long the prompts that one LLM answered took.
+
+    One that called several LLMs counts as the first one's.
+    """
+
+    model: str = Field(..., description="The LLM, or empty if none was charged for, e.g. a prompt that was refused.")
+    provider: str = Field(..., description="The name of the Provider that answered, or empty if it isn't known.")
+
+
+class SlowRequest(UsageReportModel):
+    """One of the slowest requests: never what its user, or an LLM, wrote."""
+
+    key: str = Field(..., description="The key of its journal entry.")
+    created_at: datetime = Field(..., description="When it was answered.")
+    duration_ms: int
+    status_code: int
+    thing: str
+    command: str
+    resource_kind: str = Field(..., description="Its resource's kind, or empty.")
+    resource_name: str = Field(..., description="Its resource's name, or empty.")
+    model: str = Field(..., description="The LLM that answered, or empty.")
+    username: str = Field(..., description="Who sent it, or empty if nobody signed in.")
+
+
+class LatencyReport(UsageReportModel):
+    """How long the requests of a range of days took, of those that the signed-in user may see."""
+
+    scope: UsageScope
+    kind: LatencyKind
+    granularity: Granularity
+    start: date
+    end: date
+    earliest: date = Field(..., description="The first day that a range may have: older requests are deleted.")
+    journal_enabled: bool = Field(..., description="Whether the journal is being written.")
+    totals: LatencyTimes
+    periods: list[LatencyPeriod] = Field(..., description="Every period of the range, oldest first.")
+    resources: list[LatencyResource] = Field(..., description="The slowest first, by their 95th percentile.")
+    commands: list[LatencyCommand] = Field(..., description="The slowest first. Empty for a report of prompts.")
+    models: list[LatencyModel] = Field(..., description="The slowest first. Empty for a report of commands.")
+    slowest: list[SlowRequest] = Field(..., description="The slowest requests, failed ones included.")
+
+
+class LatencyQuery(UsageReportModel):
+    """The query string of the latency report."""
+
+    kind: LatencyKind = "prompts"
+    granularity: Granularity = "day"
+    start: Optional[date] = Field(
+        default=None, description="The first day. 30 days, 12 weeks, 12 months or 5 years by default."
+    )
+    end: Optional[date] = Field(default=None, description="The last day. Today, in UTC, by default.")
+
+
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     AccountUsersReport,
     AccountChoices,
@@ -647,6 +757,7 @@ RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     StudentProgressReport,
     BudgetHistoryReport,
     CredentialsReport,
+    LatencyReport,
 )
 """The api's responses, whose schemas describe what the api sends.
 
@@ -661,6 +772,7 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (
     AccountDetailQuery,
     ClassProgressQuery,
     StudentProgressQuery,
+    LatencyQuery,
 )
 """The api's requests."""
 
@@ -675,7 +787,7 @@ def contract_schema() -> SmarterDictType:
         description=(
             "The requests and responses of the account reports: the user list, the account choices, a user's "
             "detail, the account summary, an account's detail, a class's and a student's progress, the budget "
-            "history, and the credentials. Generated from "
+            "history, the credentials, and the latency. Generated from "
             "smarter.apps.account.api.web.reports.contract; do not edit."
         ),
     )
@@ -694,6 +806,7 @@ __all__ = [
     "INACTIVE_AFTER_DAYS",
     "MAX_ACCOUNT_CHOICES",
     "MAX_FILTER_LENGTH",
+    "MAX_SLOWEST_REQUESTS",
     "MONTH_PATTERN",
     "REQUEST_MODELS",
     "RESPONSE_MODELS",
@@ -728,12 +841,21 @@ __all__ = [
     "CredentialStatus",
     "CredentialTotals",
     "CredentialsReport",
+    "LatencyCommand",
+    "LatencyKind",
+    "LatencyModel",
+    "LatencyPeriod",
+    "LatencyQuery",
+    "LatencyReport",
+    "LatencyResource",
+    "LatencyTimes",
     "OwnedResource",
     "ProgressCounts",
     "ProgressGranularity",
     "ProgressMilestone",
     "ProgressStatus",
     "ResourceCount",
+    "SlowRequest",
     "StudentFailure",
     "StudentMilestone",
     "StudentProgress",

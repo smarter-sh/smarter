@@ -13,6 +13,7 @@ page's Users reports call them:
 - ``student-progress/<user profile id>/``: one student's progress.
 - ``budget-history/``: every budget's spending in its last billing periods.
 - ``credentials/``: every Secret and Smarter API key, with its last use and expiry.
+- ``latency/``: how long requests took, and the slowest of them.
 
 See :mod:`smarter.apps.account.api.web.reports.views`. A new report is a new path here, beside the others.
 
@@ -30,6 +31,7 @@ from smarter.apps.account.api.web.reports.views import (
     BudgetHistoryView,
     ClassProgressView,
     CredentialsView,
+    LatencyView,
     StudentProgressView,
     UserDetailView,
 )
@@ -68,6 +70,7 @@ class AccountReportsApiWebReverseNames:
     student_progress = to_snake_case(StudentProgressView.__name__)
     budget_history = to_snake_case(BudgetHistoryView.__name__)
     credentials = to_snake_case(CredentialsView.__name__)
+    latency = to_snake_case(LatencyView.__name__)
 
 
 urlpatterns = [
@@ -96,4 +99,5 @@ urlpatterns = [
     ),
     path("budget-history/", BudgetHistoryView.as_view(), name=AccountReportsApiWebReverseNames.budget_history),
     path("credentials/", CredentialsView.as_view(), name=AccountReportsApiWebReverseNames.credentials),
+    path("latency/", LatencyView.as_view(), name=AccountReportsApiWebReverseNames.latency),
 ]

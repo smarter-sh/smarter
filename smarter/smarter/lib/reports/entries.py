@@ -11,7 +11,7 @@ the next page is the requests before it, so that every page costs the same, howe
 """
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from typing import Optional
 
@@ -19,16 +19,63 @@ from django.db.models import Count, Q, QuerySet
 
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.reports.charges import api_key_filter_locator
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
-from smarter.lib.reports.contract import NO_API_KEY, UsageScope
-from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.journal.retention import retention_cutoff
+from smarter.lib.reports.contract import NO_API_KEY, Granularity, UsageScope
+from smarter.lib.reports.periods import UsageQueryError, as_date, report_range
 from smarter.lib.typing import SmarterDictType
 
 ERROR_STATUS = 400
 """The lowest HTTP status that counts as an error."""
 
+IS_PROMPT_COMMAND = Q(command=SmarterJournalCliCommands.PROMPT.value)
+TO_LLMCLIENT = Q(thing=SmarterJournalThings.LLM_CLIENT.value)
+
+IS_OWN_REQUEST = ~IS_PROMPT_COMMAND | TO_LLMCLIENT
+"""The condition of the entries that are requests of their own.
+
+A prompt that the cli sends is journaled twice, as the cli's and as the LLMClient's, and a guardrail's check of it once
+more: only the LLMClient's counts.
+"""
+
+IS_PROMPT = (IS_PROMPT_COMMAND & TO_LLMCLIENT) | Q(command=SmarterJournalCliCommands.PASSTHROUGH.value)
+"""The condition of the prompts: those sent to an LLMClient, and those sent to a Proxy."""
+
 CURSOR_SEPARATOR = "_"
 """Separates the microseconds since the epoch and the entry's key, in a cursor."""
+
+
+def earliest_day(today: date) -> date:
+    """
+    The first day whose journal entries are all kept.
+
+    :param today: Today, in UTC.
+    :returns: The day after the retention's cutoff.
+    """
+    cutoff = retention_cutoff()
+    retval = min(as_date(cutoff) + timedelta(days=1), today)
+    return retval
+
+
+def journal_range(
+    granularity: Granularity, start: Optional[date], end: Optional[date], today: date
+) -> tuple[date, date]:
+    """
+    The range of days that a report of the journal alone covers: no day whose entries may have been deleted.
+
+    :param granularity: The length of the periods.
+    :param start: The range's first day, or None for :func:`~smarter.lib.reports.periods.report_range`'s default.
+    :param end: The range's last day, or None for today.
+    :param today: Today, in UTC.
+    :returns: The first and last days. A start before :func:`earliest_day` is moved to it.
+    :raises UsageQueryError: if the range ends before it starts, or before the earliest day.
+    """
+    first_day, last_day = report_range(granularity, start, end, today)
+    first_day = max(first_day, earliest_day(today))
+    if last_day < first_day:
+        raise UsageQueryError("The range ends before the journal's earliest day.")
+    return first_day, last_day
 
 
 def visible_entries(
@@ -195,13 +242,19 @@ def page_of(entries: QuerySet[SAMJournal], cursor: Optional[str], limit: int) ->
 __all__ = [
     "CURSOR_SEPARATOR",
     "ERROR_STATUS",
+    "IS_OWN_REQUEST",
+    "IS_PROMPT",
+    "IS_PROMPT_COMMAND",
+    "TO_LLMCLIENT",
     "before",
     "cursor_of",
+    "earliest_day",
     "entries_of_api_key",
     "entries_of_user",
     "entry_counts",
     "entry_sums",
     "first_profiles",
+    "journal_range",
     "page_of",
     "parse_cursor",
     "visible_entries",

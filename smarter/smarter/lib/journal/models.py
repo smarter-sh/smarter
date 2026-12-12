@@ -328,6 +328,14 @@ class SAMJournal(models.Model):
         db_index=True,
         help_text="The record locator of the Smarter API key that authenticated the request, or empty, e.g. for a session's.",
     )
+    duration_ms = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "How long the request took, in milliseconds, until its response was ready, or, for a Proxy's, until the "
+            "provider's response ended. Null if it isn't known, e.g. for a request from before it was recorded."
+        ),
+    )
 
     objects = SAMJournalManager()
 

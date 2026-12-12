@@ -11,6 +11,7 @@ from smarter.apps.account.api.web.reports.views import (
     AccountSummaryView,
     AccountUsersView,
     ClassProgressView,
+    LatencyView,
     StudentProgressView,
     UserDetailView,
 )
@@ -29,6 +30,7 @@ class TestAccountReportsUrls(SmarterTestBase):
         self.assertEqual(Names.account_detail, "account_detail_view")
         self.assertEqual(Names.class_progress, "class_progress_view")
         self.assertEqual(Names.student_progress, "student_progress_view")
+        self.assertEqual(Names.latency, "latency_view")
 
     def test_urls(self):
         self.assertEqual(reverse(f"{Names.namespace}:{Names.users}"), "/api/web/account/reports/users/")
@@ -43,6 +45,7 @@ class TestAccountReportsUrls(SmarterTestBase):
         self.assertEqual(url, "/api/web/account/reports/class-progress/")
         url = reverse(f"{Names.namespace}:{Names.student_progress}", kwargs={"user_profile_id": 7})
         self.assertEqual(url, "/api/web/account/reports/student-progress/7/")
+        self.assertEqual(reverse(f"{Names.namespace}:{Names.latency}"), "/api/web/account/reports/latency/")
 
     def test_urls_resolve_to_their_views(self):
         self.assertIs(resolve("/api/web/account/reports/users/").func.view_class, AccountUsersView)  # type: ignore[attr-defined]
@@ -59,3 +62,5 @@ class TestAccountReportsUrls(SmarterTestBase):
         self.assertIs(match.func.view_class, ClassProgressView)  # type: ignore[attr-defined]
         match = resolve("/api/web/account/reports/student-progress/7/")
         self.assertIs(match.func.view_class, StudentProgressView)  # type: ignore[attr-defined]
+        match = resolve("/api/web/account/reports/latency/")
+        self.assertIs(match.func.view_class, LatencyView)  # type: ignore[attr-defined]

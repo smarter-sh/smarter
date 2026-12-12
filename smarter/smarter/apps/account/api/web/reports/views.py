@@ -27,6 +27,10 @@ The web console's account reports api: the Reports page's Users reports.
   query string. The answer is a :class:`~smarter.apps.account.api.web.reports.contract.BudgetHistoryReport`.
 - ``GET /api/web/account/reports/credentials/``: every Secret and Smarter API key, with its last use and expiry. It
   has no query string. The answer is a :class:`~smarter.apps.account.api.web.reports.contract.CredentialsReport`.
+- ``GET /api/web/account/reports/latency/``: how long requests took. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.LatencyQuery`: ``kind`` (prompts or commands),
+  ``granularity``, ``start`` and ``end``. The answer is a
+  :class:`~smarter.apps.account.api.web.reports.contract.LatencyReport`.
 
 Whom a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`: everyone, for a superuser; their
 account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
@@ -46,6 +50,7 @@ from smarter.apps.account.api.web.reports.contract import (
     AccountSummaryQuery,
     AccountUsersQuery,
     ClassProgressQuery,
+    LatencyQuery,
     StudentProgressQuery,
     UserDetailQuery,
 )
@@ -56,6 +61,7 @@ from smarter.apps.account.reports.accounts import (
 )
 from smarter.apps.account.reports.budgets import build_budget_history
 from smarter.apps.account.reports.credentials import build_credentials_report
+from smarter.apps.account.reports.latency import build_latency_report
 from smarter.apps.account.reports.progress import (
     build_class_progress,
     build_student_progress,
@@ -83,6 +89,12 @@ The message is fixed, rather than the exception's own, so that nothing of an exc
 
 INVALID_PROGRESS_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} days or weeks."
 """The answer to a progress report's range that can't be reported.
+
+Fixed, as :data:`INVALID_RANGE` is.
+"""
+
+INVALID_LATENCY_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} periods."
+"""The answer to a latency report's range that can't be reported.
 
 Fixed, as :data:`INVALID_RANGE` is.
 """
@@ -356,6 +368,32 @@ class CredentialsView(SmarterAuthenticatedNeverCachedWebView):
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
 
 
+class LatencyView(SmarterAuthenticatedNeverCachedWebView):
+    """How long requests took, by period, resource, command and LLM, and the slowest of them."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return how long the requests that the signed-in user may see took.
+
+        :param request: The request, whose query string is the report's query.
+        :returns: The report, or 400 for an invalid query.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = LatencyQuery.model_validate(query_fields(request, LatencyQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        try:
+            report = build_latency_report(user_profile, query)
+        except UsageQueryError:
+            logger.debug("latency report: a range that can't be reported")
+            return invalid_range(INVALID_LATENCY_RANGE)
+        logger.debug("latency report: %s %s, scope %s", report.totals.requests, report.kind, report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
 __all__ = [
     "AccountChoicesView",
     "AccountDetailView",
@@ -364,8 +402,10 @@ __all__ = [
     "BudgetHistoryView",
     "ClassProgressView",
     "CredentialsView",
+    "LatencyView",
     "StudentProgressView",
     "UserDetailView",
+    "INVALID_LATENCY_RANGE",
     "INVALID_PROGRESS_RANGE",
     "INVALID_RANGE",
     "bad_request",

@@ -1713,6 +1713,597 @@
       "title": "CredentialsReport",
       "type": "object"
     },
+    "LatencyCommand": {
+      "additionalProperties": false,
+      "description": "How long one command of one kind of resource took.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply.",
+          "title": "Command",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "medianMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Half of the requests took this long or less.",
+          "title": "Medianms"
+        },
+        "p95Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95% of the requests took this long or less.",
+          "title": "P95Ms"
+        },
+        "p99Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "99% of the requests took this long or less.",
+          "title": "P99Ms"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed ones included.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "thing": {
+          "description": "The kind of resource, e.g. Guardrail.",
+          "title": "Thing",
+          "type": "string"
+        },
+        "untimed": {
+          "default": 0,
+          "description": "Those that succeeded, and whose time isn't known, e.g. from before it was recorded.",
+          "title": "Untimed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "untimed",
+        "medianMs",
+        "p95Ms",
+        "p99Ms",
+        "thing",
+        "command"
+      ],
+      "title": "LatencyCommand",
+      "type": "object"
+    },
+    "LatencyModel": {
+      "additionalProperties": false,
+      "description": "How long the prompts that one LLM answered took.\n\nOne that called several LLMs counts as the first one's.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "medianMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Half of the requests took this long or less.",
+          "title": "Medianms"
+        },
+        "model": {
+          "description": "The LLM, or empty if none was charged for, e.g. a prompt that was refused.",
+          "title": "Model",
+          "type": "string"
+        },
+        "p95Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95% of the requests took this long or less.",
+          "title": "P95Ms"
+        },
+        "p99Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "99% of the requests took this long or less.",
+          "title": "P99Ms"
+        },
+        "provider": {
+          "description": "The name of the Provider that answered, or empty if it isn't known.",
+          "title": "Provider",
+          "type": "string"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed ones included.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "untimed": {
+          "default": 0,
+          "description": "Those that succeeded, and whose time isn't known, e.g. from before it was recorded.",
+          "title": "Untimed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "untimed",
+        "medianMs",
+        "p95Ms",
+        "p99Ms",
+        "model",
+        "provider"
+      ],
+      "title": "LatencyModel",
+      "type": "object"
+    },
+    "LatencyPeriod": {
+      "additionalProperties": false,
+      "description": "How long the requests of a day, week, month or year took.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "medianMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Half of the requests took this long or less.",
+          "title": "Medianms"
+        },
+        "p95Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95% of the requests took this long or less.",
+          "title": "P95Ms"
+        },
+        "p99Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "99% of the requests took this long or less.",
+          "title": "P99Ms"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed ones included.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day. A week starts on Monday.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "untimed": {
+          "default": 0,
+          "description": "Those that succeeded, and whose time isn't known, e.g. from before it was recorded.",
+          "title": "Untimed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "untimed",
+        "medianMs",
+        "p95Ms",
+        "p99Ms",
+        "start"
+      ],
+      "title": "LatencyPeriod",
+      "type": "object"
+    },
+    "LatencyQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the latency report.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "kind": {
+          "default": "prompts",
+          "enum": [
+            "prompts",
+            "commands"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days, 12 weeks, 12 months or 5 years by default.",
+          "title": "Start"
+        }
+      },
+      "title": "LatencyQuery",
+      "type": "object"
+    },
+    "LatencyReport": {
+      "additionalProperties": false,
+      "description": "How long the requests of a range of days took, of those that the signed-in user may see.",
+      "properties": {
+        "commands": {
+          "description": "The slowest first. Empty for a report of prompts.",
+          "items": {
+            "$ref": "#/$defs/LatencyCommand"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "earliest": {
+          "description": "The first day that a range may have: older requests are deleted.",
+          "format": "date",
+          "title": "Earliest",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "journalEnabled": {
+          "description": "Whether the journal is being written.",
+          "title": "Journalenabled",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "prompts",
+            "commands"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "models": {
+          "description": "The slowest first. Empty for a report of commands.",
+          "items": {
+            "$ref": "#/$defs/LatencyModel"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "periods": {
+          "description": "Every period of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/LatencyPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "resources": {
+          "description": "The slowest first, by their 95th percentile.",
+          "items": {
+            "$ref": "#/$defs/LatencyResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "slowest": {
+          "description": "The slowest requests, failed ones included.",
+          "items": {
+            "$ref": "#/$defs/SlowRequest"
+          },
+          "title": "Slowest",
+          "type": "array"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/LatencyTimes"
+        }
+      },
+      "required": [
+        "scope",
+        "kind",
+        "granularity",
+        "start",
+        "end",
+        "earliest",
+        "journalEnabled",
+        "totals",
+        "periods",
+        "resources",
+        "commands",
+        "models",
+        "slowest"
+      ],
+      "title": "LatencyReport",
+      "type": "object"
+    },
+    "LatencyResource": {
+      "additionalProperties": false,
+      "description": "How long the requests to one resource took.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "The resource's kind, e.g. llmclient, or empty for requests that name none.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "medianMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Half of the requests took this long or less.",
+          "title": "Medianms"
+        },
+        "name": {
+          "description": "Its name, or empty for a deleted one.",
+          "title": "Name",
+          "type": "string"
+        },
+        "p95Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95% of the requests took this long or less.",
+          "title": "P95Ms"
+        },
+        "p99Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "99% of the requests took this long or less.",
+          "title": "P99Ms"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed ones included.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "resourceId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its id, or null for a deleted one.",
+          "title": "Resourceid"
+        },
+        "untimed": {
+          "default": 0,
+          "description": "Those that succeeded, and whose time isn't known, e.g. from before it was recorded.",
+          "title": "Untimed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "untimed",
+        "medianMs",
+        "p95Ms",
+        "p99Ms",
+        "kind",
+        "resourceId",
+        "name"
+      ],
+      "title": "LatencyResource",
+      "type": "object"
+    },
+    "LatencyTimes": {
+      "additionalProperties": false,
+      "description": "How long a set of requests took.\n\nThe times are of the requests that succeeded and have one: ``requests`` less ``errors`` less ``untimed``. A refused\nrequest is answered at once, so counting it would make a failing service look fast. Each time is a request's own,\nby the nearest-rank method, never an average of two, and null if there is none.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "medianMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Half of the requests took this long or less.",
+          "title": "Medianms"
+        },
+        "p95Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95% of the requests took this long or less.",
+          "title": "P95Ms"
+        },
+        "p99Ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "99% of the requests took this long or less.",
+          "title": "P99Ms"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed ones included.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "untimed": {
+          "default": 0,
+          "description": "Those that succeeded, and whose time isn't known, e.g. from before it was recorded.",
+          "title": "Untimed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "untimed",
+        "medianMs",
+        "p95Ms",
+        "p99Ms"
+      ],
+      "title": "LatencyTimes",
+      "type": "object"
+    },
     "OwnedResource": {
       "additionalProperties": false,
       "description": "A resource that the user owns, with its own lifetime usage.\n\nA resource's usage is every call that used it, whoever made it, so the resources don't add up to the user's.",
@@ -1810,6 +2401,73 @@
         "count"
       ],
       "title": "ResourceCount",
+      "type": "object"
+    },
+    "SlowRequest": {
+      "additionalProperties": false,
+      "description": "One of the slowest requests: never what its user, or an LLM, wrote.",
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "createdAt": {
+          "description": "When it was answered.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "durationMs": {
+          "title": "Durationms",
+          "type": "integer"
+        },
+        "key": {
+          "description": "The key of its journal entry.",
+          "title": "Key",
+          "type": "string"
+        },
+        "model": {
+          "description": "The LLM that answered, or empty.",
+          "title": "Model",
+          "type": "string"
+        },
+        "resourceKind": {
+          "description": "Its resource's kind, or empty.",
+          "title": "Resourcekind",
+          "type": "string"
+        },
+        "resourceName": {
+          "description": "Its resource's name, or empty.",
+          "title": "Resourcename",
+          "type": "string"
+        },
+        "statusCode": {
+          "title": "Statuscode",
+          "type": "integer"
+        },
+        "thing": {
+          "title": "Thing",
+          "type": "string"
+        },
+        "username": {
+          "description": "Who sent it, or empty if nobody signed in.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "createdAt",
+        "durationMs",
+        "statusCode",
+        "thing",
+        "command",
+        "resourceKind",
+        "resourceName",
+        "model",
+        "username"
+      ],
+      "title": "SlowRequest",
       "type": "object"
     },
     "StudentFailure": {
@@ -2519,6 +3177,6 @@
   },
   "$id": "https://smarter.sh/schemas/account-reports.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, a class's and a student's progress, the budget history, and the credentials. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
+  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, a class's and a student's progress, the budget history, the credentials, and the latency. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
   "title": "Smarter account reports api contract"
 }

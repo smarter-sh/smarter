@@ -5,6 +5,7 @@ from unittest.mock import patch
 from smarter.lib.journal.context import (
     JOURNAL_KEY_LENGTH,
     current_journal_key,
+    current_journal_started,
     current_resource_locator,
     journal_context,
     journal_is_enabled,
@@ -51,7 +52,21 @@ class TestJournalContext(SmarterTestBase):
     def test_outside_a_context(self):
         """Outside a context, there is no key and no resource."""
         self.assertIsNone(current_journal_key())
+        self.assertIsNone(current_journal_started())
         self.assertEqual(current_resource_locator(), "")
+
+    def test_the_start_of_a_context(self):
+        """Each context has its own start, and restores the outer one's."""
+        self.journal_on()
+        with journal_context(LLMCLIENT_LOCATOR):
+            outer = current_journal_started()
+            assert outer is not None
+            with journal_context(PROXY_LOCATOR):
+                inner = current_journal_started()
+                assert inner is not None
+                self.assertGreaterEqual(inner, outer)
+            self.assertEqual(current_journal_started(), outer)
+        self.assertIsNone(current_journal_started())
 
     def test_key_and_locator_while_the_journal_is_on(self):
         """Inside a context, the key that it yields is the current key, and the resource is the one given."""

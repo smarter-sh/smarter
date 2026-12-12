@@ -15,6 +15,7 @@ from smarter.apps.account.api.web.reports.contract import (
     BudgetHistoryReport,
     ClassProgressReport,
     CredentialsReport,
+    LatencyReport,
     StudentProgressReport,
     UserDetailQuery,
     UserDetailReport,
@@ -23,6 +24,7 @@ from smarter.apps.account.api.web.reports.urls import (
     AccountReportsApiWebReverseNames as Names,
 )
 from smarter.apps.account.api.web.reports.views import (
+    INVALID_LATENCY_RANGE,
     INVALID_PROGRESS_RANGE,
     INVALID_RANGE,
     query_fields,
@@ -285,7 +287,20 @@ class TestAccountReportsApi(AccountReportsTestBase):
         report = CredentialsReport.model_validate(response.json())
         self.assertEqual([row.name for row in report.credentials], [self.secret.name])
 
+    def test_the_latency(self):
+        url = reverse(f"{Names.namespace}:{Names.latency}")
+        client = self.client_for(self.staff_user)
+        response = client.get(url, {"kind": "commands", "granularity": "week"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = LatencyReport.model_validate(response.json())
+        self.assertEqual((report.scope, report.kind, report.granularity), ("account", "commands", "week"))
+        self.assertIn("medianMs", response.json()["totals"])
+        self.assertEqual(client.get(url, {"kind": "both"}).status_code, HTTPStatus.BAD_REQUEST)
+        response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(response.json(), {"error": INVALID_LATENCY_RANGE})
+
     def test_budgets_and_credentials_are_for_signed_in_users(self):
-        for name in (Names.budget_history, Names.credentials):
+        for name in (Names.budget_history, Names.credentials, Names.latency):
             response = Client().get(reverse(f"{Names.namespace}:{name}"))
             self.assertNotEqual(response.status_code, HTTPStatus.OK)
