@@ -282,8 +282,9 @@ Reports
 
 The Reports page, the last item of the Workbench section of the sidebar, puts every usage report in one place:
 those of LLMClients, API keys, Custom Domains, LLM tools, Extensions, MCP Clients, Providers, Proxies and the
-Smarter cli. Choose what to report on, then a resource, and it shows the same reports as the resource's own Reports
-tab. Without a resource, a kind shows its summary, with every resource of the kind that you may read. It also reports
+Smarter cli. Each report is a card with the question that it answers, in sections such as Costs, People and Health,
+and a search finds one by what you want to know. A kind of resource shows its summary, with every resource of the kind
+that you may read; choose a resource to see the same reports as its own Reports tab. The page also reports
 on accounts, each one's users and usage in a month, leading to its detail: its attributes, resource counts, recent
 activity and usage by month; and on users, banded by account, each with their last sign-in
 and lifetime usage, and leading to their detail: their usage by month and the resources that they own. See
