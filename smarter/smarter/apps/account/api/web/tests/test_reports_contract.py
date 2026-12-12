@@ -66,6 +66,11 @@ class TestAccountReportsContract(SmarterTestBase):
             "StudentProgressQuery",
             "StudentMilestone",
             "StudentFailure",
+            "BudgetHistoryReport",
+            "BudgetHistoryRow",
+            "BudgetHistoryPeriod",
+            "CredentialsReport",
+            "CredentialRow",
         )
         for name in names:
             self.assertIn(name, definitions)

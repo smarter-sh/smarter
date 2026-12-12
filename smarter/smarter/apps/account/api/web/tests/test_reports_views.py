@@ -12,7 +12,9 @@ from smarter.apps.account.api.web.reports.contract import (
     AccountSummaryReport,
     AccountUsersQuery,
     AccountUsersReport,
+    BudgetHistoryReport,
     ClassProgressReport,
+    CredentialsReport,
     StudentProgressReport,
     UserDetailQuery,
     UserDetailReport,
@@ -266,3 +268,24 @@ class TestAccountReportsApi(AccountReportsTestBase):
         for url in urls:
             response = Client().get(url)
             self.assertIn(response.status_code, (HTTPStatus.FOUND, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN))
+
+    def test_the_budget_history(self):
+        url = reverse(f"{Names.namespace}:{Names.budget_history}")
+        self.assertEqual(url, "/api/web/account/reports/budget-history/")
+        response = self.client_for(self.staff_user).get(url)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = BudgetHistoryReport.model_validate(response.json())
+        self.assertEqual(report.scope, "account")
+
+    def test_the_credentials(self):
+        url = reverse(f"{Names.namespace}:{Names.credentials}")
+        self.assertEqual(url, "/api/web/account/reports/credentials/")
+        response = self.client_for(self.non_admin_user).get(url)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = CredentialsReport.model_validate(response.json())
+        self.assertEqual([row.name for row in report.credentials], [self.secret.name])
+
+    def test_budgets_and_credentials_are_for_signed_in_users(self):
+        for name in (Names.budget_history, Names.credentials):
+            response = Client().get(reverse(f"{Names.namespace}:{name}"))
+            self.assertNotEqual(response.status_code, HTTPStatus.OK)

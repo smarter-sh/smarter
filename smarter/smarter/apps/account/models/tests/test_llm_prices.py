@@ -200,3 +200,33 @@ class TestLLMPrices(TestAccountMixin):
         self.assertTrue(LLMPrices.is_priced(charge_type, "OPENAI", model_name))
         self.assertFalse(LLMPrices.is_priced(charge_type, "openai", "no-such-model" + self.hash_suffix))
         self.assertFalse(LLMPrices.is_priced(charge_type, None, model_name))
+
+    def test_a_dated_release_has_its_base_models_price(self):
+        """A dated release without a price has its base model's, until it gets its own."""
+        provider = "test-provider" + self.hash_suffix
+        base = "test-model" + self.hash_suffix
+        dated = f"{base}-2024-07-18"
+        charge_type = ChargeTypes.PROMPT_COMPLETION.value
+        self.addCleanup(LLMPrices.objects.filter(provider=provider).delete)
+        self.assertFalse(LLMPrices.is_priced(charge_type, provider, dated))
+        self.assertEqual(LLMPrices.cost_of(charge_type, provider, dated, 1_000_000), 0)
+
+        LLMPrices.objects.create(
+            charge_type=charge_type,
+            provider=provider,
+            model=base,
+            price=Decimal("2"),
+            input_price=Decimal("1"),
+            output_price=Decimal("5"),
+        )
+        for name in (dated, f"{base}-20240718", f"{base}@20240718"):
+            self.assertTrue(LLMPrices.is_priced(charge_type, provider.upper(), name))
+            self.assertEqual(LLMPrices.cost_of(charge_type, provider, name, 1_000_000), Decimal("2"))
+            split = LLMPrices.cost_of(charge_type, provider, name, 2_000_000, 1_000_000, 1_000_000)
+            self.assertEqual(split, Decimal("6"))
+        # another model, whose name only starts as the base's does, isn't a release of it.
+        for name in (f"{base}-mini", f"{base}-mini-2024-07-18", f"{base}-0718", "2024-07-18"):
+            self.assertFalse(LLMPrices.is_priced(charge_type, provider, name))
+
+        LLMPrices.objects.create(charge_type=charge_type, provider=provider, model=dated, price=Decimal("3"))
+        self.assertEqual(LLMPrices.cost_of(charge_type, provider, dated, 1_000_000), Decimal("3"))

@@ -29,6 +29,7 @@ Example
     account_charge = provider_cost * markup * account_usage_ratio
 """
 
+import re
 from decimal import Decimal
 from typing import Optional
 
@@ -98,6 +99,33 @@ def get_cached_split_price(charge_type: str, provider: str, model: str) -> Optio
     if input_price is None or output_price is None:
         return None
     retval = (input_price, output_price)
+    return retval
+
+
+DATED_MODEL = re.compile(r"^(?P<base>.+)[-@](?:\d{4}-\d{2}-\d{2}|\d{8})$")
+"""A model's dated release, e.g. ``gpt-4o-mini-2024-07-18`` or ``claude-sonnet-4-6-20260217``, and its base name.
+
+A provider answers a request for ``gpt-4o-mini`` with the name of the release that served it, and a Proxy's calls are
+charged with the name that the provider answered.
+"""
+
+
+def priced_model(charge_type: str, provider: str, model: str) -> str:
+    """
+    The name of the model whose price prices a model's calls.
+
+    :param charge_type: The charge type.
+    :param provider: The provider's name, lowercased.
+    :param model: The model's name, as it was charged.
+    :returns: The model itself if it has a price of its own, or if it isn't a dated release (:data:`DATED_MODEL`),
+        else its base name, whether or not that has a price.
+    """
+    if get_cached_price(charge_type, provider, model) is not None:
+        return model
+    dated = DATED_MODEL.match(model)
+    if dated is None:
+        return model
+    retval = dated.group("base")
     return retval
 
 
@@ -235,7 +263,8 @@ class LLMPrices(TimestampedModel):
         When the call's prompt and completion tokens are known, and the price has the provider's own
         input and output prices, each kind of token is priced at its own price, as the provider bills
         them. Otherwise every token is priced at the blended ``price``. Budgets that measure cost use
-        it. Without a price for the charge type, provider and model, the cost is 0.
+        it. A dated release without a price of its own, e.g. ``gpt-4o-mini-2024-07-18``, has its base model's
+        (:func:`priced_model`). Without a price for the charge type, provider and model, the cost is 0.
 
         :param charge_type: The charge type, e.g. ``completion``.
         :param provider: The provider's name, matched ignoring case.
@@ -248,6 +277,7 @@ class LLMPrices(TimestampedModel):
         if not (charge_type and provider and model and total_tokens):
             return Decimal("0")
         provider_key = provider.lower()
+        model = priced_model(charge_type, provider_key, model)
         million = Decimal(1000000)
         has_split_tokens = prompt_tokens is not None and completion_tokens is not None
         if has_split_tokens:
@@ -276,9 +306,11 @@ class LLMPrices(TimestampedModel):
         """
         if not (charge_type and provider and model):
             return False
-        price = get_cached_price(charge_type, provider.lower(), model)
+        provider_key = provider.lower()
+        model = priced_model(charge_type, provider_key, model)
+        price = get_cached_price(charge_type, provider_key, model)
         retval = price is not None
         return retval
 
 
-__all__ = ["LLMPriceSource", "LLMPrices", "get_cached_price", "get_cached_split_price"]
+__all__ = ["LLMPriceSource", "LLMPrices", "get_cached_price", "get_cached_split_price", "priced_model"]

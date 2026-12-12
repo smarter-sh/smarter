@@ -801,6 +801,342 @@
       "title": "AccountUsersReport",
       "type": "object"
     },
+    "BudgetHistoryPeriod": {
+      "additionalProperties": false,
+      "description": "A resource's spending in one billing period, beside the budget's periodic limit as it is now.",
+      "properties": {
+        "actual": {
+          "description": "The spending, in the budget's unit, from when the budget was attached.",
+          "title": "Actual",
+          "type": "number"
+        },
+        "isOver": {
+          "description": "Whether the spending reached the periodic limit.",
+          "title": "Isover",
+          "type": "boolean"
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The spending's share of the periodic limit, or null for none.",
+          "title": "Percent"
+        },
+        "start": {
+          "description": "The period's beginning. A week starts on Monday.",
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "actual",
+        "percent",
+        "isOver"
+      ],
+      "title": "BudgetHistoryPeriod",
+      "type": "object"
+    },
+    "BudgetHistoryReport": {
+      "additionalProperties": false,
+      "description": "Every budget that is attached to a resource that the signed-in user may see, the most overrun first.",
+      "properties": {
+        "budgets": {
+          "items": {
+            "$ref": "#/$defs/BudgetHistoryRow"
+          },
+          "title": "Budgets",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/BudgetHistoryTotals"
+        }
+      },
+      "required": [
+        "scope",
+        "totals",
+        "budgets"
+      ],
+      "title": "BudgetHistoryReport",
+      "type": "object"
+    },
+    "BudgetHistoryRow": {
+      "additionalProperties": false,
+      "description": "A budget that is attached to a resource, and the resource's spending against it.",
+      "properties": {
+        "absoluteActual": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "All the spending since the budget was attached, or null without an absolute limit.",
+          "title": "Absoluteactual"
+        },
+        "absoluteLimit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The limit of all the spending, or null for none.",
+          "title": "Absolutelimit"
+        },
+        "absolutePercent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Absolutepercent"
+        },
+        "action": {
+          "enum": [
+            "block",
+            "warn"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "budgetId": {
+          "title": "Budgetid",
+          "type": "integer"
+        },
+        "budgetName": {
+          "title": "Budgetname",
+          "type": "string"
+        },
+        "constraintId": {
+          "description": "The id of the budget's attachment to the resource.",
+          "title": "Constraintid",
+          "type": "integer"
+        },
+        "exceededAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a limit was last reached.",
+          "title": "Exceededat"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it stops applying, or null for never.",
+          "title": "Expiresat"
+        },
+        "isActive": {
+          "description": "Whether the budget is enforced on the resource.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isExpired": {
+          "description": "Whether its duration has ended.",
+          "title": "Isexpired",
+          "type": "boolean"
+        },
+        "isLocked": {
+          "description": "Whether it blocks charges to the resource now.",
+          "title": "Islocked",
+          "type": "boolean"
+        },
+        "isOver": {
+          "description": "Whether the spending has reached either limit now.",
+          "title": "Isover",
+          "type": "boolean"
+        },
+        "period": {
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month"
+          ],
+          "title": "Period",
+          "type": "string"
+        },
+        "periodicActual": {
+          "description": "The spending in the current billing period.",
+          "title": "Periodicactual",
+          "type": "number"
+        },
+        "periodicLimit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The limit of a billing period, or null for none.",
+          "title": "Periodiclimit"
+        },
+        "periodicPercent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Periodicpercent"
+        },
+        "periods": {
+          "description": "The last 12 billing periods, oldest first: fewer for a budget that was attached later. An hourly budget's are this month's, because older usage is kept by day.",
+          "items": {
+            "$ref": "#/$defs/BudgetHistoryPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "periodsOver": {
+          "description": "How many of ``periods`` reached the periodic limit.",
+          "title": "Periodsover",
+          "type": "integer"
+        },
+        "resourceKind": {
+          "description": "The kind of resource, e.g. UserProfile, Account or LLMClient.",
+          "title": "Resourcekind",
+          "type": "string"
+        },
+        "resourceName": {
+          "description": "Its name, e.g. a user's username, or empty for a deleted one.",
+          "title": "Resourcename",
+          "type": "string"
+        },
+        "startDate": {
+          "description": "When the budget began to apply to the resource.",
+          "format": "date-time",
+          "title": "Startdate",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "cost",
+            "tokens"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "warnedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When its warning was last sent.",
+          "title": "Warnedat"
+        }
+      },
+      "required": [
+        "constraintId",
+        "budgetId",
+        "budgetName",
+        "resourceKind",
+        "resourceName",
+        "period",
+        "unit",
+        "action",
+        "startDate",
+        "expiresAt",
+        "isActive",
+        "isExpired",
+        "isLocked",
+        "periodicLimit",
+        "periodicActual",
+        "periodicPercent",
+        "absoluteLimit",
+        "absoluteActual",
+        "absolutePercent",
+        "isOver",
+        "warnedAt",
+        "exceededAt",
+        "periodsOver",
+        "periods"
+      ],
+      "title": "BudgetHistoryRow",
+      "type": "object"
+    },
+    "BudgetHistoryTotals": {
+      "additionalProperties": false,
+      "description": "The rows of a budget history, counted.",
+      "properties": {
+        "attached": {
+          "default": 0,
+          "description": "The resources with a budget: the rows.",
+          "title": "Attached",
+          "type": "integer"
+        },
+        "locked": {
+          "default": 0,
+          "description": "Those that a budget blocks now.",
+          "title": "Locked",
+          "type": "integer"
+        },
+        "overNow": {
+          "default": 0,
+          "description": "Those whose spending has reached a limit now.",
+          "title": "Overnow",
+          "type": "integer"
+        },
+        "withOverruns": {
+          "default": 0,
+          "description": "Those with a period that reached its limit.",
+          "title": "Withoverruns",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attached",
+        "overNow",
+        "locked",
+        "withOverruns"
+      ],
+      "title": "BudgetHistoryTotals",
+      "type": "object"
+    },
     "ClassProgressPeriod": {
       "additionalProperties": false,
       "description": "One day's or week's requests of a class.",
@@ -1155,6 +1491,226 @@
         "cost"
       ],
       "title": "ClassProgressTotals",
+      "type": "object"
+    },
+    "CredentialRow": {
+      "additionalProperties": false,
+      "description": "A Secret or a Smarter API key: never its value, nor any part of it.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "credentialId": {
+          "description": "The Secret's id, or the API key's public key id.",
+          "title": "Credentialid",
+          "type": "string"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it expires, or null for never.",
+          "title": "Expiresat"
+        },
+        "kind": {
+          "enum": [
+            "secret",
+            "apikey"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a use of it was last recorded, or null for never.",
+          "title": "Lastusedat"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ownerIsActive": {
+          "description": "Whether its owner may sign in.",
+          "title": "Ownerisactive",
+          "type": "boolean"
+        },
+        "status": {
+          "description": "A Secret that is attached to a resource is neither never_used nor idle.",
+          "enum": [
+            "expired",
+            "expiring",
+            "inactive",
+            "never_used",
+            "idle",
+            "ok"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "usedBy": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many resources a Secret is attached to; null for an API key.",
+          "title": "Usedby"
+        },
+        "userProfileId": {
+          "description": "Its owner's profile id, for the owner's detail.",
+          "title": "Userprofileid",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "credentialId",
+        "name",
+        "userProfileId",
+        "username",
+        "ownerIsActive",
+        "accountId",
+        "companyName",
+        "createdAt",
+        "lastUsedAt",
+        "expiresAt",
+        "usedBy",
+        "status"
+      ],
+      "title": "CredentialRow",
+      "type": "object"
+    },
+    "CredentialTotals": {
+      "additionalProperties": false,
+      "description": "The rows of a credentials report, counted by kind, and by status.",
+      "properties": {
+        "apiKeys": {
+          "default": 0,
+          "title": "Apikeys",
+          "type": "integer"
+        },
+        "expired": {
+          "default": 0,
+          "title": "Expired",
+          "type": "integer"
+        },
+        "expiring": {
+          "default": 0,
+          "title": "Expiring",
+          "type": "integer"
+        },
+        "idle": {
+          "default": 0,
+          "title": "Idle",
+          "type": "integer"
+        },
+        "inactive": {
+          "default": 0,
+          "title": "Inactive",
+          "type": "integer"
+        },
+        "neverUsed": {
+          "default": 0,
+          "title": "Neverused",
+          "type": "integer"
+        },
+        "ok": {
+          "default": 0,
+          "title": "Ok",
+          "type": "integer"
+        },
+        "secrets": {
+          "default": 0,
+          "title": "Secrets",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "secrets",
+        "apiKeys",
+        "expired",
+        "expiring",
+        "inactive",
+        "neverUsed",
+        "idle",
+        "ok"
+      ],
+      "title": "CredentialTotals",
+      "type": "object"
+    },
+    "CredentialsReport": {
+      "additionalProperties": false,
+      "description": "The credentials of the users whom the signed-in user may see, those that need attention first.",
+      "properties": {
+        "credentials": {
+          "items": {
+            "$ref": "#/$defs/CredentialRow"
+          },
+          "title": "Credentials",
+          "type": "array"
+        },
+        "expiringWithinDays": {
+          "description": "How soon a credential that is expiring expires.",
+          "title": "Expiringwithindays",
+          "type": "integer"
+        },
+        "idleAfterDays": {
+          "description": "How long ago an idle credential was last used.",
+          "title": "Idleafterdays",
+          "type": "integer"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/CredentialTotals"
+        }
+      },
+      "required": [
+        "scope",
+        "expiringWithinDays",
+        "idleAfterDays",
+        "totals",
+        "credentials"
+      ],
+      "title": "CredentialsReport",
       "type": "object"
     },
     "OwnedResource": {
@@ -1963,6 +2519,6 @@
   },
   "$id": "https://smarter.sh/schemas/account-reports.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, and a class's and a student's progress. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
+  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, a class's and a student's progress, the budget history, and the credentials. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
   "title": "Smarter account reports api contract"
 }

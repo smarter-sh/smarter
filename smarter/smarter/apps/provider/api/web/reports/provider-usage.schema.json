@@ -1,5 +1,495 @@
 {
   "$defs": {
+    "ModelCostDetailQuery": {
+      "additionalProperties": false,
+      "description": "One model's report that a request asks for: its query string.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model's name, as its calls were charged.",
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "description": "The Provider's id.",
+          "title": "Provider",
+          "type": "integer"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "title": "ModelCostDetailQuery",
+      "type": "object"
+    },
+    "ModelCostDetailReport": {
+      "additionalProperties": false,
+      "description": "One model's usage over a range: its price, its totals and periods, and who used it, each the costliest first.\n\nIt counts the calls whose charges are kept, for as long as their journal entries are.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsagePeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelPrice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its price now, or null if it has none."
+        },
+        "pricesUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where a superuser sets the LLM prices, or null for others.",
+          "title": "Pricesurl"
+        },
+        "providerId": {
+          "title": "Providerid",
+          "type": "integer"
+        },
+        "providerName": {
+          "title": "Providername",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageSource"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/ProviderUsageTotals"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsageUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scope",
+        "providerId",
+        "providerName",
+        "model",
+        "granularity",
+        "start",
+        "end",
+        "price",
+        "pricesUrl",
+        "totals",
+        "periods",
+        "accounts",
+        "users",
+        "sources"
+      ],
+      "title": "ModelCostDetailReport",
+      "type": "object"
+    },
+    "ModelCostRow": {
+      "additionalProperties": false,
+      "description": "One model of one Provider, and its usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD, at Smarter's LLM prices.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "costPerMillion": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The cost of a million of its priced tokens, on average, in USD, or null if none was priced.",
+          "title": "Costpermillion"
+        },
+        "isPriced": {
+          "description": "Whether the model has a price now, for its next call.",
+          "title": "Ispriced",
+          "type": "boolean"
+        },
+        "lastCalledAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its latest call of the range, or null.",
+          "title": "Lastcalledat"
+        },
+        "model": {
+          "description": "The model's name, as its calls were charged, or empty if none was recorded; '(not attributed)' for the calls that no model can be named for, so that the rows add up to the report's totals.",
+          "title": "Model",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "providerId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Provider's id, or null if it was deleted, or for the unattributed calls.",
+          "title": "Providerid"
+        },
+        "providerName": {
+          "description": "The Provider's name, or empty if providerId is null.",
+          "title": "Providername",
+          "type": "string"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The calls.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "unpricedRequests": {
+          "default": 0,
+          "description": "The calls whose model has no LLM price, and whose cost is therefore 0.",
+          "title": "Unpricedrequests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "unpricedRequests",
+        "providerId",
+        "providerName",
+        "model",
+        "costPerMillion",
+        "isPriced",
+        "lastCalledAt"
+      ],
+      "title": "ModelCostRow",
+      "type": "object"
+    },
+    "ModelCostsQuery": {
+      "additionalProperties": false,
+      "description": "The Model costs report that a request asks for: its query string.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        }
+      },
+      "title": "ModelCostsQuery",
+      "type": "object"
+    },
+    "ModelCostsReport": {
+      "additionalProperties": false,
+      "description": "What each model of every Provider cost over a range, the costliest first, with the range's periods and totals.\n\nAs a Provider's report, a superuser's counts every call that Smarter ever charged; anyone else's, the journaled\ncalls that they may see. The calls that no model can be named for are one '(not attributed)' row.",
+      "properties": {
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelCostRow"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsagePeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "pricesUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where a superuser sets the LLM prices, or null for others.",
+          "title": "Pricesurl"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/ProviderUsageTotals"
+        }
+      },
+      "required": [
+        "scope",
+        "granularity",
+        "start",
+        "end",
+        "totals",
+        "periods",
+        "models",
+        "pricesUrl"
+      ],
+      "title": "ModelCostsReport",
+      "type": "object"
+    },
+    "ModelPrice": {
+      "additionalProperties": false,
+      "description": "A model's price now, in USD per million tokens.",
+      "properties": {
+        "checkedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was last checked against its page, or null.",
+          "title": "Checkedat"
+        },
+        "inputPrice": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The price of prompt tokens, or null if it has only one.",
+          "title": "Inputprice"
+        },
+        "model": {
+          "description": "The model that it is the price of: a dated release may have its base model's.",
+          "title": "Model",
+          "type": "string"
+        },
+        "outputPrice": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The price of completion tokens, or null if it has only one.",
+          "title": "Outputprice"
+        },
+        "price": {
+          "description": "The blended price, for calls whose tokens aren't split.",
+          "title": "Price",
+          "type": "number"
+        },
+        "source": {
+          "enum": [
+            "catalog",
+            "llm",
+            "human"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "sourceUrl": {
+          "description": "The provider's page that publishes the price, or empty.",
+          "title": "Sourceurl",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "price",
+        "inputPrice",
+        "outputPrice",
+        "source",
+        "sourceUrl",
+        "checkedAt"
+      ],
+      "title": "ModelPrice",
+      "type": "object"
+    },
     "ProviderBilledApiKey": {
       "additionalProperties": false,
       "description": "One of the provider's own API keys, and its usage over the range, from the provider's usage api.\n\nEvery key of the provider's organization is listed, not only Smarter's, so that usage from outside Smarter, e.g.\na developer's key, can be found.",
@@ -892,6 +1382,6 @@
   },
   "$id": "https://smarter.sh/schemas/provider-usage.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The requests and responses of a Provider's usage reports. Generated from smarter.apps.provider.api.web.reports.usage_contract; do not edit.",
+  "description": "The requests and responses of a Provider's usage reports, and of the Model costs reports. Generated from smarter.apps.provider.api.web.reports.usage_contract; do not edit.",
   "title": "Smarter Provider usage api contract"
 }

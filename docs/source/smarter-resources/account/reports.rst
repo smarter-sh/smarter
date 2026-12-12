@@ -27,7 +27,8 @@ The Reports page's **Accounts** and **Users** subjects: the account summary, one
 its usage in a month; an account's detail, with its attributes, resource counts, recent activity and usage by
 month; the user list, banded by account, with each user's last sign-in, status and lifetime usage; and
 a user's detail, with their usage by month and the resources that they own. Its **Class progress** subject reads an
-account as a class, with one row per student, and has a page for each student. See
+account as a class, with one row per student, and has a page for each student. The **Budgets** and **Credentials**
+subjects list every budget's spending in its last billing periods, and every Secret and Smarter API key. See
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 
 .. automodule:: smarter.apps.account.reports.accounts
@@ -41,6 +42,16 @@ account as a class, with one row per student, and has a page for each student. S
     :show-inheritance:
 
 .. automodule:: smarter.apps.account.reports.progress
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.account.reports.budgets
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.account.reports.credentials
     :members:
     :undoc-members:
     :show-inheritance:

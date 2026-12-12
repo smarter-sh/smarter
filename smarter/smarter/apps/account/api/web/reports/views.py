@@ -23,10 +23,16 @@ The web console's account reports api: the Reports page's Users reports.
 - ``GET /api/web/account/reports/student-progress/<user profile id>/``: one student's progress. Its query string is
   :class:`~smarter.apps.account.api.web.reports.contract.StudentProgressQuery`: ``granularity``, ``start`` and
   ``end``. The answer is a :class:`~smarter.apps.account.api.web.reports.contract.StudentProgressReport`.
+- ``GET /api/web/account/reports/budget-history/``: every budget's spending in its last billing periods. It has no
+  query string. The answer is a :class:`~smarter.apps.account.api.web.reports.contract.BudgetHistoryReport`.
+- ``GET /api/web/account/reports/credentials/``: every Secret and Smarter API key, with its last use and expiry. It
+  has no query string. The answer is a :class:`~smarter.apps.account.api.web.reports.contract.CredentialsReport`.
 
 Whom a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`: everyone, for a superuser; their
 account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
-summary has no accounts, and no account is found, for anyone but a superuser or an account's administrator.
+summary has no accounts, and no account is found, for anyone but a superuser or an account's administrator. A budget
+is seen by those who see it in the console's list of budgets
+(:func:`~smarter.apps.account.models.budget.is_visible`).
 """
 
 from http import HTTPStatus
@@ -48,6 +54,8 @@ from smarter.apps.account.reports.accounts import (
     build_account_summary,
     detail_account,
 )
+from smarter.apps.account.reports.budgets import build_budget_history
+from smarter.apps.account.reports.credentials import build_credentials_report
 from smarter.apps.account.reports.progress import (
     build_class_progress,
     build_student_progress,
@@ -312,12 +320,50 @@ class StudentProgressView(SmarterAuthenticatedNeverCachedWebView):
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
 
 
+class BudgetHistoryView(SmarterAuthenticatedNeverCachedWebView):
+    """Every budget's spending in its last billing periods."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return the history of the budgets that the signed-in user may see.
+
+        :param request: The request.
+        :returns: The report.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        report = build_budget_history(user_profile)
+        logger.debug("budget history: %s attached budgets, scope %s", report.totals.attached, report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class CredentialsView(SmarterAuthenticatedNeverCachedWebView):
+    """Every Secret and Smarter API key, with its last use and expiry, never its value."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return the credentials of the users whom the signed-in user may see.
+
+        :param request: The request.
+        :returns: The report.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        report = build_credentials_report(user_profile)
+        logger.debug("credentials report: %s credentials, scope %s", len(report.credentials), report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
 __all__ = [
     "AccountChoicesView",
     "AccountDetailView",
     "AccountSummaryView",
     "AccountUsersView",
+    "BudgetHistoryView",
     "ClassProgressView",
+    "CredentialsView",
     "StudentProgressView",
     "UserDetailView",
     "INVALID_PROGRESS_RANGE",

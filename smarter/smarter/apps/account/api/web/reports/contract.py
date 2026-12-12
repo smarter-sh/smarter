@@ -15,7 +15,11 @@ The web console's Reports page reports on an organization's people from these:
 - a class's progress (:class:`ClassProgressReport`): an account as a class, with one row per student: whether they
   have started, when they were last active, and what they did;
 - a student's progress (:class:`StudentProgressReport`): one student's activity by day or week, their milestones, the
-  requests of theirs that failed, and the resources that they own.
+  requests of theirs that failed, and the resources that they own;
+- the budget history (:class:`BudgetHistoryReport`): one row per resource that has a budget, with its spending in each
+  of the last billing periods, and which of them reached the limit;
+- the credentials (:class:`CredentialsReport`): every Secret and Smarter API key, with when each was last used and
+  when it expires, never its value.
 
 A user's usage is their profile's charges: every LLM call that they made, from any LLMClient, Proxy or guardrail,
 whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.account.api.web.reports.views`,
@@ -501,6 +505,138 @@ class ClassProgressQuery(StudentProgressQuery):
     include_administrators: bool = Field(default=False, description="Whether to include the administrators.")
 
 
+BudgetPeriodName = Literal["hour", "day", "week", "month"]
+"""A budget's billing period."""
+
+BudgetUnitName = Literal["cost", "tokens"]
+"""What a budget's limits measure: the cost, in USD, or the total tokens."""
+
+BudgetActionName = Literal["block", "warn"]
+"""What happens when a budget's limit is reached."""
+
+BUDGET_HISTORY_PERIODS = 12
+"""The most billing periods that a budget's history has, the current one included."""
+
+
+class BudgetHistoryPeriod(UsageReportModel):
+    """A resource's spending in one billing period, beside the budget's periodic limit as it is now."""
+
+    start: datetime = Field(..., description="The period's beginning. A week starts on Monday.")
+    actual: float = Field(..., description="The spending, in the budget's unit, from when the budget was attached.")
+    percent: Optional[float] = Field(..., description="The spending's share of the periodic limit, or null for none.")
+    is_over: bool = Field(..., description="Whether the spending reached the periodic limit.")
+
+
+class BudgetHistoryRow(UsageReportModel):
+    """A budget that is attached to a resource, and the resource's spending against it."""
+
+    constraint_id: int = Field(..., description="The id of the budget's attachment to the resource.")
+    budget_id: int
+    budget_name: str
+    resource_kind: str = Field(..., description="The kind of resource, e.g. UserProfile, Account or LLMClient.")
+    resource_name: str = Field(..., description="Its name, e.g. a user's username, or empty for a deleted one.")
+    period: BudgetPeriodName
+    unit: BudgetUnitName
+    action: BudgetActionName
+    start_date: datetime = Field(..., description="When the budget began to apply to the resource.")
+    expires_at: Optional[datetime] = Field(..., description="When it stops applying, or null for never.")
+    is_active: bool = Field(..., description="Whether the budget is enforced on the resource.")
+    is_expired: bool = Field(..., description="Whether its duration has ended.")
+    is_locked: bool = Field(..., description="Whether it blocks charges to the resource now.")
+    periodic_limit: Optional[float] = Field(..., description="The limit of a billing period, or null for none.")
+    periodic_actual: float = Field(..., description="The spending in the current billing period.")
+    periodic_percent: Optional[float]
+    absolute_limit: Optional[float] = Field(..., description="The limit of all the spending, or null for none.")
+    absolute_actual: Optional[float] = Field(
+        ..., description="All the spending since the budget was attached, or null without an absolute limit."
+    )
+    absolute_percent: Optional[float]
+    is_over: bool = Field(..., description="Whether the spending has reached either limit now.")
+    warned_at: Optional[datetime] = Field(..., description="When its warning was last sent.")
+    exceeded_at: Optional[datetime] = Field(..., description="When a limit was last reached.")
+    periods_over: int = Field(..., description="How many of ``periods`` reached the periodic limit.")
+    periods: list[BudgetHistoryPeriod] = Field(
+        ...,
+        description=(
+            f"The last {BUDGET_HISTORY_PERIODS} billing periods, oldest first: fewer for a budget that was attached "
+            "later. An hourly budget's are this month's, because older usage is kept by day."
+        ),
+    )
+
+
+class BudgetHistoryTotals(UsageReportModel):
+    """The rows of a budget history, counted."""
+
+    attached: int = Field(default=0, description="The resources with a budget: the rows.")
+    over_now: int = Field(default=0, description="Those whose spending has reached a limit now.")
+    locked: int = Field(default=0, description="Those that a budget blocks now.")
+    with_overruns: int = Field(default=0, description="Those with a period that reached its limit.")
+
+
+class BudgetHistoryReport(UsageReportModel):
+    """Every budget that is attached to a resource that the signed-in user may see, the most overrun first."""
+
+    scope: UsageScope
+    totals: BudgetHistoryTotals
+    budgets: list[BudgetHistoryRow]
+
+
+CredentialKind = Literal["secret", "apikey"]
+"""The kinds of credential: a Secret, or a Smarter API key."""
+
+CredentialStatus = Literal["expired", "expiring", "inactive", "never_used", "idle", "ok"]
+"""A credential's status, the first that applies."""
+
+EXPIRING_WITHIN_DAYS = 30
+"""How many days before it expires a credential is said to be expiring."""
+
+IDLE_AFTER_DAYS = 90
+"""How many days without use make a credential idle."""
+
+
+class CredentialRow(UsageReportModel):
+    """A Secret or a Smarter API key: never its value, nor any part of it."""
+
+    kind: CredentialKind
+    credential_id: str = Field(..., description="The Secret's id, or the API key's public key id.")
+    name: str
+    user_profile_id: int = Field(..., description="Its owner's profile id, for the owner's detail.")
+    username: str
+    owner_is_active: bool = Field(..., description="Whether its owner may sign in.")
+    account_id: int
+    company_name: str
+    created_at: datetime
+    last_used_at: Optional[datetime] = Field(..., description="When a use of it was last recorded, or null for never.")
+    expires_at: Optional[datetime] = Field(..., description="When it expires, or null for never.")
+    used_by: Optional[int] = Field(..., description="How many resources a Secret is attached to; null for an API key.")
+    status: CredentialStatus = Field(
+        ..., description="A Secret that is attached to a resource is neither never_used nor idle."
+    )
+
+
+class CredentialTotals(UsageReportModel):
+    """The rows of a credentials report, counted by kind, and by status."""
+
+    secrets: int = 0
+    api_keys: int = 0
+    expired: int = 0
+    expiring: int = 0
+    inactive: int = 0
+    never_used: int = 0
+    idle: int = 0
+    ok: int = 0
+
+
+class CredentialsReport(UsageReportModel):
+    """The credentials of the users whom the signed-in user may see, those that need attention first."""
+
+    scope: UsageScope
+    expiring_within_days: int = Field(..., description="How soon a credential that is expiring expires.")
+    idle_after_days: int = Field(..., description="How long ago an idle credential was last used.")
+    totals: CredentialTotals
+    credentials: list[CredentialRow]
+
+
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     AccountUsersReport,
     AccountChoices,
@@ -509,6 +645,8 @@ RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     AccountDetailReport,
     ClassProgressReport,
     StudentProgressReport,
+    BudgetHistoryReport,
+    CredentialsReport,
 )
 """The api's responses, whose schemas describe what the api sends.
 
@@ -536,7 +674,8 @@ def contract_schema() -> SmarterDictType:
         title="Smarter account reports api contract",
         description=(
             "The requests and responses of the account reports: the user list, the account choices, a user's "
-            "detail, the account summary, an account's detail, and a class's and a student's progress. Generated from "
+            "detail, the account summary, an account's detail, a class's and a student's progress, the budget "
+            "history, and the credentials. Generated from "
             "smarter.apps.account.api.web.reports.contract; do not edit."
         ),
     )
@@ -549,6 +688,9 @@ def contract_schema_json() -> str:
 
 
 __all__ = [
+    "BUDGET_HISTORY_PERIODS",
+    "EXPIRING_WITHIN_DAYS",
+    "IDLE_AFTER_DAYS",
     "INACTIVE_AFTER_DAYS",
     "MAX_ACCOUNT_CHOICES",
     "MAX_FILTER_LENGTH",
@@ -570,10 +712,22 @@ __all__ = [
     "AccountUsersBand",
     "AccountUsersQuery",
     "AccountUsersReport",
+    "BudgetActionName",
+    "BudgetHistoryPeriod",
+    "BudgetHistoryReport",
+    "BudgetHistoryRow",
+    "BudgetHistoryTotals",
+    "BudgetPeriodName",
+    "BudgetUnitName",
     "ClassProgressPeriod",
     "ClassProgressQuery",
     "ClassProgressReport",
     "ClassProgressTotals",
+    "CredentialKind",
+    "CredentialRow",
+    "CredentialStatus",
+    "CredentialTotals",
+    "CredentialsReport",
     "OwnedResource",
     "ProgressCounts",
     "ProgressGranularity",
