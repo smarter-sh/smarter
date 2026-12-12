@@ -29,7 +29,8 @@ month; the user list, banded by account, with each user's last sign-in, status a
 a user's detail, with their usage by month and the resources that they own. Its **Class progress** subject reads an
 account as a class, with one row per student, and has a page for each student. The **Budgets** and **Credentials**
 subjects list every budget's spending in its last billing periods, and every Secret and Smarter API key. The
-**Latency** subject reports how long requests took, and the slowest of them. See
+**Latency** subject reports how long requests took, and the slowest of them, and the **Errors** subject those that
+failed, and why. See
 :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 
 .. automodule:: smarter.apps.account.reports.accounts
@@ -58,6 +59,11 @@ subjects list every budget's spending in its last billing periods, and every Sec
     :show-inheritance:
 
 .. automodule:: smarter.apps.account.reports.latency
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.account.reports.errors
     :members:
     :undoc-members:
     :show-inheritance:

@@ -15,7 +15,15 @@ from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from typing import Optional
 
-from django.db.models import Count, Q, QuerySet
+from django.db.models import (
+    Count,
+    DateTimeField,
+    Exists,
+    ExpressionWrapper,
+    OuterRef,
+    Q,
+    QuerySet,
+)
 
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.reports.charges import api_key_filter_locator
@@ -29,6 +37,15 @@ from smarter.lib.typing import SmarterDictType
 ERROR_STATUS = 400
 """The lowest HTTP status that counts as an error."""
 
+SERVER_ERROR_STATUS = 500
+"""The lowest HTTP status of a failure of the platform, or of an LLM provider."""
+
+LIMIT_STATUSES = (402, 429)
+"""The HTTP statuses of a spent budget and of too many requests."""
+
+IS_FAILED = Q(status_code__gte=ERROR_STATUS)
+"""The condition of the requests that failed, whatever the reason."""
+
 IS_PROMPT_COMMAND = Q(command=SmarterJournalCliCommands.PROMPT.value)
 TO_LLMCLIENT = Q(thing=SmarterJournalThings.LLM_CLIENT.value)
 
@@ -41,6 +58,9 @@ more: only the LLMClient's counts.
 
 IS_PROMPT = (IS_PROMPT_COMMAND & TO_LLMCLIENT) | Q(command=SmarterJournalCliCommands.PASSTHROUGH.value)
 """The condition of the prompts: those sent to an LLMClient, and those sent to a Proxy."""
+
+ANSWER_INTERVAL = timedelta(seconds=5)
+"""The longest time from an LLMClient's answer to the cli's entry of the same prompt, which follows it at once."""
 
 CURSOR_SEPARATOR = "_"
 """Separates the microseconds since the epoch and the entry's key, in a cursor."""
@@ -76,6 +96,29 @@ def journal_range(
     if last_day < first_day:
         raise UsageQueryError("The range ends before the journal's earliest day.")
     return first_day, last_day
+
+
+def unanswered_cli_prompts() -> Q:
+    """
+    The condition of the cli's prompts that failed before an LLMClient answered them, e.g. for an invalid API key.
+
+    :data:`IS_OWN_REQUEST` leaves the cli's entry of a prompt out, because the LLMClient's counts. These have no
+    LLMClient's entry, so a report of failures counts the cli's. The two entries share no key: an LLMClient's is of the
+    same prompt if it failed too, for the same user, within :data:`ANSWER_INTERVAL` before the cli's.
+
+    :returns: The condition.
+    """
+    answered_at = OuterRef("created_at")
+    earliest_answer = ExpressionWrapper(OuterRef("created_at") - ANSWER_INTERVAL, output_field=DateTimeField())
+    answers = SAMJournal.objects.filter(
+        IS_PROMPT_COMMAND & TO_LLMCLIENT & IS_FAILED,
+        user_id=OuterRef("user_id"),
+        created_at__lte=answered_at,
+        created_at__gte=earliest_answer,
+    )
+    from_cli = IS_PROMPT_COMMAND & Q(thing=SmarterJournalThings.PROMPT.value)
+    retval = from_cli & IS_FAILED & ~Q(Exists(answers))
+    return retval
 
 
 def visible_entries(
@@ -133,8 +176,7 @@ def entries_of_api_key(entries: QuerySet[SAMJournal], api_key: Optional[str]) ->
 
 def entry_sums() -> SmarterDictType:
     """The aggregates of a set of entries: their requests, and the errors among them."""
-    failed = Q(status_code__gte=ERROR_STATUS)
-    retval: SmarterDictType = {"requests": Count("key"), "errors": Count("key", filter=failed)}
+    retval: SmarterDictType = {"requests": Count("key"), "errors": Count("key", filter=IS_FAILED)}
     return retval
 
 
@@ -241,10 +283,14 @@ def page_of(entries: QuerySet[SAMJournal], cursor: Optional[str], limit: int) ->
 
 __all__ = [
     "CURSOR_SEPARATOR",
+    "ANSWER_INTERVAL",
     "ERROR_STATUS",
+    "IS_FAILED",
     "IS_OWN_REQUEST",
     "IS_PROMPT",
     "IS_PROMPT_COMMAND",
+    "LIMIT_STATUSES",
+    "SERVER_ERROR_STATUS",
     "TO_LLMCLIENT",
     "before",
     "cursor_of",
@@ -257,5 +303,6 @@ __all__ = [
     "journal_range",
     "page_of",
     "parse_cursor",
+    "unanswered_cli_prompts",
     "visible_entries",
 ]

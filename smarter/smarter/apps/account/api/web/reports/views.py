@@ -31,6 +31,12 @@ The web console's account reports api: the Reports page's Users reports.
   :class:`~smarter.apps.account.api.web.reports.contract.LatencyQuery`: ``kind`` (prompts or commands),
   ``granularity``, ``start`` and ``end``. The answer is a
   :class:`~smarter.apps.account.api.web.reports.contract.LatencyReport`.
+- ``GET /api/web/account/reports/errors/``: the requests that failed, counted. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.ErrorsQuery`, and the answer an
+  :class:`~smarter.apps.account.api.web.reports.contract.ErrorsReport`.
+- ``GET /api/web/account/reports/failed-requests/``: a page of those requests, the newest first. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.FailedRequestsQuery`, and the answer a
+  :class:`~smarter.apps.account.api.web.reports.contract.FailedRequestsPage`.
 
 Whom a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`: everyone, for a superuser; their
 account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
@@ -50,6 +56,8 @@ from smarter.apps.account.api.web.reports.contract import (
     AccountSummaryQuery,
     AccountUsersQuery,
     ClassProgressQuery,
+    ErrorsQuery,
+    FailedRequestsQuery,
     LatencyQuery,
     StudentProgressQuery,
     UserDetailQuery,
@@ -61,6 +69,10 @@ from smarter.apps.account.reports.accounts import (
 )
 from smarter.apps.account.reports.budgets import build_budget_history
 from smarter.apps.account.reports.credentials import build_credentials_report
+from smarter.apps.account.reports.errors import (
+    build_errors_report,
+    build_failed_requests_page,
+)
 from smarter.apps.account.reports.latency import build_latency_report
 from smarter.apps.account.reports.progress import (
     build_class_progress,
@@ -93,8 +105,17 @@ INVALID_PROGRESS_RANGE = f"The range must end on or after its start, and have at
 Fixed, as :data:`INVALID_RANGE` is.
 """
 
-INVALID_LATENCY_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} periods."
-"""The answer to a latency report's range that can't be reported.
+INVALID_PERIODS_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} periods."
+"""The answer to a latency or errors report's range that can't be reported.
+
+Fixed, as :data:`INVALID_RANGE` is.
+"""
+
+INVALID_FAILED_REQUESTS_QUERY = (
+    f"The range must end on or after its start, and have at most {MAX_PERIODS} days, and before must be the "
+    "nextCursor of a page."
+)
+"""The answer to a page of the failed requests that can't be found, for its range or its cursor.
 
 Fixed, as :data:`INVALID_RANGE` is.
 """
@@ -389,9 +410,61 @@ class LatencyView(SmarterAuthenticatedNeverCachedWebView):
             report = build_latency_report(user_profile, query)
         except UsageQueryError:
             logger.debug("latency report: a range that can't be reported")
-            return invalid_range(INVALID_LATENCY_RANGE)
+            return invalid_range(INVALID_PERIODS_RANGE)
         logger.debug("latency report: %s %s, scope %s", report.totals.requests, report.kind, report.scope)
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class ErrorsView(SmarterAuthenticatedNeverCachedWebView):
+    """The requests that failed, by period, command, user and account."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return how many of the requests that the signed-in user may see failed.
+
+        :param request: The request, whose query string is the report's query.
+        :returns: The report, or 400 for an invalid query.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = ErrorsQuery.model_validate(query_fields(request, ErrorsQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        try:
+            report = build_errors_report(user_profile, query)
+        except UsageQueryError:
+            logger.debug("errors report: a range that can't be reported")
+            return invalid_range(INVALID_PERIODS_RANGE)
+        logger.debug("errors report: %s errors, scope %s", report.totals.errors, report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class FailedRequestsView(SmarterAuthenticatedNeverCachedWebView):
+    """The requests that failed, one by one, and why."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return a page of the failed requests that the signed-in user may see, the newest first.
+
+        :param request: The request, whose query string is the page's query.
+        :returns: The page, or 400 for an invalid query.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = FailedRequestsQuery.model_validate(query_fields(request, FailedRequestsQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        try:
+            page = build_failed_requests_page(user_profile, query)
+        except UsageQueryError:
+            logger.debug("failed requests: a range or a cursor that can't be reported")
+            return invalid_range(INVALID_FAILED_REQUESTS_QUERY)
+        logger.debug("failed requests: a page of %s, scope %s", len(page.requests), page.scope)
+        return JsonResponse(page.to_json(), status=HTTPStatus.OK)
 
 
 __all__ = [
@@ -402,10 +475,13 @@ __all__ = [
     "BudgetHistoryView",
     "ClassProgressView",
     "CredentialsView",
+    "ErrorsView",
+    "FailedRequestsView",
     "LatencyView",
     "StudentProgressView",
     "UserDetailView",
-    "INVALID_LATENCY_RANGE",
+    "INVALID_FAILED_REQUESTS_QUERY",
+    "INVALID_PERIODS_RANGE",
     "INVALID_PROGRESS_RANGE",
     "INVALID_RANGE",
     "bad_request",

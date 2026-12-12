@@ -15,6 +15,8 @@ from smarter.apps.account.api.web.reports.contract import (
     BudgetHistoryReport,
     ClassProgressReport,
     CredentialsReport,
+    ErrorsReport,
+    FailedRequestsPage,
     LatencyReport,
     StudentProgressReport,
     UserDetailQuery,
@@ -24,7 +26,8 @@ from smarter.apps.account.api.web.reports.urls import (
     AccountReportsApiWebReverseNames as Names,
 )
 from smarter.apps.account.api.web.reports.views import (
-    INVALID_LATENCY_RANGE,
+    INVALID_FAILED_REQUESTS_QUERY,
+    INVALID_PERIODS_RANGE,
     INVALID_PROGRESS_RANGE,
     INVALID_RANGE,
     query_fields,
@@ -298,9 +301,37 @@ class TestAccountReportsApi(AccountReportsTestBase):
         self.assertEqual(client.get(url, {"kind": "both"}).status_code, HTTPStatus.BAD_REQUEST)
         response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
         self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
-        self.assertEqual(response.json(), {"error": INVALID_LATENCY_RANGE})
+        self.assertEqual(response.json(), {"error": INVALID_PERIODS_RANGE})
+
+    def test_the_errors(self):
+        url = reverse(f"{Names.namespace}:{Names.errors}")
+        client = self.client_for(self.staff_user)
+        response = client.get(url, {"kind": "commands", "granularity": "month"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = ErrorsReport.model_validate(response.json())
+        self.assertEqual((report.scope, report.kind, report.granularity), ("account", "commands", "month"))
+        self.assertIn("signIn", response.json()["totals"])
+        self.assertEqual(client.get(url, {"kind": "some"}).status_code, HTTPStatus.BAD_REQUEST)
+        response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(response.json(), {"error": INVALID_PERIODS_RANGE})
+
+    def test_the_failed_requests(self):
+        url = reverse(f"{Names.namespace}:{Names.failed_requests}")
+        client = self.client_for(self.non_admin_user)
+        response = client.get(url, {"group": "sign_in", "limit": "5"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        page = FailedRequestsPage.model_validate(response.json())
+        self.assertEqual((page.scope, page.next_cursor), ("own", None))
+        for query in ({"group": "other"}, {"limit": "0"}, {"limit": "100000"}):
+            self.assertEqual(client.get(url, query).status_code, HTTPStatus.BAD_REQUEST, query)
+        for query in ({"before": "nonsense"}, {"start": "2026-11-02", "end": "2026-11-01"}):
+            response = client.get(url, query)
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, query)
+            self.assertEqual(response.json(), {"error": INVALID_FAILED_REQUESTS_QUERY})
 
     def test_budgets_and_credentials_are_for_signed_in_users(self):
-        for name in (Names.budget_history, Names.credentials, Names.latency):
+        names = (Names.budget_history, Names.credentials, Names.latency, Names.errors, Names.failed_requests)
+        for name in names:
             response = Client().get(reverse(f"{Names.namespace}:{name}"))
             self.assertNotEqual(response.status_code, HTTPStatus.OK)

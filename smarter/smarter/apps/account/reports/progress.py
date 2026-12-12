@@ -64,8 +64,11 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.reports.entries import (
     ERROR_STATUS,
+    IS_FAILED,
     IS_OWN_REQUEST,
     IS_PROMPT,
+    LIMIT_STATUSES,
+    SERVER_ERROR_STATUS,
     TO_LLMCLIENT,
     earliest_day,
     journal_range,
@@ -80,12 +83,6 @@ from smarter.lib.reports.periods import (
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
 
-SERVER_ERROR_STATUS = 500
-"""The lowest HTTP status of a failure of the platform, or of an LLM provider."""
-
-LIMIT_STATUSES = (402, 429)
-"""The HTTP statuses of a spent budget and of too many requests, which aren't a student's mistakes either."""
-
 IS_APPLIED = Q(command=SmarterJournalCliCommands.APPLY.value, status_code__lt=ERROR_STATUS)
 """The condition of the manifests that were applied."""
 
@@ -95,8 +92,9 @@ IS_DEPLOYMENT = TO_LLMCLIENT & Q(command=SmarterJournalCliCommands.DEPLOY.value,
 The web console's aren't journaled.
 """
 
-IS_FAILED = Q(status_code__gte=ERROR_STATUS)
 IS_PLATFORM_ERROR = Q(status_code__gte=SERVER_ERROR_STATUS) | Q(status_code__in=LIMIT_STATUSES)
+"""The condition of the failures that aren't a student's mistakes: the platform's, and those of a limit."""
+
 IS_REJECTED = IS_FAILED & ~IS_PLATFORM_ERROR
 
 STATUS_ORDER: tuple[ProgressStatus, ...] = ("not_started", "unknown", "inactive", "active")

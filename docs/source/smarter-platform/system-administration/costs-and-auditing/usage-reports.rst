@@ -419,6 +419,54 @@ own. ``GET /api/web/account/reports/latency/`` answers the report, with the quer
 ``commands``), ``granularity``, ``start`` and ``end``, each optional. Its JSON Schema is part of
 ``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.latency`.
 
+Errors
+------
+
+The **Errors** subject shows which requests to Smarter failed over a range of days, 30 by default, and what share of all
+requests they are, so that a failure that spreads is noticed before a user reports it. Choose every request, only the
+prompts, or only the commands, as for `Latency`_. A request failed if it was answered with an HTTP status of 400 or more.
+The errors are sorted by reason:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 20 55
+
+   * - Reason
+     - HTTP status
+     - What it usually means
+   * - Sign-in
+     - 401, 403
+     - An invalid or missing API key, or something that the user may not do
+   * - Limits
+     - 402, 429
+     - A :doc:`budget </smarter-resources/smarter-budget>` that is spent, or too many requests
+   * - Rejected
+     - any other 4xx
+     - A mistake in the request, e.g. an invalid manifest, or a resource that doesn't exist
+   * - Server
+     - 500 or more
+     - Smarter failed, or an LLM provider did
+
+The report counts them by period, by command and kind of resource, by user, and for a superuser by account. Below, the
+failed requests are listed one by one, the newest first, with who sent each, its resource, its HTTP status, the type of
+the error, and the message that the caller was given. Choose a reason to list only its requests.
+
+- The errors are read from the :doc:`journal <smarter-journal>`, so while it isn't written (the ``ENABLE_JOURNAL``
+  switch), nothing new is counted, and a range starts no earlier than the journal's retention allows.
+- A background task or an email that failed isn't a request, and isn't counted.
+- A prompt that the cli sends is journaled twice, as the cli's and as the LLMClient's, and counts once.
+- Some errors have no message: the list shows their type and status alone. It never has a stack trace, which is in the
+  request's journal entry.
+- A message may quote what the caller sent, so it is shown only to those who may see the caller's requests.
+
+A superuser sees every request, and those that nobody signed in for, e.g. with an invalid API key, as **Not signed in or
+unknown**. An account's administrator sees those of their account's users, and anyone else only their own.
+``GET /api/web/account/reports/errors/`` answers the counts, with the query string's ``kind`` (``all``, ``prompts`` or
+``commands``), ``granularity``, ``start`` and ``end``, each optional. ``GET /api/web/account/reports/failed-requests/``
+answers a page of the requests, with ``kind``, ``group`` (``sign_in``, ``limits``, ``rejected`` or ``server``),
+``start``, ``end``, ``limit`` and ``before``, the previous page's ``nextCursor``. Their JSON Schema is part of
+``account-reports.schema.json``. They are built by :mod:`smarter.apps.account.reports.errors`.
+
 LLMHosts
 --------
 

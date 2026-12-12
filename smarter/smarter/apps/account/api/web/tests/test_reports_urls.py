@@ -11,6 +11,8 @@ from smarter.apps.account.api.web.reports.views import (
     AccountSummaryView,
     AccountUsersView,
     ClassProgressView,
+    ErrorsView,
+    FailedRequestsView,
     LatencyView,
     StudentProgressView,
     UserDetailView,
@@ -31,6 +33,8 @@ class TestAccountReportsUrls(SmarterTestBase):
         self.assertEqual(Names.class_progress, "class_progress_view")
         self.assertEqual(Names.student_progress, "student_progress_view")
         self.assertEqual(Names.latency, "latency_view")
+        self.assertEqual(Names.errors, "errors_view")
+        self.assertEqual(Names.failed_requests, "failed_requests_view")
 
     def test_urls(self):
         self.assertEqual(reverse(f"{Names.namespace}:{Names.users}"), "/api/web/account/reports/users/")
@@ -46,6 +50,9 @@ class TestAccountReportsUrls(SmarterTestBase):
         url = reverse(f"{Names.namespace}:{Names.student_progress}", kwargs={"user_profile_id": 7})
         self.assertEqual(url, "/api/web/account/reports/student-progress/7/")
         self.assertEqual(reverse(f"{Names.namespace}:{Names.latency}"), "/api/web/account/reports/latency/")
+        self.assertEqual(reverse(f"{Names.namespace}:{Names.errors}"), "/api/web/account/reports/errors/")
+        url = reverse(f"{Names.namespace}:{Names.failed_requests}")
+        self.assertEqual(url, "/api/web/account/reports/failed-requests/")
 
     def test_urls_resolve_to_their_views(self):
         self.assertIs(resolve("/api/web/account/reports/users/").func.view_class, AccountUsersView)  # type: ignore[attr-defined]
@@ -64,3 +71,7 @@ class TestAccountReportsUrls(SmarterTestBase):
         self.assertIs(match.func.view_class, StudentProgressView)  # type: ignore[attr-defined]
         match = resolve("/api/web/account/reports/latency/")
         self.assertIs(match.func.view_class, LatencyView)  # type: ignore[attr-defined]
+        match = resolve("/api/web/account/reports/errors/")
+        self.assertIs(match.func.view_class, ErrorsView)  # type: ignore[attr-defined]
+        match = resolve("/api/web/account/reports/failed-requests/")
+        self.assertIs(match.func.view_class, FailedRequestsView)  # type: ignore[attr-defined]

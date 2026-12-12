@@ -1713,6 +1713,731 @@
       "title": "CredentialsReport",
       "type": "object"
     },
+    "ErrorAccount": {
+      "additionalProperties": false,
+      "description": "The failed requests of one account's users.",
+      "properties": {
+        "accountId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's id, or null if nobody signed in.",
+          "title": "Accountid"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "limits": {
+          "default": 0,
+          "description": "402 and 429: a spent budget, or too many requests.",
+          "title": "Limits",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "Any other 4xx, e.g. an invalid manifest.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed or not.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "server": {
+          "default": 0,
+          "description": "500 or more: Smarter failed, or an LLM provider did.",
+          "title": "Server",
+          "type": "integer"
+        },
+        "signIn": {
+          "default": 0,
+          "description": "401 and 403: not signed in, or not allowed.",
+          "title": "Signin",
+          "type": "integer"
+        },
+        "users": {
+          "description": "How many of its users had a request that failed.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "signIn",
+        "limits",
+        "rejected",
+        "server",
+        "accountId",
+        "accountNumber",
+        "companyName",
+        "users"
+      ],
+      "title": "ErrorAccount",
+      "type": "object"
+    },
+    "ErrorCommand": {
+      "additionalProperties": false,
+      "description": "The failed requests of one command of one kind of resource.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply, or empty.",
+          "title": "Command",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "limits": {
+          "default": 0,
+          "description": "402 and 429: a spent budget, or too many requests.",
+          "title": "Limits",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "Any other 4xx, e.g. an invalid manifest.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed or not.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "server": {
+          "default": 0,
+          "description": "500 or more: Smarter failed, or an LLM provider did.",
+          "title": "Server",
+          "type": "integer"
+        },
+        "signIn": {
+          "default": 0,
+          "description": "401 and 403: not signed in, or not allowed.",
+          "title": "Signin",
+          "type": "integer"
+        },
+        "statuses": {
+          "description": "Its errors by HTTP status, the most first.",
+          "items": {
+            "$ref": "#/$defs/ErrorStatusCount"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "thing": {
+          "description": "The kind of resource, e.g. Guardrail, or empty.",
+          "title": "Thing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "signIn",
+        "limits",
+        "rejected",
+        "server",
+        "thing",
+        "command",
+        "statuses"
+      ],
+      "title": "ErrorCommand",
+      "type": "object"
+    },
+    "ErrorCounts": {
+      "additionalProperties": false,
+      "description": "A set of requests, and those that failed, by reason: the four :data:`ErrorGroup` counts add up to the errors.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "limits": {
+          "default": 0,
+          "description": "402 and 429: a spent budget, or too many requests.",
+          "title": "Limits",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "Any other 4xx, e.g. an invalid manifest.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed or not.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "server": {
+          "default": 0,
+          "description": "500 or more: Smarter failed, or an LLM provider did.",
+          "title": "Server",
+          "type": "integer"
+        },
+        "signIn": {
+          "default": 0,
+          "description": "401 and 403: not signed in, or not allowed.",
+          "title": "Signin",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "signIn",
+        "limits",
+        "rejected",
+        "server"
+      ],
+      "title": "ErrorCounts",
+      "type": "object"
+    },
+    "ErrorPeriod": {
+      "additionalProperties": false,
+      "description": "The failed requests of a day, week, month or year.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "limits": {
+          "default": 0,
+          "description": "402 and 429: a spent budget, or too many requests.",
+          "title": "Limits",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "Any other 4xx, e.g. an invalid manifest.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed or not.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "server": {
+          "default": 0,
+          "description": "500 or more: Smarter failed, or an LLM provider did.",
+          "title": "Server",
+          "type": "integer"
+        },
+        "signIn": {
+          "default": 0,
+          "description": "401 and 403: not signed in, or not allowed.",
+          "title": "Signin",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day. A week starts on Monday.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "signIn",
+        "limits",
+        "rejected",
+        "server",
+        "start"
+      ],
+      "title": "ErrorPeriod",
+      "type": "object"
+    },
+    "ErrorStatusCount": {
+      "additionalProperties": false,
+      "description": "How many requests failed with one HTTP status.",
+      "properties": {
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "statusCode": {
+          "title": "Statuscode",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "statusCode",
+        "errors"
+      ],
+      "title": "ErrorStatusCount",
+      "type": "object"
+    },
+    "ErrorUser": {
+      "additionalProperties": false,
+      "description": "The failed requests of one user.",
+      "properties": {
+        "errors": {
+          "default": 0,
+          "description": "Those that failed, with an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "limits": {
+          "default": 0,
+          "description": "402 and 429: a spent budget, or too many requests.",
+          "title": "Limits",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "Any other 4xx, e.g. an invalid manifest.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "Every request, failed or not.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "server": {
+          "default": 0,
+          "description": "500 or more: Smarter failed, or an LLM provider did.",
+          "title": "Server",
+          "type": "integer"
+        },
+        "signIn": {
+          "default": 0,
+          "description": "401 and 403: not signed in, or not allowed.",
+          "title": "Signin",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's profile id, or null if nobody signed in.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "description": "The user's name, or empty if nobody signed in.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "signIn",
+        "limits",
+        "rejected",
+        "server",
+        "userProfileId",
+        "username"
+      ],
+      "title": "ErrorUser",
+      "type": "object"
+    },
+    "ErrorsQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the errors report.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "kind": {
+          "default": "all",
+          "enum": [
+            "all",
+            "prompts",
+            "commands"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days, 12 weeks, 12 months or 5 years by default.",
+          "title": "Start"
+        }
+      },
+      "title": "ErrorsQuery",
+      "type": "object"
+    },
+    "ErrorsReport": {
+      "additionalProperties": false,
+      "description": "The requests of a range of days that failed, of those that the signed-in user may see.\n\n``commands``, ``users`` and ``accounts`` have only the rows with an error, the most errors first, so their errors\nadd up to the totals', and their requests don't.",
+      "properties": {
+        "accounts": {
+          "description": "For a superuser only: empty for anyone else.",
+          "items": {
+            "$ref": "#/$defs/ErrorAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/ErrorCommand"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "earliest": {
+          "description": "The first day that a range may have: older requests are deleted.",
+          "format": "date",
+          "title": "Earliest",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "journalEnabled": {
+          "description": "Whether the journal is being written.",
+          "title": "Journalenabled",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "all",
+            "prompts",
+            "commands"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "periods": {
+          "description": "Every period of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/ErrorPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/ErrorCounts"
+        },
+        "users": {
+          "description": "With a row, for a superuser, for the requests of nobody.",
+          "items": {
+            "$ref": "#/$defs/ErrorUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scope",
+        "kind",
+        "granularity",
+        "start",
+        "end",
+        "earliest",
+        "journalEnabled",
+        "totals",
+        "periods",
+        "commands",
+        "users",
+        "accounts"
+      ],
+      "title": "ErrorsReport",
+      "type": "object"
+    },
+    "FailedRequest": {
+      "additionalProperties": false,
+      "description": "A request that failed, and why: never its stack trace.",
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "createdAt": {
+          "description": "When it was answered.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "errorClass": {
+          "description": "The error's class, e.g. SAMBrokerErrorNotFound, or a provider's type of error, or empty.",
+          "title": "Errorclass",
+          "type": "string"
+        },
+        "key": {
+          "description": "The key of its journal entry.",
+          "title": "Key",
+          "type": "string"
+        },
+        "message": {
+          "description": "What the caller was told, shortened, or empty. It may quote what the caller sent.",
+          "title": "Message",
+          "type": "string"
+        },
+        "resourceKind": {
+          "description": "Its resource's kind, or empty.",
+          "title": "Resourcekind",
+          "type": "string"
+        },
+        "resourceName": {
+          "description": "Its resource's name, or empty.",
+          "title": "Resourcename",
+          "type": "string"
+        },
+        "statusCode": {
+          "title": "Statuscode",
+          "type": "integer"
+        },
+        "thing": {
+          "title": "Thing",
+          "type": "string"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who sent it, by profile id, or null if nobody signed in.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "description": "Who sent it, or empty if nobody signed in.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "createdAt",
+        "userProfileId",
+        "username",
+        "thing",
+        "command",
+        "resourceKind",
+        "resourceName",
+        "statusCode",
+        "errorClass",
+        "message"
+      ],
+      "title": "FailedRequest",
+      "type": "object"
+    },
+    "FailedRequestsPage": {
+      "additionalProperties": false,
+      "description": "A page of the requests that failed, the newest first.",
+      "properties": {
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The next page's before, or null on the last page.",
+          "title": "Nextcursor"
+        },
+        "requests": {
+          "items": {
+            "$ref": "#/$defs/FailedRequest"
+          },
+          "title": "Requests",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "requests",
+        "nextCursor"
+      ],
+      "title": "FailedRequestsPage",
+      "type": "object"
+    },
+    "FailedRequestsQuery": {
+      "additionalProperties": false,
+      "description": "The query string of a page of the requests that failed.",
+      "properties": {
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The nextCursor of the previous page. By default, the newest.",
+          "title": "Before"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "enum": [
+                "sign_in",
+                "limits",
+                "rejected",
+                "server"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only those that failed for this reason.",
+          "title": "Group"
+        },
+        "kind": {
+          "default": "all",
+          "enum": [
+            "all",
+            "prompts",
+            "commands"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days by default.",
+          "title": "Start"
+        }
+      },
+      "title": "FailedRequestsQuery",
+      "type": "object"
+    },
     "LatencyCommand": {
       "additionalProperties": false,
       "description": "How long one command of one kind of resource took.",
@@ -3177,6 +3902,6 @@
   },
   "$id": "https://smarter.sh/schemas/account-reports.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, a class's and a student's progress, the budget history, the credentials, and the latency. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
+  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, a class's and a student's progress, the budget history, the credentials, the latency, and the errors. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
   "title": "Smarter account reports api contract"
 }

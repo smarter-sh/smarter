@@ -21,7 +21,9 @@ The web console's Reports page reports on an organization's people from these:
 - the credentials (:class:`CredentialsReport`): every Secret and Smarter API key, with when each was last used and
   when it expires, never its value;
 - the latency (:class:`LatencyReport`): how long the requests of a range took, by period, resource, command and LLM, and
-  the slowest of them.
+  the slowest of them;
+- the errors (:class:`ErrorsReport`): the requests of a range that failed, by period, command, user and account, with
+  the share of all requests that they are, and those requests one by one (:class:`FailedRequestsPage`).
 
 A user's usage is their profile's charges: every LLM call that they made, from any LLMClient, Proxy or guardrail,
 whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.account.api.web.reports.views`,
@@ -747,6 +749,150 @@ class LatencyQuery(UsageReportModel):
     end: Optional[date] = Field(default=None, description="The last day. Today, in UTC, by default.")
 
 
+###############################################################################
+# Errors
+###############################################################################
+ErrorsKind = Literal["all", "prompts", "commands"]
+"""The requests that the errors report covers: every one, those that wait for an LLM, or every other."""
+
+ErrorGroup = Literal["sign_in", "limits", "rejected", "server"]
+"""Why a request failed, by its HTTP status.
+
+- ``sign_in``: the caller isn't signed in, or may not do it (401 and 403);
+- ``limits``: a spent budget, or too many requests (402 and 429);
+- ``rejected``: any other 4xx, e.g. an invalid manifest or a resource that doesn't exist;
+- ``server``: 500 or more, a failure of Smarter, or of an LLM provider.
+"""
+
+FAILED_REQUESTS_PAGE_SIZE = 50
+"""How many requests a page of the failed ones has, by default."""
+
+MAX_FAILED_REQUESTS_PAGE_SIZE = 200
+"""The most requests that a page of the failed ones may have."""
+
+
+class ErrorCounts(UsageReportModel):
+    """A set of requests, and those that failed, by reason: the four :data:`ErrorGroup` counts add up to the errors."""
+
+    requests: int = Field(default=0, description="Every request, failed or not.")
+    errors: int = Field(default=0, description="Those that failed, with an HTTP status of 400 or more.")
+    sign_in: int = Field(default=0, description="401 and 403: not signed in, or not allowed.")
+    limits: int = Field(default=0, description="402 and 429: a spent budget, or too many requests.")
+    rejected: int = Field(default=0, description="Any other 4xx, e.g. an invalid manifest.")
+    server: int = Field(default=0, description="500 or more: Smarter failed, or an LLM provider did.")
+
+
+class ErrorPeriod(ErrorCounts):
+    """The failed requests of a day, week, month or year."""
+
+    start: date = Field(..., description="The period's first day. A week starts on Monday.")
+
+
+class ErrorStatusCount(UsageReportModel):
+    """How many requests failed with one HTTP status."""
+
+    status_code: int
+    errors: int
+
+
+class ErrorCommand(ErrorCounts):
+    """The failed requests of one command of one kind of resource."""
+
+    thing: str = Field(..., description="The kind of resource, e.g. Guardrail, or empty.")
+    command: str = Field(..., description="The command, e.g. apply, or empty.")
+    statuses: list[ErrorStatusCount] = Field(..., description="Its errors by HTTP status, the most first.")
+
+
+class ErrorUser(ErrorCounts):
+    """The failed requests of one user."""
+
+    user_profile_id: Optional[int] = Field(..., description="The user's profile id, or null if nobody signed in.")
+    username: str = Field(..., description="The user's name, or empty if nobody signed in.")
+
+
+class ErrorAccount(ErrorCounts):
+    """The failed requests of one account's users."""
+
+    account_id: Optional[int] = Field(..., description="The account's id, or null if nobody signed in.")
+    account_number: str
+    company_name: str
+    users: int = Field(..., description="How many of its users had a request that failed.")
+
+
+class ErrorsReport(UsageReportModel):
+    """
+    The requests of a range of days that failed, of those that the signed-in user may see.
+
+    ``commands``, ``users`` and ``accounts`` have only the rows with an error, the most errors first, so their errors
+    add up to the totals', and their requests don't.
+    """
+
+    scope: UsageScope
+    kind: ErrorsKind
+    granularity: Granularity
+    start: date
+    end: date
+    earliest: date = Field(..., description="The first day that a range may have: older requests are deleted.")
+    journal_enabled: bool = Field(..., description="Whether the journal is being written.")
+    totals: ErrorCounts
+    periods: list[ErrorPeriod] = Field(..., description="Every period of the range, oldest first.")
+    commands: list[ErrorCommand]
+    users: list[ErrorUser] = Field(..., description="With a row, for a superuser, for the requests of nobody.")
+    accounts: list[ErrorAccount] = Field(..., description="For a superuser only: empty for anyone else.")
+
+
+class ErrorsQuery(UsageReportModel):
+    """The query string of the errors report."""
+
+    kind: ErrorsKind = "all"
+    granularity: Granularity = "day"
+    start: Optional[date] = Field(
+        default=None, description="The first day. 30 days, 12 weeks, 12 months or 5 years by default."
+    )
+    end: Optional[date] = Field(default=None, description="The last day. Today, in UTC, by default.")
+
+
+class FailedRequest(UsageReportModel):
+    """A request that failed, and why: never its stack trace."""
+
+    key: str = Field(..., description="The key of its journal entry.")
+    created_at: datetime = Field(..., description="When it was answered.")
+    user_profile_id: Optional[int] = Field(..., description="Who sent it, by profile id, or null if nobody signed in.")
+    username: str = Field(..., description="Who sent it, or empty if nobody signed in.")
+    thing: str
+    command: str
+    resource_kind: str = Field(..., description="Its resource's kind, or empty.")
+    resource_name: str = Field(..., description="Its resource's name, or empty.")
+    status_code: int
+    error_class: str = Field(
+        ..., description="The error's class, e.g. SAMBrokerErrorNotFound, or a provider's type of error, or empty."
+    )
+    message: str = Field(
+        ..., description="What the caller was told, shortened, or empty. It may quote what the caller sent."
+    )
+
+
+class FailedRequestsPage(UsageReportModel):
+    """A page of the requests that failed, the newest first."""
+
+    scope: UsageScope
+    requests: list[FailedRequest]
+    next_cursor: Optional[str] = Field(..., description="The next page's before, or null on the last page.")
+
+
+class FailedRequestsQuery(UsageReportModel):
+    """The query string of a page of the requests that failed."""
+
+    kind: ErrorsKind = "all"
+    group: Optional[ErrorGroup] = Field(default=None, description="Only those that failed for this reason.")
+    start: Optional[date] = Field(default=None, description="The first day. 30 days by default.")
+    end: Optional[date] = Field(default=None, description="The last day. Today, in UTC, by default.")
+    before: Optional[str] = Field(
+        default=None, description="The nextCursor of the previous page. By default, the newest."
+    )
+    limit: int = Field(default=FAILED_REQUESTS_PAGE_SIZE, ge=1, le=MAX_FAILED_REQUESTS_PAGE_SIZE)
+
+
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     AccountUsersReport,
     AccountChoices,
@@ -758,6 +904,8 @@ RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     BudgetHistoryReport,
     CredentialsReport,
     LatencyReport,
+    ErrorsReport,
+    FailedRequestsPage,
 )
 """The api's responses, whose schemas describe what the api sends.
 
@@ -773,6 +921,8 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (
     ClassProgressQuery,
     StudentProgressQuery,
     LatencyQuery,
+    ErrorsQuery,
+    FailedRequestsQuery,
 )
 """The api's requests."""
 
@@ -787,7 +937,7 @@ def contract_schema() -> SmarterDictType:
         description=(
             "The requests and responses of the account reports: the user list, the account choices, a user's "
             "detail, the account summary, an account's detail, a class's and a student's progress, the budget "
-            "history, the credentials, and the latency. Generated from "
+            "history, the credentials, the latency, and the errors. Generated from "
             "smarter.apps.account.api.web.reports.contract; do not edit."
         ),
     )
@@ -802,9 +952,11 @@ def contract_schema_json() -> str:
 __all__ = [
     "BUDGET_HISTORY_PERIODS",
     "EXPIRING_WITHIN_DAYS",
+    "FAILED_REQUESTS_PAGE_SIZE",
     "IDLE_AFTER_DAYS",
     "INACTIVE_AFTER_DAYS",
     "MAX_ACCOUNT_CHOICES",
+    "MAX_FAILED_REQUESTS_PAGE_SIZE",
     "MAX_FILTER_LENGTH",
     "MAX_SLOWEST_REQUESTS",
     "MONTH_PATTERN",
@@ -841,6 +993,19 @@ __all__ = [
     "CredentialStatus",
     "CredentialTotals",
     "CredentialsReport",
+    "ErrorAccount",
+    "ErrorCommand",
+    "ErrorCounts",
+    "ErrorGroup",
+    "ErrorPeriod",
+    "ErrorStatusCount",
+    "ErrorUser",
+    "ErrorsKind",
+    "ErrorsQuery",
+    "ErrorsReport",
+    "FailedRequest",
+    "FailedRequestsPage",
+    "FailedRequestsQuery",
     "LatencyCommand",
     "LatencyKind",
     "LatencyModel",

@@ -46,7 +46,7 @@ from smarter.lib.journal.models import SAMJournal
 from smarter.lib.reports.contract import Granularity
 from smarter.lib.reports.engine.resources import ResolvedResource, resolve_resources
 from smarter.lib.reports.entries import (
-    ERROR_STATUS,
+    IS_FAILED,
     IS_OWN_REQUEST,
     IS_PROMPT,
     earliest_day,
@@ -71,7 +71,6 @@ PROVIDER_PREFIX = "provider-"
 """What a Provider's record locator starts with."""
 
 IS_TIMED = Q(duration_ms__isnull=False)
-IS_FAILED = Q(status_code__gte=ERROR_STATUS)
 
 Group = tuple[object, ...]
 """A group's value of each of the columns that the requests are grouped by; empty for all of the requests."""

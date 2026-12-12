@@ -11,4 +11,5 @@ Reports built from charges, shared by every resource that reports its usage, and
 - :mod:`~smarter.apps.account.reports.budgets`: every budget's spending in its last billing periods.
 - :mod:`~smarter.apps.account.reports.credentials`: every Secret and Smarter API key, with its last use and expiry.
 - :mod:`~smarter.apps.account.reports.latency`: how long requests took, and the slowest of them.
+- :mod:`~smarter.apps.account.reports.errors`: the requests that failed, and why.
 """
