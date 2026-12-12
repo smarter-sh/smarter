@@ -1,0 +1,1361 @@
+{
+  "$defs": {
+    "GuardrailDetailPeriod": {
+      "additionalProperties": false,
+      "description": "One day's or week's events.",
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day. A week starts on Monday.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored",
+        "start"
+      ],
+      "title": "GuardrailDetailPeriod",
+      "type": "object"
+    },
+    "GuardrailDetailQuery": {
+      "additionalProperties": false,
+      "description": "The query string of a guardrail's detail.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days up to the end by default.",
+          "title": "Start"
+        }
+      },
+      "title": "GuardrailDetailQuery",
+      "type": "object"
+    },
+    "GuardrailDetailReport": {
+      "additionalProperties": false,
+      "description": "One guardrail, and its events over a range of days.\n\nEach breakdown's events add up to the ``totals``.",
+      "properties": {
+        "action": {
+          "enum": [
+            "log",
+            "flag",
+            "redact",
+            "transform",
+            "block",
+            "escalate"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "awaitingReview": {
+          "description": "Its events, of any day, that await review.",
+          "title": "Awaitingreview",
+          "type": "integer"
+        },
+        "category": {
+          "enum": [
+            "pii",
+            "secrets",
+            "prompt_injection",
+            "jailbreak",
+            "toxicity",
+            "self_harm",
+            "hallucination",
+            "off_topic",
+            "compliance",
+            "formatting",
+            "custom"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "earliest": {
+          "description": "The first day that a range may have: older events are deleted.",
+          "format": "date",
+          "title": "Earliest",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "guardrailId": {
+          "title": "Guardrailid",
+          "type": "integer"
+        },
+        "isActive": {
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "lastEventAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its latest event, of any day, or null.",
+          "title": "Lasteventat"
+        },
+        "mode": {
+          "enum": [
+            "enforce",
+            "monitor"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/GuardrailOutcomeRow"
+          },
+          "title": "Outcomes",
+          "type": "array"
+        },
+        "periods": {
+          "description": "Every period of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/GuardrailDetailPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "severities": {
+          "items": {
+            "$ref": "#/$defs/GuardrailSeverityRow"
+          },
+          "title": "Severities",
+          "type": "array"
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/GuardrailSourceRow"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "stage": {
+          "enum": [
+            "input",
+            "output",
+            "both"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/GuardrailStageRow"
+          },
+          "title": "Stages",
+          "type": "array"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "strategy": {
+          "enum": [
+            "regex",
+            "keyword",
+            "detector",
+            "semantic",
+            "moderation",
+            "llm_judge"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/GuardrailEventCounts"
+        }
+      },
+      "required": [
+        "scope",
+        "guardrailId",
+        "name",
+        "description",
+        "category",
+        "strategy",
+        "stage",
+        "action",
+        "mode",
+        "severity",
+        "isActive",
+        "granularity",
+        "start",
+        "end",
+        "earliest",
+        "awaitingReview",
+        "lastEventAt",
+        "totals",
+        "periods",
+        "outcomes",
+        "stages",
+        "severities",
+        "sources"
+      ],
+      "title": "GuardrailDetailReport",
+      "type": "object"
+    },
+    "GuardrailEventCounts": {
+      "additionalProperties": false,
+      "description": "What a set of events adds up to: ``events`` is its ``findings`` and its ``errors``.",
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored"
+      ],
+      "title": "GuardrailEventCounts",
+      "type": "object"
+    },
+    "GuardrailEventsPage": {
+      "additionalProperties": false,
+      "description": "A page of events, newest first.",
+      "properties": {
+        "awaitingReview": {
+          "description": "The events that await review, of every page, whatever the filters.",
+          "title": "Awaitingreview",
+          "type": "integer"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/GuardrailReportEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The next page's ``before``, or null on the last page.",
+          "title": "Nextcursor"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "awaitingReview",
+        "events",
+        "nextCursor"
+      ],
+      "title": "GuardrailEventsPage",
+      "type": "object"
+    },
+    "GuardrailEventsQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the events.",
+      "properties": {
+        "before": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The previous page's nextCursor.",
+          "title": "Before"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "pii",
+                "secrets",
+                "prompt_injection",
+                "jailbreak",
+                "toxicity",
+                "self_harm",
+                "hallucination",
+                "off_topic",
+                "compliance",
+                "formatting",
+                "custom"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
+        "deletedGuardrail": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only those of deleted guardrails of this name.",
+          "title": "Deletedguardrail"
+        },
+        "disposition": {
+          "anyOf": [
+            {
+              "enum": [
+                "logged",
+                "flagged",
+                "redacted",
+                "transformed",
+                "blocked",
+                "escalated",
+                "monitored",
+                "error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disposition"
+        },
+        "guardrail": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this guardrail's, by id.",
+          "title": "Guardrail"
+        },
+        "limit": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "llmclient": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this LLMClient's, by id.",
+          "title": "Llmclient"
+        },
+        "proxy": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this Proxy's, by id.",
+          "title": "Proxy"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "enum": [
+                "awaiting",
+                "reviewed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Review"
+        }
+      },
+      "title": "GuardrailEventsQuery",
+      "type": "object"
+    },
+    "GuardrailOutcomeRow": {
+      "additionalProperties": false,
+      "description": "The events of one outcome.",
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "disposition": {
+          "enum": [
+            "logged",
+            "flagged",
+            "redacted",
+            "transformed",
+            "blocked",
+            "escalated",
+            "monitored",
+            "error"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored",
+        "disposition"
+      ],
+      "title": "GuardrailOutcomeRow",
+      "type": "object"
+    },
+    "GuardrailReportEvent": {
+      "additionalProperties": false,
+      "description": "One event: what a guardrail did to a prompt or reply.",
+      "properties": {
+        "action": {
+          "enum": [
+            "log",
+            "flag",
+            "redact",
+            "transform",
+            "block",
+            "escalate"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "awaitingReview": {
+          "title": "Awaitingreview",
+          "type": "boolean"
+        },
+        "canReview": {
+          "description": "Whether the user may mark it as reviewed: an administrator of its account, or a superuser.",
+          "title": "Canreview",
+          "type": "boolean"
+        },
+        "category": {
+          "enum": [
+            "pii",
+            "secrets",
+            "prompt_injection",
+            "jailbreak",
+            "toxicity",
+            "self_harm",
+            "hallucination",
+            "off_topic",
+            "compliance",
+            "formatting",
+            "custom"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "disposition": {
+          "enum": [
+            "logged",
+            "flagged",
+            "redacted",
+            "transformed",
+            "blocked",
+            "escalated",
+            "monitored",
+            "error"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the guardrail failed to run, if it did.",
+          "title": "Error"
+        },
+        "excerpt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What triggered it, masked for the pii and secrets categories.",
+          "title": "Excerpt"
+        },
+        "guardrailId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The guardrail's id, or null if it was deleted.",
+          "title": "Guardrailid"
+        },
+        "guardrailName": {
+          "title": "Guardrailname",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "enforce",
+            "monitor"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "reviewed": {
+          "title": "Reviewed",
+          "type": "boolean"
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewedat"
+        },
+        "reviewedBy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The reviewer's username, or null if it isn't known.",
+          "title": "Reviewedby"
+        },
+        "sessionKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The chat session, or null, e.g. for a Proxy.",
+          "title": "Sessionkey"
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "integer"
+        },
+        "sourceId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceid"
+        },
+        "sourceKind": {
+          "anyOf": [
+            {
+              "enum": [
+                "llmclient",
+                "proxy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null if the source was deleted.",
+          "title": "Sourcekind"
+        },
+        "sourceName": {
+          "description": "The LLMClient's or Proxy's name, or empty.",
+          "title": "Sourcename",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "input",
+            "output",
+            "both"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "strategy": {
+          "enum": [
+            "regex",
+            "keyword",
+            "detector",
+            "semantic",
+            "moderation",
+            "llm_judge"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "guardrailId",
+        "guardrailName",
+        "sourceKind",
+        "sourceId",
+        "sourceName",
+        "sessionKey",
+        "stage",
+        "category",
+        "strategy",
+        "action",
+        "mode",
+        "disposition",
+        "severity",
+        "confidence",
+        "excerpt",
+        "rationale",
+        "error",
+        "awaitingReview",
+        "canReview",
+        "reviewed",
+        "reviewedBy",
+        "reviewedAt"
+      ],
+      "title": "GuardrailReportEvent",
+      "type": "object"
+    },
+    "GuardrailReviewRequest": {
+      "additionalProperties": false,
+      "description": "The body of a request to mark events as reviewed.",
+      "properties": {
+        "eventIds": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Eventids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "eventIds"
+      ],
+      "title": "GuardrailReviewRequest",
+      "type": "object"
+    },
+    "GuardrailReviewResult": {
+      "additionalProperties": false,
+      "description": "The answer to marking events as reviewed.",
+      "properties": {
+        "awaitingReview": {
+          "description": "The events that still await review.",
+          "title": "Awaitingreview",
+          "type": "integer"
+        },
+        "reviewed": {
+          "description": "The events that weren't reviewed yet, and now are.",
+          "title": "Reviewed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reviewed",
+        "awaitingReview"
+      ],
+      "title": "GuardrailReviewResult",
+      "type": "object"
+    },
+    "GuardrailSeverityRow": {
+      "additionalProperties": false,
+      "description": "The events of one severity.",
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored",
+        "severity"
+      ],
+      "title": "GuardrailSeverityRow",
+      "type": "object"
+    },
+    "GuardrailSourceRow": {
+      "additionalProperties": false,
+      "description": "The events of one LLMClient or Proxy.",
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "llmclient",
+                "proxy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null for events whose source was deleted.",
+          "title": "Kind"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        },
+        "sourceId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceid"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored",
+        "kind",
+        "sourceId",
+        "name"
+      ],
+      "title": "GuardrailSourceRow",
+      "type": "object"
+    },
+    "GuardrailStageRow": {
+      "additionalProperties": false,
+      "description": "The events of one stage.",
+      "properties": {
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        },
+        "stage": {
+          "enum": [
+            "input",
+            "output",
+            "both"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored",
+        "stage"
+      ],
+      "title": "GuardrailStageRow",
+      "type": "object"
+    },
+    "GuardrailSummaryQuery": {
+      "additionalProperties": false,
+      "description": "The query string of the summary.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days up to the end by default.",
+          "title": "Start"
+        }
+      },
+      "title": "GuardrailSummaryQuery",
+      "type": "object"
+    },
+    "GuardrailSummaryReport": {
+      "additionalProperties": false,
+      "description": "Every guardrail that the user may read, those that never triggered too, and the ``totals`` of their events.",
+      "properties": {
+        "awaitingReview": {
+          "description": "The rows' awaitingReview, added up.",
+          "title": "Awaitingreview",
+          "type": "integer"
+        },
+        "earliest": {
+          "description": "The first day that a range may have: older events are deleted.",
+          "format": "date",
+          "title": "Earliest",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "guardrails": {
+          "description": "The guardrails, by name; deleted ones last.",
+          "items": {
+            "$ref": "#/$defs/GuardrailSummaryRow"
+          },
+          "title": "Guardrails",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/GuardrailEventCounts"
+        }
+      },
+      "required": [
+        "scope",
+        "start",
+        "end",
+        "earliest",
+        "awaitingReview",
+        "totals",
+        "guardrails"
+      ],
+      "title": "GuardrailSummaryReport",
+      "type": "object"
+    },
+    "GuardrailSummaryRow": {
+      "additionalProperties": false,
+      "description": "One guardrail, and its events over the range.",
+      "properties": {
+        "awaitingReview": {
+          "default": 0,
+          "description": "Its events, of any day, that await review.",
+          "title": "Awaitingreview",
+          "type": "integer"
+        },
+        "blocked": {
+          "default": 0,
+          "description": "The events that blocked the prompt, or reply. A failClosed guardrail's errors do too.",
+          "title": "Blocked",
+          "type": "integer"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "pii",
+                "secrets",
+                "prompt_injection",
+                "jailbreak",
+                "toxicity",
+                "self_harm",
+                "hallucination",
+                "off_topic",
+                "compliance",
+                "formatting",
+                "custom"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its category, or null if it was deleted.",
+          "title": "Category"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The times that a guardrail failed to run.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "events": {
+          "default": 0,
+          "title": "Events",
+          "type": "integer"
+        },
+        "findings": {
+          "default": 0,
+          "description": "What the guardrails found.",
+          "title": "Findings",
+          "type": "integer"
+        },
+        "guardrailId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its id, or null if it was deleted.",
+          "title": "Guardrailid"
+        },
+        "isActive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether it runs, or null if it was deleted.",
+          "title": "Isactive"
+        },
+        "lastEventAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its latest event, of any day, or null if it has none.",
+          "title": "Lasteventat"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "enforce",
+                "monitor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its mode, or null if it was deleted.",
+          "title": "Mode"
+        },
+        "monitored": {
+          "default": 0,
+          "description": "The findings that a guardrail in monitor mode didn't act on.",
+          "title": "Monitored",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its name, which its events keep if it is deleted.",
+          "title": "Name",
+          "type": "string"
+        },
+        "redacted": {
+          "default": 0,
+          "title": "Redacted",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events",
+        "findings",
+        "errors",
+        "blocked",
+        "redacted",
+        "monitored",
+        "guardrailId",
+        "name",
+        "category",
+        "mode",
+        "isActive",
+        "awaitingReview",
+        "lastEventAt"
+      ],
+      "title": "GuardrailSummaryRow",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/guardrail-reports.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the guardrail reports: the summary, a guardrail's detail, the events and their review. Generated from smarter.apps.guardrail.api.web.reports.contract; do not edit.",
+  "title": "Smarter guardrail reports api contract"
+}

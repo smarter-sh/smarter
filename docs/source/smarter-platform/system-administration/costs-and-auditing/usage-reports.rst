@@ -168,6 +168,57 @@ resource keeps its record locator in the reports, but has no name.
 Who sees what follows the account, as for the resources' reports. Their JSON Schema is ``cli-usage.schema.json``,
 which ``make cli-usage-contract`` writes. How they are built is in :doc:`/smarter-framework/smarter-api/code/reports`.
 
+Guardrails
+----------
+
+The guardrail reports show what :doc:`Guardrails </smarter-resources/smarter-guardrail>` caught, where, and what still
+needs a person's review. They are part of the web console's api, and read the events that Guardrails record:
+
+- **Summary**: every Guardrail that the user may read, those that never triggered too, with its findings, errors,
+  blocked, redacted and monitored events over a range of days, how many of its events await review, and when it last
+  triggered. A deleted Guardrail keeps its row, by name.
+- **Detail**: one Guardrail's events per day or week, and by outcome, stage, severity, and the LLMClient or Proxy that
+  it screened. Each breakdown adds up to the totals.
+- **Events**: the events one by one, newest first, read a page at a time and filtered by Guardrail, LLMClient, Proxy,
+  category, outcome and review, each with its excerpt, and who reviewed it and when.
+- **Review**: marks events as reviewed.
+
+They count **findings**, not prompts: a Guardrail that finds two things in one prompt records two events. An
+**error** is a time that a Guardrail failed to run, and it also counts as **blocked** if the Guardrail is
+``failClosed``. Nothing is recorded of a prompt that passes, so the reports have no rate of prompts that triggered.
+
+Events are kept for 90 days, so a range that starts earlier starts there instead. Flagged and escalated events are
+kept until they are reviewed, and the number that await review counts all of them, whatever the range.
+
+An event excerpts a prompt, so who sees it follows the LLMClient or Proxy whose prompt it was, not the Guardrail. A
+superuser sees every event. An account's administrators see those of their account's LLMClients and Proxies, and of
+the requests that their account sent to any Proxy. Other users see those of their own LLMClients and Proxies.
+Only a superuser, or an administrator of the event's account, may mark it as reviewed: the owner of an LLMClient, e.g.
+a student, sees its events but can't dismiss them.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Report
+     - Path
+     - Query string, each field optional
+   * - Summary
+     - ``/api/web/guardrail/reports/summary/``
+     - ``start`` and ``end`` (``YYYY-MM-DD``), the last 30 days by default
+   * - Detail
+     - ``/api/web/guardrail/reports/detail/<id>/``
+     - ``granularity`` (``day`` or ``week``), ``start`` and ``end``
+   * - Events
+     - ``/api/web/guardrail/reports/events/``
+     - ``guardrail``, ``deletedGuardrail`` (a name), ``llmclient``, ``proxy``, ``category``, ``disposition``, ``review``
+       (``awaiting`` or ``reviewed``), ``before`` (the previous page's ``nextCursor``) and ``limit``
+   * - Review
+     - ``POST /api/web/guardrail/reports/events/review/``
+     - none; its JSON body is ``{"eventIds": [1, 2]}``, at most 200
+
+Their JSON Schema is ``guardrail-reports.schema.json``, which ``make guardrail-reports-contract`` writes. How they are
+built is in :doc:`/smarter-resources/guardrail/reports`.
+
 Accounts and users
 ------------------
 

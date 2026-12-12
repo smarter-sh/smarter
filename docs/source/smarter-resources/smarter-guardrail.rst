@@ -87,9 +87,18 @@ Guardrail that **blocks** stops the pipeline:
 
 Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
 session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
-a masked excerpt of the matched text. Events are visible in the
-Django admin, where they can be marked reviewed, and through the Guardrail api. Old events are
-purged daily, except flagged and escalated events that await review.
+a masked excerpt of the matched text. Who reviewed an event, and when, is recorded with it. Events
+are kept for 90 days, then purged daily, except flagged and escalated events that await review.
+
+The Guardrail reports of the web console's api count the events, list them, and mark them reviewed: see
+:doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. The Django admin lists
+and reviews them too, and the Guardrail api lists them.
+
+An event excerpts a prompt, so it belongs to whoever manages the LLMClient or Proxy whose prompt it was: its
+owner, their account's administrators and, for a Proxy, the administrators of the account that sent the request.
+The owner of a Guardrail that is shared with other accounts doesn't see those accounts' events. Only a superuser sees
+an event whose LLMClient or Proxy was deleted. Only a superuser, or one of those administrators, may mark an event as
+reviewed.
 
 The Manifest
 ------------
@@ -316,8 +325,9 @@ Security Notes
    Guardrails scanned when they were sent. A system message, or earlier turns, that a client
    sends with its request are dropped and never reach the LLM. A new session starts with the
    LLMClient's system role, welcome message and example prompts.
- - Event excerpts are masked: PII keeps its last four characters, and secrets only their length.
-   Nevertheless, restrict access to the GuardrailEvent admin.
+ - Event excerpts are masked for the ``pii`` and ``secrets`` categories: PII keeps its last four
+   characters, and secrets only their length. An event of any other category holds up to 500 characters
+   of the prompt as it was sent.
  - Start new Guardrails in ``monitor`` mode, and review their events, before you enforce them.
 
 Technical Reference
@@ -334,6 +344,7 @@ Technical Reference
    guardrail/manifest
    guardrail/models
    guardrail/receivers
+   guardrail/reports
    guardrail/serializers
    guardrail/services
    guardrail/signals
