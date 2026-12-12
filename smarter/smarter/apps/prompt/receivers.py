@@ -36,7 +36,8 @@ from .signals import (
     prompt_session_invoked,
     prompt_started,
 )
-from .tasks import create_prompt_history
+from .tasks.history import create_prompt_history
+from .tasks.queue import queue_create_prompt_history
 from .views.detailviews import PromptConfigView, SmarterPromptSession
 
 
@@ -333,7 +334,7 @@ def save_prompt_history(
             prompt_id,
             type(e).__name__,
         )
-        create_prompt_history.delay(prompt_id, request_data, response_data, messages)  # type: ignore[attr-defined]
+        queue_create_prompt_history(prompt_id, request_data, response_data, messages)
 
 
 # pylint: disable=W0612
@@ -368,8 +369,7 @@ def handle_chat_response_success(
     if prompt:
         save_prompt_history(prompt.id, request_data, response_data, messages)
     else:
-        # DEBUG, not WARNING: expected for the passthrough api, whose OpenAIPassthroughClient
-        # never has a Prompt.
+        # DEBUG, not WARNING: a provider call that runs without a Prompt is expected.
         logger.debug(
             "No prompt object provided, skipping prompt history creation",
         )

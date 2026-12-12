@@ -8,17 +8,23 @@ services are mocked: no DNS record or ingress is created.
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.cluster_issuer import cluster_issuer_name
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.tasks.verify_custom_domain import verify_custom_domain
+from smarter.apps.customdomain.tests.base_classes import (
+    TestCustomDomainQueuedTasksMixin,
+)
 from smarter.apps.infrastructure.services.dns import DNSZone
-from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
+from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.signals import llmclient_deployed
 from smarter.apps.llmclient.tasks.deploy_custom_api import deploy_custom_api
-from smarter.apps.llmclient.tasks.verify_custom_domain import verify_custom_domain
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
 MODULE = "smarter.apps.llmclient.tasks.deploy_custom_api"
-Status = LLMClientCustomDomain.VerificationStatusChoices
+Status = CustomDomain.VerificationStatusChoices
 
 
-class TestDeployCustomApi(TestAccountMixin):
+class TestDeployCustomApi(TestAccountMixin, TestLLMClientQueuedTasksMixin, TestCustomDomainQueuedTasksMixin):
     """Test that a deployed llmclient with a verified custom domain is deployed on its custom host."""
 
     is_taskable: MagicMock
@@ -29,10 +35,10 @@ class TestDeployCustomApi(TestAccountMixin):
     def setUp(self):
         super().setUp()
         self.domain_name = f"test-custom-api-{self.hash_suffix}.example.com".lower()
-        self.custom_domain = LLMClientCustomDomain.objects.create(
+        self.custom_domain = CustomDomain.objects.create(
             user_profile=self.user_profile, domain_name=self.domain_name, aws_hosted_zone_id="ZCUSTOMAPI"
         )
-        self.addCleanup(LLMClientCustomDomain.objects.filter(pk=self.custom_domain.pk).delete)
+        self.addCleanup(CustomDomain.objects.filter(pk=self.custom_domain.pk).delete)
         self.llmclient = LLMClient.objects.create(
             name=f"test_custom_api_{self.hash_suffix}", user_profile=self.user_profile
         )
@@ -74,7 +80,10 @@ class TestDeployCustomApi(TestAccountMixin):
         self.infrastructure.dns.create_domain_a_record.assert_called_once_with(
             hostname=custom_host, api_host_domain=llmclient.base_api_domain, zone_id="ZCUSTOMAPI"
         )
-        self.apply_ingress_manifest.assert_called_once_with(custom_host)
+        # its certificate comes from the custom domain's ClusterIssuer, which answers challenges in its zone.
+        self.apply_ingress_manifest.assert_called_once_with(
+            custom_host, cluster_issuer=cluster_issuer_name(self.domain_name)
+        )
 
     def test_custom_domain_not_verified(self):
         self.assertIsNone(deploy_custom_api(self.llmclient.pk))
@@ -109,18 +118,16 @@ class TestDeployCustomApi(TestAccountMixin):
     # -------------------------------------------------------------------------
     def test_deployed_llmclient_with_verified_domain_is_deployed_on_its_custom_host(self):
         self.verify()
-        with patch("smarter.apps.llmclient.receivers.deploy_custom_api") as task:
-            llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
-        task.delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
+        llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
 
     def test_deployed_llmclient_without_verified_domain_is_not(self):
-        with patch("smarter.apps.llmclient.receivers.deploy_custom_api") as task:
-            llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
-        task.delay.assert_not_called()
+        llmclient_deployed.send(sender=self.__class__, llmclient=self.refreshed_llmclient())
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_not_called()
 
     def test_verified_domain_deploys_its_llmclient(self):
         """Once its custom domain is verified, the deployed llmclient that uses it is deployed on it."""
-        verify_module = "smarter.apps.llmclient.tasks.verify_custom_domain"
+        verify_module = "smarter.apps.customdomain.tasks.verify_custom_domain"
         infrastructure = MagicMock()
         infrastructure.dns.get_zone_by_id.return_value = DNSZone(id="ZCUSTOMAPI", name=self.domain_name)
         with (
@@ -128,7 +135,6 @@ class TestDeployCustomApi(TestAccountMixin):
             patch(f"{verify_module}.infrastructure", infrastructure),
             patch(f"{verify_module}.AccountContact"),
             patch(f"{verify_module}._verification_blocker", return_value=None),
-            patch.object(deploy_custom_api, "delay") as delay,
         ):
             self.assertTrue(verify_custom_domain("ZCUSTOMAPI"))
-        delay.assert_called_once_with(llmclient_id=self.llmclient.pk)
+        self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=self.llmclient.pk)

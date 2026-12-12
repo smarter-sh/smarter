@@ -24,6 +24,8 @@ from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import AUTHENTICATED_TOKEN_ATTRIBUTE
+from smarter.lib.journal.context import journal_resource
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
@@ -166,14 +168,14 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
                 self.cache_key,
             )
             self._session_key = self.generate_session_key()
-            cache.delete(self.cache_key)
+            cache.delete(self.required_cache_key)
             if waffle.switch_is_active(SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug("deleted cache_key: %s", self.cache_key)
 
         # 1.) attempt to retrieve a session_key from the cache. if we get a hit
         # then we will update the request body with the session_key
         # and pass it along to the PromptConfigView.
-        session_key = cache.get(self.cache_key)
+        session_key = cache.get(self.required_cache_key)
         if session_key is not None:
             logger.debug(
                 "resetting session_key from %s to cached key: %s",
@@ -380,6 +382,12 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         # Django's stubs don't allow: downstream code tests them for truthiness.
         new_request.user = self.request.user if self.request and self.request.user else None  # type: ignore[union-attr, assignment]
         new_request.session = self.request.session if self.request and hasattr(self.request, "session") else None  # type: ignore[union-attr, assignment]
+        # the Smarter API key that authenticated the cli's request, so that the LLMClient charges the prompt to it,
+        # and its budgets apply, as they do to a prompt sent to the LLMClient's own chat api.
+        django_request = getattr(self.request, "_request", self.request)
+        authenticated = getattr(django_request, AUTHENTICATED_TOKEN_ATTRIBUTE, None)
+        if authenticated is not None:
+            setattr(new_request, AUTHENTICATED_TOKEN_ATTRIBUTE, authenticated)
 
         return new_request
 
@@ -457,7 +465,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                     "initialized session_key from chat_config: %s",
                     self.session_key,
                 )
-            cache.set(key=self.cache_key, value=self.session_key, timeout=CACHE_EXPIRATION)
+            cache.set(key=self.required_cache_key, value=self.session_key, timeout=CACHE_EXPIRATION)
             if waffle.switch_is_active(SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug(
                     "caching session_key for prompt config: %s",
@@ -595,7 +603,8 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
         # validate the llmclient name, as this is the next most likely point of failure
         try:
-            if not LLMClient.objects.filter(name=name).with_read_permission_for(self.request.user).exists():  # type: ignore
+            llmclient = LLMClient.objects.filter(name=name).with_read_permission_for(self.request.user).first()  # type: ignore
+            if llmclient is None:
                 raise LLMClient.DoesNotExist()
         except LLMClient.DoesNotExist as e:
             return SmarterJournaledJsonErrorResponse(
@@ -608,16 +617,19 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                 description=f"{self.formatted_class_name}.post() LLMClient {name} not found for account {self.account}",
             )
 
-        # pylint: disable=W0718
-        try:
-            response = self.handler(request, name, *args, **kwargs)
-            return response
-        except Exception as e:
-            return SmarterJournaledJsonErrorResponse(
-                request=request,
-                e=e,
-                thing=SmarterJournalThings(SmarterJournalThings.PROMPT),
-                command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-                stack_trace=traceback.format_exc(),
-            )
+        # the cli's journal entries of the prompt name the LLMClient, for the cli's usage reports. The LLMClient's
+        # own entry of the prompt, which its reports count, is journaled by its chat api inside this one.
+        with journal_resource(llmclient.record_locator):
+            # pylint: disable=W0718
+            try:
+                response = self.handler(request, name, *args, **kwargs)
+                return response
+            except Exception as e:
+                return SmarterJournaledJsonErrorResponse(
+                    request=request,
+                    e=e,
+                    thing=SmarterJournalThings(SmarterJournalThings.PROMPT),
+                    command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
+                    status=HTTPStatus.INTERNAL_SERVER_ERROR,
+                    stack_trace=traceback.format_exc(),
+                )

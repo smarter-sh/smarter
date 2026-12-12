@@ -4,7 +4,7 @@ import os
 from http import HTTPStatus
 from unittest.mock import MagicMock, PropertyMock, patch
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.secret.manifest.brokers.secret import (
     SAMSecretBroker,
     SAMSecretBrokerError,
@@ -13,8 +13,8 @@ from smarter.apps.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.secret.models import Secret
 from smarter.lib.manifest.broker import (
     AbstractBroker,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -56,9 +56,11 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         transformer.save.side_effect = save_error
         return transformer
 
-    def admin_broker(self, transformer=None, secret=None) -> SAMSecretBroker:
+    def admin_broker(self, transformer=None, secret=None, user=None) -> SAMSecretBroker:
         broker = self.broker
-        self.patch_property("user", self.admin_user)
+        if user is None:
+            user = self.admin_user
+        self.patch_property("user", user)
         self.patch_property("secret_transformer", transformer)
         self.patch_property("secret", secret)
         for name in ("verify_no_dependencies", "cache_invalidations", "to_json"):
@@ -67,20 +69,56 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
             self.addCleanup(patcher.stop)
         return broker
 
-    def test_apply_and_delete_require_an_admin(self):
-        """Apply and delete refuse a missing or non-staff user."""
+    def test_apply_and_delete_require_a_user(self):
+        """Apply and delete refuse a broker without a user."""
         broker = self.broker
-        for user in (None, self.non_admin_user):
-            with patch.object(SAMSecretBroker, "user", new_callable=PropertyMock, return_value=user):
-                for command in ("apply", "delete"):
-                    with self.subTest(user=user, command=command), self.assertRaises(SAMSecretBrokerError):
-                        getattr(broker, command)(self.request)
+        with patch.object(SAMSecretBroker, "user", new_callable=PropertyMock, return_value=None):
+            for command in ("apply", "delete"):
+                with self.subTest(command=command), self.assertRaises(SAMSecretBrokerError):
+                    getattr(broker, command)(self.request)
+
+    def test_a_user_who_is_not_an_admin_may_apply(self):
+        """A user who doesn't administer the account may apply a Secret."""
+        secret = MagicMock(spec=Secret)
+        broker = self.admin_broker(transformer=self.fake_transformer(), secret=secret, user=self.non_admin_user)
+        self.assertEqual(broker.apply(self.request).status_code, HTTPStatus.OK)
+        secret.refresh_from_db.assert_called_once()
+
+    def test_a_user_who_is_not_an_admin_applies_their_own_secret(self):
+        """A regular user's apply creates their own Secret and leaves an admin's Secret of that name alone."""
+        name = self.manifest_data["metadata"]["name"]
+        Secret.objects.filter(user_profile=self.user_profile, name=name).delete()
+        admin_secret = Secret.objects.create(
+            name=name,
+            user_profile=self.user_profile,
+            encrypted_value=Secret.encrypt(f"admin-value-{self.hash_suffix}"),
+        )
+        self.addCleanup(Secret.objects.filter(pk=admin_secret.pk).delete)
+        self.addCleanup(Secret.objects.filter(user_profile=self.non_admin_user_profile, name=name).delete)
+        broker = self.broker
+        self.patch_property("user", self.non_admin_user)
+        self.patch_property("user_profile", self.non_admin_user_profile)
+
+        response = broker.apply(self.request)
+
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        own_secret = Secret.objects.get(user_profile=self.non_admin_user_profile, name=name)
+        self.assertNotEqual(own_secret.pk, admin_secret.pk)
+        admin_secret.refresh_from_db()
+        self.assertEqual(admin_secret.get_secret(update_last_accessed=False), f"admin-value-{self.hash_suffix}")
+
+    def test_a_user_who_is_not_an_admin_may_delete(self):
+        """A user who doesn't administer the account may delete a Secret."""
+        secret = MagicMock(spec=Secret)
+        broker = self.admin_broker(secret=secret, user=self.non_admin_user)
+        self.assertEqual(broker.delete(self.request).status_code, HTTPStatus.OK)
+        secret.delete.assert_called_once()
 
     def test_apply_requires_a_manifest(self):
         """Apply isn't ready without a manifest."""
         broker = self.admin_broker(transformer=self.fake_transformer())
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.apply(self.request)
 
     def test_apply_requires_a_secret_transformer(self):
@@ -119,7 +157,7 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
     def test_delete_without_a_secret(self):
         """Delete isn't ready without a Secret."""
         broker = self.admin_broker()
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.delete(self.request)
         self.assertEqual(broker.dependencies(), [])
         self.assertIsNone(broker.django_orm_to_manifest_dict())
@@ -136,13 +174,13 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         """Describe can't find anything without a user profile."""
         broker = self.broker
         self.patch_property("user_profile", None)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request)
 
     def test_describe_a_secret_that_does_not_exist(self):
-        """Describe raises SAMBrokerErrorNotFound for an unknown name."""
+        """Describe raises SAMBrokerNotFoundError for an unknown name."""
         broker = self.broker
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request, name=f"no_such_secret_{self.hash_suffix}")
 
     def platform_secret(self) -> Secret:
@@ -160,7 +198,7 @@ class TestSmarterSecretBrokerBranches(TestSAMBrokerBaseClass):
         secret = self.platform_secret()
         broker = self.broker
         self.patch_property("user_profile", self.non_admin_user_profile)
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request, name=secret.name)
 
     def test_get_omits_a_platform_secret(self):

@@ -16,8 +16,10 @@ Network
          It passes TCP to Traefik in the private subnets, which terminates TLS with a certificate from Let's
          Encrypt, redirects HTTP to HTTPS, sets HSTS and CORS, and forwards plain HTTP to smarter-api on port 8000.
          Calico, on every node, enforces the platform namespace's network policies, so only the platform's pods
-         reach MariaDB and Redis. The pods leave through a NAT gateway, to LLM providers
-         and APIs, and reach S3 through a gateway endpoint.
+         reach MariaDB and Redis. Besides smarter-api, the namespace runs smarter-worker,
+         smarter-worker-infrastructure, beat, the init, migrate and backup Jobs, the bastion, and the tool
+         workers, smarter-worker-tools and smarter-worker-extensions. The pods leave through a NAT gateway, to LLM
+         providers and APIs, and reach S3 through a gateway endpoint.
    :width: 100%
 
 The VPC
@@ -86,18 +88,28 @@ the platform's namespace:
   a policy below allows it.
 - **Ingress to the application's pods** (the app, the Celery workers, beat, the init Job and the
   bastion) from pods in the same namespace, and from the Traefik namespace on the app's port only.
-- **MariaDB** accepts connections on 3306, and **Redis** on 6379, only from the application's pods.
-- **Egress from the application's pods** only to MariaDB, Redis and Loki in the namespace, DNS in
-  ``kube-system``, and to the internet on HTTPS (443), HTTP (80, for API plugins), SMTP (587, to
-  SES) and MySQL (3306, for SQL plugins' remote databases).
+- **MariaDB** accepts connections on 3306, and **Redis** on 6379, only from the application's pods
+  and the tool workers.
+- **Egress from the application's pods** only to MariaDB, Redis and Loki in the namespace, the egress
+  proxy on 4750, DNS in ``kube-system``, and to the internet on HTTPS (443), HTTP (80, for API
+  plugins), SMTP (587, to SES) and MySQL (3306, for SQL plugins' remote databases).
 - **The bastion pod** may also reach the internet on 80 and 443, for package updates.
+- **The tool workers** (application-group ``smarter-tools``: ``smarter-worker-tools`` and
+  ``smarter-worker-extensions``) may reach Redis, MariaDB's port, DNS, and the internet's public
+  addresses on 443, 80, 3306 and 6333 (Qdrant Cloud), but no private or link-local address. Nothing
+  may connect to them. See :doc:`/smarter-framework/smarter-on-kubernetes/tool-worker`.
+- **The egress proxy** (application-group ``smarter-egress``, off until ``egressProxy.enabled``)
+  accepts the application's pods on 4750, and may reach DNS and the internet's public addresses on
+  443 and 80. See :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`.
 
 .. image:: ../../../_static/security/pod-network-policies.svg
    :alt: In the platform's namespace, default-deny-all blocks all traffic. Traefik may reach the application's pods
          on port 8000 only. The application's pods (smarter-api, the Celery workers, beat, the Jobs and the bastion)
-         may reach each other, MariaDB on 3306, Redis on 6379, Loki on 3100 and 9095, DNS in kube-system, and the
-         internet on 443, 80, 587 and 3306. A pod in another namespace, or without the chart's labels, can
-         reach nothing.
+         may reach each other, MariaDB on 3306, Redis on 6379, Loki on 3100 and 9095, the egress proxy on 4750,
+         DNS in kube-system, and the internet on 443, 80, 587 and 3306. The egress proxy, off until it is
+         enabled, may reach DNS and the internet's public addresses on 443 and 80. The tool workers may reach
+         Redis, MariaDB's port, DNS and the internet's public addresses on 443, 80, 3306 and 6333, and nothing
+         may connect to them. A pod in another namespace, or without the chart's labels, can reach nothing.
    :width: 100%
 
 The policies select pods by their labels, ``app.kubernetes.io/application-group`` and
@@ -107,7 +119,8 @@ smarter-infrastructure's ``stack.hcl`` (the ``prod`` environment's); add the sam
 other environment's namespace that needs them.
 
 Because the application's pods may reach any address on port 443, the policies limit movement inside
-the cluster, but they don't stop code from sending data out over HTTPS. See
+the cluster, but they don't stop code from sending data out over HTTPS, until the egress proxy enforces
+its allowlist. See
 :doc:`supply-chain`.
 
 
@@ -118,10 +131,14 @@ AWS: roles, not access keys
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. image:: ../../../_static/security/aws-identity.svg
-   :alt: The platform's pods run as the ServiceAccount smarter, which assumes the IAM role
-         <namespace>-smarter-irsa: Route53, ACM, reading the cluster, LLMHost node groups with the environment's
-         tag, and the environment's S3 buckets. Kubernetes permissions come from RBAC: a Role in the namespace and
-         read-only cluster-wide access. The nightly backup runs as smarter-backup, whose role may only write to
+   :alt: The platform's pods each run as their own ServiceAccount, smarter-<pod>, which assumes its own IAM
+         role, <namespace>-smarter-<pod>-irsa. Only the infrastructure worker changes Route53, ACM and LLMHost node
+         groups; the app and the init Job use the environment's bucket; the worker, the data exports bucket.
+         Celery Beat and the migrate Job have no role. The bastion runs as the default ServiceAccount, without a
+         token or a role, and the tool workers, smarter-worker-tools and smarter-worker-extensions, as
+         smarter-tools, without a token, a role or an AWS key. Kubernetes permissions come from RBAC: a Role per kind of pod in the
+         namespace, where only the infrastructure worker writes or reads Secrets, and each kind's own cluster-wide
+         reads. The nightly backup runs as smarter-backup, whose role may only write to
          backups/sql/. Two IAM users still have access keys: the deploy user, which GitHub Actions uses to push the
          image and run helm in the namespace, and the SMTP user, whose SES SMTP password the pods use to send email.
    :width: 100%
@@ -132,14 +149,22 @@ with `IAM Roles for Service Accounts <https://docs.aws.amazon.com/eks/latest/use
 that role only. Each environment has its own roles, so ``alpha`` can't touch ``prod``'s buckets or
 node groups.
 
-- ``<namespace>-smarter-irsa``, the ServiceAccount ``smarter`` (the app, the workers, beat and the
-  init Job): Route53 and ACM for deployed LLMClients' and custom domains' DNS and certificates; read
-  access to the cluster's status; LLMHost node groups, which it may create only with the
-  environment's tag and change only by the environment's name prefix; and read and write access to
-  the environment's own S3 buckets.
+- ``<namespace>-smarter-<pod>-irsa``, one role per kind of pod, each trusted by its own ServiceAccount
+  only, with only what its code does in AWS:
+
+  - ``smarter-worker-infrastructure``: Route53 and ACM, for deployed LLMClients' and custom domains' DNS
+    and certificates; LLMHost node groups, which it may create only with the environment's tag and change
+    only by the environment's name prefix; and read access to the cluster's status, for the inventory.
+  - ``smarter-api``, the app: read access to the cluster's status, and the environment's bucket (profile
+    images, Provider logos, static files). It can't change DNS, certificates or node groups.
+  - ``smarter-worker``: the data exports bucket, whose downloads it signs. Nothing else.
+  - ``smarter-job-init``: Route53, for the platform's own DNS records, read access to the cluster's status,
+    and the environment's bucket (static files, Provider logos).
+  - Celery Beat and the migrate Job make no AWS call, and have no role.
 - ``<namespace>-smarter-backup-irsa``, the ServiceAccount ``smarter-backup`` (the nightly backup):
   write-only access to ``backups/sql/`` in the backup bucket. It can't read or delete a backup, so a
-  compromised backup pod can't destroy earlier ones.
+  compromised backup pod can't destroy earlier ones. It may also write a log too large to email to
+  ``job-logs/`` in the environment's bucket.
 - The cluster's own components (the VPC CNI, the EBS CSI driver, cert-manager, the cluster autoscaler)
   each have their own IRSA role too.
 
@@ -153,10 +178,22 @@ users' secret keys are in the Terraform state. Rotate them by tainting the acces
 Kubernetes RBAC
 ~~~~~~~~~~~~~~~
 
-The ServiceAccount ``smarter`` has a **Role in its own namespace** (the chart's ``rbac.yaml``), to
-manage the resources of deployed LLMClients: Deployments, Services, Ingresses, Secrets and
-certificates. Its only cluster-wide permissions are reads: its own namespace, nodes,
-PersistentVolumes and node metrics, in a ClusterRole that smarter-infrastructure creates
+Each kind of pod runs as its **own ServiceAccount**, ``smarter-<pod>``, with a Role in its own namespace
+(the chart's ``rbac.yaml``) that allows only what its code does:
+
+- ``smarter-worker-infrastructure`` makes every change to the cluster, from the infrastructure queue: the
+  Ingresses, certificates and TLS Secrets of deployed LLMClients, and the Deployments, StatefulSets,
+  Services, Secrets and volumes of LLMHosts and vectorstores. It is the only one that may read a Secret.
+- ``smarter-api``, the app, only reads: pods, their logs, events and metrics, Deployments, StatefulSets
+  and volumes, for status pages and logs. The web console's superuser terminal runs a shell in this pod,
+  with its token, so a terminal user can't change the cluster or read a Secret either.
+- ``smarter-job-init`` may create and update the LLMClients' Ingresses that ``initialize_platform``
+  retargets, and list Services, Ingresses and certificates for the inventory.
+- ``smarter-worker`` only reads its namespace, when it starts. Celery Beat, the migrate Job and the
+  backup mount no token at all.
+
+Their only cluster-wide permissions are reads, each kind's own: its namespace, nodes,
+PersistentVolumes and node metrics, in ClusterRoles that smarter-infrastructure creates
 (``serviceAccount.createClusterRole: false`` in the chart's values). The deploy user's EKS access
 entry is also limited to the environment's namespace.
 

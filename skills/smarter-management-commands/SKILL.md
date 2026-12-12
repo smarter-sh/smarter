@@ -79,7 +79,10 @@ each repository usually sits next to this one (see `smarter-project-repositories
 `load_from_github` and the other initialization commands (`initialize_platform`,
 `initialize_account`) are in the account app (`apps/account/management/commands/`), where all of
 the platform's initialization commands belong: put a new one there too, not in the app of a kind
-that it happens to create. What `load_from_github` does:
+that it happens to create. The command itself holds only its arguments and `handle()`: finding,
+ordering and applying the manifests is `RepositoryLoader` in `apps/account/repositories/loader.py`,
+which the web console's Apply page (`repositories/apply.py`) subclasses too. Change the behavior
+there, not in the command. What `load_from_github` does:
 
 - It clones the repository's default branch, skips hidden files and non-manifests, fills in
   `*.yaml.tpl` templates, and applies the manifests in `SAMKinds.apply_order()`
@@ -93,7 +96,7 @@ that it happens to create. What `load_from_github` does:
 - `--include_kind` (repeatable) applies only those kinds; `--exclude_kind` skips a kind, e.g.
   `Budget`, which only a superuser may apply.
 - `--skip_missing_references` skips, with a warning, a manifest whose broker raises
-  `SAMBrokerErrorNotFound` on apply: it names a resource this platform doesn't have, e.g. an
+  `SAMBrokerNotFoundError` on apply: it names a resource this platform doesn't have, e.g. an
   MCPClient's credentials Secret. `initialize_platform` and `initialize_account` pass it for
   example-manifests only; Stackademy brings its own Secrets, so it stays strict.
 - A Budget whose manifest has no `spec.resources` is created detached, once: if it exists, it is
@@ -101,11 +104,11 @@ that it happens to create. What `load_from_github` does:
 - A repository's top-level `scripts/` folder holds no manifests: `--run_scripts`, which only
   `initialize_platform` passes, runs the scripts that its `scripts/scripts.yaml` lists, `pre`
   (before the manifests) or `post` (after), with a fixed environment
-  (`apps/account/repository_scripts.py`). Keep that scheme generic: never teach `load_from_github`
+  (`apps/account/repositories/scripts.py`). Keep that scheme generic: never teach `load_from_github`
   about one repository's script, folder or file names.
 - A repository's `owners.yaml`, at its root, maps folders to the user (and account) that applies,
   and so owns, their manifests, so that an organization's departments each own their resources
-  (`apps/account/repository_owners.py`, ADR-036). Account and User manifests are always applied by
+  (`apps/account/repositories/owners.py`, ADR-036). Account and User manifests are always applied by
   the loader. Owned folders are applied only when the repository is loaded into the Smarter account,
   as `initialize_platform` does; `initialize_account`, which loads into a new account, skips them.
 

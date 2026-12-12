@@ -1,5 +1,11 @@
 # pylint: disable=unused-argument
-"""Django signal receivers for secret app."""
+"""
+Django signal receivers for secret app.
+
+Their messages name a Secret as ``Secret <name>`` or ``Secret id <id>``, never ``Secret: <name>``: the
+platform's log collector redacts any value that follows ``secret:`` (see ``loki.process "redact"`` in
+``helm/charts/smarter/values.yaml``), and a Secret's name is what operators need to see.
+"""
 
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
@@ -58,7 +64,7 @@ def secret_log_dict(secret: Secret) -> SmarterDictType:
 
 
 @receiver(post_save, sender=Secret)
-def secret_post_save(sender: Secret, instance: Secret, created, **kwargs):
+def secret_post_save(sender: type[Secret], instance: Secret, created, **kwargs):
     """
     Log a saved Secret, without its encrypted value.
 
@@ -68,7 +74,7 @@ def secret_post_save(sender: Secret, instance: Secret, created, **kwargs):
     """
     secret_json = json.dumps(secret_log_dict(instance))
     logger.debug(
-        "Secret: %s, id: %s created: %s, user_profile: %s",
+        "Secret %s, id: %s created: %s, user_profile: %s",
         secret_json,
         instance.id,  # type: ignore
         created,
@@ -77,7 +83,7 @@ def secret_post_save(sender: Secret, instance: Secret, created, **kwargs):
 
 
 @receiver(post_delete, sender=Secret)
-def secret_post_delete(sender: Secret, instance: Secret, **kwargs):
+def secret_post_delete(sender: type[Secret], instance: Secret, **kwargs):
     """
     Log a deleted Secret.
 
@@ -85,7 +91,7 @@ def secret_post_delete(sender: Secret, instance: Secret, **kwargs):
     :param instance: The Secret that was deleted.
     """
     logger.info(
-        "Secret: %s, id: %s",
+        "Secret %s, id: %s",
         instance,
         instance.id,  # type: ignore
     )
@@ -100,7 +106,7 @@ def secret_created_receiver(sender, secret: Secret, **kwargs):
     :param secret: The Secret that was created.
     """
     logger.info(
-        "from %s Secret: %s id: %s, user_profile: %s",
+        "from %s, Secret %s, id: %s, user_profile: %s",
         sender_name(sender),
         secret.name,
         secret.id,  # type: ignore
@@ -117,7 +123,7 @@ def secret_edited_receiver(sender, secret: Secret, **kwargs):
     :param secret: The Secret that was edited.
     """
     logger.info(
-        "from %s Secret: %s id: %s, user_profile: %s",
+        "from %s, Secret %s, id: %s, user_profile: %s",
         sender_name(sender),
         secret.name,
         secret.id,  # type: ignore
@@ -135,7 +141,7 @@ def secret_deleted_receiver(sender, secret_id, secret_name, **kwargs):
     :param secret_name: The deleted Secret's name.
     """
     logger.info(
-        "from %s Secret: %s, name: %s",
+        "from %s, Secret id %s, name: %s",
         sender_name(sender),
         secret_id,
         secret_name,
@@ -149,7 +155,7 @@ def secret_ready_receiver(sender, secret: SecretTransformer, **kwargs):
     DEBUG: it fires on every load of a Secret.
     """
     logger.debug(
-        "from %s Secret: %s, id: %s, user_profile: %s",
+        "from %s, Secret %s, id: %s, user_profile: %s",
         sender_name(sender),
         secret.name,
         secret.id,
@@ -210,7 +216,7 @@ def secret_saved_receiver(sender, secret: SecretTransformer, user_profile: UserP
 
     # DEBUG: secret_created or secret_updated already logged this save at INFO.
     logger.debug(
-        "from %s Secret: %s, id: %s, user_profile: %s",
+        "from %s, Secret %s, id: %s, user_profile: %s",
         sender_name(sender),
         secret.name,
         secret.id,
@@ -237,7 +243,7 @@ def secret_updated_receiver(sender, secret: SecretTransformer, user_profile: Use
 
     # DEBUG: secret_edited already logged this save at INFO.
     logger.debug(
-        "from %s Secret: %s, id: %s, user_profile: %s",
+        "from %s, Secret %s, id: %s, user_profile: %s",
         sender_name(sender),
         secret.name,
         secret.id,

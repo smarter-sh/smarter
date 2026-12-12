@@ -5,21 +5,19 @@ The Celery task is patched, so no export runs: the views' job is to start one, r
 """
 
 from http import HTTPStatus
-from unittest.mock import patch
 
 from django.test import Client
 from django.urls import reverse
 
 from smarter.apps.account.api.web.urls import AccountApiWebReverseNames
-from smarter.apps.account.data_export import DATA_EXPORTS_PER_DAY
 from smarter.apps.account.models import DataExport, DataExportStatus
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.account.utils.data_export import DATA_EXPORTS_PER_DAY
 from smarter.lib import json
 
-TASK = "smarter.apps.account.tasks.create_data_export"
 
-
-class TestDataExportViews(TestAccountMixin):
+class TestDataExportViews(TestAccountMixin, TestAccountQueuedTasksMixin):
     """Start a data export, and follow its progress, as the console's dialog does."""
 
     def setUp(self):
@@ -44,15 +42,15 @@ class TestDataExportViews(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.OK)
         body = json.loads(response.content)
         self.assertEqual(body["email"], self.non_admin_user.email)
-        self.assertEqual(body["linkHours"], 24)
+        self.assertEqual(body["linkHours"], 1)
         self.assertEqual(body["exportsPerDay"], DATA_EXPORTS_PER_DAY)
         self.assertIsNone(body["latest"])
 
     def test_start_and_poll(self):
         """POST starts an export (202), again returns it (200), and its detail reports its progress."""
-        with patch(TASK) as task:
-            response = self.client.post(self.url)
-            again = self.client.post(self.url)
+        task = self.account_tasks["create_data_export"]
+        response = self.client.post(self.url)
+        again = self.client.post(self.url)
         self.assertEqual(response.status_code, HTTPStatus.ACCEPTED)
         self.assertEqual(again.status_code, HTTPStatus.OK)
         started = json.loads(response.content)
@@ -68,8 +66,8 @@ class TestDataExportViews(TestAccountMixin):
         """POST answers 429, with the reason, once the day's exports are used up."""
         for _ in range(DATA_EXPORTS_PER_DAY):
             DataExport.objects.create(user=self.non_admin_user, status=DataExportStatus.SUCCEEDED)
-        with patch(TASK) as task:
-            response = self.client.post(self.url)
+        task = self.account_tasks["create_data_export"]
+        response = self.client.post(self.url)
         self.assertEqual(response.status_code, HTTPStatus.TOO_MANY_REQUESTS)
         self.assertIn("error", json.loads(response.content))
         task.delay.assert_not_called()

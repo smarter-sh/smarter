@@ -67,7 +67,7 @@ BOTO3_SESSION = boto3.Session
 """The real boto3.Session class, which the tests patch, for the helpers' isinstance() check."""
 
 
-class NotFound(Exception):
+class NotFoundError(Exception):
     """A fake boto3 client's NoSuchHostedZone / ResourceNotFoundException."""
 
 
@@ -82,7 +82,7 @@ class Paginator:
 class FakeRoute53Client:
     """An in-memory Route53 client: hosted zones, their delegation sets, and their record sets."""
 
-    exceptions = MagicMock(NoSuchHostedZone=NotFound)
+    exceptions = MagicMock(NoSuchHostedZone=NotFoundError)
 
     def __init__(self):
         self.zones: dict[str, SmarterDictType] = {}
@@ -107,7 +107,7 @@ class FakeRoute53Client:
 
     def get_hosted_zone(self, Id):  # pylint: disable=invalid-name
         if Id not in self.zones:
-            raise NotFound(Id)
+            raise NotFoundError(Id)
         return self.zones[Id]
 
     def delete_hosted_zone(self, Id):  # pylint: disable=invalid-name
@@ -133,7 +133,7 @@ class FakeRoute53Client:
 class FakeACMClient:
     """An in-memory ACM client."""
 
-    exceptions = MagicMock(ResourceNotFoundException=NotFound)
+    exceptions = MagicMock(ResourceNotFoundException=NotFoundError)
 
     def __init__(self):
         with open(CERTIFICATE_DETAIL, encoding="utf-8") as detail:
@@ -168,12 +168,12 @@ class FakeACMClient:
 
     def describe_certificate(self, CertificateArn):  # pylint: disable=invalid-name
         if CertificateArn not in self.certificates:
-            raise NotFound(CertificateArn)
+            raise NotFoundError(CertificateArn)
         return {"Certificate": self.certificates[CertificateArn]}
 
     def delete_certificate(self, CertificateArn):  # pylint: disable=invalid-name
         if CertificateArn not in self.certificates:
-            raise NotFound(CertificateArn)
+            raise NotFoundError(CertificateArn)
         del self.certificates[CertificateArn]
 
 
@@ -470,7 +470,10 @@ class TestAWSHelpers(AWSTestBase):
         ):
             settings.subsystem_k8s_cluster_name = "cluster"
             settings.aws_region = "us-east-1"
-            self.assertTrue(eks.update_kubeconfig())
+            with self.assertLogs(f"{HELPERS}.eks", level="INFO") as logs:
+                self.assertTrue(eks.update_kubeconfig())
+            self.assertIn("kubectl is configured", logs.output[-1])
+            self.assertIn("cluster in us-east-1", logs.output[-1])
             self.assertEqual(call.call_args.args[0][:3], ["aws", "eks", "update-kubeconfig"])
             # its stdout names the cluster's arn, which holds the AWS account id
             self.assertIs(call.call_args.kwargs["stdout"], subprocess.DEVNULL)

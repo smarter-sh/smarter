@@ -6,5 +6,4 @@ Dashboard Views
 
    authentication
    logs
-   passthrough
    views/urls

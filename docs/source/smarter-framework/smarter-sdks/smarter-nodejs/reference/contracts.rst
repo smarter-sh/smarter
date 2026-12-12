@@ -1588,7 +1588,7 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
    .. js:attribute:: errorClass
 
-      The name of the exception's class, e.g. ``SAMBrokerErrorNotFound``.
+      The name of the exception's class, e.g. ``SAMBrokerNotFoundError``.
 
       :type: string
 

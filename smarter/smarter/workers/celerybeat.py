@@ -3,13 +3,17 @@
 import os
 from datetime import timedelta
 
-# Set the default Django settings module for the 'celery' program
-# and then instantiate the Celery singleton. The imports must follow it,
-# because importing the Celery app reads the Django settings.
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings.local")
+from celery.schedules import crontab
+
+from smarter.common.conf import smarter_settings
+
+# Set the default Django settings module for the 'celery' program, and then instantiate the Celery
+# singleton: importing the Celery app reads the Django settings, so the imports must follow. The default is
+# the module of the environment that smarter_settings name (SMARTER_ENVIRONMENT), as manage.py, asgi.py and
+# wsgi.py choose it, so that beat needs no DJANGO_SETTINGS_MODULE of its own. One that is set still wins.
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings." + smarter_settings.environment)
 
 # pylint: disable=wrong-import-position,unused-import
-from smarter.common.conf import smarter_settings  # noqa: E402
 from smarter.lib.celery_conf import APP as app  # noqa: E402
 
 # Each entry names the queue of its task, the same queue that the task's @app.task declares,
@@ -59,6 +63,11 @@ app.conf.beat_schedule = {
     "plan-doodles": {
         "task": "smarter.apps.doodle.tasks.plan_doodles",
         "schedule": timedelta(hours=6),
+        "options": OPERATIONAL,
+    },
+    "prune-journal-entries": {
+        "task": "smarter.lib.journal.tasks.prune_journal_entries",
+        "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
     "prune-journal-blobs": {
@@ -114,6 +123,12 @@ app.conf.beat_schedule = {
     "check-extension-updates": {
         "task": "smarter.apps.llmtool.tasks.check_extension_updates",
         "schedule": timedelta(days=1),
+        "options": OPERATIONAL,
+    },
+    "send-proxy-month-end-reports": {
+        "task": "smarter.apps.proxy.tasks.send_month_end_reports",
+        # the 1st of each month, UTC, once the last day's requests are recorded.
+        "schedule": crontab(minute=0, hour=6, day_of_month=1),
         "options": OPERATIONAL,
     },
     "index-smarter-project": {

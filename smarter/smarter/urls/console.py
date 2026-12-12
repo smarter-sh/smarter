@@ -16,8 +16,8 @@ from social_django import urls as social_django_urls
 from waffle import get_waffle_switch_model
 
 from smarter.apps.account import urls as account_urls
+from smarter.apps.account.console.language import set_language
 from smarter.apps.account.const import namespace as account_namespace
-from smarter.apps.account.language import set_language
 from smarter.apps.account.urls import AccountReverseNames
 from smarter.apps.account.views.budget import urls as budget_urls
 from smarter.apps.account.views.budget.const import namespace as budget_namespace
@@ -25,6 +25,8 @@ from smarter.apps.api import urls
 from smarter.apps.api.const import namespace as api_namespace
 from smarter.apps.connection import urls as connection_urls
 from smarter.apps.connection.const import namespace as connection_namespace
+from smarter.apps.customdomain import urls as customdomain_urls
+from smarter.apps.customdomain.const import namespace as customdomain_namespace
 from smarter.apps.dashboard import urls as dashboard_urls
 from smarter.apps.dashboard.admin import (
     smarter_auto_model_admin,
@@ -45,9 +47,7 @@ from smarter.apps.guardrail import urls as guardrail_urls
 from smarter.apps.guardrail.const import namespace as guardrail_namespace
 from smarter.apps.infrastructure import urls as infrastructure_urls
 from smarter.apps.infrastructure.const import namespace as infrastructure_namespace
-from smarter.apps.llmclient import urls as llmclient_urls
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
-from smarter.apps.llmclient.const import namespace as llmclient_namespace
 from smarter.apps.llmclient.views.endpoints import browser_friendly
 from smarter.apps.llmhost import urls as llmhost_urls
 from smarter.apps.llmhost.const import namespace as llmhost_namespace
@@ -276,8 +276,8 @@ urlpatterns = [
 
 SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
     SamAppUrls("app_connection_enable", "Connection", "connection/", connection_urls, connection_namespace),
+    SamAppUrls("app_customdomain_enable", "CustomDomain", "customdomain/", customdomain_urls, customdomain_namespace),
     SamAppUrls("app_guardrail_enable", "Guardrail", "guardrail/", guardrail_urls, guardrail_namespace),
-    SamAppUrls("app_llmclient_enable", "LLMClient", "llmclient/", llmclient_urls, llmclient_namespace),
     SamAppUrls("app_llmhost_enable", "LLMHost", "llmhost/", llmhost_urls, llmhost_namespace),
     SamAppUrls("app_llmtool_enable", "LLMTool", "llm-tools/", llmtool_urls, llmtool_namespace),
     SamAppUrls("app_llmtool_enable", "Extension", "extensions/", extension_urls, extension_urls.namespace),

@@ -122,9 +122,9 @@ command.
    its Kubernetes Secrets, IAM roles, DNS zones, certificates, SES email, S3 buckets and CloudFront
    distribution.
 5. Note three values for Step 3: the cluster's name, the output ``cluster_name`` of ``aws/stack/kubernetes``;
-   and the IAM roles of the pods and of the nightly database backup, the outputs ``smarter_iam_role_arn``
-   and ``smarter_backup_iam_role_arn`` of ``aws/environments/<environment>``. Read each with
-   ``terragrunt output -raw <name>`` in its folder.
+   and the IAM roles of the pods, one per kind of pod, and of the nightly database backup, the outputs
+   ``smarter_pod_iam_role_arns`` and ``smarter_backup_iam_role_arn`` of
+   ``aws/environments/<environment>``. Read each with ``terragrunt output <name>`` in its folder.
 
 .. warning::
 
@@ -168,11 +168,16 @@ your values file holds only the settings below.
         AWS_REGION: "ca-central-1"
         SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME: "smarter-platform-ca-202602121853"
         SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY: "<a URL-safe base64-encoded 32-byte key>"
-        SMARTER_APP_PROVIDER_OPENAI_API_KEY: "<your OpenAI API key>"
         DOCKERHUB_USERNAME: "<DOCKER_USERNAME>"
         DOCKERHUB_PAT: "<DOCKER_PAT>"
+      bootstrapSecrets:
+        openai_api_key: "<your OpenAI API key>"
       serviceAccount:
-        awsRoleArn: "<smarter_iam_role_arn>"
+        awsRoleArns:
+          api: "<smarter_pod_iam_role_arns.api>"
+          worker: "<smarter_pod_iam_role_arns.worker>"
+          worker-infrastructure: "<smarter_pod_iam_role_arns.worker-infrastructure>"
+          job-init: "<smarter_pod_iam_role_arns.job-init>"
         createClusterRole: false
       databaseScheduledBackup:
         awsRoleArn: "<smarter_backup_iam_role_arn>"
@@ -188,16 +193,22 @@ your values file holds only the settings below.
         - The common settings, from Step 1.
       * - ``env.SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME``
         - The cluster's name, from Step 2. Smarter deploys LLMClients into it.
-      * - ``serviceAccount.awsRoleArn``, ``databaseScheduledBackup.awsRoleArn``
-        - The IAM roles, from Step 2. ``createClusterRole: false``: smarter-infrastructure has already
-          created the pods' cluster role.
+      * - ``serviceAccount.awsRoleArns``, ``databaseScheduledBackup.awsRoleArn``
+        - The IAM roles, from Step 2: one per kind of pod that calls AWS, with only what it does there,
+          and the backup's. Celery Beat and the migrate Job have none. ``createClusterRole: false``:
+          smarter-infrastructure has already created the pods' cluster roles.
       * - ``env.SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``
         - The key that Smarter encrypts Secrets with. Without it, each pod generates its own key, and a
           Secret saved by one pod can't be read by another, or after a restart.
-      * - ``env.SMARTER_APP_PROVIDER_OPENAI_API_KEY``
-        - OpenAI is the default LLM provider, and the example resources and Stackademy use it.
       * - ``env.DOCKERHUB_USERNAME``, ``env.DOCKERHUB_PAT``
-        - The Docker Hub account from Step 2, which pulls Smarter's image.
+        - The Docker Hub account from Step 2, which pulls Smarter's image. Only the chart's image-pull
+          Secret holds them: unlike the rest of ``env``, they reach no pod's environment.
+      * - ``bootstrapSecrets.openai_api_key``
+        - OpenAI is the default LLM provider, and the example resources and Stackademy use it. Each key
+          under ``bootstrapSecrets`` becomes a Smarter Secret of that name, owned by the Smarter admin. The
+          chart puts them in the Kubernetes Secret ``smarter-bootstrap-secrets``, which only the init job
+          mounts, and ``manage.py initialize_bootstrap_secrets`` creates the Smarter Secrets from it. No
+          other pod receives them, as environment variables or files.
 
    **What else can go in the file.** Five kinds of values, each to change a default or turn on a feature:
 
@@ -223,7 +234,7 @@ your values file holds only the settings below.
           replaces Smarter's value outright; read :doc:`../overrides` first.
       * - The chart's own options
         - top-level keys, e.g. ``app``, ``hpa``, ``worker``, ``beat``, ``databaseInit``,
-          ``databaseScheduledBackup``, ``slackBot``
+          ``databaseScheduledBackup``, ``slackBot``, ``bootstrapSecrets``
         - The chart's `values.yaml <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/values.yaml>`__: replicas, resources, autoscaling, the init job, the nightly backup, and the
           Slack bot.
       * - MariaDB and Redis
@@ -245,10 +256,10 @@ your values file holds only the settings below.
       * - ``env.SMARTER_PLATFORM_BRANDING_*``
         - Your organization's name, address, support email, contact URL and logo, as the web console and
           its emails show them. Unset, they show The Smarter Project's.
-      * - ``env.SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY``, ``_GEMINI_API_KEY``, ``_MISTRAL_API_KEY``, ...
-        - The other LLM providers.
-      * - ``env.SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY``, ``env.SMARTER_APP_LLMTOOL_TAVILY_API_KEY``,
-          ``_BRAVE_SEARCH_API_KEY``, ``env.SMARTER_APP_VECTORSTORE_PINECONE_API_KEY``
+      * - ``bootstrapSecrets.anthropic_api_key``, ``gemini_api_key``, ``mistral_api_key``, ...
+        - The other LLM providers. The chart's ``values.yaml`` lists every Secret name.
+      * - ``bootstrapSecrets.google_maps_api_key``, ``tavily_api_key``, ``brave_search_api_key``,
+          ``pinecone_api_key``
         - Tools and vector stores that the example resources use.
       * - ``env.SMARTER_SUBSYSTEM_SOCIAL_AUTH_*``
         - Sign-in with Google, GitHub or LinkedIn.
@@ -256,6 +267,8 @@ your values file holds only the settings below.
         - The init job's and the nightly backup's notices in Slack.
       * - ``env.SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``
         - A read-only database account for the nightly backup. Unset, the backup uses the root account.
+      * - ``env.SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``
+        - How many months the journal keeps its entries, and the usage reports their detail. Unset, 12.
 
 3. Install the chart into the environment's namespace, ``smarter-<subdomain>-<environment>``:
 
@@ -289,6 +302,153 @@ as ``admin``, with the password in the Kubernetes Secret ``smarter-admin``:
   :align: center
   :width: 100%
   :class: img-bottom-margin
+
+What the running platform uses
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With the chart's default of one replica of each (``global.replicaCount: 1``, the lite deployment; see
+:doc:`../../smarter-framework/smarter-on-kubernetes/operations`), the platform's own pods reserve 1.2 vCPU,
+their CPU requests, which decide how many pods fit on a node. Idle, they use about 2.1 GiB of memory:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 9 29 12 22
+
+   * - Pod
+     - Replicas
+     - Processes
+     - CPU request
+     - Memory per pod, idle
+   * - ``smarter-api``
+     - 1
+     - one uvicorn worker
+     - 250m
+     - about 340 MiB
+   * - ``smarter-worker``
+     - 1
+     - Celery prefork, 5 children
+     - 250m
+     - about 590 MiB, after running the deploy's tasks
+   * - ``smarter-worker-infrastructure``
+     - 1
+     - Celery prefork, 4 children
+     - 250m
+     - about 400 MiB
+   * - ``smarter-worker-tools``
+     - 1
+     - Celery threads, 4 threads in one process
+     - 250m
+     - about 280 MiB
+   * - ``smarter-worker-extensions``
+     - 1
+     - Celery prefork, 2 children, one per Extension call
+     - 100m
+     - about 310 MiB
+   * - ``smarter-beat``
+     - 1
+     - one
+     - 100m
+     - about 270 MiB
+
+A pod's memory grows with the work it has done, and Python rarely returns memory to the operating system,
+so a pod that has run tasks or served requests stays above its size at start: ``smarter-worker``, which ran
+the init job's tasks, started at about 370 MiB, and ``smarter-api`` at about 280 MiB. With
+``global.replicaCount: 3``, the production deployment, the api, ``smarter-worker``, the tool worker and the
+Extension worker each run three of these pods.
+
+The init job uses about 300 MiB while it runs. MariaDB (about 330 MiB), Loki (about 75 MiB), Alloy (about
+65 MiB), the Slack bot (about 25 MiB), Redis (about 15 MiB) and the egress proxy (under 10 MiB) add the
+rest.
+
+Each Python process that loads Smarter costs about 290 MiB, so the number of processes per pod sets most
+of this. That's why each app pod runs one uvicorn worker, and the chart scales the app with replicas
+(``hpa``) rather than with workers per pod. The tool worker runs Celery's ``threads`` pool, because its
+tasks wait on the network. The prefork workers' children share their parent's memory, which Smarter
+freezes out of the garbage collector's reach before the pool forks. Packages that few code paths need,
+such as the vector store and SSH clients, are imported where they are used, not at startup.
+
+**How many nodes.** Kubernetes places pods by what they request, not by what they use, so the chart's
+requests (``resources`` in each pod's section of ``values.yaml``), not the table above, decide how many
+nodes an environment needs. With the chart's defaults, one environment at rest requests:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 16 16 38
+
+   * - Node pool
+     - Nodes for one environment
+     - Approximate monthly cost
+     - What decides it
+   * - The cluster's shared pool: spot instances of 2 vCPU and 8 GiB, e.g. t3.large (1.93 vCPU, 6.91 GiB
+       and 20 pods allocatable), with ``global.replicaCount: 1``, the default
+     - 0.73
+     - about $16
+     - CPU. The app, Celery and Beat pods, the egress proxy, Alloy, the bastion and the Slack bot request
+       1.41 vCPU, 3.87 GiB and 10 pods: 0.73 nodes' CPU, 0.56 nodes' memory, and 0.50 nodes' pods. The
+       Celery workers request 2.38 GiB of it.
+   * - The same shared pool, with ``global.replicaCount: 3``, the production deployment
+     - 1.66
+     - about $36
+     - CPU. The same pods, with three of the app, each Celery worker but the infrastructure one, and
+       the egress proxy, request 3.21 vCPU, 8.73 GiB and 20 pods: 1.66 nodes' CPU, 1.26 nodes' memory,
+       and 1.00 nodes' pods. The Celery workers request 5.88 GiB of it.
+   * - The environment's stateful pool: one on-demand t3.medium
+     - 1.00
+     - about $34
+     - Fixed. MariaDB, Redis and Loki, which must not move when a spot node is reclaimed.
+
+The costs are in US dollars, in ca-central-1, for 730 hours a month: a t3.large on spot at about $0.030 an
+hour (about $22 a month, against $68 on-demand), and a t3.medium on-demand at $0.0464 an hour. Spot prices
+change by the hour and by availability zone, and the cluster bills whole nodes, so a lone lite environment
+pays for at least one shared node, about $22. They leave out the EKS control plane, the load balancer, EBS
+volumes, data transfer and Route53.
+
+So each environment has a baseline cost of around $50 a month.
+
+These figures leave out the DaemonSets that run on every node (the VPC CNI, kube-proxy and the EBS CSI
+driver), which take a little of each node's CPU and a few of its pod slots. At rest, a lite environment
+fits on one shared node with room for two more pods, enough for a small burst; a bigger one, or a deploy,
+which starts each new pod before it stops the old one, needs a second. Plan for one or two shared nodes for a lite environment,
+at least two for a production one, and one stateful node for either. Every other environment on the same
+cluster adds its own share of the shared pool and its own stateful node. smarter-infrastructure sets the
+instance types and the shared pool's minimum and maximum size; the cluster autoscaler adds and removes
+shared nodes between them.
+
+Under load, the autoscalers add replicas, the app's ``hpa`` and each worker's ``keda.workers``, and each
+replica needs room on a shared node for what it requests:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - Pod
+     - CPU request
+     - Memory request
+     - Share of a t3.large
+   * - ``smarter-api``
+     - 0.25 vCPU
+     - 0.63 GiB
+     - 0.13
+   * - ``smarter-worker``
+     - 0.25 vCPU
+     - 0.88 GiB
+     - 0.13
+   * - ``smarter-worker-infrastructure``
+     - 0.25 vCPU
+     - 0.63 GiB
+     - 0.13
+   * - ``smarter-worker-tools``
+     - 0.25 vCPU
+     - 0.44 GiB
+     - 0.13
+   * - ``smarter-worker-extensions``
+     - 0.10 vCPU
+     - 0.44 GiB
+     - 0.06
+
+A pod's share is the larger of its CPU and its memory, as a fraction of the node's allocatable. Each
+deploy also needs room for a while: the init job, and the new pods that a rolling update starts before it
+stops the old ones.
 
 
 Trouble Shooting

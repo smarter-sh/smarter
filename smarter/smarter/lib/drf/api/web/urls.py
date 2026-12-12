@@ -2,7 +2,9 @@
 URL configuration for the API key (AuthToken) endpoints in the web console's api.
 
 These are mounted at ``/api/web/authtoken/``, and the API key list page's React app calls
-them. See :mod:`smarter.apps.api.web` and :mod:`smarter.lib.drf.views.listview.api`.
+them. See :mod:`smarter.apps.api.web` and :mod:`smarter.lib.drf.views.listview.api`. The API key
+manager, ``keys/``, which a Proxy's API Keys tab calls, is :mod:`smarter.lib.drf.api.web.keys`.
+An API key's usage reports are under ``reports/``: :mod:`smarter.lib.drf.api.web.reports.urls`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
 console page reverses their urls and passes them to the page's React app, in the attributes of
@@ -10,10 +12,16 @@ its root element, and the app calls them with the browser's Django session and C
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
-from django.urls import path, re_path
+from django.urls import include, path, re_path
 
 from smarter.apps.api.web.const import path_namespace
 from smarter.common.utils import to_snake_case
+from smarter.lib.drf.api.web.keys import (
+    ApiKeyManagerBudgetView,
+    ApiKeyManagerKeyView,
+    ApiKeyManagerView,
+)
+from smarter.lib.drf.api.web.reports import urls as reports_web_urls
 from smarter.lib.drf.const import namespace
 from smarter.lib.drf.views.listview.api import (
     AuthTokenListApiCloneView,
@@ -21,6 +29,7 @@ from smarter.lib.drf.views.listview.api import (
     AuthTokenListApiRenameView,
     AuthTokenListApiView,
 )
+from smarter.lib.reports.const import namespace as reports_namespace
 
 app_name = namespace
 
@@ -45,6 +54,9 @@ class AuthTokenApiWebReverseNames:
     clone = to_snake_case(AuthTokenListApiCloneView.__name__)
     delete = to_snake_case(AuthTokenListApiDeleteView.__name__)
     rename = to_snake_case(AuthTokenListApiRenameView.__name__)
+    keys = to_snake_case(ApiKeyManagerView.__name__)
+    key = to_snake_case(ApiKeyManagerKeyView.__name__)
+    key_budget = to_snake_case(ApiKeyManagerBudgetView.__name__)
 
 
 urlpatterns = [
@@ -69,4 +81,12 @@ urlpatterns = [
         AuthTokenListApiRenameView.as_view(),
         name=AuthTokenApiWebReverseNames.rename,
     ),
+    path("keys/", ApiKeyManagerView.as_view(), name=AuthTokenApiWebReverseNames.keys),
+    path("keys/<uuid:key_id>/", ApiKeyManagerKeyView.as_view(), name=AuthTokenApiWebReverseNames.key),
+    path(
+        "keys/<uuid:key_id>/budgets/<int:budget_id>/",
+        ApiKeyManagerBudgetView.as_view(),
+        name=AuthTokenApiWebReverseNames.key_budget,
+    ),
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
 ]

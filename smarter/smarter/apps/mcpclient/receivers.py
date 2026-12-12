@@ -10,7 +10,6 @@ Django Signal Receivers for mcpclient.
 
 # pylint: disable=W0613,C0115
 
-from django.db import transaction
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
@@ -30,7 +29,7 @@ from .signals import (
     mcpclient_tool_failed,
     mcpclient_tool_responded,
 )
-from .tasks import refresh_mcpclient
+from .tasks.queue import queue_refresh_mcpclient
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
@@ -46,9 +45,7 @@ def mcpclient_saved(sender, instance: MCPClient, created: bool, **kwargs):
     """
     action = "created" if created else "updated"
     logger.info("%s %s (id %s)", action, instance, instance.pk)
-    if instance.is_active and instance.endpoint_url:
-        mcpclient_id = instance.pk
-        transaction.on_commit(lambda: refresh_mcpclient.delay(mcpclient_id))
+    queue_refresh_mcpclient(instance)
 
 
 @receiver(pre_delete, sender=MCPClient)
@@ -95,15 +92,23 @@ def handle_mcpclient_connected(sender, mcpclient: MCPClient, catalog, **kwargs):
 
 
 @receiver(mcpclient_connection_failed, dispatch_uid="mcpclient_connection_failed")
-def handle_mcpclient_connection_failed(sender, mcpclient: MCPClient, error: str, **kwargs):
+def handle_mcpclient_connection_failed(sender, mcpclient: MCPClient, error: str, repeated: bool = False, **kwargs):
     """
-    Log a failed connection to an MCP server, as a warning.
+    Log a failed connection to an MCP server: a warning when the MCPClient begins failing, else INFO.
+
+    The hourly refresh reconnects to every active MCPClient, so a server that stays unreachable would warn
+    every hour (issue #1211). Its status already tells its owner, so only the first failure of a run warns.
 
     :param sender: The signal's sender.
     :param mcpclient: The MCPClient.
     :param error: The error.
+    :param repeated: Whether the MCPClient's last connection had failed too.
     """
-    logger.warning(
+    level = logging.WARNING
+    if repeated:
+        level = logging.INFO
+    logger.log(
+        level,
         "%s: %s",
         mcpclient.name,
         error,

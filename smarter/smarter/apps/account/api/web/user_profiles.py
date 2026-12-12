@@ -5,7 +5,7 @@ account api, ``/api/web/account/``.
 
 A user can have more than one UserProfile, one per account, e.g. a student who is enrolled in two
 courses at once. The web console acts as one of them at a time: the one that the user chose, for this
-session, else their newest. See :mod:`smarter.apps.account.profile_selection`.
+session, else their newest. See :mod:`smarter.apps.account.console.profile_selection`.
 
 - ``GET user-profiles/`` lists the user's profiles, and which one the console acts as.
 - ``POST user-profiles/select/`` chooses the one that it acts as, for the rest of the session.
@@ -18,8 +18,10 @@ from django import http
 from pydantic import BaseModel, ConfigDict, ValidationError
 from pydantic.alias_generators import to_camel
 
+from smarter.apps.account.console.profile_selection import (
+    SELECTED_USER_PROFILE_SESSION_KEY,
+)
 from smarter.apps.account.models import User, UserProfile, get_resolved_user
-from smarter.apps.account.profile_selection import SELECTED_USER_PROFILE_SESSION_KEY
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -163,7 +165,7 @@ class UserProfileSelectView(SmarterAuthenticatedNeverCachedWebView):
 
     The body is a :class:`UserProfileSelectRequest`, as JSON. The profile must be one of the user's.
     Its id is stored in the session, under
-    :data:`~smarter.apps.account.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`. The response is
+    :data:`~smarter.apps.account.console.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`. The response is
     that of :class:`UserProfilesView`, with the chosen profile current. The React app reloads the page,
     so that everything on it belongs to the chosen profile's account.
     """

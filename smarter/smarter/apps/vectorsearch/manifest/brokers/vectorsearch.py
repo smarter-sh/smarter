@@ -10,9 +10,11 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 from taggit.managers import TaggableManager, _TaggableManager
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.apps.secret.models import Secret
+from smarter.apps.secret.utils import resolve_secret
 from smarter.apps.vectorsearch.manifest.models.vectorsearch.const import MANIFEST_KIND
 from smarter.apps.vectorsearch.manifest.models.vectorsearch.metadata import (
     SAMVectorsearchMetadata,
@@ -38,9 +40,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -245,37 +247,51 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
 
     def resolve_vectorstore(self, vectorstore_name: str) -> VectorstoreMeta:
         """
-        Resolve a manifest `vectorstoreName` reference to a VectorstoreMeta instance owned by this account.
+        Resolve a manifest `vectorstoreName` reference to a VectorstoreMeta, the nearest.
+
+        The user's own, else their account's, else that of the nearest account that shares with theirs, ending with
+        the platform's, which a superuser applies. See :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
 
         :param vectorstore_name: The name of the VectorstoreMeta to resolve.
         :type vectorstore_name: str
         :returns: The resolved VectorstoreMeta instance.
         :rtype: VectorstoreMeta
-        :raises SAMVectorsearchBrokerError: If no matching VectorstoreMeta is found for this account.
+        :raises SAMVectorsearchBrokerError: If no VectorstoreMeta of that name is shared with the user.
         """
-        vectorstore = VectorstoreMeta.objects.filter(user_profile=self.user_profile, name=vectorstore_name).first()
+        vectorstore: Optional[VectorstoreMeta] = None
+        if self.user_profile:
+            vectorstore = resolve_by_name_or_none(
+                VectorstoreMeta.objects, vectorstore_name, self.user_profile  # type: ignore[arg-type]
+            )
         if vectorstore is None:
             raise SAMVectorsearchBrokerError(
-                f"VectorstoreMeta '{vectorstore_name}' not found for this account.", thing=self.kind
+                f"VectorstoreMeta '{vectorstore_name}' not found, or not shared with {self.user_profile}.",
+                thing=self.kind,
             )
         return vectorstore
 
     def resolve_auth_secret(self, auth_secret_name: Optional[str]) -> Optional[Secret]:
         """
-        Resolve a manifest `authSecretName` reference to a Secret instance owned by this account, if provided.
+        Resolve a manifest `authSecretName` reference to a Secret, if provided.
+
+        The user's own, else one of their account's that they may manage, never another account's: see
+        :func:`smarter.apps.secret.utils.resolve_secret`.
 
         :param auth_secret_name: The name of the Secret to resolve, or ``None``.
         :type auth_secret_name: Optional[str]
         :returns: The resolved Secret instance, or ``None`` if no name was given.
         :rtype: Optional[Secret]
-        :raises SAMVectorsearchBrokerError: If a name was given but no matching Secret is found.
+        :raises SAMVectorsearchBrokerError: If a name was given but the user may use no Secret of that name.
         """
         if not auth_secret_name:
             return None
-        secret = Secret.objects.filter(user_profile=self.user_profile, name=auth_secret_name).first()
+        secret: Optional[Secret] = None
+        if self.user_profile:
+            secret = resolve_secret(auth_secret_name, self.user_profile)
         if secret is None:
             raise SAMVectorsearchBrokerError(
-                f"Secret '{auth_secret_name}' not found for this account.", thing=self.kind
+                f"Secret '{auth_secret_name}' not found in the account of {self.user_profile}, or not yours to use.",
+                thing=self.kind,
             )
         return secret
 
@@ -296,11 +312,11 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         :returns: A dictionary containing all fields required to create or update a Django ORM Vectorsearch model.
         :rtype: dict
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded or cannot be found.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded or cannot be found.
         :raises SAMVectorsearchBrokerError: If the manifest configuration cannot be converted to a dictionary.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded for {self.kind} broker. Cannot convert to Django ORM.", thing=self.kind
             )
         metadata = super().manifest_to_django_orm()
@@ -354,12 +370,12 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         - :py:class:`smarter.apps.vectorsearch.manifest.models.vectorsearch.status.SAMVectorsearchStatus`
         """
         if not self.account:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"User profile not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
@@ -593,7 +609,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
 
         :param request: The request.
         :returns: The response: the Vectorsearchs' column titles and camel-cased serialized rows.
-        :raises SAMBrokerErrorNotReady: when the broker has no user profile.
+        :raises SAMBrokerNotReadyError: when the broker has no user profile.
         :raises SAMVectorsearchBrokerError: when a Vectorsearch cannot be serialized.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
@@ -602,7 +618,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         name = self.clean_cli_param(param=name, param_name="name", url=self.smarter_build_absolute_uri(request))
 
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
 
         # generate a QuerySet of Vectorsearch objects that match our search criteria
         if name:
@@ -674,13 +690,13 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.manifest.spec:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} manifest spec not found", thing=self.kind, command=command
             )
         if not isinstance(self.vectorsearch, Vectorsearch):
@@ -756,10 +772,10 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         Not implemented for Vectorsearchs.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -767,13 +783,13 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
 
         :param request: The request.
         :returns: The response, whose data is the manifest.
-        :raises SAMBrokerErrorNotReady: when the broker has no name.
-        :raises SAMBrokerErrorNotFound: when there is no such Vectorsearch.
+        :raises SAMBrokerNotReadyError: when the broker has no name.
+        :raises SAMBrokerNotFoundError: when there is no such Vectorsearch.
         :raises SAMVectorsearchBrokerError: when the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.vectorsearch:
             try:
                 data = self.django_orm_to_manifest_dict()
@@ -788,7 +804,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
                 raise SAMVectorsearchBrokerError(
                     f"Failed to describe {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: Vectorsearch) -> SAMDependents:
@@ -847,13 +863,13 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
 
         :param request: The request.
         :returns: The response, with empty data.
-        :raises SAMBrokerErrorNotReady: when the broker has no name.
-        :raises SAMBrokerErrorNotFound: when there is no such Vectorsearch.
+        :raises SAMBrokerNotReadyError: when the broker has no name.
+        :raises SAMBrokerNotFoundError: when there is no such Vectorsearch.
         :raises SAMVectorsearchBrokerError: when the delete fails.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         if self.vectorsearch:
             try:
@@ -870,17 +886,17 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
                 raise SAMVectorsearchBrokerError(
                     f"Failed to delete {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Not implemented for Vectorsearchs.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -889,20 +905,18 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         Not implemented for Vectorsearchs.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty ``logs`` response: Vectorsearchs keep no logs.
+        Return a ``logs`` response whose logs are empty: Vectorsearchs keep no logs.
 
         :param request: The request.
-        :returns: The response, with empty data.
+        :returns: The response, with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        return self.json_response_logs()

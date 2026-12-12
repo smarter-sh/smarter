@@ -55,6 +55,7 @@ from smarter.apps.vectorstore.models import VectorstoreMeta, VectorstoreSnapshot
 from smarter.apps.vectorstore.serializers import VectorstoreSerializer
 from smarter.apps.vectorstore.service import VectorstoreService
 from smarter.apps.vectorstore.sources import request_metadata, request_sources
+from smarter.apps.vectorstore.tasks import queue
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -174,7 +175,8 @@ class VectorstoreStatusView(VectorstoreViewBase):
         :raises Http404: If it does not exist, or the user may not read it.
         """
         vectorstore = self.get_vectorstore(request, **kwargs)
-        status = self.get_service(vectorstore).reconcile()
+        # the app's Kubernetes Role is read-only: a stalled deploy is provisioned by Beat's check, not here.
+        status = self.get_service(vectorstore).reconcile(take_over=False)
         response = VectorstoreApiStatus(
             vectorstore=vectorstore.name,
             status=status,  # type: ignore[arg-type]
@@ -204,7 +206,7 @@ class VectorstoreDeployView(VectorstoreViewBase):
         """
         vectorstore = self.get_vectorstore(request, owner=True, **kwargs)
         try:
-            self.get_service(vectorstore).deploy()
+            queue.queue_deploy_vectorstore(self.get_service(vectorstore))
         except SmarterException as e:
             return error(str(e))
         vectorstore.refresh_from_db()
@@ -223,23 +225,27 @@ class VectorstoreUndeployView(VectorstoreViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Undeploy the vectorstore: stop serving it, and keep its data.
+        Undeploy the vectorstore: queue stopping serving it, keeping its data, and return at once.
 
-        Invalidates the owner's cached vectorstores.
+        The infrastructure worker stops it (``undeploy_vectorstore``). Invalidates the owner's cached
+        vectorstores.
 
         :param request: The request.
         :param kwargs: The url's arguments: ``hashed_id`` or ``vectorstore_id``.
-        :returns: The vectorstore, or 400 Bad Request if it could not be undeployed.
+        :returns: The vectorstore, 202 Accepted, with the message ``Undeploy queued.``, or 400 Bad Request.
         :raises Http404: If it does not exist, or the user does not own it.
         """
         vectorstore = self.get_vectorstore(request, owner=True, **kwargs)
         try:
-            self.get_service(vectorstore).undeploy()
+            queue.queue_undeploy_vectorstore(self.get_service(vectorstore))
         except SmarterException as e:
             return error(str(e))
         vectorstore.refresh_from_db()
         invalidate_all_cached_vectorstores_for_user_profile(vectorstore.user_profile)
-        return Response(VectorstoreApiVectorstore.from_model(vectorstore, request.user).model_dump(mode="json"))
+        return Response(
+            VectorstoreApiVectorstore.from_model(vectorstore, request.user).model_dump(mode="json"),
+            status=HTTPStatus.ACCEPTED,
+        )
 
 
 class VectorstoreDocumentsView(VectorstoreViewBase):
@@ -300,7 +306,7 @@ class VectorstoreDocumentView(VectorstoreViewBase):
         document = vectorstore.documents.filter(pk=document_id).first()  # type: ignore[attr-defined]
         if document is None:
             raise Http404("Document not found")
-        document = self.get_service(vectorstore).remove_document(document)
+        document = queue.queue_delete_vectorstore_document(document)
         response = VectorstoreApiDocumentDeleted(document=document.name, status=document.status)  # type: ignore[arg-type]
         return Response(response.model_dump(mode="json"), status=HTTPStatus.ACCEPTED)
 

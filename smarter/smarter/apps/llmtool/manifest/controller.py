@@ -12,7 +12,7 @@ from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalThings
 from smarter.lib.manifest.controller import AbstractController
-from smarter.lib.manifest.exceptions import SAMExceptionBase
+from smarter.lib.manifest.exceptions import SAMException
 from smarter.lib.typing import SmarterDictType
 
 # plugin
@@ -100,7 +100,7 @@ SAM_MAP: dict[str, SAMPluginType] = {
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
 
 
-class SAMPluginControllerError(SAMExceptionBase):
+class SAMPluginControllerError(SAMException):
     """Base exception for Smarter API Plugin Controller handling."""
 
 

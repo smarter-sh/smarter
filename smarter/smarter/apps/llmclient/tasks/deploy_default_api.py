@@ -34,9 +34,9 @@ Task execution, resource creation, and deployment status are logged using the sm
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously deploy an llmclient default API domain:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_deploy_default_api`, never with ``.delay()`` (issue #1098):
 
-    deploy_default_api.delay(llmclient_id, with_domain_verification=True)
+    queue_deploy_default_api(llmclient)
 
 Raises
 ------
@@ -52,7 +52,7 @@ from typing import Optional
 from django.db import transaction
 
 from smarter.apps.account.models import AccountContact
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.signals import (
     llmclient_deploy_failed,
@@ -70,7 +70,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
-from .utils import apply_ingress_manifest, is_taskable
+from .utils import apply_ingress_manifest
 from .verify_domain import (
     VERIFY_DOMAIN_INTERVAL,
     VERIFY_DOMAIN_MAX_ATTEMPTS,
@@ -150,6 +150,10 @@ def deploy_default_api(llmclient_id: int, with_domain_verification: bool = True)
     Exception
         Any exception raised during the deployment process will trigger a retry according to Celery settings.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     if not is_taskable():
         return
 
@@ -279,25 +283,18 @@ def deploy_default_api(llmclient_id: int, with_domain_verification: bool = True)
                 "checking in %s seconds that the ingress resources were created and that the certificate was issued",
                 CERTIFICATE_FIRST_CHECK_SECONDS,
             )
-            continue_default_api_deployment.apply_async(
-                kwargs={
-                    "llmclient_id": llmclient_id,
-                    "with_domain_verification": with_domain_verification,
-                    "task_id": task_id,
-                    "stage": STAGE_CERTIFICATE,
-                },
+            queue.queue_continue_default_api_deployment(
+                llmclient_id,
+                with_domain_verification,
+                task_id,
+                STAGE_CERTIFICATE,
                 countdown=CERTIFICATE_FIRST_CHECK_SECONDS,
             )
             return
         # the certificate was issued before, e.g. for a redeployment. kubectl takes seconds, so
         # its verification runs as its own task, rather than holding this worker for longer.
-        continue_default_api_deployment.apply_async(
-            kwargs={
-                "llmclient_id": llmclient_id,
-                "with_domain_verification": with_domain_verification,
-                "task_id": task_id,
-                "stage": STAGE_CERTIFICATE,
-            },
+        queue.queue_continue_default_api_deployment(
+            llmclient_id, with_domain_verification, task_id, STAGE_CERTIFICATE, countdown=0
         )
         return
 
@@ -344,7 +341,12 @@ def continue_default_api_deployment(
     2. ``domain``: if with_domain_verification, that the llmclient's default domain resolves,
        every VERIFY_DOMAIN_INTERVAL seconds, up to VERIFY_DOMAIN_MAX_ATTEMPTS times.
 
-    It then activates the llmclient, and notifies its account's primary contact.
+    It then marks the llmclient's domain verified, and notifies its account's primary contact.
+
+    ``deployed`` is the owner's intent: whatever deploys an LLMClient (its broker, the api, the loader) sets it before
+    the deployment begins, and an undeploy clears it. Each run reads it first, and stops if the LLMClient was
+    undeployed since the deployment began (#1194), as :func:`~smarter.apps.llmclient.tasks.undeploy_default_api.undeploy_default_api` stops for an LLMClient that was
+    deployed again. A deployment never sets it itself.
 
     :param llmclient_id: The id of the LLMClient.
     :param with_domain_verification: Whether to verify the llmclient's default domain.
@@ -361,17 +363,33 @@ def continue_default_api_deployment(
         _deployment_failed(llmclient_id, with_domain_verification, task_id)
         return
     domain_name = llmclient.default_host
+    if not llmclient.deployed:
+        logger.info(
+            "llmclient %s was undeployed since this deployment began. Nothing to do. task_id: %s",
+            llmclient.name,
+            task_id,
+        )
+        post_deploy_default_api.send(
+            sender=deploy_default_api,
+            llmclient_id=llmclient_id,
+            with_domain_verification=with_domain_verification,
+            outcome=f"{llmclient.name} was undeployed since this deployment began. Nothing to do",
+            task_id=task_id,
+        )
+        return
 
     def check_again(next_stage: str, next_attempt: int, countdown: int) -> None:
-        continue_default_api_deployment.apply_async(
-            kwargs={
-                "llmclient_id": llmclient_id,
-                "with_domain_verification": with_domain_verification,
-                "task_id": task_id,
-                "stage": next_stage,
-                "attempt": next_attempt,
-            },
+        from smarter.apps.llmclient.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        queue.queue_continue_default_api_deployment(
+            llmclient_id,
+            with_domain_verification,
+            task_id,
+            next_stage,
             countdown=countdown,
+            attempt=next_attempt,
         )
 
     if stage == STAGE_CERTIFICATE:
@@ -443,10 +461,6 @@ def continue_default_api_deployment(
             llmclient.save(asynchronous=True)
             _deployment_failed(llmclient_id, with_domain_verification, task_id)
             return
-        # the domain resolves, so the llmclient is activated.
-        if not llmclient.deployed:
-            llmclient.deployed = True
-            llmclient.save(asynchronous=True)
         post_verify_domain.send(
             sender=verify_domain, domain_name=domain_name, record_type="A", verified=True, task_id=task_id
         )

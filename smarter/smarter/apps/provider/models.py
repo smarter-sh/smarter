@@ -7,25 +7,25 @@ import urllib.parse
 from collections.abc import Sequence
 from typing import Optional, TypedDict
 
-import requests
+import httpx
 from cache_results import cache_results
 from django.conf import settings
 from django.db import models
 
+from smarter.apps.account.caching import (
+    get_cached_account_for_user,
+    get_cached_user_for_username,
+    smarter_cached_objects,
+)
 from smarter.apps.account.models import (
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
     User,
     UserProfile,
 )
-from smarter.apps.account.utils import (
-    get_cached_account_for_user,
-    get_cached_user_for_username,
-    smarter_cached_objects,
-)
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import (
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     SmarterConfigurationError,
     SmarterValueError,
 )
@@ -60,6 +60,9 @@ def should_log(level):
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
+
+CONNECTIVITY_TIMEOUT = 10
+"""Seconds that :meth:`Provider.test_connectivity` waits for the API."""
 
 CACHE_TIMEOUT = int(60 / 2)  # 30 seconds
 
@@ -342,44 +345,50 @@ class Provider(MetaDataWithOwnershipModel):
 
     def test_connectivity(self) -> bool:
         """
-        Test connectivity to the provider's API.
+        Test connectivity to the provider's API, and its API key, with a GET of :attr:`connectivity_test_path`.
 
-        This method should be overridden by subclasses to implement specific connectivity tests.
+        The request goes through :func:`~smarter.apps.provider.egress.provider_http_client`, so a custom Provider's
+        host is called through the tool worker (ADR-038).
+
+        :returns: True if the API answers 200; False otherwise, including on a network error.
         """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.provider.egress import provider_http_client
+
         if not self.base_url:
             raise SmarterValueError("base_url is not set for this provider.")
         url = urllib.parse.urljoin(self.base_url, self.connectivity_test_path)
+        headers: SmarterDictType = {}
+        if self.api_key is not None:
+            logger.info(
+                "verifying API connectivity and key for %s with URL: %s",
+                self.name,
+                url,
+            )
+            headers = self.authorization_header
+        else:
+            logger.info(
+                "verifying API connectivity for %s with URL: %s",
+                self.name,
+                url,
+            )
         try:
-            if self.api_key is not None:
-                logger.info(
-                    "verifying API connectivity and key for %s with URL: %s",
-                    self.name,
-                    url,
-                )
-                response = requests.get(url, headers=self.authorization_header, timeout=10)
-            else:
-                logger.info(
-                    "verifying API connectivity for %s with URL: %s",
-                    self.name,
-                    url,
-                )
-                response = requests.get(url, timeout=10)
-            if response.status_code == 200:
-                return True
-            else:
-                logger.error(
-                    "API URL and key verification for %s failed with status code: %s",
-                    self.name,
-                    response.status_code,
-                )
-                return False
-        except requests.RequestException as exc:
+            response = provider_http_client().get(url, headers=headers, timeout=CONNECTIVITY_TIMEOUT)
+        except httpx.HTTPError as exc:
             logger.error(
                 "Got an unexpected error testing API URL and key verification for %s failed: %s",
                 self.name,
                 exc,
             )
             return False
+        if response.status_code == 200:
+            return True
+        logger.error(
+            "API URL and key verification for %s failed with status code: %s",
+            self.name,
+            response.status_code,
+        )
+        return False
 
     def verify(self):
         """
@@ -777,14 +786,14 @@ def get_provider(provider_name: str) -> Provider:
         raise SmarterValueError(f"Provider {provider_name} does not exist.") from e
 
     if not provider.user_profile.account.is_active:
-        raise SmarterBusinessRuleViolation(
+        raise SmarterBusinessRuleViolationError(
             f"Provider account {provider.user_profile.account.account_number} is not active."
         )
 
     # the Provider might be inactive for a variety of reasons: suspended, flagged, deprecated, or something else.
     # We don't care why we just want to know if it is active or not.
     if not provider.is_active:
-        raise SmarterBusinessRuleViolation(f"Provider {provider_name} is not active.")
+        raise SmarterBusinessRuleViolationError(f"Provider {provider_name} is not active.")
 
     logger.debug("Fetched and cached provider %s for provider_name: %s", provider, provider_name)
     return provider
@@ -853,7 +862,7 @@ def get_model_for_provider(provider_name: str, model_name: Optional[str] = None)
     # the Provider might be inactive for a variety of reasons: suspended, flagged, deprecated, or something else.
     # We don't care why we just want to know if it is active or not.
     if not provider.is_active:
-        raise SmarterBusinessRuleViolation(f"Provider {provider_name} is not active.")
+        raise SmarterBusinessRuleViolationError(f"Provider {provider_name} is not active.")
 
     # 3.) get the model for the provider
     if model_name is not None:
@@ -871,7 +880,7 @@ def get_model_for_provider(provider_name: str, model_name: Optional[str] = None)
     # it's verification tests fail.
     # Again, we don't care why it is inactive, we just want to know if it is active or not.
     if not model.is_active:
-        raise SmarterBusinessRuleViolation(f"Model {model_name} for provider {provider_name} is not active.")
+        raise SmarterBusinessRuleViolationError(f"Model {model_name} for provider {provider_name} is not active.")
 
     logger.debug("Fetched and cached model %s for provider_name: %s, model_name: %s", model, provider_name, model_name)
     return {

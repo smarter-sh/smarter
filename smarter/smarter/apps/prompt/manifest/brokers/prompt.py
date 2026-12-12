@@ -19,8 +19,8 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
     SAMBrokerReadOnlyError,
     SAMDependency,
     SAMDependents,
@@ -130,7 +130,7 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         """
         Transform the Smarter API SAMPrompt manifest into a Django ORM model.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         metadata = super().manifest_to_django_orm()
         if not isinstance(self.manifest, SAMPrompt):
@@ -364,7 +364,7 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         :param args: Unused positional arguments.
         :param kwargs: Unused keyword arguments.
         :returns: A journaled response whose data is the Prompt's manifest.
-        :raises SAMBrokerErrorNotFound: when the user has no such Prompt.
+        :raises SAMBrokerNotFoundError: when the user has no such Prompt.
         :raises SAMPromptBrokerError: when building the manifest fails.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
@@ -374,7 +374,7 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
                 return self.json_response_ok(command=command, data=data)
             except Exception as e:
                 raise SAMPromptBrokerError(f"Failed to describe {self.kind}", thing=self.kind, command=command) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: Prompt) -> SAMDependents:
@@ -423,7 +423,7 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         :param args: Unused positional arguments.
         :param kwargs: Unused keyword arguments.
         :returns: A journaled response with empty data.
-        :raises SAMBrokerErrorNotFound: when the user has no such Prompt.
+        :raises SAMBrokerNotFoundError: when the user has no such Prompt.
         :raises SAMPromptBrokerError: when the delete fails.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
@@ -434,7 +434,7 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMPromptBrokerError(f"Failed to delete {self.kind}", thing=self.kind, command=command) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -444,10 +444,10 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         :param args: Unused positional arguments.
         :param kwargs: Unused keyword arguments.
         :returns: Never returns.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Deploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -457,10 +457,10 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         :param args: Unused positional arguments.
         :param kwargs: Unused keyword arguments.
         :returns: Never returns.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Undeploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -469,11 +469,10 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         :param request: The request.
         :param args: Unused positional arguments.
         :param kwargs: Unused keyword arguments.
-        :returns: A journaled response with empty data.
-        :raises SAMBrokerErrorNotFound: when the user has no such Prompt.
+        :returns: A journaled response with empty logs.
+        :raises SAMBrokerNotFoundError: when the user has no such Prompt.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
         if self.chat_object:
-            data: SmarterDictType = {}
-            return self.json_response_ok(command=command, data=data)
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            return self.json_response_logs()
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)

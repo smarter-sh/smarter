@@ -70,3 +70,12 @@ class PluginCacheTtl(IntEnum):
 
 OFFICIAL_EXTENSIONS = ("calculator", "date-calculator", "weather")
 """The slugs of the official Smarter Extensions, which ``manage.py install_official_extensions`` installs from the registry."""
+
+TASK_NAME_PREFIX = "smarter.apps.llmtool.tasks"
+"""
+The start of every llmtool task's Celery name, e.g. ``smarter.apps.llmtool.tasks.run_tool_call``.
+
+The tasks were one module, ``tasks.py``, and are now a package. Each task names itself with this prefix and its
+function's name, whatever its module, because Celery Beat's schedule, the tool worker's registry
+(:data:`smarter.lib.celery_conf.TOOL_WORKER_TASKS`) and any message already waiting in Redis use those names.
+"""

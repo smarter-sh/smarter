@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, List, Optional, Type
 from django.core import serializers
 from django.db import transaction
 
-from smarter.apps.account.hierarchy import resolve_by_name
 from smarter.apps.account.manifest.models.user.const import MANIFEST_KIND
 from smarter.apps.account.manifest.models.user.metadata import SAMUserMetadata
 from smarter.apps.account.manifest.models.user.model import SAMUser
@@ -25,7 +24,7 @@ from smarter.apps.account.models import (
     user_administers_account,
 )
 from smarter.apps.account.serializers import UserSerializer
-from smarter.apps.secret.models import Secret
+from smarter.apps.secret.utils import resolve_secret
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -34,9 +33,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -904,14 +903,14 @@ class SAMUserBroker(AbstractBroker[User, User]):
 
         :param brokered_user: The user, saved.
         :param memberships: ``spec.accounts``.
-        :raises SAMBrokerErrorNotFound: if a listed account doesn't exist.
+        :raises SAMBrokerNotFoundError: if a listed account doesn't exist.
         """
         manifest = required(self.manifest, "manifest")
         tags = set(manifest.metadata.tags) if manifest.metadata.tags else set()
         for membership in memberships:
             account = Account.objects.filter(account_number=membership.accountNumber).first()
             if account is None:
-                raise SAMBrokerErrorNotFound(
+                raise SAMBrokerNotFoundError(
                     f"Account {membership.accountNumber} does not exist.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
@@ -1007,28 +1006,30 @@ class SAMUserBroker(AbstractBroker[User, User]):
         """
         Set the user's password to the value of the Secret that ``passwordSecret`` names.
 
-        The Secret is found by name as other references are, nearest first, from the applier's profile. Its value is
-        never logged.
+        The Secret is the applier's own, else one of their account's that they manage, never another account's: see
+        :func:`smarter.apps.secret.utils.resolve_secret`. Unlike other references, it is not found through the account
+        tree, because its value becomes a credential. Its value is never logged.
 
         :param brokered_user: The user, not yet saved.
         :param secret_name: The Secret's name.
-        :raises SAMBrokerErrorNotFound: if no Secret of that name may be read, or it has no value.
+        :raises SAMBrokerNotFoundError: if no Secret of that name may be read, or it has no value.
         """
         if not isinstance(self.user_profile, UserProfile):
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Secret {secret_name} can't be found without the applier's profile.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        try:
-            secret: Secret = resolve_by_name(Secret.objects, secret_name, self.user_profile)  # type: ignore[arg-type]
-        except Secret.DoesNotExist as e:
-            raise SAMBrokerErrorNotFound(
-                f"Secret {secret_name} does not exist.", thing=self.kind, command=SmarterJournalCliCommands.APPLY
-            ) from e
+        secret = resolve_secret(secret_name, self.user_profile)
+        if secret is None:
+            raise SAMBrokerNotFoundError(
+                f"Secret {secret_name} not found in the account of {self.user_profile}, or not yours to use.",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
         password = secret.get_secret(update_last_accessed=False)
         if not password:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Secret {secret_name} has no value.", thing=self.kind, command=SmarterJournalCliCommands.APPLY
             )
         brokered_user.set_password(password)
@@ -1132,12 +1133,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 thing=self.kind,
                 command=command,
             )
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can apply user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not self.manifest:
             raise SAMUserBrokerError("User manifest is not set", thing=self.kind, command=command)
@@ -1191,7 +1187,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
 
             this is not implemented for the Smarter API User manifest.
 
-        :raises: :class:`SAMBrokerErrorNotImplemented`
+        :raises: :class:`SAMBrokerNotImplementedError`
             Always raised to indicate that the prompt operation is not implemented for this manifest type.
 
         :param request: The Django `HttpRequest` object.
@@ -1202,7 +1198,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         logger.debug("called")
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1214,7 +1210,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
 
         :returns: A `SmarterJournaledJsonResponse` containing the user manifest data.
 
-        :raises: :class:`SAMBrokerErrorNotFound`
+        :raises: :class:`SAMBrokerNotFoundError`
            If the user with the specified username does not exist or is not associated with the account.
         :raises: :class:`SAMUserBrokerError`
            If serialization fails for the user.
@@ -1223,7 +1219,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
         logger.debug("called")
 
         if self.manifest is None:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not isinstance(self.manifest, SAMUser):
             raise SAMUserBrokerError(
                 message=f"Manifest must be of type {SAMUser.__name__} to describe, got {type(self.manifest)}: {self.manifest}",
@@ -1232,19 +1228,19 @@ class SAMUserBroker(AbstractBroker[User, User]):
             )
 
         if not self.brokered_user:
-            raise SAMBrokerErrorNotFound(f"Failed to describe {self.kind}. Not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"Failed to describe {self.kind}. Not found", thing=self.kind, command=command)
 
         try:
             self._user = User.objects.get(username=self.username)
         except User.DoesNotExist as e:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Failed to describe {self.kind} {self.username}. Not found", thing=self.kind, command=command
             ) from e
 
         try:
             self._user_profile = UserProfile.get_cached_object(user=self._user, account=self.account)
         except UserProfile.DoesNotExist as e:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Failed to describe {self.kind} {self.username}. User is not associated with your account",
                 thing=self.kind,
                 command=command,
@@ -1258,7 +1254,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 raise SAMUserBrokerError(
                     f"Failed to describe {self.kind} {self.brokered_user.email}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: User) -> SAMDependents:
@@ -1275,8 +1271,9 @@ class SAMUserBroker(AbstractBroker[User, User]):
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
         from smarter.apps.connection.models import ApiConnection, SqlConnection
+        from smarter.apps.customdomain.models import CustomDomain
         from smarter.apps.guardrail.models import Guardrail
-        from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
+        from smarter.apps.llmclient.models import LLMClient
         from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
         from smarter.apps.llmtool.models import PluginMeta
         from smarter.apps.mcpclient.models import MCPClient
@@ -1293,7 +1290,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
             for kind, model in (
                 (SAMKinds.API_CONNECTION, ApiConnection),
                 (SAMKinds.SQL_CONNECTION, SqlConnection),
-                (SAMKinds.CUSTOM_DOMAIN, LLMClientCustomDomain),
+                (SAMKinds.CUSTOM_DOMAIN, CustomDomain),
                 (SAMKinds.GUARDRAIL, Guardrail),
                 (SAMKinds.LLM_CLIENT, LLMClient),
                 (SAMKinds.LLM_HOST, LLMHost),
@@ -1344,7 +1341,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
 
         :returns: A `SmarterJournaledJsonResponse` indicating the result of the delete operation.
 
-        :raises: :class:`SAMBrokerErrorNotFound`
+        :raises: :class:`SAMBrokerNotFoundError`
            If the user with the specified username does not exist.
         :raises: :class:`SAMUserBrokerError`
            If deletion fails for the user.
@@ -1359,23 +1356,18 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can delete user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not self.brokered_user:
-            raise SAMBrokerErrorNotFound(f"Failed to delete {self.kind}. Not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"Failed to delete {self.kind}. Not found", thing=self.kind, command=command)
 
         if not isinstance(self.params, dict):
-            raise SAMBrokerErrorNotImplemented(message="Params must be a dictionary", thing=self.kind, command=command)
+            raise SAMBrokerNotImplementedError(message="Params must be a dictionary", thing=self.kind, command=command)
         username = self.params.get("username")
         try:
             user = User.objects.get(username=username)
         except User.DoesNotExist as e:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Failed to delete {self.kind} {username}. Not found", thing=self.kind, command=command
             ) from e
 
@@ -1389,7 +1381,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 raise SAMUserBrokerError(
                     f"Failed to delete {self.kind} {user.email}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1414,12 +1406,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can deploy user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if self.brokered_user:
             try:
@@ -1431,7 +1418,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 raise SAMUserBrokerError(
                     f"Failed to deploy {self.kind} {self.brokered_user.email}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1454,12 +1441,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 command=command,
             )
 
-        if not self.administers_account:
-            raise SAMUserBrokerError(
-                message="Only account admins can undeploy user manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if self.brokered_user:
             try:
@@ -1471,7 +1453,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 raise SAMUserBrokerError(
                     f"Failed to deploy {self.kind} {self.brokered_user.email}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotReady(f"{self.kind} not ready", thing=self.kind, command=command)
+        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1481,10 +1463,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :returns: A `SmarterJournaledJsonResponse` containing log data.
+        :returns: A `SmarterJournaledJsonResponse` whose logs are empty: a User keeps none.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
         logger.debug("called")
-
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        return self.json_response_logs()

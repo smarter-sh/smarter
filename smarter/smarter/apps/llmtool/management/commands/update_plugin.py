@@ -3,10 +3,8 @@
 
 from typing import Optional
 
+from smarter.apps.account.caching import get_cached_user_for_username
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_user_for_username,
-)
 from smarter.apps.llmtool.manifest.controller import PLUGIN_MAP, SAM_MAP
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.common.exceptions import SmarterValueError

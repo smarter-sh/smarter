@@ -1,0 +1,822 @@
+{
+  "$defs": {
+    "ProxyHistoryEntry": {
+      "additionalProperties": false,
+      "description": "One request that the Proxy forwarded, refused or could not forward.",
+      "properties": {
+        "completionTokens": {
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "description": "In USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "createdAt": {
+          "description": "When the request ended, in UTC.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "elapsedMs": {
+          "description": "How long the request took, in milliseconds.",
+          "title": "Elapsedms",
+          "type": "integer"
+        },
+        "id": {
+          "description": "The key of the request's journal entry.",
+          "title": "Id",
+          "type": "string"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The API key's public identifier, or null for none.",
+          "title": "Keyid"
+        },
+        "keyName": {
+          "title": "Keyname",
+          "type": "string"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model that answered, or empty.",
+          "title": "Model",
+          "type": "string"
+        },
+        "path": {
+          "description": "The path, relative to the Proxy's base URL.",
+          "title": "Path",
+          "type": "string"
+        },
+        "promptTokens": {
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "status": {
+          "description": "The provider's HTTP status, or the Proxy's own error status.",
+          "title": "Status",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The caller's profile id, or null if it was deleted.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "userProfileId",
+        "username",
+        "keyId",
+        "keyName",
+        "method",
+        "path",
+        "status",
+        "model",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "elapsedMs"
+      ],
+      "title": "ProxyHistoryEntry",
+      "type": "object"
+    },
+    "ProxyHistoryPage": {
+      "additionalProperties": false,
+      "description": "A page of a Proxy's history: its requests, newest first, as the user may see them.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/ProxyHistoryEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The before of the next page, or null after the last.",
+          "title": "Nextcursor"
+        },
+        "proxyId": {
+          "title": "Proxyid",
+          "type": "integer"
+        },
+        "proxyName": {
+          "title": "Proxyname",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proxyId",
+        "proxyName",
+        "scope",
+        "entries",
+        "nextCursor"
+      ],
+      "title": "ProxyHistoryPage",
+      "type": "object"
+    },
+    "ProxyHistoryQuery": {
+      "additionalProperties": false,
+      "description": "The page of a Proxy's history that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The nextCursor of the previous page, for the requests before it. By default, the newest.",
+          "title": "Before"
+        },
+        "errorsOnly": {
+          "default": false,
+          "description": "Only the requests that failed: a status of 400 or more.",
+          "title": "Errorsonly",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "ProxyHistoryQuery",
+      "type": "object"
+    },
+    "ProxyUsageAccount": {
+      "additionalProperties": false,
+      "description": "One account's usage over the report's range.",
+      "properties": {
+        "accountId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's id, or null for the usage that no account can be named for.",
+          "title": "Accountid"
+        },
+        "accountNumber": {
+          "description": "The account's number, or empty for the unattributed usage.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "name": {
+          "description": "The account's company name; '(not attributed)' for the usage that no account can be named for: anonymous requests, deleted accounts and tokens that weren't journaled, so that the accounts add up to the totals.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "accountId",
+        "accountNumber",
+        "name"
+      ],
+      "title": "ProxyUsageAccount",
+      "type": "object"
+    },
+    "ProxyUsageApiKey": {
+      "additionalProperties": false,
+      "description": "One Smarter API key's usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The key's public identifier, or null for the usage that no key can be named for.",
+          "title": "Keyid"
+        },
+        "name": {
+          "description": "The key's name; '(not attributed)' for the usage that no key can be named for, requests without a key and tokens that weren't journaled, so that the keys add up to the totals.",
+          "title": "Name",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "keyId",
+        "name"
+      ],
+      "title": "ProxyUsageApiKey",
+      "type": "object"
+    },
+    "ProxyUsageLlmModel": {
+      "additionalProperties": false,
+      "description": "One LLM model's usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "model": {
+          "description": "The model that answered, or empty for requests that no model answered; '(not attributed)' for the tokens that no model can be named for, so that the models' tokens and cost add up to the totals. A model's requests are its calls, so they don't.",
+          "title": "Model",
+          "type": "string"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "model"
+      ],
+      "title": "ProxyUsageLlmModel",
+      "type": "object"
+    },
+    "ProxyUsagePeriod": {
+      "additionalProperties": false,
+      "description": "The usage of one day, week, month or year.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "end": {
+          "description": "The period's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "start",
+        "end"
+      ],
+      "title": "ProxyUsagePeriod",
+      "type": "object"
+    },
+    "ProxyUsageQuery": {
+      "additionalProperties": false,
+      "description": "The report that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the requests of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "ProxyUsageQuery",
+      "type": "object"
+    },
+    "ProxyUsageReport": {
+      "additionalProperties": false,
+      "description": "A Proxy's usage report: its totals, one row per period, oldest first, the usage of each user, API key, account.\n\nand model, and the failed requests of each status.\n\nA superuser's unfiltered tokens and costs count every charge that the Proxy ever had, journaled or not. Every\nbreakdown, and every other report, counts the journaled requests only. A model's requests are its LLM calls,\nthe guardrails' included, and it has no errors.\n\nperiods, totals, accounts, models and statuses are filtered by both user and apiKey. users is filtered by\napiKey only, and apiKeys by user only, so that each lists every choice that the other filter leaves. Each\nbreakdown is costliest first; statuses are the most frequent first.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/ProxyUsageAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Apikey"
+        },
+        "apiKeys": {
+          "items": {
+            "$ref": "#/$defs/ProxyUsageApiKey"
+          },
+          "title": "Apikeys",
+          "type": "array"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ProxyUsageLlmModel"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/ProxyUsagePeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "proxyId": {
+          "title": "Proxyid",
+          "type": "integer"
+        },
+        "proxyName": {
+          "title": "Proxyname",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/ProxyUsageStatus"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "totals": {
+          "$ref": "#/$defs/ProxyUsageTotals"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/ProxyUsageUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "proxyId",
+        "proxyName",
+        "granularity",
+        "start",
+        "end",
+        "user",
+        "apiKey",
+        "scope",
+        "totals",
+        "periods",
+        "users",
+        "apiKeys",
+        "accounts",
+        "models",
+        "statuses"
+      ],
+      "title": "ProxyUsageReport",
+      "type": "object"
+    },
+    "ProxyUsageStatus": {
+      "additionalProperties": false,
+      "description": "The requests that failed with one HTTP status over the report's range.",
+      "properties": {
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "status": {
+          "description": "The provider's HTTP status, or the Proxy's own, e.g. 402 for a budget.",
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "requests"
+      ],
+      "title": "ProxyUsageStatus",
+      "type": "object"
+    },
+    "ProxyUsageTotals": {
+      "additionalProperties": false,
+      "description": "The usage of a set of requests.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost"
+      ],
+      "title": "ProxyUsageTotals",
+      "type": "object"
+    },
+    "ProxyUsageUser": {
+      "additionalProperties": false,
+      "description": "One user's usage over the report's range.",
+      "properties": {
+        "completionTokens": {
+          "default": 0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "description": "The cost of the tokens, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The requests that failed: an HTTP status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "promptTokens": {
+          "default": 0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "totalTokens": {
+          "default": 0,
+          "title": "Totaltokens",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's profile id, or null for the usage that no user can be named for.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "description": "The user's username; '(not attributed)' for the usage that no user can be named for: anonymous requests, deleted users and tokens that weren't journaled, so that the users add up to the totals.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "promptTokens",
+        "completionTokens",
+        "totalTokens",
+        "cost",
+        "userProfileId",
+        "username"
+      ],
+      "title": "ProxyUsageUser",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/proxy-usage.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of a Proxy's usage reports. Generated from smarter.apps.proxy.api.web.reports.usage_contract; do not edit.",
+  "title": "Smarter Proxy usage api contract"
+}

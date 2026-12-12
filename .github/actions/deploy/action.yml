@@ -86,6 +86,12 @@ inputs:
   openai-api-key:
     description: "The OpenAI API key"
     required: true
+  openai-admin-api-key:
+    description: "The OpenAI Admin API key, which reads OpenAI's billing for the openai Provider's usage report"
+    required: false
+  anthropic-admin-api-key:
+    description: "The Anthropic Admin API key, which reads Anthropic's billing for the anthropic Provider's usage report"
+    required: false
   platform-subdomain:
     description: "The platform subdomain to use in constructing URLs and email addresses"
     required: true
@@ -196,6 +202,22 @@ inputs:
   togetherai-api-key:
     description: "The TogetherAI API key"
     required: false
+  replica-count:
+    description: "The replicas of the platform's scalable Deployments, the api, the Celery worker, the tool worker, the Extension worker and the egress proxy (the chart's global.replicaCount), and their autoscalers' minimum. 1: lite, for long idle periods at the lowest cost. 3: production, responsive under varying load. Beat and the infrastructure worker keep one replica"
+    required: false
+    default: "1"
+  api-replica-count:
+    description: "The replicas of the api alone, and its HorizontalPodAutoscaler's minimum (the chart's api.replicaCount). Empty: replica-count, like the workers"
+    required: false
+    default: ""
+  keda-enabled:
+    description: "Scale the Celery workers on their queues' length with KEDA (the chart's keda.enabled, issue #1097), rather than the worker's CPU-only HPA. It needs the KEDA operator on the cluster and smarter-infrastructure's Redis user keda, its Secret smarter-redis-keda and the network policy that admits KEDA to Redis. false: the CPU-only HPA and fixed replicas"
+    required: false
+    default: "false"
+  egress-proxy-enabled:
+    description: "Deploy the egress proxy, Smokescreen (the chart's egressProxy.enabled, ADR-038, phase 4), and send the app's, the workers', Beat's and the Jobs' HTTP and HTTPS requests through it, which logs every host they contact. It needs smarter-infrastructure's network policies for the application-group smarter-egress, or nothing reaches it, and every outbound request fails. false: the pods reach the internet directly"
+    required: false
+    default: "false"
   tool-worker-enabled:
     description: "Deploy the tool worker, smarter-worker-tools (the chart's workerTools.enabled, ADR-038), and send every LLM tool call to it, rather than run tool calls in the app's pods, where the platform's credentials are. It needs smarter-infrastructure's network policies for the application-group smarter-tools, or it can't reach Redis. false: the app runs tool calls itself"
     required: false
@@ -229,11 +251,9 @@ runs:
       run: |-
         echo "NAMESPACE=${{ inputs.namespace-base }}-${{ inputs.environment }}" >> $GITHUB_ENV
         echo "DJANGO_SETTINGS_MODULE=${{ env.DJANGO_SETTINGS_BASE }}.${{ inputs.environment }}" >> $GITHUB_ENV
-        # The broker, for Django and the workers' liveness probe. The cache is the same Redis,
-        # databases 1 and 2, which smarter.settings.base_aws computes.
-        echo "DJANGO_CELERY_BROKER_URL=${{ env.REDIS_URL }}/0" >> $GITHUB_ENV
+        # The broker's url isn't set here: the chart builds it from Redis's password, which
+        # smarter-infrastructure generates in the Secret smarter-redis-password (ADR-030, rule 5).
       env:
-        REDIS_URL: redis://:smarter@smarter-redis-master.${{ inputs.namespace-base }}-${{ inputs.environment }}.svc.cluster.local:6379
         DJANGO_SETTINGS_BASE: smarter.settings
 
     # Checkout all code referenced by this action
@@ -425,12 +445,6 @@ runs:
         # bucket above. smarter-infrastructure creates it (s3_backup_bucket_name).
         echo "SMARTER_SUBSYSTEM_SQL_BACKUP_S3_URI=s3://backups.${S3_BUCKET}/backups/sql" >> $GITHUB_ENV
 
-    - name: Delete failed jobs
-      id: delete-failed-jobs
-      shell: bash
-      run: |-
-        kubectl delete job smarter-db-init-job --namespace ${{ env.NAMESPACE }} || true
-
     - name: Create secrets values file
       id: create-json
       shell: bash
@@ -444,27 +458,13 @@ runs:
             "AWS_SECRET_ACCESS_KEY": ${{ !inputs.aws-iam-role-arn && inputs.aws-secret-access-key && format('"{0}"', inputs.aws-secret-access-key) || 'null' }},
             "SMARTER_DEBUG_MODE": ${{ inputs.debug-mode && format('"{0}"', inputs.debug-mode) || 'null' }},
             "DJANGO_AUTHENTICATION_BACKENDS": ${{ inputs.authentication-backends && format('"{0}"', inputs.authentication-backends) || 'null' }},
-            "DJANGO_CELERY_BROKER_URL": ${{ env.DJANGO_CELERY_BROKER_URL && format('"{0}"', env.DJANGO_CELERY_BROKER_URL) || 'null' }},
             "DJANGO_SECRET_KEY": ${{ env.SECRET_KEY && format('"{0}"', env.SECRET_KEY) || 'null' }},
             "DJANGO_SETTINGS_MODULE": ${{ env.DJANGO_SETTINGS_MODULE && format('"{0}"', env.DJANGO_SETTINGS_MODULE) || 'null' }},
             "DOCKERHUB_PAT": ${{ inputs.dockerhub-pat && format('"{0}"', inputs.dockerhub-pat) || 'null' }},
             "DOCKERHUB_USERNAME": ${{ inputs.dockerhub-username && format('"{0}"', inputs.dockerhub-username) || 'null' }},
             "SMARTER_ENVIRONMENT": ${{ inputs.environment && format('"{0}"', inputs.environment) || 'null' }},
             "SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE": ${{ inputs.smarter-enable-web-console-terminal && (inputs.smarter-enable-web-console-terminal == 'true' && 'true' || 'false') || 'null' }},
-            "SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY": ${{ inputs.brave-search-api-key && format('"{0}"', inputs.brave-search-api-key) || 'null' }},
             "SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY": ${{ inputs.extension-registry-public-key && format('"{0}"', inputs.extension-registry-public-key) || 'null' }},
-            "SMARTER_APP_LLMTOOL_TAVILY_API_KEY": ${{ inputs.tavily-api-key && format('"{0}"', inputs.tavily-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY": ${{ inputs.anthropic-api-key && format('"{0}"', inputs.anthropic-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_COHERE_API_KEY": ${{ inputs.cohere-api-key && format('"{0}"', inputs.cohere-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_FIREWORKS_API_KEY": ${{ inputs.fireworks-api-key && format('"{0}"', inputs.fireworks-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_GEMINI_API_KEY": ${{ inputs.gemini-api-key && format('"{0}"', inputs.gemini-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY": ${{ inputs.google-maps-api-key && format('"{0}"', inputs.google-maps-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64": ${{ inputs.google-service-account-b64 && format('"{0}"', inputs.google-service-account-b64) || 'null' }},
-            "SMARTER_APP_PROVIDER_LLAMA_API_KEY": ${{ inputs.llama-api-key && format('"{0}"', inputs.llama-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_MISTRAL_API_KEY": ${{ inputs.mistral-api-key && format('"{0}"', inputs.mistral-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_OPENAI_API_KEY": ${{ inputs.openai-api-key && format('"{0}"', inputs.openai-api-key) || 'null' }},
-            "SMARTER_APP_PROVIDER_TOGETHERAI_API_KEY": ${{ inputs.togetherai-api-key && format('"{0}"', inputs.togetherai-api-key) || 'null' }},
-            "SMARTER_APP_VECTORSTORE_PINECONE_API_KEY": ${{ inputs.pinecone-api-key && format('"{0}"', inputs.pinecone-api-key) || 'null' }},
             "SMARTER_DOCKER_IMAGE": ${{ env.SMARTER_DOCKER_IMAGE && format('"{0}"', env.SMARTER_DOCKER_IMAGE) || 'null' }},
             "SMARTER_PLATFORM_ADMIN_PASSWORD": ${{ env.SMARTER_ADMIN_PASSWORD && format('"{0}"', env.SMARTER_ADMIN_PASSWORD) || 'null' }},
             "SMARTER_PLATFORM_ADMIN_USERNAME": ${{ env.SMARTER_ADMIN_USERNAME && format('"{0}"', env.SMARTER_ADMIN_USERNAME) || 'null' }},
@@ -521,6 +521,78 @@ runs:
         }
         EOF
 
+    # the platform's bootstrap secrets (issue #1099): the Smarter Secrets that the init Job creates, by name,
+    # which the chart puts in a Kubernetes Secret that only the init Job mounts, never in a pod's environment.
+    # jq --arg quotes each value, and the inputs reach the script as variables, never pasted into its text.
+    # Google's service account arrives base64 encoded; its Secret holds the json itself.
+    - name: Add the bootstrap secrets to the values file
+      id: bootstrap-secrets
+      shell: bash
+      env:
+        ANTHROPIC_ADMIN_API_KEY: ${{ inputs.anthropic-admin-api-key }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        BRAVE_SEARCH_API_KEY: ${{ inputs.brave-search-api-key }}
+        COHERE_API_KEY: ${{ inputs.cohere-api-key }}
+        FIREWORKS_API_KEY: ${{ inputs.fireworks-api-key }}
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        GOOGLE_MAPS_API_KEY: ${{ inputs.google-maps-api-key }}
+        GOOGLE_SERVICE_ACCOUNT_B64: ${{ inputs.google-service-account-b64 }}
+        LLAMA_API_KEY: ${{ inputs.llama-api-key }}
+        MISTRAL_API_KEY: ${{ inputs.mistral-api-key }}
+        OPENAI_ADMIN_API_KEY: ${{ inputs.openai-admin-api-key }}
+        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        PINECONE_API_KEY: ${{ inputs.pinecone-api-key }}
+        TAVILY_API_KEY: ${{ inputs.tavily-api-key }}
+        TOGETHERAI_API_KEY: ${{ inputs.togetherai-api-key }}
+      run: |-
+        GOOGLE_SERVICE_ACCOUNT=""
+        if [ -n "$GOOGLE_SERVICE_ACCOUNT_B64" ]; then
+          GOOGLE_SERVICE_ACCOUNT="$(printf '%s' "$GOOGLE_SERVICE_ACCOUNT_B64" | base64 -d)"
+        fi
+        jq \
+          --arg anthropic_admin_api_key "$ANTHROPIC_ADMIN_API_KEY" \
+          --arg anthropic_api_key "$ANTHROPIC_API_KEY" \
+          --arg brave_search_api_key "$BRAVE_SEARCH_API_KEY" \
+          --arg cohere_api_key "$COHERE_API_KEY" \
+          --arg fireworks_api_key "$FIREWORKS_API_KEY" \
+          --arg gemini_api_key "$GEMINI_API_KEY" \
+          --arg google_maps_api_key "$GOOGLE_MAPS_API_KEY" \
+          --arg google_service_account "$GOOGLE_SERVICE_ACCOUNT" \
+          --arg llama_api_key "$LLAMA_API_KEY" \
+          --arg mistral_api_key "$MISTRAL_API_KEY" \
+          --arg openai_admin_api_key "$OPENAI_ADMIN_API_KEY" \
+          --arg openai_api_key "$OPENAI_API_KEY" \
+          --arg pinecone_api_key "$PINECONE_API_KEY" \
+          --arg tavily_api_key "$TAVILY_API_KEY" \
+          --arg togetherai_api_key "$TOGETHERAI_API_KEY" \
+          '.bootstrapSecrets = ($ARGS.named | with_entries(select(.value != "")))' \
+          /tmp/values.json > /tmp/values_bootstrap.json
+        mv /tmp/values_bootstrap.json /tmp/values.json
+
+    # each kind of pod's own IAM role (ADR-038, phase 3, step 4), derived from the secret AWS_IAM_ROLE_ARN by
+    # smarter-infrastructure's naming (aws/terraform/smarter/iam-irsa.tf): <namespace>-smarter-irsa is the
+    # naming's base, which no role has since every kind got its own, and <namespace>-smarter-<pod>-irsa each
+    # kind's. Celery Beat and the migrate Job get none. An ARN of another shape is a role of its own, used for
+    # every kind, through serviceAccount.awsRoleArn.
+    - name: Add each pod's IAM role to the values file
+      shell: bash
+      env:
+        AWS_IAM_ROLE_ARN: ${{ inputs.aws-iam-role-arn }}
+      run: |-
+        jq --arg arn "$AWS_IAM_ROLE_ARN" '
+          if ($arn | endswith("-smarter-irsa")) then
+            ($arn | rtrimstr("-smarter-irsa")) as $prefix
+            | .serviceAccount.awsRoleArns = (
+                ["api", "worker", "worker-infrastructure", "job-init"]
+                | map({key: ., value: "\($prefix)-smarter-\(.)-irsa"})
+                | from_entries
+              )
+          elif ($arn != "") then
+            .serviceAccount.awsRoleArn = $arn
+          else . end
+        ' /tmp/values.json > /tmp/values_roles.json
+        mv /tmp/values_roles.json /tmp/values.json
+
     - name: Convert values file from json to yaml
       id: convert-to-yaml
       shell: bash
@@ -574,10 +646,13 @@ runs:
           --set mariadb.auth.username="${{ env.SMARTER_MYSQL_USERNAME }}" \
           --set global.image.pullPolicy="IfNotPresent" \
           --set databaseScheduledBackup.s3Uri="${{ env.SMARTER_SUBSYSTEM_SQL_BACKUP_S3_URI }}" \
-          --set serviceAccount.awsRoleArn="${{ inputs.aws-iam-role-arn }}" \
           --set databaseScheduledBackup.awsRoleArn="${{ inputs.aws-backup-iam-role-arn }}" \
           --set serviceAccount.createClusterRole=false \
           --set workerTools.enabled=${{ inputs.tool-worker-enabled == 'true' }} \
+          --set egressProxy.enabled=${{ inputs.egress-proxy-enabled == 'true' }} \
+          --set keda.enabled=${{ inputs.keda-enabled == 'true' }} \
+          --set global.replicaCount=${{ inputs.replica-count }} \
+          --set api.replicaCount=${{ inputs.api-replica-count || inputs.replica-count }} \
           --set slackBot.enabled=${{ inputs.slack-bot-token != '' && inputs.slack-app-token != '' && inputs.slack-bot-agent-url != '' }} \
           --set slackBot.agentUrl="${{ inputs.slack-bot-agent-url }}" \
           --set databaseInit.notifySlackChannel="${{ inputs.slack-notify-channel }}" \

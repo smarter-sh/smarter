@@ -23,7 +23,7 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
     SAMDependencyReference,
 )
 from smarter.lib.manifest.broker.abstract_broker_class import BrokerNotImplemented
@@ -322,9 +322,9 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.broker
         for name in ("SerializerClass", "ORMMetaModelClass", "ORMModelClass", "manifest"):
             with self.subTest(name=name):
-                with self.assertRaises(SAMBrokerErrorNotImplemented):
+                with self.assertRaises(SAMBrokerNotImplementedError):
                     getattr(AbstractBroker, name).fget(broker)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.dependencies(broker)
 
     def test_broker_not_implemented(self):
@@ -334,16 +334,16 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
             (BrokerNotImplemented,),
             {"ORMMetaModelClass": None, "apply": lambda self, request, *args, **kwargs: None},
         )
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             concrete()
         broker = concrete.__new__(concrete)
         broker._thing = None
         broker._kind = "Guardrail"
         for name in ("ORMModelClass", "SerializerClass", "manifest"):
             with self.subTest(name=name):
-                with self.assertRaises(SAMBrokerErrorNotImplemented):
+                with self.assertRaises(SAMBrokerNotImplementedError):
                     getattr(broker, name)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             broker.dependencies()
         for name in ("prompt", "delete", "deploy", "describe", "example_manifest", "get", "logs", "undeploy"):
             with self.subTest(name=name):

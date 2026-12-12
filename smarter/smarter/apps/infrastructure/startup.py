@@ -22,10 +22,13 @@ would run the checks in all of them.
 import os
 import socket
 from collections.abc import Callable, Sequence
+from typing import Optional
 
 from cache_results import lazy_cache
 from django.conf import settings
 from django.db import connection
+from redis import Redis
+from redis.exceptions import NoPermissionError, RedisError
 
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.infrastructure.services.kubernetes import (
@@ -76,6 +79,22 @@ a credential that was added by mistake. The broker's and the cache's urls carry 
 the tool worker needs, under names that don't match.
 """
 
+TOOL_WORKER_ALLOWED_CREDENTIALS = ("SMARTER_SUBSYSTEM_REDIS_PASSWORD",)
+"""
+The one credential that the tool worker holds: the password of its own Redis ACL user, ``tools``.
+
+With it, the tool worker takes its tasks from the broker and reads Extensions' archives from the cache.
+The user's ACL limits it to those keys (ADR-030, rule 8), which :func:`check_tool_worker_redis` confirms.
+"""
+
+SESSION_KEY_PROBE = ":1:django.contrib.sessions.cache" + "0" * 32
+"""
+A session's key in Redis's database 2, which the tool worker must not read.
+
+Django's cache session backend keys each session by its cookie's value, so a session's key name is a
+sign-in. No session has this one: the probe only asks whether the tool worker may look.
+"""
+
 
 # ------------------------------------------------------------------------------
 # helpers
@@ -107,6 +126,8 @@ def credential_variables() -> list[str]:
     names = []
     for name, value in os.environ.items():
         if not value:
+            continue
+        if name in TOOL_WORKER_ALLOWED_CREDENTIALS:
             continue
         if name in TOOL_WORKER_FORBIDDEN_VARIABLES:
             names.append(name)
@@ -152,7 +173,7 @@ def kubernetes_credentials() -> str:
     return "the kubeconfig"
 
 
-def kubernetes_problem(configured: bool, credentials: str, namespace: str) -> str:
+def kubernetes_problem(configured: bool, credentials: str, namespace: str, reason: Optional[str] = None) -> str:
     """
     Explain why kubectl's Kubernetes service isn't ready, and what to check.
 
@@ -160,12 +181,21 @@ def kubernetes_problem(configured: bool, credentials: str, namespace: str) -> st
         (:attr:`~smarter.apps.infrastructure.services.kubernetes.KubectlKubernetesService.configured`).
     :param credentials: What kubectl authenticates with, from :func:`kubernetes_credentials`.
     :param namespace: The environment's namespace.
+    :param reason: Why kubectl couldn't read the namespace, as kubectl's stderr told it
+        (:attr:`~smarter.apps.infrastructure.services.kubernetes.KubectlKubernetesService.namespace_unverified_reason`),
+        or None when it isn't known, and every cause is named.
     :returns: The explanation.
     """
     if not configured:
         problem = (
             "kubectl is not configured for the cluster: the cloud provider could not write the kubeconfig. "
             "Check the cloud credentials, and the cluster's name and region."
+        )
+        return problem
+    if reason:
+        problem = (
+            f"{reason}. kubectl authenticates with {credentials}. "
+            "Check the namespace, the credentials, and the Role and ClusterRole of the Helm chart."
         )
         return problem
     problem = (
@@ -184,10 +214,8 @@ def check_kubernetes() -> bool:
     namespace = smarter_settings.environment_namespace
     credentials = kubernetes_credentials()
     kubernetes = infrastructure.kubernetes
-    is_kubectl = False
     configured = True
     if isinstance(kubernetes, KubectlKubernetesService):
-        is_kubectl = True
         # kubectl that isn't configured tries to write the kubeconfig again, and warns again,
         # each time configured is read, so it is read once, here.
         configured = kubernetes.configured
@@ -201,8 +229,10 @@ def check_kubernetes() -> bool:
             namespace,
         )
         return True
-    if is_kubectl:
-        problem = kubernetes_problem(configured, credentials, namespace)
+    if isinstance(kubernetes, KubectlKubernetesService):
+        # the namespace was read only when kubectl is configured.
+        reason = kubernetes.namespace_unverified_reason
+        problem = kubernetes_problem(configured, credentials, namespace, reason)
     else:
         problem = f"the {kubernetes.provider_name} Kubernetes service is not ready."
     logger.warning("Kubernetes is not configured properly. Some features may not work as expected: %s", problem)
@@ -391,6 +421,204 @@ def check_tool_worker_isolation() -> bool:
     return isolated
 
 
+RedisProbe = Callable[[], object]
+"""A read of Redis that the tool worker's ACL user must be refused."""
+
+
+def tool_worker_name() -> str:
+    """
+    Name this worker without a database, for its log: the tool worker, or the Extension worker.
+
+    :returns: ``tool worker`` or ``Extension worker``.
+    """
+    if smarter_settings.is_extension_worker:
+        return "Extension worker"
+    return "tool worker"
+
+
+def tool_worker_redis_probes(broker: Redis, cache: Redis, sessions: Redis) -> list[tuple[str, RedisProbe]]:
+    """
+    Name the reads of Redis that the tool worker's ACL user must be refused, each with its probe.
+
+    Each probe only reads, so that a missing ACL changes nothing: a key that the user can't read, and
+    that no pattern of its ACL names, can't be written either. They cover what code in the tool worker
+    could otherwise do with Redis's url: push a task to another worker's queue, rebind its own queue,
+    plant a message among the other workers' unacknowledged ones, edit RedBeat's schedule, read the cache
+    and the sessions, and list the keys or the channels, whose names include sessions' keys.
+
+    :param broker: A client of the broker's database, 0.
+    :param cache: A client of the cache's database, 1.
+    :param sessions: A client of the sessions' database, 2.
+    :returns: Each probe's description, an action that completes "the user tools can't ...", e.g.
+        ``read the sessions``, and the probe.
+    """
+    operational_queue = smarter_settings.app_llmclient_tasks_celery_task_queue
+    infrastructure_queue = smarter_settings.app_infrastructure_tasks_celery_task_queue
+    own_queue = smarter_settings.tool_worker_queue
+    # the other worker without a database: the tool worker's queue, or the Extension worker's (issue #1077).
+    other_name = "the Extension worker's queue"
+    other_queue = smarter_settings.app_extensions_tasks_celery_task_queue
+    if smarter_settings.is_extension_worker:
+        other_name = "the tool worker's queue"
+        other_queue = smarter_settings.app_tools_tasks_celery_task_queue
+    cache_key = f"{settings.CACHE_KEY_PREFIX}:1:{CACHE_CHECK_KEY}"
+    probes: list[tuple[str, RedisProbe]] = [
+        ("read the operational queue", lambda: broker.llen(operational_queue)),
+        ("read the infrastructure queue", lambda: broker.llen(infrastructure_queue)),
+        (f"read {other_name}", lambda: broker.llen(other_queue)),
+        ("read the routing of its own queue", lambda: broker.smembers(f"_kombu.binding.{own_queue}")),
+        ("read the other workers' unacknowledged messages", lambda: broker.hlen("unacked")),
+        ("read RedBeat's schedule", lambda: broker.exists("redbeat::schedule")),
+        ("read the cache", lambda: cache.exists(cache_key)),
+        ("read the sessions", lambda: sessions.exists(SESSION_KEY_PROBE)),
+        ("list the keys", lambda: broker.scan(0, count=1)),
+        ("list the pub/sub channels", broker.pubsub_channels),
+    ]
+    return probes
+
+
+def tool_worker_redis_breaches(probes: Sequence[tuple[str, RedisProbe]]) -> list[str]:
+    """
+    Run the probes, and name those that Redis allowed.
+
+    :param probes: From :func:`tool_worker_redis_probes`.
+    :returns: The description of each probe that wasn't refused with NOPERM. A probe that fails some
+        other way, e.g. a lost connection, is logged and counts as allowed: the ACL wasn't confirmed.
+    """
+    breaches = []
+    for description, probe in probes:
+        try:
+            probe()
+        except NoPermissionError:
+            continue
+        except RedisError as e:
+            logger.warning("Whether the tool worker can %s could not be checked: %s", description, error_description(e))
+        breaches.append(description)
+    return breaches
+
+
+def redis_client(url: str) -> Redis:
+    """
+    Return a Redis client for a url, with the startup checks' timeout.
+
+    :param url: A Redis url, with its credentials and database.
+    :returns: The client.
+    """
+    client = Redis.from_url(url, socket_timeout=STARTUP_CHECK_TIMEOUT, socket_connect_timeout=STARTUP_CHECK_TIMEOUT)
+    return client
+
+
+def check_tool_worker_redis() -> bool:
+    """
+    Confirm that the tool worker's Redis ACL user can reach its own queue, and nothing else of the platform's.
+
+    The tool worker holds Redis's url, which it needs to take its tasks and read Extensions' archives. As
+    Redis's ``default`` user, that url would let code in the tool worker, an Extension's included, push a
+    task to the infrastructure worker, which holds the Kubernetes Role and the IAM role, or read every user's
+    session (ADR-030). Its own user, ``tools``, is refused all of that, and :func:`tool_worker_redis_probes`
+    confirms it, one read at a time, each logged on a line of its own.
+
+    It runs wherever the tool worker does, docker-compose included, whose Redis defines the same user.
+
+    :returns: True if the tool worker reads its own queue, and every probe is refused.
+    """
+    username = smarter_settings.subsystem_redis_username
+    if not username:
+        logger.error(
+            "ADR-030 breach: the tool worker authenticates to Redis as its default user, which may read every "
+            "queue and session. Set SMARTER_SUBSYSTEM_REDIS_USERNAME and its password: see the Helm chart's "
+            "smarter.toolsEnv."
+        )
+        return False
+    broker = redis_client(settings.CELERY_BROKER_URL)
+    cache = redis_client(str(settings.CACHES["default"]["LOCATION"]))
+    sessions = redis_client(str(settings.CACHES["sessions"]["LOCATION"]))
+    worker = tool_worker_name()
+    own_queue = smarter_settings.tool_worker_queue
+    try:
+        broker.llen(own_queue)
+    except RedisError as e:
+        logger.warning(
+            "The %s's Redis user %s can't read its own queue, %s: %s. Tool calls will not run.",
+            worker,
+            username,
+            own_queue,
+            error_description(e),
+        )
+        return False
+    logger.info("The %s's Redis user %s reads its own queue, %s.", worker, username, own_queue)
+    probes = tool_worker_redis_probes(broker, cache, sessions)
+    breaches = tool_worker_redis_breaches(probes)
+    for description, _probe in probes:
+        if description in breaches:
+            logger.error(
+                "ADR-030 breach: the %s's Redis user %s can %s. Check the Redis ACL in the Helm "
+                "chart's redis.master.preExecCmds.",
+                worker,
+                username,
+                description,
+            )
+        else:
+            logger.info("ADR-030 confirmed: the %s's Redis user %s can't %s.", worker, username, description)
+    if breaches:
+        return False
+    logger.info("The %s's Redis user %s reaches only its own keys.", worker, username)
+    return True
+
+
+def log_tool_worker_readiness(results: dict[str, bool], tasks: Sequence[str], queue: str) -> bool:
+    """
+    Sum up the tool worker's startup checks on one last line: ready to run tool calls, or not.
+
+    Each check logs its own lines; this says what they add up to, so that a pod's log ends with one line
+    that an operator can look for. It names what the worker runs and where it takes it from, read from the
+    worker itself, not from its settings: the tasks left in its registry after
+    :func:`smarter.lib.celery_conf.restrict_worker_tasks`, and the queue it consumes.
+
+    Outside Kubernetes, :func:`check_tool_worker_isolation` checks nothing and passes, so the line says that
+    the isolation wasn't checked, rather than claim it.
+
+    :param results: Each check's result, by name, from :func:`run_startup_checks`. Empty when the checks
+        didn't run (the unit tests, or a worker but the first), and then nothing is logged.
+    :param tasks: The tasks that the worker runs.
+    :param queue: The queue that it consumes.
+    :returns: True if every check passed.
+    """
+    if not results:
+        return False
+    failed = []
+    for name, passed in results.items():
+        if not passed:
+            failed.append(name)
+    worker = tool_worker_name()
+    purpose = "tool calls"
+    if smarter_settings.is_extension_worker:
+        purpose = "Extensions' code, each call in a process of its own"
+    if failed:
+        logger.error(
+            "Startup checks failed: the %s is NOT correctly configured to run %s (%s). It still takes them from "
+            "%s: see the errors above.",
+            worker,
+            purpose,
+            ", ".join(sorted(failed)),
+            queue,
+        )
+        return False
+    isolation = "It is isolated (ADR-038)"
+    if not os.environ.get("KUBERNETES_SERVICE_HOST"):
+        isolation = "Its isolation (ADR-038) is checked only in Kubernetes"
+    logger.info(
+        "Startup checks passed: the %s is correctly configured to run %s. %s, its Redis user reaches only its "
+        "own keys (ADR-030), and it runs only %s, from %s.",
+        worker,
+        purpose,
+        isolation,
+        ", ".join(tasks),
+        queue,
+    )
+    return True
+
+
 # ------------------------------------------------------------------------------
 # the lists, and the runner
 # ------------------------------------------------------------------------------
@@ -403,7 +631,7 @@ WORKER_CHECKS: tuple[StartupCheck, ...] = (check_database, check_cache, check_ku
 Celery checks its own broker.
 """
 
-TOOL_WORKER_CHECKS: tuple[StartupCheck, ...] = (check_tool_worker_isolation,)
+TOOL_WORKER_CHECKS: tuple[StartupCheck, ...] = (check_tool_worker_isolation, check_tool_worker_redis)
 """The tool worker's checks.
 
 It has no database, and its pods never reach Kubernetes.
@@ -447,10 +675,16 @@ __all__ = [
     "check_database",
     "check_kubernetes",
     "check_tool_worker_isolation",
+    "check_tool_worker_redis",
     "credential_variables",
     "error_description",
     "kubernetes_credentials",
     "kubernetes_problem",
+    "log_tool_worker_readiness",
     "run_startup_checks",
+    "redis_client",
+    "tool_worker_name",
     "tool_worker_forbidden_targets",
+    "tool_worker_redis_breaches",
+    "tool_worker_redis_probes",
 ]

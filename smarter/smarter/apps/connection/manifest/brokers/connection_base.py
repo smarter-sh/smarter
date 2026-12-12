@@ -5,7 +5,7 @@ from typing import Optional, Type, TypeVar
 
 from django.http import HttpRequest
 
-from smarter.apps.account.utils import get_cached_admin_user_for_account
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.connection.manifest.models.common.connection.metadata import (
     SAMConnectionCommonMetadata,
 )
@@ -20,8 +20,7 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
-    SAMBrokerError,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.typing import required
 
@@ -138,7 +137,7 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         if self.connection:
             admin = get_cached_admin_user_for_account(account=self.connection.user_profile.cached_account)
             if not admin:
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"Admin user not found for account {self.connection.user_profile.cached_account.account_number}. Cannot retrieve connection status.",
                     thing=self.thing,
                     command=SmarterJournalCliCommands.GET,
@@ -193,7 +192,7 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         :return: Optionally returns a journaled JSON response, depending on subclass implementation.
         :rtype: Optional[SmarterJournaledJsonResponse]
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the manifest is not ready or the connection instance is missing.
 
         .. error::
@@ -203,7 +202,7 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         .. seealso::
 
             :class:`ConnectionBase`
-            :class:`SAMBrokerErrorNotReady`
+            :class:`SAMBrokerNotReadyError`
             :meth:`SAMConnectionBaseBroker.apply`
 
         **Example usage**::
@@ -215,30 +214,25 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
             smarter_build_absolute_uri(request=request),
         )
         if not self.user:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Authenticated user not found in request. Cannot apply manifest for {self.kind} broker.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.APPLY,
             )
         if not isinstance(self.manifest, self.SAMModelClass):
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded. Cannot apply manifest for {self.kind} broker.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.APPLY,
             )
 
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can apply connection manifests.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.connection, SmarterJournalCliCommands.APPLY)
 
         # update the common meta fields
         data = self.manifest.metadata.model_dump() if self.manifest else None
         data = self.to_snake_case(data) if data else None
         if not isinstance(data, dict):
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest is not ready for {self.kind} broker. Cannot apply because data is not a dict. Got {type(data)}. manifest: {self.manifest.model_dump() if self.manifest else None}",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.APPLY,
@@ -246,7 +240,7 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         tags = data.pop("tags", None)
 
         if self.connection is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Connection not found for {self.kind} broker. Cannot apply.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.APPLY,

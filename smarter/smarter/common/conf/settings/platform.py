@@ -7,8 +7,12 @@ from typing import Optional, Union
 from pydantic import BaseModel, Field
 
 from smarter.common.conf.const import THE_EMPTY_SET
-from smarter.common.conf.util import before_field_validator, field_default
-from smarter.common.const import SmarterEnvironments
+from smarter.common.conf.util import (
+    before_field_validator,
+    field_default,
+    parse_int_setting,
+)
+from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError
 
 
@@ -22,7 +26,7 @@ class PlatformSettings(BaseModel):
         title="Loki URL",
     )
     """
-    The base url of the `Loki <https://grafana.com/oss/loki/>`__ that stores the last 72 hours of the platform's pod logs.
+    The base url of the `Loki <https://grafana.com/oss/loki/>`__ that stores the last six months of the platform's pod logs.
 
     The Helm chart runs Loki in the platform's namespace, and sets this to its Service, e.g.
     ``http://smarter-loki:3100``. The MCPServer's staff-only log tools query it, through
@@ -44,7 +48,7 @@ class PlatformSettings(BaseModel):
 
     overwrite every value in ``smarter.settings``.
 
-    :mod:`smarter.settings.overrides` reads the file, from this same environment variable, before
+    :mod:`smarter.settings.utils.overrides` reads the file, from this same environment variable, before
     ``smarter_settings`` is used for anything else. A missing file is not an error: there are no
     overrides from a file. Locally, Docker Compose mounts ``overrides/`` from the repository's root
     here. The Helm chart mounts no file: on Kubernetes, the deployment's overrides are
@@ -53,6 +57,67 @@ class PlatformSettings(BaseModel):
     :type: str
     :default: ``"/home/smarter_user/overrides/settings.yaml"``
     """
+
+    bootstrap_secrets_dir: str = Field(
+        "/home/smarter_user/bootstrap-secrets",
+        description="The folder of files from which the init Job creates Smarter Secrets, one per file.",
+        examples=["/home/smarter_user/bootstrap-secrets"],
+        title="Bootstrap Secrets Folder",
+    )
+    """
+    The folder from which ``manage.py initialize_bootstrap_secrets`` creates Smarter Secrets, one per file.
+
+    Each file is named after its Secret, e.g. ``openai_api_key``, and holds its value (issue #1099).
+
+    This is how a built-in Provider's, a search service's or a managed vector database's key reaches the platform,
+    rather than as an environment variable: the key's only source is then its Smarter Secret, which every service
+    reads. The Helm chart mounts the Kubernetes Secret ``smarter-bootstrap-secrets`` here, in the init Job only.
+    Locally, docker-compose mounts the repository's ``bootstrap-secrets/`` here, in ``smarter-api`` only, which
+    ``make bootstrap-secrets`` fills from ``.env``. A missing folder is not an error: there is nothing to create.
+
+    :type: str
+    :default: ``"/home/smarter_user/bootstrap-secrets"``
+    """
+
+    service_type: Optional[str] = Field(
+        None,
+        validation_alias="SERVICE_TYPE",
+        description="The kind of pod this process runs in, e.g. api or worker-tools. Empty: unknown.",
+        examples=["api"],
+        title="Service Type",
+    )
+    """
+    The kind of pod this process runs in: one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`, e.g. ``api`` or ``worker-extensions``.
+
+    The Helm chart sets ``SERVICE_TYPE`` on every pod, and docker-compose on every service. It isn't a secret.
+    ``smarter_settings`` names the kind when it reports that it is READY, with the checks that it made for
+    that kind, and refuses to start a pod whose kind contradicts what it can see for itself, e.g. a
+    ``worker-extensions`` pod with a database (:meth:`~smarter.common.conf.settings.Settings.check_service_type`).
+    Unset, e.g. in a local script or a ``manage.py`` shell, the kind is unknown, and is reported so.
+
+    :type: Optional[str]
+    :default: None, an unknown kind.
+    :raises SmarterConfigurationError: If the value is not one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`.
+    """
+
+    @before_field_validator("service_type")
+    def validate_service_type(cls, v: Optional[str]) -> Optional[str]:
+        """
+        Validate ``service_type``: one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`, trimmed and in lower case, or None.
+
+        :param v: The kind, or empty.
+        :returns: The kind, or None.
+        :raises SmarterConfigurationError: If the value is not one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`.
+        """
+        if v in THE_EMPTY_SET:
+            return None
+        kind = str(v).strip().lower()
+        if not kind:
+            return None
+        if kind not in SmarterKubernetesPodKinds.all:
+            known = ", ".join(SmarterKubernetesPodKinds.all)
+            raise SmarterConfigurationError(f"SERVICE_TYPE {kind!r} is not one of: {known}.")
+        return kind
 
     @before_field_validator("subsystem_logging_loki_url")
     def validate_subsystem_logging_loki_url(cls, v: Optional[str]) -> str:
@@ -111,6 +176,42 @@ class PlatformSettings(BaseModel):
         examples=["platform", "ubc"],
         title="Platform Subdomain",
     )
+
+    platform_journal_retention_months: int = Field(
+        12,
+        ge=1,
+        description="How many months the SAM journal keeps an entry, and the token charges of its request.",
+        examples=[12],
+        title="Journal Retention Months",
+    )
+    """
+    How many months the SAM journal keeps an entry, and the token charges of its request.
+
+    Celery Beat runs :func:`smarter.lib.journal.tasks.retention.prune_journal_entries` every day. It deletes the
+    journal entries that are older than this, and the :class:`~smarter.apps.account.models.Charge` rows of their
+    requests, which the usage reports of Providers and Proxies join to the journal. A charge without a journal entry,
+    e.g. while the journal is off, is aggregated and deleted every hour, as it always was. Read from
+    ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``.
+
+    :type: int
+    :default: ``12``
+    :raises SmarterConfigurationError: If the value is not a positive integer.
+    """
+
+    @before_field_validator("platform_journal_retention_months")
+    def parse_platform_journal_retention_months(cls, v: Optional[Union[int, str]]) -> int:
+        """
+        Validate ``platform_journal_retention_months``.
+
+        :param v: The number of months, or a string of it. Empty means the default.
+        :returns: The number of months.
+        """
+        return parse_int_setting(
+            "platform_journal_retention_months",
+            v,
+            field_default(cls, "platform_journal_retention_months"),
+            minimum=1,
+        )
 
     platform_root_domain: str = Field(
         "example.com",

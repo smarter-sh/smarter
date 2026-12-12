@@ -3,16 +3,16 @@
 from unittest import mock
 
 from smarter.apps.mcpserver.models import RepositoryIndex, RepositoryIndexStatus
-
-# imported before MCPServerTestBase replaces index_repository in the tasks module, for each test.
-from smarter.apps.mcpserver.tasks import index_blog as index_blog_task
-from smarter.apps.mcpserver.tasks import index_repositories
-from smarter.apps.mcpserver.tasks import index_repository as index_repository_task
+from smarter.apps.mcpserver.tasks.indexing import index_blog as index_blog_task
+from smarter.apps.mcpserver.tasks.indexing import index_repositories
+from smarter.apps.mcpserver.tasks.indexing import (
+    index_repository as index_repository_task,
+)
 
 from .base_classes import COMMIT_SHA, MCPServerTestBase
 
-INDEXER_PATCH = "smarter.apps.mcpserver.tasks.github.index_repository"
-BLOG_INDEXER_PATCH = "smarter.apps.mcpserver.tasks.blog.index_blog"
+INDEXER_PATCH = "smarter.apps.mcpserver.tasks.indexing.github.index_repository"
+BLOG_INDEXER_PATCH = "smarter.apps.mcpserver.tasks.indexing.blog.index_blog"
 
 
 class TestTasks(MCPServerTestBase):

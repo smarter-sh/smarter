@@ -1,13 +1,16 @@
 # pylint: disable=wrong-import-position
 """Test SAMSqlConnectionBroker."""
 
+import copy
 import os
+from http import HTTPStatus
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.http import HttpRequest
 from pydantic_core import ValidationError
 from taggit.managers import TaggableManager, _TaggableManager
 
+from smarter.apps.api.v1.cli.views.base import http_status_for_exception
 from smarter.apps.connection.manifest.brokers import SAMConnectionBrokerError
 from smarter.apps.connection.manifest.brokers.sql_connection import (
     SAMSqlConnectionBroker,
@@ -25,10 +28,11 @@ from smarter.apps.connection.models import SqlConnection
 from smarter.apps.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
 )
-from smarter.lib.typing import required
+from smarter.lib.typing import SmarterDictType, required
 
 from .base_classes.connection_base import TestSmarterConnectionBrokerBase
 
@@ -66,6 +70,24 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
     @property
     def broker(self) -> SAMSqlConnectionBroker:
         return super().broker  # type: ignore
+
+    def apply_connection(self) -> SqlConnection:
+        """Apply the fixture's manifest, which creates its SqlConnection if there is none yet, and return it."""
+        response = self.broker.apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        connection = required(self.broker.connection, "broker.connection")
+        return connection
+
+    def manifest_for_a_new_connection(self, **connection_fields) -> SmarterDictType:
+        """
+        A copy of the fixture's manifest, for a SqlConnection that doesn't exist yet.
+
+        :param connection_fields: The ``spec.connection`` fields to replace, e.g. ``password``.
+        """
+        manifest_data = copy.deepcopy(self.manifest_data)
+        manifest_data["metadata"]["name"] = f"new_sql_connection_{self.hash_suffix}"
+        manifest_data["spec"]["connection"].update(connection_fields)
+        return manifest_data
 
     def test_setup(self):
         """
@@ -187,15 +209,102 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
         self.assertIsInstance(json.loads(json.dumps(orm_dict)), dict)
 
     def test_connection(self):
-        """Test that the connection property returns a SqlConnection instance."""
-
+        """Test that the connection property returns the SqlConnection that apply() created."""
+        self.apply_connection()
         connection = self.broker.connection
         self.assertIsInstance(connection, SqlConnection)
         assert connection is not None
         self.assertTrue(connection.ready)
 
+    def test_connection_only_reads(self):
+        """Reading the connection of a manifest that was never applied creates nothing."""
+        manifest_data = self.manifest_for_a_new_connection()
+        name = manifest_data["metadata"]["name"]
+        broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+        self.assertIsNone(broker.connection)
+        self.assertFalse(SqlConnection.objects.filter(name=name).exists())
+
+    def test_apply_creates_a_new_connection(self):
+        """Applying a manifest for a SqlConnection that doesn't exist creates it, with its password Secret."""
+        manifest_data = self.manifest_for_a_new_connection()
+        name = manifest_data["metadata"]["name"]
+        self.addCleanup(SqlConnection.objects.filter(name=name).delete)
+        broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+        response = broker.apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        connection = SqlConnection.objects.get(name=name)
+        self.assertEqual(connection.user_profile, self.user_profile)
+        password = required(connection.password, "connection.password")
+        self.assertEqual(password.name, self.test_secret_name)
+        self.assertEqual(broker.connection, connection)
+
+    def test_apply_logs_no_connection_settings(self):
+        """
+        Creating a SqlConnection logs its name, never its settings, e.g. its host or database user.
+
+        It once logged the whole dict that it built the row from at INFO, with the database's host,
+        name and user, and the password Secret, which Grafana Alloy redacted as credentials (#1143).
+        """
+        hostname = f"db-{self.hash_suffix}.example.com"
+        username = f"user_{self.hash_suffix}"
+        manifest_data = self.manifest_for_a_new_connection(hostname=hostname, username=username)
+        name = manifest_data["metadata"]["name"]
+        self.addCleanup(SqlConnection.objects.filter(name=name).delete)
+        broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+        with patch("smarter.apps.connection.manifest.brokers.sql_connection.logger") as mock_logger:
+            response = broker.apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        logged = str(mock_logger.mock_calls)
+        self.assertIn(name, logged)
+        self.assertNotIn(hostname, logged)
+        self.assertNotIn(username, logged)
+        self.assertNotIn("model_dump", logged)
+
+    def test_apply_with_a_secret_that_does_not_exist(self):
+        """
+        Applying a new SqlConnection whose password or proxy password Secret doesn't exist is a 404, and creates nothing.
+
+        It once answered 500, "This is a bug", and kept the new SqlConnection, without a password (#1142).
+        """
+        missing_secret = f"no_such_secret_{self.hash_suffix}"
+        for field in ("password", "proxyPassword"):
+            manifest_data = self.manifest_for_a_new_connection(**{field: missing_secret})
+            name = manifest_data["metadata"]["name"]
+            self.addCleanup(SqlConnection.objects.filter(name=name).delete)
+            broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+            with self.subTest(field=field):
+                with self.assertRaises(SAMBrokerNotFoundError) as context:
+                    broker.apply(self.request, **self.kwargs)
+                self.assertIn(missing_secret, str(context.exception))
+                self.assertIn(f"spec.connection.{field}", str(context.exception))
+                self.assertEqual(http_status_for_exception(context.exception), HTTPStatus.NOT_FOUND.value)
+                self.assertFalse(SqlConnection.objects.filter(name=name).exists())
+                self.assertIsNone(broker.connection)
+
+    def test_failed_apply_of_an_existing_connection_keeps_it(self):
+        """A failed apply of an existing SqlConnection rolls back its changes, and the broker reads it again."""
+        connection = self.apply_connection()
+        description = connection.description
+        manifest_data = copy.deepcopy(self.manifest_data)
+        manifest_data["metadata"]["description"] = "a description that the rollback undoes"
+        broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+        with patch.object(SqlConnection, "save", side_effect=RuntimeError("the database went away")):
+            with self.assertRaises(SAMConnectionBrokerError):
+                broker.apply(self.request, **self.kwargs)
+        connection.refresh_from_db()
+        self.assertEqual(connection.description, description)
+        reread = required(broker.connection, "broker.connection")
+        self.assertEqual(reread.description, description)
+
+    def test_new_connection_needs_a_user_profile(self):
+        """A new SqlConnection must have a user profile to own it."""
+        with patch.object(SAMSqlConnectionBroker, "user_profile", new_callable=PropertyMock, return_value=None):
+            with self.assertRaises(SAMConnectionBrokerError):
+                self.broker.new_connection()
+
     def test_is_valid(self):
         """Test that the is_valid property returns True."""
+        self.apply_connection()
         self.assertTrue(self.broker.is_valid)
 
     def test_serializer(self):
@@ -361,6 +470,7 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
 
     def test_describe(self):
         """Test the describe() method returns a valid manifest response."""
+        self.apply_connection()
         response = self.broker.describe(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -369,24 +479,39 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
     def test_delete(self):
         pass
 
+    def test_a_user_who_is_not_an_admin_cannot_change_another_users_connection(self):
+        """A user who doesn't administer the account can't apply or delete a SqlConnection that someone else owns."""
+        connection = self.apply_connection()
+        self.assertEqual(connection.user_profile, self.user_profile)
+        with patch.multiple(
+            SAMSqlConnectionBroker,
+            user=PropertyMock(return_value=self.non_admin_user),
+            user_profile=PropertyMock(return_value=self.non_admin_user_profile),
+        ):
+            for command in ("apply", "delete"):
+                broker = SAMSqlConnectionBroker(request=self.request, manifest=self.manifest_data)
+                with self.subTest(command=command), self.assertRaises(SAMBrokerPermissionError):
+                    getattr(broker, command)(self.request)
+        self.assertTrue(SqlConnection.objects.filter(pk=connection.pk).exists())
+
     def test_deploy(self):
         """Test that deploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
         """Test that undeploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
         """Test that prompt() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_logs_returns_ok(self):
         """Test that logs() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)
 
     def test_cached_manifest_of_the_wrong_type(self):
@@ -402,12 +527,19 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
             with patch.object(SAMSqlConnectionBroker, "connection", new_callable=PropertyMock, return_value=None):
                 self.assertIsNone(broker.manifest)
 
-    def test_manifest_to_django_orm_secret_errors(self):
-        """A failure to create or retrieve the password Secret is reported as a broker error."""
-        for error in (SAMBrokerError(message="no secret", thing="Secret"), RuntimeError("broken")):
-            with self.subTest(error=error), patch.object(self.broker, "get_or_create_secret", side_effect=error):
-                with self.assertRaises(SAMConnectionBrokerError):
-                    self.broker.manifest_to_django_orm()
+    def test_manifest_to_django_orm_secret_not_found(self):
+        """A password Secret that the manifest names, but that the user can't read, is a 404."""
+        with patch.object(SAMSqlConnectionBroker, "password_secret", new_callable=PropertyMock, return_value=None):
+            with self.assertRaises(SAMBrokerNotFoundError):
+                self.broker.manifest_to_django_orm()
+
+    def test_manifest_to_django_orm_without_a_password(self):
+        """A connection need not have a password: one that names no Secret has none."""
+        manifest_data = self.manifest_for_a_new_connection(password=None)
+        broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+        orm_dict = broker.manifest_to_django_orm()
+        self.assertIsNone(orm_dict["password"])
+        self.assertIsNone(orm_dict["proxy_password"])
 
     def test_password_secret_not_found(self):
         """A password Secret that the user can't read is None."""

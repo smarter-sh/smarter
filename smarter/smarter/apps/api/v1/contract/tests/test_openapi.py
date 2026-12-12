@@ -20,6 +20,7 @@ from jsonschema.exceptions import SchemaError
 from pydantic import JsonValue
 from rest_framework.test import APIClient
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.api.v1.cli.tests.base_class import ApiV1CliTestBase
 from smarter.apps.api.v1.contract.const import (
     OPENAPI_PATH,
@@ -57,7 +58,11 @@ from smarter.apps.mcpclient.caching import invalidate_cached_catalog
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.mcpclient.models import MCPClient
-from smarter.apps.mcpclient.tests.base_classes import mock_mcp_server
+from smarter.apps.mcpclient.tests.base_classes import (
+    TestMCPClientQueuedTasksMixin,
+    mock_mcp_server,
+)
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.const import PROJECT_ROOT
 from smarter.lib import json
@@ -98,12 +103,7 @@ GUARDRAIL_MANIFEST = os.path.join(
 )
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while the test deletes the prompt.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 
 def refs(value) -> list[str]:
@@ -124,6 +124,10 @@ class TestOpenApiDocument(ApiV1CliTestBase):
         with open(OPENAPI_PATH, encoding="utf-8") as file:
             committed = file.read()
         self.assertEqual(committed, openapi_json(), f"openapi.json is out of date. {REGENERATE}")
+
+    def test_document_is_built_once(self):
+        """The generated document is cached for the process, so every contract test reads the same one."""
+        self.assertIs(openapi_document(), openapi_document())
 
     def test_document_is_a_valid_model(self):
         document = OpenApiDocument.model_validate(committed_document())
@@ -254,7 +258,13 @@ class TestOpenApiDocument(ApiV1CliTestBase):
             self.assertEqual(len(examples), len(sam_models()))
 
 
-class TestOpenApiResponses(OpenApiResponseMixin, ApiV1CliTestBase):
+class TestOpenApiResponses(
+    OpenApiResponseMixin,
+    ApiV1CliTestBase,
+    TestAccountQueuedTasksMixin,
+    TestPromptQueuedTasksMixin,
+    TestMCPClientQueuedTasksMixin,
+):
     """Test that the api's real responses are valid under the document's response schemas."""
 
     name = "test_openapi_guardrail"
@@ -396,14 +406,14 @@ class TestOpenApiResponses(OpenApiResponseMixin, ApiV1CliTestBase):
 
     def test_mcpclient_reads(self):
         """The MCPClients' reads, tools, reconnection and tool call, with an in-process MCP server, against the document."""
-        with mock.patch("smarter.apps.mcpclient.receivers.refresh_mcpclient"):
-            mcpclient = MCPClient.objects.create(
-                name=self.name,
-                user_profile=self.user_profile,
-                transport="http",
-                endpoint_url="https://mcp.example.com/mcp",
-                auth_type="none",
-            )
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        mcpclient = MCPClient.objects.create(
+            name=self.name,
+            user_profile=self.user_profile,
+            transport="http",
+            endpoint_url="https://mcp.example.com/mcp",
+            auth_type="none",
+        )
         self.addCleanup(MCPClient.objects.filter(pk=mcpclient.pk).delete)
         self.addCleanup(invalidate_cached_catalog, mcpclient)
         client = APIClient()
@@ -456,7 +466,18 @@ class TestOpenApiResponses(OpenApiResponseMixin, ApiV1CliTestBase):
         self.assertValid("CliApiApplyResponse", self.post("apply/", self.manifest))
         self.assertValid("CliApiGetResponse", self.post("get/Guardrail/"))
         self.assertValid("CliApiManifestResponse", self.post(f"describe/Guardrail/?name={self.name}"))
+        # a Guardrail keeps no logs: its empty data is a valid logs response.
+        self.assertValidResponse("/cli/logs/{kind}/", "post", self.post(f"logs/Guardrail/?name={self.name}"))
         self.assertValid("CliApiMessageResponse", self.post(f"delete/Guardrail/?name={self.name}"))
+
+    def test_logs_response_types_the_logs(self):
+        """The logs response's data has the logs, as text, that an LLMHost or a Vectorstore returns (#1162)."""
+        document = openapi_document().model_dump(mode="json", by_alias=True, exclude_none=True)
+        operation = document["paths"]["/cli/logs/{kind}/"]["post"]
+        schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(schema, {"$ref": "#/components/schemas/CliApiLogsResponse"})
+        logs_schema = document["components"]["schemas"]["CliApiLogs"]
+        self.assertEqual(logs_schema["properties"]["logs"]["type"], "string")
 
     def test_validate(self):
         self.assertValid("CliApiValidateResponse", self.post("validate/", self.manifest))

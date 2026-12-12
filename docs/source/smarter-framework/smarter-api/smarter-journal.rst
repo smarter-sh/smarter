@@ -34,13 +34,15 @@ The journal is designed around that workload:
 - **Write once.** An entry is created as the response is built and is never
   updated by Smarter afterwards.
 - **Read rarely.** Entries are retrieved one at a time by key or by date, for
-  an audit or an investigation, not by the running application.
+  an audit or an investigation, or summed by the usage reports, never to
+  serve a request.
 - **Schema-light.** The request and response are stored as JSON documents, so
   the journal never needs a migration when a resource's manifest or a
   response's shape changes.
 - **Separate from operational data.** Nothing in the platform reads the journal
-  to do its job, so it can be moved, archived or tiered to low-cost storage on
-  its own schedule without affecting the running platform.
+  to serve a request; only the usage reports of Providers and Proxies read it,
+  so it can be moved, archived or tiered to low-cost storage on its own
+  schedule without affecting the running platform.
 
 The journal is not Smarter's application log. Application logs and the Django
 admin log are short-lived diagnostic tools that are routinely purged; see
@@ -62,6 +64,13 @@ instead of a plain Django ``JsonResponse``. All of the following do:
   through the :doc:`CLI <cli>` is covered.
 - **Prompts** sent to an LLMClient, and prompts sent through the provider
   passthrough endpoint. See :doc:`chat`.
+- **Proxy requests**: every request that a
+  :doc:`Proxy </smarter-resources/smarter-proxy>` forwards, refuses or cannot forward, with the thing ``Proxy``
+  and the command ``passthrough``.
+- **A guardrail's own LLM calls**, e.g. an LLM judge's or a semantic guardrail's embeddings, each an entry of its
+  own, with the thing ``Guardrail`` and the command ``prompt``. The entry holds which provider and model were called
+  and the tokens that they used, never the text that was screened. See
+  :doc:`/smarter-resources/smarter-guardrail`.
 - **Errors**, including failed authentication. When the token authentication
   middleware rejects a request, its ``401`` response is journaled too, so the
   journal also records attempts that never reached a view. See
@@ -121,6 +130,23 @@ Each entry is one row of the
      - The complete JSON body that was sent to the client.
    * - ``status_code``
      - The HTTP status code of the response.
+   * - ``resource_locator``
+     - The record locator of the resource that the request was sent to, e.g. ``llmclient-12``, ``proxy-3`` or
+       ``guardrail-7``, or empty for a request that was sent to no one resource, such as a cli command. Indexed.
+   * - ``api_key_locator``
+     - The record locator of the Smarter API key that authenticated the request, or empty, e.g. for a web
+       console session's. Indexed.
+
+A request that costs tokens, i.e. an LLMClient's prompt, a Proxy's request or a guardrail's own LLM call, chooses its
+entry's key when it starts, not when its response is built, with
+:func:`~smarter.lib.journal.context.journal_context`. Every token charge that the request makes, to the LLMClient or
+Proxy, its Provider, the user, their account and their API key, carries the same key, as its ``journal_key``. The two
+records complete each other: the charges hold the tokens and their cost; the entry holds when, by whom, with which
+key, and how the request ended. That is all that the usage reports of
+:doc:`Providers </smarter-resources/provider/reports>` and
+:doc:`Proxies </smarter-resources/proxy/reports>` read: nothing else is recorded for them. Turning the journal off
+therefore also turns off their breakdowns by user, account, API key and source, and leaves only a superuser's
+totals, from the hourly aggregated charges.
 
 The ``request`` document records what the request asked for, but never how it
 was authenticated. ``META`` keeps only an allowlist of headers, such as the
@@ -173,7 +199,7 @@ view's data:
 
    {
      "error": {
-       "errorClass": "SAMBrokerErrorNotFound",
+       "errorClass": "SAMBrokerNotFoundError",
        "stacktrace": "Traceback (most recent call last): ...",
        "description": "Guardrail my-guardrail not found",
        "status": 404,
@@ -258,8 +284,9 @@ that reads of the journal can themselves be audited.
    }
 
 **The database.** Because entries are ordinary database rows, they can also be
-queried directly for an audit, by ``key``, by ``user`` or by a ``created_at``
-range, which are the fields the table indexes.
+queried directly for an audit, by ``key``, by ``user``, by ``resource_locator``,
+by ``api_key_locator`` or by a ``created_at`` range, which are the fields the
+table indexes.
 
 Storage and Retention
 ---------------------
@@ -273,11 +300,16 @@ growth before you enable it in production:
 - **Estimate the volume.** Multiply the number of API calls per day,
   especially prompts, by the size of a typical entry, then by your retention
   period.
-- **Archive by date.** Entries are never updated, and nothing in the platform
-  reads them, so entries older than a cut-off date can be exported, for
-  example to compressed JSON files in object storage with a retention lock,
-  and then removed from the table. Smarter does not ship a retention or
-  archival job, so schedule one to suit your policy.
+- **Set the retention.** An entry is kept for
+  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default. Celery
+  Beat runs ``prune_journal_entries`` every day, which deletes the entries
+  older than that, and the token charges that carry their keys, since the usage
+  reports join the two and neither is useful without the other. See
+  :doc:`/smarter-platform/configuration`.
+- **Archive by date.** Entries are never updated, and the platform reads them
+  only for its usage reports, so entries that must outlive the retention can be
+  exported before it ends, for example to compressed JSON files in object
+  storage with a retention lock.
 - **Turn it off where it isn't needed.** Development and test installations
   rarely need a journal. Leave ``enable_journal`` off there.
 
@@ -298,7 +330,7 @@ The journal is a complete record, and it should be protected like one.
   data-subject access and deletion requests, apply to the journal and its
   archives too.
 - **Smarter does not enforce immutability.** Smarter never changes an entry,
-  but the database does not stop others from doing so. Staff users can change
+  and deletes it only when its retention ends, but the database does not stop others from doing so. Staff users can change
   and delete entries in the Django admin console, and deleting a user also
   deletes that user's journal entries. If your rules require a tamper-proof
   record, archive entries promptly to storage that enforces write-once

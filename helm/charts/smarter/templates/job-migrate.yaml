@@ -37,7 +37,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: "{{ .Release.Name }}-smarter-job-migrate-{{ now | unixEpoch }}"
+  name: "{{ .Values.global.appName }}-job-migrate-{{ now | unixEpoch }}"
   namespace: "{{ .Values.namespace }}"
   annotations:
     meta.helm.sh/release-name: "{{ .Values.global.appName }}"
@@ -61,12 +61,13 @@ spec:
         app.kubernetes.io/application-group: "{{ .Values.global.appName }}"
         jobTimestamp: "{{ now | unixEpoch }}"
     spec:
-      serviceAccountName: "{{ $.Values.global.appName }}"
+      serviceAccountName: "{{ $.Values.global.appName }}-job-migrate"
       affinity:
         {{- toYaml .Values.global.affinity | nindent 8 }}
       tolerations:
         {{- toYaml .Values.global.tolerations | nindent 8 }}
-      automountServiceAccountToken: true
+      # migrations never call Kubernetes, so the Job's token isn't mounted.
+      automountServiceAccountToken: false
       containers:
         - resources:
             requests:
@@ -85,6 +86,13 @@ spec:
             - secretRef:
                 name: "{{ .Values.global.appName }}-env-migrate"
           env:
+            # the kind of pod, which smarter_settings names, and checks, when it starts.
+            - name: SERVICE_TYPE
+              value: "job-migrate"
+            {{- include "smarter.egressProxyEnv" $ | nindent 12 }}
+            # no IAM role, by design (ADR-038): boto3 mustn't ask the node's metadata service for one.
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
             - name: PYTHONUNBUFFERED
               value: "1"
             {{- range $env := .Values.api.env }}

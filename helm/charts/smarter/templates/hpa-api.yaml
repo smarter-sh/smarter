@@ -42,7 +42,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: "{{ $name }}"
-  minReplicas: {{ $.Values.hpa.minReplicas | default 2 }}
+  minReplicas: {{ include "smarter.api.replicaCount" $ }}
   maxReplicas: {{ $.Values.hpa.maxReplicas | default 25 }}
   metrics:
     - type: Resource

@@ -467,7 +467,7 @@ class AccountContact(TimestampedModel):
         """
         Send the Slack invitation email to every contact who is due it.
 
-        The Celery Beat task :func:`smarter.apps.account.tasks.send_slack_invitation_emails` calls
+        The Celery Beat task :func:`smarter.apps.account.tasks.contacts.send_slack_invitation_emails` calls
         this hourly. Each email address is sent one email, even if it is the address of several
         contacts. Before sending, the address's contacts are claimed, by setting their
         :attr:`slack_invited_at`, so that two runs at once can't both send it. If the email isn't

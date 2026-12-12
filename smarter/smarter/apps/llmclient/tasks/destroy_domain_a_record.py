@@ -28,9 +28,10 @@ Task execution and resource destruction are logged using the smarter logging lib
 Usage
 -----
 
-Queue the Celery task, or call it directly to run it synchronously:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_destroy_domain_A_record`, never with ``.delay()`` (issue #1098), or call
+it directly to run it synchronously:
 
-    destroy_domain_A_record.delay(hostname, api_host_domain)
+    queue_destroy_domain_A_record(hostname)
     destroy_domain_A_record(hostname, api_host_domain)
 
 Raises
@@ -42,7 +43,7 @@ Exception
 
 from typing import Optional
 
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.llmclient.signals import (
     post_destroy_domain_A_record,
     pre_destroy_domain_A_record,
@@ -51,8 +52,6 @@ from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
-
-from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
@@ -69,7 +68,7 @@ def destroy_domain_A_record(hostname: str, api_host_domain: str, task_id: Option
     """
     Destroy the A record for a given domain name in the cloud provider's DNS.
 
-    A Celery task, e.g. ``destroy_domain_A_record.delay(...)``, which can also be called directly, to
+    A Celery task, queued with :func:`~smarter.apps.llmclient.tasks.queue.queue_destroy_domain_A_record`, which can also be called directly, to
     run synchronously, as delete_default_api does. This function locates the DNS zone of the specified parent domain, and deletes the A record of the given
     hostname from it. It sends pre- and post-destroy signals and logs all actions.
 
@@ -115,7 +114,8 @@ def destroy_domain_A_record(hostname: str, api_host_domain: str, task_id: Option
     elif dns.delete_record(zone.id, hostname, "A"):
         logger.info("deleted the A record of %s from zone %s task_id: %s", hostname, zone.id, task_id)
     else:
-        logger.error("A record not found for %s. Nothing to do, returning. task_id: %s", hostname, task_id)
+        # a delete that finds the record already gone is the expected, idempotent outcome, not an error (#1150).
+        logger.info("no A record for %s, so there is nothing to delete. task_id: %s", hostname, task_id)
     post_destroy_domain_A_record.send(
         sender=destroy_domain_A_record, hostname=hostname, api_host_domain=api_host_domain, task_id=task_id
     )

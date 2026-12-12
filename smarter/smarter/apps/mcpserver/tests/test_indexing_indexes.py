@@ -3,11 +3,11 @@
 from smarter.apps.mcpserver.exceptions import SmarterMCPServerServiceError
 from smarter.apps.mcpserver.models import RepositoryIndex, RepositoryIndexStatus
 from smarter.apps.mcpserver.services.indexing.indexes import (
-    queue_indexing,
     ready_indexes,
     require_blog_index,
     require_index,
 )
+from smarter.apps.mcpserver.tasks.queue import queue_indexing
 
 from .base_classes import MCPServerTestBase
 
@@ -20,13 +20,13 @@ class TestIndexes(MCPServerTestBase):
         ready = ready_indexes(self.repositories)
         self.assertIn(self.docs_repository.name, ready)
         self.assertNotIn(self.unindexed_repository.name, ready)
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_queue_indexing_once(self):
         """A repository is queued only once while its key is in the cache."""
         queue_indexing(self.unindexed_repository)
         queue_indexing(self.unindexed_repository)
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_require_index(self):
         """A ready repository's index is returned, and one that is not ready is a service error."""
@@ -44,4 +44,4 @@ class TestIndexes(MCPServerTestBase):
         )
         with self.assertRaisesRegex(SmarterMCPServerServiceError, "The blog, .*, has not been indexed yet"):
             require_blog_index(self.blog)
-        self.mock_index_blog_task.delay.assert_called_once_with()
+        self.mock_index_blog_task.delay.assert_called_once_with(force=False)

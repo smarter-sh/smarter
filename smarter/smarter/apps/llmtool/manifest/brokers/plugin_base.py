@@ -9,11 +9,11 @@ from django.forms.models import model_to_dict
 from django.http import HttpRequest
 from pydantic import BaseModel
 
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.utils import (
+from smarter.apps.account.caching import (
     get_cached_admin_user_for_account,
     smarter_cached_objects,
 )
+from smarter.apps.account.models import UserProfile
 from smarter.apps.llmtool.manifest.controller import PluginController
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
     SAMPluginCommonMetadata,
@@ -89,7 +89,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         A broker with no manifest data, manifest or plugin is normal for a command that needs no
         resource, e.g. ``example-manifest``, ``json-schema`` or ``get`` of a list, so that case is
         logged at DEBUG. A command that does need a ready broker still fails later with
-        ``SAMBrokerErrorNotReady``. The manifest data's kind was checked when it was set.
+        ``SAMBrokerNotReadyError``. The manifest data's kind was checked when it was set.
 
         :param manifest_class: The Pydantic manifest model of this broker's kind, e.g. ``SAMStaticPlugin``.
         """
@@ -344,6 +344,23 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         )
         if retval:
             self.send_broker_ready(broker_ready)
+        return retval
+
+    def plugin_meta_in_account(self) -> Optional[PluginMeta]:
+        """
+        Return the PluginMeta that applying this broker's manifest would update, if it exists.
+
+        A plugin that is applied updates the plugin of its name in the user's own account, which another
+        user may own, rather than :attr:`plugin_meta`, which may also be a plugin that another account
+        shares. See :attr:`smarter.apps.llmtool.plugin.base.PluginBase.plugin_meta`.
+
+        :returns: The PluginMeta of this name in the user's account, or None.
+        """
+        if not self.user_profile or not self.name:
+            return None
+        account = self.user_profile.cached_account
+        plugins = PluginMeta.objects.filter(user_profile__account=account, name=self.name)
+        retval = plugins.first()
         return retval
 
     def delete_plugin(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:

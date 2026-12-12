@@ -3,8 +3,11 @@ ADR-038: Tool Isolation and Egress Control
 
 Status
 ------
-Accepted. Phases 1 and 2 are implemented, and smarter-sh's deploy runs the tool worker. Phases 0, 3 and 4
-are not started.
+Accepted. Phases 1 and 2 are implemented, and smarter-sh's deploy runs the tool worker. Phase 0's
+inventory of the code is done; its inventory of live traffic waits for phase 4's proxy. Phase 3 is in
+progress (issue #1084): each credential says which kinds of pod hold it, and pods report the ones they
+hold but don't use. Phase 4 is in progress (issue #1085): the chart deploys the proxy in report mode,
+and decision 1 is implemented: a custom Provider's endpoint is called through the tool worker.
 
 Context
 -------
@@ -22,7 +25,7 @@ after the cheaper ones were fixed:
 Port 443 can't simply be closed, because several features call hosts that a manifest author or the LLM
 chooses. All of them run **inside the chat request**, in the app's process:
 ``OpenAICompatibleChatProvider.process_tool_call()``
-(``smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider``) dispatches each
+(``smarter.apps.provider.services.text_completion.lib.openai_compatible_harness``) dispatches each
 tool call in-process to:
 
 - **API and SQL plugins**, and the web search and image search plugins (``smarter.apps.llmtool.plugin``,
@@ -56,6 +59,17 @@ Three parts, each useful by itself.
      and the internet.
    - The tool worker runs the same image. A malicious dependency runs there too, but finds nothing to
      steal except the one call's credentials, which the call was going to send to that host anyway.
+   - The settings enforce it. In a worker without a database, the tool worker and the Extension worker,
+     ``Settings.check_restricted_worker_credentials()`` refuses to start if the environment gives it any
+     credential but its own Redis user's password. A credential is any ``SecretStr`` setting, so a new
+     one is covered without being listed, and the one exception is marked on its field
+     (:mod:`smarter.common.conf.credentials`). A deployment that passed the worker the platform's whole
+     environment would fail at once, rather than run with every key in reach. docker-compose gives both
+     workers only the settings that the Helm chart does, never ``.env``, so local development is isolated
+     the same way. The check keys on ``SMARTER_DATABASE_UNAVAILABLE``, so a worker that lost that flag
+     would skip it; each pod also names its kind in ``SERVICE_TYPE``, and a ``worker-tools`` or
+     ``worker-extensions`` pod with a database refuses to start (``Settings.check_service_type()``). The
+     settings' first log line names the kind and the checks made for it.
    - ``ToolRunner`` has two implementations: in-process (today's behavior, for local development and
      tests) and remote. A setting chooses between them, so the change can ship turned off.
    - Transport: a Celery task on its own queue, ``tools_celery_task_queue``, whose result the app
@@ -133,8 +147,152 @@ Plan
 ----
 Phase 0, inventory
    For each process, which settings it reads, which AWS and Kubernetes calls it makes, and which hosts it
-   contacts, from the code and from a week of the proxy in log-only mode (phase 3's proxy, allowing
+   contacts, from the code and from a week of the proxy in log-only mode (phase 4's proxy, allowing
    everything). The table in part 2 is corrected from this.
+
+   The code's half is done, as of 0.48.8. It was read, not traced, so the proxy's log confirms it and
+   finds what a search of the code misses: a host built at run time, or a library's own calls. What it
+   found:
+
+   .. image:: ../_static/adr-038/credentials.svg
+      :alt: A matrix of the platform's credentials against its workloads, as of 0.48.8, before phase 3
+            removed what each pod held but didn't use. The LLM providers' and services'
+            keys, the MariaDB root password and the administrator's password are used only by the init Job
+            (and the root password by the bastion), but every pod but the tool worker holds them. Every
+            process with a database holds DJANGO_SECRET_KEY only because a startup check requires it. The
+            app uses the SMTP password, the Kubernetes Role and the IAM role. The tool worker holds none.
+
+   **Where each credential is read.** Everything is in one Secret, ``secret-env.yaml``, which the app,
+   both workers, beat and the Jobs read with ``envFrom``. The bastion reads only the database's and
+   AWS's keys, one by one, and has no ServiceAccount token. The backup CronJob has its own
+   ServiceAccount and IAM role. The code reads each credential in these places:
+
+   - **The LLM providers' keys** (OpenAI, Anthropic, Gemini, Mistral, Cohere, Fireworks, Together AI,
+     Llama), the Google service account, Google Maps', Tavily's, Brave Search's and Pinecone's keys:
+     only ``initialize_platform``'s commands read them from the environment (``initialize_providers``,
+     ``initialize_llmtool_api_keys``, ``initialize_vectorstore_providers``), and each stores them as a
+     Smarter Secret. Every other process reads them from the database, decrypted with the Fernet key.
+     The app and the workers need the Fernet key, then, but not these keys: only the init Job does.
+   - **The Fernet key** (``apps/secret/models.py``): every process that decrypts a Smarter Secret.
+     That includes ``smarter-worker-infrastructure``, which part 2 leaves out: ``deploy_vectorstore``
+     writes a self-hosted vectorstore's api key into a Kubernetes Secret.
+   - **The database's password**: every process but the tool worker. ``require_django_secret_key()``
+     makes every process with a database refuse to start without ``DJANGO_SECRET_KEY``, outside the
+     local environment, so beat and the workers hold it too, though they sign nothing. Phase 3 has to
+     relax that check for them.
+   - **The MariaDB root password**: ``load_from_github``, for a repository's SQL scripts
+     (``repository_scripts.py``), so the init Job, and the bastion. No running pod uses it.
+   - **The backup account's password**: the backup CronJob and the bastion.
+   - **The platform administrator's password**: ``initialize_platform`` only.
+   - **The SMTP (SES) password**: every process that sends email. That includes the app, which part 2
+     leaves out: activation, password reset and account contacts' emails are sent inside the request.
+     Also the worker (data exports, notifications) and the Jobs (``email_job_log``).
+   - **The social sign-in keys** (Google, GitHub, LinkedIn): Django's settings, used by the app only.
+   - **The GitHub token** (``GITHUB_TOKEN``): skill downloads (``skill_sources.py``), bug reports, and the indexing of
+     The Smarter Project's repositories (``mcpserver.services.github``).
+   - **The Slack bot's token**: ``infrastructure.slack``, for the Jobs' notifications. The Slack app
+     token is read only by the separate Slack bot chart. ``DOCKERHUB_*`` is read by no Python.
+
+   .. image:: ../_static/adr-038/cluster-writes.svg
+      :alt: The LLMClient, LLMHost, vectorstore and LLMHostCompute brokers hand their writes to tasks on the
+            infrastructure queue, which smarter-worker-infrastructure runs against the Kubernetes api, Route53,
+            ACM and EKS, with the only Kubernetes Role that writes. The app's status pages and tools read the
+            Kubernetes api with a read-only Role.
+
+   **Where the Kubernetes and AWS calls are made.** Part 2 gives the cluster and the cloud to
+   ``smarter-worker-infrastructure`` alone. The code calls them from the app as well:
+
+   - **The cluster, written from the app's request**: an LLMHost's ``deploy``, ``undeploy`` and
+     ``delete`` (``LLMHostService.launch()``, ``destroy()``, ``delete()``: Deployments, Services,
+     Ingresses, Secrets), and a vectorstore's ``apply`` and ``delete`` (``backend.provision()`` and
+     ``destroy()``: a StatefulSet, Service, Secret and volume). The LLMClients' ingresses, DNS records
+     and certificates are already infrastructure tasks.
+   - **EKS and Auto Scaling, written from the app's request**: an LLMHostCompute's ``deploy``
+     (``ComputeProvisioner.reconcile()``) creates and scales its node group, and its ``delete`` (a
+     ``pre_delete`` receiver) deletes it.
+   - **The cluster, read by the app**: an LLMHost's observation and logs, a vectorstore's conditions
+     and logs, the MCPServer's status tools (pods, nodes), ``smarter status``
+     (``get_kubernetes_cluster_info()``), and the startup check ``check_kubernetes``, which the app and
+     every Celery worker but the tool worker run.
+   - **AWS, read by every process with a database**: ``sts:GetCallerIdentity`` when the settings are
+     checked (``aws_credentials_work()``). Without AWS it only warns.
+   - **S3**: the data exports (worker: ``put_object``, a presigned url, and ``delete_object`` when they
+     expire), and the static files on the CDN (init Job, ``collectstatic``).
+   - **The init Job** reads Route53 (``verify_dns_configuration``), rewrites the LLMClients' ingresses
+     (``retarget_llmclient_ingresses``) and reads the cluster for the inventory
+     (``sync_infrastructure_inventory``, which beat also schedules on the infrastructure queue).
+
+   So the Kubernetes Role can't move to ``smarter-worker-infrastructure`` alone until the LLMHost,
+   LLMHostCompute and vectorstore brokers hand their writes to infrastructure tasks, as the LLMClient's
+   already do. Until then the app needs the write Role and the EKS permissions. Its reads need a
+   read-only Role of their own either way.
+
+   Those writes are now infrastructure tasks (issue #1080), so the app only reads the cluster. The
+   LLMHost broker, the REST api, the admin's reconcile action and the compute's ``pre_delete`` receiver
+   call :mod:`smarter.apps.llmhost.tasks.queue`. Its functions check what can be checked with reads
+   alone, e.g. budgets, the spec, Secrets and whether the cluster is reachable, record the queued change
+   as the status message, and queue ``launch_llmhost``, ``destroy_llmhost``, ``delete_llmhost``,
+   ``reconcile_llmhost_compute`` or ``delete_llmhost_nodegroup``. The vectorstore broker, its REST api
+   and the console's delete call :mod:`smarter.apps.vectorstore.tasks.queue`'s
+   ``queue_provision_vectorstore()``, ``queue_undeploy_vectorstore()``, ``queue_delete_vectorstore()`` and
+   ``queue_deploy_vectorstore()``, which queue ``provision_vectorstore``, ``undeploy_vectorstore``,
+   ``delete_vectorstore`` and ``deploy_vectorstore`` (:doc:`ADR-030 <030-task-queues>`, rule 10).
+
+   .. image:: ../_static/adr-038/egress.svg
+      :alt: For each process, the services in the cluster it reaches, the fixed hosts on the internet,
+            which seed phase 4's allowlist, and the hosts that a manifest author chooses. Custom Providers'
+            endpoints and pages (#1085), MCPClient catalogs and vectorstores (#1081) go through the tool
+            worker; the default worker still reaches the LLM prices' pages. The tool worker reaches every
+            host a tool call chooses.
+
+   **Which hosts each process contacts.** The fixed hosts, the seed of phase 4's allowlist:
+
+   - App: the LLM providers' apis, Pinecone's, the social sign-in providers', GitHub's
+     (``api.github.com``, ``raw.githubusercontent.com``, ``codeload.github.com``; ``smarter version``
+     fetches the cli's ``VERSION`` file), the account manager's subscription api
+     (``api.am.<root domain>``), SES's SMTP endpoint, and AWS's STS and S3. In-cluster: MariaDB,
+     Redis, Loki, the Kubernetes api, the LLMHosts and the self-hosted vectorstores.
+   - ``smarter-worker``: the LLM providers (prompts, embeddings, the LLM price checker), Pinecone,
+     GitHub and the blog (indexing), the extension registry (``smarter-sh.github.io``), SES and S3.
+   - ``smarter-worker-infrastructure``: Route53, ACM, EKS, the Kubernetes api, and public DNS
+     (``resolve_domain()``).
+   - beat: Redis (RedBeat), and STS when the settings are checked. It only sends tasks.
+   - Jobs: all of the above, and GitHub's clones (``load_from_github``), the extension registry
+     (``install_official_extensions``) and Slack's api.
+
+   And the hosts that a manifest author chooses, reached outside the tool worker. These decide phase
+   4's custom-endpoint question for more than LLMs:
+
+   - **An MCPClient's catalog.** Each tool call goes through the runner, but the connection that
+     lists the server's tools (``mcpclient.caching.connect()``) is made in the app, when a chat builds
+     its tools and when the console refreshes it, and in the worker (``mcpclient.tasks``), with the
+     MCPClient's credential. It now goes through the runner, as an MCP call whose operation is
+     ``discover`` (#1081), and so does the MCPClient api's own tool call view, which the inventory
+     missed: ``mcpclient.execution.run_mcp_call()`` sends every MCP operation.
+   - **A vectorstore's ApiConnection**, e.g. Qdrant Cloud: the app (search) and the worker (loading
+     documents). A managed Qdrant's url is its owner's ApiConnection's, any url, which the vendor's
+     client reached from those pods with no check of its address: a manifest could point them at the
+     cluster's private network. Every operation of a managed database now goes through the runner, as
+     the ``vectorstore`` kind (#1081), with the vectors embedded in the app, and the executor refuses a
+     private address; the tool worker's network policy opens Qdrant Cloud's port, 6333.
+   - **A custom Provider's endpoint**, as part 3 says. An LLMClient has no endpoint of its own: it
+     names a Provider, whose ``base_url`` a superuser may set to any host, and a Proxy, which any account
+     may apply, may name a base url of its own. The app, and the
+     worker that verifies models, called it with the OpenAI SDK, LangChain and httpx, for chats,
+     guardrails, embeddings, model checks and Proxies. Every one of those clients now uses
+     ``smarter.apps.provider.egress.ProviderTransport``, which calls a built-in Provider's host
+     (``BUILTIN_PROVIDER_HOSTS``) or an LLMHost's from the process, and sends any other host through the
+     runner, as an ``http`` call that carries the request's bytes and the Provider's key (#1085). An
+     LLMHost's endpoint is in the cluster, which the tool worker can't reach; the platform created it.
+     A response through the tool worker comes back whole, so a Proxy's stream arrives as one chunk.
+   - **A provider's website, terms and docs urls** (``provider.verification``): the worker, now through
+     the runner (#1085). An LLM price's ``source_url`` (``llm_price_checker``): still the worker.
+   - ``PluginDataApi.execute_request()`` still calls ``requests.get()`` itself, outside the runner.
+     Nothing calls it, or the ``test()`` and ``sanitized_return_data()`` that wrap it, so they can be
+     deleted. ``smarter.apps.api.utils.apply_manifest()``, which posts a manifest to the platform's
+     own url, has no caller either. Both are gone (#1082): the platform's test fixtures used that
+     ``apply_manifest()``, and now apply with the broker, in process, as its ``apply_manifest_v2()``
+     did, which took its name.
 
 Phase 1, the boundary (smarter)
    ``ToolRunner``, its call and result models, and the in-process runner, with every tool call in
@@ -212,22 +370,113 @@ Phase 2, the tool worker (smarter, Helm chart)
    the arguments to a key that only the tool worker holds would close that, at the cost of a key to
    manage. MariaDB's port stays open to the worker for SQL plugins whose connection is the platform's
    own MariaDB, such as Stackademy's; the worker has no credential for it but the call's. Code running
-   in the tool worker, an Extension's included, holds the broker's and the cache's Redis url, so it can
-   still reach the cache, the sessions and the other workers' queues. A Redis ACL user for the tool
-   worker would close that.
+   in the tool worker, an Extension's included, held the broker's and the cache's Redis url, so it could
+   reach the cache, the sessions and the other workers' queues. The tool worker is now Redis's ``tools``
+   user, which reaches only its own queue, its results and a few cache keys (ADR-030, rule 8). It can
+   still read the other calls waiting on its own queue. Extensions' calls, the third-party code, run apart,
+   in the Extension worker, ``smarter-worker-extensions`` (#1077): on their own queue, each call in a
+   process of its own (``--max-tasks-per-child=1``), and as the Redis user ``extensions``, which can't read
+   the tools queue. An Extension can still read the other Extensions' calls waiting on its own queue, and
+   any tool call's result.
 
 Phase 3, credentials by workload (Helm chart, smarter-infrastructure)
    A ServiceAccount, IAM role and Secret per workload, from the phase 0 table. The Kubernetes Role
-   moves to ``smarter-worker-infrastructure`` only.
+   moves to ``smarter-worker-infrastructure`` only, and the app keeps a read-only Role that leaves out
+   Secrets: today's shared Role lets every pod that has it read every Secret in the namespace.
+
+   It is done in four steps, each shipped on its own. First, each credential setting says which kinds of
+   pod hold it, with ``HeldBy`` (:mod:`smarter.common.conf.credentials`), and ``make chart-credentials``
+   writes that for the chart (``files/credentials.json``). A pod that holds a credential its kind doesn't
+   use logs it, by name, and starts; a later release refuses it, as the tool worker already is. Then each
+   pod's Secret is built from that map, then each gets its ServiceAccount and Role, and smarter-infrastructure
+   its IAM roles.
+
+   Each kind of pod reads its own Secret, ``<appName>-env-<pod>`` (``templates/secret-env.yaml``), which
+   ``smarter.podEnv`` builds from the chart's ``env`` without the credentials that the map doesn't give that
+   kind; the shared ``<appName>-env`` is gone. Celery Beat and the migrate Job hold only the database's and
+   Redis's passwords, and only the init Job, the backup Job and the bastion the database administrator's.
+   Each pod's ``checksum/env`` is its own Secret's, so a changed credential rolls only the pods that hold it.
+   Making the map complete took a kind of pod and two settings. The backup CronJob is ``job-backup``: it
+   dumps the database, saves the dump to S3 and emails and posts its result, so it holds the administrator's
+   and the backup account's passwords, AWS's keys, SMTP's and the Slack bot token. The backup account's
+   password and the Slack bot's app token, which only the chart's scripts and the Slack bot use, are
+   credential settings now, so that the map says who holds them; the app token, ``HeldBy()``, reaches only
+   the Slack bot, from a Secret of its own, ``<appName>-env-slack-bot``.
+
+   The map filters credentials only, so the other settings still reached every kind (#1103). The Docker Hub
+   account, which only the chart's image-pull Secret needs, was in every pod's environment; ``smarter.env``
+   now leaves it out. And the kinds that read few settings get those alone (``smarter.podKeys``): the
+   bastion the four keys its pod spec names, the backup Job, the migrate Job and Celery Beat what their
+   commands read and what Django's prod settings need to start. Each list was found by running the kind's
+   command, from the image, with nothing else, and a render test pins it. The app and both workers read
+   most settings, and keep every one but the credentials they don't hold.
+
+   Each kind of pod also runs as its own ServiceAccount, ``<appName>-<pod>``, whose Role and ClusterRole allow
+   only what an inventory of every Kubernetes call found its code does (``templates/rbac.yaml``). Every cluster
+   write is ``smarter-worker-infrastructure``'s, which alone may read a Secret. The app only reads: pods, their
+   logs, events and metrics, Deployments, StatefulSets and volumes, and no Secret; the web console's superuser
+   terminal runs a shell with its token, so it can do no more. The init Job may write only the LLMClient
+   Ingresses that ``initialize_platform`` retargets; ``smarter-worker`` reads only its namespace, when it starts;
+   Celery Beat, the migrate Job and the backup mount no token. The inventory found one write left in the app: a
+   vectorstore's status view took a stalled deploy over, and created its cluster resources, in the request. It
+   now leaves that to Beat's check, on the infrastructure worker (``VectorstoreService.reconcile(take_over=...)``).
+   Step 4 gives each of them its own IAM role, ``<namespace>-smarter-<pod>-irsa``, trusted by that
+   ServiceAccount only, from a second inventory, of every AWS call. Every Route53, ACM and node group change
+   is ``smarter-worker-infrastructure``'s; the init Job also writes the platform's own DNS records
+   (``verify_dns_configuration``). The app reads the cluster's status and uses the environment's bucket
+   (profile images, Provider logos, static files); the worker uses only the data exports bucket. Celery Beat
+   and the migrate Job make no AWS call: they have no role, ``AWS_EC2_METADATA_DISABLED`` keeps boto3 from
+   asking the node for one, and the settings don't ask STS for credentials they don't use
+   (``Settings.uses_aws``, from ``SmarterPodCapabilities.aws``). Five actions that nothing called left the policy: Route53
+   ``DeleteHostedZone``, ``GetChange`` and ``ListHostedZonesByName``, ACM ``DeleteCertificate`` and EC2
+   ``DescribeRegions``. The deploy action derives each role's ARN from the shared one's, by
+   smarter-infrastructure's naming, so no secret was added. The backup's role may now save a log too large
+   to email, which it couldn't before.
+
+   A credential that has a Smarter Secret has the Secret as its only source. The 14 keys that the init Job
+   stores as Secrets (the built-in Providers', Google's, the search services' and the managed vector
+   databases') have no setting and no environment variable (issue #1099). The chart's ``bootstrapSecrets``
+   values become the Kubernetes Secret ``smarter-bootstrap-secrets``, which only the init Job mounts, as
+   files, at ``smarter_settings.bootstrap_secrets_dir``. ``manage.py initialize_bootstrap_secrets`` turns
+   each file into the Smarter admin's Secret of the file's name, and every service reads the Secret. Google
+   Maps' key has no fallback when its Secret is missing, and a Provider without a key says which Secret to
+   set.
+
+   Checking each credential's readers corrected phase 0 twice. ``smarter-worker-infrastructure`` sends email
+   (a custom domain's verification result), so it holds the SMTP credentials. Both workers sign what the
+   app verifies: an account contact's email carries an unsubscribe token signed with ``SECRET_KEY``. So
+   ``require_django_secret_key()`` still requires the key in the app, both workers and the init Job, and no
+   longer in Celery Beat and the migrate Job, which sign nothing. The Stripe keys are read by nothing, and
+   held by no pod.
 
 Phase 4, the egress proxy (Helm chart, smarter-infrastructure)
    Smokescreen in the namespace, in log-only mode, then enforcing, and the network policies of every pod
    but the tool worker narrowed to the proxy. The decisions on custom LLM endpoints and email are made
    before this phase.
 
+   Stage 1 is in the chart: ``egressProxy`` in ``values.yaml``, off by default, deploys Smokescreen
+   (``ghcr.io/stripe/smokescreen``, pinned by digest) with an ACL whose default rule reports: it allows
+   every host and logs the ones its allowlist doesn't list, with ``enforce_would_deny``. The allowlist is
+   seeded with the fixed hosts above. The pods present no client certificate, so every request gets the
+   default rule (``allow_missing_role``), and the log tells the pods apart by their addresses. The app,
+   both Django workers, Beat and the Jobs get ``HTTPS_PROXY``, ``HTTP_PROXY`` and ``NO_PROXY``; the tool
+   worker, the Extension worker and the bastion don't. Smokescreen refuses private addresses whatever the
+   action, so ``NO_PROXY`` sends the cluster's services, its api and the metadata service around it.
+   :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy` describes it.
+
+   Stage 2's allowlists are per workload, and Smokescreen tells its clients apart only by their TLS
+   client certificates. Either the pods present one, or each kind of pod gets a proxy of its own. The
+   week of stage 1's log decides how much the lists differ, and so which.
+
 Decisions for the maintainers
 -----------------------------
 1. Custom LLM endpoints: through the tool worker, or added to the allowlist when a manifest is applied.
-2. Email: SES's HTTPS api, closing 587, or 587 to SES only.
+   Decided: through the tool worker. An LLMClient's or LLMHost's custom endpoint is a host that a manifest
+   author chooses, like every other one that #1081 moved behind the runner, so the app's allowlist stays
+   fixed: the built-in providers only. Implemented (#1085): a Provider's ``base_url`` is the endpoint, and
+   ``smarter.apps.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
+   in-cluster endpoint stays in the app.
+2. Email: SES's HTTPS api, closing 587, or 587 to SES only. Decided: SES's HTTPS api, through the proxy,
+   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes.
 3. Whether phase 2 ships before phase 3. Decided: it did, because the tool worker contains extensions,
    the larger risk, and doesn't depend on the credential split.

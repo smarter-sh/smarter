@@ -9,13 +9,16 @@ with the live settings, so every test restores it.
 """
 
 import ast
+import asyncio
 import importlib
 import logging
 import os
 import re
 import sys
 import tempfile
+from datetime import timedelta
 from pathlib import Path
+from typing import Optional
 from unittest.mock import patch
 
 from pydantic import SecretStr
@@ -101,6 +104,30 @@ class TestEnvironmentSettings(SmarterTestBase):
             base_settings.CELERY_BROKER_URL,
         }
         self.assertEqual(len(locations), 3)
+
+    def test_redis_urls_use_the_redis_password(self):
+        """The broker's, RedBeat's and the caches' urls carry subsystem_redis_password, not a public default."""
+        # the settings are frozen, so the method that base_aws reads the password with is patched, on the class.
+        password = SecretStr("GeneratedRedisPassword1")
+        with patch.object(type(smarter_settings), "require_redis_password", return_value=password):
+            module = fresh_import("smarter.settings.base_aws")
+        urls = [
+            module.CELERY_BROKER_URL,
+            module.CELERY_REDBEAT_REDIS_URL,
+            module.CACHES["default"]["LOCATION"],
+            module.CACHES["sessions"]["LOCATION"],
+        ]
+        for url in urls:
+            self.assertTrue(url.startswith("redis://:GeneratedRedisPassword1@"), "the url doesn't use the password")
+        # the url is a module variable, never a Django setting, so the settings never show the password.
+        self.assertNotIn("default_redis_server", module.__all__)
+
+    def test_redis_password_is_quoted_in_the_urls(self):
+        """A password with characters that a url reserves is quoted, so that the url still parses."""
+        password = SecretStr("pa@ss%word")
+        with patch.object(type(smarter_settings), "require_redis_password", return_value=password):
+            module = fresh_import("smarter.settings.base_aws")
+        self.assertTrue(module.CELERY_BROKER_URL.startswith("redis://:pa%40ss%25word@"))
 
     def _assert_environment(self, environment: str, domain_fragment: str):
         module = fresh_import(f"smarter.settings.{environment}")
@@ -210,7 +237,9 @@ class TestOverridesInEveryEnvironment(SmarterTestBase):
         """In each environment's module, apply_overrides() comes after every assignment of a setting."""
         for environment in ENVIRONMENT_MODULES:
             with self.subTest(environment=environment):
-                path = Path(base_settings.__file__).parent / f"{environment}.py"
+                # base_settings is the package smarter/settings/base/, so its __init__.py is two levels down.
+                settings_directory = Path(base_settings.__file__).parents[1]
+                path = settings_directory / f"{environment}.py"
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 statements = tree.body
                 call_index = None
@@ -263,7 +292,7 @@ class TestBaseSettings(SmarterTestBase):
             vars(module).update(saved)
 
     def _reload_base_with_secret_key(self, secret_key: str) -> tuple[SmarterDictType, list[str]]:
-        """Re-execute base.py with the given smarter_settings.django_secret_key, capturing every log message it emits."""
+        """Re-execute the base settings' core module with the given django_secret_key, capturing every log message it emits."""
         with (
             patch.dict(os.environ),
             patch.object(sys, "argv", ["uvicorn", "smarter.asgi:application"]),
@@ -272,10 +301,10 @@ class TestBaseSettings(SmarterTestBase):
                 smarter_settings.model_copy(update={"django_secret_key": SecretStr(secret_key)}),
             ),
             patch("logging.config.dictConfig"),
-            self.assertLogs("smarter.settings.base", level=logging.DEBUG) as captured,
+            self.assertLogs("smarter.settings.base.core", level=logging.DEBUG) as captured,
         ):
             os.environ.pop("DJANGO_SECRET_KEY", None)
-            namespace = self._reload_preserving("smarter.settings.base")
+            namespace = self._reload_preserving("smarter.settings.base.core")
         return namespace, [record.getMessage() for record in captured.records]
 
     def test_configured_secret_key_is_never_logged(self):
@@ -323,6 +352,29 @@ class TestApplicationEntryPoints(SmarterTestBase):
         self.assertIn("websocket", module.application.app.application_mapping)
         self.assertEqual(module.__all__, ["application"])
 
+    def test_asgi_runs_the_startup_checks_without_an_event_loop(self):
+        """
+        Uvicorn imports asgi inside its event loop, where Django refuses to query the database.
+
+        The startup checks run in a thread of their own, which has no event loop, so that check_database can query.
+        """
+        loops_seen: list[Optional[asyncio.AbstractEventLoop]] = []
+
+        def record_event_loop(checks) -> dict[str, bool]:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+            loops_seen.append(loop)
+            return {}
+
+        async def import_asgi_in_an_event_loop() -> None:
+            fresh_import("smarter.asgi")
+
+        with patch("smarter.apps.infrastructure.startup.run_startup_checks", side_effect=record_event_loop):
+            asyncio.run(import_asgi_in_an_event_loop())
+        self.assertEqual(loops_seen, [None])
+
     def test_wsgi_application(self):
         """Wsgi wraps the django application with WhiteNoise."""
         module = fresh_import("smarter.wsgi")
@@ -343,14 +395,21 @@ class TestApplicationEntryPoints(SmarterTestBase):
             self.assertEqual(schedule["sync-infrastructure-inventory"]["options"], module.INFRASTRUCTURE)
             self.assertEqual(schedule["aggregate-charges"]["options"], module.OPERATIONAL)
             # beat sends a task by its registered name, which a typo would silently break.
-            from smarter.apps.llmclient.tasks import delete_orphan_dns_records
+            from smarter.apps.llmclient.tasks.delete_orphan_dns_records import (
+                delete_orphan_dns_records,
+            )
 
             self.assertEqual(schedule["delete-orphan-dns-records"]["task"], delete_orphan_dns_records.name)
             self.assertEqual(schedule["delete-orphan-dns-records"]["options"], module.INFRASTRUCTURE)
-            from smarter.lib.journal.tasks import prune_journal_blobs
+            from smarter.lib.journal.tasks.blobs import prune_journal_blobs
 
             self.assertEqual(schedule["prune-journal-blobs"]["task"], prune_journal_blobs.name)
             self.assertEqual(schedule["prune-journal-blobs"]["options"], module.OPERATIONAL)
+            from smarter.lib.journal.tasks.retention import prune_journal_entries
+
+            self.assertEqual(schedule["prune-journal-entries"]["task"], prune_journal_entries.name)
+            self.assertEqual(schedule["prune-journal-entries"]["schedule"], timedelta(days=1))
+            self.assertEqual(schedule["prune-journal-entries"]["options"], module.OPERATIONAL)
             for entry in schedule.values():
                 # the tasks of the Django apps, and of the framework's apps in smarter.lib, e.g. the journal.
                 self.assertTrue(entry["task"].startswith(("smarter.apps.", "smarter.lib.")))

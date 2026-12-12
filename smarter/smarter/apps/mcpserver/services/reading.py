@@ -38,7 +38,6 @@ from smarter.apps.mcpserver.models import (
 )
 from smarter.apps.mcpserver.services.indexing.indexes import (
     not_indexed_error,
-    queue_indexing,
     require_blog_index,
     require_index,
 )
@@ -403,11 +402,14 @@ def repositories_state(repositories: Sequence[ProjectRepository]) -> list[Reposi
     Return whether each repository is indexed, and queue those that are not for indexing.
 
     **Side effects:** one database query, and a Celery task queued for each repository that is not
-    indexed yet (see :func:`~smarter.apps.mcpserver.services.indexing.indexes.queue_indexing`).
+    indexed yet (see :func:`~smarter.apps.mcpserver.tasks.queue.queue_indexing`).
 
     :param repositories: The repositories, in the order to return them.
     :returns: One state per repository, in the same order.
     """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.mcpserver.tasks.queue import queue_indexing
+
     names = [repository.name for repository in repositories]
     indexes = {row.repository: row for row in RepositoryIndex.objects.filter(repository__in=names)}
 

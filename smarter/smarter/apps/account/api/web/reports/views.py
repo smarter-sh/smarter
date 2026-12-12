@@ -1,0 +1,240 @@
+"""
+The web console's account reports api: the Reports page's Users reports.
+
+- ``GET /api/web/account/reports/users/``: the user list, banded by account. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.AccountUsersQuery`: ``account``, a part of a company name.
+  The answer is an :class:`~smarter.apps.account.api.web.reports.contract.AccountUsersReport`.
+- ``GET /api/web/account/reports/accounts/``: the accounts that the user list's Account filter suggests. Its query
+  string is :class:`~smarter.apps.account.api.web.reports.contract.AccountChoicesQuery`: ``q``, the text typed so
+  far. The answer is an :class:`~smarter.apps.account.api.web.reports.contract.AccountChoices`.
+- ``GET /api/web/account/reports/user/<user profile id>/``: a user's detail. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.UserDetailQuery`: ``start`` and ``end`` (ISO dates). The
+  answer is a :class:`~smarter.apps.account.api.web.reports.contract.UserDetailReport`.
+- ``GET /api/web/account/reports/account-summary/``: the account summary, one row per account. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.AccountSummaryQuery`: ``month`` (YYYY-MM) and ``account``.
+  The answer is an :class:`~smarter.apps.account.api.web.reports.contract.AccountSummaryReport`.
+- ``GET /api/web/account/reports/account/<account id>/``: an account's detail. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.AccountDetailQuery`: ``start`` and ``end`` (ISO dates). The
+  answer is an :class:`~smarter.apps.account.api.web.reports.contract.AccountDetailReport`.
+
+Whom a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`: everyone, for a superuser; their
+account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
+summary has no accounts, and no account is found, for anyone but a superuser or an account's administrator.
+"""
+
+from http import HTTPStatus
+
+from django.http import HttpRequest, JsonResponse
+from pydantic import BaseModel, ValidationError
+
+from smarter.apps.account.api.web.reports.contract import (
+    AccountChoicesQuery,
+    AccountDetailQuery,
+    AccountSummaryQuery,
+    AccountUsersQuery,
+    UserDetailQuery,
+)
+from smarter.apps.account.reports.accounts import (
+    build_account_detail,
+    build_account_summary,
+    detail_account,
+)
+from smarter.apps.account.reports.users import (
+    build_account_choices,
+    build_user_detail,
+    build_users_report,
+    detail_profile,
+)
+from smarter.lib import logging
+from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
+from smarter.lib.typing import SmarterDictType
+
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
+
+INVALID_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} months."
+"""The answer to a detail's range that can't be reported, whichever rule it breaks.
+
+The message is fixed, rather than the exception's own, so that nothing of an exception ever reaches the response.
+"""
+
+
+def query_fields(request: HttpRequest, query_model: type[BaseModel]) -> SmarterDictType:
+    """
+    The fields of a request's query string that a query model has, by their aliases.
+
+    :param request: The request.
+    :param query_model: The query's model, e.g. :class:`AccountUsersQuery`.
+    :returns: Each of the model's fields that the query string has, and isn't empty. Any other is ignored.
+    """
+    retval: SmarterDictType = {}
+    for name, field in query_model.model_fields.items():
+        alias = field.alias or name
+        value = request.GET.get(alias)
+        if value:
+            retval[alias] = value
+    return retval
+
+
+def bad_request(error: ValidationError) -> JsonResponse:
+    """
+    The answer to an invalid query.
+
+    :param error: What was invalid.
+    :returns: A 400, with the messages.
+    """
+    messages = [detail["msg"] for detail in error.errors()]
+    retval = JsonResponse({"error": "; ".join(messages)}, status=HTTPStatus.BAD_REQUEST)
+    return retval
+
+
+def invalid_range() -> JsonResponse:
+    """The answer to a range that can't be reported: 400, with :data:`INVALID_RANGE`."""
+    retval = JsonResponse({"error": INVALID_RANGE}, status=HTTPStatus.BAD_REQUEST)
+    return retval
+
+
+def not_signed_in() -> JsonResponse:
+    """The answer to a request without a user profile: 401."""
+    retval = JsonResponse({"error": "Not signed in."}, status=HTTPStatus.UNAUTHORIZED)
+    return retval
+
+
+class AccountUsersView(SmarterAuthenticatedNeverCachedWebView):
+    """The user list, banded by account."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return the user list, as the signed-in user may see it.
+
+        :param request: The request, whose query string is the report's query.
+        :returns: The report, or 400 for an invalid query.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = AccountUsersQuery.model_validate(query_fields(request, AccountUsersQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        report = build_users_report(user_profile, query)
+        logger.debug("user list: %s users in %s accounts, scope %s", report.users, len(report.accounts), report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class AccountChoicesView(SmarterAuthenticatedNeverCachedWebView):
+    """The accounts that the user list's Account filter suggests."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return the accounts whose company name contains the text that the user typed.
+
+        :param request: The request, whose ``q`` is the text.
+        :returns: The accounts, or 400 for an invalid query.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = AccountChoicesQuery.model_validate(query_fields(request, AccountChoicesQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        choices = build_account_choices(user_profile, query)
+        return JsonResponse(choices.to_json(), status=HTTPStatus.OK)
+
+
+class UserDetailView(SmarterAuthenticatedNeverCachedWebView):
+    """A user's detail: their usage by month, and the resources that they own."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return a user's detail.
+
+        :param request: The request, whose query string is the report's range.
+        :param kwargs: ``user_profile_id``, the user's profile id.
+        :returns: The report, 400 for an invalid query, or 404 if the signed-in user may not see the user.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        user_profile_id: int = kwargs["user_profile_id"]
+        profile = detail_profile(user_profile, user_profile_id)
+        if profile is None:
+            return JsonResponse({"error": f"User {user_profile_id} not found."}, status=HTTPStatus.NOT_FOUND)
+        try:
+            query = UserDetailQuery.model_validate(query_fields(request, UserDetailQuery))
+            report = build_user_detail(user_profile, profile, query)
+        except ValidationError as e:
+            return bad_request(e)
+        except UsageQueryError:
+            logger.debug("detail of user profile %s: a range that can't be reported", profile.pk)
+            return invalid_range()
+        logger.debug("detail of user profile %s, scope %s", profile.pk, report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class AccountSummaryView(SmarterAuthenticatedNeverCachedWebView):
+    """The account summary: one row per account, with its usage in one month."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return the account summary, as the signed-in user may see it.
+
+        :param request: The request, whose query string is the month and the Account filter.
+        :returns: The report, or 400 for an invalid query.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = AccountSummaryQuery.model_validate(query_fields(request, AccountSummaryQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        report = build_account_summary(user_profile, query)
+        logger.debug("account summary of %s: %s accounts, scope %s", report.month, len(report.accounts), report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class AccountDetailView(SmarterAuthenticatedNeverCachedWebView):
+    """An account's detail: its attributes, users, resources, recent activity and usage by month."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return an account's detail.
+
+        :param request: The request, whose query string is the report's range.
+        :param kwargs: ``account_id``, the account's id.
+        :returns: The report, 400 for an invalid query, or 404 if the signed-in user may not see the account.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        account_id: int = kwargs["account_id"]
+        account = detail_account(user_profile, account_id)
+        if account is None:
+            return JsonResponse({"error": f"Account {account_id} not found."}, status=HTTPStatus.NOT_FOUND)
+        try:
+            query = AccountDetailQuery.model_validate(query_fields(request, AccountDetailQuery))
+            report = build_account_detail(user_profile, account, query)
+        except ValidationError as e:
+            return bad_request(e)
+        except UsageQueryError:
+            logger.debug("detail of account %s: a range that can't be reported", account.pk)
+            return invalid_range()
+        logger.debug("detail of account %s, scope %s", account.pk, report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+__all__ = [
+    "AccountChoicesView",
+    "AccountDetailView",
+    "AccountSummaryView",
+    "AccountUsersView",
+    "UserDetailView",
+    "INVALID_RANGE",
+    "bad_request",
+    "invalid_range",
+    "not_signed_in",
+    "query_fields",
+]

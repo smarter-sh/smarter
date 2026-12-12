@@ -5,6 +5,9 @@
 #                  (repeat: N sets the value repeated N times, for strings that are too long)
 #   path + delete: remove the key at the dotted path
 #   body:          post this text instead of a manifest
+#   fetch:         how the image urls' availability check is answered, without a request:
+#                  status: N (an HTTP error) or contentType: T (HTTP 200 with that type).
+#                  By default, the test runner answers every url with an image.
 # and expects the HTTP status, and a description that contains every string in expect.
 # A client error must never be a 500, nor ask for a bug report.
 
@@ -205,12 +208,14 @@
   expect: ["appLogoUrl", "'ftp//broken' is not valid"]
 - name: logo_url_unavailable
   path: spec.config.styles.appLogoUrl
-  value: https://cdn.smarter.sh/images/this-image-does-not-exist.png
+  value: https://cdn.example.com/images/this-image-does-not-exist.png
+  fetch: { status: 403 }
   status: 400
   expect: ["appLogoUrl", "is not available", "HTTP 403"]
 - name: logo_url_is_a_web_page
   path: spec.config.styles.appLogoUrl
-  value: https://smarter.sh/
+  value: https://www.example.com/
+  fetch: { contentType: text/html }
   status: 400
   expect: ["appLogoUrl", "not an image"]
 - name: subdomain_set

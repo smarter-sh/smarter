@@ -178,6 +178,19 @@ skills/smarter-sphinx-docs/scripts/security-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/security/network-traffic.svg -o <scratchpad>/network-traffic.png
 ```
 
+The stack diagram, `docs/source/_static/smarter-stack.svg`, at the top of
+`docs/source/smarter-platform.rst`, shows every layer of a deployed platform:
+the chart's pods, the environment's subsystems (the chart's dependencies), the
+cluster's subsystems, the node groups and EKS add-ons, the VPC and the AWS
+services outside it. [scripts/stack-diagram.py](scripts/stack-diagram.py) draws
+it, with the same `Diagram` class. Update it when a pod, a chart dependency, a
+cluster-wide Helm release, a node group or an add-on is added or removed:
+
+```console
+skills/smarter-sphinx-docs/scripts/stack-diagram.py
+rsvg-convert -w 1875 docs/source/_static/smarter-stack.svg -o <scratchpad>/smarter-stack.png
+```
+
 The tool runner's diagram, `docs/source/_static/tool-runner.svg`, at the top of
 `docs/source/smarter-resources/llmtool/runner.rst`, shows how an LLM tool call is
 resolved in the app, run by the tool runner (`smarter.apps.llmtool.runner`) and
@@ -189,6 +202,48 @@ runner (`TOOL_EXECUTORS`), or the runner moves into a worker (ADR-038):
 ```console
 skills/smarter-sphinx-docs/scripts/tool-runner-diagram.py
 rsvg-convert -w 1875 docs/source/_static/tool-runner.svg -o <scratchpad>/tool-runner.png
+```
+
+The three diagrams of ADR-038's phase 0, `docs/source/adr/038-tool-isolation-and-egress.rst`,
+are in `docs/source/_static/adr-038/`: the credentials each workload holds and uses (a matrix),
+who writes to the cluster and the cloud, and the hosts each process contacts.
+[scripts/adr-038-diagrams.py](scripts/adr-038-diagrams.py) draws them, with the same `Diagram`
+class. Update them when a workload's credentials, Kubernetes or AWS calls, or outbound hosts
+change, or when a phase of ADR-038 changes what they show:
+
+```console
+skills/smarter-sphinx-docs/scripts/adr-038-diagrams.py
+rsvg-convert -w 1875 docs/source/_static/adr-038/credentials.svg -o <scratchpad>/credentials.png
+```
+
+ADR-030's two diagrams, `docs/source/adr/030-task-queues.rst`, are in
+`docs/source/_static/adr-030/`: the queues as built (who sends tasks, the three queues, each
+worker, and the tasks that still sleep), and who can reach Redis and what that allows.
+[scripts/adr-030-diagrams.py](scripts/adr-030-diagrams.py) draws them. Update them when a task,
+a queue, a worker, a Beat entry or Redis's access control changes, or a security rule of
+ADR-030 is implemented. ADR-016's map of the security controls, `docs/source/adr/016-security.rst`,
+is `docs/source/_static/adr-016/controls.svg`, drawn by
+[scripts/adr-016-diagrams.py](scripts/adr-016-diagrams.py) from its `CONTROLS` list. Update it
+when a security control is added or a gap closes, with the ADR's inventory:
+
+```console
+skills/smarter-sphinx-docs/scripts/adr-030-diagrams.py
+skills/smarter-sphinx-docs/scripts/adr-016-diagrams.py
+rsvg-convert -w 1875 docs/source/_static/adr-030/queues.svg -o <scratchpad>/queues.png
+```
+
+The Proxy page, `docs/source/smarter-resources/smarter-proxy.rst`, is the landing page of the
+Proxy as a product of its own: an organization can install Smarter for the Proxy alone. Its five
+illustrations, in `docs/source/_static/proxy/`, are redrawn from the blog post "Getting Started
+With the Smarter Proxy", in its look: one route for every team's traffic, the six steps on every
+request (the page's How It Works, in the same order), what you control, sample budgets, and the
+platform's layers above the Proxy. [scripts/proxy-diagrams.py](scripts/proxy-diagrams.py) draws
+them. Update them when the Proxy's steps, controls or the layers above it change. Prices and
+hosting offers from the blog post stay out of the docs:
+
+```console
+skills/smarter-sphinx-docs/scripts/proxy-diagrams.py
+rsvg-convert -w 1680 docs/source/_static/proxy/six-steps.svg -o <scratchpad>/six-steps.png
 ```
 
 - **List only what's published.** Check each package on its registry before you

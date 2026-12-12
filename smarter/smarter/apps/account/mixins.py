@@ -8,7 +8,8 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 from rest_framework.exceptions import AuthenticationFailed
 
-from smarter.common.exceptions import SmarterBusinessRuleViolation
+from smarter.apps.account.caching import get_cached_account_for_user
+from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -24,7 +25,6 @@ from .serializers import (
     UserMiniSerializer,
     UserProfileSerializer,
 )
-from .utils import get_cached_account_for_user
 
 UserType = Union[AnonymousUser, User, None]
 AccountNumberType = Optional[str]
@@ -290,7 +290,7 @@ class AccountMixin(SmarterHelperMixin):
                         "could not find an account for user %s during lazy loading. This should not happen.",
                         self._user,
                     )
-                    raise SmarterBusinessRuleViolation(
+                    raise SmarterBusinessRuleViolationError(
                         f"Could not find an account for user {self._user} during lazy loading."
                     ) from e
                 except Account.MultipleObjectsReturned:
@@ -314,7 +314,7 @@ class AccountMixin(SmarterHelperMixin):
                             self._user,
                             self._account,
                         )
-                        raise SmarterBusinessRuleViolation(
+                        raise SmarterBusinessRuleViolationError(
                             f"Could not find a user_profile for user {self._user} and account {self._account} during lazy loading."
                         ) from e
                 return self._account
@@ -344,7 +344,7 @@ class AccountMixin(SmarterHelperMixin):
         management of user_profile.
         """
         if isinstance(self._account, Account) and account is not None:
-            raise SmarterBusinessRuleViolation(f"Account is already set to {self._account}. It is now immutable.")
+            raise SmarterBusinessRuleViolationError(f"Account is already set to {self._account}. It is now immutable.")
         self._account = account
         self._user_profile = None
         if not account:
@@ -358,12 +358,12 @@ class AccountMixin(SmarterHelperMixin):
                 self._am_ready = True
                 self._am_log_ready_status()
             except UserProfile.DoesNotExist as e:
-                raise SmarterBusinessRuleViolation(
+                raise SmarterBusinessRuleViolationError(
                     f"User {self._user} is not associated with the account {account.account_number}."
                 ) from e
             # this should actually happen.
             if not self._user_profile:
-                raise SmarterBusinessRuleViolation(
+                raise SmarterBusinessRuleViolationError(
                     f"User {self._user} is not associated with the account {self._account.account_number if isinstance(self._account, Account) else "unknown account"}."
                 )
 
@@ -388,7 +388,7 @@ class AccountMixin(SmarterHelperMixin):
         :rtype: None
         """
         if isinstance(self._account, Account):
-            raise SmarterBusinessRuleViolation(f"Account is already set to {self._account}. It is now immutable.")
+            raise SmarterBusinessRuleViolationError(f"Account is already set to {self._account}. It is now immutable.")
         if not account_number:
             self._account = None
             self._user_profile = None
@@ -441,7 +441,7 @@ class AccountMixin(SmarterHelperMixin):
         :rtype: None
         """
         if isinstance(self._user, User):
-            raise SmarterBusinessRuleViolation(f"User is already set to {self._user}. It is now immutable.")
+            raise SmarterBusinessRuleViolationError(f"User is already set to {self._user}. It is now immutable.")
         self._user = user
         if not user:
             self._account = None
@@ -449,13 +449,13 @@ class AccountMixin(SmarterHelperMixin):
             return
         if not isinstance(user, User):
             # an AnonymousUser has no UserProfile.
-            raise SmarterBusinessRuleViolation(f"User {self._user} does not belong to any account.")
+            raise SmarterBusinessRuleViolationError(f"User {self._user} does not belong to any account.")
         try:
             self._user_profile = UserProfile.get_cached_object(user=user)
             self._am_ready = True
             self._am_log_ready_status()
         except UserProfile.DoesNotExist as e:
-            raise SmarterBusinessRuleViolation(f"User {self._user} does not belong to any account.") from e
+            raise SmarterBusinessRuleViolationError(f"User {self._user} does not belong to any account.") from e
         except UserProfile.MultipleObjectsReturned:
             logger.info(
                 "found multiple user_profiles for user %s during lazy loading. Cannot lazily initialize user_profile from User.",
@@ -486,7 +486,7 @@ class AccountMixin(SmarterHelperMixin):
                     self._am_log_ready_status()
                     return self._user_profile
                 except UserProfile.DoesNotExist as e:
-                    raise SmarterBusinessRuleViolation(
+                    raise SmarterBusinessRuleViolationError(
                         f"User {self._user} does not belong to the account {self._account.account_number}."
                     ) from e
             if isinstance(self._user, User):
@@ -528,7 +528,7 @@ class AccountMixin(SmarterHelperMixin):
         :rtype: None
         """
         if isinstance(self._user_profile, UserProfile):
-            raise SmarterBusinessRuleViolation(
+            raise SmarterBusinessRuleViolationError(
                 f"UserProfile is already set to {self._user_profile}. It is now immutable."
             )
         self._user_profile = user_profile

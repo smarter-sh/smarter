@@ -64,7 +64,7 @@ never deploy an LLMClient for real to try (see `smarter-infrastructure-safety`).
 ## The containers don't see your edits
 
 There's **no bind mount** of the source. (Docker Compose mounts only `overrides/`, read-only, at
-`/home/smarter_user/overrides/`: the local overrides of Django settings, which `smarter.settings.overrides`
+`/home/smarter_user/overrides/`: the local overrides of Django settings, which `smarter.settings.utils.overrides`
 applies. A change to it needs only a restart.) Edits on the host do nothing until they
 reach the containers, which can drift far behind the host, by dozens of files
 and unapplied migrations. Celery tasks run in the workers, so a stale worker runs
@@ -177,7 +177,7 @@ image on an isolated network:
 1. `docker network create smarter-newcomer`, then throwaway `mariadb:latest` and
    `redis:latest` (`--requirepass smarter`) on it, with
    `--network-alias smarter-mariadb` and `--network-alias smarter-redis`. The
-   hostnames are hard-coded in `settings/base.py`, so the aliases redirect
+   hostnames are hard-coded in `settings/base/`, so the aliases redirect
    everything.
 2. Grant `smarter` all privileges, as `docker-init` does, and pass
    `SMARTER_SUBSYSTEM_SQL_ROOT_PASSWORD`: `initialize_platform` creates the Stackademy

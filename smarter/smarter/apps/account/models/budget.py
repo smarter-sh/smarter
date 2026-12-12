@@ -33,7 +33,6 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Optional, Union
 
 from cache_results import cache_results
-from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models import Q
@@ -51,6 +50,7 @@ from smarter.lib import logging
 from smarter.lib.django.models import MetaDataModel, TimestampedModel
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.manifest.record_locator import models_by_record_locator_prefix
 from smarter.lib.typing import SmarterDictType
 
 from .charge import Actuals, get_actuals
@@ -63,11 +63,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 LOCK_CACHE_TIMEOUT = 60  # seconds. Locks also invalidate it when they are created or removed.
 
 
-class SmarterChargeAuthorizationFailed(SmarterException):
+class SmarterChargeAuthorizationError(SmarterException):
     """Exception raised when a charge authorization fails."""
 
 
-class SmarterBudgetExceeded(SmarterChargeAuthorizationFailed):
+class SmarterBudgetExceededError(SmarterChargeAuthorizationError):
     """
     A budget's resource lock forbids charges to a resource.
 
@@ -174,12 +174,23 @@ def resource_locators_for(resource: Union[str, User, TimestampedModel]) -> list[
 
 
 def resolve_resource(resource_locator: str) -> Optional[TimestampedModel]:
-    """The model instance of a record locator, e.g. "llmclient-rc2x", or None."""
+    """
+    The model instance of a record locator, e.g. "llmclient-rc2x", or None.
+
+    The model is looked up in :func:`~smarter.lib.manifest.record_locator.models_by_record_locator_prefix`,
+    which is built once per process, rather than by scanning every installed model on each call.
+
+    :param resource_locator: The record locator.
+    :returns: The instance, or None if the prefix names no TimestampedModel, or the row doesn't exist.
+    """
     prefix = resource_locator.split("-", 1)[0]
-    for model in apps.get_models():
-        if model.__name__.lower() == prefix and issubclass(model, TimestampedModel):
-            return model.get_object_by_locator(resource_locator)
-    return None
+    model = models_by_record_locator_prefix().get(prefix)
+    if model is None:
+        return None
+    if not issubclass(model, TimestampedModel):
+        return None
+    instance = model.get_object_by_locator(resource_locator)
+    return instance
 
 
 # pylint: disable=too-many-return-statements
@@ -680,7 +691,7 @@ def charge_authorization(resource_locator: Union[list[str], str], on_behalf_of: 
     :param resource_locator: A list of resource locators or a single resource locator that may be used by the custom implementation.
     :param on_behalf_of: An optional object representing the entity on whose behalf the charge is being authorized.
     :return: True if the charge is authorized.
-    :raises SmarterBudgetExceeded: if a budget's resource lock forbids charges to one of them.
+    :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to one of them.
     """
     if isinstance(resource_locator, str):
         resource_locator = [resource_locator]
@@ -691,7 +702,7 @@ def charge_authorization(resource_locator: Union[list[str], str], on_behalf_of: 
         message = get_resource_lock_message(resource)
         if message:
             charge_declined.send(sender=charge_authorization, record_locator=resource, charge=on_behalf_of)
-            raise SmarterBudgetExceeded(message, resource_locator=resource)
+            raise SmarterBudgetExceededError(message, resource_locator=resource)
         charge_authorized.send(sender=charge_authorization, record_locator=resource, charge=on_behalf_of)
     return True
 
@@ -745,8 +756,8 @@ __all__ = [
     "BudgetUnit",
     "ResourceConstraint",
     "ResourceLock",
-    "SmarterBudgetExceeded",
-    "SmarterChargeAuthorizationFailed",
+    "SmarterBudgetExceededError",
+    "SmarterChargeAuthorizationError",
     "charge_authorization",
     "evaluate_budgets",
     "evaluate_resource_constraints",

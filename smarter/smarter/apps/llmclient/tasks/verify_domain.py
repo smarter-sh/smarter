@@ -38,9 +38,9 @@ Task execution, verification attempts, and results are logged using the smarter 
 Usage
 -----
 
-Import this module and call the Celery task as needed to asynchronously verify an llmclient domain:
+Queue it with :func:`smarter.apps.llmclient.tasks.queue.queue_verify_domain`, never with ``.delay()`` (issue #1098):
 
-    verify_domain.delay(domain_name, record_type, llmclient_id, activate_llmclient, hosted_zone_id, task_id)
+    queue_verify_domain(domain_name, record_type, llmclient_id, activate_llmclient, hosted_zone_id, task_id, attempt, countdown)
 
 Raises
 ------
@@ -54,7 +54,7 @@ from typing import Optional
 
 import dns.resolver
 
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.signals import (
     llmclient_dns_failed,
@@ -67,8 +67,6 @@ from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
-
-from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
@@ -225,6 +223,10 @@ def verify_domain(
     Exception
         Any exception raised during the verification process will trigger a retry according to Celery settings.
     """
+    from smarter.apps.llmclient.tasks import (
+        queue,  # pylint: disable=import-outside-toplevel
+    )
+
     if not is_taskable():
         return False
     task_id = task_id or verify_domain.request.id
@@ -253,16 +255,14 @@ def verify_domain(
 
     if result == DomainCheck.PENDING and attempt + 1 < VERIFY_DOMAIN_MAX_ATTEMPTS:
         # check again later, without blocking this worker while the DNS record propagates.
-        verify_domain.apply_async(
-            kwargs={
-                "domain_name": domain_name,
-                "record_type": record_type,
-                "llmclient_id": llmclient_id,
-                "activate_llmclient": activate_llmclient,
-                "hosted_zone_id": hosted_zone_id,
-                "task_id": task_id,
-                "attempt": attempt + 1,
-            },
+        queue.queue_verify_domain(
+            domain_name,
+            record_type,
+            llmclient_id,
+            activate_llmclient,
+            hosted_zone_id,
+            task_id,
+            attempt=attempt + 1,
             countdown=VERIFY_DOMAIN_INTERVAL,
         )
         return None

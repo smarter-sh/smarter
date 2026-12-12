@@ -18,6 +18,14 @@ Topics
 
 .. autopydantic_model:: smarter.common.conf.settings.platform.PlatformSettings
 
+.. autoclass:: smarter.common.const.SmarterKubernetesPodKinds
+   :members:
+   :no-index:
+
+.. autoclass:: smarter.common.const.SmarterPodCapabilities
+   :members:
+   :no-index:
+
 .. autopydantic_model:: smarter.common.conf.settings.domains.DomainSettings
 
 .. autopydantic_model:: smarter.common.conf.settings.aws.AwsSettings
@@ -46,6 +54,9 @@ Helpers
 -------
 
 .. automodule:: smarter.common.conf.util
+   :members:
+
+.. automodule:: smarter.common.conf.credentials
    :members:
 
 The environment

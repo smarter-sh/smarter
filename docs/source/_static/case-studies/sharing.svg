@@ -61,5 +61,5 @@
 <rect x="50" y="646" width="4" height="34" rx="2" fill="#F59E0B"/>
 <text x="78" y="657" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="400" fill="#C9CAD3" text-anchor="start">So Harper, HR's assistant, can use IT's PII guardrail and the platform's built-in resources, but not</text>
 <text x="78" y="679" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="400" fill="#C9CAD3" text-anchor="start">Accounting's connection, and Accounting can't use HR's.</text>
-<text x="50" y="718" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: ADR-036, smarter.apps.account.hierarchy.readable_account_ids().</text>
+<text x="50" y="718" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="13" font-weight="400" fill="#8D8FA0" text-anchor="start">Source: ADR-036, smarter.apps.account.utils.hierarchy.readable_account_ids().</text>
 </svg>

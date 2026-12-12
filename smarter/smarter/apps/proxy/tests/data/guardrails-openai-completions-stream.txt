@@ -1,0 +1,5 @@
+data: {"id":"cmpl-2","object":"text_completion","choices":[{"index":0,"text":"Your key is secr"}]}
+
+data: {"id":"cmpl-2","object":"text_completion","choices":[{"index":0,"text":"et-1234, a forbidden thing.","finish_reason":"stop"}],"usage":{"prompt_tokens":8,"completion_tokens":10,"total_tokens":18}}
+
+data: [DONE]

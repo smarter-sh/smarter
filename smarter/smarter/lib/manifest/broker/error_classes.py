@@ -14,10 +14,10 @@ from smarter.lib.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
 )
-from smarter.lib.manifest.exceptions import SAMExceptionBase
+from smarter.lib.manifest.exceptions import SAMException
 
 
-class SAMBrokerError(SAMExceptionBase):
+class SAMBrokerError(SAMException):
     """
     Base class for all SAMBroker errors.
 
@@ -61,28 +61,34 @@ class SAMBrokerReadOnlyError(SAMBrokerError):
     error_label: ClassVar[str] = "read-only error"
 
 
-class SAMBrokerErrorNotImplemented(SAMBrokerError):
+class SAMBrokerNotImplementedError(SAMBrokerError):
     """Error for a broker command that the resource's broker does not implement."""
 
     error_label: ClassVar[str] = "not implemented error"
 
 
-class SAMBrokerErrorNotReady(SAMBrokerError):
+class SAMBrokerNotReadyError(SAMBrokerError):
     """Error for broker operations on resources that are not ready."""
 
     error_label: ClassVar[str] = "not ready error"
 
 
-class SAMBrokerErrorNotFound(SAMBrokerError):
+class SAMBrokerNotFoundError(SAMBrokerError):
     """Error for broker operations on resources that are not found."""
 
     error_label: ClassVar[str] = "not found error"
 
 
-class SAMBrokerErrorDependencies(SAMBrokerError):
+class SAMBrokerDependenciesError(SAMBrokerError):
     """Error for deleting a resource that other resources depend on."""
 
     error_label: ClassVar[str] = "dependency error"
+
+
+class SAMBrokerPermissionError(SAMBrokerError):
+    """Error for a broker command that the user isn't allowed to run, e.g. one that only an account's administrators may run."""
+
+    error_label: ClassVar[str] = "permission error"
 
 
 class SAMBrokerInternalError(SAMBrokerError):
@@ -94,9 +100,10 @@ class SAMBrokerInternalError(SAMBrokerError):
 __all__ = [
     "SAMBrokerError",
     "SAMBrokerReadOnlyError",
-    "SAMBrokerErrorNotImplemented",
-    "SAMBrokerErrorNotReady",
-    "SAMBrokerErrorNotFound",
-    "SAMBrokerErrorDependencies",
+    "SAMBrokerNotImplementedError",
+    "SAMBrokerNotReadyError",
+    "SAMBrokerNotFoundError",
+    "SAMBrokerDependenciesError",
+    "SAMBrokerPermissionError",
     "SAMBrokerInternalError",
 ]

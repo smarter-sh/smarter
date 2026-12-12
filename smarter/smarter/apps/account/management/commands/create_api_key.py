@@ -36,13 +36,13 @@ from typing import Optional
 
 from django.core.management.base import CommandError
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.management.lookups import (
     get_account,
     get_user,
     get_user_profile,
 )
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import get_cached_admin_user_for_account
 from smarter.common.utils import to_snake_case
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.drf.models import SmarterAuthToken

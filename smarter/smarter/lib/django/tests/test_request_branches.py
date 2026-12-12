@@ -228,8 +228,17 @@ class TestSmarterRequestBranches(TestAccountMixin):
     def test_unextractable_root_domain(self):
         srm = self.srm("http://localhost:9357/dashboard/")
         with patch.object(SmarterRequestMixin, "url", new_callable=PropertyMock, return_value="http://123/"):
-            with patch(f"{MODULE}.tldextract.extract", return_value=MagicMock(domain="", suffix="")):
+            with patch(f"{MODULE}.extract_domain", return_value=MagicMock(domain="", suffix="")):
                 self.assertIsNone(srm.root_domain)
+
+    def test_root_domain_needs_no_network(self):
+        """The public suffix list is tldextract's own snapshot: nothing is downloaded from publicsuffix.org (#1085)."""
+        srm = self.srm("http://localhost:9357/dashboard/")
+        url = "https://hr.3141-5926-5359.alpha.api.example.co.uk/llm-client/"
+        with patch("socket.socket", side_effect=AssertionError("no network")):
+            with patch.object(SmarterRequestMixin, "url", new_callable=PropertyMock, return_value=url):
+                self.assertEqual(uncached("root_domain")(srm), "example.co.uk")
+                self.assertEqual(uncached("subdomain")(srm), "hr.3141-5926-5359.alpha.api")
 
     def test_amnesty_url_is_not_qualified(self):
         srm = self.srm("http://localhost:9357/dashboard/")

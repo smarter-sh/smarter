@@ -10,14 +10,15 @@ from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
 from smarter.apps.account.contract.models import ACCOUNT_API_MODELS
-from smarter.apps.account.data_export import DATA_EXPORT_API_MODELS
-from smarter.apps.account.token_usage import TOKEN_USAGE_API_MODELS
+from smarter.apps.account.pricing.token_usage import TOKEN_USAGE_API_MODELS
+from smarter.apps.account.utils.data_export import DATA_EXPORT_API_MODELS
 from smarter.apps.api.v1.contract.const import JSON_SCHEMA_DIALECT
 from smarter.apps.api.v1.contract.models import (
     CLI_API_MODELS,
     CliApiApplied,
     CliApiDocuments,
     CliApiGet,
+    CliApiLogs,
     CliApiPrompt,
     CliApiResource,
     CliApiStatus,
@@ -154,6 +155,7 @@ def cli_schemas() -> tuple[dict[str, OpenApiSchema], list[str]]:
     schemas["CliApiVersionResponse"] = envelope(ref(CliApiVersion.__name__), "The response of version.")
     schemas["CliApiWhoamiResponse"] = envelope(ref(CliApiWhoami.__name__), "The response of whoami.")
     schemas["CliApiPromptResponse"] = envelope(ref(CliApiPrompt.__name__), "The response of prompt.")
+    schemas["CliApiLogsResponse"] = envelope(ref(CliApiLogs.__name__), "The response of logs.")
     schemas["CliApiDocumentsResponse"] = envelope(ref(CliApiDocuments.__name__), "The response of documents.")
     schemas["CliApiResourcesResponse"] = envelope(
         {"type": "array", "items": ref(CliApiResource.__name__)}, "The response of resources."

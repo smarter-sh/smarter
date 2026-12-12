@@ -9,9 +9,9 @@ from http import HTTPStatus
 from django import forms, http
 from django.utils.translation import gettext_lazy as _
 
+from smarter.apps.account.caching import get_cached_avatar_url
+from smarter.apps.account.console.profile_selection import selected_user_profile_id
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.profile_selection import selected_user_profile_id
-from smarter.apps.account.utils import get_cached_avatar_url
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -70,7 +70,7 @@ class ProfileImageView(SmarterAuthenticatedNeverCachedWebView):
         Return the authenticated user's UserProfile, fresh from the database, since it is saved.
 
         It is the profile that the user chose in the user menu, for this session, else their newest.
-        See :mod:`smarter.apps.account.profile_selection`. The view's setup has already refused a user
+        See :mod:`smarter.apps.account.console.profile_selection`. The view's setup has already refused a user
         without one.
 
         :param request: The request, whose user owns the profile image.

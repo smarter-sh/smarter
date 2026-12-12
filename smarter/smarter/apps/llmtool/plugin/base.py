@@ -6,9 +6,10 @@ import copy
 import datetime
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import cached_property
-from typing import Any, Iterator, Optional, Type, TypeVar, Union
+from typing import Any, Optional, Type, TypeVar, Union
 
 # 3rd party stuff
 import yaml
@@ -427,7 +428,7 @@ class PluginBase(ABC, AccountMixin):
         self._plugin_prompt = None
 
     @contextmanager
-    def cached_rows_refreshed_on_failure(self) -> Iterator[None]:
+    def cached_rows_refreshed_on_failure(self) -> Generator[None]:
         """
         Refresh this plugin's cached rows if the block raises, then raise again.
 

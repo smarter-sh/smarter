@@ -38,7 +38,7 @@ class TestI18nSettings(SmarterTestBase):
     def test_locale_middleware_order(self):
         """SmarterLocaleMiddleware comes after AuthenticationMiddleware and before CommonMiddleware."""
         middleware = list(settings.MIDDLEWARE)
-        locale = middleware.index("smarter.apps.account.middleware.SmarterLocaleMiddleware")
+        locale = middleware.index("smarter.apps.account.console.middleware.SmarterLocaleMiddleware")
         self.assertNotIn("django.middleware.locale.LocaleMiddleware", middleware)
         self.assertLess(middleware.index("django.contrib.sessions.middleware.SessionMiddleware"), locale)
         self.assertLess(middleware.index("django.contrib.auth.middleware.AuthenticationMiddleware"), locale)

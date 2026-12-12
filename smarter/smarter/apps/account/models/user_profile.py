@@ -19,7 +19,7 @@ from django.templatetags.static import static
 from django.utils import translation
 
 # our stuff
-from smarter.apps.account.profile_selection import selected_user_profile_id
+from smarter.apps.account.console.profile_selection import selected_user_profile_id
 from smarter.apps.account.signals import new_user_created
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
@@ -491,7 +491,7 @@ class UserProfile(MetaDataModel):
         """
         if not UserProfile.user.is_cached(self):  # type: ignore[attr-defined]
             # pylint: disable=import-outside-toplevel
-            from smarter.apps.account.utils import get_cached_user_for_user_id
+            from smarter.apps.account.caching import get_cached_user_for_user_id
 
             self.user = get_cached_user_for_user_id(user_id=self.user_id)  # type: ignore[attr-defined]
         return self.user
@@ -600,7 +600,7 @@ class UserProfile(MetaDataModel):
 
         This method finds the first administrator of the account, by ``is_account_admin`` or ``User.is_staff``. If
         there is none, it returns the first available user. If the account has no users, it creates an administrator
-        of the account's own, with :func:`~smarter.apps.account.utils.get_cached_admin_user_for_account`, and never
+        of the account's own, with :func:`~smarter.apps.account.caching.get_cached_admin_user_for_account`, and never
         adds the platform's admin to it.
 
         :param account: Instance of :class:`Account`. The account for which to find the designated user.
@@ -652,7 +652,7 @@ class UserProfile(MetaDataModel):
             # an account without members gets an administrator of its own, never the platform's admin, who would
             # otherwise belong to every such account.
             # pylint: disable=C0415
-            from smarter.apps.account.utils import get_cached_admin_user_for_account
+            from smarter.apps.account.caching import get_cached_admin_user_for_account
 
             admin_user = get_cached_admin_user_for_account(account=account)  # type: ignore[arg-type]
             logger.warning(
@@ -670,8 +670,8 @@ class UserProfile(MetaDataModel):
 
         A user with more than one UserProfile can choose which one the console acts as, with the user
         menu's **Change Profile** item, which stores its id in the session. For the length of a request,
-        the id is in :data:`~smarter.apps.account.profile_selection.selected_user_profile_id`. See
-        :mod:`smarter.apps.account.profile_selection`.
+        the id is in :data:`~smarter.apps.account.console.profile_selection.selected_user_profile_id`. See
+        :mod:`smarter.apps.account.console.profile_selection`.
 
         :param user_id: The primary key of the user whose profile is being resolved.
         :type user_id: Optional[int]

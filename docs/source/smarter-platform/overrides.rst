@@ -60,7 +60,7 @@ environment.
    A setting that you put in ``overrides/settings.yaml`` changes your own computer only. To change
    alpha or prod, change the Helm values that their deployment uses.
 
-The same code applies both: :mod:`smarter.settings.overrides`. ``DJANGO_*`` variables work locally too, in
+The same code applies both: :mod:`smarter.settings.utils.overrides`. ``DJANGO_*`` variables work locally too, in
 ``.env``.
 
 How overrides overwrite Smarter's settings
@@ -70,7 +70,7 @@ Django reads one settings module, named by ``DJANGO_SETTINGS_MODULE``: ``smarter
 computer, ``smarter.settings.prod`` in prod, and so on. Each of those modules builds on the ones before it,
 and your overrides come last. From lowest to highest priority:
 
-1. ``smarter/settings/base.py``, Smarter's settings for every environment.
+1. ``smarter/settings/base/``, Smarter's settings for every environment.
 2. ``smarter/settings/base_aws.py``, Smarter's settings for the environments on AWS. Local development
    skips it.
 3. The environment's own module: ``local.py``, ``alpha.py``, ``beta.py``, ``next.py`` or ``prod.py``.
@@ -119,7 +119,7 @@ This is for your own computer only. See the note at the top of this page.
       docker compose restart smarter-api smarter-worker smarter-worker-infrastructure smarter-beat
 
 Docker Compose mounts ``overrides/`` read-only at ``/home/smarter_user/overrides/`` in those four
-containers, which is where :mod:`smarter.settings.overrides` looks for ``settings.yaml``. A missing file is not
+containers, which is where :mod:`smarter.settings.utils.overrides` looks for ``settings.yaml``. A missing file is not
 an error: there are simply no overrides from a file.
 
 For a ``DJANGO_*`` variable, add it to ``.env``, e.g. ``DJANGO_SESSION_COOKIE_AGE=3600``, and recreate the
@@ -143,14 +143,15 @@ dictionary is JSON:
      DJANGO_ADMINS: '["ops@example.com"]'
      DJANGO_DATA_UPLOAD_MAX_MEMORY_SIZE: "10485760"
 
-The chart stores ``env`` in the Kubernetes Secret ``<appName>-env``, which every pod reads as its
-environment, so a value may be a password. A change to it changes the pods' ``checksum/env`` annotation,
-so ``helm upgrade`` rolls the api, worker and beat pods, which then read the new settings.
+The chart stores ``env`` in Kubernetes Secrets, one per kind of pod, ``<appName>-env-<pod>``, which each
+pod reads as its environment, so a value may be a password: a credential reaches only the kinds of pod that
+hold it (ADR-038). A change to a pod's Secret changes its ``checksum/env`` annotation, so ``helm upgrade``
+rolls the pods whose Secret changed, which then read the new settings.
 
 ``DJANGO_*`` environment variables
 ----------------------------------
 
-Besides the file, :mod:`smarter.settings.overrides` reads every environment variable whose name starts with
+Besides the file, :mod:`smarter.settings.utils.overrides` reads every environment variable whose name starts with
 ``DJANGO_``, and sets the Django setting named by the rest of it: ``DJANGO_SESSION_COOKIE_AGE=3600`` sets
 ``SESSION_COOKIE_AGE``. It does so in every environment, right after it applies the file, so:
 
@@ -170,7 +171,7 @@ Where to set one:
        Compose reads ``.env`` when it creates them.
    * - alpha, prod, and every other environment on AWS
      - ``env`` in the Helm chart's values, e.g. ``DJANGO_SESSION_COOKIE_AGE: "3600"``. The chart stores
-       ``env`` in the Secret ``<appName>-env``, which every pod reads as its environment.
+       ``env`` in each kind of pod's Secret, ``<appName>-env-<pod>``, which the pod reads as its environment.
 
 A variable's value is text, and is converted to the type of the setting's value, as `Writing values`_
 explains: ``true`` for a boolean, ``3600`` for an integer, ``a,b`` or a JSON list for a list. A nested
@@ -266,9 +267,9 @@ variables, naming each overridden setting, and one for each setting recomputed f
 
 .. code-block:: text
 
-   smarter.settings.overrides.apply_overrides() Overriding 2 Django setting(s) from the file /home/smarter_user/overrides/settings.yaml: ADMINS, SESSION_COOKIE_AGE
-   smarter.settings.overrides.apply_overrides() Overriding 2 Django setting(s) from the deployment's DJANGO_* environment variables: AUTHENTICATION_BACKENDS, CELERY_BROKER_URL
-   smarter.settings.overrides.recompute_derived_settings() Recomputed CELERY_REDBEAT_REDIS_URL from the overridden CELERY_BROKER_URL
+   smarter.settings.utils.overrides.apply_overrides() Overriding 2 Django setting(s) from the file /home/smarter_user/overrides/settings.yaml: ADMINS, SESSION_COOKIE_AGE
+   smarter.settings.utils.overrides.apply_overrides() Overriding 2 Django setting(s) from the deployment's DJANGO_* environment variables: AUTHENTICATION_BACKENDS, CELERY_BROKER_URL
+   smarter.settings.utils.overrides.recompute_derived_settings() Recomputed CELERY_REDBEAT_REDIS_URL from the overridden CELERY_BROKER_URL
 
 To see the value that Django runs with, ask Django, in the container or the pod:
 
@@ -282,7 +283,7 @@ To see the value that Django runs with, ask Django, in the container or the pod:
 Reference
 ---------
 
-- :mod:`smarter.settings.overrides`, which reads and applies your overrides:
+- :mod:`smarter.settings.utils.overrides`, which reads and applies your overrides:
   :doc:`its technical reference </smarter-framework/developer-reference/lib/django/settings/overrides>`.
 - ``overrides/README.md`` and ``overrides/settings.example.yaml``, in the repository's root.
 - ``env`` in ``helm/charts/smarter/values.yaml``, and ``templates/secret-env.yaml``.

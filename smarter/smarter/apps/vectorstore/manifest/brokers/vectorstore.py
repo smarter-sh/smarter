@@ -29,7 +29,8 @@ from django.http import HttpRequest
 from django.utils.datastructures import MultiValueDict
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.api.v1.contract.models import CliApiDocuments
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError
@@ -72,6 +73,7 @@ from smarter.apps.vectorstore.sources import (
     request_metadata,
     request_sources,
 )
+from smarter.apps.vectorstore.tasks import queue
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalCliCommands
@@ -79,9 +81,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -195,35 +197,34 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         return self._vectorstore
 
     def owned_vectorstore(self, command: SmarterJournalCliCommands) -> VectorstoreMeta:
-        """The Vectorstore, if the user is staff and owns it."""
+        """The Vectorstore, if the user is a superuser."""
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind, command=command)
-        if not (self.user_profile.user.is_staff or self.user_profile.user.is_superuser):
-            raise SAMVectorstoreBrokerError(
-                f"Only account admins may {command.value} a {self.kind}.", thing=self.kind, command=command
-            )
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind, command=command)
+        self.constrain_to_superuser(command)
         vectorstore = self.vectorstore
         if vectorstore is None or (
             vectorstore.user_profile_id != self.user_profile.pk  # type: ignore[attr-defined]
             and not self.user_profile.user.is_superuser
         ):
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         return vectorstore
 
     # -------------------------------------------------------------------------
     # resolving names
     # -------------------------------------------------------------------------
     def resolve_provider(self, name: str) -> Provider:
-        """Spec.embeddings.provider: the user's own Provider, else the most recently updated one shared with them."""
+        """
+        Spec.embeddings.provider, the nearest: the user's own Provider, else their account's, else that of the nearest.
+
+        account that shares with theirs, ending with the built-in ones. See
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+        """
         assert self.user_profile is not None
-        provider = Provider.objects.filter(name=name, user_profile=self.user_profile).first() or (
-            Provider.objects.filter(name=name)
-            .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-            .order_by("-updated_at")
-            .first()
+        provider: Optional[Provider] = resolve_by_name_or_none(
+            Provider.objects, name, self.user_profile  # type: ignore[arg-type]
         )
         if provider is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"spec.embeddings.provider: Provider {name} not found, or not shared with you.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -231,18 +232,19 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         return provider
 
     def resolve_connection(self, name: Optional[str]) -> Optional[ApiConnection]:
-        """Spec.connection: the user's own ApiConnection, else one shared with them."""
+        """
+        Spec.connection, the nearest: the user's own ApiConnection, else their account's, else that of the nearest.
+
+        account that shares with theirs. See :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+        """
         if not name:
             return None
         assert self.user_profile is not None
-        connection = ApiConnection.objects.filter(name=name, user_profile=self.user_profile).first() or (
-            ApiConnection.objects.filter(name=name)
-            .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-            .order_by("-updated_at")
-            .first()
+        connection: Optional[ApiConnection] = resolve_by_name_or_none(
+            ApiConnection.objects, name, self.user_profile  # type: ignore[arg-type]
         )
         if connection is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"spec.connection: ApiConnection {name} not found, or not shared with you.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -255,7 +257,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
     def manifest_to_django_orm(self) -> SmarterDictType:
         """The VectorstoreMeta fields of the manifest."""
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         spec = self.manifest.spec
         retval = {**super().manifest_to_django_orm()}
         retval.update(
@@ -430,7 +432,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         vectorstores = VectorstoreMeta.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             vectorstores = vectorstores.filter(name=name)
@@ -466,15 +468,12 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind, command=command)
-        if not (self.user_profile.user.is_staff or self.user_profile.user.is_superuser):
-            raise SAMVectorstoreBrokerError(
-                f"Only account admins may apply a {self.kind}.", thing=self.kind, command=command
-            )
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind, command=command)
+        self.constrain_to_superuser(command)
         spec = self.manifest.spec
         provider = self.resolve_provider(spec.embeddings.provider)
         connection = self.resolve_connection(spec.connection)
@@ -529,8 +528,8 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             and existing.is_self_hosted
             and existing.status in (VectorstoreStatus.PROVISIONING, VectorstoreStatus.READY)
         ):
-            # e.g. its cpu or memory changed.
-            VectorstoreService(vectorstore).backend.provision()
+            # e.g. its cpu or memory changed: the infrastructure worker applies it.
+            queue.queue_provision_vectorstore(VectorstoreService(vectorstore))
         if reload_documents:
             self.reload_documents(vectorstore)
         self.cache_invalidations()
@@ -538,16 +537,16 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
 
     @staticmethod
     def reload_documents(vectorstore: VectorstoreMeta) -> int:
-        """Load the loaded documents again, e.g. with a new embeddings model."""
-        # pylint: disable=import-outside-toplevel
-        from smarter.apps.vectorstore.tasks import load_vectorstore_document
+        """
+        Load the loaded documents again, e.g. with a new embeddings model.
 
+        Each is pending again, and queued at once if the vectorstore is ready, or else once its deploy is over.
+        """
         documents = list(vectorstore.documents.filter(status=VectorstoreDocumentStatus.LOADED))  # type: ignore[attr-defined]
         for document in documents:
             document.status = VectorstoreDocumentStatus.PENDING
             document.save(update_fields=["status", "updated_at"])
-            if vectorstore.status == VectorstoreStatus.READY:
-                load_vectorstore_document.delay(document.pk)
+            queue.queue_load_vectorstore_document(document)
         return len(documents)
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -555,18 +554,18 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         Not implemented: a Vectorstore cannot be prompted.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: Always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """The Vectorstore as a manifest, with its status."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if not self.vectorstore:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -636,20 +635,18 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         return self.dependency_brokers_for(self.vectorstore)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Destroy the database and its data, unless deletionProtection is enabled, then delete the Vectorstore."""
+        """
+        Delete the Vectorstore, unless deletionProtection is enabled, and its database and data.
+
+        One that was never deployed is deleted now. A deployed one is deleting until the infrastructure
+        worker has destroyed its database (``delete_vectorstore``), and then it is deleted.
+        """
         command = SmarterJournalCliCommands(self.delete.__name__)
         vectorstore = self.owned_vectorstore(command)
         self.verify_no_dependencies(command)
         service = VectorstoreService(vectorstore)
         try:
-            if vectorstore.deployed_at:
-                service.destroy()
-            elif vectorstore.deletion_protection:
-                service.destroy()  # raises
-            secret = vectorstore.api_key_secret
-            vectorstore.delete()
-            if secret is not None:
-                secret.delete()
+            queue.queue_delete_vectorstore(service)
         except Exception as e:
             raise SAMVectorstoreBrokerError(
                 f"Failed to delete {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -669,7 +666,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         command = SmarterJournalCliCommands(self.deploy.__name__)
         vectorstore = self.owned_vectorstore(command)
         try:
-            VectorstoreService(vectorstore).deploy()
+            queue.queue_deploy_vectorstore(VectorstoreService(vectorstore))
         except Exception as e:
             raise SAMVectorstoreBrokerError(
                 f"Failed to deploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -678,14 +675,14 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         return self.json_response_ok(command=command, data=self.django_orm_to_manifest_dict() or {})
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Stop serving.
+        """Queue stopping serving, which the infrastructure worker does (``undeploy_vectorstore``).
 
         A self-hosted server's data is kept, and a managed index is left as it is.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         vectorstore = self.owned_vectorstore(command)
         try:
-            VectorstoreService(vectorstore).undeploy()
+            queue.queue_undeploy_vectorstore(VectorstoreService(vectorstore))
         except Exception as e:
             raise SAMVectorstoreBrokerError(
                 f"Failed to undeploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -728,14 +725,14 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         else:
             readable = self.vectorstore
             if readable is None:
-                raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+                raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
             vectorstore = readable
         service = VectorstoreService(vectorstore)
         added: Optional[DocumentsAdded] = None
         removed = None
         try:
             if remove:
-                removed = service.remove_document(service.find_document(remove))
+                removed = queue.queue_delete_vectorstore_document(service.find_document(remove))
             elif adding:
                 added = service.add_documents(request_sources(files, data), metadata=request_metadata(data))
         except (VectorstoreServiceError, VectorstoreExtractionError, SafeHttpError, ValueError) as e:
@@ -783,7 +780,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         command = SmarterJournalCliCommands(self.logs.__name__)
         vectorstore = self.owned_vectorstore(command)
         logs = VectorstoreService(vectorstore).backend.logs() if vectorstore.is_self_hosted else None
-        return self.json_response_ok(command=command, data={"logs": logs or ""})
+        return self.json_response_logs(logs or "")
 
 
 __all__ = ["SAMVectorstoreBroker", "SAMVectorstoreBrokerError"]

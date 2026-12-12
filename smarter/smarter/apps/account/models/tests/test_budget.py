@@ -3,7 +3,9 @@
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.utils import timezone as django_timezone
 
 from smarter.apps.account.models import (
@@ -17,7 +19,7 @@ from smarter.apps.account.models import (
     LLMPrices,
     ResourceConstraint,
     ResourceLock,
-    SmarterBudgetExceeded,
+    SmarterBudgetExceededError,
     charge_authorization,
     evaluate_budgets,
     get_actuals,
@@ -39,6 +41,9 @@ from smarter.lib import logging
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
+
+BUDGET_MODULE = "smarter.apps.account.models.budget"
+"""The module of :func:`resolve_resource`, whose lookup of the model the tests replace."""
 
 
 class TestBudget(TestAccountMixin):
@@ -90,7 +95,7 @@ class TestBudget(TestAccountMixin):
         return charge
 
     def assertLocked(self, locator: str = "", message: str = ""):
-        with self.assertRaises(SmarterBudgetExceeded) as cm:
+        with self.assertRaises(SmarterBudgetExceededError) as cm:
             charge_authorization(locator or self.locator, "test")
         if message:
             self.assertEqual(cm.exception.message, message)
@@ -315,10 +320,22 @@ class TestBudget(TestAccountMixin):
         self.assertEqual([row["actual"] for row in series], [Decimal("0"), Decimal("3.00"), Decimal("2.00")])
         self.assertTrue(all(row["budget"] == Decimal("10.00") for row in series))
 
+    def test_resolve_resource_does_not_scan_the_models(self):
+        """Test that a record locator is resolved from the cached map, not by scanning every installed model."""
+        resolve_resource(self.account.record_locator)
+        with patch("django.apps.apps.get_models", side_effect=AssertionError("scanned the installed models")):
+            self.assertEqual(resolve_resource(self.account.record_locator), self.account)
+
+    def test_resolve_resource_of_a_model_that_is_not_timestamped(self):
+        """Test that a prefix whose model isn't a TimestampedModel resolves to nothing."""
+        with patch(f"{BUDGET_MODULE}.models_by_record_locator_prefix", return_value={"account": User}):
+            self.assertIsNone(resolve_resource(self.account.record_locator))
+
     def test_resolve_resource_and_visibility(self):
         """Test that record locators resolve to their resource, and who may see a resource's budgets."""
         self.assertEqual(resolve_resource(self.account.record_locator), self.account)
         self.assertIsNone(resolve_resource("nosuchmodel-abc"))
+        self.assertIsNone(resolve_resource("account"), "a locator without a hashed id resolves to nothing")
         self.assertTrue(is_visible(self.non_admin_user_profile, self.non_admin_user_profile.record_locator))
         self.assertFalse(is_visible(self.non_admin_user_profile, self.account.record_locator))
         self.assertFalse(is_visible(self.non_admin_user_profile, self.locator))

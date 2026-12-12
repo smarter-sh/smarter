@@ -6,7 +6,7 @@ from unittest import mock
 
 from social_django.models import UserSocialAuth
 
-from smarter.apps.account.login_audit import login_identity
+from smarter.apps.account.auth.login_audit import login_identity
 from smarter.apps.account.models import User
 from smarter.apps.infrastructure.services import (
     InMemoryLogService,
@@ -15,6 +15,7 @@ from smarter.apps.infrastructure.services import (
 )
 from smarter.apps.mcpserver.services.helpdesk.users import (
     MULTITENANT_BACKEND,
+    SIGN_IN_PERIOD,
     SupportSnapshot,
     error_details,
     hints,
@@ -71,7 +72,7 @@ class HelpdeskTestBase(OperationsTestBase):
     def add_sign_in_failure(self, email: str, reason: str, minutes_ago: int):
         """Add the log line that a failed sign-in writes, with the address's identity, never the address."""
         line = (
-            "[2026-11-02 13:50:00 +0000] - WARNING - MainProcess - smarter.apps.account.login_audit."
+            "[2026-11-02 13:50:00 +0000] - WARNING - MainProcess - smarter.apps.account.auth.login_audit."
             f"log_login_failure() sign-in failed: reason={reason} identity={login_identity(email)}"
         )
         self.logs.lines.append(
@@ -111,6 +112,13 @@ class TestSupportSnapshot(HelpdeskTestBase):
         self.assertEqual(snapshot.users_found, 0)
         self.assertIsNone(snapshot.account)
         self.assertEqual(snapshot.failed_sign_ins, {"unknown_account": 1}, "sign-ins are searched for anyway")
+
+    def test_old_sign_ins_are_left_out(self):
+        """A failed sign-in older than SIGN_IN_PERIOD is still in the log store, but not in the snapshot."""
+        minutes = int(SIGN_IN_PERIOD.total_seconds() // 60) + 60
+        self.add_sign_in_failure(self.admin_user.email, "no_password", minutes_ago=minutes)
+        snapshot = support_snapshot(self.admin_user.email)
+        self.assertEqual(snapshot.failed_sign_ins, {"wrong_password": 3})
 
     def test_days(self):
         SAMJournal.objects.filter(key=self.journal[0].key).update(created_at=self.now - timedelta(days=10))

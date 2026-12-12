@@ -57,11 +57,11 @@ Where a malicious dependency would run
 .. image:: ../../../_static/security/supply-chain-blast-radius.svg
    :alt: A malicious dependency's install code runs inside docker build, without the workflow's AWS
          credentials, and is baked into the image. At run time it is part of the Django and Celery processes
-         in every application pod, where it reaches the Kubernetes Secret's credentials, the IAM role's AWS
-         permissions, the ServiceAccount's Role and MariaDB and Redis. Hardened containers make it hard to
+         in every application pod, where it reaches its pod's own Secret, IAM role and Kubernetes Role, which
+         hold only what that kind of pod uses, and MariaDB and Redis. Hardened containers make it hard to
          persist, and Calico blocks other namespaces and unused ports, but outbound HTTPS to any address is
-         open, and DNS is a slower second way out. The plan: the tool worker, an egress proxy, and
-         credentials split by workload.
+         open until the egress proxy enforces, and DNS is a slower second way out. The tool worker and the
+         split of credentials by workload are in place; the egress proxy is built, and reports next.
 
 **At build time.** A Python package can run code when it is installed. The image's ``pip install``
 runs inside Docker's build, on GitHub's runners. That build doesn't receive the workflow's AWS
@@ -71,11 +71,12 @@ credentials, but anything the code does is written into the image that every env
 processes, as part of the application. Containers and network policies don't separate it from
 Smarter's own code. It can reach everything the application can:
 
-- the pods' environment, from the Kubernetes Secret that every pod reads: the database password, the
-  Fernet key that encrypts Smarter Secrets, the LLM providers' API keys and the SES SMTP password;
-- the AWS permissions of the pods' IAM role (Route53, ACM, the environment's S3 buckets and LLMHost
-  node groups), through AWS's APIs;
-- the ServiceAccount's Kubernetes Role in the namespace, which includes Secrets;
+- its pod's environment, from that kind of pod's own Secret: the database password and the Fernet key
+  that encrypts Smarter Secrets in the app, the workers and the init Job, the SES SMTP password in the
+  pods that send email, and the LLM providers' API keys in the init Job only;
+- the AWS permissions of its pod's IAM role: Route53, ACM and LLMHost node groups in the infrastructure
+  worker, and less, or nothing, elsewhere;
+- its pod's Kubernetes Role: only the infrastructure worker's may write, or read Secrets;
 - the database, Redis and the internet on HTTPS (below).
 
 What protects against it today
@@ -105,7 +106,9 @@ What protects against it today
   one pins a release with a known vulnerability. It runs even when nothing in the lockfile changed,
   because new advisories are published against old releases. An advisory that doesn't reach Smarter,
   such as one in a part of a package that Smarter never imports, is ignored by its id in the
-  ``Makefile``, with the reason, until the package is upgraded past it.
+  ``Makefile``, with the reason, until the package is upgraded past it. So, for a time, is one that
+  does reach Smarter but has no fixed release to upgrade to; its reason says so, and it is removed as
+  soon as a fix ships.
 - **Image scanning.** Each environment's ECR repository scans every pushed image for known
   vulnerabilities.
 - **A signed Helm chart and a signed image.** Each release's chart and Docker image are signed with
@@ -125,6 +128,9 @@ What protects against it today
   which makes it harder for an attack to persist.
 - **No long-lived AWS keys in the pods,** other than the SES SMTP password. AWS permissions come from
   short-lived IRSA credentials, scoped to one environment.
+- **Credentials by workload.** Each kind of pod has its own Secret, ServiceAccount, Kubernetes Role and
+  IAM role, which hold only what its code uses (:doc:`ADR-038 </adr/038-tool-isolation-and-egress>`,
+  phase 3). A dependency compromised in one kind of pod reaches only that pod's credentials.
 - **Network policies limit movement inside the cluster.** Calico's policies keep a compromised pod
   away from other namespaces, and every pod outside the platform away from MariaDB and Redis, and
   they block outbound connections on ports the platform doesn't use. They are not an exfiltration
@@ -160,27 +166,30 @@ endpoints.
   :doc:`/smarter-framework/smarter-on-kubernetes/tool-worker`, whose network policy also keeps it
   away from every private address, the instance metadata service included.
 - Limit the outbound traffic of every other pod to a list of known hosts (the LLM providers, AWS,
-  GitHub), through an egress proxy in the cluster. DNS-aware network policies would do the same in the
-  network, but Calico's open-source edition doesn't support them.
+  GitHub), through an egress proxy in the cluster: Smokescreen,
+  :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`. It is in the chart, off by default
+  (``egressProxy.enabled``). It first reports every host that the pods contact, for a week, and then
+  enforces its allowlist. DNS-aware network policies would do the same in the network, but Calico's
+  open-source edition doesn't support them.
 - Close 80 and 3306 for every pod but that worker: they are needed only where API plugins on plain
   HTTP and SQL plugins run. The SMTP port that Smarter doesn't use, 465, is already closed: SES is
   reached on 587 only.
 
-Every application pod holds every credential
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Each pod still holds its own credentials
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The app, the workers, beat and the init Job read the same Secret and run as the same ServiceAccount,
-so a dependency that is compromised in any of them reaches all of the platform's credentials.
+The platform's credentials are split by workload, but a dependency compromised in a pod still reaches
+that pod's own: the app's include the database password and the Fernet key.
 
-This includes Extensions. An Extension's code is third-party Python, which the app imports into its
-own process at run time to answer a tool call, where it can read every credential. The registry's
-signature says who published an Extension, not what its code does. Install only Extensions whose code
-you have read.
+This includes Extensions. An Extension's code is third-party Python. Without the tool worker, the app
+imports it into its own process at run time to answer a tool call, where it can read the app's
+credentials. The registry's signature says who published an Extension, not what its code does. Install
+only Extensions whose code you have read.
 
-**Plan:** run tool calls, Extensions included, in the worker above, which holds no credentials, and
-which an operator can enable now (``workerTools.enabled``), then
-split the remaining credentials by workload, with a ServiceAccount, an IAM role and a Secret for each,
-so that each pod holds only what it uses. See :doc:`ADR-038 </adr/038-tool-isolation-and-egress>`.
+**Plan:** run tool calls, Extensions included, in the tool worker above, which holds no credentials
+(``workerTools.enabled``; smarter-sh's own deploy does). With the egress proxy enforcing, what a
+dependency reads in any other pod can't leave it for an unlisted host. See
+:doc:`ADR-038 </adr/038-tool-isolation-and-egress>`.
 
 What operators can do now
 -------------------------

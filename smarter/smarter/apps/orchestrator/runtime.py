@@ -1,5 +1,7 @@
 """
-The orchestration runtime: start an Orchestrator's run, then execute it, one step at a time (ADR-037).
+The orchestration runtime: check that an Orchestrator's run may start, then execute it, one step at a time (ADR-037).
+
+:func:`smarter.apps.orchestrator.tasks.queue.queue_execute_orchestration_run` starts a run.
 
 A step is a prompt. It calls its harness LLMClient in-process, with
 :func:`smarter.apps.llmclient.prompting.send_message`, through the same handler as the LLMClient prompt api, as the
@@ -9,8 +11,8 @@ servers learn of.
 
 .. code-block:: python
 
-    run = start_run(orchestrator, user_profile, "Prepare the board pack for Q4 2025.")
-    # a Celery task executes it: execute_orchestration_run.delay(run.pk)
+    run = queue_execute_orchestration_run(orchestrator, user_profile, "Prepare the board pack for Q4 2025.")
+    # the Celery task execute_orchestration_run executes it, with execute_run(run.pk).
     run.refresh_from_db()
     run.status, run.result
 
@@ -25,12 +27,11 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import Optional
 
-from django.db import transaction
 from django.utils import timezone
 
-from smarter.apps.account.models import User, UserProfile
+from smarter.apps.account.models import User
 from smarter.apps.account.models.budget import (
-    SmarterBudgetExceeded,
+    SmarterBudgetExceededError,
     charge_authorization,
 )
 from smarter.apps.llmclient.models import LLMClient
@@ -52,7 +53,6 @@ from smarter.apps.orchestrator.models.orchestration_run import OrchestrationRunS
 from smarter.apps.orchestrator.models.orchestrator import OrchestrationStrategy
 from smarter.apps.orchestrator.signals import (
     orchestration_run_finished,
-    orchestration_run_queued,
     orchestration_run_started,
     orchestration_step_finished,
 )
@@ -79,7 +79,7 @@ STEP_USER_AGENT = "smarter-orchestrator"
 """The user agent of a step's Prompt session, which no browser opened."""
 
 
-class OrchestrationRefused(SmarterOrchestratorException):
+class OrchestrationRefusedError(SmarterOrchestratorException):
     """A run that may not start, with the http status that says why."""
 
     def __init__(self, message: str, status: int = HTTPStatus.BAD_REQUEST):
@@ -87,7 +87,7 @@ class OrchestrationRefused(SmarterOrchestratorException):
         self.status = status
 
 
-class OrchestrationStepFailed(SmarterOrchestratorException):
+class OrchestrationStepError(SmarterOrchestratorException):
     """A step that failed, which ends a sequential run."""
 
 
@@ -182,50 +182,29 @@ def check_may_run(orchestrator: Orchestrator, user: User) -> None:
 
     :param orchestrator: The Orchestrator.
     :param user: The user who starts the run.
-    :raises OrchestrationRefused: If the run may not start.
+    :raises OrchestrationRefusedError: If the run may not start.
     """
     if not orchestrator.is_active:
-        raise OrchestrationRefused(f"The Orchestrator {orchestrator.name} is not active.")
+        raise OrchestrationRefusedError(f"The Orchestrator {orchestrator.name} is not active.")
     if orchestrator.strategy not in SUPPORTED_STRATEGIES:
-        raise OrchestrationRefused(
+        raise OrchestrationRefusedError(
             f"The strategy '{orchestrator.strategy}' can't run yet: only sequential, parallel, supervisor and router can."
         )
     plan = plan_run(orchestrator)
     if not plan.participants:
-        raise OrchestrationRefused(f"The Orchestrator {orchestrator.name} has no active harness to run.")
+        raise OrchestrationRefusedError(f"The Orchestrator {orchestrator.name} has no active harness to run.")
     coordinator_role = COORDINATOR_ROLES.get(orchestrator.strategy)  # type: ignore[call-overload]
     if coordinator_role is not None and plan.coordinator is None:
-        raise OrchestrationRefused(
+        raise OrchestrationRefusedError(
             f"The strategy '{orchestrator.strategy}' needs an active harness with the role {coordinator_role}."
         )
     llmclient_ids = {harness.llmclient.pk for harness in plan.all()}
     readable = LLMClient.objects.filter(pk__in=llmclient_ids).with_read_permission_for(user)  # type: ignore[attr-defined]
     if readable.count() != len(llmclient_ids):
         # which one is not said: an LLMClient that the user may not read is not disclosed.
-        raise OrchestrationRefused(
+        raise OrchestrationRefusedError(
             f"You may not use every LLMClient of the Orchestrator {orchestrator.name}.", status=HTTPStatus.FORBIDDEN
         )
-
-
-def start_run(orchestrator: Orchestrator, user_profile: UserProfile, objective: str) -> OrchestrationRun:
-    """
-    Start a run of the Orchestrator: check that it may start, record it, and queue its execution.
-
-    :param orchestrator: The Orchestrator.
-    :param user_profile: The profile of the user who starts it.
-    :param objective: What the run is to achieve, e.g. "Prepare the board pack for Q4 2025."
-    :returns: The run, ``pending``.
-    :raises OrchestrationRefused: If the run may not start.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.orchestrator.tasks import execute_orchestration_run
-
-    check_may_run(orchestrator, user_profile.user)
-    run = OrchestrationRun.objects.create(orchestrator=orchestrator, objective=objective, started_by=user_profile)
-    run_id = run.pk
-    transaction.on_commit(lambda: execute_orchestration_run.delay(run_id))
-    orchestration_run_queued.send(sender=start_run, run=run)
-    return run
 
 
 def step_message(objective: str, earlier: list[StepOutput], instructions: Optional[str]) -> str:
@@ -297,7 +276,7 @@ def call_llmclient(run: OrchestrationRun, prompt: Prompt, message: str) -> tuple
     return text, ""
 
 
-class IterationsExhausted(SmarterOrchestratorException):
+class IterationsExhaustedError(SmarterOrchestratorException):
     """A run that has taken ``maxIterations`` steps, and may take no more."""
 
 
@@ -333,11 +312,11 @@ class RunContext:
         :param harness: The step's harness.
         :param message: The message to send.
         :returns: What the step produced.
-        :raises IterationsExhausted: If the run has taken ``maxIterations`` steps.
+        :raises IterationsExhaustedError: If the run has taken ``maxIterations`` steps.
         """
         run = self.run
         if run.iteration_count >= run.orchestrator.max_iterations:
-            raise IterationsExhausted(f"The run reached its maxIterations, {run.orchestrator.max_iterations}.")
+            raise IterationsExhaustedError(f"The run reached its maxIterations, {run.orchestrator.max_iterations}.")
         llmclient = harness.llmclient
         run.iteration_count += 1
         run.save(update_fields=["iteration_count", "updated_at"])
@@ -348,7 +327,7 @@ class RunContext:
         try:
             charge_authorization(locators, on_behalf_of=STEP_USER_AGENT)
             text, error = call_llmclient(run, prompt, message)
-        except SmarterBudgetExceeded as e:
+        except SmarterBudgetExceededError as e:
             text, error = "", str(e.message)
         # a step's failure is recorded, and its message kept from the log: it may quote the LLM provider.
         except Exception as e:  # pylint: disable=broad-except
@@ -382,11 +361,11 @@ class RunContext:
         :param harness: The step's harness.
         :param message: The message to send.
         :returns: What the step produced.
-        :raises OrchestrationStepFailed: If it failed.
+        :raises OrchestrationStepError: If it failed.
         """
         output = self.step(harness, message)
         if output.failed:
-            raise OrchestrationStepFailed(f"{output.harness_name} failed: {output.text}")
+            raise OrchestrationStepError(f"{output.harness_name} failed: {output.text}")
         return output
 
 
@@ -427,7 +406,7 @@ def run_fixed(context: RunContext) -> list[StepOutput]:
 
     :param context: The run.
     :returns: The participants' outputs.
-    :raises OrchestrationStepFailed: If a step of a sequential run failed.
+    :raises OrchestrationStepError: If a step of a sequential run failed.
     """
     run = context.run
     sequential = run.orchestrator.strategy == OrchestrationStrategy.SEQUENTIAL
@@ -440,7 +419,7 @@ def run_fixed(context: RunContext) -> list[StepOutput]:
         output = context.step(harness, message)
         outputs.append(output)
         if output.failed and sequential:
-            raise OrchestrationStepFailed(f"{output.harness_name} failed: {output.text}")
+            raise OrchestrationStepError(f"{output.harness_name} failed: {output.text}")
     return outputs
 
 
@@ -450,7 +429,7 @@ def run_router(context: RunContext) -> list[StepOutput]:
 
     :param context: The run.
     :returns: The chosen participant's output.
-    :raises OrchestrationStepFailed: If the router failed, chose no participant, or the chosen one failed.
+    :raises OrchestrationStepError: If the router failed, chose no participant, or the chosen one failed.
     """
     run = context.run
     router = required(context.plan.coordinator, "router")
@@ -466,7 +445,7 @@ def run_router(context: RunContext) -> list[StepOutput]:
     decision = extract_json_object(choice.text) or {}
     chosen = context.plan.participant_named(decision.get("harness"))
     if chosen is None:
-        raise OrchestrationStepFailed(f"{choice.harness_name} chose no assistant of this Orchestrator.")
+        raise OrchestrationStepError(f"{choice.harness_name} chose no assistant of this Orchestrator.")
     answer = context.required_step(chosen, step_message(run.objective, [], harness_instructions(chosen)))
     return [answer]
 
@@ -488,8 +467,8 @@ def run_supervisor(context: RunContext) -> list[StepOutput]:
 
     :param context: The run.
     :returns: The participants' outputs, then the planner's result.
-    :raises OrchestrationStepFailed: If the planner failed.
-    :raises IterationsExhausted: If the planner didn't finish within ``maxIterations`` steps.
+    :raises OrchestrationStepError: If the planner failed.
+    :raises IterationsExhaustedError: If the planner didn't finish within ``maxIterations`` steps.
     """
     run = context.run
     planner = required(context.plan.coordinator, "planner")
@@ -539,8 +518,8 @@ def run_strategy(run: OrchestrationRun) -> str:
 
     :param run: The run.
     :returns: The result.
-    :raises OrchestrationStepFailed: If a step whose failure ends the run failed.
-    :raises IterationsExhausted: If ``maxIterations`` stopped the run.
+    :raises OrchestrationStepError: If a step whose failure ends the run failed.
+    :raises IterationsExhaustedError: If ``maxIterations`` stopped the run.
     """
     context = RunContext(run=run, plan=plan_run(run.orchestrator))
     runner = STRATEGY_RUNNERS[run.orchestrator.strategy]  # type: ignore[index]
@@ -589,10 +568,10 @@ def execute_run(run_id: int) -> None:
     orchestration_run_started.send(sender=execute_run, run=run)
     try:
         result = run_strategy(run)
-    except OrchestrationStepFailed as e:
+    except OrchestrationStepError as e:
         finish(run, OrchestrationRunStatus.FAILED, error=str(e))
         return
-    except IterationsExhausted as e:
+    except IterationsExhaustedError as e:
         finish(run, OrchestrationRunStatus.MAX_ITERATIONS_EXCEEDED, error=str(e))
         return
     except Exception as e:  # pylint: disable=broad-except
@@ -603,9 +582,9 @@ def execute_run(run_id: int) -> None:
 
 
 __all__ = [
-    "IterationsExhausted",
-    "OrchestrationRefused",
-    "OrchestrationStepFailed",
+    "IterationsExhaustedError",
+    "OrchestrationRefusedError",
+    "OrchestrationStepError",
     "RunContext",
     "RunPlan",
     "StepOutput",
@@ -613,6 +592,5 @@ __all__ = [
     "check_may_run",
     "execute_run",
     "plan_run",
-    "start_run",
     "step_message",
 ]

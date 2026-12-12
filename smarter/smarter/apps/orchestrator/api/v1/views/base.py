@@ -9,7 +9,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 
 from smarter.apps.account.models.budget import (
-    SmarterBudgetExceeded,
+    SmarterBudgetExceededError,
     charge_authorization,
 )
 from smarter.apps.orchestrator.exceptions import SmarterOrchestratorException
@@ -274,7 +274,7 @@ class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
                     [r.record_locator for r in (self.orchestrator, self.user_profile, self.account) if r is not None],  # type: ignore
                     self.__class__.__name__,
                 )
-            except SmarterBudgetExceeded as e:
+            except SmarterBudgetExceededError as e:
                 return JsonResponse(
                     data={"error": "budget_exceeded", "message": e.message}, status=HTTPStatus.PAYMENT_REQUIRED.value
                 )

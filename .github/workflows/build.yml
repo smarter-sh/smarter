@@ -11,7 +11,8 @@
 #
 # This workflow's jobs:
 #
-#   release     semantic-release: version, CHANGELOG, tag, GitHub release.
+#   release     semantic-release: version, tag, GitHub release, and, except
+#               on alpha and beta, the CHANGELOG in a release commit.
 #               On alpha and beta it makes prereleases (v0.36.26-alpha.1),
 #               and on next and next-major releases on their own channels.
 #               Nothing else runs for those branches.
@@ -27,6 +28,11 @@
 #
 # A push whose commits call for no release (only docs, ci, chore, refactor,
 # test commits, and so on, see release.config.js) builds and deploys nothing.
+#
+# Only main (and next and next-major) commit release files (release.config.js).
+# A prerelease from alpha or beta tags the pushed commit as it is. So alpha
+# never changes the lines that main's release commits change, and neither the
+# merge-back nor the next pull request from alpha to main can conflict on them.
 #
 # The jobs after release check out the release's tag, not github.sha:
 # semantic-release's commit comes after the merge commit that started the run,
@@ -101,8 +107,8 @@ jobs:
   # smarter-sh/smarter-console's.)
   #
   # The PAT also makes semantic-release's own commit, chore(release): <version>,
-  # start this workflow again. That commit releases nothing, so the run skips
-  # every job. (It can't carry the CI skip tag instead: see release.config.js.)
+  # which only main, next and next-major make, start this workflow again. That
+  # commit releases nothing, so the run skips every job. (It can't carry the CI skip tag instead: see release.config.js.)
   #----------------------------------------------------------------------------
   release:
     if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
@@ -722,9 +728,15 @@ jobs:
 
   #----------------------------------------------------------------------------
   # Keep the long-lived branches in step with main, so that the next pull
-  # request from alpha starts from the release, and push the release to its
+  # request from alpha starts from the release, and alpha and beta have its
+  # tag (the next prerelease counts from it), and push the release to its
   # major version's branch, e.g. v0. It needs only the release, and runs
   # alongside the image.
+  #
+  # Each merge is a plain one (.github/actions/merge-branch). The branches
+  # never change the release files, so a conflict is a conflict in the code:
+  # the step fails, and a person merges main into that branch by hand. The
+  # merges run in order, so a failure leaves the later branches unmerged.
   #----------------------------------------------------------------------------
   merge-main:
     needs: release

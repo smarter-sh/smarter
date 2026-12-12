@@ -23,9 +23,8 @@ from smarter.apps.prompt.models import (
     PromptToolCall,
 )
 from smarter.apps.prompt.models.prompt import get_cached_prompt_by_session_key
-from smarter.apps.prompt.tasks import (
+from smarter.apps.prompt.tasks.history import (
     aggregate_prompt_history,
-    create_prompt,
     create_prompt_history,
     create_prompt_plugin_usage,
     create_prompt_tool_call_history,
@@ -110,7 +109,6 @@ class TestPromptTasks(TestAccountMixin):
         tasks = [
             create_prompt_history,
             aggregate_prompt_history,
-            create_prompt,
             create_prompt_tool_call_history,
             create_prompt_plugin_usage,
         ]
@@ -217,7 +215,7 @@ class TestPurgePromptHistory(TestAccountMixin):
         recent_plugin_usage = self.plugin_usage(prompt, KEEP_DAYS - 1)
         self.plugin_usage(prompt, KEEP_DAYS + 1)
 
-        with patch("smarter.apps.prompt.tasks.smarter_settings") as settings:
+        with patch("smarter.apps.prompt.tasks.history.smarter_settings") as settings:
             settings.prompt_history_max_age = KEEP_DAYS
             deleted = purge_prompt_history()
 
@@ -261,7 +259,7 @@ class TestPurgePromptHistory(TestAccountMixin):
         prompt = self.session()
         for _ in range(5):
             self.history(prompt, KEEP_DAYS + 1)
-        with patch("smarter.apps.prompt.tasks.PROMPT_HISTORY_PURGE_BATCH_SIZE", 2):
+        with patch("smarter.apps.prompt.tasks.history.PROMPT_HISTORY_PURGE_BATCH_SIZE", 2):
             deleted = purge_prompt_history(days=KEEP_DAYS)
         self.assertGreaterEqual(deleted["PromptHistory"], 5)
         self.assertEqual(self.ids(PromptHistory.objects.filter(prompt=prompt)), set())

@@ -6,8 +6,6 @@ Verifies that each signal has a receiver, and that a plugin sends the
 lifecycle signals, with the arguments that the signals document.
 """
 
-from unittest import mock
-
 from django.dispatch import Signal
 
 from smarter.apps.llmtool import signals
@@ -15,7 +13,7 @@ from smarter.apps.llmtool.plugin.static import StaticPlugin
 from smarter.apps.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.lib import logging
 
-from .base_classes import PluginAppTestBase
+from .base_classes import PluginAppTestBase, TestLLMToolQueuedTasksMixin
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -69,10 +67,9 @@ SIGNAL_NAMES = (
     "extension_tool_failed",
     "extension_tool_completed",
 )
-TASK_PATCH = "smarter.apps.llmtool.receivers.plugin.create_plugin_selector_history"
 
 
-class TestPluginSignals(PluginAppTestBase):
+class TestPluginSignals(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     """Test the plugin app's signals."""
 
     def test_signals(self):
@@ -177,16 +174,29 @@ class TestPluginSignals(PluginAppTestBase):
     def test_plugin_selected(self):
         """Test that selecting a plugin sends plugin_selected, with the search term."""
         plugin = StaticPlugin(plugin_meta=self.static_plugin.plugin_meta, user_profile=self.user_profile)
-        with mock.patch(TASK_PATCH), capture_signal(signals.plugin_selected) as received:
+        with capture_signal(signals.plugin_selected) as received:
             self.assertTrue(plugin.selected(user=self.admin_user, input_text="Where can I buy a Gobstopper?"))
         self.assertEqual(len(received), 1)
         self.assertIs(received[0]["plugin"], plugin)
         self.assertEqual(received[0]["search_term"], "Gobstopper")
         self.assertEqual(received[0]["user"], self.admin_user)
+        self.assertEqual(
+            self.llmtool_calls("create_plugin_selector_history"),
+            [
+                {
+                    "plugin_id": plugin.id,
+                    "user_id": self.admin_user.pk,
+                    "input_text": "Where can I buy a Gobstopper?",
+                    "messages": [],
+                    "search_term": "Gobstopper",
+                }
+            ],
+        )
 
     def test_plugin_not_selected(self):
         """Test that a plugin is not selected, and sends nothing, when the input does not refer to it."""
         plugin = StaticPlugin(plugin_meta=self.static_plugin.plugin_meta, user_profile=self.user_profile)
-        with mock.patch(TASK_PATCH), capture_signal(signals.plugin_selected) as received:
+        with capture_signal(signals.plugin_selected) as received:
             self.assertFalse(plugin.selected(user=self.admin_user, input_text="What is the weather today?"))
         self.assertEqual(received, [])
+        self.assertEqual(self.llmtool_calls("create_plugin_selector_history"), [])

@@ -43,7 +43,7 @@ it for deletion:
 ```console
 docker exec smarter-api bash -c 'cd /home/smarter_user/smarter && python manage.py shell -c "
 from smarter.lib.drf.models import SmarterAuthToken
-from smarter.apps.account.utils import smarter_cached_objects as s
+from smarter.apps.account.caching import smarter_cached_objects as s
 from smarter.apps.account.models import UserProfile
 u = s.smarter_admin
 up = UserProfile.objects.filter(user=u).first()

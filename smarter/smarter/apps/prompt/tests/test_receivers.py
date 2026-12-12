@@ -84,11 +84,15 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
 
     def test_save_prompt_history_queues_the_task_when_the_save_fails(self):
         """A save that fails is queued as the Celery task, which retries it, and is logged without the chat."""
-        with patch.object(receivers, "logger") as mock_logger:
-            with patch.object(receivers, "create_prompt_history") as mock_task:
-                mock_task.side_effect = RuntimeError(CHAT_CONTENT_MARKER)
-                receivers.save_prompt_history(7, None, None, [{"role": "user", "content": CHAT_CONTENT_MARKER}])
-        mock_task.delay.assert_called_once()
+        messages = [{"role": "user", "content": CHAT_CONTENT_MARKER}]
+        with (
+            patch.object(receivers, "logger") as mock_logger,
+            patch.object(receivers, "create_prompt_history", side_effect=RuntimeError(CHAT_CONTENT_MARKER)),
+            patch.object(receivers, "queue_create_prompt_history") as queue_history,
+        ):
+            receivers.save_prompt_history(7, None, None, messages)
+        # queued through the prompt's queue module, the one place that queues its tasks (ADR-030, rule 10).
+        queue_history.assert_called_once_with(7, None, None, messages)
         mock_logger.error.assert_called_once()
         self.assertNotIn(CHAT_CONTENT_MARKER, str(mock_logger.error.call_args))
 

@@ -297,7 +297,7 @@ class DataExportAdmin(SmarterSuperUserOnlyModelAdmin):
     """
     DataExport model admin: who downloaded their data, and when.
 
-    Read-only, because the Celery task :func:`smarter.apps.account.tasks.create_data_export` writes it.
+    Read-only, because the Celery task :func:`smarter.apps.account.tasks.data_exports.create_data_export` writes it.
     """
 
     model = DataExport
@@ -490,7 +490,7 @@ class RepositoryApplyAdmin(SmarterSuperUserOnlyModelAdmin):
     """
     The batch applies that users started from the Apply page, read-only, for superusers who investigate one.
 
-    See :mod:`smarter.apps.account.repository_apply`.
+    See :mod:`smarter.apps.account.repositories.apply`.
     """
 
     model = RepositoryApply

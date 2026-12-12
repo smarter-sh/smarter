@@ -16,7 +16,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: smarter/apps/account/activation.py
+#: smarter/apps/account/auth/activation.py
 msgid "Activate your account."
 msgstr "Ative sua conta."
 
@@ -105,28 +105,28 @@ msgstr "Sua senha foi alterada. Entre com ela."
 msgid "Account"
 msgstr "Conta"
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 msgid "Your account has no email address to send the download link to."
 msgstr ""
 "Sua conta não tem um endereço de e-mail para onde enviar o link de download."
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 #, python-format
 msgid ""
 "You can download your data %(count)s times a day. Please try again tomorrow."
 msgstr ""
 "Você pode baixar seus dados %(count)s vezes por dia. Tente novamente amanhã."
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 #: smarter/templates/account/email/data-export.html
 msgid "Your Smarter data is ready to download"
 msgstr "Seus dados do Smarter estão prontos para download"
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 msgid "The email with your download link could not be sent."
 msgstr "Não foi possível enviar o e-mail com o seu link de download."
 
-#: smarter/apps/account/email_links.py
+#: smarter/apps/account/auth/email_links.py
 msgid "Invalid link. The user does not exist."
 msgstr "Link inválido. O usuário não existe."
 
@@ -162,7 +162,7 @@ msgstr "Boas-vindas ao Smarter!"
 msgid "Join the Smarter community on Slack"
 msgstr "Participe da comunidade Smarter no Slack"
 
-#: smarter/apps/account/password_reset.py
+#: smarter/apps/account/auth/password_reset.py
 msgid "Reset your password"
 msgstr "Redefina sua senha"
 
@@ -418,12 +418,10 @@ msgstr "Baixar seus dados (%(size)s)"
 
 #: smarter/templates/account/email/data-export.html
 #, python-format
-msgid ""
-"The link works for %(hours)s hours. After that, the file is deleted, and you "
-"can ask for a new one from the user menu."
-msgstr ""
-"O link funciona por %(hours)s horas. Depois disso, o arquivo é excluído, e "
-"você pode pedir um novo no menu do usuário."
+msgid "The link works for %(hours)s hour. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgid_plural "The link works for %(hours)s hours. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgstr[0] "O link funciona por %(hours)s hora. Depois disso, o arquivo é excluído, e você pode pedir um novo no menu do usuário."
+msgstr[1] "O link funciona por %(hours)s horas. Depois disso, o arquivo é excluído, e você pode pedir um novo no menu do usuário."
 
 #: smarter/templates/account/email/data-export.html
 msgid "What's inside"

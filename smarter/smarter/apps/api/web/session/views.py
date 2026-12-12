@@ -23,6 +23,8 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
+from smarter.apps.account.auth.oauth import github_oauth_enabled, google_oauth_enabled
+from smarter.apps.account.caching import get_cached_avatar_url
 from smarter.apps.account.models import (
     User,
     UserProfile,
@@ -30,8 +32,6 @@ from smarter.apps.account.models import (
     user_administers_account,
 )
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
-from smarter.apps.account.oauth import github_oauth_enabled, google_oauth_enabled
-from smarter.apps.account.utils import get_cached_avatar_url
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.api.web.session.contract import (
     ConsoleAccount,
@@ -170,6 +170,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
     is_superuser = user is not None and user.is_superuser
     return ConsoleFlags(
         connection=smarter_settings.app_connection_enable,
+        customdomain=smarter_settings.app_customdomain_enable,
         guardrail=smarter_settings.app_guardrail_enable,
         llmclient=smarter_settings.app_llmclient_enable,
         llmhost=smarter_settings.app_llmhost_enable,
@@ -183,7 +184,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
         vectorstore=smarter_settings.app_vectorstore_enable,
         manifest_drop_zone=smarter_settings.app_dashboard_manifest_dropzone_enable,
         terminal=terminal_enabled() and is_superuser,
-        passthrough=smarter_settings.app_dashboard_passthrough_prompt_enable,
+        passthrough=smarter_settings.app_proxy_enable,
         server_logs=server_logs_enabled(),
         did_you_know=switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_DID_YOU_KNOW),
         react_debug_mode=switch_is_active(SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
@@ -192,7 +193,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
 
 def selected_user_profile(user: User) -> Optional[UserProfile]:
     """
-    The profile that the console acts as, chosen by :class:`smarter.apps.account.middleware.SmarterUserProfileSelectionMiddleware`.
+    The profile that the console acts as, chosen by :class:`smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware`.
 
     :param user: The signed-in user.
     :returns: The profile, or None for a user who has none.
@@ -274,7 +275,7 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
     :returns: The links.
     """
     links = sidebar_context()["sidebar"]
-    prompt_passthrough = links["prompt_passthrough"] if console_flags.passthrough else None
+    prompt_passthrough = links.get("prompt_passthrough") if console_flags.passthrough else None
     terminal = links.get("terminal") if console_flags.terminal else None
     infrastructure_resources = links["infrastructure_resources"] if user.is_superuser else None
     admin = links["admin"] if user.is_staff else None
@@ -290,6 +291,8 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         workbench=links["workbench"],
         orchestrators=links.get("orchestrators"),
         api_keys=links["api_keys"],
+        cli_activity=links["cli_activity"],
+        reports=links["reports"],
         custom_domains=links.get("custom_domains"),
         extensions=links.get("extensions"),
         plugins=links.get("plugins"),

@@ -3,14 +3,13 @@
 
 import platform
 from http import HTTPStatus
+from importlib.metadata import version as package_version
 
 import requests
 from celery import __version__ as celery_version
 from django import get_version as get_django_version
-from google.genai import __version__ as google_genai_version
 from Levenshtein import __version__ as levenshtein_version
 from openai.version import VERSION as openai_version
-from pandas import __version__ as pandas_version
 from pydantic import VERSION as pydantic_version
 from rest_framework import __version__ as rest_framework_version
 
@@ -63,10 +62,9 @@ class ApiV1CliVersionApiView(CliBaseApiView):
                     "celery": celery_version,
                     "django": get_django_version(),
                     "levenshtein": levenshtein_version,
-                    "google_genai": google_genai_version,
+                    "google_genai": package_version("google-genai"),
                     "llamaai": "unknown",
                     "openai": openai_version,
-                    "pandas": pandas_version,
                     "pydantic": pydantic_version,
                     "python": platform.python_version(),
                     "rest_framework": rest_framework_version,

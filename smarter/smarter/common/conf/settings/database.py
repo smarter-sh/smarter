@@ -1,25 +1,37 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
 """The database settings, from which Django's ``DATABASES`` is built."""
 
-from typing import Optional, Union
+from typing import Annotated, Optional, Union
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 
 from smarter.common.conf.const import THE_EMPTY_SET
+from smarter.common.conf.credentials import HeldBy
 from smarter.common.conf.env import is_missing_value
+from smarter.common.conf.settings.platform import PlatformSettings
 from smarter.common.conf.util import (
     before_field_validator,
     field_default,
+    has_field,
     input_value,
     parse_int_setting,
     with_derived_default,
 )
-from smarter.common.const import SmarterEnvironments
+from smarter.common.const import (
+    SmarterEnvironments,
+    SmarterKubernetesPodKinds,
+    SmarterPodCapabilities,
+)
 from smarter.common.exceptions import SmarterConfigurationError
 
 
-class DatabaseSettings(BaseModel):
-    """The platform's MySQL (MariaDB) database."""
+class DatabaseSettings(PlatformSettings):
+    """
+    The platform's MySQL (MariaDB) database.
+
+    It extends :class:`~smarter.common.conf.settings.platform.PlatformSettings` for ``service_type``, the kind of
+    pod, which says whether this process connects to the database (:attr:`connects_to_platform_database`).
+    """
 
     subsystem_sql_root_username: str = Field(
         "root",
@@ -55,7 +67,7 @@ class DatabaseSettings(BaseModel):
             raise SmarterConfigurationError(f"sql_root_username of type {type(v)} is not a non-empty string.")
         return v
 
-    subsystem_sql_root_password: Optional[SecretStr] = Field(
+    subsystem_sql_root_password: Annotated[Optional[SecretStr], HeldBy(*SmarterPodCapabilities.database_admin)] = Field(
         None,
         description="The password of the database server's administrator, sql_root_username.",
         examples=["your-root-password"],
@@ -88,6 +100,45 @@ class DatabaseSettings(BaseModel):
             return None
         if not isinstance(v, SecretStr):
             raise SmarterConfigurationError(f"sql_root_password of type {type(v)} is not a SecretStr")
+        return v
+
+    subsystem_sql_backup_password: Annotated[Optional[SecretStr], HeldBy(*SmarterPodCapabilities.database_admin)] = (
+        Field(
+            None,
+            description="The password of the read-only account that the nightly database backup dumps the database as.",
+            examples=["your-backup-password"],
+            title="MySQL Backup Password",
+        )
+    )
+    """
+    The password of the database's read-only backup account, ``smarter_backup`` by default.
+
+    Set it with ``SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``. The Helm chart's init Job creates the account with it,
+    and its nightly backup Job dumps the database as that account; until it is set, the backup dumps as the
+    administrator, :attr:`subsystem_sql_root_password`. Only the chart's shell scripts use it, not Smarter's Python
+    code: it is a setting so that the credentials map (:mod:`smarter.common.conf.credentials`) says which pods hold
+    it, and the chart gives it to no other pod.
+
+    :type: Optional[SecretStr]
+    :default: None if it is not set.
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
+    """
+
+    @before_field_validator("subsystem_sql_backup_password")
+    def validate_subsystem_sql_backup_password(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
+        """Validates the `sql_backup_password` field.
+
+        Args:
+            v (Optional[SecretStr]): The password to validate.
+        Returns:
+            Optional[SecretStr]: The validated password, or None if it is missing or a placeholder.
+        """
+        if v in THE_EMPTY_SET:
+            v = field_default(cls, "subsystem_sql_backup_password")
+        if is_missing_value(v):
+            return None
+        if not isinstance(v, SecretStr):
+            raise SmarterConfigurationError(f"sql_backup_password of type {type(v)} is not a SecretStr")
         return v
 
     subsystem_sql_host: str = Field(
@@ -215,7 +266,7 @@ class DatabaseSettings(BaseModel):
             raise SmarterConfigurationError(f"sql_user of type {type(v)} is not a non-empty string.")
         return v.strip()
 
-    subsystem_sql_password: Optional[SecretStr] = Field(
+    subsystem_sql_password: Annotated[Optional[SecretStr], HeldBy(*SmarterKubernetesPodKinds.with_database)] = Field(
         None,
         description="The password of sql_user, the database user that the platform connects as.",
         examples=["your-database-password"],
@@ -264,7 +315,7 @@ class DatabaseSettings(BaseModel):
         :param data: The values to validate: the constructor's and the environment's.
         :returns: The values, with the derived default added in the local environment.
         """
-        if "environment" not in cls.model_fields:
+        if not has_field(cls, "environment"):
             return data
         environment = input_value(cls, data, "environment")
         if environment != SmarterEnvironments.LOCAL:
@@ -288,7 +339,7 @@ class DatabaseSettings(BaseModel):
     Without a timeout, a request whose query the database never answers holds its thread forever. The
     Helm chart sets it for the web server's pods only: migrations and other management commands can
     legitimately run longer, and keep the default. Connecting always times out after
-    :data:`smarter.settings.base.DATABASE_CONNECT_TIMEOUT` seconds.
+    :data:`smarter.settings.base.db.DATABASE_CONNECT_TIMEOUT` seconds.
 
     Set it with ``SMARTER_DATABASE_READ_TIMEOUT``.
 
@@ -318,6 +369,27 @@ class DatabaseSettings(BaseModel):
     :type: bool
     :default: False
     """
+
+    @property
+    def connects_to_platform_database(self) -> bool:
+        """
+        Whether this kind of pod's Django connects to the platform's database, as the platform's own user.
+
+        The kinds in :attr:`SmarterKubernetesPodKinds.platform_database_users
+        <smarter.common.const.SmarterKubernetesPodKinds.platform_database_users>` do. The restricted workers
+        (:attr:`database_unavailable`) have no database, and the backup Job and the bastion reach it only as its
+        administrator or the backup account, outside Django: there, every waffle switch is off, without a query
+        (issue #1169). A process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``) is assumed
+        to, as before.
+
+        :type: bool
+        """
+        if self.database_unavailable:
+            return False
+        kind = self.service_type
+        if kind is None:
+            return True
+        return kind in SmarterKubernetesPodKinds.platform_database_users
 
     @before_field_validator("database_read_timeout")
     def parse_database_read_timeout(cls, v: Optional[Union[int, str]]) -> int:

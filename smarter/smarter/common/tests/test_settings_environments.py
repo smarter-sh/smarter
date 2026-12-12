@@ -8,15 +8,16 @@ import os
 import warnings
 from unittest.mock import patch
 
+from pydantic import SecretStr
 from pydantic_core import ValidationError as PydanticValidationError
 
 from smarter.common.conf import Settings
 from smarter.common.conf.settings import security
 from smarter.common.conf.util import validate_throttle_rate
-from smarter.common.const import SmarterEnvironments
+from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
-from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.environment import as_restricted_worker
 
 CONFIG_ERRORS = (SmarterConfigurationError, PydanticValidationError)
 
@@ -163,13 +164,67 @@ class TestSettingsValidators(SmarterTestBase):
                 environment=environment, django_secret_key="a-configured-secret-key"
             ).require_django_secret_key()
             # the tool worker, which has no database, is never given the key.
-            make_settings(
-                environment=environment, django_secret_key=placeholder, database_unavailable=True
-            ).require_django_secret_key()
+            with as_restricted_worker():
+                make_settings(
+                    environment=environment, django_secret_key=placeholder, database_unavailable=True
+                ).require_django_secret_key()
         with self.assertLogs("smarter.common.conf.settings", level="WARNING"):
             make_settings(
                 environment=SmarterEnvironments.LOCAL, django_secret_key=placeholder
             ).require_django_secret_key()
+
+    def test_require_redis_password(self):
+        """Outside of the local environment, a missing Redis password is fatal; locally, it is docker-compose's."""
+        placeholder = "SET-ME-IN-helm/charts/smarter/values.yaml"
+        for environment in SmarterEnvironments.aws_environments:
+            settings = make_settings(environment=environment, subsystem_redis_password=placeholder)
+            self.assertIsNone(settings.subsystem_redis_password)
+            with self.assertRaises(SmarterConfigurationError):
+                settings.require_redis_password()
+            settings = make_settings(environment=environment, subsystem_redis_password="GeneratedRedisPassword1")
+            password = settings.require_redis_password()
+            self.assertEqual(password.get_secret_value(), "GeneratedRedisPassword1")
+            # the tool worker needs it too: it takes its tasks from the broker.
+            with as_restricted_worker():
+                settings = make_settings(
+                    environment=environment, subsystem_redis_password="", database_unavailable=True
+                )
+            with self.assertRaises(SmarterConfigurationError):
+                settings.require_redis_password()
+        settings = make_settings(environment=SmarterEnvironments.LOCAL, subsystem_redis_password="")
+        self.assertEqual(settings.require_redis_password().get_secret_value(), "smarter")
+
+    def test_redis_username(self):
+        """Empty or a placeholder is Redis's default user; a username is trimmed."""
+        self.assertIsNone(make_settings(subsystem_redis_username="").subsystem_redis_username)
+        placeholder = "SET-ME-IN-helm/charts/smarter/values.yaml"
+        self.assertIsNone(make_settings(subsystem_redis_username=placeholder).subsystem_redis_username)
+        self.assertEqual(make_settings(subsystem_redis_username=" tools ").subsystem_redis_username, "tools")
+
+    def test_tool_worker_queue(self):
+        """A worker without a database is the tool worker, unless its queue is the Extensions queue (issue #1077)."""
+        with as_restricted_worker():
+            tool_worker = make_settings(database_unavailable=True, app_tools_worker_queue="")
+            extension_worker = make_settings(
+                database_unavailable=True, app_tools_worker_queue=" extensions_celery_task_queue "
+            )
+        settings = tool_worker
+        self.assertEqual(settings.tool_worker_queue, "tools_celery_task_queue")
+        self.assertFalse(settings.is_extension_worker)
+        settings = extension_worker
+        self.assertEqual(settings.tool_worker_queue, "extensions_celery_task_queue")
+        self.assertTrue(settings.is_extension_worker)
+        # a process with a database is no worker of either kind, whatever the setting says.
+        settings = make_settings(database_unavailable=False, app_tools_worker_queue="extensions_celery_task_queue")
+        self.assertFalse(settings.is_extension_worker)
+        self.assertEqual(make_settings().app_extensions_tasks_celery_task_queue, "extensions_celery_task_queue")
+
+    def test_redis_password_is_masked(self):
+        """The Redis password is a SecretStr, so a dump of the settings never shows it."""
+        settings = make_settings(subsystem_redis_password="GeneratedRedisPassword1")
+        self.assertIsInstance(settings.subsystem_redis_password, SecretStr)
+        self.assertNotIn("GeneratedRedisPassword1", repr(settings))
+        self.assertNotIn("GeneratedRedisPassword1", str(settings.model_dump()))
 
     def test_throttle_rates(self):
         """Throttle rates accept DRF rates and the disabled values, and reject anything else."""
@@ -289,7 +344,7 @@ class TestSettingsReadyMessage(SmarterTestBase):
     """Test the message that Settings logs when it is created."""
 
     def test_ready_is_logged_once_per_server(self):
-        """The first worker logs READY as a warning, so it is seen; the others log it at DEBUG."""
+        """The first worker logs READY at INFO; the others log it at DEBUG."""
         with (
             patch.object(Settings, "ready", return_value=True),
             patch("smarter.common.conf.settings.is_first_worker", side_effect=[True, False]) as first,
@@ -298,7 +353,7 @@ class TestSettingsReadyMessage(SmarterTestBase):
             make_settings()
             make_settings()
         first.assert_called_with("settings-ready")
-        ready = [c for c in logger.warning.call_args_list if "smarter_settings are" in c.args[0]]
+        ready = [c for c in logger.info.call_args_list if "smarter_settings are" in c.args[0]]
         self.assertEqual(len(ready), 1)
         self.assertIn("READY", ready[0].args[2])
         self.assertEqual(len([c for c in logger.debug.call_args_list if "smarter_settings are" in str(c.args[0])]), 1)
@@ -314,12 +369,89 @@ class TestSettingsReadyMessage(SmarterTestBase):
         first.assert_not_called()
         self.assertIn("NOT_READY", logger.warning.call_args.args[2])
 
-    def test_the_prefix_is_not_red(self):
-        """A healthy start doesn't look like an error."""
+    def test_the_given_variables_are_logged_before_ready(self):
+        """The variables given to the pod are named, never their values, on the line before READY, at its level."""
+        environ = {"SMARTER_SUBSYSTEM_REDIS_PASSWORD": "a-redis-password", "SMARTER_NOT_A_SETTING": "x"}
+        with (
+            patch.dict(os.environ, environ),
+            patch.object(Settings, "ready", return_value=True),
+            patch("smarter.common.conf.settings.is_first_worker", side_effect=[True, False]),
+            patch("smarter.common.conf.settings.logger") as logger,
+        ):
+            make_settings()
+            make_settings()
+        first, ready = logger.info.call_args_list[-2:]
+        self.assertIn("variable(s)", first.args[0])
+        self.assertIn("SMARTER_SUBSYSTEM_REDIS_PASSWORD", first.args[3])
+        self.assertNotIn("SMARTER_NOT_A_SETTING", first.args[3])
+        self.assertNotIn("a-redis-password", str(logger.mock_calls))
+        self.assertIn("smarter_settings are", ready.args[0])
+        debug = [c for c in logger.debug.call_args_list if "variable(s)" in str(c.args[0])]
+        self.assertEqual(len(debug), 1)
+
+    def test_no_given_variables_says_none(self):
+        """A process given no setting's variable says so, and names its kind of pod."""
+        with (
+            patch.object(Settings, "given_environment_variables", return_value=[]),
+            patch.object(Settings, "ready", return_value=False),
+            patch("smarter.common.conf.settings.logger") as logger,
+        ):
+            make_settings(service_type="api")
+        given = logger.info.call_args.args
+        self.assertIn("NOT_READY", logger.warning.call_args.args[2])
+        self.assertEqual(given[1:], (0, "for the api server", "none"))
+
+
+class TestServiceType(SmarterTestBase):
+    """The kind of pod (SERVICE_TYPE): validated, checked against what the settings see, and named when READY."""
+
+    def test_valid_kinds(self):
+        """A known kind is kept, trimmed and in lower case; empty is unknown; anything else is refused."""
+        for kind in SmarterKubernetesPodKinds.all:
+            if kind in SmarterKubernetesPodKinds.restricted:
+                continue
+            with self.subTest(kind=kind):
+                self.assertEqual(make_settings(service_type=f" {kind.upper()} ").service_type, kind)
+        self.assertIsNone(make_settings(service_type="").service_type)
+        with self.assertRaises(CONFIG_ERRORS):
+            make_settings(service_type="webserver")
+
+    def test_restricted_kinds_match_the_settings(self):
+        """The restricted workers are the pods without a database, and only the Extension worker takes its queue."""
+        with as_restricted_worker():
+            tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
+            extension_worker = make_settings(
+                service_type="worker-extensions",
+                database_unavailable=True,
+                app_tools_worker_queue="extensions_celery_task_queue",
+            )
+            with self.assertRaises(CONFIG_ERRORS):
+                make_settings(service_type="api", database_unavailable=True)
+            with self.assertRaises(CONFIG_ERRORS):
+                make_settings(service_type="worker-extensions", database_unavailable=True)
+        self.assertEqual(tool_worker.service_type, "worker-tools")
+        self.assertTrue(extension_worker.is_extension_worker)
+        with self.assertRaises(CONFIG_ERRORS):
+            make_settings(service_type="worker-tools", database_unavailable=False)
+
+    def test_the_ready_line_names_the_kind_and_its_checks(self):
+        """READY names the kind of pod, or says that it is unknown, and the checks made for that kind."""
+        with as_restricted_worker():
+            tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
+        self.assertEqual(tool_worker.pod_description(), "for the tool worker")
+        self.assertEqual(tool_worker.readiness_checks(), ["it holds no credential but its own Redis password"])
+        api = make_settings(service_type="api", environment=SmarterEnvironments.PROD)
+        self.assertEqual(api.pod_description(), "for the api server")
+        self.assertEqual(api.readiness_checks(), ["the root domain", "AWS credentials"])
+        local = make_settings(service_type="api", environment=SmarterEnvironments.LOCAL)
+        self.assertEqual(local.readiness_checks(), ["AWS credentials"])
+        self.assertIn("SERVICE_TYPE is not set", make_settings(service_type="").pod_description())
         with (
             patch.object(Settings, "ready", return_value=True),
             patch("smarter.common.conf.settings.is_first_worker", return_value=True),
             patch("smarter.common.conf.settings.logger") as logger,
         ):
-            make_settings()
-        self.assertEqual(logger.warning.call_args.kwargs["prefix_format"], SmarterFormattedText.LIGHT_GRAY)
+            make_settings(service_type="api", environment=SmarterEnvironments.PROD)
+        arguments = logger.info.call_args.args
+        self.assertEqual(arguments[3:], ("for the api server", "the root domain, AWS credentials"))
+        self.assertIn("(checked)", arguments[0])

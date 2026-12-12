@@ -20,9 +20,9 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.enum import SAMKeys
 
@@ -602,14 +602,14 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             print(response.data)
 
         :raises SAMPluginBrokerError: If required plugin components are not initialized.
-        :raises SAMBrokerErrorNotReady: If the broker is not ready to describe the plugin.
+        :raises SAMBrokerNotReadyError: If the broker is not ready to describe the plugin.
 
         .. seealso::
 
             :meth:`SAMApiPluginBroker.manifest`
             :class:`SmarterJournaledJsonResponse`
             :class:`SAMPluginBrokerError`
-            :class:`SAMBrokerErrorNotReady`
+            :class:`SAMBrokerNotReadyError`
             :class:`ApiPlugin`
             :class:`SmarterJournalCliCommands`
             :class:`SAMApiPlugin`
@@ -628,7 +628,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         command = SmarterJournalCliCommands(self.describe.__name__)
 
         if not self.manifest:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         data = json.loads(self.manifest.model_dump_json())
         return self.json_response_ok(command=command, data=data)
 
@@ -656,7 +656,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
         :raises SAMPluginBrokerError:
             If the manifest is not set or is not a valid `SAMApiPlugin`
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the plugin is not ready
 
         .. seealso::
@@ -665,7 +665,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             :class:`ApiPlugin`
             :class:`SmarterJournaledJsonResponse`
             :class:`SAMPluginBrokerError`
-            :class:`SAMBrokerErrorNotReady`
+            :class:`SAMBrokerNotReadyError`
         """
         logger.debug(
             "called for %s %s args: %s kwargs: %s",
@@ -682,34 +682,34 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=command,
             )
-        try:
-            self._plugin = ApiPlugin(
-                user_profile=self.user_profile,
-                manifest=self.manifest,
+        self.verify_ownership(self.plugin_meta_in_account(), command)
+        # an error, e.g. a manifest's mistake, is raised to the cli view, which answers it with its own
+        # status: 400 for a validation error, 404 for a missing resource, 500 for a bug (#1187).
+        self._plugin = ApiPlugin(
+            user_profile=self.user_profile,
+            manifest=self.manifest,
+        )
+        if not isinstance(self.plugin, ApiPlugin):
+            raise SAMPluginBrokerError(
+                f"{self.formatted_class_name} {self.plugin_meta.name if self.plugin_meta else '<-- Missing Name -->'} is not a ApiPlugin",
+                thing=self.kind,
+                command=command,
             )
-            if not isinstance(self.plugin, ApiPlugin):
-                raise SAMPluginBrokerError(
-                    f"{self.formatted_class_name} {self.plugin_meta.name if self.plugin_meta else '<-- Missing Name -->'} is not a ApiPlugin",
-                    thing=self.kind,
-                    command=command,
-                )
-            # a plugin constructed with a manifest has already written itself.
-            if not self.plugin.persisted:
-                self.plugin.create()
-        except Exception as e:
-            return self.json_response_err(command=command, e=e)
+        # a plugin constructed with a manifest has already written itself.
+        if not self.plugin.persisted:
+            self.plugin.create()
 
         if self.plugin.ready:
             # create() wrote every row of the plugin, so there is nothing left to save.
             self.cache_invalidations()
             return self.json_response_ok(command=command, data=self.command_result())
         try:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.formatted_class_name} {self.plugin_meta.name if self.plugin_meta else self.kind or "ApiPlugin"} not ready",
                 thing=self.kind,
                 command=command,
             )
-        except SAMBrokerErrorNotReady as err:
+        except SAMBrokerNotReadyError as err:
             return self.json_response_err(command=command, e=err)
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -718,7 +718,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
         This is not implemented for API plugins.
 
-        :raises: SAMBrokerErrorNotImplemented: Always raised to indicate that this method is not implemented.
+        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
         :type request: "HttpRequest"
@@ -735,7 +735,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="prompt() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="prompt() not implemented", thing=self.kind, command=command)
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -775,12 +775,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=command,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can delete api plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta, command)
 
         self.set_and_verify_name_param(command=command)
         if not isinstance(self.plugin, ApiPlugin):
@@ -803,7 +798,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
         This is not implemented for API plugins.
 
-        :raises: SAMBrokerErrorNotImplemented: Always raised to indicate that this method is not implemented.
+        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
         :param request: The HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments (unused).
@@ -819,7 +814,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented("deploy() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("deploy() not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -827,7 +822,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
         This is not implemented for API plugins.
 
-        :raises: SAMBrokerErrorNotImplemented: Always raised to indicate that this method is not implemented.
+        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
         :type request: "HttpRequest"
@@ -844,7 +839,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented("undeploy() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("undeploy() not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -852,7 +847,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
         This is not implemented for API plugins.
 
-        :raises: SAMBrokerErrorNotImplemented: Always raised to indicate that this method is not implemented.
+        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
         :param request: The HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments (unused).
@@ -868,4 +863,4 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented("logs() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("logs() not implemented", thing=self.kind, command=command)

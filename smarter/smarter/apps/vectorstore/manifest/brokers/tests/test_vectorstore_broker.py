@@ -18,6 +18,7 @@ from smarter.apps.vectorstore.backends import (
     QdrantBackend,
     VectorStoreBackendCredentialsError,
 )
+from smarter.apps.vectorstore.enum import VectorstoreQueuedMessage
 from smarter.apps.vectorstore.manifest.brokers.vectorstore import (
     SAMVectorstoreBroker,
     SAMVectorstoreBrokerError,
@@ -28,13 +29,14 @@ from smarter.apps.vectorstore.models import (
     VectorstoreStatus,
 )
 from smarter.apps.vectorstore.service import VectorstoreService
+from smarter.apps.vectorstore.tasks import vectorstore as vectorstore_tasks
 from smarter.apps.vectorstore.tests.base_classes import VectorstoreTestBase
 from smarter.lib import json
 from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys
 from smarter.lib.manifest.parsing import parse_manifest
@@ -56,7 +58,7 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         self.addCleanup(VectorstoreMeta.objects.filter(name=self.vs_name).delete)
         # the database: an in-memory Qdrant, rather than the self-hosted server's address.
         self.qdrant = QdrantClient(location=":memory:")
-        patcher = patch("smarter.apps.vectorstore.backends.qdrant.QdrantClient", return_value=self.qdrant)
+        patcher = patch("qdrant_client.QdrantClient", return_value=self.qdrant)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -114,13 +116,13 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
 
     def test_unknown_provider_and_connection(self):
         text = self.manifest_text().replace(self.provider.name, "no_such_provider")
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker_for(text).apply(self.request, **self.kwargs)
         managed = self.manifest_text().replace(
             "hosting: self_hosted", "hosting: managed\n  connection: no_such_connection"
         )
         managed = managed[: managed.index("  selfHosted:")] + managed[managed.index("  maintenance:") :]
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker_for(managed).apply(self.request, **self.kwargs)
         self.assertFalse(VectorstoreMeta.objects.filter(name=self.vs_name).exists())
 
@@ -157,10 +159,19 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         logs = self.data(self.broker_for(self.manifest_text()).logs(self.request, **self.kwargs))
         self.assertIn("vectorstore=", logs["logs"])
 
+        # undeploy and delete only queue their tasks: the request writes nothing to the cluster (#1080).
+        deleted_before = len(self.kubernetes.deleted)
         data = self.data(self.broker_for(self.manifest_text()).undeploy(self.request, **self.kwargs))
-        self.assertEqual(data["status"]["vectorstoreStatus"], "stopped")
+        self.assertEqual(data["status"]["message"], VectorstoreQueuedMessage.UNDEPLOY.value)
+        vectorstore_id = VectorstoreMeta.objects.get(name=self.vs_name).pk
+        self.undeploy_task.assert_called_once_with(vectorstore_id)
+        self.assertEqual(len(self.kubernetes.deleted), deleted_before)
+        self.assertEqual(vectorstore_tasks.undeploy_vectorstore(vectorstore_id), "stopped")
 
         self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
+        self.delete_vectorstore_task.assert_called_once_with(vectorstore_id)
+        self.assertEqual(VectorstoreMeta.objects.get(pk=vectorstore_id).status, "deleting")
+        self.assertTrue(vectorstore_tasks.delete_vectorstore(vectorstore_id))
         self.assertFalse(VectorstoreMeta.objects.filter(name=self.vs_name).exists())
         self.assertIn("persistentvolumeclaim", self.kubernetes.deleted[-1][0])
 
@@ -189,9 +200,9 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         document = vectorstore.documents.create(  # type: ignore[attr-defined]
             name="a.txt", source="text", content="text", sha256="b" * 64, status=VectorstoreDocumentStatus.LOADED
         )
-        with patch("smarter.apps.vectorstore.tasks.load_vectorstore_document.delay") as delay:
-            self.apply(model="test-embedding-2")
-        delay.assert_called_once_with(document.pk)
+        self.load_task.reset_mock()
+        self.apply(model="test-embedding-2")
+        self.load_task.assert_called_once_with(document.pk)
         document.refresh_from_db()
         self.assertEqual(document.status, VectorstoreDocumentStatus.PENDING)
 
@@ -264,8 +275,8 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         self.assertTrue(self.validate_get(self.broker.get(self.request, **self.kwargs)))
         self.assertTrue(self.validate_example_manifest(self.broker.example_manifest(self.request)))
 
-    def test_staff_only(self):
-        """Test that a user who is not staff may not apply, nor delete, a Vectorstore."""
+    def test_superuser_only(self):
+        """Test that a user who is not a superuser may not apply a Vectorstore."""
         # pylint: disable=import-outside-toplevel
         from smarter.lib.drf.models import SmarterAuthToken
 
@@ -292,7 +303,7 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
     def test_refusals_without_a_manifest_or_user_profile(self):
         """Test the broker's refusals without a manifest, a Vectorstore, or a user profile."""
         broker = self.broker_for(self.manifest_text())
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             broker.prompt(broker.request)  # type: ignore[arg-type]
         broker._manifest = {"kind": "Wrong"}  # type: ignore[assignment]
         with self.assertRaises(SAMVectorstoreBrokerError):
@@ -301,12 +312,12 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         self.patch_property("vectorstore", None)
         self.assertIsNone(broker.django_orm_to_manifest_dict())
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.manifest_to_django_orm()
         self.patch_property("user_profile", None)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.owned_vectorstore(SmarterJournalCliCommands.DELETE)
-        with self.assertRaises(SAMBrokerErrorNotReady):
+        with self.assertRaises(SAMBrokerNotReadyError):
             broker.get(broker.request)  # type: ignore[arg-type]
 
     def test_apply_save_failure(self):

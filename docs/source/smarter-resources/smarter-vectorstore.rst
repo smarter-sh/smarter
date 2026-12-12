@@ -74,7 +74,7 @@ Lifecycle
    smarter undeploy vectorstore example_knowledge_base # stop serving; its data is kept
    smarter delete vectorstore example_knowledge_base   # destroy its database and data
 
-Only account admins may apply, deploy, undeploy and delete Vectorstores. Everyone in the account
+Only superusers may apply, deploy, undeploy and delete Vectorstores. Everyone in the account
 may describe and search them.
 
 .. list-table:: Status
@@ -93,12 +93,20 @@ may describe and search them.
    * - failed
      - The deploy gave up, or a check of a ready database failed. See its status message and ``lastError``. Celery Beat keeps checking a deployed database, so a transient error clears itself.
    * - deleting
-     - Its database is being destroyed.
+     - Its database is being destroyed. The Vectorstore is deleted once it is.
 
 Once a Vectorstore is deployed, its ``backend``, ``hosting``, index name, dimension and metric,
 and a self-hosted server's storage, cannot change, because the database would no longer match.
 Delete it, and apply it again, to change them. Its embeddings model can change: its documents are
 then loaded again.
+
+``undeploy`` and ``delete`` return at once. The platform's infrastructure worker, the one process
+that changes the cluster, stops the server or destroys the database, and the status message says
+``Undeploy queued.`` or ``Delete queued.`` until it has. A deployed Vectorstore is listed, deleting,
+until its database is destroyed, and then it is deleted. If that fails, it stays, failed, with the
+reason, so that you can delete it again. A Vectorstore that was never deployed has no database, and
+is deleted at once. Applying a changed spec to a deployed self-hosted server, for example its cpu or
+memory, queues the change for the same worker.
 
 A database with ``index.deletionProtection: true`` cannot be destroyed until it is disabled.
 
@@ -171,20 +179,26 @@ Managed Services
 ~~~~~~~~~~~~~~~~
 
 ``manage.py initialize_vectorstore_providers``, which ``initialize_platform`` runs, creates the
-ApiConnections of the managed services from these environment variables:
+ApiConnections of the managed services, from the platform's bootstrap Secrets and one setting:
 
 .. list-table::
    :header-rows: 1
 
    * - Service
-     - Environment variables
+     - Smarter Secret, setting
      - ApiConnection
    * - Pinecone
-     - ``APP_VECTORSTORE_PINECONE_API_KEY``
+     - ``pinecone_api_key``
      - ``pinecone``
    * - Qdrant Cloud
-     - ``APP_VECTORSTORE_QDRANT_CLOUD_URL``, ``APP_VECTORSTORE_QDRANT_CLOUD_API_KEY``
+     - ``qdrant_cloud_api_key``, ``SMARTER_APP_VECTORSTORE_QDRANT_CLOUD_URL``
      - ``qdrant_cloud``
+
+Smarter reaches a managed database from its tool worker, never from the app or its other workers
+(:doc:`ADR-038 </adr/038-tool-isolation-and-egress>`): the app embeds the texts and the query, and sends
+each operation, with the ApiConnection's url and api key, through the
+:doc:`tool runner <llmtool/runner>`. A Qdrant Cloud url must resolve to public addresses only, on any
+port: a Vectorstore can't point Smarter at a private network.
 
 A managed database's index name includes the account number, so that accounts that share a
 Pinecone project, or Qdrant Cloud cluster, never collide.
@@ -274,6 +288,7 @@ Technical Reference
    smarter-vectorstore/caching
    smarter-vectorstore/commands
    smarter-vectorstore/deployment
+   smarter-vectorstore/execution
    smarter-vectorstore/documents
    smarter-vectorstore/kubernetes
    smarter-vectorstore/manifest

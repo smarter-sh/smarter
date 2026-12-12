@@ -1,8 +1,8 @@
 """
 Test that an LLMClient's extensions offer their tools to the LLM, and run the LLM's tool calls.
 
-This tests :meth:`OpenAISmarterClient.handle_extensions` and the extension branch of
-:meth:`OpenAISmarterClient.process_tool_call`, with a mocked LLM that calls the echo
+This tests :meth:`OpenAICompatibleHarness.handle_extensions` and the extension branch of
+:meth:`OpenAICompatibleHarness.process_tool_call`, with a mocked LLM that calls the echo
 fixture extension's tool.
 """
 
@@ -19,21 +19,23 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.llmclient.models import LLMClient, LLMClientExtensions
 from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.prompt.models import Prompt
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
-    OpenAISmarterClient,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
 )
 from smarter.common.conf import smarter_settings
 
 PROVIDER_SETTINGS_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.smarter_settings"
+    "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.smarter_settings"
 )
 SYSTEM_ROLE = "You are a helpful assistant."
 
@@ -51,16 +53,9 @@ class SettingsWithMaxToolRounds:
         return getattr(smarter_settings, name)
 
 
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 # Celery tasks that write rows that refer to the prompt, or charge for it. See the guardrail prompt tests.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
-)
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 
 def completion(content: str = "", tool_calls=None) -> ChatCompletion:
@@ -81,7 +76,7 @@ def completion(content: str = "", tool_calls=None) -> ChatCompletion:
     )
 
 
-class TestExtensionPromptIntegration(ExtensionTestMixin):
+class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
     """Test an LLMClient's extensions in a prompt."""
 
     llmclient: LLMClient
@@ -112,12 +107,12 @@ class TestExtensionPromptIntegration(ExtensionTestMixin):
         cls.llmclient.delete()
         super().tearDownClass()
 
-    def provider(self) -> OpenAISmarterClient:
+    def provider(self) -> OpenAICompatibleHarness:
         """Return a chat provider for the test prompt."""
         provider_orm = Provider.objects.filter(name="openai").first()
         if provider_orm is None:
             self.skipTest("the platform's openai Provider does not exist.")
-        return OpenAISmarterClient(
+        return OpenAICompatibleHarness(
             provider=provider_orm,
             provider_name="openai",
             base_url="https://api.example.com/v1/",
@@ -143,7 +138,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin):
         with mock.patch(
             CREATE_PATCH, side_effect=[completion(tool_calls=[tool_call]), completion("hello banana")]
         ) as create:
-            provider.handler(self.user_profile, self.prompt, self.data("Echo banana."))
+            provider.harness(self.user_profile, self.prompt, self.data("Echo banana."))
         offered = [tool["function"]["name"] for tool in create.call_args_list[0].kwargs["tools"]]
         self.assertIn("ext_echo_echo", offered)
         second_request = create.call_args_list[1].kwargs["messages"]
@@ -180,7 +175,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin):
             completion("done"),
         ]
         with mock.patch(CREATE_PATCH, side_effect=responses) as create:
-            provider.handler(self.user_profile, self.prompt, self.data("Echo twice."))
+            provider.harness(self.user_profile, self.prompt, self.data("Echo twice."))
         self.assertEqual(create.call_count, 3)
         # the second request offers the tools again, and answers the first call.
         second = create.call_args_list[1].kwargs
@@ -208,7 +203,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin):
         provider = self.provider()
         responses = [completion(tool_calls=[self.echo_call(n)]) for n in range(rounds)] + [completion("done")]
         with mock.patch(CREATE_PATCH, side_effect=responses) as create:
-            provider.handler(self.user_profile, self.prompt, self.data("Echo forever."))
+            provider.harness(self.user_profile, self.prompt, self.data("Echo forever."))
         self.assertEqual(create.call_count, rounds + 1)
         for call in create.call_args_list[:rounds]:
             self.assertIn("tools", call.kwargs)
@@ -225,7 +220,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin):
             mock.patch(CREATE_PATCH, side_effect=responses) as create,
             mock.patch(PROVIDER_SETTINGS_PATCH, SettingsWithMaxToolRounds(2)),
         ):
-            provider.handler(self.user_profile, self.prompt, self.data("Echo twice."))
+            provider.harness(self.user_profile, self.prompt, self.data("Echo twice."))
         self.assertEqual(create.call_count, 3)
         self.assertNotIn("tools", create.call_args_list[-1].kwargs)
 
@@ -235,7 +230,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin):
         LLMClientExtensions.objects.create(llmclient=self.llmclient, extension=extension)
         provider = self.provider()
         with mock.patch(CREATE_PATCH, return_value=completion("ok")) as create:
-            provider.handler(self.user_profile, self.prompt, self.data("Hi."))
+            provider.harness(self.user_profile, self.prompt, self.data("Hi."))
         self.assertNotIn("tools", create.call_args.kwargs)
         provider_messages = provider.messages
         assert provider_messages is not None

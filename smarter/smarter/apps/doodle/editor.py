@@ -37,7 +37,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.guardrail.api.v1.views.views import evaluate as evaluate_guardrail
 from smarter.apps.guardrail.models import Guardrail, GuardrailStage
 from smarter.apps.llmclient.prompting import (

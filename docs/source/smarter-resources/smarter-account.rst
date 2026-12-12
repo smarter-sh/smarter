@@ -32,6 +32,7 @@ Technical Reference
    :maxdepth: 1
 
    account/api
+   account/caching
    account/commands
    account/const
    account/hierarchy
@@ -39,7 +40,9 @@ Technical Reference
    account/llm_price_checker
    account/models
    account/receivers
+   account/reports
    account/repository_apply
+   account/repository_loader
    account/repository_owners
    account/repository_scripts
    account/resources

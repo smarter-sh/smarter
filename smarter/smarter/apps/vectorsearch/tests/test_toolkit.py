@@ -6,7 +6,7 @@ The vectorstore is in-memory Qdrant, with fake embeddings and a fake cluster.
 
 from unittest.mock import patch
 
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorsearch.toolkit import (
     FUNCTION_NAME_PREFIX,
@@ -112,7 +112,7 @@ class TestVectorsearchToolkit(VectorstoreTestBase):
 
     def test_a_budget_refuses_the_search(self):
         """A budget that locks the Vectorsearch refuses the search, and its message is the result."""
-        refusal = SmarterBudgetExceeded("The handbook's budget is spent.", self.vectorsearch.record_locator)
+        refusal = SmarterBudgetExceededError("The handbook's budget is spent.", self.vectorsearch.record_locator)
         with patch("smarter.apps.vectorsearch.run.charge_authorization", side_effect=refusal) as charge:
             result = self.toolkit.call(self.function_name, {"query": "manifests"})
         self.assertEqual(result, {"error": "The handbook's budget is spent."})

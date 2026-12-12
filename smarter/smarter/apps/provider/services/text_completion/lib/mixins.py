@@ -6,7 +6,7 @@ from django.db.models.query import QuerySet
 
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.tasks import create_charge
+from smarter.apps.account.tasks.queue import queue_create_charge
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.prompt.models import (
     Prompt,
@@ -14,9 +14,9 @@ from smarter.apps.prompt.models import (
     PromptPluginUsage,
     PromptToolCall,
 )
-from smarter.apps.prompt.tasks import (
-    create_prompt_plugin_usage,
-    create_prompt_tool_call_history,
+from smarter.apps.prompt.tasks.queue import (
+    queue_create_prompt_plugin_usage,
+    queue_create_prompt_tool_call_history,
 )
 from smarter.apps.provider.models import (
     Provider,
@@ -26,6 +26,7 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType
 
 
@@ -53,7 +54,7 @@ class ChatDbMixin(AccountMixin):
 
         - Manages retrieval and caching of prompt, prompt history, tool calls, and plugin usage.
         - Provides properties for accessing and updating prompt-related data.
-        - Supports insertion of new tool call, plugin usage, and charge records via asynchronous tasks.
+        - Supports creation of new tool call, plugin usage, and charge records via asynchronous tasks.
 
     **Usage:**
 
@@ -66,8 +67,8 @@ class ChatDbMixin(AccountMixin):
                 def custom_method(self):
                     # Access prompt history
                     history = self.prompt_history
-                    # Insert a charge
-                    self.db_insert_charge(...)
+                    # Create a charge
+                    self.db_create_charge_record(...)
     """
 
     __slots__ = (
@@ -79,6 +80,7 @@ class ChatDbMixin(AccountMixin):
         "_provider_name",
         "_provider",
         "_prompting_user_profile",
+        "_smarter_api_key",
         "_ready",
     )
 
@@ -120,6 +122,7 @@ class ChatDbMixin(AccountMixin):
         self._provider_name: Optional[str] = kwargs.get("provider_name", None)
         self._provider: Optional[Provider] = kwargs.get("provider", None)
         self._prompting_user_profile: Optional[UserProfile] = kwargs.get("prompting_user_profile", None)
+        self._smarter_api_key: Optional[SmarterAuthToken] = kwargs.get("smarter_api_key", None)
         self._ready: bool = False
         super().__init__(*args, **kwargs)
         session_key = kwargs.get(SMARTER_CHAT_SESSION_KEY_NAME, None)
@@ -252,6 +255,30 @@ class ChatDbMixin(AccountMixin):
         if value is not None and not isinstance(value, UserProfile):
             raise SmarterValueError(f"prompting_user_profile must be a UserProfile or None, got {type(value)}")
         self._prompting_user_profile = value
+
+    @property
+    def smarter_api_key(self) -> Optional[SmarterAuthToken]:
+        """
+        The Smarter API key that authenticated the prompt, which is charged for it too, and whose budgets it must respect.
+
+        :returns: The key, or None for a prompt that no key authenticated, e.g. from the workbench, or to a
+            deployed LLMClient's own host.
+        :rtype: Optional[SmarterAuthToken]
+        """
+        return self._smarter_api_key
+
+    @smarter_api_key.setter
+    def smarter_api_key(self, value: Optional[SmarterAuthToken]) -> None:
+        """
+        Set the Smarter API key that authenticated the prompt.
+
+        :param value: The key, or None.
+        :type value: Optional[SmarterAuthToken]
+        :raises SmarterValueError: If the value is neither a SmarterAuthToken nor None.
+        """
+        if value is not None and not isinstance(value, SmarterAuthToken):
+            raise SmarterValueError(f"smarter_api_key must be a SmarterAuthToken or None, got {type(value)}")
+        self._smarter_api_key = value
 
     @property
     def billed_user_profile(self) -> Optional[UserProfile]:
@@ -464,12 +491,12 @@ class ChatDbMixin(AccountMixin):
             # resets all lazy attributes to force reload on next access
             self.prompt = self.prompt
 
-    def db_insert_chat_tool_call(self, *args, **kwargs):
+    def db_create_chat_tool_call_record(self, *args, **kwargs):
         """
-        Insert a prompt tool call record for the current prompt session.
+        Create a prompt tool call record for the current prompt session.
 
         This method creates a new `PromptToolCall` record associated with the
-        current prompt session. The insertion is performed asynchronously using
+        current prompt session. The creation is performed asynchronously using
         a background task. If no prompt is set, the method returns without
         action.
 
@@ -490,7 +517,7 @@ class ChatDbMixin(AccountMixin):
         -------
         .. code-block:: python
 
-            provider.db_insert_chat_tool_call(
+            provider.db_create_chat_tool_call_record(
                 plugin=my_plugin,
                 function_name="my_function",
                 function_args={"arg1": 123},
@@ -507,14 +534,14 @@ class ChatDbMixin(AccountMixin):
         function_args = kwargs.get("function_args", None)
         request = kwargs.get("request", None)
         response = kwargs.get("response", None)
-        create_prompt_tool_call_history.delay(prompt_id, plugin_id, function_name, function_args, request, response)
+        queue_create_prompt_tool_call_history(prompt_id, plugin_id, function_name, function_args, request, response)
 
-    def db_insert_chat_plugin_usage(self, *args, **kwargs):
+    def db_create_chat_plugin_usage_record(self, *args, **kwargs):
         """
-        Insert a prompt plugin usage record for the specified prompt session.
+        Create a prompt plugin usage record for the specified prompt session.
 
         This method creates a new `PromptPluginUsage` record associated with the given prompt session.
-        The insertion is performed asynchronously using a background task. If no prompt is provided,
+        The creation is performed asynchronously using a background task. If no prompt is provided,
         the method logs a warning and returns without action.
 
         Parameters
@@ -530,7 +557,7 @@ class ChatDbMixin(AccountMixin):
         -------
         .. code-block:: python
 
-            provider.db_insert_chat_plugin_usage(
+            provider.db_create_chat_plugin_usage_record(
                 prompt=my_chat,
                 plugin=my_plugin,
                 input_text="search for weather"
@@ -546,9 +573,9 @@ class ChatDbMixin(AccountMixin):
         plugin = kwargs.get("plugin", None)
         plugin_id = plugin.id if plugin else None
         input_text = kwargs.get("input_text", None)
-        create_prompt_plugin_usage.delay(prompt_id=prompt_id, plugin_id=plugin_id, input_text=input_text)
+        queue_create_prompt_plugin_usage(prompt_id, plugin_id, input_text)
 
-    def db_insert_charge(
+    def db_create_charge_record(
         self,
         resource_locators: list[str],
         charge_type: str,
@@ -558,7 +585,7 @@ class ChatDbMixin(AccountMixin):
         charge_user: bool = True,
     ):
         """
-        Insert a new charge record for the current account and prompt session.
+        Create a new charge record for the current account and prompt session.
 
         This method asynchronously creates a new `Charge` record associated with the current account, user, and prompt session. It is typically used to persist billing or usage information for a model completion or related operation.
 
@@ -579,7 +606,8 @@ class ChatDbMixin(AccountMixin):
             does. The user is :attr:`billed_user_profile`: the LLMClient's owner, or in the web
             console's workbench, the person who is prompting. A plugin's or a tool's charge, whose tokens are the completion's, is
             charged to the tool's own resources only, so that a model call's tokens are counted once for
-            the user and the account.
+            the user and the account. The Smarter API key that authenticated the prompt, if any, is charged
+            with them.
 
         Raises
         ------
@@ -590,7 +618,7 @@ class ChatDbMixin(AccountMixin):
         -------
         .. code-block:: python
 
-            provider.db_insert_charge(
+            provider.db_create_charge_record(
                 resource_locators=["provider-xyz", "user-profile-abc"],
                 charge_type="completion",
                 completion_tokens=42,
@@ -609,17 +637,19 @@ class ChatDbMixin(AccountMixin):
         if charge_user:
             resource_locators.append(billed_user_profile.record_locator)
             resource_locators.append(billed_user_profile.account.record_locator)
+            if self._smarter_api_key is not None:
+                resource_locators.append(self._smarter_api_key.record_locator)
 
         # the same for every charge, so read once rather than per resource locator.
         provider_name = getattr(self, "provider_name", None)
         model = getattr(self, "model", None)
         for resource_locator in resource_locators:
-            create_charge.delay(
-                resource_locator=resource_locator,
-                charge_type=charge_type,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
+            queue_create_charge(
+                resource_locator,
+                charge_type,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
                 provider=provider_name,
                 model=model,
             )

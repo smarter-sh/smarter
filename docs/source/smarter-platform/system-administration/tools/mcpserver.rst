@@ -205,7 +205,7 @@ index up to date with its ``main`` branch:
    index. If indexing fails, the existing index is kept, and the failure is recorded in the
    index's ``error``.
 
-Celery Beat runs :func:`~smarter.apps.mcpserver.tasks.index_repositories` hourly, on the
+Celery Beat runs :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories` hourly, on the
 platform's operational queue, and ``manage.py initialize_platform`` queues it, so a new platform
 is indexed within minutes of being initialized. A tool that is called on a repository that is not
 indexed yet says so, and queues the repository: see
@@ -225,7 +225,7 @@ path, e.g. ``2026/10/26/release-smarter-api-v0-6``. Its illustrations become Mar
 image shows. The public endpoint's instructions tell the LLM to include an illustration in its
 answer when it shows what the user asked about, and Smarter Chat displays it. The posts are
 fingerprinted by their ids and modification times, and a blog whose posts have not changed is not
-stored again. :func:`~smarter.apps.mcpserver.tasks.index_repositories` queues it with the
+stored again. :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories` queues it with the
 repositories, and ``--blog`` indexes only the blog:
 
 .. code-block:: console
@@ -368,7 +368,7 @@ Staff-Only Tools
 The staff-only tools give the platform's staff, and the AI agents they work with, such as Claude
 Code, what they need to answer help desk questions like "my login isn't working", "why is Smarter
 slow right now?", "my prompt says there was a system error" or "is there something wrong with EKS
-right now?": the platform's health now, its pod logs, for the last 72 hours, and the state of one
+right now?": the platform's health now, its pod logs, for the last six months, and the state of one
 user's account.
 
 Their data is not public, so the staff-only endpoint, ``/api/v1/mcp/smarter-operations/``, serves
@@ -454,7 +454,7 @@ The components are ``smarter`` (the web app and api), ``smarter-worker`` and
 Grafana Alloy redacts email addresses, IP addresses, tokens, api keys and passwords before a line is
 stored. See :doc:`../../../smarter-framework/smarter-on-kubernetes/operations`. A failed sign-in is logged
 with a keyed hash of the email address, not the address: see
-:py:mod:`smarter.apps.account.login_audit`.
+:py:mod:`smarter.apps.account.auth.login_audit`.
 
 While the platform has no log store, for example in local development, where ``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL`` is
 empty, the log tools answer that they are not available.

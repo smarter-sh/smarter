@@ -32,7 +32,7 @@ layers do the work:
    with `MANIFEST_KIND`.
 2. **A broker** (an `AbstractBroker` subclass) maps the manifest to and from the
    Django model, and implements each CLI verb. Unsupported verbs raise
-   `SAMBrokerErrorNotImplemented`.
+   `SAMBrokerNotImplementedError`.
 3. **A Django model**, owned by a user: `MetaDataWithOwnershipModel`, with
    a named `models.UniqueConstraint` on `user_profile` and `name`
    (`"<app_label>_<model_name>_unique"`; never `unique_together`). Ownership is what makes a
@@ -130,7 +130,7 @@ summary:
 - `describe` returns a manifest that round-trips. Its output can be applied
   again.
 - `delete` calls `self.verify_no_dependencies(command)` first, which raises
-  `SAMBrokerErrorDependencies` while other resources depend on the object.
+  `SAMBrokerDependenciesError` while other resources depend on the object.
   Implement both halves of the dependency list, as `SAMGuardrailBroker` does:
   the classmethod `dependents(instance)`, which returns `(kind, QuerySet)` pairs
   of the rows that refer to an ORM instance and builds no brokers, and a

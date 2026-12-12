@@ -3,32 +3,30 @@
 # pylint: disable=W0613,C0115
 from typing import Optional
 
-from django.db import transaction
 from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.signals import (
+    custom_domain_verification_status_changed,
+    custom_domain_verified,
+)
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.llmtool.signals import plugin_deleting
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
-from smarter.common.conf import smarter_settings
 from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
-from smarter.lib.django.listview import connect_listview_cache
-from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.django.listview import (
+    connect_listview_cache,
+    invalidate_listview_cache,
+)
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import AbstractBroker
 
-from .const import (
-    CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND,
-    CUSTOM_DOMAIN_LISTVIEW_CACHE_MODELS,
-    LLMCLIENT_LISTVIEW_CACHE_KIND,
-    LLMCLIENT_LISTVIEW_CACHE_MODELS,
-)
+from .const import LLMCLIENT_LISTVIEW_CACHE_KIND, LLMCLIENT_LISTVIEW_CACHE_MODELS
 from .models import (
     LLMClient,
     LLMClientAPIKey,
-    LLMClientCustomDomain,
-    LLMClientCustomDomainDNS,
     LLMClientExtensions,
     LLMClientMCPClients,
     LLMClientPlugin,
@@ -50,35 +48,27 @@ from .signals import (
     llmclient_dns_verification_status_changed,
     llmclient_dns_verified,
     llmclient_undeploy,
-    post_create_custom_domain_dns_record,
     post_create_llmclient_request,
     post_delete_default_api,
     post_deploy_custom_api,
     post_deploy_default_api,
     post_destroy_domain_A_record,
-    post_register_custom_domain,
     post_undeploy_default_api,
-    post_verify_certificate,
-    post_verify_custom_domain,
     post_verify_domain,
-    pre_create_custom_domain_dns_record,
     pre_create_llmclient_request,
     pre_delete_default_api,
     pre_deploy_custom_api,
     pre_deploy_default_api,
     pre_destroy_domain_A_record,
-    pre_register_custom_domain,
     pre_undeploy_default_api,
-    pre_verify_certificate,
-    pre_verify_custom_domain,
     pre_verify_domain,
 )
-from .tasks import (
-    create_llmclient_request,
-    delete_default_api,
-    deploy_custom_api,
-    deploy_default_api,
-    undeploy_default_api,
+from .tasks.queue import (
+    queue_delete_default_api,
+    queue_deploy_custom_api,
+    queue_deploy_default_api,
+    queue_llmclient_request,
+    queue_undeploy_default_api,
 )
 
 logger = logging.getSmarterLogger(
@@ -153,18 +143,7 @@ def llmclient_deleted(sender, instance: LLMClient, **kwargs):
     llmclient: LLMClient = instance
     logger.info("%s", instance.url)
     invalidate_cached_llmclient_by_hosts(llmclient)
-    # the task is passed the account number, read now, because the llmclient may be deleted
-    # with its account, which then no longer exists when the task runs. It is queued when the
-    # deletion is committed, so that a deletion that is rolled back deletes no resources.
-    # the task destroys the A record of the default host, which in local Docker differs from the
-    # host of the default url.
-    api_url = SmarterValidator.urlify(llmclient.default_host, environment=smarter_settings.environment)
-    kwargs = {
-        "name": llmclient.name,
-        "account_number": llmclient.user_profile.account.account_number,  # type: ignore[union-attr]
-        "api_url": api_url,
-    }
-    transaction.on_commit(lambda: delete_default_api.delay(**kwargs))
+    queue_delete_default_api(llmclient)
 
 
 def llmclient_tools_changed(sender, instance, **kwargs):
@@ -195,38 +174,6 @@ def llmclient_plugin_deleted(sender, instance: LLMClientPlugin, **kwargs):
     :param kwargs: Other signal arguments (unused).
     """
     logger.info("deleting plugin %s for llmclient %s", instance.plugin_meta, instance.llmclient)
-
-
-@receiver(post_save, sender=LLMClientCustomDomain)
-def llmclient_custom_domain_saved(sender, instance: LLMClientCustomDomain, created: bool, **kwargs):
-    """
-    Log the creation or update of an LLMClientCustomDomain, with its domain name.
-
-    :param sender: The model class, ``LLMClientCustomDomain``.
-    :param instance: The saved LLMClientCustomDomain.
-    :param created: True if the row was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
-    """
-    if created:
-        logger.info("created %s", instance.domain_name)
-    else:
-        logger.info("updated %s", instance.domain_name)
-
-
-@receiver(post_save, sender=LLMClientCustomDomainDNS)
-def llmclient_custom_domain_dns_saved(sender, instance: LLMClientCustomDomainDNS, created: bool, **kwargs):
-    """
-    Log the creation or update of an LLMClientCustomDomainDNS, with its custom domain's name.
-
-    :param sender: The model class, ``LLMClientCustomDomainDNS``.
-    :param instance: The saved LLMClientCustomDomainDNS.
-    :param created: True if the row was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
-    """
-    if created:
-        logger.info("created %s", instance.custom_domain.domain_name)
-    else:
-        logger.info("updated %s", instance.custom_domain.domain_name)
 
 
 @receiver(post_save, sender=LLMClientAPIKey)
@@ -313,7 +260,7 @@ def handle_llmclient_deploy_status_changed(sender, **kwargs):
 @receiver(llmclient_undeploy, dispatch_uid="llmclient_undeploy")
 def handle_llmclient_undeploy(sender, llmclient: Optional[LLMClient] = None, **kwargs):
     """
-    Queue the ``undeploy_default_api`` Celery task for the LLMClient.
+    Queue the ``undeploy_default_api`` Celery task for the LLMClient, with :func:`~smarter.apps.llmclient.tasks.queue.queue_undeploy_default_api`.
 
     :param sender: The signal's sender.
     :param llmclient: The LLMClient to undeploy. If None, only a log message is written.
@@ -323,13 +270,13 @@ def handle_llmclient_undeploy(sender, llmclient: Optional[LLMClient] = None, **k
         logger.warning("no llmclient instance provided. Nothing to undeploy.")
         return
     logger.info("undeploying llmclient %s", llmclient)
-    undeploy_default_api.delay(llmclient_id=llmclient.id)  # type: ignore[union-attr]
+    queue_undeploy_default_api(llmclient)
 
 
 @receiver(llmclient_deploy, dispatch_uid="llmclient_deploy")
 def handle_llmclient_deploy(sender, **kwargs):
     """
-    Queue the ``deploy_default_api`` Celery task for the LLMClient.
+    Queue the ``deploy_default_api`` Celery task for the LLMClient, with :func:`~smarter.apps.llmclient.tasks.queue.queue_deploy_default_api`.
 
     :param sender: The signal's sender.
     :param kwargs: The signal's arguments: ``llmclient``, the LLMClient to deploy.
@@ -339,7 +286,7 @@ def handle_llmclient_deploy(sender, **kwargs):
         logger.warning("no llmclient instance provided. Nothing to deploy.")
         return
     logger.info("deploying llmclient %s", llmclient.hostname)
-    deploy_default_api.delay(llmclient_id=llmclient.id)  # type: ignore[union-attr]
+    queue_deploy_default_api(llmclient)
 
 
 @receiver(llmclient_deployed, dispatch_uid="llmclient_deployed")
@@ -361,9 +308,9 @@ def handle_llmclient_deployed(sender, **kwargs):
         kwargs.get("task_id"),
     )
     # an llmclient with a verified custom domain is also served on its custom host.
-    if llmclient.custom_host:
+    queued = queue_deploy_custom_api(llmclient)
+    if queued:
         logger.info("deploying llmclient %s on %s", llmclient.name, llmclient.custom_host)
-        deploy_custom_api.delay(llmclient_id=llmclient.id)  # type: ignore[union-attr]
 
 
 @receiver(llmclient_dns_verification_status_changed, dispatch_uid="llmclient_dns_verification_status_changed")
@@ -441,10 +388,8 @@ def handle_llmclient_called(sender, **kwargs):
     try:
         if not llmclient:
             logger.error("No llmclient instance provided.")
-        elif not request_data:
-            logger.debug("%s received a request without a body. Nothing to record.", llmclient.hostname)
         else:
-            create_llmclient_request.delay(llmclient.id, request_data)
+            queue_llmclient_request(llmclient, request_data)
     except json.JSONDecodeError:
         logger.warning(
             "received an empty or invalid request body from %s",
@@ -458,28 +403,6 @@ def handle_llmclient_called(sender, **kwargs):
 ###############################################################################
 # custom task receivers
 ###############################################################################
-
-
-@receiver(pre_verify_certificate, dispatch_uid="pre_verify_certificate")
-def handle_pre_verify_certificate(sender, **kwargs):
-    """Log that a certificate's verification started."""
-    logger.info("verifying certificate %s task_id: %s", kwargs.get("certificate_arn"), kwargs.get("task_id"))
-
-
-@receiver(post_verify_certificate, dispatch_uid="post_verify_certificate")
-def handle_post_verify_certificate(sender, **kwargs):
-    """
-    Log whether a certificate was verified.
-
-    :param sender: The signal's sender, the ``verify_certificate`` task.
-    :param kwargs: The signal's arguments: ``certificate_arn``, ``verified`` and ``task_id``.
-    """
-    certificate_arn = kwargs.get("certificate_arn")
-    task_id = kwargs.get("task_id")
-    if kwargs.get("verified"):
-        logger.info("certificate %s verified. task_id: %s", certificate_arn, task_id)
-    else:
-        logger.error("certificate %s verification failed. task_id: %s", certificate_arn, task_id)
 
 
 @receiver(pre_create_llmclient_request, dispatch_uid="pre_create_llmclient_request")
@@ -521,93 +444,6 @@ def handle_post_create_llmclient_request(sender, **kwargs):
         llmclient_id,
         mask_identifier(session_key),
     )
-
-
-@receiver(pre_register_custom_domain, dispatch_uid="pre_register_custom_domain")
-def handle_pre_register_custom_domain(sender, **kwargs):
-    """Handle pre_register_custom_domain signal."""
-    account_id = kwargs.get("account_id")
-    domain_name = kwargs.get("domain_name")
-    logger.info("account_id: %s, domain_name: %s", account_id, domain_name)
-
-
-@receiver(post_register_custom_domain, dispatch_uid="post_register_custom_domain")
-def handle_post_register_custom_domain(sender, **kwargs):
-    """
-    Log the outcome of a custom domain's registration.
-
-    :param sender: The signal's sender, the ``register_custom_domain`` task.
-    :param kwargs: The signal's arguments: ``account_id``, ``domain_name``, ``outcome`` and ``task_id``.
-    """
-    logger.info(
-        "custom domain %s of account %s: %s. task_id: %s",
-        kwargs.get("domain_name"),
-        kwargs.get("account_id"),
-        kwargs.get("outcome", "registered"),
-        kwargs.get("task_id"),
-    )
-
-
-@receiver(pre_create_custom_domain_dns_record, dispatch_uid="pre_create_custom_domain_dns_record")
-def handle_pre_create_custom_domain_dns_record(sender, **kwargs):
-    """Log the DNS record that is about to be created for a custom domain."""
-    logger.info(
-        "creating DNS record %s %s, value %s, ttl %s, for LLMClientCustomDomain %s task_id: %s",
-        kwargs.get("record_type"),
-        kwargs.get("record_name"),
-        kwargs.get("record_value"),
-        kwargs.get("record_ttl"),
-        kwargs.get("llmclient_custom_domain_id"),
-        kwargs.get("task_id"),
-    )
-
-
-@receiver(post_create_custom_domain_dns_record, dispatch_uid="post_create_custom_domain_dns_record")
-def handle_post_create_custom_domain_dns_record(sender, **kwargs):
-    """Handle post_create_custom_domain_dns_record signal."""
-    llmclient_custom_domain_id = kwargs.get("llmclient_custom_domain_id")
-    record_name = kwargs.get("record_name")
-    record_type = kwargs.get("record_type")
-    record_value = kwargs.get("record_value")
-    record_ttl = kwargs.get("record_ttl")
-    logger.info(
-        "llmclient_custom_domain_id: %s, record_name: %s, record_type: %s, record_value: %s, record_ttl: %s",
-        llmclient_custom_domain_id,
-        record_name,
-        record_type,
-        record_value,
-        record_ttl,
-    )
-
-
-@receiver(pre_verify_custom_domain, dispatch_uid="pre_verify_custom_domain")
-def handle_pre_verify_custom_domain(sender, **kwargs):
-    """Log that a custom domain's verification started."""
-    logger.info(
-        "verifying %s, DNS zone %s task_id: %s",
-        kwargs.get("domain_name"),
-        kwargs.get("hosted_zone_id"),
-        kwargs.get("task_id"),
-    )
-
-
-@receiver(post_verify_custom_domain, dispatch_uid="post_verify_custom_domain")
-def handle_post_verify_custom_domain(sender, **kwargs):
-    """
-    Log whether a custom domain was verified, and if not, what blocks it.
-
-    :param sender: The signal's sender, the ``verify_custom_domain`` task.
-    :param kwargs: The signal's arguments: ``domain_name``, ``hosted_zone_id``, ``verified``,
-        ``blocker`` and ``task_id``.
-    """
-    domain_name = kwargs.get("domain_name")
-    task_id = kwargs.get("task_id")
-    if kwargs.get("verified"):
-        logger.info("%s is verified: its certificate is issued. task_id %s", domain_name, task_id)
-    else:
-        logger.error(
-            "domain verification failed for domain %s: %s task_id: %s", domain_name, kwargs.get("blocker"), task_id
-        )
 
 
 @receiver(pre_verify_domain, dispatch_uid="pre_verify_domain")
@@ -754,6 +590,41 @@ def handle_post_deploy_custom_api(sender, **kwargs):
     logger.info("llmclient_id: %s, task_id: %s", llmclient_id, task_id)
 
 
+@receiver(custom_domain_verified, dispatch_uid=module_prefix + ".custom_domain_verified")
+def handle_custom_domain_verified(sender, custom_domain_id: int, **kwargs):
+    """
+    Serve the LLMClient that uses a custom domain on its custom host, now that the domain is verified.
+
+    ``LLMClient.custom_domain`` is one-to-one, so a domain belongs to at most one LLMClient.
+    :func:`~smarter.apps.llmclient.tasks.queue.queue_deploy_custom_api` decides whether it is served on the
+    domain: only if it is deployed.
+
+    :param sender: The signal's sender, the ``verify_custom_domain`` task.
+    :param custom_domain_id: The id of the verified CustomDomain.
+    :param kwargs: Other signal arguments (unused).
+    """
+    llmclient = LLMClient.objects.filter(custom_domain_id=custom_domain_id).first()
+    if llmclient is None:
+        logger.debug("no LLMClient uses CustomDomain %s.", custom_domain_id)
+        return
+    queue_deploy_custom_api(llmclient)
+
+
+@receiver(
+    custom_domain_verification_status_changed,
+    sender=CustomDomain,
+    dispatch_uid=module_prefix + ".custom_domain_verification_status_changed",
+)
+def handle_custom_domain_verification_status_changed(sender, **kwargs):
+    """
+    Invalidate the LLMClient list's cached pages, which show each LLMClient's custom domain and its status.
+
+    :param sender: The model class, ``CustomDomain``.
+    :param kwargs: The signal's arguments, ``custom_domain_id`` and ``verification_status`` (unused).
+    """
+    invalidate_listview_cache(LLMCLIENT_LISTVIEW_CACHE_KIND)
+
+
 @receiver(broker_ready, dispatch_uid="broker_ready")
 def handle_broker_ready(sender, broker: AbstractBroker, **kwargs):
     """
@@ -772,4 +643,3 @@ def handle_broker_ready(sender, broker: AbstractBroker, **kwargs):
 
 
 connect_listview_cache(LLMCLIENT_LISTVIEW_CACHE_KIND, *LLMCLIENT_LISTVIEW_CACHE_MODELS)
-connect_listview_cache(CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND, *CUSTOM_DOMAIN_LISTVIEW_CACHE_MODELS)

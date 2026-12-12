@@ -17,7 +17,7 @@ from typing import Optional, Union
 
 from pydantic import JsonValue
 
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.vectorstore.service import VectorstoreService
 from smarter.common.exceptions import SmarterException
 from smarter.lib import json, logging
@@ -162,7 +162,7 @@ class VectorsearchToolkit:
                 service=self.service_class(vectorsearch.vectorstore),
                 sender=self.__class__,
             )
-        except SmarterBudgetExceeded as e:
+        except SmarterBudgetExceededError as e:
             return {ERROR_KEY: e.message}
         except (SmarterException, ValueError, TypeError) as e:
             logger.warning("vectorsearch %s failed: %s", vectorsearch.name, e)

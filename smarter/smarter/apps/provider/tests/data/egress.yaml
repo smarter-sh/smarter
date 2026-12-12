@@ -1,0 +1,29 @@
+# Responses of a custom Provider's API, for test_egress.py.
+chat_completion:
+  id: chatcmpl-egress-1
+  object: chat.completion
+  created: 1765400000
+  model: custom-model-1
+  choices:
+    - index: 0
+      message:
+        role: assistant
+        content: Hello from a custom provider.
+      finish_reason: stop
+  usage:
+    prompt_tokens: 5
+    completion_tokens: 6
+    total_tokens: 11
+rejected_temperature:
+  error:
+    message: "Unsupported parameter: 'temperature' is not supported with this model."
+    type: invalid_request_error
+    param: temperature
+    code: unsupported_parameter
+# A streamed chat completion, as server-sent events: one line of JSON per event.
+chat_completion_stream: |+
+  data: {"id": "chatcmpl-egress-2", "object": "chat.completion.chunk", "created": 1765400000, "model": "custom-model-1", "choices": [{"index": 0, "delta": {"content": "Hel"}, "finish_reason": null}]}
+
+  data: {"id": "chatcmpl-egress-2", "object": "chat.completion.chunk", "created": 1765400000, "model": "custom-model-1", "choices": [{"index": 0, "delta": {"content": "lo"}, "finish_reason": null}]}
+
+  data: [DONE]

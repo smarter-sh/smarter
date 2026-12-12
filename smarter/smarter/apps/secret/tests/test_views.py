@@ -9,10 +9,10 @@ from http import HTTPStatus
 from django.test import Client
 from django.urls import reverse
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User, UserProfile
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.secret.api.web.urls import SecretApiWebReverseNames
 from smarter.apps.secret.caching import invalidate_all_cached_secrets_for_user_profile
 from smarter.apps.secret.models import Secret

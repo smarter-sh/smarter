@@ -3,17 +3,18 @@
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from unittest import mock
 
 from cache_results import lazy_cache
 from celery.exceptions import TimeoutError as CeleryTimeoutError
 
-from smarter.apps.llmtool import tasks
 from smarter.apps.llmtool.extension.loader import archive_cache_key
 from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.plugin.tests.base_classes import FakeWebHost, mock_web_host
 from smarter.apps.llmtool.runner import (
+    EXTENSION_KIND,
     TOOL_CALL_MODELS,
     TOOL_EXECUTORS,
     InProcessToolRunner,
@@ -25,7 +26,9 @@ from smarter.apps.llmtool.runner import (
     carry_tool_call_label,
     current_tool_call_label,
     get_tool_runner,
+    kind_runs_in_this_worker,
     labeled_tool_calls,
+    queue_for_kind,
     running_in_tool_worker,
 )
 from smarter.apps.llmtool.runner.http import HttpToolCall, fetch_with_runner
@@ -34,7 +37,8 @@ from smarter.apps.llmtool.runner.runner import (
     call_timeout,
     remote_timeout,
 )
-from smarter.apps.llmtool.tasks import (
+from smarter.apps.llmtool.tasks import tool_calls
+from smarter.apps.llmtool.tasks.tool_calls import (
     describe_tool_call_label,
     describe_tool_call_outcome,
     run_tool_call,
@@ -87,6 +91,43 @@ class TestRemoteToolRunner(SmarterTestBase):
                 self.assertIsInstance(get_tool_runner(), InProcessToolRunner)
             self.assertIsInstance(get_tool_runner(), RemoteToolRunner)
 
+    def test_each_kind_has_its_queue(self):
+        """Extensions' calls go to the Extensions queue, every other kind to the tools queue (issue #1077)."""
+        self.assertEqual(queue_for_kind(EXTENSION_KIND), smarter_settings.app_extensions_tasks_celery_task_queue)
+        for kind in TOOL_EXECUTORS:
+            if kind == EXTENSION_KIND:
+                continue
+            with self.subTest(kind=kind):
+                self.assertEqual(queue_for_kind(kind), smarter_settings.app_tools_tasks_celery_task_queue)
+
+    def test_each_worker_runs_its_own_kind(self):
+        """The tool worker runs every kind but an Extension's; the Extension worker only an Extension's."""
+        self.assertTrue(kind_runs_in_this_worker("http"))
+        self.assertFalse(kind_runs_in_this_worker(EXTENSION_KIND))
+        with in_the_extension_worker():
+            self.assertTrue(kind_runs_in_this_worker(EXTENSION_KIND))
+            self.assertFalse(kind_runs_in_this_worker("http"))
+
+    def test_an_extension_call_goes_to_the_extensions_queue(self):
+        """The remote runner sends an Extension's call to its own queue."""
+        answer = ToolCallResult(value="ok").model_dump_json()
+        sent = mock.Mock()
+        sent.get.return_value = answer
+        with mock.patch.object(run_tool_call, "apply_async", return_value=sent) as apply_async:
+            result = RemoteToolRunner().run(ToolCall(kind=EXTENSION_KIND))
+        self.assertEqual(result.value, "ok")
+        queue = apply_async.call_args.kwargs["queue"]
+        self.assertEqual(queue, smarter_settings.app_extensions_tasks_celery_task_queue)
+
+    def test_a_worker_refuses_the_other_kind(self):
+        """In a worker without a database, a call of the other worker's kind is a failure, not run."""
+        with in_the_tool_worker_without_a_database():
+            result = ToolCallResult.model_validate_json(run_tool_call(EXTENSION_KIND, "{}"))
+        self.assertEqual(result.failure, "this worker doesn't run extension calls")
+        with in_the_extension_worker():
+            result = ToolCallResult.model_validate_json(run_tool_call("http", "{}"))
+        self.assertEqual(result.failure, "this worker doesn't run http calls")
+
     def test_timeouts(self):
         """A call's own timeout, or its endpoint's, is multiplied for the remote wait, with a margin and a cap."""
         self.assertEqual(call_timeout(HttpToolCall(url=URL, timeout=7)), 7)
@@ -122,7 +163,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         call = HttpToolCall(url=URL, headers={"X-Subscription-Token": "the-credential"})
         with (
             mock.patch.object(run_tool_call, "apply_async", side_effect=eager_apply_async) as apply_async,
-            mock.patch.object(tasks, "tool_worker_logger") as tool_worker_logger,
+            mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger,
             mock_web_host(host),
             labeled_tool_calls(LABEL),
         ):
@@ -140,7 +181,7 @@ class TestRemoteToolRunner(SmarterTestBase):
 
     def test_failed_call_is_a_warning_without_its_failure_text(self):
         """A call that couldn't be made is logged as a warning, by its outcome only, and unlabeled calls say so."""
-        with mock.patch.object(tasks, "tool_worker_logger") as tool_worker_logger:
+        with mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger:
             run_tool_call("http", HttpToolCall(url="https://10.0.0.1/?key=k", timeout=1).model_dump_json())
         level, template, *args = tool_worker_logger.log.call_args.args
         line = template % tuple(args)
@@ -148,6 +189,18 @@ class TestRemoteToolRunner(SmarterTestBase):
         self.assertIn("failed", line)
         self.assertIn("unlabeled", line)
         self.assertNotIn("key=k", line)
+
+    def test_failed_call_to_a_known_failing_target_is_info(self):
+        """A failure is INFO when the label says the app already records the target as failing (issue #1211)."""
+        call_json = HttpToolCall(url="https://10.0.0.1/", timeout=1).model_dump_json()
+        label_json = ToolCallLabel(tool="test_mcpclient:catalog", known_failing=True).model_dump_json()
+        with mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger:
+            run_tool_call("http", call_json, label_json)
+        level, template, *args = tool_worker_logger.log.call_args.args
+        line = template % tuple(args)
+        self.assertEqual(level, logging.INFO)
+        self.assertIn("failed", line)
+        self.assertIn("tool=test_mcpclient:catalog", line)
 
     def test_outcome_and_label_descriptions(self):
         """Each outcome is described by its kind and status, and a label that can't be read never stops a call."""
@@ -306,15 +359,65 @@ TOOL_WORKER_WAIT_SECONDS = 120
 """How long the round trips wait for a tool worker to start."""
 
 
-def tool_workers() -> list[str]:
-    """
-    Return the Celery workers that consume the tools queue, by asking every worker through the broker.
+TOOL_WORKER_PROBE_KIND = "no-such-kind"
+"""A kind of call that the tool worker can't read, which it answers at once with a failure, without the network."""
 
-    :returns: Their names, e.g. ``tools@<host>``.
+
+def tool_worker_answers(timeout: float, kind: str = TOOL_WORKER_PROBE_KIND) -> bool:
     """
-    queues = APP.control.inspect(timeout=5).active_queues() or {}
-    queue = smarter_settings.app_tools_tasks_celery_task_queue
-    return [name for name, consumed in queues.items() if any(q.get("name") == queue for q in consumed)]
+    Whether a worker takes a task from a kind's queue and answers it, within the timeout.
+
+    The tool worker and the Extension worker take no remote control, whose keys their Redis users can't reach
+    (ADR-030, rule 8), so ``celery inspect`` can't find them. Instead, each is sent a call that it can't read:
+    a kind that doesn't exist, on the tools queue, or an Extension's call without its fields, on the Extensions
+    queue. ``run_tool_call`` answers it with a failure.
+
+    :param timeout: Seconds to wait for the answer.
+    :param kind: The call's kind, which chooses its queue (:func:`queue_for_kind`).
+    :returns: True if it answered.
+    """
+    sent = run_tool_call.apply_async(args=(kind, "{}"), queue=queue_for_kind(kind))
+    try:
+        answer = sent.get(timeout=timeout)
+    except CeleryTimeoutError:
+        sent.forget()
+        return False
+    result = json.loads(answer)
+    answered = "failure" in json_object(result)
+    return answered
+
+
+def in_the_tool_worker_without_a_database():
+    """
+    Patch the settings so that this process looks like the tool worker: no database, the tools queue.
+
+    The settings are frozen, so their class is patched.
+
+    :returns: The patch, as a context manager.
+    """
+    return mock.patch.object(
+        Settings, "database_unavailable", new_callable=mock.PropertyMock, return_value=True, create=True
+    )
+
+
+def in_the_extension_worker():
+    """
+    Patch the settings so that this process looks like the Extension worker: no database, the Extensions queue.
+
+    :returns: The patches, as one context manager.
+    """
+    stack = ExitStack()
+    stack.enter_context(in_the_tool_worker_without_a_database())
+    stack.enter_context(
+        mock.patch.object(
+            Settings,
+            "app_tools_worker_queue",
+            new_callable=mock.PropertyMock,
+            return_value="extensions_celery_task_queue",
+            create=True,
+        )
+    )
+    return stack
 
 
 def remote_runner():
@@ -341,14 +444,17 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
     def setUpClass(cls):
         super().setUpClass()
         # the test stack waits for its api, not for its workers, which start Django in about 30 seconds.
-        deadline = time.monotonic() + TOOL_WORKER_WAIT_SECONDS
-        while not tool_workers() and time.monotonic() < deadline:
-            time.sleep(5)
-        if not tool_workers():
-            raise AssertionError(
-                "no worker consumes the tools queue: these tests need smarter-worker-tools running "
-                "(docker-compose.yml, docker-compose.shard.yml)."
-            )
+        workers = ((TOOL_WORKER_PROBE_KIND, "smarter-worker-tools"), (EXTENSION_KIND, "smarter-worker-extensions"))
+        for kind, worker in workers:
+            deadline = time.monotonic() + TOOL_WORKER_WAIT_SECONDS
+            answered = tool_worker_answers(timeout=5, kind=kind)
+            while not answered and time.monotonic() < deadline:
+                answered = tool_worker_answers(timeout=5, kind=kind)
+            if not answered:
+                raise AssertionError(
+                    f"no worker consumes {queue_for_kind(kind)}: these tests need {worker} running "
+                    "(docker-compose.yml, docker-compose.shard.yml)."
+                )
 
     def test_call_refused_in_the_worker(self):
         """A call that safe_http refuses comes back with the worker's failure, through Redis."""
@@ -363,9 +469,16 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Example Domain", response.content)
 
+    def test_another_kind_refused_by_the_extension_worker(self):
+        """A call of another kind, put on the Extensions queue, is refused there: it wasn't sent by the app."""
+        call = HttpToolCall(url="https://example.com/", timeout=5)
+        sent = run_tool_call.apply_async(args=(call.kind, call.model_dump_json()), queue=queue_for_kind(EXTENSION_KIND))
+        result = ToolCallResult.model_validate_json(sent.get(timeout=30))
+        self.assertEqual(result.failure, "this worker doesn't run http calls")
+
     def test_extension_tool_run_by_the_worker(self):
         """
-        An Extension's tool runs in the worker, which loads its code from the cache, where the app published it.
+        An Extension's tool runs in the Extension worker, which loads its code from the cache, where the app published it.
 
         The archive is removed from the cache first, so that the call publishes it, and the worker, which
         has no database, can only find it there.

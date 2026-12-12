@@ -59,10 +59,25 @@ class TestApiRollingUpdate(unittest.TestCase):
         self.assertIn("maxSurge", values)
 
     def test_template_uses_values(self):
-        """The template renders api.rollingUpdate instead of a fixed strategy."""
+        """
+        The template renders api.rollingUpdate instead of a fixed strategy, except with a single pod.
+
+        With global.replicaCount 1, maxUnavailable 1 would stop the only pod before its replacement is
+        ready, an outage on every deploy. There, the new pod starts first: if no node has room for it,
+        the deploy fails at helm's timeout while the old pod keeps serving, rather than every deploy
+        dropping requests. test_replica_count.py renders both.
+        """
         template = TEMPLATE_PATH.read_text(encoding="utf-8")
         self.assertIn("toYaml $.Values.api.rollingUpdate", template)
-        self.assertNotIn("maxUnavailable: 0", template)
+        single_pod_branch = re.compile(
+            r'{{- if eq \(include "smarter\.api\.replicaCount" \$\) "1" }}\n'
+            r"      maxSurge: 1\n"
+            r"      maxUnavailable: 0\n"
+            r"      {{- else }}\n"
+        )
+        self.assertRegex(template, single_pod_branch)
+        outside_the_branch = single_pod_branch.sub("", template)
+        self.assertNotIn("maxUnavailable: 0", outside_the_branch)
 
 
 if __name__ == "__main__":

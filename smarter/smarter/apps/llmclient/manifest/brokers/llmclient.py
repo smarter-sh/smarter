@@ -2,6 +2,8 @@
 """Smarter API LLMClient Manifest handler."""
 
 import datetime
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import List, Optional, Type
 
 from django.db import transaction
@@ -10,13 +12,10 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 from taggit.managers import TaggableManager, _TaggableManager
 
-from smarter.apps.account.hierarchy import resolve_by_name
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User
-from smarter.apps.account.utils import (
-    is_platform_staff,
-    smarter_cached_objects,
-    valid_resource_owners_for_user,
-)
+from smarter.apps.account.utils import is_platform_staff, valid_resource_owners_for_user
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
 from smarter.apps.llmclient.manifest.models.llmclient.metadata import (
@@ -57,9 +56,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -225,18 +224,12 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """
         Provides access to the Django ORM model instance representing the current Smarter LLMClient.
 
-        This property retrieves the LLMClient object associated with the broker's account and name.
-        If a matching LLMClient record exists in the database, it is returned and cached for future access.
-        If no such record exists, and a manifest is available, a new LLMClient instance is created using
-        data extracted from the manifest and then persisted to the database.
+        This property reads the LLMClient that the broker's user profile owns under the broker's name,
+        and caches it for future access. It never creates one: a new LLMClient is created by
+        :py:meth:`apply`, inside its transaction, so that an apply that fails leaves nothing behind.
 
-        This property ensures that the broker always has access to a valid LLMClient model, either by
-        fetching an existing record or by creating one from the manifest specification. The LLMClient
-        model stores the configuration and runtime state of the llmclient, and is used for all database
-        operations related to the llmclient's lifecycle.
-
-        :returns: The Django ORM LLMClient instance if found or created, otherwise ``None`` if neither
-                  a database record nor a manifest is available.
+        :returns: The Django ORM LLMClient instance, or ``None`` if the user profile has no LLMClient
+                  of that name.
         :rtype: Optional[LLMClient]
 
         .. note::
@@ -248,12 +241,6 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
             This should be refactored/removed in favor of orm_instance. There is no logic
             in this property that merits it overriding the parent orm_instance property.
-
-        .. admonition:: FIX NOTE
-
-            This is breaking an unwritten rule of Smarter resources in that it is
-            lazily **creating** a database record on a property getter.
-            Creating/updating database records should be handled in apply().
         """
         if self._llmclient:
             return self._llmclient
@@ -267,41 +254,54 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 .select_related("user_profile", "user_profile__account", "user_profile__user")
                 .get(user_profile=self.user_profile, name=self.name)
             )
-            logger.debug(
-                "retrieved existing LLMClient instance %s owned by %s from database.",
-                self._llmclient,
-                self.user_profile,
-            )
-            return self._llmclient
         except LLMClient.DoesNotExist:
-            self._llmclient = None
+            logger.debug("%s %s not found for %s", self.kind, self.name, self.user_profile)
+            return None
 
         logger.debug(
-            "LLMClient instance not found for user_profile %s. Attempting to create a new instance.",
+            "retrieved existing LLMClient instance %s owned by %s from database.",
+            self._llmclient,
             self.user_profile,
         )
-        if self.manifest:
-            data = self.manifest_to_django_orm()
-            data["user_profile"] = self.user_profile
-            logger.debug("Creating new LLMClient with data: %s", data)
-            tags = data.pop("tags", [])
-            self._llmclient = LLMClient.objects.create(**data)
-            if self._llmclient and tags:
-                self._llmclient.tags.set(tags)
-            self._created = True
-            logger.warning(
-                "lazily created new LLMClient instance %s owned by %s. This logic should be handled in apply().",
-                self._llmclient,
-                self.user_profile,
-            )
-        else:
-            logger.warning(
-                "%s not found for user_profile %s",
-                self._llmclient,
-                self.user_profile,
-            )
-
         return self._llmclient
+
+    def new_llmclient(self, data: SmarterDictType) -> LLMClient:
+        """
+        Build, but don't save, the LLMClient that applying the manifest creates.
+
+        :py:meth:`apply` validates and saves it inside its transaction, so that a failed apply
+        rolls the new LLMClient back with everything else it wrote.
+
+        :param data: The manifest's fields, from :py:meth:`manifest_to_django_orm`, without the
+            read-only fields and the tags.
+        :returns: The new, unsaved LLMClient, owned by the broker's user profile.
+        :raises SAMLLMClientBrokerError: If the broker has no user profile to own it.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            raise SAMLLMClientBrokerError(f"{self.kind} {self.name} has no user profile to own it", thing=self.kind)
+        llmclient = LLMClient(**data)
+        llmclient.user_profile = user_profile
+        logger.debug("building a new %s %s for %s", self.kind, self.name, self.user_profile)
+        return llmclient
+
+    @contextmanager
+    def forget_llmclient_on_failure(self) -> Generator[None]:
+        """
+        Drop the broker's cached LLMClient when the block it wraps raises.
+
+        Used inside :py:meth:`apply`'s transaction. The rollback undoes the LLMClient's row, or its
+        changed fields, in the database, but not the instance that the broker cached, which would then
+        describe an LLMClient that doesn't exist, or values that weren't saved. Without it, the next
+        read of :py:attr:`llmclient` reads the database again.
+
+        :raises Exception: Whatever the block raised, unchanged.
+        """
+        try:
+            yield
+        except Exception:
+            self._llmclient = None
+            raise
 
     @property
     def extensions(self) -> Optional[List[str]]:
@@ -401,11 +401,11 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :returns: A dictionary containing all fields required to create or update a Django ORM LLMClient model.
         :rtype: dict
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded or cannot be found.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded or cannot be found.
         :raises SAMLLMClientBrokerError: If the manifest configuration cannot be converted to a dictionary.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded for {self.kind} broker. Cannot convert to Django ORM.", thing=self.kind
             )
         metadata = super().manifest_to_django_orm()
@@ -472,12 +472,12 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         - :py:class:`smarter.apps.llmclient.manifest.models.llmclient.status.SAMLLMClientStatus`
         """
         if not self.account:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"User profile not loaded for {self.kind} broker. Cannot convert Django ORM to manifest dict.",
                 thing=self.kind,
             )
@@ -953,13 +953,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.manifest.spec:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} manifest spec not found", thing=self.kind, command=command
             )
         if self.manifest.spec.config.prompt.staffOnly and not is_platform_staff(self.user):
@@ -982,9 +982,9 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             )
             self._name = self.manifest.metadata.name
             self._llmclient = None
-        if not isinstance(self.llmclient, LLMClient):
-            raise SAMLLMClientBrokerError(f"LLMClient {self.name} not found", thing=self.kind, command=command)
-        with transaction.atomic():
+        # a new llmclient is created inside the transaction, so that an apply that fails, e.g. on a
+        # plugin that doesn't exist, rolls it back with everything else, rather than leaving it behind.
+        with transaction.atomic(), self.forget_llmclient_on_failure():
             readonly_fields = ["id", "created_at", "updated_at", "tags"]
             try:
                 data = self.manifest_to_django_orm()
@@ -999,8 +999,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                             f"spec.config.prompt.{manifest_key} cannot be set by apply, because it is assigned when "
                             f"the {self.kind} is deployed. Remove it from the manifest, or set it to null."
                         )
-                changed = bool(self.assign_changed_fields(self.llmclient, data))
-                if self.llmclient.user_profile != self.user_profile:
+                llmclient = self.llmclient
+                if llmclient is None:
+                    llmclient = self.new_llmclient(data)
+                    changed = True
+                else:
+                    changed = bool(self.assign_changed_fields(llmclient, data))
+                if llmclient.user_profile != self.user_profile:
                     raise SAMLLMClientBrokerError(
                         f"User profile mismatch for {self.kind} {self.manifest.metadata.name}",
                         thing=self.kind,
@@ -1009,16 +1014,17 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 # run the model's field validators, e.g. the provider, URLs and maximum lengths,
                 # which save() does not, so that an invalid manifest is a 400 rather than an
                 # invalid row, or a database error.
-                self.llmclient.full_clean(validate_unique=False)
+                llmclient.full_clean(validate_unique=False)
                 # an unchanged llmclient is not saved again: see assign_changed_fields(). Its relations,
                 # below, are applied either way.
                 if changed:
-                    self.llmclient.save()
+                    llmclient.save()
+                self._llmclient = llmclient
 
                 # Fix note: occasionally seeing AttributeError: \'list\' object has no attribute \'set\ in the logs,
                 # which is why this is wrapped in a try/except block.
                 try:
-                    if not isinstance(self.llmclient.tags, (TaggableManager, _TaggableManager)):
+                    if not isinstance(llmclient.tags, (TaggableManager, _TaggableManager)):
                         logger.warning(
                             "llmclient.tags is a list instead of a TaggableManager for %s %s owned by %s. This is unexpected and may indicate an issue with the LLMClient model definition or the database state. Tags=%s",
                             self.kind,
@@ -1026,8 +1032,8 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                             self.user_profile,
                             tags,
                         )
-                    elif self.tags_changed(self.llmclient, tags):
-                        self.llmclient.tags.set(tags)
+                    elif self.tags_changed(llmclient, tags):
+                        llmclient.tags.set(tags)
                 # pylint: disable=broad-except
                 except Exception as e:
                     logger.error(
@@ -1039,7 +1045,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                         e,
                         exc_info=True,
                     )
-                self.llmclient.refresh_from_db()
+                llmclient.refresh_from_db()
             except Exception as e:
                 logger.error(
                     "failed to save %s %s owned by %s. Error: %s",
@@ -1069,31 +1075,28 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 try:
                     api_key = SmarterAuthToken.objects.get(name=self.manifest.spec.apiKey, user=self.user)
                 except SmarterAuthToken.DoesNotExist as e:
-                    logger.error(
-                        "failed to find SmarterAuthToken %s",
-                        self.manifest.spec.apiKey,
-                        exc_info=True,
-                    )
-                    raise SAMBrokerErrorNotFound(
+                    # the client's error, answered with a 404: not an error of the platform's.
+                    logger.warning("did not find an API Key named %s", self.manifest.spec.apiKey)
+                    raise SAMBrokerNotFoundError(
                         f"API Key {self.manifest.spec.apiKey} not found", thing=self.kind, command=command
                     ) from e
-                for key in LLMClientAPIKey.objects.filter(llmclient=self.llmclient):
+                for key in LLMClientAPIKey.objects.filter(llmclient=llmclient):
                     if key.api_key != api_key:
                         key.delete()
                         relations_changed = True
-                        logger.debug("Detached SmarterAuthToken %s from LLMClient %s", key.api_key.name, self.llmclient.name)  # type: ignore[union-attr]
-                _, created = LLMClientAPIKey.objects.get_or_create(llmclient=self.llmclient, api_key=api_key)
+                        logger.debug("Detached SmarterAuthToken %s from LLMClient %s", key.api_key.name, llmclient.name)  # type: ignore[union-attr]
+                _, created = LLMClientAPIKey.objects.get_or_create(llmclient=llmclient, api_key=api_key)
                 if created:
                     relations_changed = True
                     logger.debug(
                         "SmarterAuthToken %s attached to LLMClient %s",
                         self.manifest.spec.apiKey,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
 
             # LLMClientPlugin: add what's missing, remove what is in the model but is not in the manifest
             # -------------
-            for plugin in LLMClientPlugin.objects.filter(llmclient=self.llmclient):
+            for plugin in LLMClientPlugin.objects.filter(llmclient=llmclient):
                 if not self.manifest.spec.plugins or (
                     self.manifest.spec.plugins and plugin.plugin_meta.name not in self.manifest.spec.plugins
                 ):
@@ -1102,126 +1105,114 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                     logger.debug(
                         "Detached Plugin %s from LLMClient %s",
                         plugin.plugin_meta.name,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
             if self.manifest.spec.plugins:
                 for plugin_name in self.manifest.spec.plugins:
                     plugin_name = str(self.to_snake_case(plugin_name))
-                    try:
-                        plugin_meta = PluginMeta.objects.get(name=plugin_name, user_profile=self.user_profile)
-                    except PluginMeta.DoesNotExist as e:
-                        logger.error(
-                            "did not find a Plugin named %s",
-                            plugin_name,
-                            exc_info=True,
-                        )
-                        raise SAMBrokerErrorNotFound(
-                            f"Plugin {plugin_name} not found for account {self.account.account_number if self.account else 'unknown'}",
+                    plugin_meta = self.resolve_plugin(plugin_name)
+                    if plugin_meta is None:
+                        # the client's error, answered with a 404: not an error of the platform's.
+                        logger.warning("did not find a Plugin named %s", plugin_name)
+                        raise SAMBrokerNotFoundError(
+                            f"Plugin {plugin_name} not found, or not shared with {self.user_profile}",
                             thing=self.kind,
                             command=command,
-                        ) from e
-                    _, created = LLMClientPlugin.objects.get_or_create(
-                        llmclient=self.llmclient, plugin_meta=plugin_meta
-                    )
+                        )
+                    _, created = LLMClientPlugin.objects.get_or_create(llmclient=llmclient, plugin_meta=plugin_meta)
                     if created:
                         relations_changed = True
                         logger.debug(
                             "attached Plugin %s to LLMClient %s",
                             plugin_meta.name,
-                            self.llmclient.name,
+                            llmclient.name,
                         )
 
             # LLMClientExtensions: add what's missing, remove what's in the model but not in the manifest
             # -------------
             extension_slugs = self.manifest.spec.extensions or []
-            for extension_link in LLMClientExtensions.objects.filter(llmclient=self.llmclient).select_related(
-                "extension"
-            ):
+            for extension_link in LLMClientExtensions.objects.filter(llmclient=llmclient).select_related("extension"):
                 if extension_link.extension.slug not in extension_slugs:
                     extension_link.delete()
                     relations_changed = True
                     logger.debug(
                         "detached Extension %s from LLMClient %s",
                         extension_link.extension.slug,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
             for extension_slug in extension_slugs:
                 extension = self.resolve_extension(extension_slug)
                 if extension is None:
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"Extension {extension_slug} is not installed, or not available to {self.user_profile}",
                         thing=self.kind,
                         command=command,
                     )
-                _, created = LLMClientExtensions.objects.get_or_create(llmclient=self.llmclient, extension=extension)
+                _, created = LLMClientExtensions.objects.get_or_create(llmclient=llmclient, extension=extension)
                 if created:
                     relations_changed = True
                     logger.debug(
                         "attached Extension %s to LLMClient %s",
                         extension.slug,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
 
             # LLMClientGuardrails: add what's missing, remove what's in the model but not in the manifest
             # -------------
             guardrail_names = self.manifest.spec.guardrails or []
-            for guardrail_link in LLMClientGuardrails.objects.filter(llmclient=self.llmclient).select_related(
-                "guardrail"
-            ):
+            for guardrail_link in LLMClientGuardrails.objects.filter(llmclient=llmclient).select_related("guardrail"):
                 if guardrail_link.guardrail.name not in guardrail_names:
                     guardrail_link.delete()
                     relations_changed = True
                     logger.debug(
                         "detached Guardrail %s from LLMClient %s",
                         guardrail_link.guardrail.name,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
             for guardrail_name in guardrail_names:
                 guardrail = self.resolve_guardrail(guardrail_name)
                 if guardrail is None:
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"Guardrail {guardrail_name} not found, or not shared with {self.user_profile}",
                         thing=self.kind,
                         command=command,
                     )
-                _, created = LLMClientGuardrails.objects.get_or_create(llmclient=self.llmclient, guardrail=guardrail)
+                _, created = LLMClientGuardrails.objects.get_or_create(llmclient=llmclient, guardrail=guardrail)
                 if created:
                     relations_changed = True
                     logger.debug(
                         "attached Guardrail %s to LLMClient %s",
                         guardrail.name,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
 
             # LLMClientMCPClients: add what's missing, remove what's in the model but not in the manifest
             # -------------
             mcpclient_names = self.manifest.spec.mcpClients or []
-            for mcpclient_link in LLMClientMCPClients.objects.filter(llmclient=self.llmclient).select_related(
-                "mcpclient"
-            ):
+            for mcpclient_link in LLMClientMCPClients.objects.filter(llmclient=llmclient).select_related("mcpclient"):
                 if mcpclient_link.mcpclient.name not in mcpclient_names:
                     mcpclient_link.delete()
                     relations_changed = True
                     logger.debug(
                         "detached MCPClient %s from LLMClient %s",
                         mcpclient_link.mcpclient.name,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
             for mcpclient_name in mcpclient_names:
                 mcpclient = self.resolve_mcpclient(mcpclient_name)
                 if mcpclient is None:
-                    raise SAMBrokerErrorNotFound(
+                    raise SAMBrokerNotFoundError(
                         f"MCPClient {mcpclient_name} not found, or not shared with {self.user_profile}",
                         thing=self.kind,
                         command=command,
                     )
-                _, created = LLMClientMCPClients.objects.get_or_create(llmclient=self.llmclient, mcpclient=mcpclient)
+                _, created = LLMClientMCPClients.objects.get_or_create(llmclient=llmclient, mcpclient=mcpclient)
                 if created:
                     relations_changed = True
                     logger.debug(
                         "attached MCPClient %s to LLMClient %s",
                         mcpclient.name,
-                        self.llmclient.name,
+                        llmclient.name,
                     )
 
             # LLMClientVectorsearches: add what's missing, remove what's in the model but not in the manifest
@@ -1273,13 +1264,33 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         account = self.user_profile.account if self.user_profile else None
         return extension if extension.is_available_to(account) else None
 
+    def resolve_plugin(self, name: str) -> Optional[PluginMeta]:
+        """
+        Return the Plugin named ``name`` that this broker's user may use, the nearest.
+
+        Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
+        Plugins of the Smarter admin user, e.g. Stackademy's, which every student may attach to an LLMClient of their
+        own. See :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`: only the profile's account tree counts,
+        so an LLMClient's plugins don't depend on who wrote it.
+
+        :param name: The name of the Plugin.
+        :returns: The Plugin, or ``None`` if the user has none by that name.
+        :rtype: Optional[PluginMeta]
+        """
+        if not self.user_profile:
+            return None
+        retval: Optional[PluginMeta] = resolve_by_name_or_none(
+            PluginMeta.objects, name, self.user_profile  # type: ignore[arg-type]
+        )
+        return retval
+
     def resolve_guardrail(self, name: str) -> Optional[Guardrail]:
         """
         Return the Guardrail named ``name`` that this broker's user may use, the nearest.
 
         Their own, else their account's, else that of the nearest account that shares with theirs, e.g. an
         organization's IT department, ending with the built-in guardrails of the Smarter admin user. See
-        :func:`smarter.apps.account.hierarchy.resolve_by_name`: only the profile's account tree counts, so an
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`: only the profile's account tree counts, so an
         LLMClient's guardrails don't depend on who wrote it.
 
         :param name: The name of the Guardrail.
@@ -1288,19 +1299,17 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """
         if not self.user_profile:
             return None
-        try:
-            retval: Optional[Guardrail] = resolve_by_name(
-                Guardrail.objects, name, self.user_profile  # type: ignore[arg-type]
-            )
-        except Guardrail.DoesNotExist:
-            return None
+        retval: Optional[Guardrail] = resolve_by_name_or_none(
+            Guardrail.objects, name, self.user_profile  # type: ignore[arg-type]
+        )
         return retval
 
     def resolve_mcpclient(self, name: str) -> Optional[MCPClient]:
         """
-        Return the MCPClient named ``name`` that this broker's user may use.
+        Return the MCPClient named ``name`` that this broker's user may use, the nearest.
 
-        The user's own MCPClient takes precedence over one that is shared with them.
+        Their own, else their account's, else that of the nearest account that shares with theirs. See
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
 
         :param name: The name of the MCPClient.
         :returns: The MCPClient, or ``None`` if the user has none by that name.
@@ -1308,21 +1317,17 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """
         if not self.user_profile:
             return None
-        own = MCPClient.objects.filter(name=name, user_profile=self.user_profile).first()
-        if own is not None:
-            return own
-        return (
-            MCPClient.objects.filter(name=name)
-            .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-            .order_by("-updated_at")
-            .first()
+        retval: Optional[MCPClient] = resolve_by_name_or_none(
+            MCPClient.objects, name, self.user_profile  # type: ignore[arg-type]
         )
+        return retval
 
     def resolve_vectorsearch(self, name: str) -> Optional[Vectorsearch]:
         """
-        Return the Vectorsearch named ``name`` that this broker's user may use.
+        Return the Vectorsearch named ``name`` that this broker's user may use, the nearest.
 
-        The user's own Vectorsearch takes precedence over one that is shared with them.
+        Their own, else their account's, else that of the nearest account that shares with theirs. See
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
 
         :param name: The name of the Vectorsearch.
         :returns: The Vectorsearch, or ``None`` if the user has none by that name.
@@ -1330,16 +1335,10 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """
         if not self.user_profile:
             return None
-        own = Vectorsearch.objects.filter(name=name, user_profile=self.user_profile).first()
-        if own is not None:
-            return own
-        shared = (
-            Vectorsearch.objects.filter(name=name)
-            .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-            .order_by("-updated_at")
-            .first()
+        retval: Optional[Vectorsearch] = resolve_by_name_or_none(
+            Vectorsearch.objects, name, self.user_profile  # type: ignore[arg-type]
         )
-        return shared
+        return retval
 
     def apply_vectorsearches(self, command: SmarterJournalCliCommands) -> bool:
         """
@@ -1347,7 +1346,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
         :param command: The journal command, for errors.
         :returns: True if a Vectorsearch was linked or unlinked.
-        :raises SAMBrokerErrorNotFound: If a listed Vectorsearch doesn't exist, or isn't shared with the user.
+        :raises SAMBrokerNotFoundError: If a listed Vectorsearch doesn't exist, or isn't shared with the user.
         """
         changed = False
         vectorsearch_names = []
@@ -1362,7 +1361,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         for vectorsearch_name in vectorsearch_names:
             vectorsearch = self.resolve_vectorsearch(vectorsearch_name)
             if vectorsearch is None:
-                raise SAMBrokerErrorNotFound(
+                raise SAMBrokerNotFoundError(
                     f"Vectorsearch {vectorsearch_name} not found, or not shared with {self.user_profile}",
                     thing=self.kind,
                     command=command,
@@ -1382,10 +1381,10 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1395,13 +1394,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A response whose data is the LLMClient's manifest dict.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.llmclient:
             try:
                 data = self.django_orm_to_manifest_dict()
@@ -1416,7 +1415,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to describe {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     @classmethod
     def dependents(cls, instance: LLMClient) -> SAMDependents:
@@ -1455,7 +1454,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         # where they are used.
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
-        from smarter.apps.llmclient.models import LLMClientCustomDomain
+        from smarter.apps.customdomain.models import CustomDomain
         from smarter.apps.provider.manifest.brokers.provider import SAMProviderBroker
 
         def linked(link_model, field: str):
@@ -1474,7 +1473,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             # custom_domain_id is the column of the custom_domain foreign key, which Django adds at runtime.
             (
                 SAMKinds.CUSTOM_DOMAIN.value,
-                rows_with_pk(LLMClientCustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
+                rows_with_pk(CustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
             ),
             (SAMKinds.AUTH_TOKEN.value, SmarterAuthToken.objects.filter(pk__in=linked(LLMClientAPIKey, "api_key_id"))),
         ]
@@ -1500,13 +1499,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A successful response with empty data.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the delete fails.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         if self.llmclient:
             try:
@@ -1524,7 +1523,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to delete {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1537,13 +1536,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A successful response with empty data.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the save fails.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.llmclient:
             try:
                 self.llmclient.deployed = True
@@ -1560,7 +1559,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to deploy {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1573,13 +1572,13 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
         :returns: A successful response with empty data.
-        :raises SAMBrokerErrorNotReady: if the broker has no name.
-        :raises SAMBrokerErrorNotFound: if the LLMClient does not exist.
+        :raises SAMBrokerNotReadyError: if the broker has no name.
+        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
         :raises SAMLLMClientBrokerError: if the save fails.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if self.llmclient:
             try:
                 self.llmclient.deployed = False
@@ -1596,17 +1595,18 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 raise SAMLLMClientBrokerError(
                     f"Failed to undeploy {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty logs response: LLMClient logs are not implemented.
+        LLMClient logs are not implemented, which the api answers with a 501.
+
+        An empty successful response would read as "no logs yet", so a client could not tell the two apart.
 
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :returns: A successful response whose data is an empty dict.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

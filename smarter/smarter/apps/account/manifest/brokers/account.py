@@ -25,9 +25,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -58,7 +58,9 @@ class AccountSerializer(ModelSerializer):
     # pylint: disable=missing-class-docstring
     class Meta:
         model = Account
-        fields = ["account_number", "company_name", "created_at", "updated_at"]
+        # name comes first: describe, apply and delete find an account by its name, so a client
+        # goes from a listed account to its manifest with it.
+        fields = ["name", "account_number", "company_name", "created_at", "updated_at"]
 
 
 class SAMAccountBrokerError(SAMBrokerError):
@@ -344,13 +346,13 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=SmarterJournalCliCommands.APPLY,
             )
         if self.brokered_account is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account not set for {self.kind} broker. Cannot apply.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.APPLY,
             )
         if self.manifest is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not set for {self.kind} broker. Cannot apply.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.APPLY,
@@ -412,7 +414,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :returns: Dictionary formatted for Pydantic model consumption, suitable for serialization and API responses.
         :rtype: dict
 
-        :raises SAMBrokerErrorNotReady: If the broker's account is not set.
+        :raises SAMBrokerNotReadyError: If the broker's account is not set.
         :raises SAMAccountBrokerError: If the account data is invalid or cannot be converted.
 
         .. note::
@@ -434,13 +436,13 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
             Method now ensures camelCase conversion and excludes the primary key field.
         """
         if self.brokered_account is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Account not set for {self.kind} broker. Cannot describe.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.DESCRIBE,
             )
         if self.manifest is None:
-            raise SAMBrokerErrorNotFound(
+            raise SAMBrokerNotFoundError(
                 f"Manifest not set for {self.kind} broker. Cannot describe.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.DESCRIBE,
@@ -657,7 +659,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :returns: A JSON response containing the Smarter API Account manifest(s).
         :rtype: SmarterJournaledJsonResponse
 
-        :raises SAMBrokerErrorNotReady: If the broker's account is not set.
+        :raises SAMBrokerNotReadyError: If the broker's account is not set.
         :raises SAMAccountBrokerError: If there is an error retrieving or serializing the account data.
         """
         # name: str = None, all_objects: bool = False, tags: str = None
@@ -672,12 +674,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=command,
             )
 
-        if not self.user.is_superuser:
-            raise SAMAccountBrokerError(
-                message="Only superusers can view accounts.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -687,6 +684,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
 
         # returns Optional[list[dict[str, str]]]:
         # [
+        #     {"name": "name", "type": "CharField"},
         #     {"name": "accountNumber", "type": "CharField"},
         #     {"name": "companyName", "type": "CharField"},
         #     {"name": "createdAt", "type": "DateTimeField"},
@@ -769,7 +767,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :returns: A JSON response indicating the result of the apply operation.
         :rtype: SmarterJournaledJsonResponse
 
-        :raises SAMBrokerErrorNotReady: If the broker's account is not set.
+        :raises SAMBrokerNotReadyError: If the broker's account is not set.
         :raises SAMBrokerError: If an error occurs during the apply process.
 
         .. caution::
@@ -796,17 +794,12 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=command,
             )
 
-        if not self.user.is_superuser:
-            raise SAMAccountBrokerError(
-                message="Only superusers can apply account manifests.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         readonly_fields = ["id", "created_at", "updated_at", "account_number", "tags"]
 
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not set for {self.kind} broker. Cannot apply.",
                 thing=self.thing,
                 command=command,
@@ -860,14 +853,14 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented: Always raised to indicate that prompt is not implemented.
+        :raises SAMBrokerNotImplementedError: Always raised to indicate that prompt is not implemented.
 
         :returns: A JSON response indicating that prompt is not implemented.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -878,7 +871,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotReady: Raised when no account is found.
+        :raises SAMBrokerNotReadyError: Raised when no account is found.
 
         :returns: A JSON response with the manifest description.
         :rtype: SmarterJournaledJsonResponse
@@ -893,15 +886,10 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 command=command,
             )
 
-        if not self.user.is_superuser:
-            raise SAMAccountBrokerError(
-                message="Only superusers can view accounts.",
-                thing=self.kind,
-                command=command,
-            )
+        self.constrain_to_superuser(command)
 
         if not self.brokered_account:
-            raise SAMBrokerErrorNotFound(message="No account found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(message="No account found", thing=self.kind, command=command)
 
         try:
             data = self.django_orm_to_manifest_dict()
@@ -975,14 +963,14 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented: Always raised to indicate that delete is not implemented.
+        :raises SAMBrokerNotImplementedError: Always raised to indicate that delete is not implemented.
 
         :returns: A JSON response indicating that delete is not implemented.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.delete.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Delete not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Delete not implemented", thing=self.kind, command=command)
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -995,14 +983,14 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented: Always raised to indicate that deploy is not implemented.
+        :raises SAMBrokerNotImplementedError: Always raised to indicate that deploy is not implemented.
 
         :returns: A JSON response indicating that deploy is not implemented.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Deploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1015,30 +1003,26 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :raises SAMBrokerErrorNotImplemented: Always raised to indicate that undeploy is not implemented.
+        :raises SAMBrokerNotImplementedError: Always raised to indicate that undeploy is not implemented.
 
         :returns: A JSON response indicating that undeploy is not implemented.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Undeploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
-
-            Logs functionality is not implemented for the Smarter API Account.
+        Return a logs response whose logs are empty: an Account keeps none.
 
         :param request: The HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :returns: A JSON response indicating that logs is not implemented.
+        :returns: A successful response whose logs are empty.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug("called")
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        return self.json_response_logs()

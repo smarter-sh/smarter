@@ -1,6 +1,6 @@
 """Uninstall a Smarter Extension."""
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.extension.exceptions import SmarterExtensionException
 from smarter.apps.llmtool.extension.installer import ExtensionInstaller
 from smarter.apps.llmtool.models import Extension

@@ -51,35 +51,35 @@ class PromptChatApiError(Exception):
         self.message = message
 
 
-class PromptChatApiErrorBadRequest(PromptChatApiError):
+class PromptChatApiBadRequestError(PromptChatApiError):
     """The request is malformed, e.g. a prompt without a body."""
 
     status = HTTPStatus.BAD_REQUEST.value
 
 
-class PromptChatApiErrorNotFound(PromptChatApiError):
+class PromptChatApiNotFoundError(PromptChatApiError):
     """The LLMClient doesn't exist, or the client may not use it."""
 
     status = HTTPStatus.NOT_FOUND.value
 
 
-class PromptChatApiErrorForbidden(PromptChatApiError):
+class PromptChatApiForbiddenError(PromptChatApiError):
     """The LLMClient requires authentication, and the client didn't provide it."""
 
     status = HTTPStatus.FORBIDDEN.value
 
 
-class PromptChatApiErrorNotReady(PromptChatApiError):
+class PromptChatApiNotReadyError(PromptChatApiError):
     """The LLMClient exists, but can't be initialized."""
 
     status = HTTPStatus.BAD_REQUEST.value
 
 
-class PromptChatApiErrorLLMProvider(PromptChatApiError):
+class PromptChatApiLLMProviderError(PromptChatApiError):
     """The LLM provider rejected the prompt."""
 
 
-class PromptChatApiErrorInternal(PromptChatApiError):
+class PromptChatApiInternalError(PromptChatApiError):
     """An unexpected error.
 
     Its details are logged, never returned.
@@ -217,7 +217,7 @@ def prompt_result_v2(response: Any) -> tuple[SmarterDictType, Optional[SmarterDi
     if provider_error or status != HTTPStatus.OK.value:
         description = str((provider_error or {}).get("message") or f"The prompt failed with http status {status}.")
         error = PromptChatApiErrorBody(
-            errorClass=PromptChatApiErrorLLMProvider.__name__, description=description, status=status
+            errorClass=PromptChatApiLLMProviderError.__name__, description=description, status=status
         ).model_dump()
 
     result = PromptChatApiPromptResult(
@@ -232,12 +232,12 @@ def prompt_result_v2(response: Any) -> tuple[SmarterDictType, Optional[SmarterDi
 
 __all__ = [
     "PromptChatApiError",
-    "PromptChatApiErrorBadRequest",
-    "PromptChatApiErrorForbidden",
-    "PromptChatApiErrorInternal",
-    "PromptChatApiErrorLLMProvider",
-    "PromptChatApiErrorNotFound",
-    "PromptChatApiErrorNotReady",
+    "PromptChatApiBadRequestError",
+    "PromptChatApiForbiddenError",
+    "PromptChatApiInternalError",
+    "PromptChatApiLLMProviderError",
+    "PromptChatApiNotFoundError",
+    "PromptChatApiNotReadyError",
     "chat_error_response",
     "prompt_result_v2",
     "requested_contract",

@@ -16,9 +16,10 @@ the inventory, :mod:`smarter.apps.infrastructure.services.inventory`.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterator, Optional
+from typing import Any, Optional
 
 from django.dispatch import Signal
 
@@ -235,7 +236,7 @@ class InfrastructureService(ABC, SmarterHelperMixin):
     # error handling
     # --------------------------------------------------------------------------
     @contextmanager
-    def operation(self, name: str) -> Iterator[None]:
+    def operation(self, name: str) -> Generator[None]:
         """
         Run one of the service's operations, translating its errors.
 

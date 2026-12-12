@@ -16,7 +16,7 @@ from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.apps.mcpclient.caching import (
     invalidate_all_cached_mcpclients_for_user_profile,
@@ -39,6 +39,7 @@ from smarter.apps.mcpclient.manifest.models.mcpclient.status import SAMMCPClient
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.serializers import MCPClientSerializer
 from smarter.apps.secret.models import Secret
+from smarter.apps.secret.utils import resolve_secret
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalCliCommands
@@ -46,9 +47,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -173,29 +174,23 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def resolve_secret(self, name: Optional[str]) -> Optional[Secret]:
         """
-        Return the Secret named ``name`` that the broker's user may read.
+        Return the Secret named ``name`` that the broker's user may send to the MCP server.
 
-        The user's own Secret takes precedence over one that is shared with them.
+        Their own, else one of their account's that they may manage, never another account's: see
+        :func:`smarter.apps.secret.utils.resolve_secret`.
 
         :param name: The name of the Secret, or ``None``.
         :returns: The Secret, or ``None`` if ``name`` is ``None``.
-        :raises SAMBrokerErrorNotFound: If the user has no Secret by that name.
+        :raises SAMBrokerNotFoundError: If the user may use no Secret by that name.
         """
         if not name:
             return None
         if not self.user_profile:
-            raise SAMBrokerErrorNotReady("user_profile is not set.", thing=self.kind)
-        secret = Secret.objects.filter(name=name, user_profile=self.user_profile).first()
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
+        secret = resolve_secret(name, self.user_profile)
         if secret is None:
-            secret = (
-                Secret.objects.filter(name=name)
-                .with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
-                .order_by("-updated_at")
-                .first()
-            )
-        if secret is None:
-            raise SAMBrokerErrorNotFound(
-                f"Secret {name} not found, or not shared with {self.user_profile}.",
+            raise SAMBrokerNotFoundError(
+                f"Secret {name} not found in the account of {self.user_profile}, or not yours to use.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
@@ -211,11 +206,11 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
         :returns: A dict of MCPClient fields, including the metadata fields.
         :rtype: dict
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
-        :raises SAMBrokerErrorNotFound: If the credentials Secret is not found.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
+        :raises SAMBrokerNotFoundError: If the credentials Secret is not found.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Manifest not loaded for {self.kind} broker. Cannot convert to Django ORM.", thing=self.kind
             )
         metadata = super().manifest_to_django_orm()
@@ -237,7 +232,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         :rtype: Optional[dict]
         """
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.",
                 thing=self.kind,
             )
@@ -381,7 +376,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         name = self.clean_cli_param(param=name, param_name="name", url=self.smarter_build_absolute_uri(request))
 
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
 
         mcpclients = MCPClient.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
@@ -413,7 +408,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         """
         Create or update the MCPClient from the manifest.
 
-        Saving the MCPClient queues :func:`~smarter.apps.mcpclient.tasks.refresh_mcpclient`,
+        Saving the MCPClient queues :func:`~smarter.apps.mcpclient.tasks.refresh.refresh_mcpclient`,
         which connects to the MCP server and records the result in the MCPClient's status.
 
         .. note::
@@ -423,11 +418,11 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
         data = self.manifest_to_django_orm()
         tags = data.pop("tags", None) or []
@@ -473,19 +468,19 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         Not implemented for MCPClients.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the MCPClient as a manifest, with its status."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self._mcpclient = self.readable_by_name(MCPClient, self.mcpclient)  # type: ignore[assignment]
         if not self._mcpclient:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -545,7 +540,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.mcpclient:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         try:
             self.cache_invalidations()
@@ -562,10 +557,10 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         Not implemented for MCPClients.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -574,19 +569,18 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         Not implemented for MCPClients.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty ``logs`` response: MCPClients keep no logs.
+        Return a ``logs`` response whose logs are empty: MCPClients keep no logs.
 
         :param request: The request.
-        :returns: The response, with empty data.
+        :returns: The response, with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()

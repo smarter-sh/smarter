@@ -3,7 +3,7 @@ The Django models of the Smarter Journal, the audit log of the Smarter api's req
 
 Each :class:`SAMJournal` entry is queued by
 :class:`~smarter.lib.journal.http.SmarterJournaledJsonResponse` while the ``ENABLE_JOURNAL``
-switch is on, and written by a Celery task, :func:`smarter.lib.journal.tasks.create_journal_entry`.
+switch is on, and written by a Celery task, :func:`smarter.lib.journal.tasks.entries.create_journal_entry`.
 
 The journal is insert-only, and read only to investigate a rare incident, so its storage is designed
 for writing: an entry's request and response documents are stored as compressed skeletons, whose
@@ -311,6 +311,23 @@ class SAMJournal(models.Model):
         help_text="The response's skeleton, compressed. See smarter.lib.journal.storage."
     )
     status_code = models.PositiveSmallIntegerField(default=200)
+    resource_locator = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "The record locator of the resource that the request was sent to, e.g. an LLMClient's, a Proxy's or a "
+            "Guardrail's, or empty. The request's token charges carry the entry's key: see Charge.journal_key."
+        ),
+    )
+    api_key_locator = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="The record locator of the Smarter API key that authenticated the request, or empty, e.g. for a session's.",
+    )
 
     objects = SAMJournalManager()
 

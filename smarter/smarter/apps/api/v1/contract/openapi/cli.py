@@ -295,9 +295,11 @@ def cli_paths() -> dict[str, OpenApiPathItem]:
         cli_path("logs/{kind}/"): operation(
             "logs",
             "A resource's logs",
-            "A resource's logs.",
+            "A resource's logs, as text in data.logs, e.g. an LLMHost's or a Vectorstore's. A kind that keeps "
+            "no logs, e.g. a Guardrail, answers with empty logs, and a kind whose logs are not implemented "
+            "answers 501.",
             TAG_DEPLOYMENT,
-            "CliApiMessageResponse",
+            "CliApiLogsResponse",
             parameters=by_name,
         ),
         cli_path("documents/{kind}/"): operation(

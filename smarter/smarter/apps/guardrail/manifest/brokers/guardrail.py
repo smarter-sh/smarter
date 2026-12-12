@@ -18,7 +18,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.guardrail.caching import (
     invalidate_all_cached_guardrails_for_user_profile,
 )
@@ -53,9 +53,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -122,7 +122,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     :class:`~smarter.apps.guardrail.models.Guardrail` Django ORM model, and implements the
     ``smarter`` CLI commands for Guardrails: ``apply``, ``describe``, ``get``, ``delete`` and
     ``example_manifest``. Guardrails are not deployed, so ``deploy`` and ``undeploy`` are not
-    implemented. LLMClients use Guardrails by listing them in their ``spec.guardrails``.
+    implemented. LLMClients and Proxies use Guardrails by listing them in their ``spec.guardrails``.
     """
 
     _manifest: Optional[SAMGuardrail] = None
@@ -177,10 +177,10 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         The strategy's fields, e.g. ``keywords`` or ``judgePrompt``, are stored in ``config``,
         with their manifest names. The other strategies' fields are not stored.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         config = self.manifest.spec.config
         retval = {**super().manifest_to_django_orm()}
         for manifest_field, orm_field in CONFIG_FIELDS.items():
@@ -191,7 +191,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     def status_for(self, guardrail: Guardrail) -> SmarterDictType:
         """Return a Guardrail's events of the last 30 days.
 
-        The LLMClients that use it are reported in ``status.dependencies``.
+        The LLMClients and Proxies that use it are reported in ``status.dependencies``.
         """
         since = timezone.now() - datetime.timedelta(days=STATUS_DAYS)
         counts = GuardrailEvent.objects.filter(guardrail=guardrail, created_at__gte=since).aggregate(
@@ -210,7 +210,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """Convert the Guardrail into a manifest dict, with its status."""
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
             )
         guardrail = self.guardrail
@@ -332,7 +332,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         guardrails = Guardrail.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             guardrails = guardrails.filter(name=name)
@@ -365,7 +365,7 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         data = self.manifest_to_django_orm()
@@ -401,19 +401,19 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the Guardrail as a manifest, with its status."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self._guardrail = self.readable_by_name(Guardrail, self.guardrail)  # type: ignore[assignment]
         if not self._guardrail:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -424,21 +424,41 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
 
     @classmethod
     def dependents(cls, instance: Guardrail) -> SAMDependents:
-        """Return the LLMClients that use a Guardrail.
+        """Return the LLMClients and Proxies that use a Guardrail.
 
         :param instance: The Guardrail.
         :type instance: Guardrail
-        :return: The LLMClients that list it in their ``spec.guardrails``.
+        :return: The LLMClients and Proxies that list it in their ``spec.guardrails``.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
         from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
+        from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 
         llmclients = LLMClient.objects.filter(
             id__in=LLMClientGuardrails.objects.filter(guardrail=instance).values("llmclient_id")
         )
-        return [(SAMKinds.LLM_CLIENT.value, llmclients)]
+        proxies = Proxy.objects.filter(id__in=ProxyGuardrails.objects.filter(guardrail=instance).values("proxy_id"))
+        return [(SAMKinds.LLM_CLIENT.value, llmclients), (SAMKinds.PROXY.value, proxies)]
+
+    @classmethod
+    def has_dependents(cls, instance: Guardrail) -> bool:
+        """Return True if an LLMClient or a Proxy uses a Guardrail, in one query.
+
+        A resource list asks this for every row that it shows, so the two kinds of :meth:`dependents` are
+        asked in one ``EXISTS``, rather than one each.
+
+        :param instance: The Guardrail.
+        :type instance: Guardrail
+        :return: Whether an LLMClient or a Proxy lists it in its ``spec.guardrails``.
+        :rtype: bool
+        """
+        if instance.pk is None:
+            return False
+        used = Q(llmclient_guardrails__isnull=False) | Q(proxy_guardrails__isnull=False)
+        retval = Guardrail.objects.filter(pk=instance.pk).filter(used).exists()
+        return retval
 
     @classmethod
     def references(cls, instance: Guardrail) -> SAMDependents:
@@ -460,9 +480,9 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the LLMClients that use this Guardrail.
+        """Return brokers for the LLMClients and Proxies that use this Guardrail.
 
-        :return: A broker for each LLMClient that lists this Guardrail in its ``spec.guardrails``.
+        :return: A broker for each LLMClient and Proxy that lists this Guardrail in its ``spec.guardrails``.
         :rtype: List[SAMDependency]
         """
         return self.dependency_brokers_for(self.guardrail)
@@ -470,11 +490,11 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Delete the Guardrail.
 
-        Refused while LLMClients use it.
+        Refused while LLMClients or Proxies use it.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.guardrail:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         try:
             self.cache_invalidations()
@@ -493,10 +513,10 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -507,21 +527,20 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty ``logs`` response: Guardrails have no logs.
+        Return a ``logs`` response whose logs are empty: Guardrails have no logs.
 
         :param request: The request.
         :param args: Unused.
         :param kwargs: Unused.
-        :returns: An ok response with empty data.
+        :returns: An ok response with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()

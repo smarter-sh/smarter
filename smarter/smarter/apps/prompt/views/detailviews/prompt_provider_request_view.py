@@ -13,8 +13,8 @@ from pydantic import ValidationError
 
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.contract.builders import (
-    PromptChatApiErrorInternal,
-    PromptChatApiErrorNotFound,
+    PromptChatApiInternalError,
+    PromptChatApiNotFoundError,
 )
 from smarter.apps.prompt.contract.models import PromptChatApiProviderRequest
 from smarter.apps.prompt.models import PromptHistory
@@ -27,11 +27,11 @@ from smarter.apps.provider.services.text_completion.lib.chat_provider_base impor
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     provider_messages,
 )
 from smarter.apps.provider.services.text_completion.providers import (
-    openai_compatible_client,
+    smarter_compatible_client,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
@@ -69,7 +69,7 @@ def provider_request_messages(history: Optional[PromptHistory], llmclient: LLMCl
     :param llmclient: The LLMClient, whose introduction starts a session that has sent no prompt.
     :type llmclient: LLMClient
     :returns: The messages, without Smarter's own. See
-        :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.provider_messages`.
+        :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`.
     :rtype: list[SmarterDictType]
     """
     messages = None
@@ -88,7 +88,7 @@ def llmclient_request_settings(llmclient: LLMClient) -> SmarterDictType:
     Return the model, temperature, token limit and reasoning effort that the LLMClient's next prompt is sent with.
 
     They are the LLMClient's own, or else its provider's default model and the platform's defaults, as
-    :meth:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.OpenAISmarterClient.handler`
+    :meth:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.harness`
     chooses them.
 
     :param llmclient: The LLMClient.
@@ -103,7 +103,7 @@ def llmclient_request_settings(llmclient: LLMClient) -> SmarterDictType:
             owner = llmclient.user_profile.user
             if llmclient.provider is None:
                 raise SmarterValueError(f"LLMClient {llmclient.name} has no provider.")
-            provider = openai_compatible_client.get_client_orm_by_provider_name_and_user(llmclient.provider, owner)
+            provider = smarter_compatible_client.get_client_orm_by_provider_name_and_user(llmclient.provider, owner)
             model = provider.default_model
         except SmarterValueError as e:
             logger.warning(
@@ -209,15 +209,15 @@ class PromptProviderRequestView(PromptConfigView):
         :rtype: Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]
         """
         if not self.full_config:
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         try:
             body = self.provider_request()
         except ValidationError as e:
             logger.error("the provider request breaks the contract: %s", e)
             return self.error_response(
-                request, PromptChatApiErrorInternal("The chat's provider request could not be built.")
+                request, PromptChatApiInternalError("The chat's provider request could not be built.")
             )
         if body is None:
-            return self.error_response(request, PromptChatApiErrorNotFound("Chat session not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("Chat session not found."))
         data = {"data": body.model_dump(mode="json", exclude_none=True)}
         return SmarterJournaledJsonResponse(request=request, data=data, thing=self.thing, command=self.command)

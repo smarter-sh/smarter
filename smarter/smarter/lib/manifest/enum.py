@@ -2,10 +2,10 @@
 
 from smarter.common.enum import SmarterEnumAbstract
 
-from .exceptions import SAMExceptionBase
+from .exceptions import SAMException
 
 
-class SAMEnumException(SAMExceptionBase):
+class SAMEnumException(SAMException):
     """Base exception for Smarter API Manifest enumerations."""
 
     @property

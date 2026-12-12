@@ -30,7 +30,7 @@ Kubernetes manifest, an email, a Slack message, a private file.
     infrastructure.kubernetes.apply_manifest(manifest)
     infrastructure.email.send_email(subject="Welcome!", body="<p>Hello</p>", to="user@example.com", html=True)
     infrastructure.slack.post_message("smarter", "*Deployed*")
-    url = infrastructure.storage.presigned_url("data-exports/42/7/export.zip", expires_in=86400)
+    url = infrastructure.storage.presigned_url("data-exports/42/7/export.zip", expires_in=3600)
 
 Smarter runs on :doc:`Amazon Web Services <aws>` today. Because the platform depends only on
 the infrastructure services, supporting another cloud, such as Microsoft Azure, Google Cloud
@@ -53,7 +53,9 @@ The Services
   user's :doc:`data export <../developer-reference/smarter-dashboard/views/authentication/data_export>`.
   The environment's public bucket serves the web console and the chat widget through the CDN, so
   nothing private can go there. An object is shared with a presigned url, which works without
-  credentials until it expires, at most seven days later. On AWS, it is S3, in the environment's
+  credentials until it expires, at most seven days later, and no later than the credentials that
+  signed it: an IAM role's temporary credentials last an hour, so the url is signed with ones fetched
+  for it. On AWS, it is S3, in the environment's
   private ``exports.<environment bucket>`` bucket, ``smarter_settings.aws_s3_exports_bucket_name``,
   which smarter-infrastructure creates: it blocks all public access, encrypts its objects, refuses
   requests without TLS, and deletes data exports a day after they were saved.
@@ -65,7 +67,7 @@ The Services
   thread. The Helm chart's init Job and nightly database backup post their outcome and log with it
   (see :doc:`../smarter-on-kubernetes`). Like email, it never raises: a failure is logged, and
   returned as ``None`` or ``False``.
-- ``logs``: the last 72 hours of the platform's pod logs, from the Loki that the Helm chart runs,
+- ``logs``: the last six months of the platform's pod logs, from the Loki that the Helm chart runs,
   at ``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``. A query is structured, not LogQL: the service escapes every value, so
   that a caller, such as an LLM's tool call, cannot inject a query of its own. The
   :ref:`MCPServer's staff-only tools <mcpserver-staff-only-tools>` read it.
@@ -157,7 +159,36 @@ image, and is an administrator of the environment's namespace only. The platform
 Each server checks what it depends on when it starts, so that a pod whose credentials or
 connections don't work says so in its first log lines, not at the first request or deploy. The
 settings ask AWS STS whether boto3's credentials work as they load, in every process but the tool
-worker, and warn if they don't (``smarter_settings.aws_is_configured``). Then
+worker, and warn if they don't (``smarter_settings.aws_is_configured``).
+
+Every pod names its kind in ``SERVICE_TYPE``: ``api``, ``worker``, ``worker-infrastructure``,
+``beat``, ``worker-tools``, ``worker-extensions``, ``job-init``, ``job-migrate`` or ``bastion``. The
+Helm chart sets it on each Deployment and Job, and docker-compose on each service
+(``smarter_settings.service_type``). The settings refuse to start a pod whose kind contradicts what
+they see, e.g. a ``worker-tools`` pod with a database, and the tool worker or the Extension worker
+if its environment gives it any credential but its own Redis password
+(``Settings.check_restricted_worker_credentials()``, ADR-038).
+
+Each credential setting also says which kinds of pod use it (``HeldBy`` in its annotation, in
+:mod:`smarter.common.conf.credentials`): e.g. Celery Beat holds only the database's and Redis's passwords.
+A credential that has a Smarter Secret, such as a built-in Provider's, a search service's or a managed vector
+database's key, has the Secret as its only source: no setting exists for it, and every service reads the
+Secret. No pod holds it in its environment: the chart's ``bootstrapSecrets`` values become the
+Kubernetes Secret ``smarter-bootstrap-secrets``, which only the init Job mounts, as one file per Smarter
+Secret, and ``manage.py initialize_bootstrap_secrets`` (run by ``initialize_platform``) creates each
+Secret from its file (issue #1099). Outside the local environment, a pod that holds a credential that its kind doesn't use logs one error line naming
+it, never its value (``Settings.check_pod_credentials()``), and starts; a later release will refuse it.
+Only those kinds of pod need the platform's Django secret key, too: Beat and the migrate Job, which sign
+nothing, start without it. ``make chart-credentials`` writes the same map, as JSON, for the Helm chart
+(``helm/charts/smarter/files/credentials.json``), and a test fails when either copy is out of date.
+
+Their first line then names the kind and the checks made for it::
+
+    Pydantic version: 2.14.3 smarter_settings are READY for the tool worker: it holds no credential but its own Redis password (checked).
+    Pydantic version: 2.14.3 smarter_settings are READY for the api server: the root domain, AWS credentials (checked).
+
+Without ``SERVICE_TYPE``, e.g. in a ``manage.py`` shell or a script, the line says that the kind of pod
+is unknown. Then
 :mod:`smarter.apps.infrastructure.startup` runs once per server, and logs one line per check:
 
 - the web server checks the database, the Redis cache, the Celery broker, and that kubectl
@@ -167,8 +198,8 @@ worker, and warn if they don't (``smarter_settings.aws_is_configured``). Then
   credentials in its environment, no ServiceAccount token, and no route to the instance
   metadata service or the Kubernetes api. Each is an INFO line that confirms it, or an ERROR
   that reports a breach. It also confirms that it reaches the internet, which tool calls need.
-  These run only in a pod: in docker-compose, the tool worker shares ``.env`` with the other
-  services, and no network policy applies.
+  These run only in a pod: in docker-compose, no network policy applies. The tool worker
+  doesn't load ``.env`` there either: it gets only the settings that the Helm chart gives it.
 
 Signals
 -------
@@ -281,7 +312,7 @@ nothing. Tests install fakes instead:
     configure_slack(None)
 
 Tests of code that uses ``infrastructure`` can also patch it where it is used, for example
-``patch("smarter.apps.llmclient.tasks.verify_custom_domain.infrastructure")``. Tests that must
+``patch("smarter.apps.customdomain.tasks.verify_custom_domain.infrastructure")``. Tests that must
 use real infrastructure are tagged ``infrastructure``, are skipped by default, and allow it
 explicitly, for example with ``AWSProvider(allow_in_tests=True)``.
 

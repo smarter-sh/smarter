@@ -15,13 +15,13 @@ The broker implements the ``smarter`` CLI commands for LLMHosts:
 """
 
 import datetime
-from typing import List, Optional, Type
+from typing import List, NoReturn, Optional, Type
 
 from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmhost.caching import invalidate_all_cached_llmhosts_for_user_profile
 from smarter.apps.llmhost.manifest.models.llmhost.const import MANIFEST_KIND
 from smarter.apps.llmhost.manifest.models.llmhost.metadata import (
@@ -45,7 +45,10 @@ from smarter.apps.llmhost.services.compute import (
     resolve_compute,
 )
 from smarter.apps.llmhost.services.engines import get_engine
-from smarter.apps.llmhost.services.exceptions import LLMHostComputeError
+from smarter.apps.llmhost.services.exceptions import (
+    LLMHOST_UNAVAILABLE_ERRORS,
+    LLMHostComputeError,
+)
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -54,9 +57,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -192,7 +195,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
     def manifest_to_django_orm(self) -> SmarterDictType:
         """Convert the manifest into a dict of Django ORM LLMHost fields."""
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         try:
             if self.user_profile is None:
                 raise LLMHostComputeError("a user is required to choose a compute.")
@@ -224,7 +227,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """Convert the LLMHost into a manifest dict, with its status."""
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
             )
         llmhost = self.llmhost
@@ -354,7 +357,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         llmhosts = LLMHost.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             llmhosts = llmhosts.filter(name=name)
@@ -388,7 +391,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         data = self.manifest_to_django_orm()
@@ -422,19 +425,19 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         Not implemented: an LLMHost cannot be prompted through its broker.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the LLMHost as a manifest, with the status of its last status check."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self._llmhost = self.readable_by_name(LLMHost, self.llmhost)  # type: ignore[assignment]
         if not self._llmhost:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -487,20 +490,26 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         return []
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Destroy the LLMHost's Kubernetes resources, including its model volume, then delete it."""
+        """
+        Queue the deletion of the LLMHost: its Kubernetes resources, including its model volume, then the LLMHost.
+
+        The infrastructure worker does it (``delete_llmhost``). The LLMHost is listed, with the message
+        :attr:`~smarter.apps.llmhost.enum.SAMLLMHostQueuedMessage.DELETE`, until its resources are destroyed.
+        """
         command = SmarterJournalCliCommands(self.delete.__name__)
         llmhost = self.llmhost
         if self.name is None or not llmhost:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmhost.tasks import destroy_dns_record
+        from smarter.apps.llmhost.tasks import queue_delete
 
         try:
             self.cache_invalidations()
-            destroy_dns_record(llmhost)
-            self.service.delete(llmhost)
+            queue_delete(llmhost, service=self.service)
             self._llmhost = None
+        except LLMHostServiceError as e:
+            self.raise_service_error(e, "delete", command)
         except Exception as e:
             raise SAMLLMHostBrokerError(
                 f"Failed to delete {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -509,47 +518,45 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Launch the LLMHost on Kubernetes.
+        Check that the LLMHost can be launched on Kubernetes, then queue its launch.
 
-        It returns when the cluster accepts the resources. Use ``describe`` to follow the status,
+        It returns at once. What can be checked without the cluster's write access is an error now: a
+        budget that refuses, an invalid spec, a missing Secret, a cluster that can't be reached. The
+        infrastructure worker launches it (``launch_llmhost``). Use ``describe`` to follow the status,
         which Celery Beat refreshes every few minutes.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         llmhost = self.llmhost
         if self.name is None or not llmhost:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmhost.tasks import create_dns_record
+        from smarter.apps.llmhost.tasks import queue_launch
 
         try:
-            observation = self.service.launch(llmhost)
+            observation = queue_launch(llmhost, service=self.service)
         except LLMHostServiceError as e:
-            raise SAMLLMHostBrokerError(
-                f"Failed to deploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
-        create_dns_record(llmhost)
+            self.raise_service_error(e, "deploy", command)
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=observation.to_dict())
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Destroy the LLMHost's Kubernetes resources.
+        """
+        Queue the destruction of the LLMHost's Kubernetes resources.
 
-        Its model volume is kept, unless storage.retain is false.
+        Its model volume is kept, unless storage.retain is false. The infrastructure worker does it
+        (``destroy_llmhost``).
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         llmhost = self.llmhost
         if self.name is None or not llmhost:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.llmhost.tasks import destroy_dns_record
+        from smarter.apps.llmhost.tasks import queue_destroy
 
         try:
-            self.service.destroy(llmhost)
+            queue_destroy(llmhost, service=self.service)
         except LLMHostServiceError as e:
-            raise SAMLLMHostBrokerError(
-                f"Failed to undeploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
-        destroy_dns_record(llmhost)
+            self.raise_service_error(e, "undeploy", command)
         self.cache_invalidations()
         return self.json_response_ok(
             command=command, data={"status": llmhost.status, "message": llmhost.status_message}
@@ -560,14 +567,38 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         command = SmarterJournalCliCommands(self.logs.__name__)
         llmhost = self.llmhost
         if self.name is None or not llmhost:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             logs = self.service.logs(llmhost)
         except LLMHostServiceError as e:
-            raise SAMLLMHostBrokerError(
-                f"Failed to get the logs of {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
-        return self.json_response_ok(command=command, data={"logs": logs})
+            self.raise_service_error(e, "get the logs of", command)
+        return self.json_response_logs(logs)
+
+    def raise_service_error(self, e: LLMHostServiceError, action: str, command: SmarterJournalCliCommands) -> NoReturn:
+        """
+        Raise the broker error for an error of the LLMHost service layer, so that the cli answers as the REST api does.
+
+        Call it in the ``except`` block that caught the service's error.
+        :func:`smarter.apps.api.v1.cli.views.base.http_status_for_exception` maps the broker error to the
+        response's status:
+
+        - An error in :data:`~smarter.apps.llmhost.services.exceptions.LLMHOST_UNAVAILABLE_ERRORS`, e.g. the
+          Kubernetes cluster is unavailable: a dependency that is down, so a 503, which a client may retry later.
+        - Any other service error, e.g. an invalid spec or a budget that refuses: the request's, so a 400. It
+          is raised without a cause, which the mapping reads as the client's error. The service's error is
+          still its context, in the traceback, and its message is in the broker error's.
+
+        :param e: The service layer's error.
+        :param action: What failed, e.g. ``deploy`` or ``get the logs of``.
+        :param command: The cli command.
+        :raises SAMBrokerNotReadyError: if a dependency is unavailable.
+        :raises SAMLLMHostBrokerError: otherwise.
+        """
+        message = f"Failed to {action} {self.kind} {self.name}: {e}"
+        if isinstance(e, LLMHOST_UNAVAILABLE_ERRORS):
+            raise SAMBrokerNotReadyError(message, thing=self.kind, command=command) from e
+        # pylint: disable=raise-missing-from
+        raise SAMLLMHostBrokerError(message, thing=self.kind, command=command)
 
 
 __all__ = ["SAMLLMHostBroker", "SAMLLMHostBrokerError", "spec_to_django_orm"]

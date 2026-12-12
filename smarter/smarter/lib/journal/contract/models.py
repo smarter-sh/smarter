@@ -87,6 +87,7 @@ SAMJournalApiCommand = Literal[
     "whoami",
     "resources",
     "documents",
+    "passthrough",
 ]
 """A journal entry's ``command``: the choices of ``SAMJournal.command``.
 
@@ -157,7 +158,7 @@ class SAMJournalApiErrorBody(SAMJournalApiModel):
     The field names are the values of :class:`smarter.lib.journal.enum.SmarterJournalApiResponseErrorKeys`.
     """
 
-    errorClass: str = Field(..., description="The name of the exception's class, e.g. SAMBrokerErrorNotFound.")
+    errorClass: str = Field(..., description="The name of the exception's class, e.g. SAMBrokerNotFoundError.")
     stacktrace: Optional[str] = Field(
         None, description="The stack trace. Left out of the responses that a browser may receive."
     )
@@ -189,6 +190,25 @@ class SAMJournalApiErrorResponse(SAMJournalApiModel):
         exclude = None if include_stack_trace else {"error": {"stacktrace"}}
         return self.model_dump(mode="json", exclude=exclude)
 
+    def with_note(self, note: Optional[str]) -> "SAMJournalApiErrorResponse":
+        """
+        A copy of the error response whose description starts with a note for the client.
+
+        The note is meant for the person who reads the response, e.g. where to report a bug, and is
+        left out of the log, where it adds nothing and where Grafana Alloy redacts its email address
+        as personal data.
+
+        :param note: The note, or None for an unchanged copy.
+        :returns: The copy.
+        """
+        if not note:
+            return self.model_copy(deep=True)
+        description = note
+        if self.error.description:
+            description = f"{note} {self.error.description}"
+        error = self.error.model_copy(update={"description": description})
+        return self.model_copy(update={"error": error})
+
 
 class SAMJournalApiResponse(SAMJournalApiEnvelope):
     """A journaled response: the envelope, beside the view's own data, e.g. ``data`` or ``error``."""
@@ -219,6 +239,16 @@ class SAMJournalApiOrmModel(BaseModel):
     request: SAMJournalApiJson = Field(..., description="SAMJournal.request: the serialized http request.")
     response: SAMJournalApiJson = Field(..., description="SAMJournal.response: the response's JSON body.")
     status_code: int = Field(..., ge=0, le=65535, description="SAMJournal.status_code: the http status.")
+    resource_locator: str = Field(
+        default="",
+        max_length=255,
+        description="SAMJournal.resource_locator: the record locator of the resource that the request was sent to.",
+    )
+    api_key_locator: str = Field(
+        default="",
+        max_length=255,
+        description="SAMJournal.api_key_locator: the record locator of the Smarter API key that authenticated it.",
+    )
 
     @classmethod
     def from_model(cls, journal: "SAMJournal") -> "SAMJournalApiOrmModel":
@@ -239,6 +269,8 @@ class SAMJournalApiOrmModel(BaseModel):
             "request": journal.request,
             "response": journal.response,
             "status_code": journal.status_code,
+            "resource_locator": journal.resource_locator,
+            "api_key_locator": journal.api_key_locator,
         }
         model = cls.model_validate(fields)
         return model
