@@ -521,6 +521,8 @@ class TestProxyForwarderJournal(ForwardingTestBase):
         """The keyword arguments of the one journal entry of the test."""
         self.journal.assert_called_once()
         retval = dict(self.journal.call_args.kwargs)
+        # every request has its time, whether it was forwarded, streamed, refused or failed.
+        self.assertGreater(retval["elapsed"], 0)
         return retval
 
     def test_forward_is_journaled(self):

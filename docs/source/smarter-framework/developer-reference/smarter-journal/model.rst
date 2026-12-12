@@ -54,6 +54,15 @@ LLMClient in each of the entries that it writes.
 .. automodule:: smarter.lib.journal.context
    :members:
 
+An entry also records how long the request took, in milliseconds (``SAMJournal.duration_ms``), which the latency report
+reads. The first middleware notes when each request started. A request that Smarter makes for itself, e.g. the prompt that
+a ``smarter prompt`` sends to its LLMClient, doesn't pass through the middleware, so its time is counted from when its
+``journal_context`` was opened; and a Proxy passes the time until its provider's response ended. The time is null when
+none of these is known.
+
+.. automodule:: smarter.lib.journal.middleware
+   :members:
+
 An entry's message, the one line that the activity feeds and the cli history show for it, e.g. the error that it
 answered:
 

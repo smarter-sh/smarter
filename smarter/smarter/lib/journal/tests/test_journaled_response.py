@@ -12,6 +12,7 @@ from smarter.lib.journal.http import (
     SmarterJournaledJsonResponse,
     warn_if_unlinked_prompt,
 )
+from smarter.lib.journal.middleware import REQUEST_STARTED_ATTRIBUTE
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -35,6 +36,7 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
         mock_request.POST = {}
         mock_request.COOKIES = {}
         mock_request.headers = {}
+        setattr(mock_request, REQUEST_STARTED_ATTRIBUTE, None)
 
         data: SmarterDictType = {}
         resp = SmarterJournaledJsonResponse(
@@ -67,6 +69,7 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
         mock_request.POST = {}
         mock_request.COOKIES = {}
         mock_request.headers = {}
+        setattr(mock_request, REQUEST_STARTED_ATTRIBUTE, None)
 
         data: SmarterDictType = {}
         resp = SmarterJournaledJsonResponse(

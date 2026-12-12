@@ -69,6 +69,27 @@ module, which ``make provider-usage-contract`` writes (``manage.py export_provid
 ``smarter-api`` container) and from which the web console generates its TypeScript types. A test fails when the
 committed schema is out of date.
 
+Model costs
+-----------
+
+The Reports page's **Model costs** subject compares the models of every Provider: one row per Provider and model, the
+costliest first, with its calls, tokens, cost, share of the total, and the average cost of a million of its tokens,
+over a range of days, the last 30 by default, and the cost of each day, week or month as a chart. It is where to look
+before changing an LLMClient's model. Open a model for its price, and its usage over time and by account, user and
+source. Its rows are the Providers' charges, so a model has the same calls here as in its Provider's report.
+
+A model without an LLM price is listed first, under **Unpriced models**, with its calls and tokens: those calls cost
+nothing in any report, and a budget that limits cost doesn't see them. A superuser sets the price from there. A price
+applies to the calls that are made after it, so a model that has a price now may still have unpriced calls.
+
+A model is named as its calls were charged: an LLMClient's by the model that it is configured with, and a Proxy's by
+the one that the provider answered, which may be a dated release, e.g. ``gpt-4o-mini-2024-07-18``. The two are separate
+rows. Who sees which calls is the same as in a Provider's report, above.
+
+``GET /api/web/provider/reports/model-costs/`` answers the report, with the query string's ``granularity``, ``start``
+and ``end``, each optional, and ``GET /api/web/provider/reports/model-costs/model/`` one model, which the query string's
+``provider`` (an id) and ``model`` name. Both are in ``provider-usage.schema.json``.
+
 Comparing with the provider's billing
 -------------------------------------
 
@@ -125,6 +146,11 @@ The report
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.provider.reports.model_costs
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 The web console api
 ~~~~~~~~~~~~~~~~~~~
 
@@ -134,6 +160,11 @@ The web console api
     :show-inheritance:
 
 .. automodule:: smarter.apps.provider.api.web.reports.usage
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.provider.api.web.reports.model_costs
     :members:
     :undoc-members:
     :show-inheritance:

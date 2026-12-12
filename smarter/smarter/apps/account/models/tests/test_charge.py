@@ -278,3 +278,40 @@ class TestAggregateJournaledCharges(TestAccountMixin):
                 self.assertEqual((lifetime.records, lifetime.total_tokens), (4, 20))
             finally:
                 transaction.set_rollback(True)
+
+    def test_past_months_are_rolled_up_into_their_own_days(self):
+        """The hours of a past month become days of that month, with every call counted, however often it runs."""
+        resource_locator = self.user_profile.record_locator
+        fields = {
+            "resource_locator": resource_locator,
+            "charge_type": ChargeTypes.PROMPT_COMPLETION.value,
+            "prompt_tokens": 3,
+            "completion_tokens": 2,
+            "total_tokens": 5,
+            "total_cost": Decimal("0.10"),
+        }
+        this_month = timezone.localtime(timezone.now())
+        with transaction.atomic():
+            try:
+                for day, hour, records in ((4, 9, 2), (4, 10, 3), (7, 0, 1), (7, 23, 4), (8, 0, 6)):
+                    AggregatedCharges.objects.create(year=2025, month=3, day=day, hour=hour, records=records, **fields)
+                AggregatedCharges.objects.create(
+                    year=this_month.year, month=this_month.month, day=1, hour=5, records=1, **fields
+                )
+                aggregated = AggregatedCharges.objects.filter(resource_locator=resource_locator)
+                columns = ("year", "month", "day", "hour", "records", "total_tokens", "total_cost")
+                expected = [
+                    (2025, 3, 4, 0, 5, 10, Decimal("0.20000")),
+                    (2025, 3, 7, 0, 5, 10, Decimal("0.20000")),
+                    (2025, 3, 8, 0, 6, 5, Decimal("0.10000")),
+                    # this month keeps its hours.
+                    (this_month.year, this_month.month, 1, 5, 1, 5, Decimal("0.10000")),
+                ]
+                # again, a month later: a rolled-up day was created after its own month, and keeps its day.
+                for _ in range(2):
+                    aggregate_charges()
+                    rows = aggregated.order_by("year", "month", "day", "hour").values_list(*columns)
+                    self.assertEqual(list(rows), expected)
+                    aggregated.update(created_at=this_month - timedelta(days=31))
+            finally:
+                transaction.set_rollback(True)
