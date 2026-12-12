@@ -15,7 +15,9 @@ distribution:
   are served on the domain, added up;
 - :doc:`LLM tools </smarter-resources/smarter-llmtool>` (plugins), Extensions and
   :doc:`MCP Clients </smarter-resources/smarter-mcpclient>`: the tool's calls, the prompts that made them, and the
-  LLMClient that sent them.
+  LLMClient that sent them;
+- :doc:`Vectorsearches </smarter-resources/smarter-vectorsearch>`, which an LLM calls as a tool too, and
+  :doc:`Vectorstores </smarter-resources/smarter-vectorstore>`: the calls of the Vectorsearches that search the store.
 
 Each resource's reports are on its **Reports** tab. All of them, the Providers', the Proxies' and the Smarter cli's
 included, are also in one place: the web console's **Reports** page (``/dashboard/reports/``), the last item of the
@@ -118,6 +120,12 @@ Each kind's reports are under its app's path in the web console api:
    * - MCP Client
      - ``/api/web/mcpclient/reports/summary/``
      - ``/api/web/mcpclient/reports/usage/<id>/``, ``.../history/<id>/``
+   * - Vectorsearch
+     - ``/api/web/vectorsearch/reports/summary/``
+     - ``/api/web/vectorsearch/reports/usage/<id>/``, ``.../history/<id>/``
+   * - Vectorstore
+     - ``/api/web/vectorstore/reports/summary/``
+     - ``/api/web/vectorstore/reports/usage/<id>/``, ``.../history/<id>/``
 
 Their query strings, each field optional:
 
@@ -330,3 +338,74 @@ of its own under the course's. An account's administrators see their own account
 
 Their JSON Schema is part of ``account-reports.schema.json``. They are built by
 :mod:`smarter.apps.account.reports.progress`.
+
+Model costs
+-----------
+
+The **Model costs** subject compares the models of every Provider, the costliest first, and lists those that have no
+LLM price, whose calls neither the reports nor a budget that limits cost can count in dollars. See
+:doc:`/smarter-resources/provider/reports`.
+
+Budgets
+-------
+
+The **Budgets** subject shows which :doc:`budgets </smarter-resources/smarter-budget>` were overrun, and how often. It
+has one row per resource that a budget is attached to, with its spending against its limits now, whether it is
+locked, when a limit was last reached, and its last 12 billing periods, each with its spending and whether that reached
+the limit. Those that are over a limit now come first, then those that were overrun most often.
+
+Smarter keeps no record of a budget's past limits or locks, so the history is worked out from the resource's charges:
+
+- each past period is compared with the budget's limit as it is now. If the limit was raised since, a period that was
+  over at the time may not be shown as such;
+- an hourly budget's periods are this month's, since older charges are kept by day;
+- spending from before the budget was attached to the resource isn't counted.
+
+A superuser sees every budget. Anyone else sees the budgets that the console's **Budgets** page shows them: their own,
+those of the resources that they own, and for an administrator, their account's, its users' and their resources'.
+
+``GET /api/web/account/reports/budget-history/`` answers the report. It has no query string, and its JSON Schema is
+part of ``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.budgets`.
+
+Credentials
+-----------
+
+The **Credentials** subject lists every :doc:`Secret </smarter-resources/smarter-secret>` and
+:doc:`Smarter API key </smarter-resources/smarter-authtoken>`, with its owner, when it was last used and when it expires,
+so that an expired key is found before a user finds it, and one that nobody needs can be deleted. It never has a
+credential's value, nor any part of it. A credential's status is the first of these that applies:
+
+- **expired**, or **expiring** within 30 days;
+- **inactive**: an API key that was turned off;
+- **never used**, or **idle**: not used for 90 days;
+- **OK**.
+
+A Secret that a resource is attached to, e.g. a Provider or a Connection, is neither never used nor idle: the report
+says how many resources use it instead. Some uses of a Secret aren't recorded, e.g. a Proxy's, which reads its
+provider's key on every request, so a Secret's last use may be earlier than its latest one.
+
+A superuser sees every user's credentials, an account's administrator their account's, and anyone else only their own.
+``GET /api/web/account/reports/credentials/`` answers the report. It has no query string, and its JSON Schema is part of
+``account-reports.schema.json``. It is built by :mod:`smarter.apps.account.reports.credentials`.
+
+LLMHosts
+--------
+
+The **LLMHosts** subject shows which :doc:`LLMHosts </smarter-resources/smarter-llmhost>` are running, what they did over
+a range of days, and what their nodes cost:
+
+- **LLMHosts**: each one's status, model, engine, compute, GPUs, uptime and cost per hour now, and over the range, its
+  launches, its errors, and how many hours it was deployed, and serving. Those in error come first;
+- **Computes**: each LLMHostCompute's nodes, its price, the hours of the range that it was charged for, and what they
+  cost, also as a chart by day, week or month;
+- **Events**: the range's latest 50 events, e.g. a launch, a change of status or an error.
+
+Smarter charges for nodes, to the owner of their compute, at the compute's price per hour. An LLMHost's own cost is an
+estimate since its last launch, from its share of a node. The hours come from its events, so they are only as exact as
+the status checks that record them.
+
+A superuser sees every user's LLMHosts and computes, and the events of deleted LLMHosts. An account's administrator sees
+their account's, and anyone else only their own. ``GET /api/web/llmhost/reports/summary/`` answers the report, with the
+query string's ``granularity``, ``start`` and ``end``, each optional. Its JSON Schema is
+``llmhost-reports.schema.json``, which ``make llmhost-reports-contract`` writes. How it is built is in
+:doc:`/smarter-resources/llmhost/reports`.
