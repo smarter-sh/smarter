@@ -49,7 +49,7 @@ class TestApiCliV1Brokers(SmarterTestBase):
         """
         Test that a broker is deployable exactly when its deploy() is implemented.
 
-        deploy() is unimplemented when it raises SAMBrokerErrorNotImplemented, as
+        deploy() is unimplemented when it raises SAMBrokerNotImplementedError, as
         AbstractBroker's does; a broker that refuses with any other error would
         hide that from this test. The cli api's resources command reports each
         kind's deployable, and the smarter cli builds its deploy commands from it.
@@ -59,7 +59,7 @@ class TestApiCliV1Brokers(SmarterTestBase):
             assert broker_class is not None
             with self.subTest(kind=kind):
                 source = inspect.getsource(broker_class.deploy)
-                implemented = "SAMBrokerErrorNotImplemented" not in source and "not implemented" not in source
+                implemented = "SAMBrokerNotImplementedError" not in source and "not implemented" not in source
                 self.assertEqual(
                     implemented,
                     broker_class.deployable,

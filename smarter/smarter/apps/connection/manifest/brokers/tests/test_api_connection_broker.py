@@ -20,8 +20,8 @@ from smarter.apps.connection.manifest.models.api_connection.model import (
 from smarter.apps.connection.models import ApiConnection
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
 )
 from smarter.lib.typing import required
 
@@ -145,6 +145,30 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
             ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile).exists()
         )
 
+    def test_describe_never_shows_a_secrets_value(self):
+        """
+        Test that a manifest built from the database names the connection's Secrets, and describe() shows no value.
+
+        It once carried the api key and the proxy password, decrypted: describe() showed them to anyone who
+        could describe the connection, and apply() read them back as the names of Secrets.
+        """
+        self.apply_manifest()
+        connection = required(self.broker.connection, "broker.connection")
+        broker = self.SAMBrokerClass(self.request, name=connection.name, kind=self.broker.kind)
+        manifest = required(broker.manifest, "broker.manifest")
+        self.assertEqual(manifest.spec.connection.apiKey, self.test_secret_name)
+        self.assertEqual(manifest.spec.connection.proxyPassword, self.test_proxy_secret_name)
+        response = broker.describe(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        described = json.loads(response.content.decode())["data"]["spec"]["connection"]
+        for field, name, value in (
+            ("apiKey", self.test_secret_name, self.test_secret_value),
+            ("proxyPassword", self.test_proxy_secret_name, self.test_proxy_secret_value),
+        ):
+            self.assertNotEqual(name, value, f"the test Secret's value must differ from its name: {field}")
+            self.assertEqual(described[field], name, field)
+            self.assertNotEqual(described[field], value, field)
+
     def test_apply_unchanged_manifest_does_not_save(self):
         """Test that re-applying an unchanged manifest leaves the row alone, and that a changed field is saved."""
         self.apply_manifest()
@@ -161,10 +185,28 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
         manifest = required(self.broker.manifest, "broker.manifest")
         self.assertEqual(connection.timeout, manifest.spec.connection.timeout)
 
+    def test_apply_logs_field_names_not_values(self):
+        """Test that applying a changed field logs the field's name, never its value, e.g. a proxy host (#1143)."""
+        self.apply_manifest()
+        self.addCleanup(ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile).delete)
+        connection = required(self.broker.connection, "broker.connection")
+        manifest = required(self.broker.manifest, "broker.manifest")
+        proxy_host = required(manifest.spec.connection.proxyHost, "spec.connection.proxyHost")
+        connection.proxy_host = f"stale-{self.hash_suffix}.example.com"
+        connection.save()
+        with patch("smarter.apps.connection.manifest.brokers.api_connection.logger") as mock_logger:
+            self.apply_manifest()
+        connection.refresh_from_db()
+        self.assertEqual(connection.proxy_host, proxy_host)
+        logged = str(mock_logger.mock_calls)
+        self.assertIn("proxy_host", logged)
+        self.assertNotIn(proxy_host, logged)
+        self.assertNotIn("stale-", logged)
+
     def test_not_implemented(self):
         """Test that deploy(), undeploy(), prompt() and logs() are not implemented."""
         for method in (self.broker.deploy, self.broker.undeploy, self.broker.prompt, self.broker.logs):
-            with self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.assertRaises(SAMBrokerNotImplementedError):
                 method(self.request, **self.kwargs)
 
     def test_base_class_abstract_properties(self):
@@ -189,15 +231,18 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
         self.assertEqual(connection.description, self.broker.manifest.metadata.description)  # type: ignore[union-attr]
         self.assertEqual(set(self.broker.manifest.metadata.tags or []), set(connection.tags_list))  # type: ignore[union-attr]
 
-    def test_base_class_apply_requires_staff(self):
-        """Test that the base broker's apply() refuses a user who isn't an account admin."""
-        # the broker's user is a superuser, who administers every account.
-        self.broker.user.is_staff = False  # type: ignore[union-attr]
-        self.broker.user.is_superuser = False  # type: ignore[union-attr]
-        self.addCleanup(setattr, self.broker.user, "is_staff", True)
-        self.addCleanup(setattr, self.broker.user, "is_superuser", True)
-        with self.assertRaises(SAMBrokerError):
-            SAMConnectionBaseBroker.apply(self.broker, self.request, **self.kwargs)
+    def test_base_class_apply_refuses_another_users_connection(self):
+        """Test that the base broker's apply() refuses a connection that the user doesn't own."""
+        self.apply_manifest()
+        self.addCleanup(ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile).delete)
+        with patch.multiple(
+            SAMApiConnectionBroker,
+            user=PropertyMock(return_value=self.non_admin_user),
+            user_profile=PropertyMock(return_value=self.non_admin_user_profile),
+        ):
+            broker = SAMApiConnectionBroker(request=self.request, manifest=self.manifest_data)
+            with self.assertRaises(SAMBrokerPermissionError):
+                SAMConnectionBaseBroker.apply(broker, self.request, **self.kwargs)
 
     def test_sam_connection_metadata_and_status(self):
         """Test that the common metadata and status are built from the applied connection."""

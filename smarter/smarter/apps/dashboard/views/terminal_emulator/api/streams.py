@@ -30,6 +30,12 @@ Behavior
     this way.
 - Emits a retry hint and keepalive comments to keep long-lived connections
     healthy through intermediate proxies.
+- Ends the stream when its Redis connection is lost, e.g. when Redis restarts,
+    so that the browser reconnects after the retry hint.
+- Ends the stream when the server process is told to stop (``SIGTERM`` or
+    ``SIGINT``), e.g. when a deploy replaces the pod, so that uvicorn's graceful
+    shutdown doesn't wait for it and then cancel it, and the browser reconnects
+    to a server that is still running. See :func:`_watch_for_shutdown`.
 - Closes the Redis Pub/Sub connection when the stream terminates.
 
 SSE payload format
@@ -46,8 +52,11 @@ See Also
 """
 
 import asyncio
-import json
+import json as std_json  # one-line JSON: smarter.lib.json.dumps always indents
+import signal
+import threading
 from http import HTTPStatus
+from types import FrameType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator, Optional, Union
 
 from django.contrib.auth.decorators import login_required
@@ -67,6 +76,7 @@ from smarter.lib.logging.redis_log_handler import (
     valid_request_id,
     valid_session_key,
 )
+from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
     from redis import Redis
@@ -74,6 +84,86 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__)
 STREAM_REPLAY_BATCH_SIZE = 500
 STREAM_REPLAY_MAX_ENTRIES = 2000
+
+STREAM_POLL_SECONDS = 5.0
+"""
+How long one wait for a live message lasts, in seconds.
+
+After each wait, the stream sends a keepalive when nothing arrived, and ends when the server is
+shutting down. It is well below uvicorn's 30 second graceful shutdown
+(``--timeout-graceful-shutdown`` in the Helm chart's ``deployment-api.yaml``), so an open stream
+never holds a stopping pod until uvicorn cancels it (#1127).
+"""
+
+SHUTDOWN_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+"""The signals that tell the server process to stop, as uvicorn handles them."""
+
+_shutdown_state = {"watching": False, "shutting_down": False}
+"""
+Whether :func:`_watch_for_shutdown` has installed its signal handlers in this process, and whether.
+
+one of them has been called since.
+"""
+
+
+def _is_shutting_down() -> bool:
+    """
+    Return True when the server process has been told to stop.
+
+    :return: True after a :data:`SHUTDOWN_SIGNALS` signal reached this process.
+    :rtype: bool
+    """
+    return _shutdown_state["shutting_down"]
+
+
+def _chain_shutdown_handler(sig: signal.Signals) -> None:
+    """
+    Install a handler of one signal that notes the shutdown, then calls the server's own handler.
+
+    The handler is installed only over a handler that the server installed, such as uvicorn's
+    ``Server.handle_exit``. When the signal still has its default action (or is ignored), the
+    process isn't run by a server that shuts down gracefully, and that action is left alone.
+
+    :param sig: The signal.
+    :type sig: signal.Signals
+    """
+    previous_handler = signal.getsignal(sig)
+    if not callable(previous_handler):
+        logger.debug("%s has no server handler, so streams don't watch for it.", sig.name)
+        return
+
+    def handle_shutdown(signum: int, frame: Optional[FrameType]) -> None:
+        # A plain assignment: a signal handler must not take a lock that the
+        # interrupted code may hold.
+        _shutdown_state["shutting_down"] = True
+        previous_handler(signum, frame)
+
+    signal.signal(sig, handle_shutdown)
+
+
+def _watch_for_shutdown() -> None:
+    """
+    Note when the server process is told to stop, so that open streams can end (#1127).
+
+    On ``SIGTERM``, e.g. when a deploy replaces the pod, uvicorn stops accepting connections, but
+    waits for open responses to finish, for up to its graceful shutdown timeout, and then cancels
+    them, which logs ``Exception in ASGI application`` with a ``CancelledError`` traceback. A log
+    stream never finishes on its own, so each stream ends itself instead, when
+    :func:`_is_shutting_down` says so.
+
+    Python only lets the main thread install signal handlers. Under uvicorn the stream runs in the
+    event loop, on the main thread, after uvicorn has installed its own handlers, which the new
+    ones call. Elsewhere, e.g. under Django's development server, which runs each request in a
+    thread of its own, nothing is installed, and streams end only when the client disconnects.
+    The handlers are installed once per process.
+    """
+    if _shutdown_state["watching"]:
+        return
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for sig in SHUTDOWN_SIGNALS:
+        _chain_shutdown_handler(sig)
+    _shutdown_state["watching"] = True
 
 
 def _decode_redis_payload(raw: Union[bytes, bytearray, str, None]) -> str:
@@ -142,7 +232,7 @@ def _should_skip_stream_internal_log(payload_text: str) -> bool:
         return True
 
     try:
-        payload_json = json.loads(payload_text)
+        payload_json = std_json.loads(payload_text)
     except (ValueError, TypeError):
         return False
 
@@ -192,7 +282,7 @@ def _is_below_level(payload_text: str, min_level: int) -> bool:
     :rtype: bool
     """
     try:
-        payload_json = json.loads(payload_text)
+        payload_json = std_json.loads(payload_text)
     except (ValueError, TypeError):
         return False
     if not isinstance(payload_json, dict):
@@ -230,7 +320,7 @@ def _is_other_request(payload_text: str, request_id: Optional[str]) -> bool:
     if not request_id:
         return False
     try:
-        payload_json = json.loads(payload_text)
+        payload_json = std_json.loads(payload_text)
     except (ValueError, TypeError):
         return True
     return not isinstance(payload_json, dict) or payload_json.get("request_id") != request_id
@@ -264,7 +354,7 @@ def _is_other_session(payload_text: str, session_key: Optional[str]) -> bool:
     if not session_key:
         return False
     try:
-        payload_json = json.loads(payload_text)
+        payload_json = std_json.loads(payload_text)
     except (ValueError, TypeError):
         return True
     return not isinstance(payload_json, dict) or payload_json.get("session_key") != session_key
@@ -296,6 +386,41 @@ def _should_skip(
         or _is_other_request(payload_text, request_id)
         or _is_other_session(payload_text, session_key)
     )
+
+
+def _live_message_frames(
+    message: Optional[SmarterDictType],
+    min_level: int,
+    request_id: Optional[str],
+    session_key: Optional[str],
+) -> list[str]:
+    """
+    Return the SSE frames that a stream sends for the result of one wait for a live message.
+
+    A log record becomes its ``data:`` frames, unless the stream doesn't send it (see
+    :func:`_should_skip`). When the wait ended with no log record, the frame is a keepalive comment,
+    which keeps idle connections alive through proxies.
+
+    :param message: What ``PubSub.get_message()`` returned: a message, or None when the wait ended
+        without one.
+    :type message: Optional[SmarterDictType]
+    :param min_level: The minimum log level, as a Python logging level number.
+    :type min_level: int
+    :param request_id: The request id whose records are streamed, or None for every record.
+    :type request_id: Optional[str]
+    :param session_key: The chat session key whose records are streamed, or None for every record.
+    :type session_key: Optional[str]
+    :return: The frames to send, none when the record is skipped.
+    :rtype: list[str]
+    """
+    if not message or message.get("type") != "message":
+        return [": keepalive\n\n"]
+    raw = message.get("data", "")
+    decoded = _decode_redis_payload(raw)
+    if _should_skip(decoded, min_level, request_id, session_key):
+        return []
+    frames = list(_iter_sse_data_frames(decoded))
+    return frames
 
 
 async def _replay_stream_history(
@@ -384,7 +509,7 @@ async def _replay_stream_history(
                 upper_bound = f"({_decode_redis_payload(entry_id)}"
                 continue
             try:
-                all_entries.append(json.loads(decoded))
+                all_entries.append(std_json.loads(decoded))
             except (ValueError, TypeError):
                 # Not valid JSON — wrap it in a plain message envelope so the client
                 # always receives a consistent object shape.
@@ -395,7 +520,7 @@ async def _replay_stream_history(
 
     all_entries.reverse()
 
-    yield f"event: bulk\ndata: {json.dumps(all_entries)}\n\n"
+    yield f"event: bulk\ndata: {std_json.dumps(all_entries)}\n\n"
 
 
 @login_required
@@ -454,13 +579,6 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
     request_id = _request_id(request)
     session_key = _session_key(request)
     masked_session_key = mask_identifier(session_key)
-    logger.info(
-        "called for user_id=%s min_level=%s request_id=%s session_key=%s",
-        user_id,
-        logging.getLevelName(min_level),
-        request_id,
-        masked_session_key,
-    )
 
     if not smarter_settings.app_dashboard_server_logs_enable:
         return HttpResponse(
@@ -475,7 +593,11 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
         channel = build_channel(user_context)
         pubsub.subscribe(channel)
         logger.info(
-            "Subscribed to the user's Redis channel for log streaming.",
+            "streaming to user_id=%s min_level=%s request_id=%s session_key=%s",
+            user_id,
+            logging.getLevelName(min_level),
+            request_id,
+            masked_session_key,
         )
     except RedisError:
         logger.exception(
@@ -499,6 +621,17 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
         SSE frames. If no message is received within the Pub/Sub timeout, a keepalive
         comment is emitted to maintain the connection.
 
+        When the Pub/Sub connection is lost, e.g. because Redis restarted, the
+        generator logs a warning and ends the stream, rather than raising: the
+        browser then reconnects after the ``retry`` hint, and gets a 503 while
+        Redis is still unavailable.
+
+        When the server process is told to stop, the generator ends the stream
+        after its current wait for a message (at most
+        :data:`STREAM_POLL_SECONDS`), so that uvicorn's graceful shutdown doesn't
+        have to cancel it. The browser reconnects to a server that is still
+        running. See :func:`_watch_for_shutdown`.
+
         The generator ensures that the Redis Pub/Sub connection is properly closed
         when the stream is terminated, even if exceptions occur during streaming.
 
@@ -507,7 +640,8 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
         :rtype: AsyncIterator[str]
         """
         try:
-            logger.info("Starting log stream event generator.")
+            logger.debug("started.")
+            _watch_for_shutdown()
             # Ask the browser to retry quickly if disconnected.
             yield "retry: 3000\n\n"
 
@@ -518,24 +652,32 @@ def stream_user_logs(request: HttpRequest) -> Union[StreamingHttpResponse, HttpR
                 logger.exception("Failed to replay Redis stream history for log streaming.")
 
             while True:
-                message = await asyncio.to_thread(
-                    pubsub.get_message,
-                    ignore_subscribe_messages=True,
-                    timeout=15.0,
-                )
+                try:
+                    message = await asyncio.to_thread(
+                        pubsub.get_message,
+                        ignore_subscribe_messages=True,
+                        timeout=STREAM_POLL_SECONDS,
+                    )
+                except RedisError as e:
+                    # Redis restarted, or can't be reached: end the stream, and let the
+                    # browser reconnect after the retry hint. The exception's message names
+                    # Redis's host, so only its class is logged.
+                    logger.warning(
+                        "lost the Redis connection (%s): ending the stream, so that the browser reconnects.",
+                        type(e).__name__,
+                    )
+                    return
 
-                if message and message.get("type") == "message":
-                    raw = message.get("data", "")
-                    decoded = _decode_redis_payload(raw)
-                    if _should_skip(decoded, min_level, request_id, session_key):
-                        continue
-                    for frame in _iter_sse_data_frames(decoded):
-                        yield frame
-                else:
-                    # Keep idle connections alive through proxies.
-                    yield ": keepalive\n\n"
+                if _is_shutting_down():
+                    # The server is stopping: end the stream before uvicorn's graceful
+                    # shutdown cancels it, and let the browser reconnect to another server.
+                    logger.info("the server is shutting down: ending the stream, so that the browser reconnects.")
+                    return
+
+                for frame in _live_message_frames(message, min_level, request_id, session_key):
+                    yield frame
         finally:
-            logger.info("Closing Redis pubsub connection for log streaming.")
+            logger.info("closed.")
             try:
                 await asyncio.to_thread(pubsub.close)
             except RedisError:

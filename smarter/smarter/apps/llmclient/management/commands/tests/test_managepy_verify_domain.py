@@ -18,12 +18,13 @@ from smarter.apps.llmclient.tasks.verify_domain import (
     check_domain,
     verify_domain,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 
 MODULE = "smarter.apps.llmclient.tasks.verify_domain"
 DOMAIN = "example.3141-5926-5359.api.example.com"
 
 
-class TestVerifyDomain(TestAccountMixin):
+class TestVerifyDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that a domain is checked once per run, and checked again later, rather than waited for."""
 
     def setUp(self):
@@ -34,9 +35,7 @@ class TestVerifyDomain(TestAccountMixin):
             patcher = patch(f"{MODULE}.{target}", value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        patcher = patch.object(verify_domain, "apply_async")
-        self.apply_async = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.apply_async = self.llmclient_tasks["verify_domain"].apply_async
 
     def test_check_domain(self):
         """Test the three results of one check: a missing record, a domain that does not resolve yet, and one that does."""

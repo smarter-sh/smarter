@@ -84,11 +84,15 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
 
     def test_save_prompt_history_queues_the_task_when_the_save_fails(self):
         """A save that fails is queued as the Celery task, which retries it, and is logged without the chat."""
-        with patch.object(receivers, "logger") as mock_logger:
-            with patch.object(receivers, "create_prompt_history") as mock_task:
-                mock_task.side_effect = RuntimeError(CHAT_CONTENT_MARKER)
-                receivers.save_prompt_history(7, None, None, [{"role": "user", "content": CHAT_CONTENT_MARKER}])
-        mock_task.delay.assert_called_once()
+        messages = [{"role": "user", "content": CHAT_CONTENT_MARKER}]
+        with (
+            patch.object(receivers, "logger") as mock_logger,
+            patch.object(receivers, "create_prompt_history", side_effect=RuntimeError(CHAT_CONTENT_MARKER)),
+            patch.object(receivers, "queue_create_prompt_history") as queue_history,
+        ):
+            receivers.save_prompt_history(7, None, None, messages)
+        # queued through the prompt's queue module, the one place that queues its tasks (ADR-030, rule 10).
+        queue_history.assert_called_once_with(7, None, None, messages)
         mock_logger.error.assert_called_once()
         self.assertNotIn(CHAT_CONTENT_MARKER, str(mock_logger.error.call_args))
 
@@ -126,6 +130,33 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
         self.assertIn("gpt-test-model", logged)
         self.assertNotIn("marker-stack-trace", logged)
         self.assertNotIn(CHAT_CONTENT_MARKER, logged)
+
+    def test_prompt_is_logged_by_its_id(self):
+        """A Prompt's string form holds the client's ip address and url, so logs show only its id."""
+        prompt = MagicMock(id=7005)
+        prompt.configure_mock(**{"__str__.return_value": "7005 - 203.0.113.9 - https://example.com/config/"})
+        with patch.object(receivers, "logger") as mock_logger:
+            receivers.handle_chat_started(sender=SmarterTestBase, prompt=prompt)
+        logged = str(mock_logger.info.call_args)
+        self.assertIn("7005", logged)
+        self.assertNotIn("203.0.113.9", logged)
+        self.assertIsNone(receivers.prompt_id(None))
+
+    def test_sender_name_has_no_object_id(self):
+        """A sender is named by its class, without the id() of the object."""
+        self.assertEqual(receivers.get_sender_name(SmarterTestBase), "SmarterTestBase")
+
+    def test_llm_tool_presented_logs_the_definition_only_at_debug(self):
+        """INFO names the tool; its whole definition is logged at DEBUG."""
+        tool = {
+            "type": "function",
+            "function": {"name": "smarter_plugin_0000000011", "description": "marker-description"},
+        }
+        with patch.object(receivers, "logger") as mock_logger:
+            mock_logger.isEnabledFor.return_value = False
+            receivers.handle_llm_tool_presented(sender=SmarterTestBase, tool=tool)
+        mock_logger.info.assert_called_once_with("%s", "smarter_plugin_0000000011")
+        mock_logger.debug.assert_not_called()
 
     def test_iteration_summary(self):
         """The summary of either shape of an iteration's data is its model and number of messages."""

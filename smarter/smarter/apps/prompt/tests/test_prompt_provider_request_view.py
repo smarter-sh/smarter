@@ -4,7 +4,6 @@ Test the provider request api: a chat session's conversation, as the request bod
 See :mod:`smarter.apps.prompt.views.detailviews.prompt_provider_request_view`.
 """
 
-import json
 import secrets
 from http import HTTPStatus
 from pathlib import Path
@@ -25,18 +24,19 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiProviderRequestResponse,
 )
 from smarter.apps.prompt.models import Prompt, PromptHistory
-from smarter.apps.prompt.tasks import create_prompt_history
+from smarter.apps.prompt.tasks.history import create_prompt_history
 from smarter.apps.prompt.views.detailviews import prompt_provider_request_view as module
 from smarter.apps.prompt.views.detailviews.prompt_provider_request_view import (
     PromptProviderRequestView,
     llmclient_request_settings,
     provider_request,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider import (
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     MARKDOWN_SYSTEM_PROMPT,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.openai import model_quirks
 from smarter.lib.typing import SmarterDictType
@@ -66,7 +66,7 @@ SAVED_REQUEST = {
     "tool_choice": "auto",
     "messages": [{"role": "system", "content": "the first iteration's messages", "smarter_is_new": False}],
 }
-"""A saved first request, as OpenAISmarterClient.prep_first_request() saves it."""
+"""A saved first request, as OpenAICompatibleHarness.prep_first_request() saves it."""
 
 SAVED_MESSAGES = [
     {"role": "system", "content": "You are a test.", "smarter_is_new": False},
@@ -428,7 +428,7 @@ class TestProviderRequest(TestAccountMixin):
         self.llmclient.default_max_tokens = None
         provider = MagicMock(default_model="gpt-default")
         with patch.object(
-            module.openai_compatible_client, "get_client_orm_by_provider_name_and_user", return_value=provider
+            module.smarter_compatible_client, "get_client_orm_by_provider_name_and_user", return_value=provider
         ):
             settings = llmclient_request_settings(self.llmclient)
         self.assertEqual(
@@ -445,7 +445,7 @@ class TestProviderRequest(TestAccountMixin):
         self.llmclient.default_model = ""
         with (
             patch.object(
-                module.openai_compatible_client,
+                module.smarter_compatible_client,
                 "get_client_orm_by_provider_name_and_user",
                 side_effect=SmarterValueError("not found"),
             ),

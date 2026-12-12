@@ -62,5 +62,5 @@ class SmarterIlligalInvocationError(SmarterException):
     """Exception raised when the service is illegally invoked."""
 
 
-class SmarterBusinessRuleViolation(SmarterException):
+class SmarterBusinessRuleViolationError(SmarterException):
     """Exception raised when policies are violated."""

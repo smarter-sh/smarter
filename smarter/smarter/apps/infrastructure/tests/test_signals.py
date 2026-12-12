@@ -205,6 +205,34 @@ class TestReceivers(InfrastructureTestBase):
         accounts = [c.args[3] for c in logger.info.call_args_list]
         self.assertEqual(accounts, ["********9012", "1234", None])
 
+    def test_resource_id_is_logged_masked(self):
+        """
+        Every ledger receiver logs a resource's cloud id masked, and records it whole in the ledger (#1168).
+
+        The inventory gives an Ingress its load balancer's hostname as its id.
+        """
+        hostname = "a1b2c3d4e5f6-1234567890.us-east-2.elb.example.com"
+        resource = {"resource_type": "kubernetes.ingress", "resource_name": "masked.ledger.example.com"}
+        with patch(f"{RECEIVERS}.logger") as logger:
+            self.send(resource_created, reconciled=True, resource_id=hostname, **resource)
+            self.send(resource_created, resource_id=hostname, **resource)
+            self.send(resource_destroyed, resource_id=hostname, **resource)
+            self.send(resource_destroyed, reconciled=True, resource_id=hostname, **resource)
+            self.send(billable_resource_created, resource_id=hostname, **resource)
+            self.send(billable_resource_created, reconciled=True, resource_id=hostname, **resource)
+            self.send(billable_resource_destroying, resource_id=hostname, **resource)
+            self.send(billable_resource_destroyed, resource_id=hostname, **resource)
+            self.send(billable_resource_destroyed, reconciled=True, resource_id=hostname, **resource)
+        calls = logger.info.call_args_list + logger.warning.call_args_list
+        self.assertEqual(len(calls), 9)
+        logged = str(calls)
+        self.assertNotIn(hostname, logged)
+        self.assertNotIn("a1b2c3d4e5f6", logged)
+        self.assertIn("masked.ledger.example.com", logged)
+        rows = InfrastructureResource.objects.filter(provider="test", **resource)
+        for row in rows:
+            self.assertEqual(row.resource_id, hostname)
+
     def test_reconciled_is_logged_as_found(self):
         """A resource that the inventory found, or found gone, is logged as info, and still recorded."""
         with patch(f"{RECEIVERS}.logger") as logger:

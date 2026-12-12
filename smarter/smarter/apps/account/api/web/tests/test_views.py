@@ -8,12 +8,12 @@ from urllib.parse import urlparse
 from django.test import Client, RequestFactory
 from waffle.testutils import override_switch
 
-from smarter.apps.account.activation import activation_link
 from smarter.apps.account.api.web import views
 from smarter.apps.account.api.web.contract import AccountErrors, AccountMessage
 from smarter.apps.account.api.web.urls import AccountApiWebReverseNames
+from smarter.apps.account.auth.activation import activation_link
+from smarter.apps.account.auth.password_reset import password_reset_link
 from smarter.apps.account.models import User
-from smarter.apps.account.password_reset import password_reset_link
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.web.session.contract import ConsoleSession
 from smarter.common.conf import smarter_settings
@@ -25,9 +25,9 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 PASSWORD = "Correct-Horse-Battery-9"
 """A password that Django's validators accept."""
 
-RESET_MODULE = "smarter.apps.account.password_reset"
-ACTIVATION_MODULE = "smarter.apps.account.activation"
-LINKS_MODULE = "smarter.apps.account.email_links"
+RESET_MODULE = "smarter.apps.account.auth.password_reset"
+ACTIVATION_MODULE = "smarter.apps.account.auth.activation"
+LINKS_MODULE = "smarter.apps.account.auth.email_links"
 CSRF_MODULE = "smarter.lib.django.middleware.csrf"
 
 # each test signs in from its own address, so that the credentials rate limit, which is counted per

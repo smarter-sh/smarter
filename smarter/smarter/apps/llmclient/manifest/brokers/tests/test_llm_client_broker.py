@@ -3,12 +3,14 @@
 
 import copy
 import os
-from unittest.mock import patch
 
 from django.http import HttpRequest
 from pydantic_core import ValidationError
 from taggit.managers import TaggableManager, _TaggableManager
 
+from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
+from smarter.apps.account.models import Account, User, UserProfile
+from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
@@ -18,12 +20,14 @@ from smarter.apps.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpec,
     SAMLLMClientSpecConfig,
 )
-from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey
+from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey, LLMClientPlugin
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.apps.llmtool.models import PluginMeta
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -32,7 +36,7 @@ from smarter.lib.typing import required
 logger = logging.getSmarterLogger(__name__)
 
 
-class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
+class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTasksMixin):
     """
     Test the Smarter SAMLLMClientBroker.
 
@@ -296,19 +300,14 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         """
         Apply a broker's manifest to the test LLMClient, deployed, and return the LLMClient as saved.
 
-        The deploy and undeploy tasks that a change of deployed queues are patched where the
-        receivers import them, so that nothing reaches a worker.
+        The deploy and undeploy tasks that a change of deployed queues are recorded by
+        TestLLMClientQueuedTasksMixin, so that nothing reaches a worker: only the second apply's are kept.
         """
         self.broker.apply(self.request, **self.kwargs)
-        # update(), rather than save(), which would queue a real deployment.
+        # update(), rather than save(), so that deployed changes without a signal.
         LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=True)
-        with (
-            patch("smarter.apps.llmclient.receivers.deploy_default_api") as deploy_task,
-            patch("smarter.apps.llmclient.receivers.undeploy_default_api") as undeploy_task,
-        ):
-            broker.apply(self.request, **self.kwargs)
-        self.deploy_task = deploy_task
-        self.undeploy_task = undeploy_task
+        self.forget_llmclient_tasks()
+        broker.apply(self.request, **self.kwargs)
         llmclient = LLMClient.objects.get(pk=self.llmclient.pk)
         return llmclient
 
@@ -320,7 +319,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         self.assertIsNone(required(broker.manifest, "broker.manifest").spec.config.prompt.deployed)
         llmclient = self.apply_to_a_deployed_llmclient(broker)
         self.assertTrue(llmclient.deployed)
-        self.undeploy_task.delay.assert_not_called()
+        self.llmclient_tasks["undeploy_default_api"].delay.assert_not_called()
 
     def test_apply_with_deployed_null_keeps_a_deployed_llmclient_deployed(self):
         """Deployed: null is the same as leaving it out."""
@@ -331,7 +330,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         """Deployed: false, which the test manifest says, undeploys a deployed LLMClient, as smarter undeploy does."""
         llmclient = self.apply_to_a_deployed_llmclient(self.broker_with_prompt(deployed=False))
         self.assertFalse(llmclient.deployed)
-        self.undeploy_task.delay.assert_called_once_with(llmclient_id=llmclient.pk)
+        self.llmclient_tasks["undeploy_default_api"].delay.assert_called_once_with(llmclient_id=llmclient.pk)
 
     def test_apply_without_deployed_creates_an_llmclient_that_is_not_deployed(self):
         """A new LLMClient whose manifest leaves out deployed is not deployed."""
@@ -344,6 +343,98 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
         self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
         llmclient.refresh_from_db()
         self.assertFalse(llmclient.deployed)
+
+    def broker_of_a_new_llmclient(self, name: str, **spec) -> SAMLLMClientBroker:
+        """A broker of the test manifest under a new name, with spec changed."""
+        manifest = copy.deepcopy(required(self.manifest_data, "manifest_data"))
+        manifest["metadata"]["name"] = f"{name}_{self.hash_suffix}"
+        manifest["spec"].update(spec)
+        broker = SAMLLMClientBroker(self.request, manifest=parse_manifest(manifest))
+        self.addCleanup(LLMClient.objects.filter(user_profile=self.user_profile, name=broker.name).delete)
+        return broker
+
+    def assert_failed_apply_leaves_no_llmclient(self, broker: SAMLLMClientBroker, message: str):
+        """Apply fails with a 404, logs no error, and doesn't leave the new LLMClient behind."""
+        with self.assertNoLogs("smarter.apps.llmclient.manifest.brokers.llmclient", level="ERROR"):
+            with self.assertRaisesRegex(SAMBrokerNotFoundError, message):
+                broker.apply(self.request, **self.kwargs)
+        self.assertFalse(LLMClient.objects.filter(user_profile=self.user_profile, name=broker.name).exists())
+        self.assertIsNone(broker.llmclient)
+
+    def test_apply_of_a_new_llmclient_with_a_plugin_that_does_not_exist(self):
+        """A new LLMClient whose manifest names a Plugin that doesn't exist isn't created."""
+        broker = self.broker_of_a_new_llmclient("missing_plugin", plugins=["no_such_plugin"])
+        self.assert_failed_apply_leaves_no_llmclient(broker, "Plugin no_such_plugin not found, or not shared")
+
+    def plugin(self, user_profile: UserProfile, name: str) -> PluginMeta:
+        """A Plugin that the test deletes afterwards."""
+        plugin_meta = PluginMeta.objects.create(
+            name=name,
+            description="A plugin for the LLMClient broker's tests.",
+            plugin_class="static",
+            version="1.0.0",
+            user_profile=user_profile,
+        )
+        self.addCleanup(PluginMeta.objects.filter(pk=plugin_meta.pk).delete)
+        return plugin_meta
+
+    def attached_plugins(self, broker: SAMLLMClientBroker) -> list[PluginMeta]:
+        """The Plugins that apply attached to the broker's LLMClient."""
+        llmclient = required(broker.llmclient, "broker.llmclient")
+        links = LLMClientPlugin.objects.filter(llmclient=llmclient).select_related("plugin_meta")
+        return [link.plugin_meta for link in links]
+
+    def test_apply_attaches_a_plugin_of_the_smarter_admin(self):
+        """A Plugin of the Smarter admin user, e.g. Stackademy's, is shared with every account, so a student may attach it."""
+        name = f"shared_plugin_{self.hash_suffix}"
+        admin_plugin = self.plugin(get_cached_smarter_admin_user_profile(), name)
+        self.assertNotEqual(self.user_profile.account_id, admin_plugin.user_profile.account_id)  # type: ignore[attr-defined]
+        broker = self.broker_of_a_new_llmclient("shared_plugin", plugins=[name])
+        broker.apply(self.request, **self.kwargs)
+        self.assertEqual(self.attached_plugins(broker), [admin_plugin])
+
+    def test_apply_prefers_the_users_own_plugin(self):
+        """The user's own Plugin wins over the Smarter admin's Plugin of the same name."""
+        name = f"own_plugin_{self.hash_suffix}"
+        self.plugin(get_cached_smarter_admin_user_profile(), name)
+        own_plugin = self.plugin(self.user_profile, name)
+        broker = self.broker_of_a_new_llmclient("own_plugin", plugins=[name])
+        broker.apply(self.request, **self.kwargs)
+        self.assertEqual(self.attached_plugins(broker), [own_plugin])
+
+    def test_apply_of_a_plugin_that_is_not_shared(self):
+        """Another account's Plugin, which it doesn't share, is not found."""
+        name = f"private_plugin_{self.hash_suffix}"
+        other_user, other_account, other_profile = mortal_user_factory()
+        self.addCleanup(Account.objects.filter(pk=other_account.pk).delete)
+        self.addCleanup(User.objects.filter(pk=other_user.pk).delete)
+        self.addCleanup(UserProfile.objects.filter(pk=other_profile.pk).delete)
+        self.plugin(other_profile, name)
+        broker = self.broker_of_a_new_llmclient("private_plugin", plugins=[name])
+        self.assert_failed_apply_leaves_no_llmclient(broker, f"Plugin {name} not found, or not shared")
+
+    def test_apply_of_a_new_llmclient_with_an_api_key_that_does_not_exist(self):
+        """A new LLMClient whose manifest names an API Key that doesn't exist isn't created."""
+        broker = self.broker_of_a_new_llmclient("missing_api_key", apiKey="no_such_api_key")
+        self.assert_failed_apply_leaves_no_llmclient(broker, "API Key no_such_api_key not found")
+
+    def test_failed_apply_of_an_existing_llmclient_keeps_it_unchanged(self):
+        """A failed apply of an existing LLMClient rolls back its changed fields, and keeps the LLMClient."""
+        broker = self.broker_of_a_new_llmclient("existing")
+        broker.apply(self.request, **self.kwargs)
+        llmclient = required(broker.llmclient, "broker.llmclient")
+        description = llmclient.description
+        manifest = copy.deepcopy(required(broker.manifest_data, "manifest_data"))
+        manifest["metadata"]["description"] = "changed by an apply that fails"
+        manifest["spec"]["plugins"] = ["no_such_plugin"]
+        failing_broker = SAMLLMClientBroker(self.request, manifest=parse_manifest(manifest))
+        with self.assertRaises(SAMBrokerNotFoundError):
+            failing_broker.apply(self.request, **self.kwargs)
+        llmclient.refresh_from_db()
+        self.assertEqual(llmclient.description, description)
+        # the broker forgot the instance whose description the rollback undid, and reads it again.
+        reread = required(failing_broker.llmclient, "failing_broker.llmclient")
+        self.assertEqual(reread.description, description)
 
     def test_apply(self):
         """
@@ -565,7 +656,7 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
 
     def test_chat_not_implemented(self):
         """Test prompt method raises not implemented."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def not_found_broker(self) -> SAMLLMClientBroker:
@@ -577,19 +668,18 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass):
     def test_delete_not_found(self):
         """Test that delete() raises not found for an LLMClient that does not exist."""
         broker = self.not_found_broker()
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.delete(self.request, **self.kwargs)
         self.assertFalse(LLMClient.objects.filter(name="no_such_llmclient").exists())
 
     def test_describe_not_found(self):
         """Test that describe() raises not found for an LLMClient that does not exist."""
         broker = self.not_found_broker()
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.describe(self.request, **self.kwargs)
         self.assertFalse(LLMClient.objects.filter(name="no_such_llmclient").exists())
 
-    def test_logs_returns_ok(self):
-        """Stub: test logs method returns ok response."""
-        response = self.broker.logs(self.request, **self.kwargs)
-        is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
-        self.assertTrue(is_valid_response)
+    def test_logs_not_implemented(self):
+        """Test that logs raises not implemented, rather than answering with empty logs (#1163)."""
+        with self.assertRaises(SAMBrokerNotImplementedError):
+            self.broker.logs(self.request, **self.kwargs)

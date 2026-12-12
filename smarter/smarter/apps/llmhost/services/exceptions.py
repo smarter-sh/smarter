@@ -19,9 +19,17 @@ class LLMHostComputeError(LLMHostServiceError):
     """An LLMHost does not fit its compute, or the compute's node group cannot be managed."""
 
 
-class LLMHostBudgetExceeded(LLMHostServiceError):
+class LLMHostBudgetExceededError(LLMHostServiceError):
     """A budget's resource lock forbids charges to the LLMHost's compute, its owner, or their account."""
 
 
 class LLMHostDiscoveryError(LLMHostServiceError):
     """A model catalog is unavailable, or does not have the model."""
+
+
+LLMHOST_UNAVAILABLE_ERRORS: tuple[type[LLMHostServiceError], ...] = (LLMHostClusterError, LLMHostDiscoveryError)
+"""The service errors that mean a dependency is unavailable, the cluster or a model catalog: a 503, which a.
+
+client may retry later. Every other service error is the request's, a 400. The REST api and the cli's
+LLMHost broker both answer this way.
+"""

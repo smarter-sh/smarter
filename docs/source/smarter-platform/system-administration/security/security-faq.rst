@@ -130,7 +130,7 @@ Following are commonly asked questions about Smarter security.
   Note that Smarter uses this cookie to locally persist the chat session_id on the device.
   This is not sensitive data in that using it requires login authentication by
   the same user, or else it self-corrupts and gets deleted/replaced.
-  See: `smarter-sh/smarter//smarter/smarter/settings/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base.py#L196>`__
+  See: `smarter-sh/smarter/smarter/smarter/settings/base/security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/security.py>`__
 
 * **Auth Token Exposure**: LLMs have sometimes raised concerns about auth token exposure.
   However, this is not technically possible in Smarter. Smarter is https-only.

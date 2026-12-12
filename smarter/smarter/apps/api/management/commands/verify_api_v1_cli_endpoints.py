@@ -7,10 +7,8 @@ from typing import Optional
 import yaml
 from django.test import Client
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.models import Account, User, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-)
 from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER, SmarterEnvironments

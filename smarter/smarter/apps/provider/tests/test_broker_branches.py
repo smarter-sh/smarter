@@ -7,8 +7,8 @@ from urllib.parse import urljoin
 
 from django.test import RequestFactory
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.llmtool.manifest.models.static_plugin.model import SAMStaticPlugin
 from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
 from smarter.apps.llmtool.plugin.static import StaticPlugin
@@ -22,8 +22,9 @@ from smarter.apps.provider.models import Provider
 from smarter.common.conf import smarter_settings
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
     SAMDependencyReference,
 )
 
@@ -103,16 +104,23 @@ class TestProviderBrokerBranches(TestAccountMixin):
             with self.assertRaises(SAMProviderBrokerError):
                 self.broker().get(self.request, name=self.provider_name)
 
-    def test_apply_needs_an_admin(self):
+    def test_apply_needs_a_superuser(self):
+        """Apply refuses a missing user, and a user who isn't a superuser."""
         broker = self.broker()
-        for user in (None, MagicMock(is_staff=False)):
+        # an account admin who isn't a superuser is refused too: Providers belong to the platform.
+        cases = (
+            (None, SAMProviderBrokerError),
+            (MagicMock(is_staff=False), SAMBrokerPermissionError),
+            (self.non_admin_user, SAMBrokerPermissionError),
+        )
+        for user, error in cases:
             with self.subTest(user=user):
                 with patch.object(SAMProviderBroker, "user", new_callable=PropertyMock, return_value=user):
-                    with self.assertRaises(SAMProviderBrokerError):
+                    with self.assertRaises(error):
                         broker.apply(self.request)
 
     def test_prompt_is_not_implemented(self):
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker().prompt(self.request)
 
     def test_describe_failure(self):
@@ -126,13 +134,19 @@ class TestProviderBrokerBranches(TestAccountMixin):
 
     def test_delete_guards(self):
         broker = self.broker()
-        for user in (None, MagicMock(is_staff=False)):
+        # an account admin who isn't a superuser is refused too: Providers belong to the platform.
+        cases = (
+            (None, SAMProviderBrokerError),
+            (MagicMock(is_staff=False), SAMBrokerPermissionError),
+            (self.non_admin_user, SAMBrokerPermissionError),
+        )
+        for user, error in cases:
             with self.subTest(user=user):
                 with patch.object(SAMProviderBroker, "user", new_callable=PropertyMock, return_value=user):
-                    with self.assertRaises(SAMProviderBrokerError):
+                    with self.assertRaises(error):
                         broker.delete(self.request)
         with patch.object(SAMProviderBroker, "params", new_callable=PropertyMock, return_value="not a dict"):
-            with self.assertRaises(SAMBrokerErrorNotImplemented):
+            with self.assertRaises(SAMBrokerNotImplementedError):
                 broker.delete(self.request)
 
     def test_delete_failure(self):
@@ -196,5 +210,5 @@ class TestProviderBrokerBranches(TestAccountMixin):
         self.assertEqual(broker.provider, built_in)
 
     def test_describe_an_unknown_provider(self):
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker().describe(self.request, name=f"no_such_provider_{self.hash_suffix}")

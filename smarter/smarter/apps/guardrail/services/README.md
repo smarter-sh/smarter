@@ -34,8 +34,8 @@ reply = post.fallback_message if post.blocked else post.payload
 ```
 
 In the platform, this is done by `handle_input_guardrails()` and
-`handle_output_guardrails()` of `OpenAISmarterClient`, in
-`lib/openai_compatible_chat_provider.py` of
+`handle_output_guardrails()` of `OpenAICompatibleHarness`, in
+`lib/openai_compatible_harness/guardrails.py` of
 `smarter/apps/provider/services/text_completion/`.
 On a block, `handle_input_guardrails()` raises `GuardrailBlockedError`. The chat
 handler catches it and answers with the guardrail's message, and a

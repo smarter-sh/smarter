@@ -85,6 +85,23 @@ class TestAlloyRedactStages(unittest.TestCase):
         for expression, _ in STAGES:
             self.assertEqual(expression.groups, 1, expression.pattern)
 
+    def test_proxy_keeps_its_addresses(self):
+        """
+        The address stage runs on every pod's lines but the egress proxy's (#1085).
+
+        Its lines name the client pod by its address, which says which kind of pod asked for a host.
+        The selector also needs a matcher that an empty value can't match, which LogQL requires.
+        """
+        text = VALUES_PATH.read_text(encoding="utf-8")
+        match_start = text.index("stage.match {", text.index(BLOCK_START))
+        match_block = text[match_start : text.index("\n          }\n", match_start)]
+        self.assertIn(
+            'selector = "{component=~\\".+\\", component!=\\"{{ .Values.global.appName }}-egress-proxy\\"}"',
+            match_block,
+        )
+        self.assertIn('replace    = "<ip>"', match_block)
+        self.assertEqual(text.count('replace    = "<ip>"'), 1)
+
     def test_no_lookaround(self):
         """RE2 has no lookahead or lookbehind, so Alloy would refuse an expression that uses them."""
         for expression, _ in STAGES:
@@ -171,6 +188,31 @@ class TestAlloyKeepsWhatIsNotACredential(unittest.TestCase):
         self.assertEqual(redact('{"password": null}'), '{"password": null}')
         self.assertEqual(redact('{"secret": true, "x": 1}'), '{"secret": true, "x": 1}')
         self.assertEqual(redact("api_key=false"), "api_key=false")
+
+    def test_python_literals(self):
+        """Python's None, True or False after a password key, e.g. in a dict's repr, is not a credential (#1143)."""
+        line = "{'password': None, 'proxy_password': None, 'port': 3306}"
+        self.assertEqual(redact(line), line)
+        self.assertEqual(redact("{'secret': True}"), "{'secret': True}")
+        self.assertEqual(redact("password=nonexistent1"), "password=<redacted>")
+
+    def test_named_secret(self):
+        """A broker names a missing Secret as "<field>: Secret <name>": its name, not a value (#1186)."""
+        line = "spec.apiKey: Secret openai_api_key not found in the account of pk=1"
+        self.assertEqual(redact(line), line)
+        line = "spec.connection.password: Secret example_password not found"
+        self.assertEqual(redact(line), line)
+        self.assertEqual(redact("password: Secretive123"), "password: <redacted>")
+        self.assertEqual(redact("password=secret123"), "password=<redacted>")
+
+    def test_mysql_using_password(self):
+        """MySQL's "(using password: YES)" or "NO)" says whether a password was sent, not what it was (#1186)."""
+        line = "(1045, \"Access denied for user 'smarter'@'10.0.0.1' (using password: YES)\")"
+        expected = "(1045, \"Access denied for user 'smarter'@'<ip>' (using password: YES)\")"
+        self.assertEqual(redact(line), expected)
+        line = "Access denied for user 'smarter'@'localhost' (using password: NO)"
+        self.assertEqual(redact(line), line)
+        self.assertEqual(redact("password: YESterday1"), "password: <redacted>")
 
     def test_values_that_begin_like_literals(self):
         """A value that only begins with null, true or false is still redacted."""

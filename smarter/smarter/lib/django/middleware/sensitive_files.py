@@ -92,6 +92,13 @@ Examples of protected resources include:
 - ``credentials.json``
 - ``requirements.txt``
 - ``composer.json``
+- any ``*.php``, and WordPress's and Laravel's paths (``wp-admin``, ``livewire``)
+- VPN appliances' login pages (``global-protect``, ``+CSCOE+``, ``dana-na``)
+
+Probes of a host that Smarter doesn't serve, which
+:class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
+middleware runs, count toward the same throttle: see
+:meth:`SmarterBlockSensitiveFilesMiddleware.throttle_rejected_request`.
 
 Amnesty Support
 ================
@@ -227,6 +234,7 @@ from smarter.common.conf import smarter_settings
 from smarter.common.conf.const import SENSITIVE_FILES_AMNESTY_PATTERNS
 from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
+from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -334,6 +342,33 @@ SENSITIVE_FILES = frozenset(
         ".aws/credentials",
         ".docker/config.json",
         "ecp/current/exporttool/microsoft.exchange.ediscovery.exporttool.application",
+        # Smarter serves no PHP, WordPress or Laravel: every request for one is a scanner's.
+        "*.php",
+        "wp-admin",
+        "wp-content",
+        "wp-includes",
+        "wp-json",
+        "livewire",
+        "sanctum",
+        "telescope",
+        "_ignition",
+        # nor other stacks' scripts.
+        "cgi-bin",
+        "*.cgi",
+        "*.jsp",
+        "*.asp",
+        "*.aspx",
+        "*.esp",
+        # VPN and firewall appliances' login pages: GlobalProtect, Cisco ASA, Pulse Secure, Citrix,
+        # Fortinet, SonicWall, Sophos.
+        "global-protect",
+        "+cscoe+",
+        "dana-na",
+        "logonpoint",
+        "sslvpn",
+        "userportal",
+        "remote/login",
+        "vpn/index.html",
     }
 )
 
@@ -457,20 +492,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
             return None
 
         if self.is_throttled(client_ip):
-            # the client's IP address is personal data: log the path, never the address.
-            logger.warning(
-                "throttled request: %s",
-                normalized_path,
-            )
-
-            throttled = HttpResponse(
-                "Too many suspicious requests detected. "
-                f"Contact {smarter_settings.platform_branding_support_email} for assistance.",
-                status=429,
-                content_type="text/plain",
-            )
-            throttled["Retry-After"] = str(self.THROTTLE_TIMEOUT)
-            return throttled
+            return self.throttled_response(normalized_path)
 
         if self.is_sensitive_request(normalized_path):
 
@@ -485,6 +507,65 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
             return response_for_exception(request, Http404())
 
         return None
+
+    def throttle_rejected_request(self, request: HttpRequest) -> HttpResponse | None:
+        """
+        Count a request that an earlier middleware rejected, and answer it with a ``429`` if its client is throttled.
+
+        :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
+        this middleware, and rejects, with a 400, a request for a host that Smarter doesn't serve.
+        Most scanners probe a deployed LLMClient's host, which they find in the certificate
+        transparency logs, for files that don't belong to it (``/.env``, ``/wp-login.php``). Before
+        this method, those probes counted toward no throttle, and a scanner could send hundreds.
+
+        A sensitive path adds one to the client's probe count, exactly as it would on a host that
+        Smarter serves. The caller still answers a client that is not throttled with its own 400.
+
+        :param request: The request that the caller rejected.
+        :returns: A ``429`` if the client is throttled, otherwise None.
+        """
+        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+            return None
+
+        normalized_path = self.normalize_path(request.path)
+
+        if self.is_amnesty_path(normalized_path):
+            return None
+
+        client_ip = self.get_client_ip(request)
+
+        if not client_ip:
+            return None
+
+        if self.is_throttled(client_ip):
+            return self.throttled_response(normalized_path)
+
+        if self.is_sensitive_request(normalized_path):
+            self.increment_throttle(client_ip)
+
+        return None
+
+    def throttled_response(self, normalized_path: str) -> HttpResponse:
+        """
+        Log a throttled request, and return its ``429``, with a ``Retry-After`` of ``THROTTLE_TIMEOUT`` seconds.
+
+        :param normalized_path: The request's normalized path, for the log.
+        :returns: The ``429`` response.
+        """
+        # the client's IP address is personal data: log the path, never the address.
+        logger.warning(
+            "throttled request: %s",
+            normalized_path,
+        )
+
+        throttled = HttpResponse(
+            "Too many suspicious requests detected. "
+            f"Contact {smarter_settings.platform_branding_support_email} for assistance.",
+            status=429,
+            content_type="text/plain",
+        )
+        throttled["Retry-After"] = str(self.THROTTLE_TIMEOUT)
+        return throttled
 
     @staticmethod
     def normalize_path(path: str) -> str:
@@ -544,12 +625,19 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         """
         Return whether a client has reached the throttle limit of sensitive-file probes.
 
+        While the cache can't be read, e.g. during a Redis outage, no client is throttled (issue #1091).
+
         :param client_ip: The client's ip address.
         :returns: True if the client's count, in the cache, is at least ``THROTTLE_LIMIT``.
         """
         throttle_key = self.get_throttle_key(client_ip)
 
-        blocked_count = cache.get(throttle_key, 0)
+        try:
+            blocked_count = cache.get(throttle_key, 0)
+        except CACHE_EXCEPTIONS as e:
+            # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
+            logger.warning("the cache failed, not throttling the request: %s", e)
+            return False
 
         return blocked_count >= self.THROTTLE_LIMIT
 
@@ -557,26 +645,32 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         """
         Add one to a client's probe count in the cache, and reset its ``THROTTLE_TIMEOUT``.
 
+        While the cache can't be written, e.g. during a Redis outage, the probe isn't counted.
+
         :param client_ip: The client's ip address.
         """
         throttle_key = self.get_throttle_key(client_ip)
 
         try:
-            blocked_count = cache.incr(throttle_key)
+            try:
+                blocked_count = cache.incr(throttle_key)
 
-        except ValueError:
-            cache.set(
-                throttle_key,
-                1,
-                timeout=self.THROTTLE_TIMEOUT,
-            )
+            except ValueError:
+                cache.set(
+                    throttle_key,
+                    1,
+                    timeout=self.THROTTLE_TIMEOUT,
+                )
 
-        else:
-            cache.set(
-                throttle_key,
-                blocked_count,
-                timeout=self.THROTTLE_TIMEOUT,
-            )
+            else:
+                cache.set(
+                    throttle_key,
+                    blocked_count,
+                    timeout=self.THROTTLE_TIMEOUT,
+                )
+        except CACHE_EXCEPTIONS as e:
+            # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
+            logger.warning("the cache failed, not counting the probe: %s", e)
 
     @staticmethod
     def get_throttle_key(client_ip: str) -> str:

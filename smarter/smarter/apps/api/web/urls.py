@@ -15,9 +15,13 @@ from django.urls import include, path
 
 from smarter.apps.account.api.web import urls as account_web_urls
 from smarter.apps.account.const import namespace as account_namespace
+from smarter.apps.api.v1.cli.const import namespace as cli_namespace
+from smarter.apps.api.web.cli import urls as cli_web_urls
 from smarter.apps.api.web.session.views import ConsoleSessionView
 from smarter.apps.connection.api.web import urls as connection_web_urls
 from smarter.apps.connection.const import namespace as connection_namespace
+from smarter.apps.customdomain.api.web import urls as customdomain_web_urls
+from smarter.apps.customdomain.const import namespace as customdomain_namespace
 from smarter.apps.dashboard.api.web import urls as dashboard_web_urls
 from smarter.apps.dashboard.const import namespace as dashboard_namespace
 from smarter.apps.guardrail.api.web import urls as guardrail_web_urls
@@ -70,8 +74,10 @@ urlpatterns = [
     path(f"{account_namespace}/", include(account_web_urls, namespace=account_namespace)),
     # the one path that isn't its namespace: it matches the console page, /authtoken/.
     path("authtoken/", include(drf_web_urls, namespace=drf_namespace)),
+    path(f"{cli_namespace}/", include(cli_web_urls, namespace=cli_namespace)),
     path(f"{dashboard_namespace}/", include(dashboard_web_urls, namespace=dashboard_namespace)),
     path(f"{infrastructure_namespace}/", include(infrastructure_web_urls, namespace=infrastructure_namespace)),
+    path(f"{llmclient_namespace}/", include(llmclient_web_urls, namespace=llmclient_namespace)),
     path(f"{prompt_namespace}/", include(prompt_web_urls, namespace=prompt_namespace)),
 ]
 
@@ -79,8 +85,14 @@ SAM_APP_WEB_API_URLS: list[SamAppUrls] = [
     SamAppUrls(
         "app_connection_enable", "Connection", f"{connection_namespace}/", connection_web_urls, connection_namespace
     ),
+    SamAppUrls(
+        "app_customdomain_enable",
+        "CustomDomain",
+        f"{customdomain_namespace}/",
+        customdomain_web_urls,
+        customdomain_namespace,
+    ),
     SamAppUrls("app_guardrail_enable", "Guardrail", f"{guardrail_namespace}/", guardrail_web_urls, guardrail_namespace),
-    SamAppUrls("app_llmclient_enable", "LLMClient", f"{llmclient_namespace}/", llmclient_web_urls, llmclient_namespace),
     SamAppUrls("app_llmhost_enable", "LLMHost", f"{llmhost_namespace}/", llmhost_web_urls, llmhost_namespace),
     SamAppUrls("app_llmtool_enable", "LLMTool", f"{llmtool_namespace}/", llmtool_web_urls, llmtool_namespace),
     SamAppUrls("app_mcpclient_enable", "MCPClient", f"{mcpclient_namespace}/", mcpclient_web_urls, mcpclient_namespace),

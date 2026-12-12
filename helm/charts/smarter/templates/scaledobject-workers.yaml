@@ -1,0 +1,86 @@
+# -----------------------------------------------------------------------------------
+# KEDA ScaledObjects for the Celery workers (issue #1097)
+#
+# With keda.enabled, each worker scales on the length of its own queue, a Redis list, and on
+# its pods' CPU, between global.replicaCount and keda.workers.<worker>.maxReplicas (the infrastructure
+# worker from its own keda.workers.workerInfrastructure.minReplicas). KEDA creates and
+# owns each worker's HorizontalPodAutoscaler; hpa-worker.yaml is left out, and the workers'
+# Deployments leave out replicas. See keda in values.yaml.
+#
+# - The TriggerAuthentication reads the Redis user keda's username and password from
+#   smarter-infrastructure's Secret smarter-redis-keda, the only Secret that KEDA's operator
+#   may read. The user keda may only run LLEN on the four queues (redis.master.preExecCmds).
+# - KEDA's operator runs in its own namespace, so Redis's address is the Service's full name.
+# - The tool and Extension workers' ScaledObjects exist with workerTools.enabled only.
+# -----------------------------------------------------------------------------------
+{{- if .Values.keda.enabled }}
+{{- $keda := .Values.keda }}
+{{- /* the host that the pods use too (settings/base_aws.py): <shared resource identifier>-redis-master.<namespace> */}}
+{{- $redis := printf "%s-redis-master.%s.svc.cluster.local:6379" (.Values.env.SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER | default "smarter") .Release.Namespace }}
+{{- $workers := list
+  (dict "key" "worker" "name" "worker" "queue" "default_celery_task_queue")
+  (dict "key" "workerInfrastructure" "name" "worker-infrastructure" "queue" (.Values.env.SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE | default "infrastructure_celery_task_queue"))
+}}
+{{- if (.Values.workerTools | default dict).enabled }}
+{{- $workers = append $workers (dict "key" "workerTools" "name" "worker-tools" "queue" (.Values.env.SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE | default "tools_celery_task_queue")) }}
+{{- $workers = append $workers (dict "key" "workerExtensions" "name" "worker-extensions" "queue" (.Values.env.SMARTER_APP_EXTENSIONS_TASKS_CELERY_TASK_QUEUE | default "extensions_celery_task_queue")) }}
+{{- end }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: "{{ .Values.global.appName }}-redis-keda"
+  namespace: "{{ .Release.Namespace }}"
+  labels:
+    helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+    app.kubernetes.io/application-group: "{{ .Values.global.appName }}"
+spec:
+  secretTargetRef:
+    - parameter: username
+      name: smarter-redis-keda
+      key: username
+    - parameter: password
+      name: smarter-redis-keda
+      key: password
+{{- range $worker := $workers }}
+{{- $settings := get $keda.workers $worker.key }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: "{{ $.Values.global.appName }}-{{ $worker.name }}"
+  namespace: "{{ $.Release.Namespace }}"
+  labels:
+    helm.sh/chart: "{{ $.Chart.Name }}-{{ $.Chart.Version }}"
+    app.kubernetes.io/name: "{{ $.Values.global.appName }}-{{ $worker.name }}"
+    app.kubernetes.io/application-group: "{{ $.Values.global.appName }}"
+spec:
+  scaleTargetRef:
+    name: "{{ $.Values.global.appName }}-{{ $worker.name }}"
+  {{- /* global.replicaCount (smarter.replicaCount), except the infrastructure worker's own minimum */}}
+  minReplicaCount: {{ $settings.minReplicas | default (include "smarter.replicaCount" $) }}
+  maxReplicaCount: {{ $settings.maxReplicas }}
+  pollingInterval: {{ $keda.pollingInterval | default 15 }}
+  advanced:
+    # KEDA names the HPA keda-hpa-<name>. Its admission webhook refuses a ScaledObject whose Deployment
+    # another HPA already scales, and Helm creates the ScaledObjects before it deletes hpa-worker.yaml's
+    # HPA, so the first deploy with keda.enabled fails while that HPA exists: delete it first
+    # (kubectl delete hpa <appName>-worker), as the operations page says.
+    horizontalPodAutoscalerConfig:
+      behavior:
+        {{- toYaml $keda.behavior | nindent 8 }}
+  triggers:
+    # one replica per listLength messages waiting in the worker's queue
+    - type: redis
+      metadata:
+        address: "{{ $redis }}"
+        listName: "{{ $worker.queue }}"
+        listLength: "{{ $settings.listLength }}"
+        databaseIndex: "0"
+      authenticationRef:
+        name: "{{ $.Values.global.appName }}-redis-keda"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "{{ $settings.cpuUtilization }}"
+{{- end }}
+{{- end }}

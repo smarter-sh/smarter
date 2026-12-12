@@ -1,10 +1,9 @@
 """This module is used to deploy a customer API."""
 
-from typing import Optional
-
 from smarter.apps.account.models import Account
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.llmclient.tasks import undeploy_default_api
+from smarter.apps.llmclient.tasks.queue import queue_undeploy_default_api
+from smarter.apps.llmclient.tasks.undeploy_default_api import undeploy_default_api
 from smarter.lib.django.management.base import SmarterCommand
 
 
@@ -52,9 +51,6 @@ class Command(SmarterCommand):
         name = options["name"]
         foreground = options["foreground"]
 
-        account: Optional[Account] = None
-        llmclient: Optional[LLMClient] = None
-
         if options["account_number"]:
             try:
                 account = Account.objects.get(account_number=account_number)
@@ -95,6 +91,6 @@ class Command(SmarterCommand):
             undeploy_default_api(llmclient_id=llmclient.id)
         else:
             self.stdout.write(self.style.NOTICE(f"Undeploying {llmclient.hostname} as a Celery task."))
-            undeploy_default_api.delay(llmclient_id=llmclient.id)
+            queue_undeploy_default_api(llmclient)
 
         self.handle_completed_success()

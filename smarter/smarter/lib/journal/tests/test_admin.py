@@ -1,6 +1,5 @@
 """Test the Smarter Journal's Django admin."""
 
-import json
 from unittest.mock import MagicMock
 
 from django.test import RequestFactory
@@ -8,6 +7,7 @@ from openai.types.chat import ChatCompletion
 from pydantic import JsonValue
 
 from smarter.apps.prompt.contract.builders import prompt_result_v2
+from smarter.lib import json
 from smarter.lib.journal.admin import SAMJournalAdmin, prompt_text, response_text
 from smarter.lib.journal.enum import SmarterJournalApiResponseKeys
 from smarter.lib.journal.models import DOCUMENT_FIELDS, SAMJournal
@@ -18,7 +18,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
     """Test the prompt and response that the admin shows for a journal entry."""
 
     request: JsonValue = {
-        "path": "/api/v1/prompts/passthrough/openai/",
+        "path": "/api/v1/proxy/openai/chat/completions",
         "body": {
             "model": "gpt-4o-mini",
             "messages": [
@@ -97,8 +97,8 @@ class TestSAMJournalAdmin(SmarterTestBase):
         response = {SmarterJournalApiResponseKeys.DATA: {"statusCode": 200, "body": "not json"}}
         self.assertEqual(response_text(response), "")
 
-    def test_response_of_a_passthrough_prompt(self):
-        """Test the reply of a passthrough prompt, which journals ChatCompletion.model_dump() itself."""
+    def test_response_of_a_bare_completion(self):
+        """Test the reply of an entry that journals ChatCompletion.model_dump() itself."""
         completion = ChatCompletion.model_validate(self.response)
         self.assertEqual(response_text(completion.model_dump()), "It's 63F right now.")
 

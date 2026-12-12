@@ -13,6 +13,7 @@
             "tag": { "type": "string" }
           }
         },
+        "replicaCount": { "type": "integer", "minimum": 1 },
         "affinity": { "type": "object" },
         "imagePullSecrets": {
           "type": "array",
@@ -26,10 +27,10 @@
         "containerSecurityContext": { "type": "object" }
       }
     },
-    "app": {
+    "api": {
       "type": "object",
       "properties": {
-        "replicaCount": { "type": "integer", "minimum": 1 },
+        "replicaCount": { "type": ["integer", "null"], "minimum": 1 },
         "workers": { "type": "integer", "minimum": 1 },
         "limitConcurrency": { "type": ["integer", "null"], "minimum": 1 },
         "databaseReadTimeout": { "type": ["integer", "null"], "minimum": 0 },
@@ -57,7 +58,6 @@
     "hpa": {
       "type": "object",
       "properties": {
-        "minReplicas": { "type": "integer", "minimum": 1 },
         "maxReplicas": { "type": "integer", "minimum": 1 },
         "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1 },
         "targetMemoryUtilizationPercentage": {
@@ -70,7 +70,6 @@
     "worker": {
       "type": "object",
       "properties": {
-        "replicaCount": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object" }
       }
     },
@@ -79,6 +78,21 @@
       "properties": {
         "replicaCount": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object" }
+      }
+    },
+    "workerTools": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "concurrency": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object" },
+        "extensions": {
+          "type": "object",
+          "properties": {
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "resources": { "type": "object" }
+          }
+        }
       }
     },
     "beat": {
@@ -120,8 +134,8 @@
         "SMARTER_APP_API_THROTTLE_RATE_ANON": { "type": "string" },
         "SMARTER_APP_API_THROTTLE_RATE_USER": { "type": "string" },
         "SMARTER_APP_CONNECTION_ENABLE": { "type": "boolean" },
+        "SMARTER_APP_CUSTOMDOMAIN_ENABLE": { "type": "boolean" },
         "SMARTER_APP_DASHBOARD_MANIFEST_DROPZONE_ENABLE": { "type": "boolean" },
-        "SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE": { "type": "boolean" },
         "SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE": { "type": "boolean" },
         "SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE": { "type": "boolean" },
         "SMARTER_APP_GUARDRAIL_ENABLE": { "type": "boolean" },
@@ -136,32 +150,18 @@
         "SMARTER_APP_LLMHOST_ENABLE": { "type": "boolean" },
         "SMARTER_APP_LLMHOST_NODE_ROLE_ARN": { "type": "string" },
         "SMARTER_APP_LLMHOST_NODE_SUBNET_IDS": { "type": "string" },
-        "SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY": { "type": "string" },
         "SMARTER_APP_LLMTOOL_ENABLE": { "type": "boolean" },
         "SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY": { "type": "string" },
         "SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_URL": { "type": "string" },
         "SMARTER_APP_LLMTOOL_PLUGIN_MAX_DATA_RESULTS": { "type": "string" },
-        "SMARTER_APP_LLMTOOL_TAVILY_API_KEY": { "type": "string" },
         "SMARTER_APP_MCPCLIENT_ENABLE": { "type": "boolean" },
         "SMARTER_APP_MCPSERVER_RATE_LIMIT": { "type": "string" },
         "SMARTER_APP_ORCHESTRATOR_ENABLE": { "type": "boolean" },
-        "SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_COHERE_API_KEY": { "type": "string" },
         "SMARTER_APP_PROVIDER_ENABLE": { "type": "boolean" },
-        "SMARTER_APP_PROVIDER_FIREWORKS_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_GEMINI_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64": { "type": "string" },
-        "SMARTER_APP_PROVIDER_LLAMA_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_MISTRAL_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_OPENAI_API_KEY": { "type": "string" },
-        "SMARTER_APP_PROVIDER_TOGETHERAI_API_KEY": { "type": "string" },
         "SMARTER_APP_PROXY_ENABLE": { "type": "boolean" },
         "SMARTER_APP_SECRET_ENABLE": { "type": "boolean" },
         "SMARTER_APP_VECTORSEARCH_ENABLE": { "type": "boolean" },
         "SMARTER_APP_VECTORSTORE_ENABLE": { "type": "boolean" },
-        "SMARTER_APP_VECTORSTORE_PINECONE_API_KEY": { "type": "string" },
-        "SMARTER_APP_VECTORSTORE_QDRANT_CLOUD_API_KEY": { "type": "string" },
         "SMARTER_APP_VECTORSTORE_QDRANT_CLOUD_URL": { "type": "string" },
         "SMARTER_DOCKER_IMAGE": { "type": "string" },
         "SMARTER_PLATFORM_ADMIN_PASSWORD": { "type": "string" },
@@ -236,6 +236,11 @@
         "SMARTER_SUBSYSTEM_SQL_USER": { "type": "string" },
         "WARNING": { "type": "string" }
       }
+    },
+    "bootstrapSecrets": {
+      "type": "object",
+      "description": "The Smarter Secrets that the init Job creates, by name, e.g. openai_api_key. Only the init Job mounts them (issue #1099).",
+      "additionalProperties": { "type": ["string", "null"] }
     },
     "infrastructureSecrets": {
       "type": "object",
@@ -361,7 +366,9 @@
           "type": "object",
           "properties": {
             "enabled": { "type": "boolean" },
-            "password": { "type": "string" }
+            "password": { "type": "string" },
+            "existingSecret": { "type": "string" },
+            "existingSecretPasswordKey": { "type": "string" }
           }
         },
         "architecture": { "type": "string" },
@@ -439,6 +446,11 @@
       "type": "object",
       "properties": {
         "awsRoleArn": { "type": "string" },
+        "awsRoleArns": {
+          "type": "object",
+          "propertyNames": { "enum": ["api", "worker", "worker-infrastructure", "job-init"] },
+          "additionalProperties": { "type": "string" }
+        },
         "createClusterRole": { "type": "boolean" }
       }
     }

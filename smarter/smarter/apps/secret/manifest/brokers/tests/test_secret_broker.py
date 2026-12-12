@@ -5,7 +5,7 @@ import os
 
 from django.http import HttpRequest
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.secret.manifest.brokers.secret import SAMSecretBroker
 from smarter.apps.secret.manifest.models.secret.metadata import SAMSecretMetadata
 from smarter.apps.secret.manifest.models.secret.model import SAMSecret
@@ -20,8 +20,8 @@ from smarter.apps.secret.tests.factories import (
 )
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -205,6 +205,40 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         is_valid_response = self.validate_get(response)
         self.assertTrue(is_valid_response)
 
+    def test_get_never_returns_the_secret_value(self):
+        """Test that get() returns neither the secret's value nor its ciphertext, in its items or its titles (#1159)."""
+        secret = secret_factory(
+            user_profile=self.user_profile,
+            name=f"get_secret_{self.hash_suffix}",
+            description="a secret that get() lists",
+            value="a-value-get-must-not-return",
+        )
+        self.addCleanup(factory_secret_teardown, secret)
+
+        kwargs = {"name": secret.name}
+        response = self.broker.get(self.request, **kwargs)
+        self.assertTrue(self.validate_get(response))
+
+        response_json = json.loads(response.content.decode("utf-8"))
+        data = response_json["data"]["data"]
+        items = data["items"]
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual(item["name"], secret.name)
+        self.assertNotIn("encryptedValue", item)
+        self.assertNotIn("value", item)
+
+        title_names = []
+        for title in data["titles"]:
+            title_names.append(title["name"])
+        self.assertIn("name", title_names)
+        self.assertNotIn("encryptedValue", title_names)
+
+        response_text = response.content.decode("utf-8")
+        self.assertNotIn("a-value-get-must-not-return", response_text)
+        encrypted_value = bytes(secret.encrypted_value).decode("utf-8")
+        self.assertNotIn(encrypted_value, response_text)
+
     def test_apply(self):
         """
         Test apply method.
@@ -302,7 +336,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         Verify that it returns a SmarterJournaledJsonResponse with expected structure
         (see user broker test for details)
         """
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
@@ -312,12 +346,12 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         Verify that it returns a SmarterJournaledJsonResponse with expected structure
         (see user broker test for details)
         """
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
         """Test prompt method raises not implemented."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_secret_not_found(self):
@@ -327,11 +361,11 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         """Test describe method raises not found for missing secret."""
         # the broker's user is immutable, so ask for a secret that does not exist instead.
         kwargs = {**self.kwargs, "name": f"nonexistent_secret_{self.hash_suffix}"}
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request, **kwargs)
 
     def test_logs_returns_ok(self):
         """Stub: test logs method returns ok response."""
 
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)

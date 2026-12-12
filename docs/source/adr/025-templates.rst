@@ -29,4 +29,4 @@ Consequences
 
 Related ADRs
 ------------
-- [ADR-000: Introduction](000-intro)
+- :doc:`ADR-000: Introduction <000-intro>`

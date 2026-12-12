@@ -1,8 +1,11 @@
 # pylint: disable=W0718,C0302
 """Smarter Api SqlConnection Manifest handler."""
 
+from contextlib import contextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, List, Optional, Type
+from typing import TYPE_CHECKING, Iterator, List, Optional, Type
+
+from django.db import transaction
 
 from smarter.apps.connection.manifest.models.common.connection.metadata import (
     SAMConnectionCommonMetadata,
@@ -35,10 +38,9 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
-    SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -87,7 +89,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
     **Raises:**
 
-        - SAMBrokerErrorNotReady: If required parameters (e.g., user profile, manifest) are missing.
+        - SAMBrokerNotReadyError: If required parameters (e.g., user profile, manifest) are missing.
         - SAMConnectionBrokerError: For invalid connection data or failed operations.
 
     .. important::
@@ -301,20 +303,20 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         elif self.connection:
             metadata = self.sam_connection_metadata()
             if not metadata:
-                raise SAMBrokerErrorNotImplemented(
+                raise SAMBrokerNotImplementedError(
                     f"{self.formatted_class_name} manifest cannot be constructed without connection metadata.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
                 )
             status = self.sam_connection_status()
             if not status:
-                raise SAMBrokerErrorNotImplemented(
+                raise SAMBrokerNotImplementedError(
                     f"{self.formatted_class_name} manifest cannot be constructed without connection status.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
                 )
             if self.connection is None:
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"{self.formatted_class_name} manifest cannot be constructed without connection.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
@@ -325,7 +327,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                 or self.connection.pool_size is None
                 or self.connection.max_overflow is None
             ):
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"{self.kind} {self.connection.name} has no db engine, use ssl, pool size or max overflow. Cannot build manifest.",
                     thing=self.kind,
                     command=SmarterJournalCliCommands.APPLY,
@@ -337,7 +339,9 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                     port=self.connection.port,
                     database=self.connection.database,
                     username=self.connection.username,
-                    password=self.connection.password.get_secret() if self.connection.password else None,
+                    # the Secrets' names, as a manifest gives them, never their values: this manifest is
+                    # what describe returns, and what apply reads back.
+                    password=self.connection.password.name if self.connection.password else None,
                     timeout=self.connection.timeout,
                     useSsl=self.connection.use_ssl,
                     sslCert=self.connection.ssl_cert,
@@ -346,9 +350,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                     proxyHost=self.connection.proxy_host,
                     proxyPort=self.connection.proxy_port,
                     proxyUsername=self.connection.proxy_username,
-                    proxyPassword=(
-                        self.connection.proxy_password.get_secret() if self.connection.proxy_password else None
-                    ),
+                    proxyPassword=self.connection.proxy_password.name if self.connection.proxy_password else None,
                     sshKnownHosts=self.connection.ssh_known_hosts,
                     poolSize=self.connection.pool_size,
                     maxOverflow=self.connection.max_overflow,
@@ -378,14 +380,18 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         :returns: A dictionary representing the ORM model fields and values.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the user profile or manifest/connection spec is not set.
+        :raises SAMBrokerNotFoundError:
+            If ``spec.connection.password`` or ``spec.connection.proxyPassword`` names a Secret that
+            the user can't read.
         :raises SAMConnectionBrokerError:
             If the manifest data is invalid or cannot be converted.
 
         .. important::
 
-            This method will resolve and attach password and proxy password secrets as model fields.
+            This method will resolve and attach password and proxy password secrets as model fields,
+            with :meth:`password_secret` and :meth:`proxy_password_secret`.
             Read-only fields (such as ``id``, ``created_at``, ``updated_at``) are not included in the result.
 
         .. seealso::
@@ -410,7 +416,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         )
         metadata = super().manifest_to_django_orm()
         if self.manifest is None or self.manifest.spec.connection is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="Manifest or connection spec is not set",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
@@ -429,32 +435,44 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         connection[SAMMetadataKeys.VERSION.value] = self.manifest.metadata.version
         connection[SAMKeys.KIND.value] = self.kind
 
-        # retrieve the password Secret
-        password = self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PASSWORD.value)
-        try:
-            connection[SAMSqlConnectionSpecConnectionKeys.PASSWORD.value] = self.get_or_create_secret(
-                user_profile=self.user_profile, name=connection.get(password)  # type: ignore
-            )
-        except SAMBrokerError as e:
-            raise SAMConnectionBrokerError(
-                message=f"Failed to create or retrieve {Secret.__name__} {connection.get(password)}",
-                thing=self.thing,
-            ) from e
-        except Exception as e:
-            raise SAMConnectionBrokerError(
-                message=f"Encountered an unexpected error while creating or retrieving {Secret.__name__} {connection.get(password)}",
-                thing=self.thing,
-            ) from e
+        # spec.connection's password and proxyPassword are the names of Secrets. Each is resolved
+        # with the same lookup that the connection itself uses, so that a Secret that is named but
+        # can't be found is the client's error, a 404, and not a connection without a password.
+        password_key = str(self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PASSWORD.value))
+        password_name = connection.get(password_key)
+        password_secret = None
+        if password_name:
+            password_secret = self.password_secret
+            self.raise_if_secret_not_found(password_secret, "password", password_name)
+        connection[password_key] = password_secret
 
-        # retrieve the proxyUsername Secret, if it exists
-        proxy_password_name = self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PROXY_PASSWORD.value)
-        if isinstance(connection.get(proxy_password_name), str):
-            connection[proxy_password_name] = self.get_or_create_secret(
-                user_profile=self.user_profile,  # type: ignore
-                name=connection.get(proxy_password_name),  # type: ignore
-            )
+        proxy_password_key = str(self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PROXY_PASSWORD.value))
+        proxy_password_name = connection.get(proxy_password_key)
+        proxy_password_secret = None
+        if proxy_password_name:
+            proxy_password_secret = self.proxy_password_secret
+            self.raise_if_secret_not_found(proxy_password_secret, "proxyPassword", proxy_password_name)
+        connection[proxy_password_key] = proxy_password_secret
 
-        return {**metadata, **connection}
+        orm_dict = {**metadata, **connection}
+        return orm_dict
+
+    def raise_if_secret_not_found(self, secret: Optional[Secret], field: str, name: str) -> None:
+        """
+        Raise a 404 when a Secret that the manifest names wasn't found.
+
+        :param secret: The Secret that was looked up, or None if there is none.
+        :param field: The field of ``spec.connection`` that names the Secret, e.g. ``password``.
+        :param name: The name of the Secret.
+        :raises SAMBrokerNotFoundError: If ``secret`` is None.
+        """
+        if secret is not None:
+            return
+        raise SAMBrokerNotFoundError(
+            message=f"spec.connection.{field}: {Secret.__name__} {name} not found",
+            thing=self.kind,
+            command=SmarterJournalCliCommands.APPLY,
+        )
 
     @property
     def password_secret(self) -> Optional[Secret]:
@@ -574,29 +592,22 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
     @property
     def connection(self) -> Optional[SqlConnection]:
         """
-        Return the `SqlConnection` ORM instance for the current manifest and account.
+        Return the `SqlConnection` ORM instance for the current manifest's name, if the user can read one.
 
-        This property retrieves the Django ORM object representing the SQL connection described by the manifest.
-        If the connection does not exist in the database, it will be created from the manifest data (if available).
-        The result is cached for efficiency.
+        This property only reads. It never creates a `SqlConnection`: a new one is created by
+        :meth:`apply`, inside its transaction, so that an apply that fails leaves nothing behind.
 
-        :returns: The `SqlConnection` instance, or `None` if not found and cannot be created.
-
-        :raises SAMConnectionBrokerError:
-            If the manifest data is invalid or the ORM object cannot be created.
+        :returns: The `SqlConnection` instance, or `None` if the user can't read one of that name.
 
         .. important::
 
-            - The connection is cached after the first lookup or creation. If the underlying data changes, clear the cache to force a reload.
-
-            - If neither a manifest nor an existing ORM object is available, this property returns `None` and logs an error.
+            - The connection is cached after the first lookup. If the underlying data changes, clear the cache to force a reload.
 
         .. seealso::
 
             - :class:`SqlConnection`
-            - :meth:`manifest`
-            - :meth:`password_secret`
-            - :meth:`proxy_password_secret`
+            - :meth:`apply`
+            - :meth:`new_connection`
 
         **Example Usage:**
 
@@ -606,7 +617,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                 if conn:
                     print(conn.connection_string)
                 else:
-                    print("No connection found or could not be created.")
+                    print("No connection found.")
         """
         if self._connection:
             return self._connection
@@ -614,64 +625,60 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         name = self.to_snake_case(self.name)  # type: ignore
         if not name:
             logger.warning(
-                "name is missing. Cannot retrieve or create connection.",
+                "name is missing. Cannot retrieve connection.",
             )
             return None
 
         self._connection = SqlConnection.objects.filter(name=name).with_read_permission_for(self.user).first()  # type: ignore
-        if self._connection:
-            logger.debug(
-                "%s found for %s",
-                self._connection.name,
-                self._connection.user_profile,
-            )
-            return self._connection
+        if self._connection is None:
+            logger.debug("%s %s not found for %s", self.kind, name, self.user_profile)
+            return None
 
-        if not self._connection:
-            logger.warning(
-                "%s not found for %s",
-                self.name or "(name is missing)",
-                self.user_profile or "(user_profile is missing)",
-            )
-            if self._manifest is None:
-                logger.error(
-                    "manifest is not set, cannot create SqlConnection",
-                )
-                return None
-            model_dump = self._manifest.spec.connection.model_dump()
-            model_dump = self.to_snake_case(model_dump)
-            logger.debug(
-                "model_dump for %s: %s",
-                self.name or "(name is missing)",
-                self.formatted_json(model_dump),
-            )
-            if not isinstance(model_dump, dict):
-                model_dump = json.loads(json.dumps(model_dump))
-            # model_dump[SAMMetadataKeys.ACCOUNT.value] = self.account
-            model_dump[SAMMetadataKeys.NAME.value] = self._manifest.metadata.name
-            model_dump[SAMMetadataKeys.VERSION.value] = self._manifest.metadata.version
-            model_dump[SAMMetadataKeys.DESCRIPTION.value] = self._manifest.metadata.description
-            model_dump[SAMSqlConnectionSpecConnectionKeys.PASSWORD.value] = self.password_secret
-            model_dump[SAMKeys.KIND.value] = self.kind
-            model_dump["user_profile"] = self.user_profile
-            self._connection = SqlConnection(**model_dump)
-
-            logger.info(
-                "creating SqlConnection %s for account %s: %s",
-                self.name,
-                self.account,
-                model_dump,
-            )
-
-            self._connection.save()
-            self._created = True
-            logger.info(
-                "created SqlConnection %s for account %s",
-                self.name or "(name is missing)",
-                self.account or "(account is missing)",
-            )
-
+        logger.debug(
+            "%s found for %s",
+            self._connection.name,
+            self._connection.user_profile,
+        )
         return self._connection
+
+    def new_connection(self) -> SqlConnection:
+        """
+        Build, but don't save, the `SqlConnection` that applying the manifest creates.
+
+        :meth:`apply` sets its fields and saves it inside its transaction, so that a failed apply
+        rolls the new `SqlConnection` back with everything else it wrote.
+
+        :returns: The new, unsaved `SqlConnection`, owned by the broker's user profile.
+        :raises SAMConnectionBrokerError: If the broker has no user profile to own it.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            raise SAMConnectionBrokerError(
+                message=f"{self.kind} {self.name} has no user profile to own it",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
+        logger.debug("building a new %s %s for %s", self.kind, self.name, user_profile)
+        connection = SqlConnection(user_profile=user_profile)
+        return connection
+
+    @contextmanager
+    def forget_connection_on_failure(self) -> Iterator[None]:
+        """
+        Drop the broker's cached `SqlConnection` when the block it wraps raises.
+
+        Used inside :meth:`apply`'s transaction. The rollback undoes a new connection's row, or an
+        existing connection's changed fields, in the database, but not the instance that the broker
+        cached, which would then describe a connection that doesn't exist, or values that weren't
+        saved. Without it, the next read of :attr:`connection` reads the database again.
+
+        :raises Exception: Whatever the block raised, unchanged.
+        """
+        try:
+            yield
+        except Exception:
+            self._connection = None
+            raise
 
     @property
     def is_valid(self) -> bool:
@@ -835,7 +842,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         This method fetches SqlConnection objects from the database that match the provided
         search parameters (e.g., name) and returns their serialized representations in a JSON response.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the required parameters (e.g., name) are not provided.
         :raises SAMConnectionBrokerError:
             If there is an error during data retrieval or serialization.
@@ -909,8 +916,9 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This method loads and validates the manifest, transforms it into a Django ORM model dictionary,
         and updates or creates the corresponding `SqlConnection` object in the database. Read-only fields
-        (such as ``id``, ``created_at``, ``updated_at``) are excluded from updates. Calls the base class
-        ``apply()`` to ensure manifest validation before proceeding.
+        (such as ``id``, ``created_at``, ``updated_at``) are excluded from updates. A new `SqlConnection`
+        is created inside the same transaction as everything else that apply writes, so that an apply
+        that fails leaves no connection behind.
 
         .. note::
 
@@ -923,8 +931,12 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         :param kwargs: Additional keyword arguments (unused).
         :returns: A `SmarterJournaledJsonResponse` with the result of the apply operation.
 
-        :raises SAMBrokerErrorNotReady:
-            If no connection is found or required data is missing.
+        :raises SAMBrokerNotReadyError:
+            If required data is missing.
+        :raises SAMBrokerNotFoundError:
+            If the manifest names a password or proxy password Secret that the user can't read.
+        :raises SAMBrokerPermissionError:
+            If the user may not change the existing `SqlConnection` of that name.
         :raises SAMConnectionBrokerError:
             If saving the model fails or data is invalid.
 
@@ -958,32 +970,33 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         command = SmarterJournalCliCommands(self.apply.__name__)
         readonly_fields = ["id", "created_at", "updated_at", "tags"]
 
-        if self.connection is None:
-            raise SAMBrokerErrorNotReady(
-                message="No connection found. Cannot apply manifest.",
-                thing=self.kind,
-                command=command,
-            )
+        existing_connection = self.connection
+        if existing_connection is not None:
+            self.verify_ownership(existing_connection, command)
 
-        try:
-            password_name = self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PASSWORD.value)
-            proxy_password_name = self.to_snake_case(SAMSqlConnectionSpecConnectionKeys.PROXY_PASSWORD.value)
+        # a new connection is created inside the transaction, after the manifest's Secrets are
+        # resolved, so that an apply that fails, e.g. on a password Secret that doesn't exist,
+        # rolls it back rather than leaving a connection without a password behind.
+        with transaction.atomic(), self.forget_connection_on_failure():
             data = self.manifest_to_django_orm()
             tags = data.get("tags", [])
-
             for field in readonly_fields:
                 data.pop(field, None)
+
+            connection = existing_connection
+            if connection is None:
+                connection = self.new_connection()
+                self._connection = connection
+                self._created = True
             for key, value in data.items():
-                if key == password_name:
-                    setattr(self.connection, key, self.password_secret)
-                elif key == proxy_password_name:
-                    setattr(self.connection, key, self.proxy_password_secret)
-                else:
-                    setattr(self.connection, key, value)
-            self.connection.save()
-            self.connection.tags.set(tags)
-        except Exception as e:
-            raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
+                setattr(connection, key, value)
+            try:
+                connection.save()
+                connection.tags.set(tags)
+            except Exception as e:
+                raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
+        if self._created:
+            logger.info("created %s %s for %s", self.kind, connection.name, self.user_profile)
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
 
@@ -993,7 +1006,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as prompt functionality is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1012,7 +1025,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1028,7 +1041,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         :param kwargs: Additional keyword arguments (e.g., name).
         :returns: A `SmarterJournaledJsonResponse` containing the manifest and connection status.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the user is not authenticated or the connection cannot be found.
         :raises SAMConnectionBrokerError:
             If serialization or data transformation fails.
@@ -1060,14 +1073,14 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         command = SmarterJournalCliCommands(self.describe.__name__)
         self.set_and_verify_name_param(command, *args, **kwargs)
         if self.user is None or not self.user.is_authenticated:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="User is not authenticated or is not set. Cannot describe.",
                 thing=self.kind,
                 command=command,
             )
 
         if self.manifest is None:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
         model = self.manifest.model_dump()
         return self.json_response_ok(command=command, data=model)
@@ -1129,7 +1142,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         :param kwargs: Additional keyword arguments (unused).
         :returns: A `SmarterJournaledJsonResponse` indicating the result of the delete operation.
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If no connection is found to delete.
         :raises SAMConnectionBrokerError:
             If an error occurs during deletion.
@@ -1159,6 +1172,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.delete.__name__)
+        self.verify_ownership(self.connection, command)
         self.verify_no_dependencies(command)
         if self.connection:
             try:
@@ -1166,7 +1180,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1174,7 +1188,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as deploy functionality is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1193,7 +1207,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Deploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1201,7 +1215,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as undeploy functionality is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1220,7 +1234,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Undeploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -1228,7 +1242,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
         This is not implemented for SQL connections.
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always, as log retrieval is not supported for SQL connections.
 
         :param request: The Django HTTP request object.
@@ -1247,4 +1261,4 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Logs not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

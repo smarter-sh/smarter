@@ -1,6 +1,6 @@
 {% load i18n smarter_email %}{% get_current_language as LANGUAGE_CODE %}{% comment %}
   The email that a user's data export sends them, with the link to the zip file of their manifests.
-  See smarter.apps.account.data_export.send_data_export_email. Mail clients strip <style> blocks,
+  See smarter.apps.account.utils.data_export.send_data_export_email. Mail clients strip <style> blocks,
   scripts and external stylesheets, so the layout is tables with inline styles, and the images
   are PNGs. It is sent because the user asked for it, so it has no unsubscribe link.
   Context: branding, environment_platform_domain, first_name, data_export (url, manifest_count,
@@ -76,7 +76,10 @@
                 </tr>
               </table>
               <p style="margin:14px 0 0 0; color:#7E8299; font-size:13px">
-                {% blocktranslate with hours=data_export.hours trimmed %}
+                {% blocktranslate count hours=data_export.hours trimmed %}
+                  The link works for {{ hours }} hour. After that, the file is deleted, and you can ask for a new one
+                  from the user menu.
+                {% plural %}
                   The link works for {{ hours }} hours. After that, the file is deleted, and you can ask for a new one
                   from the user menu.
                 {% endblocktranslate %}</p>

@@ -93,15 +93,53 @@ Completion and help
 - Hovering over a key shows its type, whether it is required, its description and its default.
   Hovering over the ``kind`` links to the kind's page in these docs, for example
   :doc:`Secrets <../smarter-resources/smarter-secret>`.
+- Completing a key also offers whole blocks from the kind's example manifest, such as
+  ``apiData (example)`` or ``prompt (example)``, each value a placeholder to fill in. After ``-`` in
+  a list of mappings, such as an ApiPlugin's parameters, it offers a new item from the example.
 - In an empty YAML file, type ``smarter`` to insert a complete example manifest of any kind, or run
   **Smarter: New Manifest...**.
+
+Outline and folding
+~~~~~~~~~~~~~~~~~~~
+
+The Outline view, the breadcrumbs above the editor and **Go to Symbol in Editor**
+(``Ctrl+Shift+O``) show each manifest of a file by its name and kind, with its keys below it. Each
+manifest of a multi-document file folds on its own, as does every mapping and list.
+
+Links between manifests
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Manifests refer to each other by name: an ApiPlugin's ``spec.connection`` names an ApiConnection, an
+LLMClient's ``spec.guardrails`` and ``spec.plugins`` name Guardrails and plugins, and many kinds name
+the Secret that holds a credential. On such a name, or on a manifest's ``metadata.name``:
+
+- **Go to Definition** (``F12``) opens the manifest in your workspace that defines it, or, if none
+  does, the platform's manifest of the resource, read-only.
+- **Find All References** (``Shift+F12``) lists every manifest in the workspace that names it.
+- **Rename Symbol** (``F2``) renames the resource and every reference to it in the workspace.
+  Applying the renamed manifest creates a new resource on the platform: delete the old one yourself.
+
+A name that no manifest in the workspace defines, and that your platform doesn't have, is a warning.
+The platform's names are read with your API key; without one, nothing is reported.
+
+AI assistants
+~~~~~~~~~~~~~
+
+The extension gives AI assistants in VS Code, such as GitHub Copilot in agent mode, tools to write
+correct manifests: ``#smarterValidate`` validates a manifest and reports each problem with its line,
+``#smarterKind`` gives a kind's description, example manifest and, if asked, its JSON Schema,
+``#smarterResources`` lists the names of a kind's resources on your platform, and
+``#smarterDescribe`` reads a resource's manifest, with its secret values masked.
+
+The tools only read: applying, deploying and deleting stay with you. A tool that reads from your
+platform asks you first, and what it reads is sent to the assistant's model.
 
 Working with your platform
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 With an API key, the extension runs the :doc:`manifest API <smarter-api/cli>`'s commands on the
-manifest in the editor. They are in the Command Palette, under **Smarter:**, and Validate and Apply
-are also links above each manifest.
+manifest in the editor. They are in the Command Palette, under **Smarter:**, and Validate, Apply and
+Compare are also links above each manifest.
 
 .. list-table::
    :header-rows: 1
@@ -114,12 +152,25 @@ are also links above each manifest.
        Schema can't, such as a field whose value depends on another. Set
        ``smarterYaml.validateOnSave`` to run it on every save.
    * - **Apply Manifest**
-     - Creates the resource, or updates it to match the manifest, after you confirm.
+     - Creates the resource, or updates it to match the manifest, after you confirm. The
+       confirmation says whether the resource is new, or lists the fields that applying changes,
+       with **Show Changes** to open a diff.
+   * - **Compare with Platform**
+     - Opens a diff of the resource as your platform has it, beside the manifest in the editor.
    * - **Deploy Resource** / **Undeploy Resource**
      - Deploys or undeploys the manifest's resource, for the kinds that deploy. Deploying can create
        real, billable infrastructure.
    * - **Delete Resource**
      - Deletes the manifest's resource, after you confirm.
+   * - **Show Resource Logs**
+     - Opens the logs of the manifest's resource, for the kinds that have them, such as an LLMHost.
+   * - **Chat with LLMClient...**
+     - Chats with an LLMClient: type each message in an input box, and read the conversation beside
+       the editor. An LLMClient manifest also has a Chat link.
+   * - **Show Platform Status**
+     - Opens your platform's version, infrastructure and compute.
+   * - **Show Journal...**
+     - Lists your account's 50 newest API requests, and opens one with its request and response.
    * - **Open Resource from Platform...**
      - Opens the manifest of an existing resource in a new editor, to read it or change it.
    * - **Show Account (whoami)**
@@ -127,6 +178,10 @@ are also links above each manifest.
 
 Every change to a platform goes through the same manifest API as the CLI's, and asks you first,
 naming the resource and the platform.
+
+The **Smarter** view in the activity bar lists your platform's resources by kind. Click one to open
+its manifest. Its context menu copies its name, shows its logs, chats with an LLMClient, deploys or
+undeploys it, for the kinds that deploy, and deletes it, after you confirm.
 
 
 Getting Started
@@ -138,9 +193,11 @@ Getting Started
       :width: 100%
       :alt: The Smarter Manifest extension in the Visual Studio Marketplace
 
-2. Open a manifest, or create one with **Smarter: New Manifest...**. Validation, completion and help
+2. Run **Smarter: Get Started**, or open it from **Help > Welcome**, for a walkthrough of the steps
+   below.
+3. Open a manifest, or create one with **Smarter: New Manifest...**. Validation, completion and help
    work at once, with no API key.
-3. To validate on your platform and apply, choose your platform and API key (below).
+4. To validate on your platform and apply, choose your platform and API key (below).
 
 
 Connecting to Your Platform
@@ -181,12 +238,20 @@ Settings
    * - ``smarterYaml.validateOnSave``
      - ``false``
      - Also validate on the platform when you save a manifest. Needs an API key.
+   * - ``smarterYaml.compareBeforeApply``
+     - ``true``
+     - Before Apply, read the resource from the platform, and list the fields that applying changes
+       in the confirmation.
+   * - ``smarterYaml.checkReferences``
+     - ``true``
+     - Warn about a name that refers to a resource that neither your workspace nor your platform
+       has. Needs an API key.
    * - ``smarterYaml.unknownKeys``
      - ``warning``
      - How to report a key that the kind doesn't declare: ``warning``, ``information`` or ``off``.
    * - ``smarterYaml.codeLens``
      - ``true``
-     - Show the Validate, Apply and documentation links above each manifest.
+     - Show the Validate, Apply, Compare and documentation links above each manifest.
    * - ``smarterYaml.requestTimeout``
      - ``10000``
      - How long to wait for the platform, in milliseconds.

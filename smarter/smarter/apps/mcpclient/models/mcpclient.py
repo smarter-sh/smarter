@@ -67,7 +67,7 @@ class MCPClient(MetaDataWithOwnershipModel):
 
     The connection, authentication and capability scope fields are set by the MCPClient
     manifest's ``spec.config``. The status fields record the result of the last connection
-    to the MCP server, and are set by :func:`smarter.apps.mcpclient.tasks.refresh_mcpclient`
+    to the MCP server, and are set by :func:`smarter.apps.mcpclient.tasks.refresh.refresh_mcpclient`
     and whenever the server's catalog is fetched.
     """
 

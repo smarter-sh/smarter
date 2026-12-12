@@ -3,7 +3,6 @@
 
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
-from django.forms.models import model_to_dict
 
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib import logging
@@ -49,20 +48,15 @@ def handle_plugin_selector_saved(sender, instance, created, **kwargs):
     """
     Handle plugin selector saved signal.
 
-    Logs it at INFO.
+    Logs the row's id and its plugin's id at INFO, never its content.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
 
-    if created:
-        logger.info("PluginSelector record created.")
-    else:
-        logger.info(
-            "PluginSelector record updated: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
+    action = "created" if created else "updated"
+    logger.info("PluginSelector record %s: id %s, plugin id %s", action, instance.pk, instance.plugin_id)
 
 
 @receiver(post_save, sender=PluginPrompt)
@@ -70,20 +64,15 @@ def handle_plugin_prompt_saved(sender, instance, created, **kwargs):
     """
     Handle plugin prompt saved signal.
 
-    Logs it at INFO.
+    Logs the row's id and its plugin's id at INFO, never its content, e.g. its system role.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
 
-    if created:
-        logger.info("PluginPrompt record created.")
-    else:
-        logger.info(
-            "PluginPrompt record updated: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
+    action = "created" if created else "updated"
+    logger.info("PluginPrompt record %s: id %s, plugin id %s", action, instance.pk, instance.plugin_id)
 
 
 @receiver(post_save, sender=PluginDataStatic)
@@ -91,20 +80,16 @@ def handle_plugin_data_saved(sender, instance, created, **kwargs):
     """
     Handle plugin data saved signal.
 
-    Logs it at INFO.
+    Logs the row's id and its plugin's id at INFO, never its static data, which may hold
+    personal data such as email addresses.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
 
-    if created:
-        logger.info("PluginDataStatic record created.")
-    else:
-        logger.info(
-            "PluginDataStatic record updated: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
+    action = "created" if created else "updated"
+    logger.info("PluginDataStatic record %s: id %s, plugin id %s", action, instance.pk, instance.plugin_id)
 
 
 @receiver(post_save, sender=PluginSelectorHistory)
@@ -112,23 +97,18 @@ def handle_plugin_selector_history_saved(sender, instance, created, **kwargs):
     """
     Handle plugin selector history saved signal.
 
-    Logs it at INFO.
+    Logs the row's id and its selector's id at INFO, never its search term or messages,
+    which are what a user wrote.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
 
-    if created:
-        logger.info(
-            "PluginSelectorHistory created: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
-    else:
-        logger.info(
-            "PluginSelectorHistory updated: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
+    action = "created" if created else "updated"
+    logger.info(
+        "PluginSelectorHistory %s: id %s, plugin selector id %s", action, instance.pk, instance.plugin_selector_id
+    )
 
 
 @receiver(post_save, sender=PluginDataApi)
@@ -136,23 +116,16 @@ def handle_plugin_data_api_saved(sender, instance, created, **kwargs):
     """
     Handle plugin data API saved signal.
 
-    Logs it at INFO.
+    Logs the row's id and its plugin's id at INFO, never its content: its headers, url
+    parameters and body may hold credentials, e.g. an ``Authorization`` header's value.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
 
-    if created:
-        logger.info(
-            "PluginDataApi created: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
-    else:
-        logger.info(
-            "PluginDataApi updated: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
+    action = "created" if created else "updated"
+    logger.info("PluginDataApi %s: id %s, plugin id %s", action, instance.pk, instance.plugin_id)
 
 
 @receiver(post_save, sender=PluginDataSql)
@@ -160,23 +133,15 @@ def handle_plugin_data_sql_saved(sender, instance, created, **kwargs):
     """
     Handle plugin data SQL saved signal.
 
-    Logs it at INFO.
+    Logs the row's id and its plugin's id at INFO, never its content.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
 
-    if created:
-        logger.info(
-            "PluginDataSql created: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
-    else:
-        logger.info(
-            "PluginDataSql updated: %s",
-            SmarterFormattedText.json(model_to_dict(instance)),
-        )
+    action = "created" if created else "updated"
+    logger.info("PluginDataSql %s: id %s, plugin id %s", action, instance.pk, instance.plugin_id)
 
 
 @receiver(pre_delete, sender=PluginDataApi)
@@ -280,14 +245,14 @@ def handle_plugin_selector_history_pre_delete(sender, instance, **kwargs):
     """
     Handle pre-delete signal for PluginSelectorHistory.
 
-    Logs it at INFO.
+    Logs the row's id at INFO, not its ``__str__``, which holds the search term that a user wrote.
 
     :param sender: The model class.
     :param instance: The row.
     """
     logger.info(
-        "PluginSelectorHistory %s deleting.",
-        instance,
+        "PluginSelectorHistory id %s deleting.",
+        instance.pk,
     )
 
 

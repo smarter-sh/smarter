@@ -6,7 +6,7 @@ Charges
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.account.token_usage
+.. automodule:: smarter.apps.account.pricing.token_usage
     :members:
     :show-inheritance:
 

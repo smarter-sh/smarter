@@ -2,9 +2,14 @@
 
 from unittest.mock import MagicMock, patch
 
-import requests
-
 from smarter.apps.account.tests.factories import admin_user_factory
+from smarter.apps.llmtool.plugin import safe_http
+from smarter.apps.llmtool.plugin.tests.base_classes import (
+    SAFE_HTTP_DNS_PATCH,
+    FakeWebHost,
+    mock_web_host,
+    resolves_to,
+)
 from smarter.apps.provider import utils
 from smarter.apps.secret.models import Secret
 
@@ -14,31 +19,29 @@ from .test_models import ProviderTestBase
 class TestProviderUtils(ProviderTestBase):
     """Test the provider utils."""
 
-    def test_initialize_secret(self):
-        """Test that a secret is created, then updated, and that an error returns None."""
-        name = f"test_provider_utils_secret_{self.hash_suffix}"
-        self.addCleanup(Secret.objects.filter(name=name).delete)
-        secret = utils.initialize_secret("first", name, "a test secret", self.user_profile)
-        assert secret is not None
-        self.assertEqual(secret.get_secret(), "first")
-        secret = utils.initialize_secret("second", name, "a test secret", self.user_profile)
-        assert secret is not None
-        self.assertEqual(Secret.objects.get(pk=secret.pk).get_secret(), "second")
-        with patch.object(Secret.objects, "update_or_create", side_effect=RuntimeError("database down")):
-            self.assertIsNone(utils.initialize_secret("third", name, "a test secret", self.user_profile))
-
     def test_web_page(self):
-        page = MagicMock(status_code=200, text="<!DOCTYPE html><html>Terms of Service</html>")
-        with patch.object(utils.requests, "get", return_value=page):
-            self.assertTrue(utils.test_web_page("https://example.com/tos", "terms of service"))
-            self.assertFalse(utils.test_web_page("https://example.com/tos", "privacy policy"))
-        with patch.object(utils.requests, "get", return_value=MagicMock(status_code=404, text="")):
+        """A page that is HTML and holds the text passes; another page, an error status and a private host don't."""
+        url = "https://example.com/tos"
+        host = FakeWebHost()
+        host.add_html(url, "<!DOCTYPE html><html>Terms of Service</html>")
+        host.add("https://example.com/plain", b"Terms of Service")
+        with mock_web_host(host):
+            self.assertTrue(utils.test_web_page(url, "terms of service"))
+            self.assertFalse(utils.test_web_page(url, "privacy policy"))
+            self.assertFalse(utils.test_web_page("https://example.com/plain", "terms of service"))
+            self.assertFalse(utils.test_web_page("https://example.com/missing", ""))
+        with mock_web_host() as host, patch(SAFE_HTTP_DNS_PATCH, side_effect=resolves_to("10.0.0.5")):
+            self.assertFalse(utils.test_web_page(url, ""))
+        self.assertEqual(host.requested, [])
+
+    def test_web_page_goes_through_the_runner(self):
+        """The page is a host that the Provider's manifest names, so the tool runner fetches it (ADR-038)."""
+        with patch.object(utils, "fetch_with_runner", side_effect=safe_http.SafeHttpError("refused")) as fetch:
             self.assertFalse(utils.test_web_page("https://example.com/tos", ""))
-        with patch.object(utils.requests, "get", side_effect=requests.ConnectionError("down")):
-            self.assertFalse(utils.test_web_page("https://example.com/tos", ""))
+        self.assertEqual(fetch.call_args.args[0], "https://example.com/tos")
 
     def test_get_google_maps_api_key(self):
-        """Test that the key is read from the smarter admin's secret, which is initialized when it is missing."""
+        """Test that the key is read from the smarter admin's Secret, its only source, never from the environment."""
         secret = MagicMock()
         secret.get_secret.return_value = "maps-key"
         with patch.object(Secret, "get_cached_object", return_value=secret):
@@ -47,23 +50,18 @@ class TestProviderUtils(ProviderTestBase):
             secret.get_secret.return_value = missing
             with patch.object(Secret, "get_cached_object", return_value=secret):
                 self.assertIsNone(utils.get_google_maps_api_key())
+        environment = {"SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY": "maps-key-from-the-environment"}
         with (
+            patch.dict("os.environ", environment),
             patch.object(Secret, "get_cached_object", side_effect=Secret.DoesNotExist),
-            patch.object(utils, "initialize_google_maps") as initialize,
+            patch.object(utils, "logger") as logger,
         ):
             self.assertIsNone(utils.get_google_maps_api_key())
-        initialize.assert_called_once()
+        logged = str(logger.error.call_args)
+        self.assertIn("google_maps_api_key", logged)
+        self.assertNotIn("maps-key-from-the-environment", logged)
         with patch.object(Secret, "get_cached_object", side_effect=RuntimeError("cache down")):
             self.assertIsNone(utils.get_google_maps_api_key())
-
-    def test_initialize_google_maps(self):
-        with patch.object(utils, "get_env", return_value="maps-key"), patch.object(utils, "initialize_secret") as init:
-            utils.initialize_google_maps()
-        self.assertEqual(init.call_args.kwargs["secret_string"], "maps-key")
-        for missing in ("", "SET-ME-PLEASE"):
-            with patch.object(utils, "get_env", return_value=missing), patch.object(utils, "initialize_secret") as init:
-                utils.initialize_google_maps()
-            init.assert_not_called()
 
     def test_google_service_account_bearer_token_errors(self):
         """Test that a missing, empty or invalid service account returns None."""
@@ -84,8 +82,8 @@ class TestProviderUtils(ProviderTestBase):
         self.addCleanup(lambda: (other_user_profile.delete(), other_user.delete(), other_account.delete()))
         for user_profile in (self.user_profile, other_user_profile):
             self.addCleanup(Secret.objects.filter(name=name, user_profile=user_profile).delete)
-        utils.initialize_secret('{"type": "admin"}', name, "test", self.user_profile)
-        utils.initialize_secret('{"type": "other"}', name, "test", other_user_profile)
+        for value, owner in (('{"type": "admin"}', self.user_profile), ('{"type": "other"}', other_user_profile)):
+            Secret.objects.create(name=name, user_profile=owner, encrypted_value=Secret.encrypt(value))
         credentials = MagicMock(token="bearer-token")
         cached_objects = MagicMock(smarter_admin_user_profile=self.user_profile)
         with (

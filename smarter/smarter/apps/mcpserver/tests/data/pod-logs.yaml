@@ -25,7 +25,7 @@ lines:
   - component: smarter
     pod: smarter-6f9c7d-a1b2c
     minutes_ago: 10
-    line: "[2026-11-02 13:50:00 +0000] - WARNING - MainProcess - smarter.apps.account.login_audit.log_login_failure() sign-in failed: reason=wrong_password identity=a3f09c41d27e5b18"
+    line: "[2026-11-02 13:50:00 +0000] - WARNING - MainProcess - smarter.apps.account.auth.login_audit.log_login_failure() sign-in failed: reason=wrong_password identity=a3f09c41d27e5b18"
   - component: mariadb
     pod: smarter-mariadb-0
     minutes_ago: 5

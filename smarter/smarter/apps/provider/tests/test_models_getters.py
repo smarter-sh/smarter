@@ -20,7 +20,10 @@ from smarter.apps.provider.models import (
     get_provider,
     get_providers,
 )
-from smarter.common.exceptions import SmarterBusinessRuleViolation, SmarterValueError
+from smarter.common.exceptions import (
+    SmarterBusinessRuleViolationError,
+    SmarterValueError,
+)
 
 from .test_models import ProviderTestBase
 
@@ -54,16 +57,16 @@ class TestProviderGetters(ProviderTestBase):
             get_provider(provider_name=f"no_such_provider_{self.hash_suffix}")
 
     def test_get_inactive_provider(self):
-        """An inactive provider raises SmarterBusinessRuleViolation."""
+        """An inactive provider raises SmarterBusinessRuleViolationError."""
         provider = self.new_provider("test_provider_getters_inactive_provider")
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             get_provider(provider_name=provider.name)
 
     def test_get_provider_of_an_inactive_account(self):
-        """A provider whose account is inactive raises SmarterBusinessRuleViolation."""
+        """A provider whose account is inactive raises SmarterBusinessRuleViolationError."""
         Account.objects.filter(pk=self.account.pk).update(is_active=False)
         self.addCleanup(Account.objects.filter(pk=self.account.pk).update, is_active=True)
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             get_provider(provider_name=f"{self.name}")
 
     def test_get_providers(self):
@@ -94,9 +97,9 @@ class TestProviderGetters(ProviderTestBase):
             get_model_for_provider(provider_name=self.name)
 
     def test_get_inactive_model(self):
-        """An inactive model raises SmarterBusinessRuleViolation."""
+        """An inactive model raises SmarterBusinessRuleViolationError."""
         self.new_model("inactive-model", is_active=False)
-        with self.assertRaises(SmarterBusinessRuleViolation):
+        with self.assertRaises(SmarterBusinessRuleViolationError):
             get_model_for_provider(provider_name=self.name, model_name="inactive-model")
 
     def test_get_model_for_a_provider_that_became_inactive(self):
@@ -105,7 +108,7 @@ class TestProviderGetters(ProviderTestBase):
         provider = Provider.objects.get(pk=self.provider.pk)
         provider.is_active = False
         with patch("smarter.apps.provider.models.get_provider", return_value=provider):
-            with self.assertRaises(SmarterBusinessRuleViolation):
+            with self.assertRaises(SmarterBusinessRuleViolationError):
                 get_model_for_provider(provider_name=f"{self.name}_inactive")
 
     def test_get_cached_active_provider_for_user(self):

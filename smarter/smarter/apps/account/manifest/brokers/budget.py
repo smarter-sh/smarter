@@ -44,9 +44,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -95,6 +95,7 @@ RESOURCE_MODELS = {
     "StaticPlugin": "llmtool.PluginMeta",
     "WebsearchPlugin": "llmtool.PluginMeta",
     "ImageSearchPlugin": "llmtool.PluginMeta",
+    "SmarterAuthToken": "drf.SmarterAuthToken",
 }
 """The Django models of the kinds of resource, other than Account and User, that are owned by a user."""
 
@@ -274,10 +275,10 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         """
         Convert the manifest into a dict of Django ORM Budget fields.
 
-        :raises SAMBrokerErrorNotReady: If the manifest is not loaded.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         config = self.manifest.spec.config
         retval = {**super().manifest_to_django_orm()}
         retval.pop("user_profile", None)
@@ -429,7 +430,7 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         budgets = Budget.objects.all()
         if name:
             budgets = budgets.filter(name=name)
@@ -460,7 +461,7 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         if not self.is_superuser:
@@ -496,18 +497,18 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         Refuse to prompt: a Budget is not an LLM resource.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the Budget as a manifest, with the budget versus the actual spending of each resource."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         if not self.budget or not self.is_visible_budget(self.budget):
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -562,7 +563,7 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.budget or not self.is_visible_budget(self.budget):
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         if not self.is_superuser:
             raise SAMBudgetBrokerError(f"Only superusers may delete a {self.kind}.", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
@@ -581,10 +582,10 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         Refuse to deploy: a Budget is not deployable.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -593,10 +594,10 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         Refuse to undeploy: a Budget is not deployable.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
         )
 
@@ -607,10 +608,9 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
         A Budget has none.
 
         :param request: The request.
-        :returns: A successful response with empty data.
+        :returns: A successful response with empty logs.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
-        return self.json_response_ok(command=command, data={})
+        return self.json_response_logs()
 
 
 __all__ = ["SAMBudgetBroker", "SAMBudgetBrokerError"]

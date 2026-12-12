@@ -5,7 +5,7 @@ Every response of the cli api, and of other Smarter apis, is a :class:`SmarterJo
 or a :class:`SmarterJournaledJsonErrorResponse`. Each adds the api version and metadata envelope to
 its data, and, while the ``ENABLE_JOURNAL`` switch is on, queues the request and response to be
 saved as a :class:`~smarter.lib.journal.models.SAMJournal` entry by a Celery worker
-(:func:`smarter.lib.journal.tasks.create_journal_entry`).
+(:func:`smarter.lib.journal.tasks.entries.create_journal_entry`).
 """
 
 from collections.abc import Sequence
@@ -19,7 +19,7 @@ from pydantic import JsonValue
 
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.mixins import SmarterHelperMixin
-from smarter.common.utils import hash_factory, is_authenticated_request
+from smarter.common.utils import is_authenticated_request
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.serializers import (
@@ -27,9 +27,11 @@ from smarter.lib.django.http.serializers import (
     HttpAuthenticatedRequestSerializer,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import authenticated_api_key
 from smarter.lib.json import SmarterJSONEncoder
 from smarter.lib.typing import SmarterDictType
 
+from .context import current_journal_key, current_resource_locator, new_journal_key
 from .contract.models import (
     SAMJournalApiEnvelope,
     SAMJournalApiErrorBody,
@@ -39,7 +41,8 @@ from .contract.models import (
 from .enum import SmarterJournalCliCommands, SmarterJournalThings
 from .signals import journal_entry_failed
 from .sources import SAMJournalSource
-from .tasks import SAMJournalEntryRecord, queue_journal_entry
+from .tasks.entries import SAMJournalEntryRecord
+from .tasks.queue import queue_journal_entry
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -60,6 +63,32 @@ def journal_user_id(request: HttpRequest) -> Optional[int]:
         return None
     user_id: Optional[int] = request.user.pk
     return user_id
+
+
+def warn_if_unlinked_prompt(
+    thing: Optional[Union[SmarterJournalThings, str]], command: Optional[Union[SmarterJournalCliCommands, str]]
+) -> None:
+    """
+    Warn when an LLMClient's prompt is journaled outside a :func:`~smarter.lib.journal.context.journal_context`.
+
+    Its entry then gets a key of its own, which none of the prompt's charges carry: the charges are aggregated and
+    deleted, and no usage report can say who made the prompt. Every LLMClient prompt should open a context before it
+    calls the LLM (see :class:`~smarter.apps.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`).
+
+    :param thing: The entry's thing.
+    :param command: The entry's command.
+    """
+    if current_journal_key() is not None:
+        return
+    if journal_field(thing) != str(SmarterJournalThings.LLM_CLIENT):
+        return
+    if journal_field(command) != str(SmarterJournalCliCommands.PROMPT):
+        return
+    logger.warning(
+        "an LLMClient prompt was journaled outside a journal context: its charges can't be linked to its entry, "
+        "so the usage reports can't attribute them. resource_locator=%s",
+        current_resource_locator() or "(none)",
+    )
 
 
 def journal_field(value: Optional[Union[SmarterJournalThings, SmarterJournalCliCommands, str]]) -> str:
@@ -127,7 +156,8 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
     - :doc:`/smarter-framework/developer-reference/smarter-journal/model` for the database model used
       to store journal entries.
     - :class:`django.http.JsonResponse` for inherited response behavior.
-    - :func:`smarter.common.utils.hash_factory` for key generation.
+    - :mod:`smarter.lib.journal.context`: the key of a request that opened a journal context, which its
+      charges carry, and the resource it was sent to.
     - :mod:`smarter.lib.django.http.serializers` for request serialization.
     - :class:`smarter.lib.journal.contract.models.SAMJournalApiEnvelope`, the contract of the ``api``
       and ``metadata`` keys.
@@ -206,7 +236,9 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         """
         Queue the response's journal entry, to be saved by a Celery worker.
 
-        The entry's key is chosen now, so that the response can return it. If the entry can be neither
+        The entry's key is the current :func:`~smarter.lib.journal.context.journal_context`'s, which the request's
+        charges carry too, or a new one outside a context. Either way it is chosen before the entry is queued, so
+        that the response can return it. If the entry can be neither
         queued nor saved, ``journal_entry_failed`` is sent, whose receiver logs the gap in the journal,
         and the response is returned without a key.
 
@@ -225,8 +257,14 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         # pylint: disable=broad-exception-caught
         try:
             response_data = json.to_jsonable(data)
+            warn_if_unlinked_prompt(thing, command)
+            key = current_journal_key() or new_journal_key()
+            api_key = authenticated_api_key(request)
+            api_key_locator = api_key.record_locator if api_key is not None else ""
             record = SAMJournalEntryRecord(
-                key=hash_factory(length=64),
+                key=key,
+                resource_locator=current_resource_locator(),
+                api_key_locator=api_key_locator,
                 created_at=timezone.now(),
                 user_id=user_id,
                 thing=journal_field(thing),
@@ -284,7 +322,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
 
     A server error (5xx) is logged at ERROR, with its stack trace. A client error
     (4xx), e.g. an invalid api key or a rejected manifest, is expected, so it is
-    logged at WARNING, without the stack trace.
+    logged at WARNING, without the stack trace. Neither log line has the ``client_note``.
 
     :param request: The original Django request object.
     :param e: The Python exception object that was raised.
@@ -300,6 +338,8 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
     :param include_stack_trace: Whether the response includes ``stack_trace``. Defaults to ``True``.
         Responses that a browser may receive, e.g. those of the Smarter Chat apis, pass ``False``:
         the stack trace of a server error is still logged, but is never sent to the client.
+    :param client_note: A note for the client that starts the description of the response it receives,
+        e.g. :data:`smarter.apps.api.v1.cli.views.base.BUG_REPORT`, or None. It is never logged.
     :param kwargs: Additional keyword arguments passed to the parent class.
 
     **Example error response JSON**, a :class:`~smarter.lib.journal.contract.models.SAMJournalApiErrorResponse`
@@ -307,7 +347,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
 
         {
             "error": {
-                "errorClass": "SAMBrokerErrorNotFound",
+                "errorClass": "SAMBrokerNotFoundError",
                 "stacktrace": "...",
                 "description": "Guardrail example not found",
                 "status": 404,
@@ -337,6 +377,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
         description: Optional[str] = None,
         status: int = HTTPStatus.INTERNAL_SERVER_ERROR.value,
         include_stack_trace: bool = True,
+        client_note: Optional[str] = None,
         **kwargs,
     ):
         error_class = "Unknown Exception"
@@ -378,7 +419,8 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
             # the client's request was rejected, e.g. an invalid api key (401) or manifest (400):
             # expected, so a warning, and its stack trace is noise.
             logger.warning("%s", SmarterFormattedText.json(error_response.dump(include_stack_trace=False)))
-        data = error_response.dump(include_stack_trace=include_stack_trace)
+        client_response = error_response.with_note(client_note)
+        data = client_response.dump(include_stack_trace=include_stack_trace)
 
         super().__init__(
             request=request,

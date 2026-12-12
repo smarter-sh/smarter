@@ -6,10 +6,11 @@ The Smarter Project Documentation
 
 Everything you need to know about Smarter |smarter-version|.
 
-Smarter is an open source platform for building governed, production AI applications **without
-writing code**: an application that searches the web, queries your databases, calls your APIs,
-uses any MCP server and defends itself against prompt injection is created with one short
-YAML manifest. Smarter is also a complete **platform for teaching AI**, with
+Smarter is a secure, cost-effective and resilient open-source platform for building governed,
+production AI applications **without writing code**. Create AI applications that search the web,
+query your corporate databases, call your APIs, use any MCP server and defend themselves against
+bad actors; all with one short YAML manifest. Smarter is also a complete
+**platform for teaching AI**, with
 :doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate
 training, universities and bootcamps.
 
@@ -40,6 +41,7 @@ First steps
 Are you new to Smarter? This is the place to start.
 
 - **From scratch:** :doc:`Why Smarter <smarter-overview>` | :doc:`Prerequisites <smarter-platform/prerequisites>` | :doc:`Quick Start <smarter-platform/installation/quick-start>`
+- **Govern the AI you already use:** :doc:`The Smarter Proxy <smarter-resources/smarter-proxy>` puts every team's calls to OpenAI, Anthropic, Gemini and other providers behind one checkpoint, with budgets, guardrails and an audit trail. Install Smarter for the Proxy alone: :ref:`Deploying the Proxy on its own <smarter-proxy-deploying>`
 - **Tutorial, Your First AI Application:** `Part 1: A chatbot in the workbench <https://blog.smarter.sh/2026/11/23/first-ai-application-part-1-workbench/>`__ | `Part 2: The YAML manifest <https://blog.smarter.sh/2026/11/23/first-ai-application-part-2-yaml-manifest/>`__ | `Part 3: Calling a REST API <https://blog.smarter.sh/2026/11/23/first-ai-application-part-3-rest-api/>`__ | `Part 4: Querying a SQL database <https://blog.smarter.sh/2026/11/23/first-ai-application-part-4-sql-database/>`__ | `Part 5: Guardrails <https://blog.smarter.sh/2026/11/23/first-ai-application-part-5-guardrails/>`__ | `Part 6: Searching documents with a Vectorstore <https://blog.smarter.sh/2026/11/23/first-ai-application-part-6-vectorstore/>`__ | `Part 7: Deploying and embedding a chatbot <https://blog.smarter.sh/2026/11/23/first-ai-application-part-7-deploy-embed/>`__ | `Part 8: Budgets and the Journal <https://blog.smarter.sh/2026/11/23/first-ai-application-part-8-budgets/>`__
 - **Advanced tutorials:** `Build a Smarter Extension in Python <https://blog.smarter.sh/2026/11/01/smarter-extension-cookiecutter-how-to/>`__
 - **More tutorials:** `Tutorials on the Smarter blog <https://blog.smarter.sh/category/tutorials/>`__ | :doc:`Video tutorials <external-links/youtube>`

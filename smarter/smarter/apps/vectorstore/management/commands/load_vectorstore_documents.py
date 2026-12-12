@@ -2,11 +2,11 @@
 
 import os
 
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.utils import (
+from smarter.apps.account.caching import (
     get_cached_user_for_username,
     smarter_cached_objects,
 )
+from smarter.apps.account.models import UserProfile
 from smarter.apps.vectorstore.extract import EXTENSIONS
 from smarter.apps.vectorstore.models import (
     VectorstoreDocumentSource,
@@ -14,7 +14,7 @@ from smarter.apps.vectorstore.models import (
     VectorstoreStatus,
 )
 from smarter.apps.vectorstore.service import VectorstoreService
-from smarter.apps.vectorstore.tasks import load_vectorstore_document
+from smarter.apps.vectorstore.tasks import queue
 from smarter.lib.django.management.base import SmarterCommand
 
 
@@ -98,13 +98,14 @@ class Command(SmarterCommand):
             if not created:
                 self.stdout.write(f"{path}: already in {vectorstore.name}.")
                 continue
-            if vectorstore.status == VectorstoreStatus.READY:
-                if options["now"]:
-                    chunks = service.load_document(document)
-                    self.stdout.write(self.style.SUCCESS(f"{path}: loaded {chunks} chunks."))
-                else:
-                    load_vectorstore_document.delay(document.pk)
-                    self.stdout.write(self.style.SUCCESS(f"{path}: queued."))
+            if options["now"] and vectorstore.status == VectorstoreStatus.READY:
+                chunks = service.load_document(document)
+                self.stdout.write(self.style.SUCCESS(f"{path}: loaded {chunks} chunks."))
+                continue
+            # queued only while the vectorstore is ready; otherwise it waits for the vectorstore's deploy.
+            queued = queue.queue_load_vectorstore_document(document)
+            if queued:
+                self.stdout.write(self.style.SUCCESS(f"{path}: queued."))
             else:
                 self.stdout.write(f"{path}: added.")
         self.handle_completed_success()

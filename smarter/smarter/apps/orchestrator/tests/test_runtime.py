@@ -4,13 +4,12 @@ Test :mod:`smarter.apps.orchestrator.runtime`: starting a run, and executing its
 The provider's handler is replaced with a fake that answers each step, so no LLM is called.
 """
 
-import json
 from http import HTTPStatus
 from typing import Optional
 from unittest.mock import patch
 
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.models.budget import SmarterBudgetExceeded
+from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient import prompting
@@ -30,9 +29,14 @@ from smarter.apps.orchestrator.signals import (
     orchestration_run_started,
     orchestration_step_finished,
 )
+from smarter.apps.orchestrator.tasks.queue import queue_execute_orchestration_run
+from smarter.apps.orchestrator.tests.base_classes import (
+    TestOrchestratorQueuedTasksMixin,
+)
 from smarter.apps.provider.services.text_completion.providers import (
     smarter_compatible_client,
 )
+from smarter.lib import json
 
 ROLE = OrchestratorHarness.Role
 
@@ -70,7 +74,7 @@ class FakeHandler:
         return [prompt.llmclient.name for _, prompt, _ in self.calls]
 
 
-class TestOrchestrationRuntime(TestAccountMixin):
+class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixin):
     """Test that runs start only when they may, and that their steps run in order, as their LLMClients' owners."""
 
     orchestrator: Orchestrator
@@ -149,13 +153,12 @@ class TestOrchestrationRuntime(TestAccountMixin):
     # -------------------------------------------------------------------------
     # starting a run
     # -------------------------------------------------------------------------
-    def test_start_run_queues_a_pending_run(self):
+    def test_queue_execute_orchestration_run_queues_a_pending_run(self):
         """A run starts pending, recorded with who started it, and its execution is queued."""
-        with patch("smarter.apps.orchestrator.tasks.execute_orchestration_run.delay") as delay:
-            run = runtime.start_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
+        run = queue_execute_orchestration_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
         self.assertEqual(run.status, OrchestrationRunStatus.PENDING)
         self.assertEqual(run.started_by, self.user_profile)
-        delay.assert_called_once_with(run.pk)
+        self.orchestrator_tasks["execute_orchestration_run"].delay.assert_called_once_with(run.pk)
 
     def record_signals(self) -> list[tuple[str, Optional[str]]]:
         """Record each run signal that is sent until the end of the test, as its name and its step's status, if any."""
@@ -176,11 +179,10 @@ class TestOrchestrationRuntime(TestAccountMixin):
             self.addCleanup(signal.disconnect, received)
         return sent
 
-    def test_start_run_sends_queued(self):
+    def test_queue_execute_orchestration_run_sends_queued(self):
         """Starting a run sends orchestration_run_queued, once."""
         sent = self.record_signals()
-        with patch("smarter.apps.orchestrator.tasks.execute_orchestration_run.delay"):
-            runtime.start_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
+        queue_execute_orchestration_run(self.orchestrator, self.user_profile, "Prepare the board pack.")
         self.assertEqual(sent, [("queued", None)])
 
     def test_a_run_sends_its_lifecycle(self):
@@ -210,7 +212,7 @@ class TestOrchestrationRuntime(TestAccountMixin):
             with self.subTest(update=update):
                 Orchestrator.objects.filter(pk=self.orchestrator.pk).update(**update)
                 self.orchestrator.refresh_from_db()
-                with self.assertRaisesRegex(runtime.OrchestrationRefused, message) as refused:
+                with self.assertRaisesRegex(runtime.OrchestrationRefusedError, message) as refused:
                     runtime.check_may_run(self.orchestrator, self.admin_user)
                 self.assertEqual(refused.exception.status, HTTPStatus.BAD_REQUEST)
                 self.setUp()
@@ -218,7 +220,7 @@ class TestOrchestrationRuntime(TestAccountMixin):
             name=f"test_runtime_empty_{self.hash_suffix}", user_profile=self.user_profile
         )
         self.addCleanup(empty.delete)
-        with self.assertRaisesRegex(runtime.OrchestrationRefused, "no active harness"):
+        with self.assertRaisesRegex(runtime.OrchestrationRefusedError, "no active harness"):
             runtime.check_may_run(empty, self.admin_user)
 
     def test_runner_may_use_every_harness(self):
@@ -227,7 +229,7 @@ class TestOrchestrationRuntime(TestAccountMixin):
         outsider, outsider_account, _ = mortal_user_factory()
         self.addCleanup(outsider_account.delete)
         self.addCleanup(outsider.delete)
-        with self.assertRaises(runtime.OrchestrationRefused) as refused:
+        with self.assertRaises(runtime.OrchestrationRefusedError) as refused:
             runtime.check_may_run(self.orchestrator, outsider)
         self.assertEqual(refused.exception.status, HTTPStatus.FORBIDDEN)
         self.assertNotIn(self.llmclients["first"].name, str(refused.exception))
@@ -289,7 +291,7 @@ class TestOrchestrationRuntime(TestAccountMixin):
     def test_budget_stops_a_step(self):
         """A budget that has run out fails the step, before its LLMClient is called."""
         handler = self.use(FakeHandler())
-        exceeded = SmarterBudgetExceeded("The budget is spent.", resource_locator="llmclient-x")
+        exceeded = SmarterBudgetExceededError("The budget is spent.", resource_locator="llmclient-x")
         with patch.object(runtime, "charge_authorization", side_effect=exceeded):
             run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.FAILED)
@@ -411,5 +413,5 @@ class TestOrchestrationRuntime(TestAccountMixin):
             with self.subTest(strategy=strategy):
                 Orchestrator.objects.filter(pk=self.orchestrator.pk).update(strategy=strategy)
                 self.orchestrator.refresh_from_db()
-                with self.assertRaisesRegex(runtime.OrchestrationRefused, "needs an active harness with the role"):
+                with self.assertRaisesRegex(runtime.OrchestrationRefusedError, "needs an active harness with the role"):
                     runtime.check_may_run(self.orchestrator, self.admin_user)

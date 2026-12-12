@@ -41,9 +41,9 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
 )
 
 from . import SAMPluginBrokerError
@@ -752,7 +752,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         command = SmarterJournalCliCommands(self.describe.__name__)
 
         if not self.manifest:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
         data = json.loads(self.manifest.model_dump_json())
         return self.json_response_ok(command=command, data=data)
@@ -781,7 +781,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
 
         :raises SAMPluginBrokerError:
             If the plugin or plugin metadata is not initialized
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If the plugin is not ready after creation
 
         .. seealso::
@@ -800,12 +800,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can apply static plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta_in_account(), command)
 
         if not self.plugin:
             raise SAMPluginBrokerError(
@@ -831,28 +826,21 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 command=command,
             )
 
-        try:
-            # a plugin constructed with a manifest has already written itself.
-            if not self.plugin.persisted:
-                self.plugin.create()
-        except Exception as e:
-            logger.error(
-                "failed to create %s %s",
-                self.kind,
-                self.plugin_meta.name,
-                exc_info=True,
-            )
-            return self.json_response_err(command=command, e=e)
+        # an error, e.g. a manifest's mistake, is raised to the cli view, which answers it with its own
+        # status: 400 for a validation error, 404 for a missing resource, 500 for a bug (#1187).
+        # a plugin constructed with a manifest has already written itself.
+        if not self.plugin.persisted:
+            self.plugin.create()
 
         if self.plugin.ready:
             # create() wrote every row of the plugin, so there is nothing left to save.
             self.cache_invalidations()
             return self.json_response_ok(command=command, data=self.command_result())
         try:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.formatted_class_name} {self.plugin_meta.name} not ready", thing=self.kind, command=command
             )
-        except SAMBrokerErrorNotReady as err:
+        except SAMBrokerNotReadyError as err:
             logger.error(
                 "failed to save %s %s",
                 self.kind,
@@ -865,7 +853,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         """
         Prompt with the static plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -878,7 +866,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         super().prompt(request, kwargs)
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="prompt() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="prompt() not implemented", thing=self.kind, command=command)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -910,12 +898,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )
-        if not self.administers_account:
-            raise SAMBrokerError(
-                message="Only account admins can delete static plugins.",
-                thing=self.kind,
-                command=SmarterJournalCliCommands.APPLY,
-            )
+        self.verify_ownership(self.plugin_meta, command)
 
         if not isinstance(self.plugin, StaticPlugin):
             raise SAMPluginBrokerError(
@@ -935,7 +918,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         """
         Deploy the static plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -947,13 +930,13 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented("deploy() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("deploy() not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Undeploy the static plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -970,13 +953,13 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
             self.user_profile,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented("undeploy() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("undeploy() not implemented", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Retrieve logs for the static plugin (not implemented).
 
-        :raises SAMBrokerErrorNotImplemented:
+        :raises SAMBrokerNotImplementedError:
             Always raised to indicate that this method is not implemented.
 
         :param request: The HTTP request object.
@@ -988,4 +971,4 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented("logs() not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError("logs() not implemented", thing=self.kind, command=command)

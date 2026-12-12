@@ -11,7 +11,7 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.common.utils import hash_factory
 from smarter.lib.journal.models import BLOB_TOUCH_INTERVAL, SAMJournal, SAMJournalBlob
 from smarter.lib.journal.storage import JournalDocumentEncoder, JournalStorageError
-from smarter.lib.journal.tasks import prune_journal_blobs
+from smarter.lib.journal.tasks.blobs import prune_journal_blobs
 from smarter.lib.typing import SmarterDictType
 
 

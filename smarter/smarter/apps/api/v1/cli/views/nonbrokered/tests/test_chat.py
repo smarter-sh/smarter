@@ -8,10 +8,13 @@ from urllib.parse import urlencode
 import httpx
 import openai
 
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.api.v1.cli.tests.base_class import ApiV1CliTestBase
 from smarter.apps.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.apps.api.v1.cli.views.nonbrokered.prompt import ApiV1CliPromptApiView
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.common.api import SmarterApiVersions
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.journal.enum import (
@@ -22,18 +25,11 @@ from smarter.lib.journal.enum import (
 )
 from smarter.lib.typing import SmarterDictType
 
-CREATE_PATCH = (
-    "smarter.apps.provider.services.text_completion.lib.openai_compatible_chat_provider.openai.chat.completions.create"
-)
+CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
-# unpatched, they run in the live worker, which can write a row while the test deletes the prompt.
-PROMPT_TASK_PATCHES = (
-    "smarter.apps.llmclient.receivers.create_llmclient_request",
-    "smarter.apps.prompt.receivers.create_prompt_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_tool_call_history",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_prompt_plugin_usage",
-    "smarter.apps.provider.services.text_completion.lib.mixins.create_charge",
-)
+# unpatched, they run in the live worker, which can write a row while the test deletes the prompt. The llmclient
+# app's, e.g. create_llmclient_request, are recorded by TestLLMClientQueuedTasksMixin.
+PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
 
 
 def model_not_found(model: str) -> openai.NotFoundError:
@@ -46,7 +42,9 @@ def model_not_found(model: str) -> openai.NotFoundError:
     return openai.NotFoundError("not found", response=httpx.Response(404, request=request), body=body)
 
 
-class TestApiCliV1Chat(ApiV1CliTestBase):
+class TestApiCliV1Chat(
+    ApiV1CliTestBase, TestLLMClientQueuedTasksMixin, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin
+):
     """
     Test Api v1 CLI non-brokered prompt command.
 

@@ -23,25 +23,28 @@ include .env
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
-	python-init python-lint python-clean python-requirements check-python \
+	python-init python-lint python-clean python-requirements python-hashes python-cooldown python-audit check-python \
 	keen-init keen-build keen-server \
 	console console-local \
-	helm-update \
+	helm-update redis-chart-check \
 	sphinx-init sphinx-docs sphinx-linkcheck \
 	help
 
 # A bare `make` prints the menu of commands. Each target's description is the `## `
 # comment after the colon on the target's own line, e.g. `build: ## Build Docker containers`.
+# A `##@ <heading>` line starts a section of the menu: the targets below it, in file order.
 .DEFAULT_GOAL := help
 
 all: help
 
 # initialize local development environment.
 # takes between 5 and 20 minutes to complete
+##@ Getting started
+
 init: ## Initialize local and Docker environments
 	@echo "==============================================================================="
 	@echo "Initializing local development environment. This will verify and set up your"
@@ -118,6 +121,8 @@ tear-down: ## Destroy all Docker build and local artifacts
 # ---------------------------------------------------------
 # Code management
 # ---------------------------------------------------------
+##@ Code management
+
 
 lint: ## Run all code linters and formatters
 	make python-lint
@@ -170,6 +175,7 @@ release: ## Force a new Github release
 # ---------------------------------------------------------
 # Docker
 # ---------------------------------------------------------
+##@ Docker
 docker-check: ## Verify Docker is installed and running
 	@echo ""
 	@echo "==============================================================================="
@@ -263,6 +269,7 @@ docker-prune: ## Remove unused Docker objects and clean up Docker artifacts
 # -------------------------------------------------------------------------
 # Helm
 # -------------------------------------------------------------------------
+##@ Helm
 helm-update: ## Update Helm chart dependencies
 	@echo "==============================================================================="
 	@echo "Updating Helm chart dependencies for smarter/charts/smarter ..."
@@ -270,9 +277,16 @@ helm-update: ## Update Helm chart dependencies
 	cd helm/charts/smarter && \
 	helm dependency update
 
+# Start the chart's Redis the way its pod starts it, from the rendered chart and the image it pins, and check
+# its ACL users. Run it before a change to the chart's Redis or its image: docker-compose and helm template
+# can't show what kept prod's Redis from starting on 2026-11-27. Needs helm, docker and the network.
+redis-chart-check: ## Start the Helm chart's Redis as its pod does, and check its ACL users
+	python3 -I scripts/check_redis_chart.py
+
 # ---------------------------------------------------------
 # Keen
 # ---------------------------------------------------------
+##@ Keen
 keen-init: ## Install gulp, yarn and dependencies for Keen
 	cd keen_v3.0.6/tools && npm install --global yarn && \
 	npm install gulp@^4.0.2 && \
@@ -291,6 +305,7 @@ keen-server: ## Start local Keen web server using gulp
 # ---------------------------------------------------------
 # Python
 # ---------------------------------------------------------
+##@ Python
 check-python: ## Verify Python 3.14 is installed
 	@echo ""
 	@echo "==============================================================================="
@@ -340,20 +355,84 @@ python-clean: ## Destroy the Python virtual environment and remove __pycache__ d
 
 # FIX NOTE: mcdaniel. the pip version pin temporarily resolves a pip-compile issue.
 #           AttributeError: 'PackageFinder' object has no attribute 'allow_all_prereleases'
+#
+# --allow-unsafe pins pip and setuptools too: the Docker build installs the
+# lockfiles with --require-hashes, which refuses any dependency without a hash.
+# The hashes are added by python-hashes, not by pip-compile --generate-hashes,
+# which took over ten minutes a lockfile (scripts/python_lockfiles.py says why).
 python-requirements: ## Compile and update Python dependency files
 	@echo "==============================================================================="
 	@echo "Compiling and updating Python dependency files using pip-compile ..."
 	@echo "==============================================================================="
 	pip install --upgrade setuptools wheel "pip-tools>=7.6.1"
-	pip-compile smarter/requirements/in/base.in -o smarter/requirements/base.txt
-	pip-compile smarter/requirements/in/local.in -o smarter/requirements/local.txt
-	pip-compile smarter/requirements/in/docker.in -o smarter/requirements/docker.txt
-	pip-compile smarter/requirements/in/docs.in -o smarter/requirements/docs.txt --no-strip-extras
+	pip-compile --allow-unsafe smarter/requirements/in/base.in -o smarter/requirements/base.txt
+	pip-compile --allow-unsafe smarter/requirements/in/local.in -o smarter/requirements/local.txt
+	pip-compile --allow-unsafe smarter/requirements/in/docker.in -o smarter/requirements/docker.txt
+	pip-compile --allow-unsafe smarter/requirements/in/docs.in -o smarter/requirements/docs.txt --no-strip-extras
+	$(MAKE) python-hashes
+	$(MAKE) python-cooldown
+
+# The hashes: the sha256 of each pin's wheels and sdist, from PyPI's JSON API, in
+# pip-compile's format. The Docker build installs with --require-hashes.
+python-hashes: ## Add each pin's hashes to the Python lockfiles
+	python3 -I scripts/python_lockfiles.py hash
+
+# The cooldown: fail when a lockfile pins a release uploaded to PyPI in the last
+# PYTHON_COOLDOWN_DAYS days, the wait of .github/dependabot.yml. Most malicious
+# releases are found and removed within days. The project's own packages are
+# exempt (scripts/python_lockfiles.py). A security fix that can't wait:
+#   make python-requirements PYTHON_COOLDOWN_ALLOW="package other-package"
+# See docs/source/smarter-platform/system-administration/security/supply-chain.rst.
+PYTHON_COOLDOWN_DAYS ?= 14
+PYTHON_COOLDOWN_ALLOW ?=
+python-cooldown: ## Fail when a Python lockfile pins a release uploaded in the last 14 days
+	python3 -I scripts/python_lockfiles.py cooldown --days $(PYTHON_COOLDOWN_DAYS) $(foreach package,$(PYTHON_COOLDOWN_ALLOW),--allow $(package))
+
+# The advisory check: fail when a Python lockfile pins a release with a published
+# vulnerability (PyPI's and OSV's advisories). The Tests workflow runs it on every
+# pull request to main. An advisory that doesn't reach Smarter is ignored below,
+# by its id, with the reason; remove the line once the package is upgraded past it.
+# See docs/source/smarter-platform/system-administration/security/supply-chain.rst.
+PIP_AUDIT_VERSION := 2.10.1
+PIP_AUDIT_LOCKFILES := docker local docs
+#   langchain: path traversal in the filesystem prompt and chain loaders and the file-search
+#   middleware, which Smarter never imports. Held at 1.2.x by in/constraints.in.
+PIP_AUDIT_IGNORE += PYSEC-2026-2192
+#   langgraph-sdk: the actions= argument of the @auth.on.* decorators of a LangGraph server,
+#   which Smarter doesn't run. A dependency of langchain.
+PIP_AUDIT_IGNORE += PYSEC-2026-4240
+#   mariadb: SQL injection in MariaDB Connector/C through mysql_real_escape_string() with the
+#   big5 character set. Smarter's connections are utf8mb4 (settings DATABASES), and use the ORM.
+PIP_AUDIT_IGNORE += PYSEC-2026-217
+#   social-auth-core: the OpenID Connect nonce isn't bound to the browser's session. Smarter's
+#   only OIDC backend, LinkedinOpenIdConnect, is off by default, and replaces the base class's
+#   validate_claims(), nonce check included. Held below 6 by in/constraints.in.
+PIP_AUDIT_IGNORE += CVE-2026-115910
+#   orjson 3.13.0: key substitution by hash collision in loads() (4403), heap overflows in
+#   dumps() of compact lists and nested arrays (4404, 4406), and a use-after-free in loads() of
+#   a released memoryview (4405). Unlike the others above, these DO reach Smarter: Pinecone's
+#   client serializes every vectorstore request body, user documents' text and metadata, with
+#   orjson.dumps, and langsmith and langgraph-sdk use it too. Smarter itself never imports it.
+#   Ignored only because no fixed release exists (every version since 3.10.6 is affected).
+#   Remove these four lines, and bump orjson in the lockfiles, as soon as orjson ships a fix.
+PIP_AUDIT_IGNORE += PYSEC-2026-4403
+PIP_AUDIT_IGNORE += PYSEC-2026-4404
+PIP_AUDIT_IGNORE += PYSEC-2026-4405
+PIP_AUDIT_IGNORE += PYSEC-2026-4406
+python-audit: ## Fail when a Python lockfile pins a release with a known vulnerability
+	pip install --quiet "pip-audit==$(PIP_AUDIT_VERSION)"
+	set -e; for lockfile in $(PIP_AUDIT_LOCKFILES); do \
+		echo "pip-audit smarter/requirements/$$lockfile.txt"; \
+		pip-audit --no-deps --disable-pip --progress-spinner off \
+			$(foreach id,$(PIP_AUDIT_IGNORE),--ignore-vuln $(id)) \
+			-r smarter/requirements/$$lockfile.txt; \
+	done
 
 
 # ---------------------------------------------------------
 # Web console
 # ---------------------------------------------------------
+##@ Web console
 # The web console, smarter-sh/smarter-console: its release that smarter-console-version.txt pins, into
 # smarter/smarter/static/react/, where collectstatic and the Docker build pick it up. See scripts/fetch_console.py.
 console: ## Install the pinned release of the web console into the static folder
@@ -364,6 +443,21 @@ console: ## Install the pinned release of the web console into the static folder
 console-local: ## Install a local smarter-console build: CONSOLE_DIST=../smarter-console/dist
 	python3 -I scripts/fetch_console.py --from-dir $(or $(CONSOLE_DIST),../smarter-console/dist)
 
+# ---------------------------------------------------------
+# Bootstrap secrets (issue #1099)
+# ---------------------------------------------------------
+##@ Bootstrap secrets
+# The local keys of the built-in Providers, the search plugins and the managed vector databases:
+# from .env's SMARTER_APP_*_API_KEY variables into bootstrap-secrets/, one file per Smarter Secret,
+# which smarter-api mounts and initialize_platform turns into Secrets. Then delete those variables
+# from .env, and run make docker-init. See scripts/bootstrap_secrets.py.
+bootstrap-secrets: ## Write .env's AI service keys into bootstrap-secrets/, one file per Smarter Secret
+	python3 -I scripts/bootstrap_secrets.py --env-file .env
+
+# ---------------------------------------------------------
+# Contracts
+# ---------------------------------------------------------
+##@ Contracts
 # Regenerate the Smarter Chat api contract's JSON Schema and examples from its Pydantic models
 # (smarter.apps.prompt.contract.models), in the smarter-api container. Run it after changing the
 # models, and commit the changes. smarter-console copies the schema into Smarter Chat, which generates
@@ -405,6 +499,51 @@ llmtool-list-contract: ## Regenerate the LLMTool list Extensions tab contract sc
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_extension_list_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(LLMTOOL_LIST_CONTRACT_SCHEMA) smarter/$(LLMTOOL_LIST_CONTRACT_SCHEMA)
 
+# Regenerate the web console's API key manager api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it into @smarter/common with its make contracts.
+API_KEYS_CONTRACT_SCHEMA := smarter/lib/drf/api/web/api-keys.schema.json
+api-keys-contract: ## Regenerate the API key manager api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_api_keys_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(API_KEYS_CONTRACT_SCHEMA) smarter/$(API_KEYS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's Proxy usage api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it into @smarter/proxy-list with its make contracts.
+PROXY_USAGE_CONTRACT_SCHEMA := smarter/apps/proxy/api/web/reports/proxy-usage.schema.json
+proxy-usage-contract: ## Regenerate the Proxy usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_proxy_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(PROXY_USAGE_CONTRACT_SCHEMA) smarter/$(PROXY_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's Provider usage api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it with its make contracts.
+PROVIDER_USAGE_CONTRACT_SCHEMA := smarter/apps/provider/api/web/reports/provider-usage.schema.json
+provider-usage-contract: ## Regenerate the Provider usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_provider_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA) smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's account reports api contract (the user list, a user's detail, the account summary
+# and an account's detail) from its Pydantic models, in the smarter-api container. smarter-console copies it with its
+# make contracts.
+ACCOUNT_REPORTS_CONTRACT_SCHEMA := smarter/apps/account/api/web/reports/account-reports.schema.json
+account-reports-contract: ## Regenerate the account reports api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_account_reports_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(ACCOUNT_REPORTS_CONTRACT_SCHEMA) smarter/$(ACCOUNT_REPORTS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's resource usage api contract (the usage reports of LLMClients, API keys,
+# CustomDomains, Extensions, LLM tools and MCPClients) from its Pydantic models, in the smarter-api
+# container. smarter-console copies it with its make contracts.
+RESOURCE_USAGE_CONTRACT_SCHEMA := smarter/lib/reports/engine/resource-usage.schema.json
+resource-usage-contract: ## Regenerate the resource usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_resource_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(RESOURCE_USAGE_CONTRACT_SCHEMA) smarter/$(RESOURCE_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's cli usage api contract (the usage reports of the Smarter cli's commands) from its
+# Pydantic models, in the smarter-api container. smarter-console copies it with its make contracts.
+CLI_USAGE_CONTRACT_SCHEMA := smarter/apps/api/web/cli/reports/cli-usage.schema.json
+
+cli-usage-contract: ## Regenerate the cli usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_cli_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(CLI_USAGE_CONTRACT_SCHEMA) smarter/$(CLI_USAGE_CONTRACT_SCHEMA)
+
 # Regenerate the LLMClient deployment page's contract from its Pydantic models, in the smarter-api
 # container. smarter-console copies it into @smarter/llmclient-deployment with its make contracts.
 LLMCLIENT_DEPLOYMENT_CONTRACT_SCHEMA := smarter/apps/llmclient/views/llmclient-deployment.schema.json
@@ -432,6 +571,12 @@ console-session-contract: ## Regenerate the web console session contract schema
 # smarter cli and the SDKs generate their clients from. Run it after changing a SAM model, the
 # journal contract or the cli api, and commit the files.
 API_CONTRACT_DIR := smarter/apps/api/v1/contract
+chart-credentials: ## Regenerate the map of each credential to the pods that hold it, and copy it into the Helm chart
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_chart_credentials"
+	docker cp smarter-api:/home/smarter_user/smarter/smarter/common/conf/credentials.json smarter/smarter/common/conf/credentials.json
+	mkdir -p helm/charts/smarter/files
+	cp smarter/smarter/common/conf/credentials.json helm/charts/smarter/files/credentials.json
+
 api-contract: ## Regenerate the SAM JSON Schemas and examples, and the api OpenAPI document
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_api_contract"
 	docker cp smarter-api:/home/smarter_user/smarter/$(API_CONTRACT_DIR)/openapi.json smarter/$(API_CONTRACT_DIR)/openapi.json
@@ -447,6 +592,7 @@ api-contract: ## Regenerate the SAM JSON Schemas and examples, and the api OpenA
 # our local build target for Sphinx documentation is intended to try to match
 # what ReadTheDocs does as closely as possible.
 # -------------------------------------------------------------------------
+##@ Documentation
 sphinx-init: ## Initialize Sphinx documentation environment
 	@echo ""
 	@echo "==============================================================================="
@@ -493,6 +639,12 @@ terraform-apply: ## Apply terraform/docs/tfplan
 	$(TF) apply tfplan
 	rm -f terraform/docs/tfplan
 
+# ---------------------------------------------------------
+# Help
+# ---------------------------------------------------------
+##@ Help
 help: ## Show this menu of commands
-	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-32s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## |^##@ ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*## "} \
+			/^##@ / {printf "\n\033[1m%s\033[0m\n", substr($$0, 5); next} \
+			{printf "  \033[36m%-32s\033[0m %s\n", $$1, $$2}'

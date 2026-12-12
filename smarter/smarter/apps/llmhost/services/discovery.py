@@ -126,7 +126,7 @@ class BuiltinCatalog(ModelCatalog):
     def llmhosts() -> QuerySet:
         """The Smarter admin's LLMHosts."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.account.utils import smarter_cached_objects
+        from smarter.apps.account.caching import smarter_cached_objects
 
         return LLMHost.objects.filter(user_profile=smarter_cached_objects.smarter_admin_user_profile)
 

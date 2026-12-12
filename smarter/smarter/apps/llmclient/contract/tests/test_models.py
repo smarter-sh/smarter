@@ -1,12 +1,13 @@
 """Test :mod:`smarter.apps.llmclient.contract.models`."""
 
-import json
 from typing import get_args
 
 from pydantic import ValidationError
 
 from smarter.apps.account.serializers import user_can_delete
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.serializers import CustomDomainSerializer
 from smarter.apps.guardrail.manifest.models.guardrail.const import (
     MANIFEST_KIND as GUARDRAIL_KIND,
 )
@@ -24,13 +25,11 @@ from smarter.apps.llmclient.contract.models import (
 from smarter.apps.llmclient.models import (
     LLMClient,
     LLMClientAPIKey,
-    LLMClientCustomDomain,
     LLMClientExtensions,
     LLMClientPlugin,
 )
 from smarter.apps.llmclient.serializers import (
     LLMClientAPIKeySerializer,
-    LLMClientCustomDomainSerializer,
     LLMClientExtensionsSerializer,
     LLMClientPluginSerializer,
     LLMClientSerializer,
@@ -45,6 +44,7 @@ from smarter.apps.mcpclient.manifest.models.mcpclient.const import (
 from smarter.apps.vectorsearch.manifest.models.vectorsearch.const import (
     MANIFEST_KIND as VECTORSEARCH_KIND,
 )
+from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 
 NAME = "test_llmclient_contract_models"
@@ -102,7 +102,7 @@ class TestLLMClientContractModels(TestAccountMixin):
         cases = [
             (LLMClientApiDnsVerificationStatus, LLMClient, "dns_verification_status"),
             (LLMClientApiTlsCertificateIssuanceStatus, LLMClient, "tls_certificate_issuance_status"),
-            (LLMClientApiVerificationStatus, LLMClientCustomDomain, "verification_status"),
+            (LLMClientApiVerificationStatus, CustomDomain, "verification_status"),
         ]
         for literal, model, field in cases:
             with self.subTest(field=f"{model.__name__}.{field}"):
@@ -156,7 +156,7 @@ class TestLLMClientContractModels(TestAccountMixin):
 
     def test_custom_domain_is_the_serializers_output(self):
         """An unsaved custom domain: saving one would reach DNS."""
-        custom_domain = LLMClientCustomDomain(
+        custom_domain = CustomDomain(
             id=999999,
             name="example_com",
             user_profile=self.user_profile,
@@ -166,7 +166,7 @@ class TestLLMClientContractModels(TestAccountMixin):
             verification_message="",
         )
         self.assert_is_serializers_output(
-            LLMClientApiCustomDomain.from_model(custom_domain), LLMClientCustomDomainSerializer(custom_domain)
+            LLMClientApiCustomDomain.from_model(custom_domain), CustomDomainSerializer(custom_domain)
         )
 
     def test_extra_fields_are_forbidden(self):

@@ -10,14 +10,14 @@ Test the LLMClient manifest's ``spec.mcpClients``, and the LLMClientMCPClients m
 
 import copy
 import os
-from unittest import mock
 
 import yaml
 
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import LLMClient, LLMClientMCPClients
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.lib import json
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -26,7 +26,7 @@ from .base_classes import MCPCLIENT_NAME, MCPClientTestBase, get_test_data
 LLMCLIENT_NAME = "test_mcpclient_llmclient"
 
 
-class TestLLMClientMCPClients(TestSAMBrokerBaseClass, MCPClientTestBase):
+class TestLLMClientMCPClients(TestSAMBrokerBaseClass, MCPClientTestBase, TestLLMClientQueuedTasksMixin):
     """Test that applying an LLMClient manifest attaches, detaches and describes its MCPClients."""
 
     @classmethod
@@ -50,8 +50,7 @@ class TestLLMClientMCPClients(TestSAMBrokerBaseClass, MCPClientTestBase):
         if mcpclients is not None:
             data["spec"]["mcpClients"] = mcpclients
         broker = SAMLLMClientBroker(request=self.request, manifest=parse_manifest(yaml.safe_dump(data)))
-        with mock.patch("smarter.apps.llmclient.receivers.deploy_default_api", create=True):
-            broker.apply(self.request, **self.kwargs)
+        broker.apply(self.request, **self.kwargs)
         return broker
 
     def linked(self) -> list[str]:
@@ -76,7 +75,7 @@ class TestLLMClientMCPClients(TestSAMBrokerBaseClass, MCPClientTestBase):
 
     def test_apply_unknown_mcpclient(self):
         """Test that applying an LLMClient with an unknown MCPClient fails."""
-        with self.assertRaises(SAMBrokerErrorNotFound):
+        with self.assertRaises(SAMBrokerNotFoundError):
             self.apply(["no_such_mcpclient"])
 
     def test_apply_shared_mcpclient(self):

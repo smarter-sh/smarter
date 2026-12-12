@@ -30,7 +30,7 @@ from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.api.v1.manifests.version import SMARTER_API_VERSION
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     SmarterConfigurationError,
     SmarterException,
     SmarterIlligalInvocationError,
@@ -49,10 +49,11 @@ from smarter.lib.journal.http import SmarterJournaledJsonErrorResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
+    SAMBrokerPermissionError,
     SAMBrokerReadOnlyError,
 )
 from smarter.lib.manifest.exceptions import SAMBadRequestError, SAMValidationError
@@ -66,7 +67,11 @@ BUG_REPORT = (
     f"This is a bug. Please contact {smarter_settings.platform_branding_support_email} "
     f"and/or report to {smarter_settings.repository_url}/issues."
 )
-"""The note that an error response's description ends with, when the error is a bug in the platform."""
+"""
+The note that starts the description of a 500 that the client receives: the error is a bug in the platform.
+
+It is sent to the client only, never logged. See :func:`bug_report_note`.
+"""
 
 
 class APIV1CLIViewError(SmarterException):
@@ -78,7 +83,7 @@ class APIV1CLIViewError(SmarterException):
         return "Smarter api v1 command-line interface error"
 
 
-class SmarterAPIV1CLIViewErrorNotAuthenticated(APIV1CLIViewError):
+class SmarterAPIV1CLIViewNotAuthenticatedError(APIV1CLIViewError):
     """Error class for not authenticated errors."""
 
     @property
@@ -114,7 +119,7 @@ CLIENT_ERRORS: tuple[Type[BaseException], ...] = (
     SAMBadRequestError,
     SmarterValueError,
     SmarterIlligalInvocationError,
-    SmarterBusinessRuleViolation,
+    SmarterBusinessRuleViolationError,
     APIV1CLIViewBadRequestError,
 )
 MAX_INPUT_LENGTH = 80
@@ -167,11 +172,11 @@ def http_status_for_exception(e: BaseException) -> int:
     """
     if isinstance(e, SAMBrokerInternalError):
         return HTTPStatus.INTERNAL_SERVER_ERROR.value
-    if isinstance(e, SAMBrokerErrorNotImplemented):
+    if isinstance(e, SAMBrokerNotImplementedError):
         return HTTPStatus.NOT_IMPLEMENTED.value
-    if isinstance(e, SAMBrokerErrorNotReady):
+    if isinstance(e, SAMBrokerNotReadyError):
         return HTTPStatus.SERVICE_UNAVAILABLE.value
-    if isinstance(e, (SAMBrokerErrorNotFound, APIV1CLIViewNotFoundError)):
+    if isinstance(e, (SAMBrokerNotFoundError, APIV1CLIViewNotFoundError)):
         return HTTPStatus.NOT_FOUND.value
     if isinstance(e, SAMBrokerReadOnlyError):
         return HTTPStatus.METHOD_NOT_ALLOWED.value
@@ -179,15 +184,18 @@ def http_status_for_exception(e: BaseException) -> int:
         isinstance(
             e,
             (
-                SmarterAPIV1CLIViewErrorNotAuthenticated,
+                SAMBrokerPermissionError,
+                SmarterAPIV1CLIViewNotAuthenticatedError,
                 SmarterInvalidApiKeyError,
                 SmarterTokenError,
                 NotAuthenticated,
                 AuthenticationFailed,
             ),
         )
-        or type(e) is AttributeError
-    ):  # can be raised by a django admin decorator if request or request.user is None
+        # a bare AttributeError is raised by a django admin decorator if request or request.user is None.
+        # its exact type, not isinstance(): Django's RelatedObjectDoesNotExist is also an AttributeError.
+        or type(e) is AttributeError  # pylint: disable=unidiomatic-typecheck
+    ):
         return HTTPStatus.FORBIDDEN.value
     if client_error_in(e) is not None:
         return HTTPStatus.BAD_REQUEST.value
@@ -222,8 +230,9 @@ def describe_exception(e: BaseException, status: int) -> Optional[str]:
     """
     The error description that is returned to the client, or None for the exception's own message.
 
-    A 500 is a bug, so its description asks for a bug report. A client error describes what the
-    client did wrong, including the validation error that caused it, if any.
+    A 500 names the exception's class; its bug report note is added to the client's response
+    only (see :func:`bug_report_note`). A client error describes what the client did wrong,
+    including the validation error that caused it, if any.
     """
     client_error = client_error_in(e)
     if isinstance(e, (PydanticValidationError, DjangoValidationError)):
@@ -235,8 +244,24 @@ def describe_exception(e: BaseException, status: int) -> Optional[str]:
     else:
         return None
     if status == HTTPStatus.INTERNAL_SERVER_ERROR.value:
-        description = f"{type(e)}: {BUG_REPORT} {description}"
+        description = f"{type(e)}: {description}"
     return description
+
+
+def bug_report_note(status: int) -> Optional[str]:
+    """
+    The note that asks the client for a bug report, for a 500, or None.
+
+    It goes to the client only, as the error response's ``client_note``, and never into the log:
+    the log already has the traceback, and Grafana Alloy redacts the support email address in it
+    as personal data (#1144).
+
+    :param status: The http status of the error response.
+    :returns: :data:`BUG_REPORT` for a 500, otherwise None.
+    """
+    if status == HTTPStatus.INTERNAL_SERVER_ERROR.value:
+        return BUG_REPORT
+    return None
 
 
 class CliBaseApiView(APIView, SmarterRequestMixin):
@@ -620,7 +645,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
 
         Raises
         ------
-        SmarterAPIV1CLIViewErrorNotAuthenticated
+        SmarterAPIV1CLIViewNotAuthenticatedError
             If the request is not authenticated and is not an internal API request,
             this exception is raised to indicate authentication failure.
 
@@ -707,7 +732,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                         "the session is signed in, but the request failed the CSRF check: %s",
                         csrf_failure,
                     )
-                    raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+                    raise SmarterAPIV1CLIViewNotAuthenticatedError(
                         f"Smarter api v1 command-line interface error: {csrf_failure} Reload the page and try again."
                     ) from e
                 # a rejected request is the client's error, answered with 403: a WARNING,
@@ -718,14 +743,14 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                         mask_string(auth_header),
                         e,
                     )
-                    raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+                    raise SmarterAPIV1CLIViewNotAuthenticatedError(
                         "Smarter api v1 command-line interface error: authentication failed"
                     ) from e
                 logger.warning(
                     "the request has no Authorization header: %s",
                     e,
                 )
-                raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+                raise SmarterAPIV1CLIViewNotAuthenticatedError(
                     "Smarter api v1 command-line interface error: authentication failed. The request has no "
                     "Authorization header. Add one of the form 'Authorization: Token <your Smarter API key>'."
                 ) from e
@@ -736,7 +761,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                 e,
                 exc_info=True,
             )
-            raise SmarterAPIV1CLIViewErrorNotAuthenticated(
+            raise SmarterAPIV1CLIViewNotAuthenticatedError(
                 "Smarter api v1 command-line interface error: authentication failed due to an unexpected error"
             ) from e
 
@@ -855,4 +880,5 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
                 status=status,
                 stack_trace=traceback.format_exc(),
                 description=description,
+                client_note=bug_report_note(status),
             )

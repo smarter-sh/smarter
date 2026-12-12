@@ -1294,6 +1294,43 @@
         ],
         "description": "The response of json-schema."
       },
+      "CliApiLogs": {
+        "additionalProperties": true,
+        "description": "The ``data`` of a ``logs`` response: a resource's logs.\n\nA kind that keeps logs, e.g. an LLMHost or a Vectorstore, returns them in ``logs``. A kind that\nkeeps none, e.g. a Guardrail, returns an empty string. A kind whose logs are not implemented\nanswers 501. Brokers build it with\n:meth:`smarter.lib.manifest.broker.AbstractBroker.json_response_logs`.",
+        "properties": {
+          "logs": {
+            "default": "",
+            "description": "The resource's logs, as text. Empty if it has none yet.",
+            "title": "Logs",
+            "type": "string"
+          }
+        },
+        "title": "CliApiLogs",
+        "type": "object"
+      },
+      "CliApiLogsResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SAMJournalApiEnvelope"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/CliApiLogs"
+              },
+              "message": {
+                "description": "A human-readable summary of the result.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "The response of logs."
+      },
       "CliApiManifestResponse": {
         "allOf": [
           {
@@ -2432,7 +2469,7 @@
               }
             ],
             "default": null,
-            "description": "The Certificate Authority (CA) certificate for verifying the server.",
+            "description": "The Certificate Authority (CA) certificate that verifies the server: PEM content, beginning with -----BEGIN, never a file path. Without it, the server is verified against the system's CAs.",
             "title": "Sslca"
           },
           "sslCert": {
@@ -2445,7 +2482,7 @@
               }
             ],
             "default": null,
-            "description": "The SSL certificate for the connection, if required.",
+            "description": "The client's SSL certificate, if the server requires one: PEM content, beginning with -----BEGIN, never a file path.",
             "title": "Sslcert"
           },
           "sslKey": {
@@ -2458,7 +2495,7 @@
               }
             ],
             "default": null,
-            "description": "The SSL key for the connection, if required.",
+            "description": "The client certificate's key: PEM content, beginning with -----BEGIN, never a file path.",
             "title": "Sslkey"
           },
           "timeout": {
@@ -3603,6 +3640,19 @@
             "title": "Mode",
             "type": "string"
           },
+          "proxy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Proxy whose relayed request, or its answer, triggered it.",
+            "title": "Proxy"
+          },
           "rationale": {
             "anyOf": [
               {
@@ -4364,7 +4414,7 @@
       "JsonValue": {},
       "LLMClientApiCustomDomain": {
         "additionalProperties": false,
-        "description": "A custom domain of an LLMClient: a :class:`smarter.apps.llmclient.models.LLMClientCustomDomain`.",
+        "description": "A custom domain of an LLMClient: a :class:`smarter.apps.customdomain.models.CustomDomain`.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -11783,6 +11833,19 @@
             "title": "Allowedpaths",
             "type": "array"
           },
+          "customUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The Proxy's url on its custom domain, e.g. https://openai.llm.example.com/, which works as the url does. None if it has no verified custom domain.",
+            "title": "Customurl"
+          },
           "description": {
             "anyOf": [
               {
@@ -12520,7 +12583,7 @@
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/ApiConnection",
-            "description": "ApiConnection.spec.selector[obj]: the selector logic to use for the ApiConnection"
+            "description": "ApiConnection.spec.connection[obj]: the connection settings of the ApiConnection"
           }
         },
         "required": [
@@ -12578,10 +12641,10 @@
         "properties": {
           "apiData": {
             "$ref": "#/components/schemas/ApiData",
-            "description": "ApiPlugin.spec.selector[obj]: the ApiData to use for the ApiPlugin"
+            "description": "ApiPlugin.spec.apiData[obj]: the ApiData to use for the ApiPlugin"
           },
           "connection": {
-            "description": "ApiPlugin.spec.selector[obj]: the name of an existing ApiConnection to use for the ApiPlugin",
+            "description": "ApiPlugin.spec.connection[str]: the name of an existing ApiConnection to use for the ApiPlugin",
             "title": "Connection",
             "type": "string"
           },
@@ -12880,7 +12943,8 @@
                   "SqlPlugin",
                   "StaticPlugin",
                   "WebsearchPlugin",
-                  "ImageSearchPlugin"
+                  "ImageSearchPlugin",
+                  "SmarterAuthToken"
                 ],
                 "type": "string"
               },
@@ -13454,7 +13518,7 @@
           },
           "verificationStatus": {
             "default": "Not Verified",
-            "description": "CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is Verified when its NS records are delegated to its hosted zone, and its TLS certificate is issued. Read only.",
+            "description": "CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is Verified when its NS records are delegated to its hosted zone, and its certificate issuer is ready. Read only.",
             "title": "Verificationstatus",
             "type": "string"
           },
@@ -14124,7 +14188,8 @@
               "validate",
               "whoami",
               "resources",
-              "documents"
+              "documents",
+              "passthrough"
             ],
             "title": "Command",
             "type": "string"
@@ -14244,7 +14309,8 @@
               "validate",
               "whoami",
               "resources",
-              "documents"
+              "documents",
+              "passthrough"
             ],
             "title": "Command",
             "type": "string"
@@ -14388,7 +14454,7 @@
             "title": "Description"
           },
           "errorClass": {
-            "description": "The name of the exception's class, e.g. SAMBrokerErrorNotFound.",
+            "description": "The name of the exception's class, e.g. SAMBrokerNotFoundError.",
             "title": "Errorclass",
             "type": "string"
           },
@@ -14756,7 +14822,7 @@
               }
             ],
             "default": null,
-            "description": "LLMClient.spec.searchTerms[list]. Optional. The Plugins to add to the LLMClient. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
+            "description": "LLMClient.spec.plugins[list]. Optional. The names of existing plugins (Plugin, ApiPlugin, SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the LLMClient offers the LLM. Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
             "title": "Plugins"
           },
           "vectorsearches": {
@@ -18663,7 +18729,7 @@
         "properties": {
           "provider": {
             "$ref": "#/components/schemas/SAMProviderSpecProvider",
-            "description": "Provider.spec.selector[obj]: the spec for the Provider"
+            "description": "Provider.spec.provider[obj]: the spec for the Provider"
           }
         },
         "required": [
@@ -19146,6 +19212,35 @@
             "description": "Proxy.spec.baseUrl[str]: the base URL of the provider's API, e.g. https://api.openai.com/v1/. Defaults to the Provider's base URL.",
             "title": "Baseurl"
           },
+          "customDomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Proxy.spec.customDomain[str]: the name of a CustomDomain of the owner's account, e.g. llm_example_com, on which the Proxy is also served once the domain is verified, at https://<name>.<domain>/, e.g. https://openai.llm.example.com/, whose root is the provider's base URL. Several Proxies may share a domain. Leave it out to serve the Proxy only at /api/v1/proxy/<name>/.",
+            "title": "Customdomain"
+          },
+          "guardrails": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Proxy.spec.guardrails[list]. Optional. The names of the Guardrails that screen the requests that the Proxy relays, and the provider's answers. Example: ['pii_redaction_input']. Each must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. Input guardrails run on the caller's latest message before it is sent to the provider: a block is refused, in the provider API's own error format, and never reaches the provider. Output guardrails run on the answer before it is returned, streamed or not: a streamed answer is then read whole before any of it is returned. Only the conversation APIs are screened: chat/completions, completions, responses, messages and Gemini's generateContent.",
+            "title": "Guardrails"
+          },
           "headers": {
             "additionalProperties": {
               "type": "string"
@@ -19158,6 +19253,12 @@
             "default": true,
             "description": "Proxy.spec.isActive[bool]: inactive Proxy refuse every request.",
             "title": "Isactive",
+            "type": "boolean"
+          },
+          "journalBodies": {
+            "default": true,
+            "description": "Proxy.spec.journalBodies[bool]: whether the journal entry of each forwarded request keeps the request's and the response's bodies, i.e. the prompts and the completions, with their credentials redacted. Set it to false to keep only the method, path, status and token usage.",
+            "title": "Journalbodies",
             "type": "boolean"
           },
           "provider": {
@@ -19284,7 +19385,7 @@
               }
             ],
             "default": null,
-            "description": "Proxy.status.url: The URL of the Proxy's passthrough endpoint, to use as the base URL of the provider's SDK. Read only.",
+            "description": "Proxy.status.url: The URL of the Proxy's passthrough endpoint, to use as the base URL of the provider's SDK: https://<name>.<domain>/ once spec.customDomain is verified, else /api/v1/proxy/<name>/ on the platform. Read only.",
             "title": "Url"
           },
           "username": {
@@ -19870,7 +19971,7 @@
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/Connection",
-            "description": "SqlConnection.spec.selector[obj]: the selector logic to use for the SqlConnection"
+            "description": "SqlConnection.spec.connection[obj]: the connection settings of the SqlConnection"
           }
         },
         "required": [
@@ -19927,7 +20028,7 @@
         "description": "Smarter API SqlData Connection Manifest SqlConnection.spec.",
         "properties": {
           "connection": {
-            "description": "SqlPlugin.spec.selector[obj]: the name of an existing SqlConnector to use for the SqlPlugin",
+            "description": "SqlPlugin.spec.connection[str]: the name of an existing SqlConnection to use for the SqlPlugin",
             "title": "Connection",
             "type": "string"
           },
@@ -19941,7 +20042,7 @@
           },
           "sqlData": {
             "$ref": "#/components/schemas/SqlData",
-            "description": "SqlPlugin.spec.selector[obj]: the SqlData to use for the SqlPlugin"
+            "description": "SqlPlugin.spec.sqlData[obj]: the SqlData to use for the SqlPlugin"
           }
         },
         "required": [
@@ -24532,7 +24633,7 @@
     },
     "/cli/logs/{kind}/": {
       "post": {
-        "description": "A resource's logs.",
+        "description": "A resource's logs, as text in data.logs, e.g. an LLMHost's or a Vectorstore's. A kind that keeps no logs, e.g. a Guardrail, answers with empty logs, and a kind whose logs are not implemented answers 501.",
         "operationId": "logs",
         "parameters": [
           {
@@ -24559,7 +24660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CliApiMessageResponse"
+                  "$ref": "#/components/schemas/CliApiLogsResponse"
                 }
               }
             },
@@ -26531,7 +26632,7 @@
     },
     "/llm-clients/{id}/provider-request/": {
       "post": {
-        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or to the Prompt Passthrough api. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
+        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or through an OpenAI-compatible Proxy. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
         "operationId": "llmclient_provider_request",
         "parameters": [
           {
@@ -26866,7 +26967,7 @@
     },
     "/llmhosts/{id}/deploy/": {
       "post": {
-        "description": "Launch the LLMHost's inference server on the platform's Kubernetes cluster. It creates billable infrastructure, e.g. GPU nodes, and returns before the server is ready. Only the LLMHost's owner may call it.",
+        "description": "Launch the LLMHost's inference server on the platform's Kubernetes cluster. It creates billable infrastructure, e.g. GPU nodes. It checks the budgets, the spec, its Secrets and the cluster, then queues the launch and returns at once: follow the status, which the platform's infrastructure worker updates. Only the LLMHost's owner may call it.",
         "operationId": "llmhost_deploy",
         "parameters": [
           {
@@ -27048,7 +27149,7 @@
     },
     "/llmhosts/{id}/undeploy/": {
       "post": {
-        "description": "Destroy the LLMHost's Kubernetes resources. The LLMHost remains. Only the LLMHost's owner may call it.",
+        "description": "Queue the destruction of the LLMHost's Kubernetes resources, and return at once, with the message Undeploy queued. The LLMHost remains. Only the LLMHost's owner may call it.",
         "operationId": "llmhost_undeploy",
         "parameters": [
           {
@@ -27076,7 +27177,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -28847,7 +28948,7 @@
     },
     "/vectorstores/{id}/undeploy/": {
       "post": {
-        "description": "Stop serving the vectorstore. A self-hosted server's data is kept. Only the vectorstore's owner may call it.",
+        "description": "Queue stopping serving the vectorstore, and return at once: the platform's infrastructure worker stops it. A self-hosted server's data is kept. Only the vectorstore's owner may call it.",
         "operationId": "vectorstore_undeploy",
         "parameters": [
           {
@@ -28861,7 +28962,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {

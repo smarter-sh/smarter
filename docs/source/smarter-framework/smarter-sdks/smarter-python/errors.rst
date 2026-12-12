@@ -32,7 +32,7 @@ all. The SDK follows the platform's own rule that exceptions subclass one hierar
 
 An ``APIStatusError`` carries the response's ``status_code``, a readable ``message``, the parsed
 ``body``, and, when the platform sent a journaled error, its ``error``, whose ``errorClass`` (also
-``error_class``) is the name of the platform's exception, e.g. ``SAMBrokerErrorNotFound``.
+``error_class``) is the name of the platform's exception, e.g. ``SAMBrokerNotFoundError``.
 
 .. code-block:: python
 

@@ -3,10 +3,10 @@ The Apply page's batch apply of a GitHub repository, under the console's account
 
 - ``GET repository-apply/``: the user's recent runs, the newest first, without their manifests.
 - ``POST repository-apply/``, ``{"url": "https://github.com/<owner>/<repo>"}``: start a run, or return the one
-  in progress. See :func:`smarter.apps.account.repository_apply.start_repository_apply`.
+  in progress. See :func:`smarter.apps.account.tasks.queue.queue_apply_repository`.
 - ``GET repository-apply/<id>/``: a run's progress, with each manifest's state, which the page polls.
 
-Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.repository_apply`.
+Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.repositories.apply`.
 """
 
 from http import HTTPStatus
@@ -14,12 +14,12 @@ from http import HTTPStatus
 from django import http
 
 from smarter.apps.account.models import RepositoryApply, UserProfile, get_resolved_user
-from smarter.apps.account.repository_apply import (
-    RepositoryApplyRefused,
+from smarter.apps.account.repositories.apply import (
+    RepositoryApplyRefusedError,
     RepositoryApplyResponse,
     recent_runs,
-    start_repository_apply,
 )
+from smarter.apps.account.tasks.queue import queue_apply_repository
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -71,7 +71,7 @@ class RepositoryApplyView(SmarterAuthenticatedNeverCachedWebView):
         Return the user's recent runs.
 
         :param request: The request.
-        :returns: A json response, see :class:`~smarter.apps.account.repository_apply.RepositoryApplyListResponse`.
+        :returns: A json response, see :class:`~smarter.apps.account.repositories.apply.RepositoryApplyListResponse`.
         """
         runs = recent_runs(request_user_profile(request))
         return http.JsonResponse(status=HTTPStatus.OK.value, data=runs.model_dump(mode="json"))
@@ -82,12 +82,12 @@ class RepositoryApplyView(SmarterAuthenticatedNeverCachedWebView):
 
         :param request: The request.
         :returns: A json response with the run's progress, see
-            :class:`~smarter.apps.account.repository_apply.RepositoryApplyResponse`.
+            :class:`~smarter.apps.account.repositories.apply.RepositoryApplyResponse`.
         """
         user_profile = request_user_profile(request)
         try:
-            run, started = start_repository_apply(user_profile, requested_url(request))
-        except RepositoryApplyRefused as e:
+            run, started = queue_apply_repository(user_profile, requested_url(request))
+        except RepositoryApplyRefusedError as e:
             logger.info("refused a batch apply for user profile %s: %s", user_profile.pk, e)
             return http.JsonResponse(status=HTTPStatus.BAD_REQUEST.value, data={"error": str(e)})
         status = HTTPStatus.ACCEPTED if started else HTTPStatus.OK

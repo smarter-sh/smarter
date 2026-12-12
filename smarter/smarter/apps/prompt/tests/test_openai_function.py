@@ -24,7 +24,7 @@ from smarter.apps.prompt.signals import (
     prompt_finished,
     prompt_started,
 )
-from smarter.apps.prompt.tasks import create_prompt_history
+from smarter.apps.prompt.tasks.history import create_prompt_history
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.providers import (
     smarter_compatible_client,

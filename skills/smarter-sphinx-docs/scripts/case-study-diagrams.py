@@ -331,7 +331,7 @@ def sharing():
         size=16,
         leading=22,
     )
-    source(svg, "Source: ADR-036, smarter.apps.account.hierarchy.readable_account_ids().")
+    source(svg, "Source: ADR-036, smarter.apps.account.utils.hierarchy.readable_account_ids().")
     svg.save("sharing")
 
 
@@ -408,7 +408,7 @@ def org_as_code():
         curve(svg, 735, 415, 780, row_y + 31)
     source(
         svg,
-        "Source: smarter-sh/stackademy; smarter.apps.account.repository_owners. owners.yaml is generated from the back office.",
+        "Source: smarter-sh/stackademy; smarter.apps.account.repositories.owners. owners.yaml is generated from the back office.",
     )
     svg.save("org-as-code")
 

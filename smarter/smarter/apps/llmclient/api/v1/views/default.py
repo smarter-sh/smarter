@@ -4,7 +4,7 @@
 import traceback
 
 from smarter.apps.llmclient.models import LLMClient
-from smarter.apps.prompt.contract.builders import PromptChatApiErrorInternal
+from smarter.apps.prompt.contract.builders import PromptChatApiInternalError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -53,7 +53,8 @@ class DefaultLLMClientApiView(LLMClientApiBaseViewSet):
         else:
             self._llmclient_id = kwargs.pop("llmclient_id", None)
         self._name = kwargs.pop("name", None)
-        logger.info("%s %s", self.llmclient, self.user_profile)
+        user_profile_id = self.user_profile.pk if self.user_profile else None
+        logger.info("%s for user profile %s", self.llmclient, user_profile_id)
 
         try:
             retval = super().dispatch(request, *args, **kwargs)
@@ -62,6 +63,6 @@ class DefaultLLMClientApiView(LLMClientApiBaseViewSet):
             # logged, never returned: the client receives the error envelope, without a stack trace.
             logger.error("DefaultLLMClientApiView.dispatch: %s, %s", e, traceback.format_exc())
             retval = self.error_response(
-                request, PromptChatApiErrorInternal("An error occurred while processing your request.")
+                request, PromptChatApiInternalError("An error occurred while processing your request.")
             )
         return retval

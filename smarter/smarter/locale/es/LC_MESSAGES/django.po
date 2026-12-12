@@ -16,7 +16,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: smarter/apps/account/activation.py
+#: smarter/apps/account/auth/activation.py
 msgid "Activate your account."
 msgstr "Activa tu cuenta."
 
@@ -108,13 +108,13 @@ msgstr "Tu contraseña ha cambiado. Inicia sesión con ella."
 msgid "Account"
 msgstr "Cuenta"
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 msgid "Your account has no email address to send the download link to."
 msgstr ""
 "Tu cuenta no tiene una dirección de correo a la que enviar el enlace de "
 "descarga."
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 #, python-format
 msgid ""
 "You can download your data %(count)s times a day. Please try again tomorrow."
@@ -122,16 +122,16 @@ msgstr ""
 "Puedes descargar tus datos %(count)s veces al día. Vuelve a intentarlo "
 "mañana."
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 #: smarter/templates/account/email/data-export.html
 msgid "Your Smarter data is ready to download"
 msgstr "Tus datos de Smarter están listos para descargar"
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 msgid "The email with your download link could not be sent."
 msgstr "No se pudo enviar el correo con tu enlace de descarga."
 
-#: smarter/apps/account/email_links.py
+#: smarter/apps/account/auth/email_links.py
 msgid "Invalid link. The user does not exist."
 msgstr "Enlace no válido. El usuario no existe."
 
@@ -167,7 +167,7 @@ msgstr "¡Te damos la bienvenida a Smarter!"
 msgid "Join the Smarter community on Slack"
 msgstr "Únete a la comunidad de Smarter en Slack"
 
-#: smarter/apps/account/password_reset.py
+#: smarter/apps/account/auth/password_reset.py
 msgid "Reset your password"
 msgstr "Restablece tu contraseña"
 
@@ -423,12 +423,10 @@ msgstr "Descargar tus datos (%(size)s)"
 
 #: smarter/templates/account/email/data-export.html
 #, python-format
-msgid ""
-"The link works for %(hours)s hours. After that, the file is deleted, and you "
-"can ask for a new one from the user menu."
-msgstr ""
-"El enlace funciona durante %(hours)s horas. Después, el archivo se elimina, "
-"y puedes pedir uno nuevo desde el menú de usuario."
+msgid "The link works for %(hours)s hour. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgid_plural "The link works for %(hours)s hours. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgstr[0] "El enlace funciona durante %(hours)s hora. Después, el archivo se elimina, y puedes pedir uno nuevo desde el menú de usuario."
+msgstr[1] "El enlace funciona durante %(hours)s horas. Después, el archivo se elimina, y puedes pedir uno nuevo desde el menú de usuario."
 
 #: smarter/templates/account/email/data-export.html
 msgid "What's inside"
@@ -929,17 +927,14 @@ msgid "Getting Started"
 msgstr "Primeros pasos"
 
 #: smarter/templates/account/email/welcome.html
-msgid "Quick Start Tutorial"
-msgstr "Tutorial de Quick Start"
+#, python-format
+msgid "%(product_name)s Explained, in 5 Minutes"
+msgstr "%(product_name)s explicado en 5 minutos"
 
 #: smarter/templates/account/email/welcome.html
 #, python-format
-msgid ""
-"This page will give you an introduction to the %(percent)s of "
-"%(product_name)s concepts that you will use on a daily basis."
-msgstr ""
-"Esta página te presenta el %(percent)s de los conceptos de %(product_name)s "
-"que usarás a diario."
+msgid "Watch on YouTube: %(product_name)s Explained, in 5 Minutes"
+msgstr "Ver en YouTube: %(product_name)s explicado en 5 minutos"
 
 #: smarter/templates/account/email/welcome.html
 msgid "Example LLMClients"

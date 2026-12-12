@@ -27,8 +27,6 @@ from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
 from .base_classes import MCPClientTestBase
 
-REFRESH_PATCH = "smarter.apps.mcpclient.receivers.refresh_mcpclient"
-
 
 class TestMCPClientReceivers(MCPClientTestBase):
     """Test the mcpclient app's model and signal receivers."""
@@ -43,15 +41,15 @@ class TestMCPClientReceivers(MCPClientTestBase):
 
     def test_saved_queues_refresh(self):
         """Test that saving an active MCPClient queues a refresh of its catalog."""
-        with mock.patch(REFRESH_PATCH) as refresh:
-            mcpclient = MCPClient.objects.create(
-                name="test_mcpclient_receivers_saved",
-                user_profile=self.user_profile,
-                endpoint_url="https://mcp.example.com/mcp",
-            )
-            self.addCleanup(MCPClient.objects.filter(pk=mcpclient.pk).delete)
-            mcpclient.description = "updated"
-            mcpclient.save()
+        refresh = self.mcpclient_tasks["refresh_mcpclient"]
+        mcpclient = MCPClient.objects.create(
+            name="test_mcpclient_receivers_saved",
+            user_profile=self.user_profile,
+            endpoint_url="https://mcp.example.com/mcp",
+        )
+        self.addCleanup(MCPClient.objects.filter(pk=mcpclient.pk).delete)
+        mcpclient.description = "updated"
+        mcpclient.save()
         self.assertEqual(refresh.delay.call_count, 2)
         refresh.delay.assert_called_with(mcpclient.pk)
         self.assertIn("created", self.logged())
@@ -59,9 +57,8 @@ class TestMCPClientReceivers(MCPClientTestBase):
 
     def test_saved_inactive_does_not_refresh(self):
         """Test that saving an inactive MCPClient does not queue a refresh."""
-        with mock.patch(REFRESH_PATCH) as refresh:
-            self.new_mcpclient("test_mcpclient_receivers_inactive", is_active=False)
-        refresh.delay.assert_not_called()
+        self.new_mcpclient("test_mcpclient_receivers_inactive", is_active=False)
+        self.mcpclient_tasks["refresh_mcpclient"].delay.assert_not_called()
 
     def test_deleted_invalidates_catalog(self):
         """Test that deleting an MCPClient invalidates its cached catalog."""
@@ -91,6 +88,18 @@ class TestMCPClientReceivers(MCPClientTestBase):
             self.assertIn(text, logged)
         # tool arguments may contain user data, and are not logged
         self.assertNotIn("private", logged)
+
+    def test_connection_failed_warns_only_when_failing_begins(self):
+        """Test that a first failure is a warning, and a repeated one is INFO (issue #1211)."""
+        mcpclient_connection_failed.send(sender=self.__class__, mcpclient=self.mcpclient, error="first refusal")
+        mcpclient_connection_failed.send(
+            sender=self.__class__, mcpclient=self.mcpclient, error="second refusal", repeated=True
+        )
+        warnings = self.capture.text(logging.WARNING)
+        infos = self.capture.text(logging.INFO)
+        self.assertIn("first refusal", warnings)
+        self.assertNotIn("second refusal", warnings)
+        self.assertIn("second refusal", infos)
 
     def test_called_is_logged(self):
         """Test that a request to an MCPClient's api is logged at DEBUG, with the MCPClient's id."""

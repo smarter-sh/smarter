@@ -24,8 +24,9 @@ Separately, each account decides who may read its resources, with ``shareScope``
 ancestors, whose whole subtree may then read them. An account that omits it shares nothing. The Smarter account
 shares with every account, so the Providers, Guardrails and examples that it owns are available to everyone.
 
-For example, an IT department that keeps its company's Secrets and Connections in one place shares them with its
-company, and every department of that company may use them, while another company on the same platform can't:
+For example, an IT department that keeps its company's Connections, and the Secrets that they use, in one place
+shares them with its company, and every department of that company may use them, while another company on the same
+platform can't:
 
 .. code-block:: yaml
 
@@ -46,14 +47,25 @@ Sharing grants permission to read and use a resource, never to change it, and it
 company can't read its departments' resources because it is their parent. A person who works in several
 accounts, such as a chief financial officer, has a profile in each.
 
-When a resource names another, such as a SqlPlugin its Connection, Smarter finds the nearest one of that name:
-the owner's own, then their account's, then that of the nearest account that shares with theirs. A department
-may override a shared resource by giving its own the same name. Only a superuser may apply an Account manifest.
+When a resource names another, such as an LLMClient its Plugins or a SqlPlugin its Connection, Smarter finds the
+nearest one of that name: the owner's own, then their account's, then that of the nearest account that shares with
+theirs, ending with the Smarter account, which shares with everyone. A student may therefore attach Stackademy's
+Plugins to an LLMClient of their own. A department may override a shared resource by giving its own the same name.
+A Secret is the exception: a resource that names one, such as an MCPClient or a Vectorsearch, finds only its owner's
+own, or, for an administrator of the account, the account's. Another account's Secret, the Smarter account's
+included, is used only through a shared resource that holds it, such as IT's Connection, and never sent to a url of
+the department's choosing. Only a superuser may apply an Account manifest.
 
 Each account can have its own administrators. A member whose profile in an account is marked
 ``is_account_admin`` manages every resource in that account, and nothing in the other accounts that they belong
 to: the head of a department administers the department, without becoming an administrator of the company. Unlike
 a staff user, an account's administrator has no access to the Django admin site, and can't make anyone staff.
+
+Any user may apply and delete resources of their own, such as Secrets, Connections and Plugins, and can't change
+those that another user owns. An account's administrators may also change every resource in their account.
+Accounts, Users, Providers and Vectorstores belong to the platform as a whole, and only a superuser may apply,
+delete, deploy or undeploy them. A request that breaks one of these rules is refused with a
+``SAMBrokerPermissionError``, and HTTP status 403.
 
 The design, and the alternatives that were considered, are in :doc:`ADR-036 <../../../adr/036-account-hierarchy>`.
 

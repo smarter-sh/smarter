@@ -54,7 +54,9 @@ A Guardrail is a Smarter resource, defined by a YAML manifest, and managed with 
 
 An LLMClient uses Guardrails by listing them, by name, in its manifest's ``spec.guardrails``,
 alongside ``spec.plugins`` and ``spec.functions``. A name resolves to the user's own Guardrail
-first, and otherwise to a Guardrail shared with them, such as a built-in one.
+first, and otherwise to a Guardrail shared with them, such as a built-in one. A
+:doc:`Proxy <smarter-proxy>` lists them the same way, to screen the requests that it relays to a
+provider's API, and the provider's answers: see :ref:`smarter-proxy-guardrails`.
 
 .. code-block:: yaml
 
@@ -83,8 +85,9 @@ Guardrail that **blocks** stops the pipeline:
    in the conversation's history, so that it is not sent to the LLM on a later prompt.
  - A blocked **output** is replaced with the Guardrail's ``message``.
 
-Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, LLMClient, session,
-stage, disposition, confidence and a masked excerpt of the matched text. Events are visible in the
+Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
+session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
+a masked excerpt of the matched text. Events are visible in the
 Django admin, where they can be marked reviewed, and through the Guardrail api. Old events are
 purged daily, except flagged and escalated events that await review.
 
@@ -155,6 +158,16 @@ Strategies
 ``regex``, ``keyword`` and ``detector`` run locally, in microseconds. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
 each prompt, so order them after the local Guardrails.
+
+A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
+embeddings, cost tokens like any other model call, and are charged like one: to the Guardrail, to
+its provider, to the LLMClient or :doc:`Proxy <smarter-proxy>` whose prompt or request it screened,
+and to that request's user, account and Smarter API key. Their :doc:`Budgets <smarter-budget>`
+count them, and the usage reports of the :doc:`Provider <provider/reports>` and of the Proxy show
+them, under the Guardrail's name. Each call is also an entry of its own in the
+:doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`, with the thing
+``Guardrail`` and the command ``prompt``, which records the provider, the model and the tokens,
+never the screened text. See :mod:`smarter.apps.guardrail.services.charges`.
 
 Actions
 ~~~~~~~

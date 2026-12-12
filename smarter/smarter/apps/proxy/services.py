@@ -7,12 +7,21 @@ forwards the caller's request:
 
 1. It checks that the Proxy is active, that the path is one of its ``allowedPaths``, and that
    no budget forbids the charge.
-2. It removes the caller's credentials, cookies and hop-by-hop headers, adds the Proxy's
+2. It runs the Proxy's input guardrails (``spec.guardrails``) on the caller's latest message: a block is refused
+   in the provider API's own error format, and the provider is never called. See
+   :mod:`smarter.apps.proxy.guardrails`.
+3. It removes the caller's credentials, cookies and hop-by-hop headers, adds the Proxy's
    ``headers``, and adds the provider's API key from the Proxy's Secret.
-3. It sends the request to the provider, and returns the provider's response as it is:
-   status, headers and body. Server-sent event streams, e.g. ``"stream": true``, are streamed.
-4. It reads the token usage from the response, and charges it to the Proxy, the caller, and the
-   caller's account.
+4. It sends the request to the provider, and returns the provider's response as it is:
+   status, headers and body. Server-sent event streams, e.g. ``"stream": true``, are streamed. A
+   provider at a host that isn't a built-in Provider's or an LLMHost's is called through the tool
+   worker (ADR-038, :mod:`smarter.apps.provider.egress`), whose response arrives whole: its stream
+   comes as one chunk. If the Proxy has output guardrails, the answer, streamed or not, is read whole
+   and screened first: a block replaces it with an error, and a redaction is written into it.
+5. It reads the token usage from the response, and charges it, and the tokens of the guardrails' own
+   LLM calls, to the Proxy, the caller, and the caller's account.
+6. It journals the request: its method, path, status and usage, and, while the Proxy's
+   ``journal_bodies`` is on, the request's and the response's bodies. See :mod:`smarter.apps.proxy.journal`.
 
 The HTTP client is `httpx <https://www.python-httpx.org/>`_. Tests replace its transport with
 :func:`configure_transport`, and the forwarder refuses to call a real provider from the unit tests.
@@ -24,7 +33,9 @@ Security
   returned. The caller's Smarter API key is never forwarded.
 - A Proxy's base URL may not be a private, loopback or link-local address, so that a Proxy (or
   a Provider) cannot be used to reach Smarter's internal network, e.g. a cloud metadata
-  service. Only Proxies that a superuser owns may.
+  service. Only Proxies that a superuser owns pass this check, and even theirs reach a private
+  address only when it is an LLMHost's: the tool worker, which calls every other custom host,
+  reaches public addresses only.
 """
 
 import ipaddress
@@ -39,27 +50,39 @@ from django.db import models
 from django.http import HttpResponse, StreamingHttpResponse
 from django.http.response import HttpResponseBase
 
-from smarter.apps.account.hierarchy import resolve_by_name
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.models.budget import (
-    SmarterChargeAuthorizationFailed,
+    SmarterChargeAuthorizationError,
     charge_authorization,
 )
 from smarter.apps.account.models.charge import ChargeTypes
+from smarter.apps.account.utils.hierarchy import resolve_by_name
+from smarter.apps.guardrail.services.charges import charge_guardrail_usage
+from smarter.apps.provider.egress import ProviderTransport
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.journal.context import journal_is_enabled, new_journal_key
+from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest import running_unit_tests
 
 from .const import DROPPED_REQUEST_HEADERS, DROPPED_RESPONSE_HEADERS
 from .exceptions import (
-    ProxyBudgetExceeded,
+    ProxyBudgetExceededError,
     ProxyConfigurationError,
     ProxyError,
-    ProxyInactive,
-    ProxyNotFound,
-    ProxyPathNotAllowed,
+    ProxyInactiveError,
+    ProxyNotFoundError,
+    ProxyPathNotAllowedError,
     ProxyUpstreamError,
-    ProxyUpstreamTimeout,
+    ProxyUpstreamTimeoutError,
+)
+from .guardrails.screen import ProxyGuardrailScreen
+from .journal import (
+    BodyCapture,
+    journal_error,
+    journal_proxy_request,
+    journal_response_body,
 )
 from .models import Proxy
 from .signals import proxy_request_completed, proxy_request_failed
@@ -92,9 +115,12 @@ def configure_transport(factory: Optional[Callable[[], httpx.BaseTransport]]) ->
     _transport_factory = factory
 
 
-def get_transport() -> Optional[httpx.BaseTransport]:
+def get_transport() -> httpx.BaseTransport:
     """
-    The configured transport, or ``None`` for httpx's default, which calls the provider.
+    The configured transport, or :class:`~smarter.apps.provider.egress.ProviderTransport`, which calls the provider.
+
+    ``ProviderTransport`` calls a built-in Provider's host, or an LLMHost's, from the app, and any other host through
+    the tool worker (ADR-038), whose response comes back whole: a stream arrives as one chunk.
 
     :raises ProxyConfigurationError: in the unit tests, if no transport is configured, so that
         tests never call a real provider with a real API key.
@@ -105,7 +131,8 @@ def get_transport() -> Optional[httpx.BaseTransport]:
         raise ProxyConfigurationError(
             "Refusing to call a real LLM provider from the unit tests. Use configure_transport()."
         )
-    return None
+    transport = ProviderTransport()
+    return transport
 
 
 def host_addresses(host: str) -> list[str]:
@@ -151,9 +178,9 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
 
     Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
     built-in ones, which the Smarter admin owns. Ties go to the most recently updated. See
-    :func:`smarter.apps.account.hierarchy.resolve_by_name`.
+    :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
 
-    :raises ProxyNotFound: if the caller may read no Proxy of that name.
+    :raises ProxyNotFoundError: if the caller may read no Proxy of that name.
     """
     queryset = Proxy.objects.select_related(  # type: ignore[attr-defined]
         "provider",
@@ -165,13 +192,13 @@ def resolve_proxy(name: str, user_profile: UserProfile) -> Proxy:
     try:
         retval = resolve_by_name(queryset, name, user_profile)
     except Proxy.DoesNotExist as e:
-        raise ProxyNotFound(f"Proxy {name} does not exist, or is not shared with you.") from e
+        raise ProxyNotFoundError(f"Proxy {name} does not exist, or is not shared with you.") from e
     return retval
 
 
 def proxies_for(user_profile: UserProfile) -> models.QuerySet[Proxy]:
     """The Proxies that a caller may read."""
-    return Proxy.objects.with_read_permission_for(user_profile.user).select_related("provider")  # type: ignore[attr-defined]
+    return Proxy.objects.with_read_permission_for(user_profile.user).select_related("provider", "custom_domain")  # type: ignore[attr-defined]
 
 
 ###############################################################################
@@ -207,6 +234,16 @@ class Usage:
 
     def __bool__(self) -> bool:
         return bool(self.prompt_tokens or self.completion_tokens or self.total_tokens)
+
+    def as_dict(self) -> SmarterDictType:
+        """The usage, for the journal: its token counts and the model that answered."""
+        retval: SmarterDictType = {
+            "promptTokens": self.prompt_tokens,
+            "completionTokens": self.completion_tokens,
+            "totalTokens": self.total_tokens,
+            "model": self.model,
+        }
+        return retval
 
 
 def _int(data: Mapping, *keys: str) -> int:
@@ -309,56 +346,121 @@ class SSEUsageReader:
 ###############################################################################
 # Charges
 ###############################################################################
-def record_charges(proxy: Proxy, user_profile: UserProfile, usage: Usage) -> None:
+def record_charges(
+    proxy: Proxy,
+    user_profile: UserProfile,
+    usage: Usage,
+    api_key: Optional[SmarterAuthToken] = None,
+    journal_key: Optional[str] = None,
+) -> None:
     """
-    Charge a request's tokens to the Proxy, its Provider, the caller, and the caller's account.
+    Charge a request's tokens to the Proxy, its Provider, the caller, the caller's account, and the API key that sent it.
 
     The charges are created by a Celery task. A failure is logged, and never fails the request.
+
+    :param proxy: The Proxy.
+    :param user_profile: The caller.
+    :param usage: The request's token usage.
+    :param api_key: The Smarter API key that authenticated the request, or None, e.g. in the web console.
+    :param journal_key: The key of the request's journal entry, which the charges carry, or None while the journal
+        is off.
     """
     # pylint: disable=C0415
-    from smarter.apps.account.tasks import create_charge
+    from smarter.apps.account.tasks.queue import queue_create_charge
 
-    for resource_locator in budget_resource_locators(proxy, user_profile):
+    provider = None
+    if proxy.provider_id:  # type: ignore[attr-defined]
+        provider = proxy.provider.name
+    for resource_locator in budget_resource_locators(proxy, user_profile, api_key):
         try:
-            create_charge.delay(
-                resource_locator=resource_locator,
-                charge_type=ChargeTypes.PROMPT_COMPLETION.value,
-                prompt_tokens=usage.prompt_tokens,
-                completion_tokens=usage.completion_tokens,
-                total_tokens=usage.total_tokens,
-                provider=proxy.provider.name if proxy.provider_id else None,  # type: ignore[attr-defined]
+            queue_create_charge(
+                resource_locator,
+                ChargeTypes.PROMPT_COMPLETION.value,
+                usage.prompt_tokens,
+                usage.completion_tokens,
+                usage.total_tokens,
+                provider=provider,
                 model=usage.model,
+                journal_key=journal_key,
             )
         # pylint: disable=broad-except
         except Exception as e:
             logger.error("failed to charge %s: %s", resource_locator, e)
 
 
-def budget_resource_locators(proxy: Proxy, user_profile: UserProfile) -> list[str]:
+def response_usage(content: bytes, content_type: str) -> Optional[Usage]:
+    """
+    The token usage of a whole response: a JSON body, or a whole server-sent event stream.
+
+    :param content: The response's body.
+    :param content_type: Its content type.
+    :returns: The usage, or None if it reports none.
+    """
+    if content_type.startswith("text/event-stream"):
+        reader = SSEUsageReader()
+        reader.feed(content)
+        reader.close()
+        return reader.usage or None
+    if "json" not in content_type:
+        return None
+    try:
+        usage = extract_usage(json.loads(content))
+    except (ValueError, TypeError):
+        usage = None
+    return usage
+
+
+def with_content_type(headers: list[tuple[str, str]], content_type: str) -> list[tuple[str, str]]:
+    """
+    Response headers, with their content type replaced.
+
+    :param headers: The headers.
+    :param content_type: The new content type.
+    :returns: The headers, without their own content type, followed by the new one.
+    """
+    retval = []
+    for name, value in headers:
+        if name.lower() != "content-type":
+            retval.append((name, value))
+    retval.append(("Content-Type", content_type))
+    return retval
+
+
+def budget_resource_locators(
+    proxy: Proxy, user_profile: UserProfile, api_key: Optional[SmarterAuthToken] = None
+) -> list[str]:
     """
     The record locators of everything that a request is charged to, and whose budgets it must respect.
 
     :param proxy: The Proxy.
     :param user_profile: The caller.
-    :returns: The locators of the Proxy, its Provider (if it has one), the caller, and the caller's account.
+    :param api_key: The Smarter API key that authenticated the request, or None.
+    :returns: The locators of the Proxy, its Provider (if it has one), the caller, the caller's account, and the
+        API key (if there is one).
     """
     retval = [proxy.record_locator]
     if proxy.provider_id:  # type: ignore[attr-defined]
         retval.append(proxy.provider.record_locator)
     retval.extend([user_profile.record_locator, user_profile.account.record_locator])
+    if api_key is not None:
+        retval.append(api_key.record_locator)
     return retval
 
 
-def check_budget(proxy: Proxy, user_profile: UserProfile) -> None:
+def check_budget(proxy: Proxy, user_profile: UserProfile, api_key: Optional[SmarterAuthToken] = None) -> None:
     """
-    Refuse the request if a budget's resource lock forbids charges to the Proxy, its Provider, the caller, or their account.
+    Refuse the request if a budget's resource lock forbids charges to the Proxy, its Provider, the caller, their account, or the API key.
 
-    :raises ProxyBudgetExceeded: if one does.
+    :param proxy: The Proxy.
+    :param user_profile: The caller.
+    :param api_key: The Smarter API key that authenticated the request, or None.
+    :raises ProxyBudgetExceededError: if one does.
     """
+    locators = budget_resource_locators(proxy, user_profile, api_key)
     try:
-        charge_authorization(budget_resource_locators(proxy, user_profile), ChargeTypes.PROMPT_COMPLETION.value)
-    except SmarterChargeAuthorizationFailed as e:
-        raise ProxyBudgetExceeded(f"Proxy {proxy.name}: a budget forbids more charges. {e.message}") from e
+        charge_authorization(locators, ChargeTypes.PROMPT_COMPLETION.value)
+    except SmarterChargeAuthorizationError as e:
+        raise ProxyBudgetExceededError(f"Proxy {proxy.name}: a budget forbids more charges. {e.message}") from e
 
 
 ###############################################################################
@@ -410,11 +512,22 @@ class ProxyForwarder:
 
     :param proxy: The Proxy, e.g. from :func:`resolve_proxy`.
     :param user_profile: The caller, who is charged for the request.
+    :param smarter_api_key: The Smarter API key that authenticated the request, which is also charged, and whose
+        budgets it must respect; None in the web console, which authenticates by session.
     """
 
-    def __init__(self, proxy: Proxy, user_profile: UserProfile):
+    def __init__(self, proxy: Proxy, user_profile: UserProfile, smarter_api_key: Optional[SmarterAuthToken] = None):
         self.proxy = proxy
         self.user_profile = user_profile
+        self.smarter_api_key = smarter_api_key
+        self.query_string = ""
+        self.request_body = b""
+        # chosen by forward(): the key of the request's journal entry, which its charges carry. It is passed on
+        # explicitly, not through smarter.lib.journal.context, because a stream is charged and journaled after
+        # forward() has returned.
+        self.journal_key: Optional[str] = None
+        # replaced by forward(), once it knows the request's path.
+        self.screen = ProxyGuardrailScreen(proxy, user_profile, smarter_api_key)
 
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} proxy={self.proxy.name} user_profile={self.user_profile}>"
@@ -448,6 +561,12 @@ class ProxyForwarder:
             raise ProxyConfigurationError(f"Proxy {self.proxy.name}: its API key Secret {secret.name} is empty.")
         return value
 
+    def api_key_locator(self) -> str:
+        """The record locator of the Smarter API key that sent the request, or empty, for its journal entry."""
+        if self.smarter_api_key is None:
+            return ""
+        return self.smarter_api_key.record_locator
+
     def check(self, path: str) -> str:
         """
         Check that the request may be forwarded, and return the provider's URL of the path.
@@ -456,15 +575,15 @@ class ProxyForwarder:
         """
         proxy = self.proxy
         if not proxy.is_active:
-            raise ProxyInactive(f"Proxy {proxy.name} is inactive.")
+            raise ProxyInactiveError(f"Proxy {proxy.name} is inactive.")
         if not proxy.is_path_allowed(path):
             allowed = ", ".join(proxy.allowed_paths or [])
-            raise ProxyPathNotAllowed(f"Proxy {proxy.name} does not allow the path '{path}'. Allowed: {allowed}.")
+            raise ProxyPathNotAllowedError(f"Proxy {proxy.name} does not allow the path '{path}'. Allowed: {allowed}.")
         url = proxy.upstream_url(path)
         if not url or not proxy.upstream_base_url:
             raise ProxyConfigurationError(f"Proxy {proxy.name} has no base URL, and neither does its provider.")
         check_upstream_host(proxy)
-        check_budget(proxy, self.user_profile)
+        check_budget(proxy, self.user_profile, self.smarter_api_key)
         return url
 
     def forward(
@@ -478,19 +597,29 @@ class ProxyForwarder:
         :param query_string: The request's query string, which is forwarded as it is.
         :param headers: The request's headers.
         :param body: The request's body, which is forwarded as it is.
-        :raises ProxyError: if the request is refused, or the provider cannot be reached. A
-            provider's error response is not an exception: it is returned as it is.
+        :raises ProxyError: if the request is refused, e.g. by a guardrail, or the provider cannot be
+            reached. A provider's error response is not an exception: it is returned as it is.
         """
         started = time.monotonic()
+        self.query_string = query_string
+        self.request_body = body
+        self.journal_key = None
+        if journal_is_enabled():
+            self.journal_key = new_journal_key()
+        self.screen = ProxyGuardrailScreen(self.proxy, self.user_profile, self.smarter_api_key, path)
         try:
             url = self.check(path)
+            body = self.screen_request(body)
             if query_string:
                 url = f"{url}?{query_string}"
             request_headers = forwarded_request_headers(self.proxy, headers, self.api_key())
+            # trust_env=False: the environment's proxy settings would send the request past the transport, which
+            # applies them itself to the requests that the app sends.
             client = httpx.Client(
                 transport=get_transport(),
                 timeout=httpx.Timeout(float(self.proxy.timeout), connect=CONNECT_TIMEOUT),
                 follow_redirects=False,
+                trust_env=False,
             )
         except ProxyError as e:
             self._failed(method, path, e, started)
@@ -501,7 +630,7 @@ class ProxyForwarder:
             )
         except httpx.TimeoutException as e:
             client.close()
-            error: ProxyError = ProxyUpstreamTimeout(
+            error: ProxyError = ProxyUpstreamTimeoutError(
                 f"Proxy {self.proxy.name}: the provider did not respond in time: {e}"
             )
             self._failed(method, path, error, started)
@@ -513,42 +642,101 @@ class ProxyForwarder:
             raise error from e
 
         headers_out = returned_response_headers(self.proxy, upstream.headers)
-        if upstream.headers.get("content-type", "").startswith("text/event-stream"):
+        content_type = upstream.headers.get("content-type", "")
+        is_stream = content_type.startswith("text/event-stream")
+        if is_stream and not self.screen.screens_response(upstream.status_code):
             response: HttpResponseBase = StreamingHttpResponse(
                 stream_asynchronously(self._stream(client, upstream, method, path, started)),
                 status=upstream.status_code,
             )
         else:
-            try:
-                content = upstream.read()
-            except httpx.HTTPError as e:
-                error = ProxyUpstreamError(f"Proxy {self.proxy.name}: the provider's response was interrupted: {e}")
-                self._failed(method, path, error, started)
-                raise error from e
-            finally:
-                upstream.close()
-                client.close()
-            usage = None
-            if "json" in upstream.headers.get("content-type", ""):
-                try:
-                    usage = extract_usage(json.loads(content))
-                except (ValueError, TypeError):
-                    usage = None
-            self._completed(method, path, upstream.status_code, usage, started)
-            response = HttpResponse(content, status=upstream.status_code)
+            response, blocked = self._read_whole(client, upstream, method, path, started)
+            if blocked:
+                headers_out = with_content_type(headers_out, "application/json")
         # Django's default content type is replaced by the provider's.
         del response.headers["Content-Type"]
         _set_headers(response, headers_out)
         return response
 
+    def screen_request(self, body: bytes) -> bytes:
+        """
+        Run the Proxy's input guardrails on the request, and charge their LLM calls.
+
+        :param body: The request's body.
+        :returns: The body to send, which the guardrails may have redacted. It is also the body that is journaled.
+        :raises ProxyGuardrailBlockedError: if a guardrail blocked the request.
+        """
+        try:
+            screened = self.screen.screen_request(body)
+        finally:
+            self.charge_guardrails()
+        self.request_body = screened
+        return screened
+
+    def charge_guardrails(self) -> None:
+        """
+        Journal and charge the guardrails' LLM calls, e.g. an LLM judge's.
+
+        Each is charged to its Guardrail, the Provider that it called, the Proxy, the caller, their account and the
+        API key, with a journal entry of its own. See :mod:`smarter.apps.guardrail.services.charges`.
+        """
+        charge_guardrail_usage(
+            self.screen.take_usage(), self.user_profile, self.proxy.record_locator, self.smarter_api_key
+        )
+
+    def _read_whole(
+        self, client: httpx.Client, upstream: httpx.Response, method: str, path: str, started: float
+    ) -> tuple[HttpResponse, bool]:
+        """
+        Read the provider's whole response, screen it with the Proxy's output guardrails, and charge and journal it.
+
+        :param client: The HTTP client, which is closed.
+        :param upstream: The provider's response, which is closed.
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param started: When the request started, from :func:`time.monotonic`.
+        :returns: The response to return, and whether a guardrail blocked it, in which case its body is the error,
+            in JSON.
+        :raises ProxyUpstreamError: if the provider's response was interrupted.
+        """
+        content_type = upstream.headers.get("content-type", "")
+        try:
+            content = upstream.read()
+        except httpx.HTTPError as e:
+            error = ProxyUpstreamError(f"Proxy {self.proxy.name}: the provider's response was interrupted: {e}")
+            self._failed(method, path, error, started)
+            raise error from e
+        finally:
+            upstream.close()
+            client.close()
+        usage = response_usage(content, content_type)
+        status = upstream.status_code
+        blocked = False
+        if self.screen.screens_response(status):
+            screened = self.screen.screen_response(content, content_type)
+            self.charge_guardrails()
+            content = screened.content
+            if screened.blocked is not None:
+                blocked = True
+                content = json.dumps(screened.blocked.to_dict()).encode()
+                status = int(screened.blocked.status)
+                content_type = "application/json"
+        captured = BodyCapture(self.proxy.journal_bodies)
+        captured.feed(content)
+        self._completed(method, path, status, usage, started, captured, content_type)
+        response = HttpResponse(content, status=status)
+        return response, blocked
+
     def _stream(
         self, client: httpx.Client, upstream: httpx.Response, method: str, path: str, started: float
     ) -> Iterator[bytes]:
-        """Return the provider's event stream as it arrives, and charge its usage when it ends."""
+        """Return the provider's event stream as it arrives, and charge and journal it when it ends."""
         reader = SSEUsageReader()
+        captured = BodyCapture(self.proxy.journal_bodies)
         try:
             for chunk in upstream.iter_bytes():
                 reader.feed(chunk)
+                captured.feed(chunk)
                 yield chunk
         except httpx.HTTPError as e:
             logger.warning(
@@ -560,12 +748,55 @@ class ProxyForwarder:
             upstream.close()
             client.close()
             reader.close()
-            self._completed(method, path, upstream.status_code, reader.usage or None, started)
+            content_type = upstream.headers.get("content-type", "")
+            self._completed(method, path, upstream.status_code, reader.usage or None, started, captured, content_type)
 
-    def _completed(self, method: str, path: str, status: int, usage: Optional[Usage], started: float) -> None:
+    def _completed(
+        self,
+        method: str,
+        path: str,
+        status: int,
+        usage: Optional[Usage],
+        started: float,
+        captured: BodyCapture,
+        content_type: str,
+    ) -> None:
+        """
+        Charge the usage of a request that the provider answered, journal it, and send.
+
+        ``proxy_request_completed``.
+
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param status: The provider's HTTP status.
+        :param usage: The token usage that the response reported, or None.
+        :param started: When the request started, from :func:`time.monotonic`.
+        :param captured: The response's body, as far as the journal keeps it.
+        :param content_type: The response's content type.
+        """
         elapsed = time.monotonic() - started
         if usage:
-            record_charges(self.proxy, self.user_profile, usage)
+            record_charges(self.proxy, self.user_profile, usage, self.smarter_api_key, journal_key=self.journal_key)
+        response: SmarterDictType = {
+            "status": status,
+            "elapsed": round(elapsed, 3),
+            "contentType": content_type,
+            "usage": usage.as_dict() if usage else None,
+        }
+        if captured.enabled:
+            response["body"] = journal_response_body(captured.body, content_type, captured.size)
+        journal_proxy_request(
+            self.proxy,
+            self.user_profile,
+            method,
+            path,
+            query_string=self.query_string,
+            request_body=self.request_body,
+            status=status,
+            response=response,
+            key=self.journal_key,
+            api_key_locator=self.api_key_locator(),
+        )
         proxy_request_completed.send(
             sender=self.__class__,
             proxy=self.proxy,
@@ -578,6 +809,27 @@ class ProxyForwarder:
         )
 
     def _failed(self, method: str, path: str, error: ProxyError, started: float) -> None:
+        """
+        Journal a request that the Proxy refused, or could not forward, and send ``proxy_request_failed``.
+
+        :param method: The HTTP method.
+        :param path: The path, relative to the Proxy's base URL.
+        :param error: The error.
+        :param started: When the request started, from :func:`time.monotonic`.
+        """
+        elapsed = time.monotonic() - started
+        journal_proxy_request(
+            self.proxy,
+            self.user_profile,
+            method,
+            path,
+            query_string=self.query_string,
+            request_body=self.request_body,
+            status=int(error.status),
+            response=journal_error(error, elapsed),
+            key=self.journal_key,
+            api_key_locator=self.api_key_locator(),
+        )
         proxy_request_failed.send(
             sender=self.__class__,
             proxy=self.proxy,
@@ -585,7 +837,7 @@ class ProxyForwarder:
             method=method,
             path=path,
             error=error,
-            elapsed=time.monotonic() - started,
+            elapsed=elapsed,
         )
 
 
@@ -643,6 +895,8 @@ __all__ = [
     "proxies_for",
     "record_charges",
     "resolve_proxy",
+    "response_usage",
     "returned_response_headers",
     "stream_asynchronously",
+    "with_content_type",
 ]

@@ -1,14 +1,13 @@
 """Test :mod:`smarter.apps.prompt.contract.builders`."""
 
-import json
 import os
 from http import HTTPStatus
 
 from django.test import RequestFactory
 
 from smarter.apps.prompt.contract.builders import (
-    PromptChatApiErrorLLMProvider,
-    PromptChatApiErrorNotFound,
+    PromptChatApiLLMProviderError,
+    PromptChatApiNotFoundError,
     chat_error_response,
     prompt_result_v2,
     requested_contract,
@@ -16,6 +15,7 @@ from smarter.apps.prompt.contract.builders import (
 )
 from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V1, CHAT_CONTRACT_V2
 from smarter.apps.prompt.contract.models import PromptChatApiPromptResponse
+from smarter.lib import json
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -69,13 +69,13 @@ class TestContractBuilders(SmarterTestBase):
     def test_chat_error_response_has_no_stack_trace(self):
         response = chat_error_response(
             RequestFactory().post("/config/"),
-            PromptChatApiErrorNotFound("LLMClient not found."),
+            PromptChatApiNotFoundError("LLMClient not found."),
             thing=SmarterJournalThings(SmarterJournalThings.PROMPT_CONFIG),
             command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT_CONFIG),
         )
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
         error = json.loads(response.content)["error"]
-        self.assertEqual(error["errorClass"], "PromptChatApiErrorNotFound")
+        self.assertEqual(error["errorClass"], "PromptChatApiNotFoundError")
         self.assertEqual(error["description"], "LLMClient not found.")
         self.assertEqual(error["status"], HTTPStatus.NOT_FOUND)
         self.assertNotIn("stacktrace", error)
@@ -116,7 +116,7 @@ class TestContractBuilders(SmarterTestBase):
         data, error, status = prompt_result_v2(self.lambda_response("failure"))
         self.assertEqual(status, HTTPStatus.UNAUTHORIZED)
         assert error is not None
-        self.assertEqual(error["errorClass"], PromptChatApiErrorLLMProvider.__name__)
+        self.assertEqual(error["errorClass"], PromptChatApiLLMProviderError.__name__)
         self.assertEqual(error["description"], "Incorrect API key provided.")
         self.assertEqual(data["status"], HTTPStatus.UNAUTHORIZED)
         self.assertEqual(data["messages"][0]["role"], "smarter_error")

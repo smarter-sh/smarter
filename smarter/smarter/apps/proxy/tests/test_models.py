@@ -154,3 +154,27 @@ class TestProxyModel(ProxyTestBase):
         proxy.refresh_from_db()
         self.assertEqual(proxy.name, "test_model_renamed")
         self.assertEqual(proxy.url, "/api/v1/proxy/test_model_renamed/")
+
+
+class TestProxyCustomHost(ProxyTestBase):
+    """A Proxy's custom host is <name>.<domain>, once its domain is verified."""
+
+    def test_custom_host(self):
+        domain = self.custom_domain("llm.models-test.example.org")
+        proxy = self.proxy("test_models_Proxy", custom_domain=domain)
+        self.assertEqual(proxy.custom_host_name, "test-models-proxy.llm.models-test.example.org")
+        self.assertEqual(proxy.custom_host, proxy.custom_host_name)
+        self.assertEqual(proxy.custom_url, f"http://{proxy.custom_host}/")
+
+    def test_unverified(self):
+        domain = self.custom_domain("llm.models-unverified.example.org", verified=False)
+        proxy = self.proxy("test_models_unverified", custom_domain=domain)
+        self.assertEqual(proxy.custom_host_name, "test-models-unverified.llm.models-unverified.example.org")
+        self.assertIsNone(proxy.custom_host)
+        self.assertIsNone(proxy.custom_url)
+
+    def test_no_custom_domain(self):
+        proxy = self.proxy("test_models_plain")
+        self.assertIsNone(proxy.custom_host_name)
+        self.assertIsNone(proxy.custom_host)
+        self.assertIsNone(proxy.custom_url)

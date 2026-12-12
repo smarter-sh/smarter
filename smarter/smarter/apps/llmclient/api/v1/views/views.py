@@ -16,6 +16,8 @@ from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.serializers import CustomDomainSerializer
 from smarter.apps.llmclient.contract.models import (
     LLMClientApiCustomDomain,
     LLMClientApiExtension,
@@ -26,18 +28,16 @@ from smarter.apps.llmclient.contract.models import (
 from smarter.apps.llmclient.models import (
     LLMClient,
     LLMClientAPIKey,
-    LLMClientCustomDomain,
     LLMClientExtensions,
     LLMClientPlugin,
 )
 from smarter.apps.llmclient.serializers import (
     LLMClientAPIKeySerializer,
-    LLMClientCustomDomainSerializer,
     LLMClientExtensionsSerializer,
     LLMClientPluginSerializer,
     LLMClientSerializer,
 )
-from smarter.apps.llmclient.tasks.deploy_custom_api import deploy_custom_api
+from smarter.apps.llmclient.tasks.queue import queue_deploy_custom_api
 from smarter.apps.llmtool.manifest.controller import SAMPluginControllerError
 from smarter.lib import json, logging
 from smarter.lib.django.http.client_errors import (
@@ -539,14 +539,14 @@ class LLMClientAPIKeyListView(ListViewBase):
 
 
 ###############################################################################
-# LLMClientCustomDomain views
+# CustomDomain views
 ###############################################################################
 
 
 class LLMClientCustomDomainView(ViewBase):
-    """LLMClientCustomDomain view for smarter api."""
+    """CustomDomain view for smarter api."""
 
-    serializer_class = LLMClientCustomDomainSerializer
+    serializer_class = CustomDomainSerializer
 
     def get(self, request: Request, llmclient_id: int, customdomain_id: int):
         """
@@ -554,11 +554,11 @@ class LLMClientCustomDomainView(ViewBase):
 
         :param request: The request.
         :param llmclient_id: The id of the LLMClient.
-        :param customdomain_id: The id of the LLMClientCustomDomain.
+        :param customdomain_id: The id of the CustomDomain.
         :returns: The custom domain's json, or 404 if the LLMClient does not use that domain.
         """
         llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
-        custom_domain = get_object_or_404(LLMClientCustomDomain, pk=customdomain_id, llmclient=llmclient)
+        custom_domain = get_object_or_404(CustomDomain, pk=customdomain_id, llmclient=llmclient)
         return Response(
             LLMClientApiCustomDomain.from_model(custom_domain).model_dump(mode="json"), status=HTTPStatus.OK
         )
@@ -567,16 +567,16 @@ class LLMClientCustomDomainView(ViewBase):
         """
         Attach the custom domain to the LLMClient, through LLMClient.custom_domain.
 
-        If the LLMClient is deployed and the domain is verified, queues
-        :func:`~smarter.apps.llmclient.tasks.deploy_custom_api` to serve it on its custom host.
+        If the LLMClient is deployed and the domain is verified, it is then served on its custom host
+        (:func:`~smarter.apps.llmclient.tasks.queue.queue_deploy_custom_api`).
 
         :param request: The request.
         :param llmclient_id: The id of the LLMClient, which must belong to the user's account.
-        :param customdomain_id: The id of the LLMClientCustomDomain.
+        :param customdomain_id: The id of the CustomDomain.
         :returns: A redirect to the request's url, or a 409 response if another LLMClient uses the domain.
         """
         llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
-        custom_domain = get_object_or_404(LLMClientCustomDomain, pk=customdomain_id)
+        custom_domain = get_object_or_404(CustomDomain, pk=customdomain_id)
         # LLMClient.custom_domain is one-to-one, so a domain belongs to at most one LLMClient.
         if LLMClient.objects.filter(custom_domain=custom_domain).exclude(pk=llmclient.pk).exists():
             return JsonResponse(
@@ -586,8 +586,7 @@ class LLMClientCustomDomainView(ViewBase):
         llmclient.custom_domain = custom_domain
         llmclient.save(update_fields=["custom_domain"])
         # a deployed llmclient is served on its custom host once its custom domain is verified.
-        if llmclient.deployed and custom_domain.is_verified:
-            deploy_custom_api.delay(llmclient_id=llmclient.id)
+        queue_deploy_custom_api(llmclient)
         return HttpResponseRedirect(request.path_info)
 
     def delete(self, request: Request, llmclient_id: int, customdomain_id: int):
@@ -607,21 +606,21 @@ class LLMClientCustomDomainView(ViewBase):
 
 
 class LLMClientCustomDomainListView(ListViewBase):
-    """LLMClientCustomDomain list view for smarter api."""
+    """CustomDomain list view for smarter api."""
 
-    serializer_class = LLMClientCustomDomainSerializer
+    serializer_class = CustomDomainSerializer
     contract_model = LLMClientApiCustomDomain
 
     def get_queryset(self, *args, **kwargs):
         """
         Return the custom domain of the account's LLMClient named by the url's ``llmclient_id``.
 
-        :returns: The LLMClientCustomDomain rows, zero or one.
+        :returns: The CustomDomain rows, zero or one.
         :raises Http404: when the account has no such LLMClient.
         """
         llmclient_id = self.kwargs.get("llmclient_id")
         llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
-        return LLMClientCustomDomain.objects.filter(llmclient=llmclient)
+        return CustomDomain.objects.filter(llmclient=llmclient)
 
 
 ###############################################################################

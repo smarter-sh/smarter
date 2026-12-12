@@ -140,6 +140,35 @@
           "description": "Proxy.spec.baseUrl[str]: the base URL of the provider's API, e.g. https://api.openai.com/v1/. Defaults to the Provider's base URL.",
           "title": "Baseurl"
         },
+        "customDomain": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Proxy.spec.customDomain[str]: the name of a CustomDomain of the owner's account, e.g. llm_example_com, on which the Proxy is also served once the domain is verified, at https://<name>.<domain>/, e.g. https://openai.llm.example.com/, whose root is the provider's base URL. Several Proxies may share a domain. Leave it out to serve the Proxy only at /api/v1/proxy/<name>/.",
+          "title": "Customdomain"
+        },
+        "guardrails": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Proxy.spec.guardrails[list]. Optional. The names of the Guardrails that screen the requests that the Proxy relays, and the provider's answers. Example: ['pii_redaction_input']. Each must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. Input guardrails run on the caller's latest message before it is sent to the provider: a block is refused, in the provider API's own error format, and never reaches the provider. Output guardrails run on the answer before it is returned, streamed or not: a streamed answer is then read whole before any of it is returned. Only the conversation APIs are screened: chat/completions, completions, responses, messages and Gemini's generateContent.",
+          "title": "Guardrails"
+        },
         "headers": {
           "additionalProperties": {
             "type": "string"
@@ -152,6 +181,12 @@
           "default": true,
           "description": "Proxy.spec.isActive[bool]: inactive Proxy refuse every request.",
           "title": "Isactive",
+          "type": "boolean"
+        },
+        "journalBodies": {
+          "default": true,
+          "description": "Proxy.spec.journalBodies[bool]: whether the journal entry of each forwarded request keeps the request's and the response's bodies, i.e. the prompts and the completions, with their credentials redacted. Set it to false to keep only the method, path, status and token usage.",
+          "title": "Journalbodies",
           "type": "boolean"
         },
         "provider": {
@@ -278,7 +313,7 @@
             }
           ],
           "default": null,
-          "description": "Proxy.status.url: The URL of the Proxy's passthrough endpoint, to use as the base URL of the provider's SDK. Read only.",
+          "description": "Proxy.status.url: The URL of the Proxy's passthrough endpoint, to use as the base URL of the provider's SDK: https://<name>.<domain>/ once spec.customDomain is verified, else /api/v1/proxy/<name>/ on the platform. Read only.",
           "title": "Url"
         },
         "username": {

@@ -2,6 +2,7 @@
 """Test SAMStaticPluginBroker."""
 
 import os
+from unittest.mock import PropertyMock, patch
 
 from django.http import HttpRequest
 from pydantic_core import ValidationError
@@ -17,7 +18,8 @@ from smarter.apps.llmtool.models import PluginDataStatic, PluginMeta
 from smarter.apps.llmtool.plugin.static import StaticPlugin
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotImplemented,
+    SAMBrokerNotImplementedError,
+    SAMBrokerPermissionError,
 )
 from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
@@ -326,22 +328,65 @@ class TestSmarterStaticPluginBroker(PluginBrokerEdgeCasesMixin, TestSAMBrokerBas
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
         self.assertFalse(PluginMeta.objects.filter(user_profile=self.user_profile, name=name).exists())
 
+    def plugin_name(self) -> str:
+        """Return the name of this test's plugin, and delete every plugin of that name after the test."""
+        name = self.manifest_data["metadata"]["name"]
+        PluginMeta.objects.filter(name=name).delete()
+        self.addCleanup(PluginMeta.objects.filter(name=name).delete)
+        return name
+
+    def as_non_admin(self):
+        """Return a context in which every broker acts for the user who doesn't administer the account."""
+        return patch.multiple(
+            SAMStaticPluginBroker,
+            user=PropertyMock(return_value=self.non_admin_user),
+            user_profile=PropertyMock(return_value=self.non_admin_user_profile),
+        )
+
+    def test_a_user_who_is_not_an_admin_may_apply_and_delete_their_own_plugin(self):
+        """A user who doesn't administer the account applies, then deletes, their own plugin."""
+        name = self.plugin_name()
+        with self.as_non_admin():
+            broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+            response = broker.apply(self.request, **self.kwargs)
+            self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+            plugin_meta = PluginMeta.objects.get(name=name)
+            self.assertEqual(plugin_meta.user_profile, self.non_admin_user_profile)
+
+            broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+            response = broker.delete(self.request, **self.kwargs)
+            self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        self.assertFalse(PluginMeta.objects.filter(name=name).exists())
+
+    def test_a_user_who_is_not_an_admin_cannot_change_another_users_plugin(self):
+        """A user who doesn't administer the account can't apply or delete a plugin that someone else owns."""
+        name = self.plugin_name()
+        response = self.broker.apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        with self.as_non_admin():
+            for command in ("apply", "delete"):
+                broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+                with self.subTest(command=command), self.assertRaises(SAMBrokerPermissionError):
+                    getattr(broker, command)(self.request, **self.kwargs)
+        plugin_meta = PluginMeta.objects.get(name=name)
+        self.assertEqual(plugin_meta.user_profile, self.user_profile)
+
     def test_deploy(self):
         """Test that deploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
         """Test that undeploy() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
         """Test that prompt() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_logs_returns_ok(self):
         """Test that logs() raises NotImplementedError."""
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)

@@ -11,7 +11,7 @@ system error". :func:`support_snapshot` gathers, for one email address:
   Smarter accounts that they belong to (:func:`account_state`).
 - **their failed sign-ins** of the last 72 hours, from the pod logs. The platform never logs the email
   address that someone typed: it logs a keyed hash of it,
-  :func:`~smarter.apps.account.login_audit.login_identity`, with the reason, e.g.
+  :func:`~smarter.apps.account.auth.login_audit.login_identity`, with the reason, e.g.
   ``reason=wrong_password``. This module computes the same hash, and searches the logs for it
   (:func:`failed_sign_ins`).
 - **their recent failed requests**, from the journal, which records every api call and chat prompt
@@ -43,12 +43,15 @@ from django.conf import settings
 from pydantic import JsonValue
 from social_django.models import UserSocialAuth
 
-from smarter.apps.account.login_audit import LoginFailure, login_identity
+from smarter.apps.account.auth.login_audit import LoginFailure, login_identity
 from smarter.apps.account.models import User, UserProfile
 from smarter.apps.infrastructure.exceptions import SmarterInfrastructureError
 from smarter.apps.infrastructure.services import infrastructure
-from smarter.apps.infrastructure.services.logs import LOG_RETENTION, LogQuery
+from smarter.apps.infrastructure.services.logs import LogQuery
 from smarter.lib.journal.models import SAMJournal
+
+SIGN_IN_PERIOD = timedelta(hours=72)
+"""How far back a snapshot reads failed sign-ins: the recent ones that explain a problem today, not the log store's whole retention."""
 
 MAX_FAILED_REQUESTS = 15
 """The most failed requests that a snapshot lists, newest first."""
@@ -60,7 +63,7 @@ MAX_SIGN_IN_LINES = 500
 """The most log lines of failed sign-ins that a snapshot reads."""
 
 REASON = re.compile(r"reason=(?P<reason>[a-z_]+)")
-"""The reason of a failed sign-in, in the line that :func:`~smarter.apps.account.login_audit.log_login_failure` writes."""
+"""The reason of a failed sign-in, in the line that :func:`~smarter.apps.account.auth.login_audit.log_login_failure` writes."""
 
 MULTITENANT_BACKEND = "smarter.lib.social_core.backends.multitenant.DjangoModelBackendMultitenant"
 """The sign-in backend of a hosted platform, which also requires an active subscription."""
@@ -228,7 +231,7 @@ def failed_sign_ins(snapshot: SupportSnapshot) -> None:
     Add the failed sign-ins of the last 72 hours with the snapshot's email address to the snapshot.
 
     The logs hold the keyed hash of the address that was typed,
-    :func:`~smarter.apps.account.login_audit.login_identity`, never the address, so the search is for
+    :func:`~smarter.apps.account.auth.login_audit.login_identity`, never the address, so the search is for
     ``identity=<hash>``. Each line names its reason, e.g. ``reason=wrong_password``, which is counted.
     A log store that cannot be read is named in the snapshot's errors.
 
@@ -240,7 +243,7 @@ def failed_sign_ins(snapshot: SupportSnapshot) -> None:
     """
     identity = login_identity(snapshot.email)
     query = LogQuery.last(
-        LOG_RETENTION,
+        SIGN_IN_PERIOD,
         components=("smarter",),
         contains=(f"identity={identity}",),
         limit=MAX_SIGN_IN_LINES,
@@ -386,6 +389,7 @@ def hints(snapshot: SupportSnapshot) -> list[str]:
 
 
 __all__ = [
+    "SIGN_IN_PERIOD",
     "AccountState",
     "FailedRequest",
     "SupportSnapshot",

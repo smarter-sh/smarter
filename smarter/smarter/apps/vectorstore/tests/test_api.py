@@ -16,7 +16,9 @@ from smarter.apps.llmtool.plugin.safe_http import SafeResponse
 from smarter.apps.vectorstore import sources
 from smarter.apps.vectorstore.api.v1 import views
 from smarter.apps.vectorstore.api.v1.urls import VectorstoreApiV1ReverseViews as Names
+from smarter.apps.vectorstore.enum import VectorstoreQueuedMessage
 from smarter.apps.vectorstore.models import VectorstoreDocument, VectorstoreMeta
+from smarter.apps.vectorstore.tasks import vectorstore as vectorstore_tasks
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
@@ -57,8 +59,7 @@ class TestVectorstoreApi(VectorstoreTestBase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.delay = patch("smarter.apps.vectorstore.tasks.load_vectorstore_document.delay").start()
-        self.addCleanup(patch.stopall)
+        self.delay = self.load_task
         self.client = APIClient()
         self.client.force_login(self.admin_user)
         self.addCleanup(self.client.logout)
@@ -115,13 +116,12 @@ class TestVectorstoreApi(VectorstoreTestBase):
         self.assertEqual(len(listed), 3)
         document = VectorstoreDocument.objects.filter(vectorstore=self.vectorstore).first()
         assert document is not None
-        with patch("smarter.apps.vectorstore.tasks.delete_vectorstore_document.delay") as delete:
-            self.request(
-                "delete",
-                url(Names.document_by_hashed_id, hashed_id=self.vectorstore.hashed_id, document_id=document.pk),
-                status=HTTPStatus.ACCEPTED,
-            )
-        delete.assert_called_once_with(document.pk)
+        self.request(
+            "delete",
+            url(Names.document_by_hashed_id, hashed_id=self.vectorstore.hashed_id, document_id=document.pk),
+            status=HTTPStatus.ACCEPTED,
+        )
+        self.delete_task.assert_called_once_with(document.pk)
 
     def test_owner_only(self):
         """Test that only the owner may add documents, deploy, or take snapshots; others may search."""
@@ -167,9 +167,12 @@ class TestVectorstoreApi(VectorstoreTestBase):
 
     def test_undeploy_and_deploy(self):
         hashed_id = self.vectorstore.hashed_id
-        self.assertEqual(
-            self.request("post", url(Names.undeploy_by_hashed_id, hashed_id=hashed_id))["status"], "stopped"
+        undeployed = self.request(
+            "post", url(Names.undeploy_by_hashed_id, hashed_id=hashed_id), status=HTTPStatus.ACCEPTED
         )
+        self.assertEqual(undeployed["statusMessage"], VectorstoreQueuedMessage.UNDEPLOY.value)
+        self.undeploy_task.assert_called_once_with(self.vectorstore.pk)
+        self.assertEqual(vectorstore_tasks.undeploy_vectorstore(self.vectorstore.pk), "stopped")
         data = self.request("post", url(Names.deploy_by_hashed_id, hashed_id=hashed_id), status=HTTPStatus.ACCEPTED)
         self.assertEqual(data["status"], "provisioning")
         self.assertEqual([c["type"] for c in data["conditions"]], ["Credentials", "Index"])

@@ -204,6 +204,9 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
     guardrail_name: str = Field(..., description="The Guardrail's name, kept if it is deleted.")
     llmclient: Optional[str] = Field(None, description="The name of the LLMClient whose prompt triggered it.")
     session_key: Optional[str] = Field(None, description="The chat session.")
+    proxy: Optional[str] = Field(
+        None, description="The name of the Proxy whose relayed request, or its answer, triggered it."
+    )
     stage: GuardrailApiStage = Field(..., description="Where it triggered: the user's message, or the LLM's reply.")
     category: GuardrailApiCategory
     strategy: GuardrailApiStrategy
@@ -222,7 +225,7 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
         """
         The contract's model of a Guardrail's event.
 
-        :param event: The row, whose ``llmclient`` should be fetched with it.
+        :param event: The row, whose ``llmclient`` and ``proxy`` should be fetched with it.
         :type event: smarter.apps.guardrail.models.GuardrailEvent
         :returns: The model.
         :rtype: GuardrailApiEvent
@@ -235,6 +238,7 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
             guardrail_name=event.guardrail_name,
             llmclient=event.llmclient.name if event.llmclient else None,
             session_key=event.session_key,
+            proxy=event.proxy.name if event.proxy else None,
             stage=event.stage,  # type: ignore[arg-type]
             category=event.category,  # type: ignore[arg-type]
             strategy=event.strategy,  # type: ignore[arg-type]

@@ -98,7 +98,7 @@ def email_or_none(email: object) -> Optional[str]:
     return stripped
 
 
-class SubscriptionStatusUnavailable(Exception):
+class SubscriptionStatusUnavailableError(Exception):
     """The Account Manager's subscription status endpoint answered with a server error."""
 
 
@@ -116,7 +116,7 @@ def subscription_status_code(username: str, email: Optional[str] = None) -> int:
     :param email: The user's email address, or None. Also part of the cache key.
     :returns: The http status code, 200 or a 4xx.
     :raises requests.RequestException: If the endpoint can't be reached.
-    :raises SubscriptionStatusUnavailable: If the endpoint answers with a 5xx status.
+    :raises SubscriptionStatusUnavailableError: If the endpoint answers with a 5xx status.
     """
     headers = subscription_status_headers(username, email)
     response = requests.get(SUBSCRIPTION_STATUS_API_URL, headers=headers, timeout=5)
@@ -127,7 +127,7 @@ def subscription_status_code(username: str, email: Optional[str] = None) -> int:
         status_code,
     )
     if status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
-        raise SubscriptionStatusUnavailable(f"subscription status api answered {status_code}")
+        raise SubscriptionStatusUnavailableError(f"subscription status api answered {status_code}")
     return status_code
 
 
@@ -138,7 +138,8 @@ def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
     Returns True if the subscription is active, False otherwise. Superusers, and every user
     while multitenant authentication is off, pass without a call. When the status can't be
     checked, it fails open and returns True, to avoid blocking access due to transient issues.
-    Only the endpoint's answer is cached, by :func:`subscription_status_code`.
+    Only the endpoint's answer is cached, by :func:`subscription_status_code`. The two early
+    returns don't name the user in the log: a username is often a person's name.
 
     :param username: The user's username.
     :param email: The user's email address, or None. The Account Manager requires it from a platform
@@ -148,8 +149,7 @@ def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
     # check to see if multitenant authentication is enabled
     if not switch_is_active(SmarterWaffleSwitches.ENABLE_MULTITENANT_AUTHENTICATION):
         logger.info(
-            "Multitenant authentication is disabled; skipping payment status check for user %s. You can enable multitenant authentication by activating the corresponding waffle switch in the Django admin console.",
-            username,
+            "Multitenant authentication is disabled; skipping the payment status check. You can enable multitenant authentication by activating the corresponding waffle switch in the Django admin console.",
         )
         return True
 
@@ -157,8 +157,7 @@ def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
     is_superuser = User.objects.filter(username=username, is_superuser=True, is_active=True).exists()
     if is_superuser:
         logger.info(
-            "User %s is a superuser; skipping payment status check.",
-            username,
+            "the user is a superuser; skipping the payment status check.",
         )
         return True
 
@@ -167,7 +166,7 @@ def verify_payment_status(username: str, email: Optional[str] = None) -> bool:
     except Timeout as timeout_err:
         log_status_error("Timeout", username, timeout_err)
         return True
-    except (RequestException, SubscriptionStatusUnavailable) as request_err:
+    except (RequestException, SubscriptionStatusUnavailableError) as request_err:
         log_status_error(type(request_err).__name__, username, request_err, stack_info=True)
         return True
     # pylint: disable=broad-except

@@ -35,7 +35,6 @@ delete, however many users and pages it has.
 """
 
 import functools
-import json
 import time
 from http import HTTPStatus
 from typing import (
@@ -68,7 +67,7 @@ from rest_framework import serializers
 
 from smarter.common.conf import smarter_settings
 from smarter.common.enum import SmarterResourceOwnershipFilterEnum
-from smarter.lib import logging
+from smarter.lib import json, logging
 from smarter.lib.django.pagination import (
     DEFAULT_SEARCH_FIELDS,
     DEFAULT_SORT_FIELDS,
@@ -437,8 +436,8 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
         :returns: ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``.
         """
         # pylint: disable=C0415
+        from smarter.apps.account.caching import smarter_cached_objects
         from smarter.apps.account.serializers import UserProfileSerializer
-        from smarter.apps.account.utils import smarter_cached_objects
         from smarter.lib.annotation.models import prefetch_annotations
 
         objects, pagination = paginate_queryset(

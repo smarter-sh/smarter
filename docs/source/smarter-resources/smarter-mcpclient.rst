@@ -267,6 +267,14 @@ From `mcp-clients/github.yaml <https://github.com/smarter-sh/example-manifests/b
     **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
     Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental.
 
+Usage Reports
+-------------
+
+An MCP Client reports its tool calls over time: how often an LLM called the server's tools, in which prompts, which
+of those failed, by whom, with which API key, from which LLMClient, and the tokens and cost of the LLM calls that
+called them. Its history lists the prompts that called it, newest first, and the summary lists every MCP Client that
+the user may read, unused ones too. See :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 
@@ -278,9 +286,11 @@ Technical Reference
    mcpclient/connection
    mcpclient/const
    mcpclient/exceptions
+   mcpclient/execution
    mcpclient/manifest
    mcpclient/models
    mcpclient/receivers
+   mcpclient/reports
    mcpclient/serializers
    mcpclient/signals
    mcpclient/tasks

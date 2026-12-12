@@ -1,6 +1,5 @@
 """Test :mod:`smarter.lib.journal.contract.models`."""
 
-import json
 from http import HTTPStatus
 from typing import get_args
 
@@ -10,6 +9,7 @@ from rest_framework.test import APIClient
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.common.api import SmarterApiVersions
+from smarter.lib import json
 from smarter.lib.journal.contract.models import (
     SAMJournalApiCommand,
     SAMJournalApiEntry,
@@ -132,6 +132,24 @@ class TestErrorResponse(SmarterTestBase):
     def test_description_may_be_null(self):
         error = json_object(SAMJournalApiErrorResponse(error=error_body(description=None)).dump()["error"])
         self.assertIsNone(error["description"])
+
+    def test_with_note(self):
+        """Test that with_note returns a copy whose description starts with the note."""
+        response = SAMJournalApiErrorResponse(error=error_body())
+        noted = response.with_note("Report this.")
+        self.assertEqual(noted.error.description, "Report this. a description")
+        self.assertEqual(response.error.description, "a description")
+
+    def test_with_note_without_description(self):
+        """Test that the note is the whole description of an error without one."""
+        response = SAMJournalApiErrorResponse(error=error_body(description=None))
+        self.assertEqual(response.with_note("Report this.").error.description, "Report this.")
+
+    def test_with_no_note(self):
+        """Test that no note leaves the description unchanged."""
+        response = SAMJournalApiErrorResponse(error=error_body())
+        self.assertEqual(response.with_note(None).dump(), response.dump())
+        self.assertEqual(response.with_note("").dump(), response.dump())
 
     def test_response(self):
         """Test that a complete error response, with its envelope, validates."""

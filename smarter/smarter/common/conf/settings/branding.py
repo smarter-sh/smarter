@@ -1,6 +1,7 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
 """The branding settings of the organization that operates a Smarter platform."""
 
+import zoneinfo
 from typing import Optional
 from urllib.parse import urljoin
 
@@ -10,6 +11,7 @@ from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.util import (
     before_field_validator,
     field_default,
+    has_field,
     input_value,
     with_derived_default,
 )
@@ -546,24 +548,34 @@ class BrandingSettings(BaseModel):
     indicate the timezone in which dates and times are presented to users.
     :type: str
     :default: ``"America/Denver"``
-    :raises SmarterConfigurationError: If the value is not a string.
+    :raises SmarterConfigurationError: If the value is not a string, or not an IANA timezone.
     """
 
     @before_field_validator("platform_branding_timezone")
     def validate_platform_branding_timezone(cls, v: Optional[str]) -> str:
-        """Validates the `branding_timezone` field.
+        """
+        Validate the ``platform_branding_timezone`` field: an IANA timezone, e.g. ``America/Los_Angeles``.
 
-        Args:
-            v (Optional[str]): The branding timezone value to validate.
+        The platform admin's Account takes its timezone from this setting, and the Account manifest
+        accepts only an IANA timezone, so a value that isn't one fails here, when the platform
+        starts, rather than as a 400 from ``describe Account`` later.
 
-        Returns:
-            str: The validated branding timezone.
+        :param v: The branding timezone.
+        :returns: The timezone, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a string, or :class:`zoneinfo.ZoneInfo` doesn't know it.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_branding_timezone")
 
         if not isinstance(v, str):
             raise SmarterConfigurationError(f"branding_timezone of type {type(v)} is not a str.")
+
+        try:
+            zoneinfo.ZoneInfo(v)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError) as e:
+            raise SmarterConfigurationError(
+                f"branding_timezone {v!r} is not an IANA timezone, e.g. America/Los_Angeles."
+            ) from e
 
         return v
 
@@ -863,7 +875,7 @@ class BrandingSettings(BaseModel):
         cdn_url = input_value(cls, data, "platform_branding_cdn_url")
         logo = urljoin(str(cdn_url), "/images/logo/smarter-crop.png")
         data = with_derived_default(data, "platform_branding_logo", logo)
-        if "platform_root_domain" not in cls.model_fields:
+        if not has_field(cls, "platform_root_domain"):
             return data
         root_domain = input_value(cls, data, "platform_root_domain")
         marketing_site_url = f"https://{root_domain}"

@@ -1,30 +1,37 @@
-"""Test the journal's Celery tasks: :mod:`smarter.lib.journal.tasks`."""
+"""Test the journal's Celery tasks, :mod:`smarter.lib.journal.tasks.entries`, and how they are queued."""
 
 # a bound Celery task is called without its self, which Celery passes: pylint can't tell.
 # pylint: disable=no-value-for-parameter
 
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from celery.exceptions import Retry
 from django.db import DataError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.common.utils import hash_factory
+from smarter.lib.cache.client import reset_breakers
+from smarter.lib.celery_conf.publish import broker_breaker
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.sources import JournalSourceNotReady, SAMJournalSource
-from smarter.lib.journal.tasks import (
+from smarter.lib.journal.tasks.entries import (
     SOURCE_RETRY_MAX_COUNTDOWN,
     SAMJournalEntryRecord,
     create_journal_entry,
-    queue_journal_entry,
     source_retry_countdown,
     write_journal_entry,
 )
+from smarter.lib.journal.tasks.queue import queue_journal_entry
+
+from .base_classes import TestJournalQueuedTasksMixin
+
+ENTRIES = "smarter.lib.journal.tasks.entries"
 
 
-class TestJournalTasks(TestAccountMixin):
+class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
     """Test that a queued journal entry is saved once, with the response's key and time."""
 
     def record(self) -> SAMJournalEntryRecord:
@@ -38,14 +45,26 @@ class TestJournalTasks(TestAccountMixin):
             status_code=HTTPStatus.CREATED,
             request={"url": "http://localhost:9357/api/v1/cli/apply/"},
             response={"data": {"a": 1}},
+            resource_locator="",
+            api_key_locator="",
         )
         self.addCleanup(SAMJournal.objects.filter(key=record.key).delete)
         return record
 
+    def delay(self) -> MagicMock:
+        """The stand-in for create_journal_entry's delay."""
+        return self.journal_tasks["create_journal_entry"].delay
+
+    def broker_down(self) -> None:
+        """Make create_journal_entry's delay fail, as it does when the broker can't be reached, for this test."""
+        delay = self.delay()
+        delay.side_effect = ConnectionError("no broker")
+        self.addCleanup(setattr, delay, "side_effect", None)
+
     def test_write_journal_entry(self):
         """Test that the entry is saved with the record's fields, and the created signal is sent."""
         record = self.record()
-        with patch("smarter.lib.journal.tasks.journal_entry_created.send") as created:
+        with patch(f"{ENTRIES}.journal_entry_created.send") as created:
             journal = write_journal_entry(record)
         self.assertIsNotNone(journal)
         created.assert_called_once()
@@ -55,6 +74,34 @@ class TestJournalTasks(TestAccountMixin):
         self.assertEqual(entry.status_code, HTTPStatus.CREATED)
         self.assertEqual(entry.request, record.request)
         self.assertEqual(entry.response, record.response)
+
+    def test_write_journal_entry_with_locators(self):
+        """Test that the resource and the API key that a record names are saved on the entry."""
+        record = self.record()
+        record.resource_locator = "llmclient-rMTAwMDAwMQx"
+        record.api_key_locator = "smarterauthtoken-rMTAwMDAwMgx"
+        write_journal_entry(record)
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.resource_locator, "llmclient-rMTAwMDAwMQx")
+        self.assertEqual(entry.api_key_locator, "smarterauthtoken-rMTAwMDAwMgx")
+
+    def test_write_journal_entry_without_locators(self):
+        """Test that a record that names no resource or API key, e.g. a session's, saves both empty."""
+        record = self.record()
+        write_journal_entry(record)
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.resource_locator, "")
+        self.assertEqual(entry.api_key_locator, "")
+
+    def test_create_journal_entry_with_locators(self):
+        """Test that the locators survive the record's trip through JSON, as the worker receives it."""
+        record = self.record()
+        record.resource_locator = "proxy-rMTAwMDAwMwx"
+        record.api_key_locator = "smarterauthtoken-rMTAwMDAwNAx"
+        create_journal_entry(record.model_dump(mode="json"))
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.resource_locator, "proxy-rMTAwMDAwMwx")
+        self.assertEqual(entry.api_key_locator, "smarterauthtoken-rMTAwMDAwNAx")
 
     def test_write_journal_entry_is_idempotent(self):
         """Test that a retry of a saved entry does nothing."""
@@ -73,8 +120,8 @@ class TestJournalTasks(TestAccountMixin):
         """Test that an error that won't be retried sends journal_entry_failed, and is raised."""
         record = self.record()
         with (
-            patch("smarter.lib.journal.tasks.write_journal_entry", side_effect=DataError("too long")),
-            patch("smarter.lib.journal.tasks.journal_entry_failed.send") as failed,
+            patch(f"{ENTRIES}.write_journal_entry", side_effect=DataError("too long")),
+            patch(f"{ENTRIES}.journal_entry_failed.send") as failed,
         ):
             with self.assertRaises(DataError):
                 create_journal_entry(record.model_dump(mode="json"))
@@ -85,8 +132,8 @@ class TestJournalTasks(TestAccountMixin):
         """Test that an error that will be retried doesn't send journal_entry_failed."""
         record = self.record()
         with (
-            patch("smarter.lib.journal.tasks.write_journal_entry", side_effect=ValueError("db down")),
-            patch("smarter.lib.journal.tasks.journal_entry_failed.send") as failed,
+            patch(f"{ENTRIES}.write_journal_entry", side_effect=ValueError("db down")),
+            patch(f"{ENTRIES}.journal_entry_failed.send") as failed,
         ):
             with self.assertRaises(ValueError):
                 create_journal_entry(record.model_dump(mode="json"))
@@ -95,24 +142,34 @@ class TestJournalTasks(TestAccountMixin):
     def test_queue_journal_entry(self):
         """Test that the entry is queued as JSON."""
         record = self.record()
-        with patch("smarter.lib.journal.tasks.create_journal_entry.delay") as delay:
-            queue_journal_entry(record)
-        delay.assert_called_once_with(record.model_dump(mode="json"))
+        queue_journal_entry(record)
+        self.delay().assert_called_once_with(record.model_dump(mode="json"))
         self.assertFalse(SAMJournal.objects.filter(key=record.key).exists())
 
     def test_queue_journal_entry_without_a_broker(self):
         """Test that an entry that can't be queued is saved now."""
         record = self.record()
-        with patch("smarter.lib.journal.tasks.create_journal_entry.delay", side_effect=ConnectionError("no broker")):
+        self.broker_down()
+        queue_journal_entry(record)
+        self.assertTrue(SAMJournal.objects.filter(key=record.key).exists())
+
+    def test_queue_journal_entry_while_redis_is_unreachable(self):
+        """Test that while the broker's breaker is open, the entry is saved at once, without trying the broker."""
+        record = self.record()
+        try:
+            with self.assertLogs("smarter.lib.cache.client", level="WARNING"):
+                broker_breaker().record_failure(RedisTimeoutError("Timeout reading from socket"))
             queue_journal_entry(record)
+        finally:
+            reset_breakers()
+        self.delay().assert_not_called()
         self.assertTrue(SAMJournal.objects.filter(key=record.key).exists())
 
     def test_queue_journal_entry_with_sources(self):
         """Test that a source's value is left out of the queued entry, and named instead."""
         record = self.record()
-        with patch("smarter.lib.journal.tasks.create_journal_entry.delay") as delay:
-            queue_journal_entry(record, [SAMJournalSource(name="test.a", path=("data", "a"), lookup={"id": 1})])
-        payload = delay.call_args.args[0]
+        queue_journal_entry(record, [SAMJournalSource(name="test.a", path=("data", "a"), lookup={"id": 1})])
+        payload = self.delay().call_args.args[0]
         self.assertEqual(payload["response"], {"data": {"a": None}})
         self.assertEqual(payload["sources"][0]["name"], "test.a")
         self.assertEqual(record.response, {"data": {"a": 1}})
@@ -120,17 +177,17 @@ class TestJournalTasks(TestAccountMixin):
     def test_queue_journal_entry_with_sources_without_a_broker(self):
         """Test that an entry that can't be queued is saved now, with its sources' values, which it has."""
         record = self.record()
-        with patch("smarter.lib.journal.tasks.create_journal_entry.delay", side_effect=ConnectionError("no broker")):
-            queue_journal_entry(record, [SAMJournalSource(name="test.a", path=("data", "a"), lookup={"id": 1})])
+        self.broker_down()
+        queue_journal_entry(record, [SAMJournalSource(name="test.a", path=("data", "a"), lookup={"id": 1})])
         self.assertEqual(SAMJournal.objects.get(key=record.key).response, {"data": {"a": 1}})
 
     def test_create_journal_entry_source_not_ready(self):
         """Test that an entry whose source isn't written yet is retried, with no limit."""
         record = self.record()
         with (
-            patch("smarter.lib.journal.tasks.write_journal_entry", side_effect=JournalSourceNotReady("later")),
+            patch(f"{ENTRIES}.write_journal_entry", side_effect=JournalSourceNotReady("later")),
             patch.object(create_journal_entry, "retry", side_effect=Retry("retried")) as retry,
-            patch("smarter.lib.journal.tasks.journal_entry_failed.send") as failed,
+            patch(f"{ENTRIES}.journal_entry_failed.send") as failed,
         ):
             with self.assertRaises(Retry):
                 create_journal_entry(record.model_dump(mode="json"))

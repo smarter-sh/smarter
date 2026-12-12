@@ -32,10 +32,11 @@ from smarter.apps.orchestrator.models import (
     OrchestrationRun,
     Orchestrator,
 )
-from smarter.apps.orchestrator.runtime import OrchestrationRefused, start_run
+from smarter.apps.orchestrator.runtime import OrchestrationRefusedError
 from smarter.apps.orchestrator.serializers import (
     OrchestratorSerializer,
 )
+from smarter.apps.orchestrator.tasks.queue import queue_execute_orchestration_run
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -287,7 +288,7 @@ class OrchestratorListView(ContractListMixin, ListViewBase):
 ###############################################################################
 # Run views (ADR-037)
 ###############################################################################
-class OrchestrationRunRefused(APIException):
+class OrchestrationRunRefusedError(APIException):
     """A run that may not start, e.g. of a strategy that can't run yet: a 400 with its reason."""
 
     status_code = HTTPStatus.BAD_REQUEST
@@ -404,7 +405,7 @@ class OrchestrationRunsView(SmarterAuthenticatedAPIView):
         :raises NotFound: If the user may not read the Orchestrator.
         :raises ParseError: If the body isn't an objective.
         :raises PermissionDenied: If the user may not use every LLMClient of the Orchestrator.
-        :raises OrchestrationRunRefused: If the run may not start, e.g. its strategy can't run yet.
+        :raises OrchestrationRunRefusedError: If the run may not start, e.g. its strategy can't run yet.
         """
         user = request_user(request)
         orchestrator = readable_orchestrator(user, hashed_id, orchestrator_id)
@@ -414,11 +415,11 @@ class OrchestrationRunsView(SmarterAuthenticatedAPIView):
             raise ParseError("The body must be a JSON object with an objective.") from e
         user_profile = runner_profile(user, orchestrator, self.user_profile)  # type: ignore[arg-type]
         try:
-            run = start_run(orchestrator, user_profile, body.objective)
-        except OrchestrationRefused as e:
+            run = queue_execute_orchestration_run(orchestrator, user_profile, body.objective)
+        except OrchestrationRefusedError as e:
             if e.status == HTTPStatus.FORBIDDEN:
                 raise PermissionDenied(str(e)) from e
-            raise OrchestrationRunRefused(str(e)) from e
+            raise OrchestrationRunRefusedError(str(e)) from e
         data = OrchestratorApiRun.from_model(run).model_dump(mode="json")
         return Response(data, status=HTTPStatus.ACCEPTED)
 

@@ -42,7 +42,7 @@ class TestReadingTools(MCPServerTestBase):
         for repository in self.repositories:
             self.assertIn(f"[{repository.name}]({repository.github_url})", text)
         self.assertIn("not yet", text)
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_unindexed_repository(self):
         """A repository that is not indexed is an error, and is queued for indexing once."""
@@ -50,7 +50,7 @@ class TestReadingTools(MCPServerTestBase):
         for _ in range(2):
             with self.assertRaisesRegex(SmarterMCPServerToolError, "has not been indexed yet"):
                 tool.call({})
-        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name)
+        self.mock_index_task.delay.assert_called_once_with(self.unindexed_repository.name, force=False)
 
     def test_read_file(self):
         """A file is read with line numbers, a permalink and its published page."""

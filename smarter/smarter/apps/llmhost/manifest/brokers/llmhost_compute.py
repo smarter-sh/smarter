@@ -23,7 +23,7 @@ from django.db.models import ProtectedError
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmhost.manifest.models.llmhost_compute.const import MANIFEST_KIND
 from smarter.apps.llmhost.manifest.models.llmhost_compute.metadata import (
     SAMLLMHostComputeMetadata,
@@ -44,8 +44,6 @@ from smarter.apps.llmhost.manifest.models.llmhost_compute.status import (
 from smarter.apps.llmhost.models import LLMHostCompute
 from smarter.apps.llmhost.models.compute import LLMHostComputeNodeGroupStatus
 from smarter.apps.llmhost.serializers import LLMHostComputeSerializer
-from smarter.apps.llmhost.services.compute import ComputeProvisioner
-from smarter.apps.llmhost.services.exceptions import LLMHostComputeError
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -54,9 +52,9 @@ from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -128,15 +126,15 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
     Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` LLMHostCompute manifests.
 
     It converts between LLMHostCompute manifests and the
-    :class:`~smarter.apps.llmhost.models.LLMHostCompute` Django ORM model, and delegates the node
-    group to :class:`~smarter.apps.llmhost.services.compute.ComputeProvisioner`.
+    :class:`~smarter.apps.llmhost.models.LLMHostCompute` Django ORM model. The node group is the
+    infrastructure worker's: ``deploy`` queues its reconcile, and deleting the compute queues its
+    deletion (:mod:`smarter.apps.llmhost.tasks`).
     """
 
     _manifest: Optional[SAMLLMHostCompute] = None
     _pydantic_model: Type[SAMLLMHostCompute] = SAMLLMHostCompute
     deployable = True
     _compute: Optional[LLMHostCompute] = None
-    _provisioner: Optional[ComputeProvisioner] = None
     _name: Optional[str] = None
     _ready: bool = False
 
@@ -153,13 +151,6 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
     def SerializerClass(self) -> Type[ModelSerializer]:
         """The Django ORM model serializer class for the LLMHostCompute."""
         return LLMHostComputeSerializer
-
-    @property
-    def provisioner(self) -> ComputeProvisioner:
-        """The :class:`~smarter.apps.llmhost.services.compute.ComputeProvisioner` that manages the node group, created on first use."""
-        if self._provisioner is None:
-            self._provisioner = ComputeProvisioner()
-        return self._provisioner
 
     @property
     def ready(self) -> bool:
@@ -189,7 +180,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
     def manifest_to_django_orm(self) -> SmarterDictType:
         """Convert the manifest into a dict of Django ORM LLMHostCompute fields."""
         if not self.manifest:
-            raise SAMBrokerErrorNotReady(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         return {**super().manifest_to_django_orm(), **compute_spec_to_django_orm(self.manifest.spec)}
 
     @staticmethod
@@ -208,7 +199,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """Convert the LLMHostCompute into a manifest dict, with its status."""
         if not self.account or not self.user_profile:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
             )
         compute = self.compute
@@ -329,7 +320,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
             url=self.smarter_build_absolute_uri(request),
         )
         if self.user_profile is None:
-            raise SAMBrokerErrorNotReady("user_profile is not set.")
+            raise SAMBrokerNotReadyError("user_profile is not set.")
         computes = LLMHostCompute.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
         if name:
             computes = computes.filter(name=name)
@@ -364,7 +355,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
             )
         data = self.manifest_to_django_orm()
@@ -402,19 +393,19 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         Not implemented: an LLMHostCompute cannot be prompted.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """Return the LLMHostCompute as a manifest, with the node group's status as of its last reconcile."""
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
-            raise SAMBrokerErrorNotReady(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
         self._compute = self.readable_by_name(LLMHostCompute, self.compute)  # type: ignore[assignment]
         if not self._compute:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         try:
             data = self.django_orm_to_manifest_dict()
         except Exception as e:
@@ -458,18 +449,19 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         return self.dependency_brokers_for(self.compute)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the LLMHostCompute, and its node group.
+        """Delete the LLMHostCompute, and queue the deletion of its node group.
 
-        Refused while LLMHosts use it.
+        Refused while LLMHosts use it. The infrastructure worker deletes the node group
+        (``delete_llmhost_nodegroup``).
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         compute = self.compute
         if self.name is None or not compute:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
         self.verify_no_dependencies(command)
         try:
             self.cache_invalidations()
-            # the pre_delete receiver deletes the node group.
+            # the pre_delete receiver queues the deletion of the node group.
             compute.delete()
             self._compute = None
         except (ProtectedError, Exception) as e:
@@ -479,29 +471,40 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         return self.json_response_ok(command=command, data={})
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Reconcile the node group with its LLMHosts: create it, and add or remove nodes, as they need."""
+        """
+        Queue the reconcile of the node group with its LLMHosts: create it, and add or remove nodes, as they need.
+
+        The infrastructure worker does it (``reconcile_llmhost_compute``), and checks again every 30 seconds
+        until the node group is settled. It returns at once, with the compute's stored state: follow it with
+        ``describe``.
+        """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         compute = self.compute
         if self.name is None or not compute:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
-        try:
-            state = self.provisioner.reconcile(compute)
-        except LLMHostComputeError as e:
-            raise SAMLLMHostComputeBrokerError(
-                f"Failed to reconcile {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.llmhost.tasks import queue_reconcile
+
+        queue_reconcile(compute)
         self.cache_invalidations()
-        return self.json_response_ok(command=command, data=state.__dict__)
+        data = {
+            "compute": compute.name,
+            "nodegroup_status": compute.nodegroup_status,
+            "desired": compute.desired_nodes,
+            "ready": compute.ready_nodes,
+            "message": compute.status_message,
+        }
+        return self.json_response_ok(command=command, data=data)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Not implemented: undeploy the LLMHostCompute's LLMHosts instead, and its idle nodes are removed.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(
+        raise SAMBrokerNotImplementedError(
             message=f"Undeploy not implemented: undeploy the {self.kind}'s LLMHosts, and its idle nodes are removed.",
             thing=self.kind,
             command=command,
@@ -512,10 +515,10 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         Not implemented: an LLMHostCompute has no logs.
 
         :param request: The request.
-        :raises SAMBrokerErrorNotImplemented: always.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Logs not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)
 
 
 __all__ = [

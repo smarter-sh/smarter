@@ -5,7 +5,7 @@ import re
 from smarter.common.exceptions import SmarterException
 
 
-class SAMExceptionBase(SmarterException):
+class SAMException(SmarterException):
     """Base exception for Smarter API Manifest handling."""
 
     @property
@@ -20,9 +20,9 @@ class SAMExceptionBase(SmarterException):
         return retval
 
 
-class SAMBadRequestError(SAMExceptionBase):
+class SAMBadRequestError(SAMException):
     """Exception raised when handling http requests."""
 
 
-class SAMValidationError(SAMExceptionBase):
+class SAMValidationError(SAMException):
     """Exception raised when a manifest, or a value in it, is invalid."""

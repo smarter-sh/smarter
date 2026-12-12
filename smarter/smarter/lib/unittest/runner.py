@@ -56,6 +56,7 @@ so the shards together run each test exactly once.
 import collections
 import os
 import unittest
+from unittest import mock
 
 from django.test.runner import DiscoverRunner
 from django.test.utils import (  # type: ignore[attr-defined]  # django-stubs doesn't declare iter_test_cases; pyright: ignore[reportAttributeAccessIssue]
@@ -83,6 +84,8 @@ JUNIT_XML_ENVIRONMENT_VARIABLE = "SMARTER_TEST_JUNIT_XML"
 """The environment variable that names the file to write a JUnit XML report of the test results to."""
 SHARD_ENVIRONMENT_VARIABLE = "SMARTER_TEST_SHARD"
 """The environment variable that picks the part of the suite to run, as ``<shard>/<shards>``, e.g. ``2/8``."""
+IMAGE_URL_FETCH = "smarter.apps.llmclient.manifest.models.llmclient.styles.fetch"
+"""The ``fetch`` with which an LLMClient manifest's image urls are checked to be available, faked for the suite."""
 
 
 def include_tag(tag: str) -> bool:
@@ -181,6 +184,27 @@ def shard_tests(tests: list[unittest.TestCase], shard: int, shards: int) -> list
     return selected
 
 
+def fake_image_url_fetch() -> mock._patch:
+    """
+    Return a patch of :data:`IMAGE_URL_FETCH` that answers every request with an image, without a request.
+
+    An LLMClient manifest that a client sends, e.g. to apply, has each of its styles' image urls
+    checked to be available (see
+    :func:`~smarter.apps.llmclient.manifest.models.llmclient.styles.validate_image_url_is_available`).
+    Unfaked, the test manifests' urls are requested from the real CDN, and a test fails whenever a
+    request times out. Tests of the check itself patch ``fetch`` again, which takes precedence.
+
+    :returns: The patch, not started.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.llmtool.plugin.safe_http import SafeResponse
+
+    def fetch(url: str, **kwargs) -> SafeResponse:
+        return SafeResponse(url=url, status_code=200, headers={"content-type": "image/png"}, content=b"")
+
+    return mock.patch(IMAGE_URL_FETCH, side_effect=fetch)
+
+
 def purge_test_leftovers(when: str) -> None:
     """
     Delete the accounts, users and profiles that tests left behind, and say so if there were any.
@@ -209,12 +233,13 @@ def purge_test_leftovers(when: str) -> None:
 
 class SmarterTestRunner(DiscoverRunner):
     """
-    Django's test runner, with four additions for Smarter's suite.
+    Django's test runner, with five additions for Smarter's suite.
 
     It skips the infrastructure and vendor tests unless they are asked for, writes a JUnit XML report when
     :data:`JUNIT_XML_ENVIRONMENT_VARIABLE` names a file, runs only one shard of the suite
-    when :data:`SHARD_ENVIRONMENT_VARIABLE` asks for one, and deletes the accounts and users that tests leave
-    behind, before and after the suite (:func:`purge_test_leftovers`).
+    when :data:`SHARD_ENVIRONMENT_VARIABLE` asks for one, deletes the accounts and users that tests leave
+    behind, before and after the suite (:func:`purge_test_leftovers`), and fakes the requests that check an
+    LLMClient manifest's image urls (:func:`fake_image_url_fetch`).
     """
 
     def __init__(self, *args, tags: list[str] | None = None, exclude_tags: list[str] | None = None, **kwargs):
@@ -253,9 +278,19 @@ class SmarterTestRunner(DiscoverRunner):
         """
         Set up Django's test environment, and say which opt-in tests are skipped.
 
+        Django's adds ``testserver`` to ``ALLOWED_HOSTS``, as a plain list, which drops the hosts of the verified
+        custom domains: they are put back, with
+        :class:`~smarter.apps.customdomain.allowed_hosts.SmarterAllowedHosts`, as in production.
+
         :param kwargs: Passed to Django's ``setup_test_environment()``.
         """
+        # pylint: disable=import-outside-toplevel
+        from django.conf import settings
+
+        from smarter.apps.customdomain.allowed_hosts import SmarterAllowedHosts
+
         super().setup_test_environment(**kwargs)
+        settings.ALLOWED_HOSTS = SmarterAllowedHosts(settings.ALLOWED_HOSTS)
         if self.verbosity <= 0:
             return
         for tag in self.skipped_tags:
@@ -306,7 +341,8 @@ class SmarterTestRunner(DiscoverRunner):
 
         The tests share the dev database, without a transaction to roll back. Before the suite, the purge removes
         what an interrupted run left. After it, in a ``finally``, what this run left, however it ended. See
-        :mod:`smarter.apps.account.tests.cleanup`.
+        :mod:`smarter.apps.account.tests.cleanup`. While the suite runs, LLMClient manifests' image urls are
+        not requested (see :func:`fake_image_url_fetch`).
 
         :param suite: The test suite to run.
         :param kwargs: Passed to :meth:`run_suite_with_report`.
@@ -314,7 +350,8 @@ class SmarterTestRunner(DiscoverRunner):
         """
         purge_test_leftovers("before")
         try:
-            return self.run_suite_with_report(suite, **kwargs)
+            with fake_image_url_fetch():
+                return self.run_suite_with_report(suite, **kwargs)
         finally:
             purge_test_leftovers("after")
 

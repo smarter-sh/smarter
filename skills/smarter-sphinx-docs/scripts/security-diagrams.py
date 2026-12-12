@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Draw the diagrams of docs/source/smarter-platform/system-administration/security.rst.
+Draw the diagrams of docs/source/smarter-platform/system-administration/security/infrastructure.rst.
 
 Usage: security-diagrams.py [output folder]   (default: docs/source/_static/security, from the repository root)
 
@@ -387,7 +387,7 @@ def pod_network_policies():
         "In the platform's namespace, a default-deny policy blocks all ingress and egress. Traefik, in its own "
         "namespace, may reach the application's pods on port 8000 only. The application's pods (smarter-api, the "
         "Celery workers, beat, the init Job and the bastion) may reach each other, MariaDB on 3306, Redis on 6379, "
-        "Loki on 3100 and 9095, DNS in kube-system on 53, and the internet on 443, 80, 465, 587 and 3306. MariaDB and "
+        "Loki on 3100 and 9095, DNS in kube-system on 53, and the internet on 443, 80, 587 and 3306. MariaDB and "
         "Redis accept connections only from the application's pods. A pod in another namespace, or one without the "
         "chart's labels, can reach nothing.",
     )
@@ -449,7 +449,7 @@ def pod_network_policies():
         [
             "443 · LLM providers, APIs, AWS",
             "80 · API plugins",
-            "465 · 587 · SMTP to SES",
+            "587 · SMTP to SES",
             "3306 · SQL plugins' databases",
         ],
         "outside",
@@ -512,11 +512,13 @@ def aws_identity():
         880,
         "Who may do what in AWS",
         "EKS gives each ServiceAccount short-lived credentials for its own IAM role; only email still uses a key",
-        "The platform's pods (smarter-api, the Celery workers, beat and the init Job) run as the ServiceAccount "
-        "smarter, which EKS's OIDC provider maps to the IAM role <namespace>-smarter-irsa, with short-lived "
-        "credentials. That role may change Route53 records and hosted zones, request ACM certificates, read the "
-        "cluster, create and change LLMHost node groups tagged with the environment, and use the environment's own S3 "
-        "buckets. The nightly backup runs as smarter-backup, whose role <namespace>-smarter-backup-irsa may only write "
+        "The platform's pods (smarter-api, the Celery workers, beat, the init and migrate Jobs) each run as their own "
+        "ServiceAccount, smarter-<pod>, which EKS's OIDC provider maps to its own IAM role, "
+        "<namespace>-smarter-<pod>-irsa, with short-lived credentials. Only the infrastructure worker's may change "
+        "Route53 records and hosted zones, request ACM certificates, and create and change LLMHost node groups "
+        "tagged with the environment; the init Job's writes the platform's own DNS records. The app's and the init "
+        "Job's use the environment's bucket, the worker's only the data exports bucket. Celery Beat and the migrate "
+        "Job have no role. The nightly backup runs as smarter-backup, whose role <namespace>-smarter-backup-irsa may only write "
         "to backups/sql/ in the backup bucket. Two IAM users still have access keys: the deploy user, which the GitHub "
         "Actions Deploy workflow uses to push the image to ECR and run helm in the environment's namespace, and the "
         "SMTP user, whose SES SMTP password the pods read from the Kubernetes Secret aws-ses-config to send email.",
@@ -538,24 +540,40 @@ def aws_identity():
                 28,
                 230,
                 "The platform's pods",
-                ["smarter-api", "Celery workers and beat", "the init Job"],
+                ["smarter-api", "Celery workers and beat", "the init and migrate Jobs"],
                 "core",
                 None,
             ),
-            ("sa", 290, 210, "smarter", ["annotated with its role", "by the Helm chart"], "plain", "ServiceAccount"),
-            ("role", 532, 250, "<namespace>-smarter-irsa", ["this environment only"], "role", "IAM role"),
+            (
+                "sa",
+                290,
+                210,
+                "smarter-<pod>",
+                ["one per kind of pod,", "each annotated with its role"],
+                "plain",
+                "ServiceAccounts",
+            ),
+            (
+                "role",
+                532,
+                250,
+                "<namespace>-smarter-<pod>-irsa",
+                ["one per kind of pod, trusted by", "its ServiceAccount only"],
+                "role",
+                "IAM roles",
+            ),
             (
                 "may",
                 814,
                 408,
                 "AWS",
                 [
-                    "Route53: records and hosted zones, for deployed",
-                    "LLMClients and custom domains",
-                    "ACM: request and delete certificates",
-                    "EKS: read the cluster; LLMHost node groups, only",
-                    "with this environment's tag and name prefix",
-                    "S3: this environment's static and exports buckets",
+                    "infrastructure worker: Route53, ACM, and LLMHost",
+                    "node groups, only with this environment's tag",
+                    "api: read the cluster; the environment's bucket",
+                    "worker: the data exports bucket only",
+                    "init Job: Route53, the environment's bucket",
+                    "beat, migrate Job: no role",
                 ],
                 "data",
                 None,
@@ -570,9 +588,9 @@ def aws_identity():
         408,
         "Kubernetes (RBAC, not IAM)",
         [
-            "a Role in its own namespace: deployed LLMClients'",
-            "Deployments, Services, Ingresses, Secrets",
-            "cluster-wide: read-only (nodes, metrics, volumes)",
+            "a Role per kind of pod, in its own namespace:",
+            "only the infrastructure worker writes, or reads Secrets;",
+            "the app reads; cluster-wide: each kind's own reads",
         ],
         "data",
     )
@@ -614,7 +632,9 @@ def aws_identity():
     d.parts.append(f'<rect x="290" y="392" width="492" height="62" rx="9" fill="#FFFFFF" stroke="{LINE}"/>')
     d.text(306, 414, "How a pod gets its credentials (IRSA)", size=12.5, weight="bold")
     d.text(306, 434, "EKS's OIDC provider signs the ServiceAccount's token; STS exchanges it for", size=11.5)
-    d.text(306, 448, "credentials that expire within hours. A role trusts exactly one ServiceAccount.", size=11.5)
+    d.text(
+        306, 448, "credentials that expire within hours. A role trusts only the ServiceAccounts it names.", size=11.5
+    )
 
     # the users with access keys
     d.parts.append(f'<rect x="28" y="606" width="{1250 - 56}" height="2" fill="{RED}" fill-opacity="0.3"/>')

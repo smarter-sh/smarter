@@ -15,24 +15,22 @@ Each row of a list has the url of its detail, its ``detail_url``, which
 :class:`smarter.apps.account.serializers.MetaDataWithOwnershipModelSerializer` adds.
 """
 
-import functools
-import json
 from typing import Optional
 
 import yaml
-from django.apps import apps
 from django.db import models
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from smarter.apps.account.models import UserProfile
 from smarter.apps.api.v1.cli.brokers import Brokers
-from smarter.lib import logging
+from smarter.lib import json, logging
 from smarter.lib.django.listview import ListviewPageRequest
 from smarter.lib.manifest.broker import AbstractBroker
 from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.manifest.record_locator import (
     console_url,
+    models_by_record_locator_prefix,
     parse_record_locator,
     record_locator_prefix,
 )
@@ -104,31 +102,12 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
     )
 
 
-@functools.cache
-def models_by_record_locator_prefix() -> dict[str, type[models.Model]]:
-    """
-    Return each Django model that has record locators, by the prefix of its record locators.
-
-    A model has record locators when it has ``get_object_by_locator()``, as every
-    :class:`~smarter.lib.django.models.timestamped_model.TimestampedModel` has. The installed models don't
-    change while the process runs, so the map is computed once per process.
-
-    :returns: The models, e.g. ``{"guardrail": Guardrail, ...}``.
-    :rtype: dict[str, type[models.Model]]
-    """
-    return {
-        record_locator_prefix(model): model
-        for model in apps.get_models()
-        if callable(getattr(model, "get_object_by_locator", None))
-    }
-
-
 KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "apiconnection": "ApiConnection",
     "budget": "Budget",
+    "customdomain": "CustomDomain",
     "guardrail": "Guardrail",
     "llmclient": "LLMClient",
-    "llmclientcustomdomain": "CustomDomain",
     "llmhost": "LLMHost",
     "llmhostcompute": "LLMHostCompute",
     "mcpclient": "MCPClient",
@@ -359,7 +338,7 @@ def delete_with_broker(kind: str, instance: models.Model, reader) -> str:
         if broker is None or request is None:
             return error
         broker.delete(request)
-    # the broker's refusal, e.g. SAMBrokerErrorDependencies, or any failure of the delete. pylint: disable=W0718
+    # the broker's refusal, e.g. SAMBrokerDependenciesError, or any failure of the delete. pylint: disable=W0718
     except Exception as e:
         logger.warning("could not delete %s %s: %s", kind, name, e)
         return str(e)

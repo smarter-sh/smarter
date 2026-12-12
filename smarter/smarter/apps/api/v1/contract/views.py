@@ -9,13 +9,33 @@ its earlier address, redirects here.
 It is public: the document describes the api, and holds no data.
 """
 
-import json
+import functools
 
 from django.http import HttpRequest, JsonResponse
 
 from smarter.apps.api.v1.contract.const import OPENAPI_PATH
+from smarter.lib import json
 from smarter.lib.django.views import SmarterView
 from smarter.lib.typing import SmarterDictType
+
+
+@functools.cache
+def committed_openapi_document(path: str) -> SmarterDictType:
+    """
+    The committed OpenAPI document, parsed.
+
+    The file is about 1 MB, and it doesn't change while the process runs: it is part of the
+    image. So it is read and parsed once per process, not on each request. Callers must not
+    change the document that it returns.
+
+    :param path: The document's file, :data:`~smarter.apps.api.v1.contract.const.OPENAPI_PATH`.
+    :type path: str
+    :returns: The document.
+    :rtype: SmarterDictType
+    """
+    with open(path, encoding="utf-8") as file:
+        document = json.load(file)
+    return document
 
 
 def openapi_document(request: HttpRequest) -> SmarterDictType:
@@ -31,10 +51,11 @@ def openapi_document(request: HttpRequest) -> SmarterDictType:
     :returns: The document.
     :rtype: SmarterDictType
     """
-    with open(OPENAPI_PATH, encoding="utf-8") as file:
-        document = json.load(file)
+    committed = committed_openapi_document(OPENAPI_PATH)
+    # a shallow copy: only "servers" is replaced, so the cached document is never changed.
+    document = dict(committed)
     this_platform = {"url": request.build_absolute_uri("/api/v1"), "description": "This platform."}
-    committed_servers = document.get("servers", [])
+    committed_servers = committed.get("servers", [])
     document["servers"] = [this_platform, *committed_servers]
     return document
 
@@ -53,4 +74,4 @@ class ApiV1OpenApiJsonView(SmarterView):
         return JsonResponse(document, json_dumps_params={"indent": 2})
 
 
-__all__ = ["ApiV1OpenApiJsonView", "openapi_document"]
+__all__ = ["ApiV1OpenApiJsonView", "committed_openapi_document", "openapi_document"]

@@ -19,8 +19,8 @@ from smarter.common.utils.environment_settings import log_environment_settings
 from smarter.lib.logging import getSmarterLogger
 
 from .base import *
-from .base import log_settings_diagnostics
-from .overrides import apply_overrides
+from .utils import log_settings_diagnostics
+from .utils.overrides import apply_overrides
 
 logger = getSmarterLogger(__name__)
 

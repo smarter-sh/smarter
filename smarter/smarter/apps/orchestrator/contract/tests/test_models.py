@@ -1,9 +1,7 @@
 """Test :mod:`smarter.apps.orchestrator.contract.models`, and the Orchestrators' real responses against the OpenAPI document."""
 
-import json
 from http import HTTPStatus
 from typing import get_args
-from unittest.mock import patch
 
 from django.test import RequestFactory
 from rest_framework.test import APIClient
@@ -28,6 +26,10 @@ from smarter.apps.orchestrator.models import (
 )
 from smarter.apps.orchestrator.models.orchestration_run import OrchestrationRunStatus
 from smarter.apps.orchestrator.serializers import OrchestratorSerializer
+from smarter.apps.orchestrator.tests.base_classes import (
+    TestOrchestratorQueuedTasksMixin,
+)
+from smarter.lib import json
 from smarter.lib.typing import required
 
 
@@ -96,7 +98,7 @@ class TestOrchestratorContract(OpenApiResponseMixin, TestAccountMixin):
         self.assertValidResponse("/orchestrators/", "get", response.json(), HTTPStatus.FORBIDDEN)
 
 
-class TestOrchestrationRunContract(OpenApiResponseMixin, TestAccountMixin):
+class TestOrchestrationRunContract(OpenApiResponseMixin, TestAccountMixin, TestOrchestratorQueuedTasksMixin):
     """Test the runs' contract models against the models' choices, and the run views' responses against the document."""
 
     llmclient: LLMClient
@@ -124,9 +126,7 @@ class TestOrchestrationRunContract(OpenApiResponseMixin, TestAccountMixin):
         self.client = APIClient()
         self.client.force_login(self.non_admin_user)
         self.addCleanup(OrchestrationRun.objects.filter(orchestrator=self.orchestrator).delete)
-        patcher = patch("smarter.apps.orchestrator.tasks.execute_orchestration_run.delay")
-        self.delay = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.delay = self.orchestrator_tasks["execute_orchestration_run"].delay
 
     def test_literals_are_the_choices(self):
         """The contract's statuses and roles are exactly the models' choices."""

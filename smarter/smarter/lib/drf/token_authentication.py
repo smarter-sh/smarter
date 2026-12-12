@@ -62,6 +62,17 @@ class SmarterTokenAuthenticationError(SmarterException):
         return "Smarter Token Authentication error"
 
 
+class SmarterScopedKeyRefused(AuthenticationFailed):
+    """
+    A key with a resource scope was used where only unscoped keys authenticate.
+
+    The token middleware lets such a request through unauthenticated, so that the view's own
+    authentication decides, e.g. the Proxy passthrough's, which allows a key scoped to its Proxy.
+    """
+
+    default_detail = "This API key may only call the resource it was issued for."
+
+
 # pylint: disable=W0223
 class SmarterAnonymousUser(AnonymousUser):
     """AnonymousUser subclass for SmarterTokenAuthenticationMiddleware logging purposes."""
@@ -87,6 +98,14 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
     """
 
     model = SmarterAuthToken
+
+    allow_scoped: bool = False
+    """
+    Whether a key with a resource scope authenticates.
+
+    A subclass that allows them checks
+    :meth:`~smarter.lib.drf.models.SmarterAuthToken.allows` itself, as the Proxy passthrough does.
+    """
 
     @property
     def formatted_class_name(self) -> str:
@@ -161,10 +180,12 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
         :raises AuthenticationFailed: As :meth:`authenticate_credentials` does.
         """
+        authentication = cls()
         remembered = cls.remembered(request, token)
         if remembered is not None:
+            authentication.check_scope(*remembered)
             return remembered
-        user, smarter_auth_token = cls().authenticate_credentials(token)
+        user, smarter_auth_token = authentication.authenticate_credentials(token)
         cls.remember(request, token, user, smarter_auth_token)
         return user, smarter_auth_token
 
@@ -186,6 +207,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         if token is not None:
             remembered = self.remembered(request, token)
             if remembered is not None:
+                self.check_scope(*remembered)
                 return remembered
 
         user_auth_tuple = super().authenticate(request)
@@ -196,18 +218,51 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             self.remember(request, token, user, smarter_auth_token)
         return user_auth_tuple
 
+    def check_scope(self, user: User, smarter_auth_token: SmarterAuthToken) -> None:
+        """
+        Refuse a key with a resource scope, unless this authentication allows them.
+
+        :param user: The key's user.
+        :param smarter_auth_token: The key.
+        :raises SmarterScopedKeyRefused: If the key is scoped and :attr:`allow_scoped` is False.
+        """
+        if not smarter_auth_token.is_scoped:
+            return
+        if self.allow_scoped:
+            return
+        error = SmarterScopedKeyRefused()
+        smarter_token_authentication_failure.send(
+            sender=self.__class__,
+            user=user,
+            token=mask_string(str(smarter_auth_token.key_id)),
+            error=error,
+        )
+        logger.warning(
+            "refused key %s of user_id=%s: it is scoped to one resource",
+            smarter_auth_token.key_id,
+            user.pk,
+        )
+        raise error
+
     def authenticate_credentials(self, token: bytes) -> tuple[User, SmarterAuthToken]:
         """
-        Authenticate a token as knox does, then check that the token is active.
+        Authenticate a token as knox does, then check that the token is active, and unscoped.
+
+        A key with a :attr:`~smarter.lib.drf.models.SmarterAuthToken.resource_scope` may call only
+        that resource, so it is refused here, unless :attr:`allow_scoped` (see :meth:`check_scope`).
+        Knox refuses an expired key.
 
         Sends the token authentication request signal, and the success or failure signal. On
         success, it updates the token's ``last_used_at`` at most once per
         ``SmarterAuthToken.LAST_USED_RESOLUTION``, with a queryset update.
 
+        Its log entries identify the token's user by id: ``str(User)`` is the username, which is
+        often a person's name.
+
         :param token: The token from the request's ``Authorization`` header.
         :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
-        :raises AuthenticationFailed: If the token is not bytes, if knox can't authenticate it, or
-            if the token is not active.
+        :raises AuthenticationFailed: If the token is not bytes, if knox can't authenticate it, if
+            the token is not active, or if it is scoped and :attr:`allow_scoped` is False.
         """
         logger.debug("called with token: %s", mask_string(token))
         if not isinstance(token, bytes):
@@ -222,8 +277,8 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         try:
             user, auth_token = super().authenticate_credentials(token)
             logger.debug(
-                "retrieved user %s of type %s for token: %s",
-                user,
+                "retrieved user_id=%s of type %s for token: %s",
+                user.pk,
                 type(user),
                 masked_token,
             )
@@ -247,11 +302,13 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
                 error=error,
             )
             logger.warning(
-                "token is not active for user %s, token: %s",
-                user,
+                "token is not active for user_id=%s, token: %s",
+                user.pk,
                 masked_token,
             )
             raise error
+
+        self.check_scope(user, smarter_auth_token)
 
         # update the last used time for the token, at most once per LAST_USED_RESOLUTION, since
         # every request is authenticated. A queryset update, rather than save(), so that
@@ -268,7 +325,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             user=user,
             token=masked_token,
         )
-        logger.info("authenticated user %s", user)
+        logger.info("authenticated user_id=%s", user.pk)
         return (user, smarter_auth_token)
 
     @classmethod
@@ -299,8 +356,8 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             if compare_digest(digest, auth_token.digest) and auth_token.is_active:
                 # never log token_key: it is the first characters of the token itself.
                 logger.debug(
-                    "retrieved user %s for token: %s",
-                    auth_token.user,
+                    "retrieved user_id=%s for token: %s",
+                    auth_token.user_id,
                     auth_token.identifier,
                 )
                 return auth_token.user
@@ -309,3 +366,23 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             mask_string(token),
         )
         return SmarterAnonymousUser()
+
+
+def authenticated_api_key(request: Optional[RequestType]) -> Optional[SmarterAuthToken]:
+    """
+    Return the Smarter API key that authenticated a request, e.g. to charge a prompt to it too.
+
+    :param request: The request, a Django request or DRF's wrapper of one, or None.
+    :returns: The key, or None if no key authenticated the request, e.g. a web console session's.
+    """
+    if request is None:
+        return None
+    auth = getattr(request, "auth", None)
+    if isinstance(auth, SmarterAuthToken):
+        return auth
+    django_request = getattr(request, "_request", request)
+    authenticated = getattr(django_request, AUTHENTICATED_TOKEN_ATTRIBUTE, None)
+    if authenticated is None:
+        return None
+    _, _, smarter_auth_token = authenticated
+    return smarter_auth_token

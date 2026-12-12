@@ -133,7 +133,7 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
             - their own Account, OR
             - an Account that shares its resources with theirs: one whose ``share_scope`` is their Account or
               one of its ancestors. The Smarter account shares with every account.
-              See :mod:`smarter.apps.account.hierarchy`.
+              See :mod:`smarter.apps.account.utils.hierarchy`.
 
         - Last, the model may hide some of these from the user, with its
           :meth:`MetaDataWithOwnershipModel.restrict_readable`, e.g. an LLMClient that only the
@@ -148,7 +148,7 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
             If the user has multiple UserProfiles, the result is the union of all resources they can read for each profile.
         """
         # pylint: disable=C0415
-        from smarter.apps.account.hierarchy import readable_account_ids
+        from smarter.apps.account.utils.hierarchy import readable_account_ids
 
         if not isinstance(user, User):
             logger.debug(
@@ -522,7 +522,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         It is not called when the resource is looked up, or checked for readiness, so that a
         resource whose budget is exceeded can still be viewed and managed.
 
-        :raises SmarterBudgetExceeded: if a budget's resource lock forbids charges to it.
+        :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to it.
         """
         if not self.is_billable_resource:
             return None
@@ -740,8 +740,10 @@ class MetaDataWithOwnershipModel(MetaDataModel):
                 )
                 return retval
             except cls.MultipleObjectsReturned as e:
+                # names are unique per user profile, not per account: several users of the account may
+                # each own a resource with this name.
                 raise SmarterValueError(
-                    f"Multiple {class_name} objects found for name '{name}' and account id {account_id}. This should not happen as there should be a unique constraint on name and account."
+                    f"Multiple {class_name} objects found for name '{name}' and account id {account_id}: several users of the account own one with this name."
                 ) from e
 
         @cache_results(cls.cache_expiration)
@@ -916,6 +918,11 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         This ensures that any updates to the instance are reflected in subsequent
         retrievals using the caching mechanism.
 
+        Each invalidation drops a cached copy, then looks the row up again. A lookup that fails
+        is ignored, because its cached copy is already gone: one by name finds nothing after a
+        rename, and one by name and account finds several rows when other users of the account
+        own a resource with the same name.
+
         :param args: Positional arguments for the save method.
         :param kwargs: Keyword arguments for the save method.
         """
@@ -937,6 +944,10 @@ class MetaDataWithOwnershipModel(MetaDataModel):
                     invalidate=True,
                 )
             except self.__class__.DoesNotExist:
+                pass
+            except SmarterValueError:
+                # names are unique per user profile, not per account, so the lookup by name and account
+                # finds several rows when other users of the account own a resource with this name.
                 pass
             try:
                 self.__class__.get_cached_objects(invalidate=True, user_profile=self.user_profile)

@@ -7,7 +7,6 @@ transport that hands each request to Django's test client, :func:`forward_to_dja
 is never used.
 """
 
-import json
 from unittest import mock
 
 import anyio.to_thread
@@ -29,6 +28,7 @@ from smarter.apps.mcpserver.services.acting_user import (
 )
 from smarter.apps.mcpserver.services.github.issues import GitHubIssue
 from smarter.apps.mcpserver.urls import MCPServerReverseNames
+from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType, required
 
@@ -79,7 +79,7 @@ def forward_to_django(test) -> None:
         return httpx2.AsyncClient(transport=httpx2.MockTransport(handler), headers=headers, timeout=timeout, auth=auth)
 
     for patcher in (
-        mock.patch(f"{CONNECTION}.validate_public_url"),
+        mock.patch(f"{CONNECTION}.validate_destination_url"),
         mock.patch(f"{CONNECTION}.guarded_http_client", http_client),
     ):
         patcher.start()

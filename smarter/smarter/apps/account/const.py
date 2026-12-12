@@ -16,14 +16,14 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 LLM_PRICES_PATH = os.path.join(HERE, "data", "llm_prices.yaml")
 """The prices that a new platform starts with.
 
-See :mod:`smarter.apps.account.llm_price_catalog`.
+See :mod:`smarter.apps.account.pricing.catalog`.
 """
 
 LLM_PRICE_CHECKER_LLMCLIENT = "smarter_llm_price_checker"
 """
 The staff-only LLMClient of the Smarter account that reads providers' pricing pages, from example-manifests.
 
-See :mod:`smarter.apps.account.llm_price_checker`.
+See :mod:`smarter.apps.account.pricing.checker`.
 """
 
 LLM_PRICE_CHECKER_MAX_CHANGE = 3
@@ -42,3 +42,12 @@ A longer one is cut.
 
 SLACK_INVITATION_EMAIL_DELAY = timedelta(days=2)
 """How long after its welcome email an account contact is sent the Slack invitation email."""
+
+TASK_NAME_PREFIX = "smarter.apps.account.tasks"
+"""
+The start of every account task's Celery name, e.g. ``smarter.apps.account.tasks.create_charge``.
+
+The tasks were one module, ``tasks.py``, and are now a package of modules. Each task names itself with this prefix and
+its function's name, whatever its module, because Celery Beat's schedule and any message already waiting in Redis use
+those names.
+"""

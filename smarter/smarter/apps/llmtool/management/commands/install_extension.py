@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.llmtool.extension import registry
 from smarter.apps.llmtool.extension.archive import build_archive
 from smarter.apps.llmtool.extension.exceptions import SmarterExtensionException

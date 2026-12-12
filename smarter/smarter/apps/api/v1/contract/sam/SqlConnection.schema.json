@@ -137,7 +137,7 @@
             }
           ],
           "default": null,
-          "description": "The Certificate Authority (CA) certificate for verifying the server.",
+          "description": "The Certificate Authority (CA) certificate that verifies the server: PEM content, beginning with -----BEGIN, never a file path. Without it, the server is verified against the system's CAs.",
           "title": "Sslca"
         },
         "sslCert": {
@@ -150,7 +150,7 @@
             }
           ],
           "default": null,
-          "description": "The SSL certificate for the connection, if required.",
+          "description": "The client's SSL certificate, if the server requires one: PEM content, beginning with -----BEGIN, never a file path.",
           "title": "Sslcert"
         },
         "sslKey": {
@@ -163,7 +163,7 @@
             }
           ],
           "default": null,
-          "description": "The SSL key for the connection, if required.",
+          "description": "The client certificate's key: PEM content, beginning with -----BEGIN, never a file path.",
           "title": "Sslkey"
         },
         "timeout": {
@@ -360,7 +360,7 @@
       "properties": {
         "connection": {
           "$ref": "#/$defs/Connection",
-          "description": "SqlConnection.spec.selector[obj]: the selector logic to use for the SqlConnection"
+          "description": "SqlConnection.spec.connection[obj]: the connection settings of the SqlConnection"
         }
       },
       "required": [

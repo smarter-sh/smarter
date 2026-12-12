@@ -72,6 +72,71 @@ def in_cluster_server() -> Optional[str]:
     return url
 
 
+KUBECTL_UNAUTHORIZED_MARKERS = (
+    "(Unauthorized)",
+    "must be logged in to the server",
+    "asked for the client to provide credentials",
+)
+"""What kubectl's stderr says when the cluster refuses its credentials (HTTP 401), e.g. an expired token."""
+
+KUBECTL_FORBIDDEN_MARKERS = ("(Forbidden)", " is forbidden:")
+"""What kubectl's stderr says when its credentials aren't allowed to do something (HTTP 403)."""
+
+KUBECTL_UNREACHABLE_MARKERS = (
+    "Unable to connect to the server",
+    "The connection to the server",
+)
+"""What kubectl's stderr says when it can't reach the api server."""
+
+KUBECTL_NOT_FOUND_MARKERS = ("(NotFound)", " not found")
+"""What kubectl's stderr says when a resource doesn't exist (HTTP 404)."""
+
+
+def stderr_has(stderr: str, markers: tuple[str, ...]) -> bool:
+    """
+    Return True when kubectl's stderr contains one of the markers.
+
+    :param stderr: kubectl's stderr.
+    :param markers: The phrases to look for, e.g. :data:`KUBECTL_NOT_FOUND_MARKERS`.
+    :returns: True when one of them is in the stderr.
+    """
+    for marker in markers:
+        if marker in stderr:
+            return True
+    return False
+
+
+def kubectl_namespace_problem(namespace: str, stderr: str) -> str:
+    """
+    Explain why ``kubectl get namespace`` failed, from kubectl's stderr.
+
+    A missing namespace, credentials that the cluster refuses, credentials that aren't allowed to
+    read it, and an api server that can't be reached all fail with a non-zero exit, and only the
+    stderr tells them apart. The credentials are checked first: a refused request never learns
+    whether the namespace exists. When the stderr matches none of them, the explanation names
+    every cause it could be, rather than guess one (issue #1105).
+
+    :param namespace: The namespace that kubectl read.
+    :param stderr: kubectl's stderr.
+    :returns: The cause, in a sentence without a final period.
+    """
+    if stderr_has(stderr, KUBECTL_UNAUTHORIZED_MARKERS):
+        return (
+            f"the cluster refused kubectl's credentials (Unauthorized), so it could not read the namespace {namespace}"
+        )
+    if stderr_has(stderr, KUBECTL_FORBIDDEN_MARKERS):
+        return f"kubectl's credentials are not allowed to read the namespace {namespace} (Forbidden)"
+    if stderr_has(stderr, KUBECTL_UNREACHABLE_MARKERS):
+        return f"kubectl could not reach the cluster's api server, so it could not read the namespace {namespace}"
+    if stderr_has(stderr, KUBECTL_NOT_FOUND_MARKERS):
+        return f"the namespace {namespace} does not exist"
+    problem = (
+        f"kubectl could not read the namespace {namespace}: it does not exist, "
+        "or the cluster refused kubectl's credentials or their permissions"
+    )
+    return problem
+
+
 def billable_resources(manifest: str) -> list[tuple[str, str]]:
     """
     Return the resources of a manifest that provision billable cloud resources.
@@ -160,13 +225,13 @@ class KubernetesService(InfrastructureService):
         """
 
     @abstractmethod
-    def get_resource(self, kind: str, name: str, namespace: str) -> Optional[SmarterDictType]:
+    def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
         Return a resource, or None if it does not exist or the cluster is unavailable.
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The namespace.
+        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
         :returns: The resource, as ``kubectl get -o json`` returns it, or None.
         """
 
@@ -216,8 +281,8 @@ class KubernetesService(InfrastructureService):
         return None
 
     @abstractmethod
-    def delete_resource(self, kind: str, name: str, namespace: str) -> bool:
-        """Delete a resource by name.
+    def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
+        """Delete a resource by name: in a namespace, or, with namespace None, of a cluster-scoped kind.
 
         A resource that does not exist counts as deleted.
         """
@@ -397,6 +462,7 @@ class KubectlKubernetesService(KubernetesService):
         self.allow_in_tests = allow_in_tests
         self._configured = False
         self._namespace_verified = False
+        self._namespace_unverified_reason: Optional[str] = None
         self._kubeconfig: Optional[SmarterDictType] = None
         self._token: Optional[str] = None
         self._token_expires: float = 0.0
@@ -409,9 +475,10 @@ class KubectlKubernetesService(KubernetesService):
         """Whether kubectl is configured for the cluster."""
         if not self._configured:
             if self.provider is None:
+                logger.info("kubectl is configured: it uses the kubeconfig that is already in place.")
                 self._configured = True
             elif in_cluster_server():
-                logger.debug("using the pod's ServiceAccount")
+                logger.info("kubectl is configured: it authenticates with the pod's ServiceAccount.")
                 self._configured = True
             else:
                 try:
@@ -423,24 +490,44 @@ class KubectlKubernetesService(KubernetesService):
 
     @property
     def namespace_verified(self) -> bool:
-        """Whether the environment's namespace exists."""
+        """
+        Whether the environment's namespace exists.
+
+        When it can't be read, :attr:`namespace_unverified_reason` says why.
+        """
         if not self._namespace_verified:
-            self._namespace_verified = self.verify_namespace(smarter_settings.environment_namespace)
+            namespace = smarter_settings.environment_namespace
+            problem = self.namespace_problem(namespace)
+            self._namespace_unverified_reason = problem
+            self._namespace_verified = problem is None
+            if self._namespace_verified:
+                logger.info("kubectl connected to the cluster: the namespace %s exists.", namespace)
         return self._namespace_verified
+
+    @property
+    def namespace_unverified_reason(self) -> Optional[str]:
+        """
+        Why the last check of the environment's namespace failed, or None.
+
+        :type: Optional[str]
+        """
+        return self._namespace_unverified_reason
 
     @property
     def ready(self) -> bool:
         """
         Whether kubectl is configured for the cluster, and the environment's namespace exists.
 
-        Records the connection state, which sends a signal when it changes.
+        Records the connection state, which sends a signal when it changes. Its error names why
+        the namespace couldn't be read: that it doesn't exist, that the cluster refused kubectl's
+        credentials, that they aren't allowed to read it, or that the cluster can't be reached
+        (:meth:`namespace_problem`).
         """
         if not self.configured:
             return self.connection_state(False, "kubectl is not configured for the cluster")
         if not self.namespace_verified:
-            return self.connection_state(
-                False, f"the namespace {smarter_settings.environment_namespace} does not exist"
-            )
+            reason = self._namespace_unverified_reason or "kubectl could not read the namespace"
+            return self.connection_state(False, reason)
         return self.connection_state(True)
 
     @property
@@ -499,8 +586,13 @@ class KubectlKubernetesService(KubernetesService):
             command += ["--token", token]
         return subprocess.run(command, input=stdin, capture_output=True, text=True, check=False)  # nosec B603 B607
 
-    def _kubectl_json(self, *args: str) -> Optional[SmarterDictType]:
-        """Run kubectl with ``-o json``, and return its output, or None if it fails or is empty."""
+    def _kubectl_json_result(self, *args: str) -> tuple[Optional[SmarterDictType], str]:
+        """
+        Run kubectl with ``-o json``, and return its output, and its stderr when it fails.
+
+        :returns: The output, or None if kubectl fails or its output is empty or not json; and
+            kubectl's stderr when it fails, which names the cause, or an empty string.
+        """
         result = self._kubectl(*args, "-o", "json")
         if result.returncode != 0:
             logger.warning(
@@ -508,28 +600,53 @@ class KubectlKubernetesService(KubernetesService):
                 " ".join(args),
                 result.stderr,
             )
-            return None
+            return None, result.stderr
         if not result.stdout.strip():
-            return None
+            return None, ""
         try:
-            return json.loads(result.stdout)
+            output = json.loads(result.stdout)
         except json.JSONDecodeError as e:
             logger.error(
                 "kubectl %s returned invalid json: %s",
                 " ".join(args),
                 e,
             )
+            return None, ""
+        return output, ""
+
+    def _kubectl_json(self, *args: str) -> Optional[SmarterDictType]:
+        """Run kubectl with ``-o json``, and return its output, or None if it fails or is empty."""
+        output, _ = self._kubectl_json_result(*args)
+        return output
+
+    def namespace_problem(self, namespace: str) -> Optional[str]:
+        """
+        Return why kubectl can't read a namespace, or None when it exists.
+
+        kubectl fails the same way, with a non-zero exit, when the namespace doesn't exist, when the
+        cluster refuses kubectl's credentials, when they aren't allowed to read it, and when the api
+        server can't be reached. Its stderr tells them apart (:func:`kubectl_namespace_problem`), so
+        that the connection's error names the real cause (issue #1105).
+
+        :param namespace: The namespace.
+        :returns: The cause, in a sentence, or None when the namespace exists.
+        """
+        if not self.configured:
+            return "kubectl is not configured for the cluster"
+        try:
+            output, stderr = self._kubectl_json_result("get", "namespace", namespace)
+        except InfrastructureConfigurationError as e:
+            logger.debug("%s", e)
+            return str(e)
+        if output is not None:
             return None
+        problem = kubectl_namespace_problem(namespace, stderr)
+        return problem
 
     def verify_namespace(self, namespace: str) -> bool:
         """Whether a namespace exists."""
-        if not self.configured:
-            return False
-        try:
-            return self._kubectl_json("get", "namespace", namespace) is not None
-        except InfrastructureConfigurationError as e:
-            logger.debug("%s", e)
-            return False
+        problem = self.namespace_problem(namespace)
+        return problem is None
 
     def apply_manifest(self, manifest: str) -> None:
         """
@@ -564,18 +681,22 @@ class KubectlKubernetesService(KubernetesService):
         self.send(resource_applied, kinds=manifest_kinds(manifest))
         return None
 
-    def get_resource(self, kind: str, name: str, namespace: str) -> Optional[SmarterDictType]:
+    def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
         Return a resource with ``kubectl get``.
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The namespace.
+        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
         :returns: The resource, or None if it does not exist, kubectl fails, or the cluster is not ready.
         """
         if not self.ready:
             return None
-        return self._kubectl_json("get", kind, name, "-n", namespace, "--ignore-not-found")
+        args = ["get", kind, name]
+        if namespace:
+            args += ["-n", namespace]
+        resource = self._kubectl_json(*args, "--ignore-not-found")
+        return resource
 
     def get_resources(self, resources: list[tuple[str, str]], namespace: str) -> dict[tuple[str, str], SmarterDictType]:
         """
@@ -670,7 +791,7 @@ class KubectlKubernetesService(KubernetesService):
             return None
         return items if isinstance(items, list) else None
 
-    def delete_resource(self, kind: str, name: str, namespace: str) -> bool:
+    def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
         """
         Delete a resource with ``kubectl delete``.
 
@@ -681,15 +802,18 @@ class KubectlKubernetesService(KubernetesService):
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The namespace.
+        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
         :returns: True if it was deleted, False if kubectl failed or the cluster is not ready.
         """
         if not self.ready:
             return False
         billable = kind.lower() in BILLABLE_KUBERNETES_KINDS
         resource = self.destroying_resource(f"{RESOURCE_TYPE_PREFIX}.{kind.lower()}", name, name, billable=billable)
+        args = ["delete", kind, name]
+        if namespace:
+            args += ["-n", namespace]
         # --ignore-not-found: a resource that is already gone counts as deleted.
-        result = self._kubectl("delete", kind, name, "-n", namespace, "--ignore-not-found")
+        result = self._kubectl(*args, "--ignore-not-found")
         if result.returncode != 0:
             logger.error(
                 "failed to delete %s %s: %s",
@@ -841,13 +965,13 @@ class InMemoryKubernetesService(KubernetesService):
         """
         self.manifests.append(manifest)
 
-    def get_resource(self, kind: str, name: str, namespace: str) -> Optional[SmarterDictType]:
+    def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
         Find one resource of :attr:`items` by its kind, name and namespace.
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The resource's namespace.
+        :param namespace: The resource's namespace, or None for a cluster-scoped kind.
         :returns: The resource, or None if there is none.
         """
         for item in self._in(kind, namespace):
@@ -890,13 +1014,13 @@ class InMemoryKubernetesService(KubernetesService):
             return None
         return self._in(kind, namespace)
 
-    def delete_resource(self, kind: str, name: str, namespace: str) -> bool:
+    def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
         """
         Remove a resource from :attr:`items`.
 
         :param kind: The kind.
         :param name: The resource's name.
-        :param namespace: The resource's namespace.
+        :param namespace: The resource's namespace, or None for a cluster-scoped kind.
         :returns: True, also for a resource that does not exist, as Kubernetes' delete is idempotent.
         """
         item = self.get_resource(kind, name, namespace)

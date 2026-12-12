@@ -1,4 +1,4 @@
-"""Test :func:`smarter.apps.provider.services.text_completion.lib.exception_map.exception_status_and_message`."""
+"""Test :mod:`smarter.apps.provider.services.text_completion.lib.exception_map`."""
 
 from http import HTTPStatus
 
@@ -7,6 +7,7 @@ import openai
 
 from smarter.apps.provider.services.text_completion.lib.exception_map import (
     exception_status_and_message,
+    provider_error_status_and_message,
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -73,3 +74,21 @@ class TestExceptionStatusAndMessage(SmarterTestBase):
 
         self.assertEqual(exception_status_and_message(SubclassOfSmarterValueError("bad"))[0], HTTPStatus.BAD_REQUEST)
         self.assertEqual(exception_status_and_message(RuntimeError("bug")), (HTTPStatus.INTERNAL_SERVER_ERROR, "bug"))
+
+    def test_provider_errors_are_described_by_provider_error_status_and_message(self):
+        """An openai client error is described the same way by both functions."""
+        errors = [
+            provider_error(openai.NotFoundError, 404, {"message": "The model `gpt-9` does not exist."}),
+            openai.APITimeoutError(request=REQUEST),
+            openai.APIConnectionError(request=REQUEST),
+            openai.OpenAIError("the openai client failed"),
+        ]
+        for e in errors:
+            with self.subTest(error=type(e).__name__):
+                self.assertEqual(exception_status_and_message(e), provider_error_status_and_message(e))
+
+    def test_other_openai_client_errors_are_mapped_by_class(self):
+        """An openai client error that has no response is mapped by its class in PROVIDER_EXCEPTION_MAP."""
+        status, message = provider_error_status_and_message(openai.OpenAIError("the openai client failed"))
+        self.assertEqual(status, HTTPStatus.INTERNAL_SERVER_ERROR)
+        self.assertEqual(message, "the openai client failed")

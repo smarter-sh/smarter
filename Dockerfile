@@ -202,14 +202,20 @@ ENV PATH="/home/smarter_user/venv/bin:$PATH"
 # mcdaniel jan-2026: adding local requirements.txt back in because of the
 # https://github.com/smarter-sh/smarter-deploy repo that is used to deploy
 # smarter locally for non-developers.
+#
+# The lockfiles pin each package's version and the sha256 of each of its files
+# (make python-hashes). --require-hashes fails the build on a file
+# whose hash isn't in the lockfile, e.g. one replaced on PyPI or on the way
+# from it, and on a lockfile written without hashes. See
+# docs/source/smarter-platform/system-administration/security/supply-chain.rst.
 COPY ./smarter/requirements requirements
 RUN pip install --upgrade pip
 RUN pip install setuptools wheel pip-tools && \
-  pip install --no-cache-dir -r requirements/docker.txt
+  pip install --no-cache-dir --require-hashes -r requirements/docker.txt
 
 # Install Python dependencies for the local environment for cases where
 # we're going to run python unit tests in the Docker container.
-RUN if [ "$ENVIRONMENT" = "local" ] ; then pip install -r requirements/local.txt ; fi
+RUN if [ "$ENVIRONMENT" = "local" ] ; then pip install --require-hashes -r requirements/local.txt ; fi
 
 # The WordNet thesaurus, which smarter.apps.llmtool.nlp uses to match plugin selector
 # search terms by synonym. NLTK looks for it in ~/nltk_data, among other places.
@@ -235,10 +241,11 @@ RUN mkdir -p /home/smarter_user/data/manifests/example_manifests
 # any .mo files on the host. This must run before the permissions stage, which makes every
 # directory read-only outside of the local environment, so compilemessages could not write the
 # .mo files there. compilemessages loads the Django settings, which refuse to start outside of
-# the local environment without SECRET_KEY, so it gets a throwaway random key that exists only
-# for this RUN step, as collectstatic does below.
+# the local environment without SECRET_KEY or Redis's password, so it gets throwaway random ones
+# that exist only for this RUN step, as collectstatic does below. It connects to neither.
 WORKDIR /home/smarter_user/smarter
 RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
+    SMARTER_SUBSYSTEM_REDIS_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')" \
       python manage.py compilemessages --ignore=react --ignore=node_modules --ignore=static --ignore=staticfiles
 WORKDIR /home/smarter_user/
 
@@ -300,15 +307,16 @@ WORKDIR /home/smarter_user/smarter
 ENV DOCKER_COLLECT_STATIC_FILES=${DOCKER_COLLECT_STATIC_FILES}
 
 # collectstatic loads the full Django settings, which refuse to start outside of
-# the local environment without SECRET_KEY. collectstatic signs nothing, so it gets
-# a throwaway random key that exists only for this RUN step and is never written to
-# the image. The real key is still supplied at runtime.
+# the local environment without SECRET_KEY or Redis's password. collectstatic signs
+# nothing and doesn't use Redis, so it gets throwaway random ones that exist only for
+# this RUN step and are never written to the image. The real ones are supplied at runtime.
 
 RUN if [ "$DOCKER_COLLECT_STATIC_FILES" = "true" ]; then \
       if [ ! -d "smarter/static/react" ] || [ -z "$(ls -A smarter/static/react)" ]; then \
         echo "Error: smarter/static/react is missing or empty" >&2; ls -lha smarter/static; exit 1; \
       fi; \
       DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
+      SMARTER_SUBSYSTEM_REDIS_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(16))')" \
         python manage.py collectstatic --noinput; \
     else \
       echo "Skipping collectstatic"; \

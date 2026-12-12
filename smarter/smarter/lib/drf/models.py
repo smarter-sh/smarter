@@ -21,7 +21,10 @@ from smarter.apps.account.models import (
     UserProfile,
     user_administers_account,
 )
-from smarter.common.exceptions import SmarterBusinessRuleViolation, SmarterValueError
+from smarter.common.exceptions import (
+    SmarterBusinessRuleViolationError,
+    SmarterValueError,
+)
 from smarter.common.utils import to_snake_case
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
@@ -75,7 +78,7 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
         :param is_active: Whether the key is active.
         :param kwargs: More model fields.
         :returns: A tuple of the saved key and the plain token.
-        :raises SmarterBusinessRuleViolation: If the user is not staff.
+        :raises SmarterBusinessRuleViolationError: If the user is not staff.
         :raises SmarterValueError: If ``name`` is None.
         """
         if name is None:
@@ -124,6 +127,12 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
     - ``last_used_at``: When the API key was last used, to within :data:`LAST_USED_RESOLUTION`.
     - ``is_active``: Whether the API key can be used for authentication.
     - ``tags``: A list of tag names.
+    - ``resource_scope``: The record locator of the one resource that the key may call, e.g. a
+      Proxy's, or empty for a key that may call the whole Smarter API. Token authentication refuses
+      a scoped key, unless its caller allows scoped keys and then checks :meth:`allows`.
+
+    Like any resource, a key can have budgets: requests that it authenticates are charged to its
+    :attr:`record_locator`, and refused while a budget's lock forbids charges to it.
 
     **Usage Example:**
 
@@ -151,7 +160,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
 
         - API keys can only be created for an account's administrators: a superuser, a staff user, or a user
           whose profile in the key's account has ``is_account_admin``. Attempting to create a key for anyone else
-          will raise a ``SmarterBusinessRuleViolation``.
+          will raise a ``SmarterBusinessRuleViolationError``.
         - The ``identifier`` property returns a masked version of the key digest for display purposes.
         - Names are stored in snake_case, as every SAM manifest name is, so that ``get`` and
           ``describe`` report the same name. ``save()`` converts any other name.
@@ -177,6 +186,32 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
     last_used_at = models.DateTimeField(blank=True, null=True)
     is_active = models.BooleanField(default=True)
     tags = models.JSONField(default=list, blank=True)
+    resource_scope = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "The record locator of the one resource that this key may call, e.g. a Proxy's. "
+            "Empty for a key that may call the whole Smarter API."
+        ),
+    )
+
+    @property
+    def is_scoped(self) -> bool:
+        """Whether the key may call only one resource, its :attr:`resource_scope`."""
+        return bool(self.resource_scope)
+
+    def allows(self, resource_locator: str) -> bool:
+        """
+        Whether the key may call a resource.
+
+        :param resource_locator: The resource's record locator.
+        :returns: True for a key without a scope, or one whose scope is the resource.
+        """
+        if not self.is_scoped:
+            return True
+        return self.resource_scope == resource_locator
 
     @property
     def record_locator(self) -> str:
@@ -251,7 +286,8 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
         Create a new API key with this key's metadata.
 
         A clone is a new key: the manager creates its own token, digest and key_id, which
-        MetaDataWithOwnershipModel.clone() would otherwise copy from this key.
+        MetaDataWithOwnershipModel.clone() would otherwise copy from this key. It keeps this key's
+        resource scope, so that cloning never widens what a key may call.
 
         :param new_name: The name of the new key. Defaults to this key's name, suffixed with "_clone".
         :param new_version: The version of the new key. Defaults to this key's version.
@@ -268,6 +304,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
             annotations=self.annotations,
             tags=self.tags,
             is_active=self.is_active,
+            resource_scope=self.resource_scope,
         )
         return clone
 
@@ -312,14 +349,14 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
 
         :param args: Passed to Django's ``save()``.
         :param kwargs: Passed to Django's ``save()``.
-        :raises SmarterBusinessRuleViolation: If the key's owner doesn't administer their account.
+        :raises SmarterBusinessRuleViolationError: If the key's owner doesn't administer their account.
         """
         # the owner's profile is the account that the key acts in.
         owner_profile = None
         if self.user_profile_id:  # type: ignore[attr-defined]
             owner_profile = self.user_profile
         if not user_administers_account(self.user, owner_profile):
-            raise SmarterBusinessRuleViolation("API Keys can only be created for account administrators.")
+            raise SmarterBusinessRuleViolationError("API Keys can only be created for account administrators.")
         # knox's AuthToken, which defines created, has no type information.
         if self.created is None:  # type: ignore[has-type]
             self.created = timezone.now()

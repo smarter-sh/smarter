@@ -13,25 +13,26 @@ from unittest.mock import patch
 from django.db.models import QuerySet
 from django.utils.crypto import get_random_string
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, Budget, User, UserProfile
 from smarter.apps.account.tests.factories import admin_user_factory
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.manifests.enum import SAMKinds, sam_kind_icon
 from smarter.apps.connection.models import ApiConnection, SqlConnection
+from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.dashboard.resource_detail import resource_detail_url
 from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmclient.models import (
     LLMClient,
-    LLMClientCustomDomain,
     LLMClientGuardrails,
     LLMClientMCPClients,
 )
 from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
 from smarter.apps.llmtool.models import Extension
 from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMixin
 from smarter.apps.orchestrator.models import Orchestrator, OrchestratorHarness
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.manifest.brokers.provider import SAMProviderBroker
@@ -47,8 +48,9 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
-    SAMBrokerErrorNotImplemented,
     SAMBrokerInternalError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
     SAMDependencyReference,
     dependents_exist,
 )
@@ -59,10 +61,9 @@ from smarter.lib.typing import required
 HERE = os.path.abspath(os.path.dirname(__file__))
 GUARDRAIL_DATA = os.path.join(HERE, "..", "..", "..", "apps", "guardrail", "manifest", "brokers", "tests", "data")
 KIND = "Guardrail"
-REFRESH_PATCH = "smarter.apps.mcpclient.receivers.refresh_mcpclient"
 
 
-class TestAbstractBroker(TestSAMBrokerBaseClass):
+class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     """Test AbstractBroker's ORM lookups, dependencies, secrets, json responses and helpers."""
 
     def setUp(self):
@@ -227,9 +228,9 @@ class TestAbstractBroker(TestSAMBrokerBaseClass):
     def test_dependents_not_implemented(self):
         """Test that a broker that does not implement dependents() says so, rather than having none."""
         guardrail = self.create_guardrail(self.user_profile)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.dependents(guardrail)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.has_dependents(guardrail)
 
     def test_every_broker_implements_dependents(self):
@@ -266,7 +267,8 @@ class TestAbstractBroker(TestSAMBrokerBaseClass):
         name = "test_abstract_broker_secret"
         self.addCleanup(Secret.objects.filter(user_profile=self.user_profile, name=name).delete)
         broker = self.orm_broker(self.user_profile)
-        with self.assertRaises(SAMBrokerError):
+        # a Secret that doesn't exist, and can't be created without a value, is the client's error: a 404.
+        with self.assertRaises(SAMBrokerNotFoundError):
             broker.get_or_create_secret(user_profile=self.user_profile, name=name)
         secret = broker.get_or_create_secret(user_profile=self.user_profile, name=name, value="a-value")
         assert secret.description is not None
@@ -317,13 +319,13 @@ class TestAbstractBroker(TestSAMBrokerBaseClass):
         guardrail = self.create_guardrail(self.user_profile)
         secret = secret_factory(self.user_profile, self.name, "test", "sk-test")
         self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
-        with patch(REFRESH_PATCH):
-            mcpclient = MCPClient.objects.create(
-                name=self.name,
-                user_profile=self.user_profile,
-                endpoint_url="https://mcp.example.com/mcp",
-                credentials=secret,
-            )
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        mcpclient = MCPClient.objects.create(
+            name=self.name,
+            user_profile=self.user_profile,
+            endpoint_url="https://mcp.example.com/mcp",
+            credentials=secret,
+        )
         self.addCleanup(MCPClient.objects.filter(pk=mcpclient.pk).delete)
         llmclient = LLMClient.objects.create(name=self.name, user_profile=self.user_profile)
         self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
@@ -445,7 +447,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass):
     def test_references_not_implemented(self):
         """Test that a broker that does not implement references() says so, rather than using nothing."""
         guardrail = self.create_guardrail(self.user_profile)
-        with self.assertRaises(SAMBrokerErrorNotImplemented):
+        with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.references(guardrail)
 
     def test_every_broker_implements_references(self):
@@ -469,7 +471,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass):
             SAMKinds.ACCOUNT.value: Account(),
             SAMKinds.API_CONNECTION.value: ApiConnection(),
             SAMKinds.BUDGET.value: Budget(),
-            SAMKinds.CUSTOM_DOMAIN.value: LLMClientCustomDomain(),
+            SAMKinds.CUSTOM_DOMAIN.value: CustomDomain(),
             SAMKinds.GUARDRAIL.value: Guardrail(config={"provider": "not_a_provider"}, user_profile=self.user_profile),
             SAMKinds.LLM_HOST.value: LLMHost(),
             SAMKinds.LLM_HOST_COMPUTE.value: LLMHostCompute(),

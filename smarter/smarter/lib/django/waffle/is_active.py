@@ -12,11 +12,10 @@ from django.apps import apps
 from django.core.exceptions import AppRegistryNotReady
 from django.db.models.signals import post_delete, post_save
 from django.db.utils import OperationalError, ProgrammingError
-from django_redis.exceptions import ConnectionInterrupted
-from redis.exceptions import RedisError
 from waffle import get_waffle_switch_model
 from waffle.utils import get_cache
 
+from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper
 
 from .ready import is_database_ready
@@ -76,9 +75,6 @@ for _driver_error in (MySQLdbOperationalError, MariaDBOperationalError):
 
 SWITCH_NOT_READY_EXCEPTIONS: tuple[type[BaseException], ...] = (*DB_EXCEPTIONS, AppRegistryNotReady)
 """The :data:`DB_EXCEPTIONS`, and Django's app registry not being ready yet: a switch can't be read, so it is off."""
-
-CACHE_EXCEPTIONS: tuple[type[BaseException], ...] = (ConnectionInterrupted, RedisError)
-"""The errors of waffle's cache, Redis, e.g. while Redis restarts, after which a switch is read from the database."""
 
 
 def switch_from_database(switch_name: str) -> bool:
@@ -160,6 +156,43 @@ def create_missing_switch(switch_name: str) -> "AbstractBaseSwitch":
     return switch
 
 
+def switches_can_be_read(switch_name: str) -> bool:
+    """
+    Return whether this process can read a switch from the database now.
+
+    It can't in a pod that doesn't connect to the platform's database
+    (``smarter_settings.connects_to_platform_database``): the tool worker, which has no database, where a
+    query would only wait for the connection to time out, and the backup Job and the bastion, which have no
+    credentials for it, where each query would be one more login that the database server refuses (issue
+    #1169). Nor before the app registry is ready, or while the database isn't.
+
+    :param switch_name: The switch, for the log.
+    :returns: True if the switch can be read.
+    """
+    # imported here: smarter.common.conf imports the logger, which imports this module.
+    # pylint: disable=import-outside-toplevel
+    from smarter.common.conf import smarter_settings
+
+    # a pod that doesn't connect to the platform's database: each switch is off, without a query.
+    if not smarter_settings.connects_to_platform_database:
+        return False
+
+    # Prevent model access before Django app registry is ready
+    if not apps.ready:
+        logger.warning("App registry not ready, assuming switch %s is inactive.", switch_name)
+        return False
+
+    try:
+        if not is_database_ready():
+            logger.debug("Database not ready, assuming switch %s is inactive.", switch_name)
+            return False
+    # pylint: disable=broad-except
+    except Exception as e:
+        logger.warning("Error checking database readiness: %s", e, exc_info=True)
+        return False
+    return True
+
+
 def switch_is_active(switch_name: str) -> bool:
     """
     Check if a Waffle switch is active, with caching and database readiness checks.
@@ -190,18 +223,7 @@ def switch_is_active(switch_name: str) -> bool:
     if cached is not None:
         return cached
 
-    # Prevent model access before Django app registry is ready
-    if not apps.ready:
-        logger.warning("App registry not ready, assuming switch %s is inactive.", switch_name)
-        return False
-
-    try:
-        if not is_database_ready():
-            logger.debug("Database not ready, assuming switch %s is inactive.", switch_name)
-            return False
-    # pylint: disable=broad-except
-    except Exception as e:
-        logger.warning("Error checking database readiness: %s", e, exc_info=True)
+    if not switches_can_be_read(switch_name):
         return False
     if not isinstance(switch_name, str):
         logger.error("switch_name must be a string, got %s", type(switch_name).__name__)

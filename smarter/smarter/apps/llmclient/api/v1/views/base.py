@@ -24,11 +24,11 @@ from smarter.apps.llmclient.signals import llmclient_called
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.mcpserver.services import acting_user
 from smarter.apps.prompt.contract.builders import (
+    PromptChatApiBadRequestError,
     PromptChatApiError,
-    PromptChatApiErrorBadRequest,
-    PromptChatApiErrorForbidden,
-    PromptChatApiErrorNotFound,
-    PromptChatApiErrorNotReady,
+    PromptChatApiForbiddenError,
+    PromptChatApiNotFoundError,
+    PromptChatApiNotReadyError,
     chat_error_response,
     prompt_result_v2,
     requested_contract,
@@ -46,6 +46,8 @@ from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterOptionallyAuthenticatedApiView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import authenticated_api_key
+from smarter.lib.journal.context import journal_context
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
@@ -466,26 +468,26 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 self.account,
                 self.llmclient_id,
             )
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
 
         if self.llmclient_helper is None:
             raise SmarterLLMClientException(
                 f"LLMClientHelper not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
             )
         if not self.llmclient_helper.ready:
-            return self.error_response(request, PromptChatApiErrorNotReady("Could not initialize LLMClient object."))
+            return self.error_response(request, PromptChatApiNotReadyError("Could not initialize LLMClient object."))
         is_authenticated = is_authenticated_request(request)
         if not is_authenticated and not self.llmclient.deployed:
             # anonymous clients may prompt deployed LLMClients only. Their prompts run, and are
             # charged, as the LLMClient's owner. See dispatch()'s first lines.
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         if self.llmclient_helper.is_authentication_required and not is_authenticated:
             return self.error_response(
-                request, PromptChatApiErrorForbidden("Forbidden. Please provide a valid API key.")
+                request, PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
             )
         if self.llmclient.staff_only and not is_platform_staff(get_resolved_user(request.user)):
             # a 404, as for an LLMClient that doesn't exist, so that it can't be discovered.
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
 
         self.plugins = LLMClientPlugin().plugins(llmclient=self.llmclient)
 
@@ -540,7 +542,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         2. **URL with custom domain**
             Example: ``https://api.example.com/llm-client/``
             - ``api.example.com``: The llmclient's custom domain.
-            - The custom domain must be verified (``LLMClientCustomDomain.verification_status == "Verified"``).
+            - The custom domain must be verified (``CustomDomain.verification_status == "Verified"``).
 
         The LLMClient instance hostname is determined by:
         ``llmclient.hostname == llmclient.custom_domain or llmclient.default_host``
@@ -604,7 +606,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 self.llmclient_id,
                 self.session_key,
             )
-            return self.error_response(request, PromptChatApiErrorNotFound("LLMClient not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
         handler: SmarterChatHarnessProtocol = smarter_compatible_client.get_smarter_harness(
             request=request, provider_name=self.llmclient.provider
         )
@@ -615,7 +617,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 self.llmclient_id,
                 self.session_key,
             )
-            return self.error_response(request, PromptChatApiErrorNotFound("The chat session was not found."))
+            return self.error_response(request, PromptChatApiNotFoundError("The chat session was not found."))
         prompt = self.chat_helper.prompt
         if not prompt:
             raise SmarterLLMClientException(
@@ -632,7 +634,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 type(prompt_data).__name__,
             )
             return self.error_response(
-                request, PromptChatApiErrorBadRequest("The prompt's body is empty, or isn't a JSON object.")
+                request, PromptChatApiBadRequestError("The prompt's body is empty, or isn't a JSON object.")
             )
         # likewise, AccountMixin.user can accept AnonymousUser, but providers expect a real User
         if not isinstance(self.user, User):
@@ -653,42 +655,49 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         prompting_user = get_resolved_user(request.user)
         # and the owner pays for it, except in the workbench, where whoever is prompting pays.
         prompting_user_profile = self.get_workbench_user_profile(request, prompting_user)
+        # the Smarter API key that authenticated the prompt, if any, is charged too, and its budgets apply.
+        smarter_api_key = authenticated_api_key(request)
+        llmclient_locator = self.llmclient.record_locator
 
         def complete() -> HttpResponse:
-            with acting_user(prompting_user):
-                response = handler(
-                    user_profile,
-                    prompt,
-                    prompt_data,
-                    plugins=self.plugins,
-                    prompting_user_profile=prompting_user_profile,
+            # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
+            # usage reports of its Provider join them by. See smarter.lib.journal.context.
+            with journal_context(llmclient_locator):
+                with acting_user(prompting_user):
+                    response = handler(
+                        user_profile,
+                        prompt,
+                        prompt_data,
+                        plugins=self.plugins,
+                        prompting_user_profile=prompting_user_profile,
+                        smarter_api_key=smarter_api_key,
+                    )
+                if not self.include_diagnostics:
+                    response = without_diagnostics(response)
+                if contract == CHAT_CONTRACT_V2:
+                    data, error, status = prompt_result_v2(response)
+                    response = {SmarterJournalApiResponseKeys.DATA: data}
+                    if error:
+                        response[SmarterJournalApiResponseKeys.ERROR] = error
+                else:
+                    # the prompt's own status, e.g. the status of the LLM provider's error response.
+                    status = (
+                        response.get("statusCode", HTTPStatus.OK.value)
+                        if isinstance(response, dict)
+                        else HTTPStatus.OK.value
+                    )
+                    response = {
+                        SmarterJournalApiResponseKeys.DATA: response,
+                    }
+                response = SmarterJournaledJsonResponse(
+                    request=request,
+                    data=response,
+                    command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
+                    thing=SmarterJournalThings(SmarterJournalThings.LLM_CLIENT),
+                    status=status,
+                    safe=False,
                 )
-            if not self.include_diagnostics:
-                response = without_diagnostics(response)
-            if contract == CHAT_CONTRACT_V2:
-                data, error, status = prompt_result_v2(response)
-                response = {SmarterJournalApiResponseKeys.DATA: data}
-                if error:
-                    response[SmarterJournalApiResponseKeys.ERROR] = error
-            else:
-                # the prompt's own status, e.g. the status of the LLM provider's error response.
-                status = (
-                    response.get("statusCode", HTTPStatus.OK.value)
-                    if isinstance(response, dict)
-                    else HTTPStatus.OK.value
-                )
-                response = {
-                    SmarterJournalApiResponseKeys.DATA: response,
-                }
-            response = SmarterJournaledJsonResponse(
-                request=request,
-                data=response,
-                command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
-                thing=SmarterJournalThings(SmarterJournalThings.LLM_CLIENT),
-                status=status,
-                safe=False,
-            )
-            return response
+                return response
 
         def on_error(e: Exception) -> HttpResponse:
             return SmarterJournaledJsonErrorResponse(

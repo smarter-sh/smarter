@@ -22,7 +22,6 @@ from smarter.apps.dashboard.resource_detail import (
     kind_of_instance,
     manifest_yaml,
     model_has_kind,
-    models_by_record_locator_prefix,
     owner_broker,
     readable_instance,
     resource_detail,
@@ -131,12 +130,6 @@ class TestResourceDetail(TestAccountMixin):
         ):
             with self.subTest(kind=kind, record_locator=record_locator):
                 self.assertIsNone(resource_detail(request, kind, record_locator))
-
-    def test_models_by_record_locator_prefix(self):
-        """Each model with record locators, by its prefix."""
-        models = models_by_record_locator_prefix()
-        self.assertIs(models["guardrail"], Guardrail)
-        self.assertIs(models["llmclient"], LLMClient)
 
     def test_instance_of_kind(self):
         """A row of a parent model of the kind's model is the kind's row of the same primary key, if it has one."""

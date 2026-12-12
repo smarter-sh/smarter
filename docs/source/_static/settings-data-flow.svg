@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 860" width="1250" height="860" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 1236" width="1250" height="1236" role="img" aria-labelledby="t d">
 <title id="t">How Smarter initializes its settings</title>
-<desc id="d">Deployment sources (GitHub Actions secrets, the Kubernetes Secrets that smarter-infrastructure creates, and the Helm chart's values) and local sources (.env and overrides/settings.yaml) become the process's environment variables, through the deploy action and the Helm release's env Secret, or Docker Compose. smarter_settings reads each of its fields from its variable, else uses the default declared on the field, and validates them. Django's settings modules derive their settings from smarter_settings, then the overrides file and DJANGO_* variables overwrite them. The startup logs, the initialize commands, and the web console read the result.</desc>
+<desc id="d">Sources: on Kubernetes, the GitHub Actions secrets, the Kubernetes Secrets that smarter-infrastructure creates (mysql-smarter, mysql-root, smarter-admin, smarter-django-secret-key, aws-ses-config, smarter-redis-password and smarter-redis-users) and the Helm chart, whose values hold the settings and whose files/credentials.json says which kinds of pod hold each credential; locally, .env and overrides/settings.yaml. The deploy action reads five of the Kubernetes Secrets, puts the settings in the release's env and the providers' and services' api keys in bootstrapSecrets, and runs helm upgrade. The Helm release gives each kind of pod a Secret of its own, read with envFrom: the api, the worker, the infrastructure worker and the init Job get every setting but the credentials that other kinds hold; Celery beat, the migrate Job, the backup Job and the bastion get only the few keys on their allowlists; the tool worker and the Extension worker get a short list of settings and their own Redis user's password, and no other credential. The api keys go to the Kubernetes Secret smarter-bootstrap-secrets, which only the init Job mounts, as files, and the Docker Hub credentials only to the image-pull Secret. Locally, Docker Compose reads .env into every container but the tool workers, and mounts overrides/ and, in smarter-api, bootstrap-secrets/. smarter_settings reads each of its fields from its variable, else uses the default declared on the field, and validates them; every credential is a SecretStr. SERVICE_TYPE identifies the kind of pod, and thus the set of settings it will be provided. Django's settings modules, base.py, base_aws.py and the environment's module, derive from smarter_settings; the overrides file and DJANGO_* variables overwrite them. At startup, initialize_bootstrap_secrets turns the files into Fernet-encrypted Smarter Secrets, and the logs, the initialize commands and the web console read the result. A table shows, for each of the ten kinds of pod, which settings and which credentials it receives.</desc>
 <defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8C959F"/></marker></defs>
-<rect width="1250" height="860" rx="14" fill="#F6F8FA"/>
+<rect width="1250" height="1236" rx="14" fill="#F6F8FA"/>
 <text x="625.0" y="34" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="bold" fill="#24292F" text-anchor="middle">How Smarter initializes its settings</text>
 <text x="625.0" y="54" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="middle">from the sources a deployment or a developer controls, to the values that Django runs with</text>
 <text x="28" y="86" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">1 · Sources</text>
@@ -18,132 +18,322 @@
 <path d="M28,131 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
 <text x="40" y="140" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">GitHub Actions</text>
 <text x="40" y="164" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">.github/workflows/deploy.yml</text>
-<text x="40" y="182" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">repository secrets, e.g. OPENAI_API_KEY</text>
+<text x="40" y="182" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">settings, and the providers' api keys</text>
 <text x="40" y="199" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the deploy workflow's own env</text>
 <rect x="28" y="222" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M28,231 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
 <text x="40" y="240" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Kubernetes Secrets</text>
 <text x="40" y="264" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">Terraform: smarter-infrastructure</text>
-<text x="40" y="282" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">mysql-smarter · mysql-root</text>
-<text x="40" y="299" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-admin · aws-ses-config</text>
-<text x="40" y="316" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-django-secret-key</text>
-<rect x="28" y="340" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="40" y="282" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">mysql-smarter · mysql-root · smarter-admin</text>
+<text x="40" y="299" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-django-secret-key · aws-ses-config</text>
+<text x="40" y="316" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter-redis-password · smarter-redis-users</text>
+<rect x="28" y="340" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M28,349 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
-<text x="40" y="358" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Helm chart values</text>
-<text x="40" y="382" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">helm/charts/smarter/values.yaml</text>
-<text x="40" y="400" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">env: SMARTER_* and DJANGO_* keys,</text>
-<text x="40" y="417" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">defaults and SET-ME placeholders</text>
-<rect x="28" y="452" width="250" height="1" fill="#D0D7DE"/>
-<text x="28" y="474" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="bold" fill="#57606A" text-anchor="start">Local: make run, Docker Compose</text>
-<rect x="28" y="482" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
-<path d="M28,491 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
-<text x="40" y="500" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">.env</text>
-<text x="40" y="524" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">./.env</text>
-<text x="40" y="542" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">your own copy of .env.example;</text>
-<text x="40" y="559" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">make adds a new Fernet key</text>
-<text x="40" y="576" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">never committed</text>
-<rect x="28" y="600" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
-<path d="M28,609 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
-<text x="40" y="618" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Overrides file</text>
-<text x="40" y="642" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">overrides/settings.yaml</text>
-<text x="40" y="660" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Django overrides, in YAML</text>
-<text x="40" y="677" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">local development only</text>
+<text x="40" y="358" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Helm chart</text>
+<text x="40" y="382" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">helm/charts/smarter</text>
+<text x="40" y="400" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">values.yaml env: SMARTER_*, DJANGO_*</text>
+<text x="40" y="417" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">credentials.json: the kinds of pod</text>
+<text x="40" y="434" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">that hold each credential</text>
+<rect x="28" y="470" width="250" height="1" fill="#D0D7DE"/>
+<text x="28" y="490" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="bold" fill="#57606A" text-anchor="start">Local: make run, Docker Compose</text>
+<rect x="28" y="498" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,507 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
+<text x="40" y="516" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">.env</text>
+<text x="40" y="540" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">./.env</text>
+<text x="40" y="558" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">your own copy of .env.example;</text>
+<text x="40" y="575" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">make adds a new Fernet key</text>
+<text x="40" y="592" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">never committed</text>
+<rect x="28" y="616" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,625 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#FFF1E5"/>
+<text x="40" y="634" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">Overrides file</text>
+<text x="40" y="658" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">overrides/settings.yaml</text>
+<text x="40" y="676" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Django overrides, in YAML</text>
+<text x="40" y="693" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">local development only</text>
 <rect x="336" y="150" width="250" height="130" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M336,159 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
 <text x="348" y="168" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Deploy action</text>
 <text x="348" y="192" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">.github/actions/deploy</text>
-<text x="348" y="210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">reads the Kubernetes Secrets</text>
-<text x="348" y="227" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">merges them with the GitHub secrets</text>
-<text x="348" y="244" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">into the release's values</text>
+<text x="348" y="210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">reads five Kubernetes Secrets;</text>
+<text x="348" y="227" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">settings go to the values' env,</text>
+<text x="348" y="244" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">api keys to bootstrapSecrets</text>
 <text x="348" y="261" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">runs helm upgrade</text>
-<rect x="336" y="320" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<rect x="336" y="320" width="250" height="164" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M336,329 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
 <text x="348" y="338" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Helm release</text>
-<text x="348" y="362" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">templates/secret-env.yaml</text>
-<text x="348" y="380" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the Secret &lt;appName&gt;-env holds env;</text>
-<text x="348" y="397" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">every pod reads it with envFrom:</text>
-<text x="348" y="414" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">api, workers, beat, init and migrate</text>
-<rect x="336" y="500" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
-<path d="M336,509 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
-<text x="348" y="518" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Docker Compose</text>
-<text x="348" y="542" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">docker-compose.yml</text>
-<text x="348" y="560" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">env_file: .env, in every container</text>
-<text x="348" y="577" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">mounts overrides/ read-only</text>
+<text x="348" y="362" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">_helpers.tpl: smarter.podEnv</text>
+<text x="348" y="380" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">a Secret per kind of pod, without the</text>
+<text x="348" y="397" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">credentials that other kinds hold;</text>
+<text x="348" y="414" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">beat, the Jobs, bastion: an allowlist;</text>
+<text x="348" y="431" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">tool workers: few settings, own Redis</text>
+<text x="348" y="448" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">user. Api keys: bootstrap-secrets, files</text>
+<text x="348" y="465" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">in the init Job only (see the table)</text>
+<rect x="336" y="530" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M336,539 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
+<text x="348" y="548" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Docker Compose</text>
+<text x="348" y="572" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">docker-compose.yml</text>
+<text x="348" y="590" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">env_file: .env, not in the tool workers</text>
+<text x="348" y="607" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">overrides/; bootstrap-secrets/ in api</text>
 <rect x="644" y="112" width="280" height="130" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M644,121 a9,9 0 0 1 9,-9 h262 a9,9 0 0 1 9,9 v17 h-280 z" fill="#EAEEF2"/>
 <text x="656" y="130" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Environment variables</text>
 <text x="656" y="154" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">os.environ</text>
 <text x="656" y="172" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">SMARTER_PLATFORM_* · SMARTER_APP_*</text>
 <text x="656" y="189" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">SMARTER_SUBSYSTEM_* · DJANGO_*</text>
-<text x="656" y="206" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">DJANGO_SETTINGS_MODULE</text>
+<text x="656" y="206" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">DJANGO_SETTINGS_MODULE · SERVICE_TYPE</text>
 <text x="656" y="223" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">AWS_* · GITHUB_TOKEN</text>
-<rect x="644" y="384" width="280" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
-<path d="M644,393 a9,9 0 0 1 9,-9 h262 a9,9 0 0 1 9,9 v17 h-280 z" fill="#EAEEF2"/>
-<text x="656" y="402" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Pydantic env source</text>
-<text x="656" y="426" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">smarter.common.conf.settings</text>
-<text x="656" y="444" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">field name: SMARTER_NAME;</text>
-<text x="656" y="461" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">else the field's default</text>
-<rect x="644" y="494" width="280" height="130" rx="9" fill="#2980B9" stroke="#2980B9"/>
-<path d="M644,503 a9,9 0 0 1 9,-9 h262 a9,9 0 0 1 9,9 v17 h-280 z" fill="#2980B9"/>
-<text x="656" y="512" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">smarter_settings</text>
-<text x="656" y="536" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#DCEBF7">smarter.common.conf</text>
-<text x="656" y="554" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">validated by Pydantic; a placeholder</text>
-<text x="656" y="571" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">or an empty value is the default</text>
-<text x="656" y="588" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">secrets are SecretStr, always masked</text>
-<text x="656" y="605" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">platform_* · subsystem_* · app_*</text>
+<rect x="644" y="330" width="280" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M644,339 a9,9 0 0 1 9,-9 h262 a9,9 0 0 1 9,9 v17 h-280 z" fill="#EAEEF2"/>
+<text x="656" y="348" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Pydantic env source</text>
+<text x="656" y="372" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">smarter.common.conf.settings</text>
+<text x="656" y="390" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">field name: SMARTER_NAME;</text>
+<text x="656" y="407" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">else the field's default</text>
+<rect x="644" y="440" width="280" height="147" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M644,449 a9,9 0 0 1 9,-9 h262 a9,9 0 0 1 9,9 v17 h-280 z" fill="#2980B9"/>
+<text x="656" y="458" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">smarter_settings</text>
+<text x="656" y="482" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#DCEBF7">smarter.common.conf</text>
+<text x="656" y="500" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">validated by Pydantic;</text>
+<text x="656" y="517" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">every credential is a SecretStr;</text>
+<text x="656" y="534" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">SERVICE_TYPE identifies the kind of pod,</text>
+<text x="656" y="551" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">and thus the set of settings</text>
+<text x="656" y="568" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">it will be provided</text>
 <rect x="984" y="112" width="238" height="130" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M984,121 a9,9 0 0 1 9,-9 h220 a9,9 0 0 1 9,9 v17 h-238 z" fill="#E7F6EC"/>
 <text x="996" y="130" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Settings modules</text>
 <text x="996" y="154" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">DJANGO_SETTINGS_MODULE</text>
-<text x="996" y="172" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">① base.py</text>
+<text x="996" y="172" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">① base/</text>
 <text x="996" y="189" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">② base_aws.py, on AWS only</text>
 <text x="996" y="206" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">③ local · alpha · beta · next · prod</text>
 <text x="996" y="223" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">derived from smarter_settings</text>
 <rect x="984" y="272" width="238" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M984,281 a9,9 0 0 1 9,-9 h220 a9,9 0 0 1 9,9 v17 h-238 z" fill="#E7F6EC"/>
 <text x="996" y="290" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">apply_overrides</text>
-<text x="996" y="314" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">smarter.settings.overrides</text>
+<text x="996" y="314" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">smarter.settings.utils.overrides</text>
 <text x="996" y="332" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">④ overrides/settings.yaml</text>
 <text x="996" y="349" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">⑤ DJANGO_* variables</text>
 <text x="996" y="366" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">each supersedes all before it</text>
-<rect x="984" y="408" width="238" height="164" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<rect x="984" y="408" width="238" height="181" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
 <path d="M984,417 a9,9 0 0 1 9,-9 h220 a9,9 0 0 1 9,9 v17 h-238 z" fill="#EAEEF2"/>
 <text x="996" y="426" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">At startup, and after</text>
 <text x="996" y="450" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#57606A">logs · manage.py · web console</text>
-<text x="996" y="468" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the settings diagnostics, and</text>
-<text x="996" y="485" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">every SMARTER_PLATFORM_* value</text>
-<text x="996" y="502" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">each app: its SMARTER_APP_* values</text>
-<text x="996" y="519" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">initialize_*: api keys become</text>
-<text x="996" y="536" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Smarter Secrets, Fernet-encrypted</text>
-<text x="996" y="553" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">web console: session api, branding</text>
+<text x="996" y="468" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">READY: the kind of pod, its checks</text>
+<text x="996" y="485" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the settings diagnostics, and</text>
+<text x="996" y="502" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">every SMARTER_PLATFORM_* value</text>
+<text x="996" y="519" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">each app: its SMARTER_APP_* values</text>
+<text x="996" y="536" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">initialize_bootstrap_secrets: the files</text>
+<text x="996" y="553" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">become encrypted Smarter Secrets</text>
+<text x="996" y="570" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">web console: session api, branding</text>
 <path d="M278,170.0 L300,170.0 L300,193.0 L334,193.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M278,278.5 L300,278.5 L300,237.0 L334,237.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<path d="M278,388.0 L300,388.0 L300,376.5 L334,376.5" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M278,396.5 L300,396.5 L300,402.0 L334,402.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M461.0,280 L461.0,318" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <text x="522" y="304.0" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="middle" font-style="italic">values JSON</text>
-<path d="M278,538.5 L300,538.5 L300,538.0 L334,538.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<path d="M278,648.0 L300,648.0 L300,562.0 L334,562.0" fill="none" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
-<path d="M586,358.5 L612,358.5 L612,191.0 L642,191.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<text x="590" y="352.5" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">envFrom</text>
-<path d="M586,548.0 L628,548.0 L628,209.0 L642,209.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<text x="590" y="542.0" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">env_file</text>
-<path d="M700,242 L700,382" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<path d="M784.0,480 L784.0,492" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M278,554.5 L300,554.5 L300,568.0 L334,568.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M278,664.0 L300,664.0 L300,592.0 L334,592.0" fill="none" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
+<path d="M586,384.0 L612,384.0 L612,191.0 L642,191.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="590" y="378.0" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">envFrom</text>
+<path d="M586,578.0 L628,578.0 L628,209.0 L642,209.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="590" y="572.0" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">env_file</text>
+<path d="M700,242 L700,328" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M784.0,426 L784.0,438" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M924,157.0 L982,157.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M924,203.0 L944,203.0 L944,316.5 L982,316.5" fill="none" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
 <text x="940" y="310.5" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">DJANGO_*</text>
-<path d="M924,529.0 L964,529.0 L964,207.0 L982,207.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<path d="M924,589.0 L982,550.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M924,483.5 L964,483.5 L964,207.0 L982,207.0" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M924,543.5 L982,558.5" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M1103.0,242 L1103.0,270" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
 <path d="M1103.0,385 L1103.0,406" fill="none" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<path d="M153.0,696 L153.0,752 L1236,752 L1236,340.5 L1224,340.5" fill="none" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
+<path d="M153.0,712 L153.0,752 L1236,752 L1236,340.5 L1224,340.5" fill="none" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
 <text x="620" y="746" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="middle" font-style="italic">locally, overrides/ is mounted into each container, where apply_overrides reads it (④)</text>
-<rect x="28" y="776" width="1194" height="64" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
-<text x="44" y="798" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#24292F" text-anchor="start">Precedence, lowest to highest</text>
-<text x="44" y="818" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter_settings:  the field's default  →  SMARTER_NAME  (AWS_*, GITHUB_TOKEN and DJANGO_SECRET_KEY keep their names)</text>
-<text x="44" y="834" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Django:  ① base.py  →  ② base_aws.py  →  ③ the environment's module  →  ④ the overrides file  →  ⑤ DJANGO_* variables</text>
-<path d="M1000,806 h34" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
-<text x="1042" y="810" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">a value flows</text>
-<path d="M1000,828 h34" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
-<text x="1042" y="832" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">a file, or an override</text>
+<text x="28" y="790" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">5 · What each kind of pod receives</text>
+<rect x="28" y="796" width="1194" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<text x="28" y="816" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">each kind of pod reads its own Secret, &lt;appName&gt;-env-&lt;pod&gt;; the Docker Hub credentials reach no pod, only the image-pull Secret; the egress proxy gets no settings, and the Slack bot a Secret of its two tokens</text>
+<rect x="28" y="828" width="1194" height="284" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,837 a9,9 0 0 1 9,-9 h1176 a9,9 0 0 1 9,9 v35 h-1194 z" fill="#EAEEF2"/>
+<text x="40" y="855" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="bold" fill="#24292F" text-anchor="start">Kind of pod (SERVICE_TYPE)</text>
+<text x="232" y="855" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="bold" fill="#24292F" text-anchor="start">Settings</text>
+<text x="456.45454545454544" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Database</text>
+<text x="456.45454545454544" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">password</text>
+<text x="529.3636363636364" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">DB root,</text>
+<text x="529.3636363636364" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">DB backup</text>
+<text x="602.2727272727273" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Redis</text>
+<text x="602.2727272727273" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">password</text>
+<text x="675.1818181818182" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Django key,</text>
+<text x="675.1818181818182" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Fernet key</text>
+<text x="748.0909090909091" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">AWS</text>
+<text x="748.0909090909091" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">key pair</text>
+<text x="821.0" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">SMTP</text>
+<text x="821.0" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">login</text>
+<text x="893.909090909091" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Slack bot</text>
+<text x="893.909090909091" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">token</text>
+<text x="966.8181818181819" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">GitHub</text>
+<text x="966.8181818181819" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">token</text>
+<text x="1039.7272727272727" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Sign-in,</text>
+<text x="1039.7272727272727" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">acct. manager</text>
+<text x="1112.6363636363635" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Admin</text>
+<text x="1112.6363636363635" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">password</text>
+<text x="1185.5454545454545" y="847" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">Providers'</text>
+<text x="1185.5454545454545" y="862" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#24292F" text-anchor="middle">api keys</text>
+<text x="40" y="888" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">api</text>
+<text x="214" y="888" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">the app</text>
+<text x="232" y="888" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">all but others' credentials</text>
+<circle cx="456.45454545454544" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="529.3636363636364" cy="884.0" r="2" fill="#D0D7DE"/>
+<circle cx="602.2727272727273" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="748.0909090909091" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="821.0" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="893.909090909091" cy="884.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="1039.7272727272727" cy="884.0" r="5.5" fill="#1A7F37"/>
+<circle cx="1112.6363636363635" cy="884.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="884.0" r="2" fill="#D0D7DE"/>
+<rect x="29" y="896" width="1192" height="24" fill="#F6F8FA"/>
+<text x="40" y="912" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">worker</text>
+<text x="214" y="912" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">Celery</text>
+<text x="232" y="912" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">all but others' credentials</text>
+<circle cx="456.45454545454544" cy="908.0" r="5.5" fill="#1A7F37"/>
+<circle cx="529.3636363636364" cy="908.0" r="2" fill="#D0D7DE"/>
+<circle cx="602.2727272727273" cy="908.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="908.0" r="5.5" fill="#1A7F37"/>
+<circle cx="748.0909090909091" cy="908.0" r="5.5" fill="#1A7F37"/>
+<circle cx="821.0" cy="908.0" r="5.5" fill="#1A7F37"/>
+<circle cx="893.909090909091" cy="908.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="908.0" r="5.5" fill="#1A7F37"/>
+<circle cx="1039.7272727272727" cy="908.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="908.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="908.0" r="2" fill="#D0D7DE"/>
+<text x="40" y="936" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">worker-infrastructure</text>
+<text x="214" y="936" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">Celery</text>
+<text x="232" y="936" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">all but others' credentials</text>
+<circle cx="456.45454545454544" cy="932.0" r="5.5" fill="#1A7F37"/>
+<circle cx="529.3636363636364" cy="932.0" r="2" fill="#D0D7DE"/>
+<circle cx="602.2727272727273" cy="932.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="932.0" r="5.5" fill="#1A7F37"/>
+<circle cx="748.0909090909091" cy="932.0" r="5.5" fill="#1A7F37"/>
+<circle cx="821.0" cy="932.0" r="5.5" fill="#1A7F37"/>
+<circle cx="893.909090909091" cy="932.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="932.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="932.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="932.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="932.0" r="2" fill="#D0D7DE"/>
+<rect x="29" y="944" width="1192" height="24" fill="#F6F8FA"/>
+<text x="40" y="960" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">job-init</text>
+<text x="214" y="960" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">every deploy</text>
+<text x="232" y="960" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">all but others' credentials</text>
+<circle cx="456.45454545454544" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="529.3636363636364" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="602.2727272727273" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="748.0909090909091" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="821.0" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="893.909090909091" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="966.8181818181819" cy="956.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="956.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="956.0" r="5.5" fill="#1A7F37"/>
+<circle cx="1161.5454545454545" cy="956.0" r="5.5" fill="#2980B9"/>
+<text x="1171.5454545454545" y="960" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#2980B9" text-anchor="start">files</text>
+<rect x="29" y="968" width="1192" height="1" fill="#D0D7DE"/>
+<text x="40" y="984" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">beat</text>
+<text x="214" y="984" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">Celery beat</text>
+<text x="232" y="984" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">its allowlist: database, queues</text>
+<circle cx="456.45454545454544" cy="980.0" r="5.5" fill="#1A7F37"/>
+<circle cx="529.3636363636364" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="602.2727272727273" cy="980.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="748.0909090909091" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="821.0" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="893.909090909091" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="980.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="980.0" r="2" fill="#D0D7DE"/>
+<rect x="29" y="992" width="1192" height="24" fill="#F6F8FA"/>
+<text x="40" y="1008" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">job-migrate</text>
+<text x="214" y="1008" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">every deploy</text>
+<text x="232" y="1008" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">its allowlist: the database</text>
+<circle cx="456.45454545454544" cy="1004.0" r="5.5" fill="#1A7F37"/>
+<circle cx="529.3636363636364" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="602.2727272727273" cy="1004.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="748.0909090909091" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="821.0" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="893.909090909091" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="1004.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="1004.0" r="2" fill="#D0D7DE"/>
+<text x="40" y="1032" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">job-backup</text>
+<text x="214" y="1032" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">daily</text>
+<text x="232" y="1032" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">its allowlist: dump, S3, email</text>
+<circle cx="456.45454545454544" cy="1028.0" r="2" fill="#D0D7DE"/>
+<circle cx="529.3636363636364" cy="1028.0" r="5.5" fill="#1A7F37"/>
+<circle cx="602.2727272727273" cy="1028.0" r="5.5" fill="#1A7F37"/>
+<circle cx="675.1818181818182" cy="1028.0" r="2" fill="#D0D7DE"/>
+<circle cx="748.0909090909091" cy="1028.0" r="5.5" fill="#1A7F37"/>
+<circle cx="821.0" cy="1028.0" r="5.5" fill="#1A7F37"/>
+<circle cx="893.909090909091" cy="1028.0" r="5.5" fill="#1A7F37"/>
+<circle cx="966.8181818181819" cy="1028.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="1028.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="1028.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="1028.0" r="2" fill="#D0D7DE"/>
+<rect x="29" y="1040" width="1192" height="24" fill="#F6F8FA"/>
+<text x="40" y="1056" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">bastion</text>
+<text x="214" y="1056" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">a shell</text>
+<text x="232" y="1056" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">its allowlist: four keys</text>
+<circle cx="456.45454545454544" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="529.3636363636364" cy="1052.0" r="5.5" fill="#1A7F37"/>
+<circle cx="602.2727272727273" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="675.1818181818182" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="748.0909090909091" cy="1052.0" r="5.5" fill="#1A7F37"/>
+<circle cx="821.0" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="893.909090909091" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="1052.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="1052.0" r="2" fill="#D0D7DE"/>
+<rect x="29" y="1064" width="1192" height="1" fill="#D0D7DE"/>
+<text x="40" y="1080" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">worker-tools</text>
+<text x="214" y="1080" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">no database</text>
+<text x="232" y="1080" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">a short list of settings</text>
+<circle cx="456.45454545454544" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="529.3636363636364" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="578.2727272727273" cy="1076.0" r="5.5" fill="#2980B9"/>
+<text x="588.2727272727273" y="1080" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#2980B9" text-anchor="start">own user</text>
+<circle cx="675.1818181818182" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="748.0909090909091" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="821.0" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="893.909090909091" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="1076.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="1076.0" r="2" fill="#D0D7DE"/>
+<text x="40" y="1104" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" fill="#24292F">worker-extensions</text>
+<text x="214" y="1104" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="end" font-style="italic">no database</text>
+<text x="232" y="1104" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#24292F" text-anchor="start">a short list of settings</text>
+<circle cx="456.45454545454544" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="529.3636363636364" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="578.2727272727273" cy="1100.0" r="5.5" fill="#2980B9"/>
+<text x="588.2727272727273" y="1104" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#2980B9" text-anchor="start">own user</text>
+<circle cx="675.1818181818182" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="748.0909090909091" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="821.0" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="893.909090909091" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="966.8181818181819" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="1039.7272727272727" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="1112.6363636363635" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="1185.5454545454545" cy="1100.0" r="2" fill="#D0D7DE"/>
+<circle cx="34" cy="1128" r="5.5" fill="#1A7F37"/>
+<text x="46" y="1132" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">in its Secret</text>
+<circle cx="144" cy="1128" r="5.5" fill="#2980B9"/>
+<text x="156" y="1132" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">narrower: its own Redis user, or files rather than variables</text>
+<circle cx="514" cy="1128" r="2" fill="#D0D7DE"/>
+<text x="524" y="1132" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">not given. Which pods hold each credential: credentials.json, from each setting's HeldBy</text>
+<rect x="28" y="1152" width="1194" height="64" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<text x="44" y="1174" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#24292F" text-anchor="start">Precedence, lowest to highest</text>
+<text x="44" y="1194" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">smarter_settings:  the field's default  →  SMARTER_NAME  (AWS_*, GITHUB_TOKEN and DJANGO_SECRET_KEY keep their names)</text>
+<text x="44" y="1210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Django:  ① base.py  →  ② base_aws.py  →  ③ the environment's module  →  ④ the overrides file  →  ⑤ DJANGO_* variables</text>
+<path d="M1000,1182 h34" stroke="#8C959F" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="1042" y="1186" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">a value flows</text>
+<path d="M1000,1204 h34" stroke="#8C959F" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#head)"/>
+<text x="1042" y="1208" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">a file, or an override</text>
 </svg>

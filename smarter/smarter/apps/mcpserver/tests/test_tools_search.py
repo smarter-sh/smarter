@@ -79,5 +79,5 @@ class TestSearchTools(MCPServerTestBase):
             SearchBlogTool(self.all()).call({"query": "logs"})
         with self.assertRaisesRegex(SmarterMCPServerToolError, "has not been indexed yet"):
             ReadBlogPostTool(self.all()).call({"path": SECRETS_POST})
-        self.mock_index_blog_task.delay.assert_called_once_with()
+        self.mock_index_blog_task.delay.assert_called_once_with(force=False)
         self.mock_index_task.delay.assert_not_called()

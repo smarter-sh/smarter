@@ -17,7 +17,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: smarter/apps/account/activation.py
+#: smarter/apps/account/auth/activation.py
 msgid "Activate your account."
 msgstr ""
 
@@ -100,26 +100,26 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 msgid "Your account has no email address to send the download link to."
 msgstr ""
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 #, python-format
 msgid ""
 "You can download your data %(count)s times a day. Please try again tomorrow."
 msgstr ""
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 #: smarter/templates/account/email/data-export.html
 msgid "Your Smarter data is ready to download"
 msgstr ""
 
-#: smarter/apps/account/data_export.py
+#: smarter/apps/account/utils/data_export.py
 msgid "The email with your download link could not be sent."
 msgstr ""
 
-#: smarter/apps/account/email_links.py
+#: smarter/apps/account/auth/email_links.py
 msgid "Invalid link. The user does not exist."
 msgstr ""
 
@@ -148,7 +148,7 @@ msgstr ""
 msgid "Join the Smarter community on Slack"
 msgstr ""
 
-#: smarter/apps/account/password_reset.py
+#: smarter/apps/account/auth/password_reset.py
 msgid "Reset your password"
 msgstr ""
 
@@ -385,10 +385,10 @@ msgstr ""
 
 #: smarter/templates/account/email/data-export.html
 #, python-format
-msgid ""
-"The link works for %(hours)s hours. After that, the file is deleted, and you "
-"can ask for a new one from the user menu."
-msgstr ""
+msgid "The link works for %(hours)s hour. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgid_plural "The link works for %(hours)s hours. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgstr[0] ""
+msgstr[1] ""
 
 #: smarter/templates/account/email/data-export.html
 msgid "What's inside"
@@ -764,14 +764,13 @@ msgid "Getting Started"
 msgstr ""
 
 #: smarter/templates/account/email/welcome.html
-msgid "Quick Start Tutorial"
+#, python-format
+msgid "%(product_name)s Explained, in 5 Minutes"
 msgstr ""
 
 #: smarter/templates/account/email/welcome.html
 #, python-format
-msgid ""
-"This page will give you an introduction to the %(percent)s of "
-"%(product_name)s concepts that you will use on a daily basis."
+msgid "Watch on YouTube: %(product_name)s Explained, in 5 Minutes"
 msgstr ""
 
 #: smarter/templates/account/email/welcome.html

@@ -182,6 +182,8 @@ class TestConsoleSessionView(TestAccountMixin):
         self.assertEqual(sidebar.dashboard, links["dashboard"])  # type: ignore[union-attr]
         self.assertEqual(sidebar.secrets, links["secrets"])  # type: ignore[union-attr]
         self.assertEqual(sidebar.api_keys, links["api_keys"])  # type: ignore[union-attr]
+        self.assertEqual(sidebar.cli_activity, "/dashboard/cli-activity/")  # type: ignore[union-attr]
+        self.assertEqual(sidebar.reports, "/dashboard/reports/")  # type: ignore[union-attr]
         self.assertIsNone(sidebar.terminal)  # type: ignore[union-attr]
         self.assertIsNone(sidebar.infrastructure_resources)  # type: ignore[union-attr]
         self.assertIsNone(sidebar.admin)  # type: ignore[union-attr]
@@ -191,7 +193,7 @@ class TestConsoleSessionView(TestAccountMixin):
         links = {
             **sidebar_context()["sidebar"],
             "terminal": "/dashboard/terminal/",
-            "prompt_passthrough": "/dashboard/passthrough/",
+            "prompt_passthrough": "/proxy/passthrough/",
         }
         superuser = mock.Mock(is_superuser=True, is_staff=False)
         console_flags = views.flags(None).model_copy(update={"terminal": True, "passthrough": False})

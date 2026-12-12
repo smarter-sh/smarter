@@ -7,8 +7,8 @@ the management commands all go through it.
 
 **Lifecycle**
 
-- :meth:`~VectorstoreService.deploy`: check the api key, and queue the deploy task, which creates
-  the database. A Pinecone index takes a minute or two to initialize, and a self-hosted Qdrant
+- :func:`~smarter.apps.vectorstore.tasks.queue.queue_deploy_vectorstore`: check the api key, with
+  :meth:`~VectorstoreService.start_deployment`, and queue the deploy task, which creates the database. A Pinecone index takes a minute or two to initialize, and a self-hosted Qdrant
   server needs a volume and a pod, so the task checks again every few seconds, with
   :meth:`~VectorstoreService.deployment_step`, records each condition, retries after errors, and
   fails the deploy after an error that retrying can't fix, or too many checks. See
@@ -252,28 +252,6 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         self.set_status(VectorstoreStatus.PROVISIONING, "Deploying.")
         return state
 
-    def deploy(self) -> VectorstoreDeploymentState:
-        """
-        Deploy the vectorstore: begin a deploy, and queue the deploy task, which creates the database.
-
-        It returns at once, provisioning. The task
-        :func:`~smarter.apps.vectorstore.tasks.deploy_vectorstore` is queued once the current
-        transaction commits, and checks the database until it is ready, or the deploy fails. Its
-        progress is in :attr:`deployment`, which the manifest's status shows.
-
-        :returns: The new deploy's state.
-        :raises VectorstoreServiceError: If the vectorstore is inactive.
-        :raises VectorStoreBackendRejectedError: If the database refuses its api key.
-        """
-        # pylint: disable=import-outside-toplevel
-        from .tasks import deploy_vectorstore
-
-        state = self.start_deployment()
-        vectorstore_id = self.vectorstore.pk
-        deployment_id = state.id
-        transaction.on_commit(lambda: deploy_vectorstore.delay(vectorstore_id, deployment_id))
-        return state
-
     def record_error(self, error: Exception) -> None:
         """
         Record an error of the vectorstore's deploy, and the condition that it shows, if any.
@@ -400,7 +378,11 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             return self.check_again(str(e))
         if status == VectorstoreStatus.READY:
             self.finish_deployment()
-            self.queue_pending_documents()
+            from smarter.apps.vectorstore.tasks import (
+                queue,  # pylint: disable=import-outside-toplevel
+            )
+
+            queue.queue_pending_documents(self.vectorstore)
             return None
         return self.check_again(vectorstore.status_message)
 
@@ -423,7 +405,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             self.set_status(VectorstoreStatus.PROVISIONING, message)
         return seconds
 
-    def reconcile(self) -> str:
+    def reconcile(self, take_over: bool = True) -> str:
         """
         Check a deployed database, record its status, conditions and statistics, and create a missing index.
 
@@ -431,6 +413,10 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         deploy task, unless the deploy lost its task, and then it takes the deploy over. An error
         marks the vectorstore failed, until a later check succeeds. It never raises.
 
+        :param take_over: Whether it may take a stalled deploy over, which creates the database's cluster
+            resources. True for Beat's check, which runs on the infrastructure worker. The api's status view
+            passes False: the app's Kubernetes Role is read-only (ADR-038, phase 3), so it observes the deploy
+            and leaves its provisioning to Beat's next check.
         :returns: the status.
         """
         vectorstore = self.vectorstore
@@ -446,11 +432,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         if state.in_progress and not state.is_stalled():
             return vectorstore.status
         try:
-            provision = state.in_progress and not state.provisioned
+            provision = take_over and state.in_progress and not state.provisioned
             status = self.advance_deployment(provision=provision)
             if status == VectorstoreStatus.READY and state.in_progress:
                 self.finish_deployment()
-                self.queue_pending_documents()
+                from smarter.apps.vectorstore.tasks import (
+                    queue,  # pylint: disable=import-outside-toplevel
+                )
+
+                queue.queue_pending_documents(self.vectorstore)
         except Exception as e:  # pylint: disable=broad-exception-caught
             logger.warning("%s: %s", vectorstore, e)
             self.record_error(e)
@@ -472,10 +462,32 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         self.vectorstore.save(update_fields=["stats", "vector_count", "updated_at"])
         return stats
 
+    def delete(self) -> None:
+        """
+        Destroy the vectorstore's database, if it was deployed, then delete the vectorstore and its api key Secret.
+
+        The work of :func:`~smarter.apps.vectorstore.tasks.vectorstore.delete_vectorstore`, and of
+        :func:`~smarter.apps.vectorstore.tasks.queue.queue_delete_vectorstore` for a
+        vectorstore that was never deployed.
+
+        :raises VectorstoreServiceError: If deletionProtection is enabled.
+        :raises Exception: Whatever the backend raises when it destroys the database, which :meth:`destroy`
+            records as a failed status. The vectorstore is then kept.
+        """
+        vectorstore = self.vectorstore
+        if vectorstore.deployed_at:
+            self.destroy()
+        secret = vectorstore.api_key_secret
+        vectorstore.delete()
+        if secret is not None:
+            secret.delete()
+
     def undeploy(self) -> None:
         """Stop serving.
 
-        A self-hosted server is deleted, but its volume and data are kept.
+        A self-hosted server is deleted, but its volume and data are kept. The work of
+        :func:`~smarter.apps.vectorstore.tasks.vectorstore.undeploy_vectorstore`, which
+        :func:`~smarter.apps.vectorstore.tasks.queue.queue_undeploy_vectorstore` queues.
         """
         self.backend.stop()
         self.finish_deployment()
@@ -666,40 +678,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
                 added.append(document)
             else:
                 duplicates.append(document)
+        from smarter.apps.vectorstore.tasks import (
+            queue,  # pylint: disable=import-outside-toplevel
+        )
+
+        # each load is queued only while the vectorstore is ready, which queue_load_vectorstore_document checks.
         queued = self.vectorstore.status == VectorstoreStatus.READY
-        if queued:
-            self.queue_loads(added)
+        queue.queue_load_vectorstore_documents(added)
         result = DocumentsAdded(added=added, duplicates=duplicates, queued=queued)
         return result
-
-    @staticmethod
-    def queue_loads(documents: Iterable[VectorstoreDocument]) -> int:
-        """
-        Queue the Celery task that loads each document.
-
-        :param documents: The documents.
-        :returns: The number queued.
-        """
-        # pylint: disable=import-outside-toplevel
-        from .tasks import load_vectorstore_document
-
-        count = 0
-        for document in documents:
-            load_vectorstore_document.delay(document.pk)
-            count += 1
-        return count
-
-    def queue_pending_documents(self) -> int:
-        """
-        Queue the documents that wait to be loaded, e.g. those added before the vectorstore was deployed.
-
-        :returns: The number queued.
-        """
-        pending = self.vectorstore.documents.filter(status=VectorstoreDocumentStatus.PENDING)  # type: ignore[attr-defined]
-        count = self.queue_loads(pending)
-        if count:
-            logger.info("%s: queued %s pending documents.", self.vectorstore, count)
-        return count
 
     def find_document(self, reference: str) -> VectorstoreDocument:
         """
@@ -722,21 +709,6 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
                 f"Vectorstore {self.vectorstore.name} has several documents named {reference}. Name one by its id."
             )
         return named[0]
-
-    def remove_document(self, document: VectorstoreDocument) -> VectorstoreDocument:
-        """
-        Mark a document deleting, and queue the Celery task that removes it and its chunks.
-
-        :param document: The document.
-        :returns: The document, deleting.
-        """
-        # pylint: disable=import-outside-toplevel
-        from .tasks import delete_vectorstore_document
-
-        document.status = VectorstoreDocumentStatus.DELETING
-        document.save(update_fields=["status", "updated_at"])
-        delete_vectorstore_document.delay(document.pk)
-        return document
 
     def search(  # pylint: disable=too-many-positional-arguments,too-many-arguments
         self,

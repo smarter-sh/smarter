@@ -27,13 +27,14 @@ from smarter.apps.llmclient.tasks.verify_domain import (
     VERIFY_DOMAIN_INTERVAL,
     DomainCheck,
 )
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.common.exceptions import SmarterException
 from smarter.lib.typing import SmarterDictType
 
 MODULE = "smarter.apps.llmclient.tasks.deploy_default_api"
 
 
-class TestContinueDefaultApiDeployment(TestAccountMixin):
+class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that a deployment checks its certificate and domain without blocking a worker."""
 
     infrastructure: MagicMock
@@ -47,6 +48,8 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
             name=f"test_deploy_default_api_{self.hash_suffix}", user_profile=self.user_profile
         )
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).delete)
+        # deployed, as whatever began the deployment set it. update(), so that save() queues no deploy.
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=True)
         infrastructure = MagicMock()
         infrastructure.dns.resolve_domain.side_effect = lambda domain: domain
         for target, value in (
@@ -59,9 +62,7 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
-        patcher = patch.object(continue_default_api_deployment, "apply_async")
-        self.apply_async = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.apply_async = self.llmclient_tasks["continue_default_api_deployment"].apply_async
 
     def resources(self, ready: bool):
         """Set whether the ingress, certificate and secret are ready."""
@@ -117,7 +118,7 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
         self.assertEqual(scheduled["countdown"], VERIFY_DOMAIN_INTERVAL)
 
     def test_domain_verified_activates(self):
-        """Test that a domain that resolves activates the llmclient, and notifies its account."""
+        """Test that a domain that resolves is verified, the llmclient stays deployed, and its account is notified."""
         with patch(f"{MODULE}.check_domain", return_value=DomainCheck.VERIFIED):
             continue_default_api_deployment(self.llmclient.pk, stage=STAGE_DOMAIN, attempt=3)
         llmclient = self.refresh()
@@ -160,7 +161,6 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
             continue_default_api_deployment(self.llmclient.pk, stage=STAGE_DOMAIN)
         self.apply_async.assert_not_called()
         llmclient = self.refresh()
-        self.assertFalse(llmclient.deployed)
         self.assertEqual(llmclient.dns_verification_status, LLMClient.DnsVerificationStatusChoices.FAILED)
 
     def test_without_domain_verification(self):
@@ -171,6 +171,41 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
         check_domain.assert_not_called()
         self.assertEqual(self.refresh().dns_verification_status, LLMClient.DnsVerificationStatusChoices.VERIFIED)
 
+    def test_undeployed_meanwhile_does_nothing(self):
+        """
+        An llmclient undeployed after its deployment began is left alone, whether or not its domain resolves (#1194).
+
+        It isn't deployed again, nothing says it was deployed, no email is sent, and its status is kept.
+        """
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(
+            deployed=False, dns_verification_status=LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED
+        )
+        self.resources(ready=True)
+        deployed = MagicMock()
+        module.llmclient_deployed.connect(deployed, dispatch_uid="test_undeployed_meanwhile")
+        self.addCleanup(module.llmclient_deployed.disconnect, dispatch_uid="test_undeployed_meanwhile")
+        for result in (DomainCheck.VERIFIED, DomainCheck.MISSING):
+            for stage in (STAGE_CERTIFICATE, STAGE_DOMAIN):
+                with self.subTest(result=result, stage=stage):
+                    with (
+                        patch(f"{MODULE}.check_domain", return_value=result) as check_domain,
+                        patch(f"{MODULE}.logger") as logger,
+                    ):
+                        continue_default_api_deployment(self.llmclient.pk, stage=stage)
+                    check_domain.assert_not_called()
+                    self.assertIn("was undeployed since this deployment began", logger.info.call_args.args[0])
+                    logger.error.assert_not_called()
+        self.infrastructure.kubernetes.verify_ingress_resources.assert_not_called()
+        deployed.assert_not_called()
+        self.AccountContact.send_email_to_primary_contact.assert_not_called()
+        self.apply_async.assert_not_called()
+        llmclient = self.refresh()
+        self.assertFalse(llmclient.deployed)
+        self.assertEqual(llmclient.dns_verification_status, LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED)
+        self.assertNotEqual(
+            llmclient.tls_certificate_issuance_status, LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED
+        )
+
     def test_unknown_llmclient(self):
         """Test that the continuation of an llmclient that was deleted does nothing."""
         continue_default_api_deployment(999999999, stage=STAGE_CERTIFICATE)
@@ -178,7 +213,7 @@ class TestContinueDefaultApiDeployment(TestAccountMixin):
         self.apply_async.assert_not_called()
 
 
-class TestDeployDefaultApi(TestAccountMixin):
+class TestDeployDefaultApi(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test that deploy_default_api creates the DNS record and ingress, then hands off to its continuation."""
 
     is_taskable: MagicMock
@@ -201,6 +236,8 @@ class TestDeployDefaultApi(TestAccountMixin):
             ("infrastructure", self.infrastructure),
             ("smarter_settings", self.settings),
             ("apply_ingress_manifest", MagicMock()),
+            # the continuation that the task runs at once, in this process. TestLLMClientQueuedTasksMixin records the
+            # ones it queues.
             ("continue_default_api_deployment", MagicMock()),
         ):
             patcher = patch(f"{MODULE}.{target}", value)
@@ -261,8 +298,8 @@ class TestDeployDefaultApi(TestAccountMixin):
         """Test that a certificate that is not issued yet is requested, and checked later."""
         deploy_default_api(self.llmclient.pk)
         self.apply_ingress_manifest.assert_called_once_with(self.llmclient.default_host)
-        self.continue_default_api_deployment.apply_async.assert_called_once()
-        call = self.continue_default_api_deployment.apply_async.call_args
+        self.llmclient_tasks["continue_default_api_deployment"].apply_async.assert_called_once()
+        call = self.llmclient_tasks["continue_default_api_deployment"].apply_async.call_args
         self.assertEqual(call.kwargs["kwargs"]["stage"], STAGE_CERTIFICATE)
         self.assertEqual(
             LLMClient.objects.get(pk=self.llmclient.pk).tls_certificate_issuance_status,
@@ -278,10 +315,10 @@ class TestDeployDefaultApi(TestAccountMixin):
         self.set_certificate_status(LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED)
         deploy_default_api(self.llmclient.pk)
         self.continue_default_api_deployment.assert_not_called()
-        self.continue_default_api_deployment.apply_async.assert_called_once()
-        call = self.continue_default_api_deployment.apply_async.call_args
+        self.llmclient_tasks["continue_default_api_deployment"].apply_async.assert_called_once()
+        call = self.llmclient_tasks["continue_default_api_deployment"].apply_async.call_args
         self.assertEqual(call.kwargs["kwargs"]["stage"], STAGE_CERTIFICATE)
-        self.assertNotIn("countdown", call.kwargs)
+        self.assertEqual(call.kwargs["countdown"], 0)
 
     def test_reads_state_under_lock(self):
         """

@@ -23,15 +23,17 @@ chose Docker and Kubernetes (AWS EKS) in the first place.
 .. toctree::
    :maxdepth: 1
 
+   smarter-on-kubernetes/egress-proxy
    smarter-on-kubernetes/llmclient-deploy
    smarter-on-kubernetes/operations
    smarter-on-kubernetes/slack-bot
+   smarter-on-kubernetes/tool-worker
 
 
 The Services
 ------------
 
-Both environments run the same five processes. Only how they are started, scaled and connected
+Both environments run the same processes. Only how they are started, scaled and connected
 differs.
 
 .. list-table::
@@ -43,28 +45,47 @@ differs.
      - Kubernetes (Helm chart)
    * - Web application and REST API
      - ``smarter-api``: one container, uvicorn with auto-reload, on port 9357.
-     - Deployment ``smarter-api``: uvicorn with 2 workers per pod (``app.workers``), on port 8000,
+     - Deployment ``smarter-api``: uvicorn with 1 worker per pod (``api.workers``), on port 8000,
        behind the ClusterIP Service ``smarter-api``. Before v0.43.0 both were named ``smarter``. An
-       install that upgrades from an older release sets ``app.legacyName.enabled`` for one upgrade,
+       install that upgrades from an older release sets ``api.legacyName.enabled`` for one upgrade,
        which also runs a Deployment and a Service under the old name, both Services reaching both
        Deployments' pods, so that the rename drops no request while its Ingresses still name
        ``smarter``; once they name ``smarter-api``, it upgrades again without it. Each worker accepts at most 100 concurrent
-       requests (``app.limitConcurrency``) and answers 503 above that, so an overloaded pod sheds
+       requests (``api.limitConcurrency``) and answers 503 above that, so an overloaded pod sheds
        load instead of running out of memory. Each worker runs at most 32 streamed chat prompts
-       at once, in a thread pool of their own (``app.promptThreads``,
+       at once, in a thread pool of their own (``api.promptThreads``,
        ``SMARTER_PROMPT_THREADS``), and queues the next ones. A HorizontalPodAutoscaler scales
-       it on CPU and memory (3 to 25 pods by default, ``hpa.*``), and a PodDisruptionBudget lets
-       node drains evict only one app pod at a time (``app.podDisruptionBudget``). A deploy
-       replaces one app pod at a time, and may stop an old pod before its replacement is ready
-       (``app.rollingUpdate``), so that it finishes even when no node has room for an extra
-       pod and the cluster can't add one.
+       it on CPU and memory, from ``global.replicaCount`` pods (1 by default, 3 for production; see
+       :doc:`smarter-on-kubernetes/operations`) to 25 (``hpa.*``), and a PodDisruptionBudget lets
+       node drains evict only one app pod at a time (``api.podDisruptionBudget``). A deploy
+       replaces one app pod at a time, and with more than one pod may stop an old pod before its
+       replacement is ready (``api.rollingUpdate``), so that it finishes even when no node has room
+       for an extra pod and the cluster can't add one. With a single pod, it starts the new pod first.
    * - Operational Celery worker
      - ``smarter-worker``, queue ``default_celery_task_queue``.
-     - Deployment ``smarter-worker``, same queue, with its own HorizontalPodAutoscaler.
+     - Deployment ``smarter-worker``, same queue, with its own HorizontalPodAutoscaler, from
+       ``global.replicaCount`` pods (1 by default; see :doc:`smarter-on-kubernetes/operations`).
    * - Infrastructure Celery worker
      - ``smarter-worker-infrastructure``, queue ``infrastructure_celery_task_queue``.
      - Deployment ``smarter-worker-infrastructure``, same queue, a fixed number of replicas
-       (``workerInfrastructure.replicaCount``, 1 by default).
+       (``workerInfrastructure.replicaCount``, 1 by default), or, with ``keda.enabled``, as many as
+       its queue's length calls for.
+   * - Tool Celery worker
+     - ``smarter-worker-tools``, queue ``tools_celery_task_queue``, without a database. It takes
+       calls when the app's ``SMARTER_APP_LLMTOOL_TOOL_RUNNER`` is ``remote``.
+     - Deployment ``smarter-worker-tools``, same queue, off by default (``workerTools.enabled``),
+       without a database, a Secret of the platform's, a token or an IAM role. See
+       :doc:`smarter-on-kubernetes/tool-worker`.
+   * - Extension Celery worker
+     - ``smarter-worker-extensions``, queue ``extensions_celery_task_queue``, without a database, each
+       call in a process of its own. It takes Extensions' calls when the tool runner is ``remote``.
+     - Deployment ``smarter-worker-extensions``, same queue, deployed with the tool worker
+       (``workerTools.extensions``). See :doc:`smarter-on-kubernetes/tool-worker`.
+   * - Egress proxy
+     - None: the containers reach the internet directly.
+     - Deployment ``smarter-egress-proxy``, Smokescreen, off by default (``egressProxy.enabled``). The
+       app, the workers, Beat and the Jobs send their HTTP and HTTPS requests through it, and it logs
+       every host they contact. See :doc:`smarter-on-kubernetes/egress-proxy`.
    * - Celery Beat
      - ``smarter-beat``.
      - Deployment ``smarter-beat``. Run exactly one replica, or scheduled tasks run more than once.
@@ -82,8 +103,11 @@ differs.
 
 The two Celery queues are separate on purpose. The infrastructure queue carries the slow tasks that
 deploy, verify and destroy DNS records, ingresses, certificates, node groups and databases, so that
-they can never delay the operational tasks that record prompt history, charges and budgets. See
-:doc:`ADR-030 <../adr/030-task-queues>`.
+they can never delay the operational tasks that record prompt history, charges and budgets. The queue is
+also a permission: each worker registers only the tasks that declare a queue it consumes, so a message
+for an infrastructure task that lands on the operational queue is rejected as an unregistered task, not
+run, and the reverse. Each worker's log names, as it starts, how many tasks it runs and from which queue.
+See :doc:`ADR-030 <../adr/030-task-queues>`.
 
 The Helm chart also runs a Job, ``smarter-job-init``, on every install and upgrade. It migrates the
 database, initializes the platform, loads the example resources and deploys the built-in LLMClients.
@@ -169,8 +193,10 @@ Docker and Kubernetes Compared
    * - Scaling
      - One container per service.
      - HorizontalPodAutoscalers for the app and the operational worker; the app's also scales
-       on memory, measured against ``app.resources.requests.memory``, and follows
-       ``hpa.behavior``. Pods are stateless; all state is in the database, Redis, and the cloud.
+       on memory, measured against ``api.resources.requests.memory``, and follows
+       ``hpa.behavior``. With ``keda.enabled``, every Celery worker scales on its queue's length
+       and its CPU instead (see :doc:`smarter-on-kubernetes/operations`). Pods are stateless; all
+       state is in the database, Redis, and the cloud.
    * - Health checks
      - None.
      - Startup and liveness probes on ``/healthz/``, which the ASGI application answers before
@@ -180,12 +206,15 @@ Docker and Kubernetes Compared
        startup probe checks every 2 seconds, so a pod takes traffic as soon as it has loaded,
        typically within 15 seconds. The probes send ``Host: localhost``, which the security
        middleware lets through. A terminating pod waits 5 seconds (``preStop``) for the Service to
-       stop sending it requests, then finishes its requests in progress.
+       stop sending it requests, then finishes its requests in progress. A web console's open
+       server log stream ends itself within 5 seconds of the shutdown, and the browser reconnects
+       to a pod that is still running, so no stream holds a pod for uvicorn's 30 second graceful
+       shutdown.
    * - Timeouts
      - The same, except the database's.
      - Connecting to the database times out after 5 seconds, and to Redis after 2. A Redis
        command times out after 5 seconds. The web server's database queries time out after
-       ``app.databaseReadTimeout`` seconds (``SMARTER_DATABASE_READ_TIMEOUT``, 60 by default),
+       ``api.databaseReadTimeout`` seconds (``SMARTER_DATABASE_READ_TIMEOUT``, 60 by default),
        and the workers', the scheduler's and the init Job's never do, since migrations can run
        long. A SqlConnection's ``timeout`` is its driver's connect and query timeout.
    * - Upgrades

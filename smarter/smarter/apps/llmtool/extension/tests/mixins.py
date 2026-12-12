@@ -5,8 +5,8 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.llmtool.extension.archive import build_archive
 from smarter.apps.llmtool.extension.installer import ExtensionInstaller
 from smarter.apps.llmtool.extension.loader import load_version

@@ -23,6 +23,7 @@ from smarter.apps.guardrail.services.exceptions import GuardrailProviderError
 from smarter.apps.guardrail.services.strategies.clients import (
     JudgeVerdict,
     ModerationResult,
+    record_usage,
 )
 from smarter.apps.guardrail.services.strategies.registry import configure_clients
 from smarter.common.utils import get_readonly_yaml_file
@@ -54,20 +55,29 @@ class FakeGuardrailClient:
     - ``moderate`` scores the categories in ``moderation_scores``, and flags none.
     - ``judge`` triggers, with ``judge_confidence``, when the prompt contains ``trigger_word``.
 
-    Every call is recorded in ``calls``, and ``fail`` makes every call raise.
+    Every call is recorded in ``calls``, and ``fail`` makes every call raise. With ``usage``, an OpenAI SDK usage
+    object, the ``embed`` and ``judge`` calls record it with
+    :func:`~smarter.apps.guardrail.services.strategies.clients.record_usage`, as the real client does, under
+    ``provider_name`` and ``provider_locator``.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         trigger_word: str = "forbidden",
         moderation_scores: Optional[dict[str, float]] = None,
         judge_confidence: float = 0.95,
         fail: bool = False,
+        usage: Optional[Any] = None,
+        provider_name: str = "fake_provider",
+        provider_locator: str = "",
     ):
         self.trigger_word = trigger_word
         self.moderation_scores = moderation_scores if moderation_scores is not None else {"violence": 0.9, "hate": 0.1}
         self.judge_confidence = judge_confidence
         self.fail = fail
+        self.usage = usage
+        self.provider_name = provider_name
+        self.provider_locator = provider_locator
         self.calls: list[tuple[str, Any]] = []
 
     def _check(self, name: str, value: Any):
@@ -75,9 +85,16 @@ class FakeGuardrailClient:
         if self.fail:
             raise GuardrailProviderError(f"The fake {name} call failed.")
 
+    def _record(self, model: str) -> None:
+        """Record the call's usage in the current metered_usage context, as the real client does."""
+        if self.usage is None:
+            return
+        record_usage(self.provider_name, model, self.usage, self.provider_locator)
+
     # pylint: disable=unused-argument
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         self._check("embed", texts)
+        self._record(model)
         return [[1.0, 0.0] if self.trigger_word in text.lower() else [0.0, 1.0] for text in texts]
 
     def moderate(self, text: str, *, model: str) -> ModerationResult:
@@ -87,6 +104,7 @@ class FakeGuardrailClient:
 
     def judge(self, prompt: str, *, model: str, temperature: float = 0.0) -> JudgeVerdict:
         self._check("judge", prompt)
+        self._record(model)
         triggered = self.trigger_word in prompt.lower()
         return JudgeVerdict(
             triggered=triggered,

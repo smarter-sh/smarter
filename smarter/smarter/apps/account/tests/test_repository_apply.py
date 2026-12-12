@@ -1,5 +1,5 @@
 """
-Test the Apply page's batch apply of a GitHub repository, :mod:`smarter.apps.account.repository_apply`,.
+Test the Apply page's batch apply of a GitHub repository, :mod:`smarter.apps.account.repositories.apply`,.
 
 its Celery task, and its web api, :mod:`smarter.apps.account.api.web.repository_apply`.
 
@@ -20,7 +20,6 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from smarter.apps.account import repository_apply
 from smarter.apps.account.api.web.urls import AccountApiWebReverseNames
 from smarter.apps.account.models import (
     RepositoryApply,
@@ -28,19 +27,22 @@ from smarter.apps.account.models import (
     RepositoryApplyManifestStatus,
     RepositoryApplyStatus,
 )
-from smarter.apps.account.repository_apply import (
+from smarter.apps.account.repositories import apply as repository_apply
+from smarter.apps.account.repositories.apply import (
     REPOSITORY_APPLIES_PER_DAY,
-    RepositoryApplyRefused,
+    RepositoryApplyLoader,
+    RepositoryApplyRefusedError,
     RepositoryApplyResponse,
-    RepositoryLoader,
     normalize_repository_url,
     recent_runs,
     run_repository_apply,
-    start_repository_apply,
     tail,
 )
-from smarter.apps.account.repository_owners import OWNERS_CONFIG
-from smarter.apps.account.tasks import apply_repository
+from smarter.apps.account.repositories.loader import template_error_message
+from smarter.apps.account.repositories.owners import OWNERS_CONFIG
+from smarter.apps.account.tasks.queue import queue_apply_repository
+from smarter.apps.account.tasks.repositories import apply_repository
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
@@ -49,6 +51,7 @@ from smarter.lib.annotation.const import (
     SOURCE_COMMIT_ANNOTATION,
     SOURCE_REPOSITORY_ANNOTATION,
 )
+from smarter.lib.manifest.broker import SAMBrokerPermissionError
 
 URL = "https://github.com/smarter-sh/no-such-repo"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -61,7 +64,7 @@ def manifest(kind: str, name: str, spec: str) -> str:
     return f"apiVersion: smarter.sh/v1\nkind: {kind}\nmetadata:\n  name: {name}\n  description: a test\n  version: 1.0.0\nspec:\n{spec}"
 
 
-class TestRepositoryApply(TestAccountMixin):
+class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
     """A batch apply finds, applies and records each manifest of a repository, as the user who started it."""
 
     def setUp(self):
@@ -87,9 +90,9 @@ class TestRepositoryApply(TestAccountMixin):
     def use_repo(self, root: str) -> None:
         """Make the loader copy ``root`` in place of cloning the repository."""
         patches = (
-            patch.object(RepositoryLoader, "head_commit", return_value=COMMIT),
+            patch.object(RepositoryApplyLoader, "head_commit", return_value=COMMIT),
             patch.object(
-                RepositoryLoader,
+                RepositoryApplyLoader,
                 "clone_repo",
                 side_effect=lambda local_path: shutil.copytree(root, local_path, dirs_exist_ok=True),
             ),
@@ -142,7 +145,7 @@ class TestRepositoryApply(TestAccountMixin):
         ]
         for url in refused:
             with self.subTest(url=url):
-                with self.assertRaises(RepositoryApplyRefused):
+                with self.assertRaises(RepositoryApplyRefusedError):
                     normalize_repository_url(url)
 
     def test_tail(self):
@@ -153,7 +156,7 @@ class TestRepositoryApply(TestAccountMixin):
     # ---------------------------------------------------------------------------------------------
 
     def test_clone_repo_never_prompts(self):
-        loader = RepositoryLoader(URL, self.user_profile)
+        loader = RepositoryApplyLoader(URL, self.user_profile)
         result = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
         with patch.object(repository_apply.subprocess, "run", return_value=result) as run:
             loader.clone_repo(CLONE)
@@ -165,7 +168,7 @@ class TestRepositoryApply(TestAccountMixin):
         self.assertEqual(run.call_args.kwargs["timeout"], repository_apply.CLONE_TIMEOUT_SECONDS)
 
     def test_clone_repo_failures(self):
-        loader = RepositoryLoader(URL, self.user_profile)
+        loader = RepositoryApplyLoader(URL, self.user_profile)
         failed = subprocess.CompletedProcess(args=[], returncode=128, stdout="", stderr="Repository not found.")
         with patch.object(repository_apply.subprocess, "run", return_value=failed):
             with self.assertRaisesRegex(SmarterValueError, "public"):
@@ -174,6 +177,14 @@ class TestRepositoryApply(TestAccountMixin):
         with patch.object(repository_apply.subprocess, "run", side_effect=timeout):
             with self.assertRaisesRegex(SmarterValueError, "longer than"):
                 loader.clone_repo(CLONE)
+
+    def test_a_users_error_is_logged_at_info(self):
+        """A manifest that a user's batch apply fails by their own error is INFO: the Apply page shows it (#1196)."""
+        loader = RepositoryApplyLoader(URL, self.user_profile)
+        refused = SAMBrokerPermissionError(message="Only superusers can apply Account manifests.", thing="Account")
+        with self.assertLogs("smarter.apps.account.repositories.loader", level="DEBUG") as logs:
+            loader.log_failure("org/accounts/account.yaml", refused)
+        self.assertEqual([record.levelname for record in logs.records], ["INFO"])
 
     # running
     # ---------------------------------------------------------------------------------------------
@@ -211,17 +222,86 @@ class TestRepositoryApply(TestAccountMixin):
         source_urls = [m.source_url for m in response.manifests]
         self.assertIn(f"{URL}/blob/{COMMIT}/secrets/good.yaml", source_urls)
 
+    def test_run_applies_the_rest_of_a_repository_with_files_that_are_not_valid_yaml(self):
+        """
+        A Helm template is skipped, and a broken Smarter manifest fails on its own, with where it is broken (issue #1137).
+
+        The run used to fail as a whole, with PyYAML's message, which named no file.
+        """
+        helm_template = (
+            "apiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    metadata:\n      annotations:\n"
+            '        checksum/code: "{{ .Files.Get "files/bot.py" | sha256sum }}"\n'
+        )
+        root = self.repo(
+            {
+                "helm/templates/deployment.yaml": helm_template,
+                "secrets/broken.yaml": f"apiVersion: smarter.sh/v1\nkind: Secret\nmetadata:\n  name: [{self.bad_name}\n",
+                "secrets/good.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n"),
+            }
+        )
+        self.use_repo(root)
+        run = run_repository_apply(self.new_run().pk)
+        self.assertEqual(run.status, RepositoryApplyStatus.FINISHED)
+        self.assertEqual(run.error, "")
+        rows = {row.path: row for row in RepositoryApplyManifest.objects.filter(repository_apply=run)}
+        self.assertEqual(set(rows), {"secrets/broken.yaml", "secrets/good.yaml"})
+        self.assertEqual(rows["secrets/good.yaml"].status, RepositoryApplyManifestStatus.APPLIED)
+        broken = rows["secrets/broken.yaml"]
+        self.assertEqual(broken.status, RepositoryApplyManifestStatus.FAILED)
+        self.assertEqual(broken.kind, "Secret")
+        self.assertTrue(broken.message.startswith("It is not valid YAML: line 5, column 1: "), broken.message)
+        self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
+        self.assertFalse(Secret.objects.filter(name=self.bad_name).exists())
+
+    def test_run_applies_the_rest_of_a_repository_with_templates_whose_placeholders_cannot_be_filled_in(self):
+        """
+        A template that isn't a Smarter manifest's is skipped, and one with an unknown placeholder fails on its own (issue #1140).
+
+        The run used to fail as a whole, with ``'domain'``: the KeyError of a Kubernetes Ingress template's ``${domain}``.
+        """
+        ingress_template = "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: ${domain}\n"
+        broken_template = manifest("Secret", self.bad_name, "  config:\n    value: ${no_such_placeholder}\n")
+        root = self.repo(
+            {
+                "k8s/ingress.yaml.tpl": ingress_template,
+                "secrets/broken.yaml.tpl": broken_template,
+                "secrets/good.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n"),
+            }
+        )
+        self.use_repo(root)
+        run = run_repository_apply(self.new_run().pk)
+        self.assertEqual(run.status, RepositoryApplyStatus.FINISHED)
+        self.assertEqual(run.error, "")
+        rows = {row.path: row for row in RepositoryApplyManifest.objects.filter(repository_apply=run)}
+        self.assertEqual(set(rows), {"secrets/broken.yaml.tpl", "secrets/good.yaml"})
+        self.assertEqual(rows["secrets/good.yaml"].status, RepositoryApplyManifestStatus.APPLIED)
+        broken = rows["secrets/broken.yaml.tpl"]
+        self.assertEqual(broken.status, RepositoryApplyManifestStatus.FAILED)
+        self.assertEqual(broken.kind, "Secret")
+        self.assertTrue(broken.message.startswith("Its placeholders can't be filled in: "), broken.message)
+        self.assertIn("${no_such_placeholder}", broken.message)
+        self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
+        self.assertFalse(Secret.objects.filter(name=self.bad_name).exists())
+
+    def test_template_error_message(self):
+        """A placeholder without a value is named; any other error of string.Template is kept, on one line."""
+        self.assertEqual(
+            template_error_message(KeyError("domain")), "it names the placeholder ${domain}, which has no value"
+        )
+        invalid = ValueError("Invalid placeholder in string: line 1, col 5")
+        self.assertEqual(template_error_message(invalid), "Invalid placeholder in string: line 1, col 5")
+
     def test_run_skips_what_the_command_skips(self):
         """A manifest that load_from_github skips, e.g. of a disabled kind, is skipped, with the command's reason."""
         self.use_repo(self.repo({"secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n")}))
-        with patch.object(RepositoryLoader, "apply_manifest", return_value=[]):
+        with patch.object(RepositoryApplyLoader, "apply_manifest", return_value=[]):
             run = run_repository_apply(self.new_run().pk)
         row = RepositoryApplyManifest.objects.get(repository_apply=run)
         self.assertEqual(row.status, RepositoryApplyManifestStatus.SKIPPED)
 
     def test_run_survives_an_exception(self):
         self.use_repo(self.repo({"secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n")}))
-        with patch.object(RepositoryLoader, "apply_manifest", side_effect=RuntimeError("boom")):
+        with patch.object(RepositoryApplyLoader, "apply_manifest", side_effect=RuntimeError("boom")):
             run = run_repository_apply(self.new_run().pk)
         self.assertEqual(run.status, RepositoryApplyStatus.FINISHED)
         row = RepositoryApplyManifest.objects.get(repository_apply=run)
@@ -248,7 +328,7 @@ class TestRepositoryApply(TestAccountMixin):
                 self.assertEqual(run.status, RepositoryApplyStatus.FAILED)
                 self.assertIn(message, run.error)
         failed_clone = SmarterValueError("The repository could not be cloned.")
-        with patch.object(RepositoryLoader, "clone_repo", side_effect=failed_clone):
+        with patch.object(RepositoryApplyLoader, "clone_repo", side_effect=failed_clone):
             run = run_repository_apply(self.new_run().pk)
         self.assertEqual(run.status, RepositoryApplyStatus.FAILED)
         self.assertEqual(run.error, "The repository could not be cloned.")
@@ -256,7 +336,7 @@ class TestRepositoryApply(TestAccountMixin):
 
     def test_a_finished_run_is_not_run_again(self):
         run = self.new_run(status=RepositoryApplyStatus.FINISHED)
-        with patch.object(RepositoryLoader, "clone_repo") as clone:
+        with patch.object(RepositoryApplyLoader, "clone_repo") as clone:
             run_repository_apply(run.pk)
         clone.assert_not_called()
 
@@ -268,24 +348,24 @@ class TestRepositoryApply(TestAccountMixin):
     # ---------------------------------------------------------------------------------------------
 
     def test_start_queues_the_task(self):
-        with patch("smarter.apps.account.tasks.apply_repository.delay") as delay:
-            run, started = start_repository_apply(self.user_profile, f"{URL}.git")
+        delay = self.account_tasks["apply_repository"].delay
+        run, started = queue_apply_repository(self.user_profile, f"{URL}.git")
         self.assertTrue(started)
         self.assertEqual(run.url, URL)
         delay.assert_called_once_with(run.pk)
-        with patch("smarter.apps.account.tasks.apply_repository.delay") as delay:
-            again, started = start_repository_apply(self.user_profile, URL)
+        delay.reset_mock()
+        again, started = queue_apply_repository(self.user_profile, URL)
         self.assertFalse(started)
         self.assertEqual(again.pk, run.pk)
         delay.assert_not_called()
 
     def test_start_refuses(self):
-        with self.assertRaises(RepositoryApplyRefused):
-            start_repository_apply(self.user_profile, "https://example.com/a/b")
+        with self.assertRaises(RepositoryApplyRefusedError):
+            queue_apply_repository(self.user_profile, "https://example.com/a/b")
         for _ in range(REPOSITORY_APPLIES_PER_DAY):
             self.new_run(status=RepositoryApplyStatus.FINISHED)
-        with self.assertRaisesRegex(RepositoryApplyRefused, "a day"):
-            start_repository_apply(self.user_profile, URL)
+        with self.assertRaisesRegex(RepositoryApplyRefusedError, "a day"):
+            queue_apply_repository(self.user_profile, URL)
 
     def test_a_stale_run_is_reported_failed(self):
         run = self.new_run(status=RepositoryApplyStatus.APPLYING)
@@ -305,7 +385,7 @@ class TestRepositoryApply(TestAccountMixin):
         self.assertEqual(runs.runs_per_day, REPOSITORY_APPLIES_PER_DAY)
 
 
-class TestRepositoryApplyWebApi(TestAccountMixin):
+class TestRepositoryApplyWebApi(TestAccountMixin, TestAccountQueuedTasksMixin):
     """The Apply page starts a batch apply, lists the user's runs, and polls one."""
 
     def setUp(self):
@@ -323,8 +403,7 @@ class TestRepositoryApplyWebApi(TestAccountMixin):
 
     def post(self, url: str):
         body = json.dumps({"url": url})
-        with patch("smarter.apps.account.tasks.apply_repository.delay"):
-            response = self.client.post(self.list_url, data=body, content_type="application/json")
+        response = self.client.post(self.list_url, data=body, content_type="application/json")
         return response
 
     def test_start_poll_and_list(self):

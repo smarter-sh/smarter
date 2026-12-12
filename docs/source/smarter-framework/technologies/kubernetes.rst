@@ -58,14 +58,15 @@ Examples
 .. code-block:: yaml
 
   # Example values.yaml
-  app:
-    replicaCount: 2
-    workers: 2             # uvicorn worker processes per pod, one per core, about 420 MB each
+  global:
+    replicaCount: 3        # pods of the api, the workers and the egress proxy, and their autoscalers' minimum: 1 lite, 3 production
+  api:
+    workers: 1             # uvicorn worker processes per pod, about 290 MB each; scale with pods, not workers
     limitConcurrency: 100  # per worker; uvicorn answers 503 above it
     resources:
       requests:
-        cpu: "1"
-        memory: "1280Mi"
+        cpu: "250m"        # what the scheduler reserves, and what the HPA's CPU target is measured against
+        memory: "640Mi"
       limits:
         cpu: "2"
         memory: "2Gi"

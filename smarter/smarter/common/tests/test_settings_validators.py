@@ -8,25 +8,38 @@ exception, e.g. a TypeError or an AttributeError, is a bug in the validator.
 """
 
 import inspect
+import os
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Optional
 from unittest.mock import Mock, PropertyMock, patch
 
+import botocore.loaders
 from botocore.exceptions import (
+    ConnectTimeoutError,
     EndpointConnectionError,
     NoCredentialsError,
     ProfileNotFound,
+    ProxyConnectionError,
+    ReadTimeoutError,
 )
 from pydantic import SecretStr
 
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.common.conf.settings import Settings
-from smarter.common.conf.settings.aws import AWS_REGIONS, aws_credentials_work
+from smarter.common.conf.settings.aws import (
+    AWS_REGIONS,
+    AWS_UNREACHABLE_RETRY_DELAYS,
+    SmarterAwsUnreachableError,
+    aws_credentials_description,
+    aws_credentials_work,
+)
 from smarter.common.conf.util import field_default
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.environment import as_restricted_worker
 
 #: The exceptions that a validator may raise for an invalid value.
 EXPECTED_ERRORS = (SmarterConfigurationError, SmarterValueError, ValueError)
@@ -79,7 +92,7 @@ def field_validators() -> dict[str, list[str]]:
 
 
 @contextmanager
-def patched_defaults(module: str) -> Iterator[dict[str, object]]:
+def patched_defaults(module: str) -> Generator[dict[str, object]]:
     """
     Replace some fields' defaults, as the validators of one settings module see them.
 
@@ -108,6 +121,20 @@ def call(validator, value, data: SmarterDictType, field_name: Optional[str] = No
         info.field_name = field_name
         return validator(value, info)
     return validator(value)
+
+
+def secret_value(secret: object) -> str:
+    """
+    Return a validator's result's secret, failing the test if the result isn't a SecretStr, e.g. None.
+
+    :param secret: What the validator returned.
+    :returns: The secret.
+    :raises AssertionError: If it isn't a SecretStr.
+    """
+    if not isinstance(secret, SecretStr):
+        raise AssertionError(f"expected a SecretStr, not {type(secret).__name__}")
+    retval = secret.get_secret_value()
+    return retval
 
 
 class TestSettingsValidators(SmarterTestBase):
@@ -184,6 +211,30 @@ class TestSettingsValidators(SmarterTestBase):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
 
+    def test_platform_journal_retention_months(self):
+        """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
+        validator = Settings.parse_platform_journal_retention_months
+        self.assertEqual(call(validator, "6", {}), 6)
+        self.assertEqual(call(validator, 24, {}), 24)
+        self.assertEqual(call(validator, "1", {}), 1)
+        self.assertEqual(call(validator, "", {}), 12)
+        self.assertEqual(call(validator, None, {}), 12)
+        for value in ("a year", "0", "-1"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_platform_journal_retention_months_from_the_environment(self):
+        """Test that SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS sets the journal's retention, and 12 without it."""
+        environment = dict(os.environ)
+        environment["SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS"] = "3"
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 3)
+        environment.pop("SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS")
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 12)
+
     def test_sql_port(self):
         """Test that the database port parses an environment variable's string, defaults, and rejects non-ports."""
         validator = Settings.validate_subsystem_sql_port
@@ -212,8 +263,8 @@ class TestSettingsValidators(SmarterTestBase):
     def test_sql_password(self):
         """Test that the database password is a SecretStr, and that a placeholder is no password."""
         validator = Settings.validate_subsystem_sql_password
-        self.assertEqual(call(validator, "s3cret", {}).get_secret_value(), "s3cret")
-        self.assertEqual(call(validator, SecretStr("s3cret"), {}).get_secret_value(), "s3cret")
+        self.assertEqual(secret_value(call(validator, "s3cret", {})), "s3cret")
+        self.assertEqual(secret_value(call(validator, SecretStr("s3cret"), {})), "s3cret")
         self.assertIsNone(call(validator, DEFAULT_MISSING_VALUE, {}))
         self.assertIsNone(call(validator, "SET-ME-IN-helm/charts/smarter/values.yaml", {}))
         with self.assertRaises(SmarterConfigurationError):
@@ -266,7 +317,8 @@ class TestSettingsMethods(SmarterTestBase):
         def smtp_is_configured(**update) -> bool:
             settings = smarter_settings.model_copy(update={**configured, **update})
             # a copy keeps the cached_property of the original, which is computed again here.
-            settings.__dict__.pop("smtp_is_configured", None)
+            # vars() is the instance's own __dict__, typed as the dict it is.
+            vars(settings).pop("smtp_is_configured", None)
             return settings.smtp_is_configured
 
         self.assertTrue(smtp_is_configured())
@@ -309,9 +361,7 @@ class TestSettingsMethods(SmarterTestBase):
                     self.assertIsNone(call(Settings.validate_platform_admin_password, value, {}))
             self.assertEqual(call(Settings.validate_platform_admin_username, "platform-admin", {}), "platform-admin")
             self.assertIsNone(call(Settings.validate_platform_admin_password, SecretStr(DEFAULT_MISSING_VALUE), {}))
-            self.assertEqual(
-                call(Settings.validate_platform_admin_password, SecretStr("pw"), {}).get_secret_value(), "pw"
-            )
+            self.assertEqual(secret_value(call(Settings.validate_platform_admin_password, SecretStr("pw"), {})), "pw")
             with self.assertRaises(SmarterConfigurationError):
                 call(Settings.validate_platform_admin_password, "not a SecretStr", {})
             defaults["platform_admin_username"] = ""
@@ -363,6 +413,18 @@ class TestSettingsMethods(SmarterTestBase):
         self.assertIs(call(Settings.validate_subsystem_slack_bot_token, token, {}), token)
         with self.assertRaises(SmarterConfigurationError):
             call(Settings.validate_subsystem_slack_bot_token, "xoxb-test", {})
+
+    def test_chart_only_credentials(self):
+        """Test that the Slack app token and the backup password are None when missing, and must be SecretStr."""
+        validators = (Settings.validate_subsystem_slack_app_token, Settings.validate_subsystem_sql_backup_password)
+        for validator in validators:
+            for value in (None, "", DEFAULT_MISSING_VALUE, SecretStr("SET-ME-IN-helm/charts/smarter/values.yaml")):
+                with self.subTest(validator=validator.__name__, value=value):
+                    self.assertIsNone(call(validator, value, {}))
+            secret = SecretStr("a-test-value")
+            self.assertIs(call(validator, secret, {}), secret)
+            with self.assertRaises(SmarterConfigurationError):
+                call(validator, "a-test-value", {})
 
     def test_versions(self):
         for name in ("version", "python_version", "pydantic_version", "drf_version", "linux_distribution"):
@@ -459,6 +521,7 @@ class TestAwsCredentialsWork(SmarterTestBase):
     def fake_session(self, credentials: Optional[object], sts_error: Optional[Exception] = None) -> Mock:
         """A boto3 session with these credentials, whose STS client raises sts_error, or answers."""
         session = Mock()
+        session.profile_name = "default"
         session.get_credentials.return_value = credentials
         sts = session.client.return_value
         if sts_error is not None:
@@ -466,11 +529,45 @@ class TestAwsCredentialsWork(SmarterTestBase):
         return session
 
     def test_working_credentials(self):
-        session = self.fake_session(credentials=object())
-        with patch(f"{self.MODULE}.boto3.Session", return_value=session):
+        """Working credentials are logged with how boto3 authenticates, by the first worker at INFO."""
+        session = self.fake_session(credentials=Mock(method="shared-credentials-file"))
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session),
+            patch(f"{self.MODULE}.is_first_worker", return_value=True),
+            self.assertLogs(self.MODULE, level="INFO") as captured,
+        ):
             self.assertTrue(aws_credentials_work())
         session.client.assert_called_once_with("sts")
         session.client.return_value.get_caller_identity.assert_called_once_with()
+        message = captured.records[0].getMessage()
+        self.assertIn("AWS is configured", message)
+        self.assertIn("the AWS profile default, from ~/.aws/credentials", message)
+
+    def test_working_credentials_in_other_workers_log_at_debug(self):
+        """Only the first worker of a server logs the success at INFO; the others at DEBUG."""
+        session = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"))
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session),
+            patch(f"{self.MODULE}.is_first_worker", return_value=False),
+            patch(f"{self.MODULE}.logger") as logger,
+        ):
+            self.assertTrue(aws_credentials_work())
+        logger.info.assert_not_called()
+        self.assertIn("IRSA", logger.debug.call_args.args[1])
+
+    def test_credentials_description(self):
+        """Each way that boto3 authenticates is named, with the profile where there is one, never a credential."""
+        self.assertEqual(
+            aws_credentials_description("env", None),
+            "a static key pair (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY)",
+        )
+        self.assertEqual(
+            aws_credentials_description("sso", "smarter"),
+            "the AWS profile smarter, by IAM Identity Center (SSO)",
+        )
+        self.assertIn("ServiceAccount", aws_credentials_description("assume-role-with-web-identity", "default"))
+        self.assertIn("instance metadata", aws_credentials_description("iam-role", "default"))
+        self.assertEqual(aws_credentials_description("something-new", "default"), "boto3's something-new credentials")
 
     def test_no_credentials(self):
         session = self.fake_session(credentials=None)
@@ -480,18 +577,137 @@ class TestAwsCredentialsWork(SmarterTestBase):
         session.client.assert_not_called()
 
     def test_rejected_credentials(self):
-        errors = [NoCredentialsError(), ProfileNotFound(profile="smarter"), EndpointConnectionError(endpoint_url="x")]
+        """Rejected credentials are answered at once, without asking again."""
+        errors = [NoCredentialsError(), ProfileNotFound(profile="smarter")]
         for error in errors:
             with self.subTest(error=type(error).__name__):
-                session = self.fake_session(credentials=object(), sts_error=error)
-                with patch(f"{self.MODULE}.boto3.Session", return_value=session):
-                    with self.assertLogs(self.MODULE, level="WARNING"):
+                session = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
+                with (
+                    patch(f"{self.MODULE}.boto3.Session", return_value=session),
+                    patch(f"{self.MODULE}.time.sleep") as sleep,
+                ):
+                    with self.assertLogs(self.MODULE, level="WARNING") as captured:
                         self.assertFalse(aws_credentials_work())
+                self.assertIn("the AWS profile default", captured.records[0].getMessage())
+                sleep.assert_not_called()
+                session.client.return_value.get_caller_identity.assert_called_once_with()
+
+    def test_missing_credentials_never_retry(self):
+        """No credentials is an answer, not a network error: no second attempt."""
+        session = self.fake_session(credentials=None)
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session) as make_session,
+            patch(f"{self.MODULE}.time.sleep") as sleep,
+            self.assertLogs(self.MODULE, level="WARNING"),
+        ):
+            self.assertFalse(aws_credentials_work())
+        self.assertEqual(make_session.call_count, 1)
+        sleep.assert_not_called()
+
+    def test_unreachable_proxy_is_retried(self):
+        """Issue #1149: STS through an egress proxy that doesn't listen yet, then does, answers True."""
+        proxy_error = ProxyConnectionError(proxy_url="http://proxy:4750", error="connection refused")
+        failing = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"), sts_error=proxy_error)
+        working = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"))
+        with (
+            patch(f"{self.MODULE}.boto3.Session", side_effect=[failing, working]) as make_session,
+            patch(f"{self.MODULE}.time.sleep") as sleep,
+            patch(f"{self.MODULE}.is_first_worker", return_value=True),
+            self.assertLogs(self.MODULE, level="INFO") as captured,
+        ):
+            self.assertTrue(aws_credentials_work())
+        self.assertEqual(make_session.call_count, 2)
+        sleep.assert_called_once_with(AWS_UNREACHABLE_RETRY_DELAYS[0])
+        messages = [record.getMessage() for record in captured.records]
+        self.assertIn("ProxyConnectionError", messages[0])
+        self.assertIn("attempt 1 of", messages[0])
+        self.assertNotIn("proxy:4750", messages[0])
+        self.assertIn("AWS is configured", messages[-1])
+
+    def test_network_errors_are_retried(self):
+        """Every kind of network error is retried, EndpointConnectionError included, which is no rejection."""
+        errors = [
+            EndpointConnectionError(endpoint_url="https://sts.amazonaws.com"),
+            ConnectTimeoutError(endpoint_url="https://sts.amazonaws.com"),
+            ReadTimeoutError(endpoint_url="https://sts.amazonaws.com"),
+        ]
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                failing = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
+                working = self.fake_session(credentials=Mock(method="shared-credentials-file"))
+                with (
+                    patch(f"{self.MODULE}.boto3.Session", side_effect=[failing, working]),
+                    patch(f"{self.MODULE}.time.sleep") as sleep,
+                    patch(f"{self.MODULE}.logger"),
+                ):
+                    self.assertTrue(aws_credentials_work())
+                sleep.assert_called_once_with(AWS_UNREACHABLE_RETRY_DELAYS[0])
+
+    def test_unreachable_after_every_attempt_raises(self):
+        """AWS that stays unreachable raises, after one attempt per delay and one more."""
+        error = ProxyConnectionError(proxy_url="http://proxy:4750", error="connection refused")
+        session = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"), sts_error=error)
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session) as make_session,
+            patch(f"{self.MODULE}.time.sleep") as sleep,
+            patch(f"{self.MODULE}.logger"),
+        ):
+            with self.assertRaises(SmarterAwsUnreachableError) as raised:
+                aws_credentials_work()
+        attempts = len(AWS_UNREACHABLE_RETRY_DELAYS) + 1
+        self.assertEqual(make_session.call_count, attempts)
+        delays = [call.args[0] for call in sleep.call_args_list]
+        self.assertEqual(delays, list(AWS_UNREACHABLE_RETRY_DELAYS))
+        self.assertIn("ProxyConnectionError", str(raised.exception))
+        self.assertNotIn("proxy:4750", str(raised.exception))
+
+    def test_unreachable_aws_stops_a_deployed_pod(self):
+        """A deployed pod that uses AWS doesn't start without it, so that Kubernetes restarts it."""
+        unreachable = SmarterAwsUnreachableError("unreachable")
+        for kind in ("api", "worker", "worker-infrastructure", "job-init"):
+            with (
+                self.subTest(kind=kind),
+                patch(f"{self.MODULE}.aws_credentials_work", side_effect=unreachable),
+                patch.object(Settings, "environment_is_local", new_callable=PropertyMock, return_value=False),
+            ):
+                with self.assertRaises(SmarterAwsUnreachableError):
+                    Settings(service_type=kind)
+
+    def test_unreachable_aws_is_not_configured_elsewhere(self):
+        """Locally, or in a process of no known kind, unreachable AWS is not configured, and the settings start."""
+        unreachable = SmarterAwsUnreachableError("unreachable")
+        cases = [
+            ("local api", True, "api"),
+            ("deployed, no kind", False, ""),
+        ]
+        for label, is_local, kind in cases:
+            with (
+                self.subTest(case=label),
+                patch(f"{self.MODULE}.aws_credentials_work", side_effect=unreachable),
+                patch.object(Settings, "environment_is_local", new_callable=PropertyMock, return_value=is_local),
+                patch("builtins.print"),
+                self.assertLogs(self.MODULE, level="WARNING"),
+            ):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.aws_is_configured)
+
+    def test_pods_without_aws_never_find_it_fatal(self):
+        """Celery Beat has no AWS by design: unreachable AWS is never fatal there."""
+        with patch.object(Settings, "environment_is_local", new_callable=PropertyMock, return_value=False):
+            settings = Settings(service_type="beat")
+            self.assertFalse(settings.aws_unreachable_is_fatal())
+
+    def test_missing_profile_is_reported_not_raised(self):
+        """AWS_PROFILE without ~/.aws makes boto3.Session() raise: the settings must still start."""
+        with patch(f"{self.MODULE}.boto3.Session", side_effect=ProfileNotFound(profile="smarter")):
+            with self.assertLogs(self.MODULE, level="WARNING") as captured:
+                self.assertFalse(aws_credentials_work())
+        self.assertIn("The AWS profile smarter was not found", captured.records[0].getMessage())
 
     def test_unexpected_error_logs_its_type_only(self):
         """An error's message can carry an account id or an ARN, so only its type is logged."""
         error = RuntimeError("arn:aws:iam::000000000000:user/someone is not authorized")
-        session = self.fake_session(credentials=object(), sts_error=error)
+        session = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
         with patch(f"{self.MODULE}.boto3.Session", return_value=session):
             with self.assertLogs(self.MODULE, level="WARNING") as captured:
                 self.assertFalse(aws_credentials_work())
@@ -500,12 +716,98 @@ class TestAwsCredentialsWork(SmarterTestBase):
         self.assertNotIn("arn:aws", message)
 
     def test_aws_is_configured_uses_it(self):
-        """Settings() asks once itself, in ready(); the property asks again."""
+        """Settings() asks STS once, in ready(), and the property keeps its answer."""
         with patch(f"{self.MODULE}.aws_credentials_work", return_value=False) as works:
             settings = Settings()
-            calls_by_init = works.call_count
+            self.assertEqual(works.call_count, 1)
             self.assertFalse(settings.aws_is_configured)
-        self.assertEqual(works.call_count, calls_by_init + 1)
+            self.assertFalse(settings.aws_is_configured)
+        self.assertEqual(works.call_count, 1)
+
+    def test_the_tool_worker_never_asks(self):
+        """The tool worker has no AWS credentials, by design (ADR-038): STS isn't asked, and nothing warns."""
+        with (
+            patch(f"{self.MODULE}.aws_credentials_work") as works,
+            patch("builtins.print") as mock_print,
+            as_restricted_worker(),
+        ):
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.aws_is_configured)
+        works.assert_not_called()
+        for call in mock_print.call_args_list:
+            self.assertNotIn("AWS is not configured", str(call))
+
+    def test_pods_without_aws_never_ask(self):
+        """Celery Beat and the migrate Job have no IAM role (ADR-038, phase 3): STS isn't asked, and nothing warns."""
+        for kind in ("beat", "job-migrate"):
+            with (
+                self.subTest(kind=kind),
+                patch(f"{self.MODULE}.aws_credentials_work") as works,
+                patch("builtins.print") as mock_print,
+            ):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.uses_aws)
+                self.assertFalse(settings.aws_is_configured)
+                self.assertNotIn("AWS credentials", settings.readiness_checks())
+            works.assert_not_called()
+            for call in mock_print.call_args_list:
+                self.assertNotIn("AWS is not configured", str(call))
+
+    def test_pods_with_aws_ask(self):
+        """The kinds in SmarterPodCapabilities.aws, and a process of no known kind, ask STS, and say so in the READY line."""
+        for kind in ("api", "worker", "worker-infrastructure", "job-init", "job-backup", "bastion", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True) as works:
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.uses_aws)
+                self.assertTrue(settings.aws_is_configured)
+                self.assertIn("AWS credentials", settings.readiness_checks())
+            self.assertEqual(works.call_count, 1)
+
+    def test_pods_that_send_email(self):
+        """The kinds in SmarterPodCapabilities.email, and a process of no known kind, send email."""
+        for kind in ("api", "worker", "worker-infrastructure", "job-init", "job-backup", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.sends_email)
+
+    def test_pods_that_send_no_email(self):
+        """Celery Beat, the migrate Job and the bastion send no email, and have no SMTP settings by design (#1117)."""
+        for kind in ("beat", "job-migrate", "bastion"):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.sends_email)
+
+    def test_pods_that_connect_to_the_platform_database(self):
+        """The kinds in SmarterKubernetesPodKinds.platform_database_users, and a process of no known kind, connect to it."""
+        for kind in ("api", "worker", "worker-infrastructure", "beat", "job-init", "job-migrate", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.connects_to_platform_database)
+
+    def test_pods_that_do_not_connect_to_the_platform_database(self):
+        """The backup Job and the bastion hold no credentials for the platform's database user (#1169)."""
+        for kind in ("job-backup", "bastion"):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.connects_to_platform_database)
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.connects_to_platform_database)
+
+    def test_restricted_workers_send_no_email(self):
+        """The restricted workers send no email (ADR-038)."""
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.sends_email)
+
+    def test_aws_is_configured_asks_each_settings_once(self):
+        """Each Settings instance asks for itself, so that a new one sees credentials that have changed."""
+        with patch(f"{self.MODULE}.aws_credentials_work", side_effect=[False, True]) as works:
+            first = Settings()
+            second = Settings()
+        self.assertFalse(first.aws_is_configured)
+        self.assertTrue(second.aws_is_configured)
+        self.assertEqual(works.call_count, 2)
 
     def test_aws_regions_default(self):
         """The default lists every commercial region, opt-in ones included, and validates aws_region against them."""
@@ -514,3 +816,13 @@ class TestAwsCredentialsWork(SmarterTestBase):
         self.assertEqual(len(AWS_REGIONS), len(set(AWS_REGIONS)))
         settings = Settings(aws_region="ap-southeast-4")
         self.assertEqual(settings.aws_region, "ap-southeast-4")
+
+    def test_aws_regions_include_botocores(self):
+        """Every commercial region that the installed botocore knows is listed: a new one fails here, not in a deploy."""
+        endpoints = botocore.loaders.create_loader().load_data("endpoints")
+        botocore_regions: set[str] = set()
+        for partition in endpoints["partitions"]:
+            if partition["partition"] == "aws":
+                botocore_regions = set(partition["regions"])
+        missing = sorted(botocore_regions - set(AWS_REGIONS))
+        self.assertEqual(missing, [], "add these regions to AWS_REGIONS in smarter/common/conf/settings/aws.py")

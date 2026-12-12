@@ -24,9 +24,6 @@ class TestVectorstoreOpenApi(OpenApiResponseMixin, VectorstoreTestBase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
-        patch("smarter.apps.vectorstore.tasks.load_vectorstore_document.delay").start()
-        patch("smarter.apps.vectorstore.tasks.delete_vectorstore_document.delay").start()
-        self.addCleanup(patch.stopall)
         self.client = APIClient()
         self.client.force_login(self.admin_user)
         self.addCleanup(self.client.logout)
@@ -85,5 +82,5 @@ class TestVectorstoreOpenApi(OpenApiResponseMixin, VectorstoreTestBase):
             "post", "/vectorstores/{id}/snapshots/{snapshot_id}/restore/", HTTPStatus.OK, snapshot_id=snapshot["id"]
         )
         self.call("post", "/vectorstores/{id}/snapshots/{snapshot_id}/restore/", HTTPStatus.NOT_FOUND, snapshot_id=0)
-        self.call("post", "/vectorstores/{id}/undeploy/", HTTPStatus.OK)
+        self.call("post", "/vectorstores/{id}/undeploy/", HTTPStatus.ACCEPTED)
         self.call("post", "/vectorstores/{id}/deploy/", HTTPStatus.ACCEPTED)

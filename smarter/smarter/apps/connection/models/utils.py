@@ -4,8 +4,8 @@ from typing import Union
 
 from cache_results import cache_results
 
+from smarter.apps.account.caching import get_cached_account_for_user
 from smarter.apps.account.models import User
-from smarter.apps.account.utils import get_cached_account_for_user
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
@@ -48,7 +48,7 @@ def get_cached_connection_detail_view_and_kind(
     - :class:`SqlConnection`
     - :class:`ApiConnection`
     - :func:`cache_results.decorators.cache_results`
-    - :func:`smarter.apps.account.utils.get_cached_account_for_user`
+    - :func:`smarter.apps.account.caching.get_cached_account_for_user`
     """
 
     logger.debug("Retrieving connection for user_id=%s, kind=%s, name=%s, invalidate=%s", user.id if user else None, kind, name, invalidate)  # type: ignore[union-attr]

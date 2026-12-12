@@ -6,6 +6,7 @@ Stackademy ApiPlugin queries, so that the Stackademy LLMClients work on every pl
 without an external service.
 """
 
+import functools
 import hmac
 import os
 from typing import Optional
@@ -18,7 +19,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from smarter.apps.account.utils import smarter_cached_objects
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.connection.models import ApiConnection
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json, logging
@@ -30,6 +31,31 @@ from ..const import STACKADEMY_API_CONNECTION_NAME
 logger = logging.getSmarterLogger(__name__)
 
 STACKADEMY_COURSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stackademy_courses.json")
+
+
+@functools.cache
+def load_courses(path: str) -> list[SmarterDictType]:
+    """
+    Read the course catalogue from its file.
+
+    The file is part of the image, so it is read once per process, not on each request. A file
+    that is not valid JSON raises, and an exception is never cached. Callers must not change the
+    list or the courses that it returns.
+
+    :param path: The catalogue's file, :data:`STACKADEMY_COURSES`.
+    :type path: str
+    :returns: The courses.
+    :rtype: list[SmarterDictType]
+    :raises SmarterConfigurationError: If the file is not valid JSON.
+    """
+    with open(path, encoding="utf-8") as file:
+        try:
+            courses = json.load(file)
+        except json.JSONDecodeError as e:
+            raise SmarterConfigurationError(
+                "Failed to decode JSON from stackademy_courses.json. Please ensure the file is correctly formatted."
+            ) from e
+    return courses
 
 
 def stackademy_password() -> Optional[str]:
@@ -132,15 +158,8 @@ class StackademyCourseCatalogueView(SmarterUnauthenticatedAPIView):
         :rtype: list[SmarterDictType]
         :raises SmarterConfigurationError: If ``stackademy_courses.json`` is not valid JSON.
         """
-        # the file is beside this module, not in the working directory.
-        with open(STACKADEMY_COURSES, encoding="utf-8") as file:
-            try:
-                return json.load(file)
-            except json.JSONDecodeError as e:
-                raise SmarterConfigurationError(
-                    "Failed to decode JSON from stackademy_courses.json. "
-                    "Please ensure the file is correctly formatted."
-                ) from e
+        courses = load_courses(STACKADEMY_COURSES)
+        return courses
 
     def get(self, request: Request, *args, **kwargs):
         """Handle GET requests and return the filtered Stackademy course catalogue."""

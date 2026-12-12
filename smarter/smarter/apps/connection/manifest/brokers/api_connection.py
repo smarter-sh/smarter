@@ -4,7 +4,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional, Type
 
-from smarter.apps.account.utils import get_cached_admin_user_for_account
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.connection.manifest.models.api_connection.const import MANIFEST_KIND
 from smarter.apps.connection.manifest.models.api_connection.enum import AuthMethods
 from smarter.apps.connection.manifest.models.api_connection.model import (
@@ -32,9 +32,9 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.manifest.broker import (
-    SAMBrokerErrorNotFound,
-    SAMBrokerErrorNotImplemented,
-    SAMBrokerErrorNotReady,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
@@ -261,32 +261,34 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         elif self.connection:
             metadata = self.sam_connection_metadata()
             if not metadata:
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"Metadata could not be built for account {self.account}. Cannot build manifest.",
                     thing=self.kind,
                 )
             if self.connection.auth_method is None or self.connection.timeout is None:
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"{self.kind} {self.connection.name} has no auth method or timeout. Cannot build manifest.",
                     thing=self.kind,
                 )
             connection = PydanticApiConnection(
                 baseUrl=self.connection.base_url,
-                apiKey=self.connection.api_key.get_secret() if self.connection.api_key else None,
+                # the Secrets' names, as a manifest gives them, never their values: this manifest is
+                # what describe returns, and what apply reads back.
+                apiKey=self.connection.api_key.name if self.connection.api_key else None,
                 authMethod=self.connection.auth_method,
                 timeout=self.connection.timeout,
                 proxyProtocol=self.connection.proxy_protocol,
                 proxyHost=self.connection.proxy_host,
                 proxyPort=self.connection.proxy_port,
                 proxyUsername=self.connection.proxy_username,
-                proxyPassword=self.connection.proxy_password.get_secret() if self.connection.proxy_password else None,
+                proxyPassword=self.connection.proxy_password.name if self.connection.proxy_password else None,
             )
             spec = SAMApiConnectionSpec(
                 connection=connection,
             )
             admin = get_cached_admin_user_for_account(account=self.account)  # type: ignore
             if not admin:
-                raise SAMBrokerErrorNotReady(
+                raise SAMBrokerNotReadyError(
                     f"Admin user not found for account {self.account}. Cannot build manifest.",
                     thing=self.kind,
                 )
@@ -808,19 +810,20 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         command = SmarterJournalCliCommands(self.apply.__name__)
         readonly_fields = ["id", "created_at", "updated_at", "tags"]
 
-        if not self.user or not self.administers_account:
+        if not self.user:
             raise SAMConnectionBrokerError(
-                message="Only account admins can apply api connection manifests.",
+                message="User not set for broker. Cannot apply manifest.",
                 thing=self.kind,
                 command=command,
             )
 
         if self.connection is None:
-            raise SAMBrokerErrorNotReady(
+            raise SAMBrokerNotReadyError(
                 message="No connection found. Cannot apply manifest.",
                 thing=self.kind,
                 command=command,
             )
+        self.verify_ownership(self.connection, command)
 
         # update the spec
         api_key_name = to_snake_case(SAMApiConnectionSpecConnectionKeys.API_KEY.value)
@@ -852,7 +855,8 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
                         updated = True
                 elif getattr(self.connection, key, None) != value:
                     setattr(self.connection, key, value)
-                    logger.info("updating %s to %s", key, value)
+                    # the field's name only: its value may be a host, a user name or a url.
+                    logger.info("updating %s of %s %s", key, self.kind, self.connection.name)
                     updated = True
 
             if isinstance(self.connection, ApiConnection):
@@ -869,27 +873,27 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         """
         Handle prompt operations for the API connection broker.
 
-        This method is intended to process prompt requests using the manifest broker. Currently, it is not implemented and will always raise a `SAMBrokerErrorNotImplemented` exception.
+        This method is intended to process prompt requests using the manifest broker. Currently, it is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
         This method is not implemented. Any invocation will result in an error.
 
         :param request: Django HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: SAMBrokerErrorNotImplemented. This method always raises an exception.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
         :rtype: SmarterJournaledJsonResponse
 
         .. seealso::
 
             :class:`SAMApiConnectionBroker`
             :class:`SmarterJournalCliCommands`
-            :class:`SAMBrokerErrorNotImplemented`
+            :class:`SAMBrokerNotImplementedError`
 
         **Example usage**::
 
             try:
                 response = broker.prompt(request)
-            except SAMBrokerErrorNotImplemented as e:
+            except SAMBrokerNotImplementedError as e:
                 print("Prompt not implemented:", e)
         """
         logger.debug(
@@ -900,7 +904,7 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.prompt.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Prompt not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -915,7 +919,7 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         :return: JSON response with manifest data.
         :rtype: SmarterJournaledJsonResponse
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If no connection is found
 
         :raises SAMConnectionBrokerError:
@@ -943,7 +947,7 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         command = SmarterJournalCliCommands(self.describe.__name__)
 
         if self.manifest is None:
-            raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
         try:
             data = self.manifest.model_dump()
@@ -1011,7 +1015,7 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         :return: JSON response indicating deletion success.
         :rtype: SmarterJournaledJsonResponse
 
-        :raises SAMBrokerErrorNotReady:
+        :raises SAMBrokerNotReadyError:
             If no connection is found to delete.
 
         :raises SAMConnectionBrokerError:
@@ -1040,13 +1044,14 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         )
         command = SmarterJournalCliCommands(self.delete.__name__)
 
-        if not self.user or not self.administers_account:
+        if not self.user:
             raise SAMConnectionBrokerError(
-                message="Only account admins can delete api connection manifests.",
+                message="User not set for broker. Cannot delete manifest.",
                 thing=self.kind,
                 command=command,
             )
 
+        self.verify_ownership(self.connection, command)
         self.verify_no_dependencies(command)
         if self.connection:
             try:
@@ -1054,19 +1059,19 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMConnectionBrokerError(message=str(e), thing=self.kind, command=command) from e
-        raise SAMBrokerErrorNotFound(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Handle deploy operations for the API connection broker.
 
-        This is not implemented and will always raise a `SAMBrokerErrorNotImplemented` exception.
+        This is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
 
         :param request: Django HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: SAMBrokerErrorNotImplemented. This method always raises an exception.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug(
@@ -1077,19 +1082,19 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.deploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Deploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Handle undeploy operations for the API connection broker.
 
-        This is not implemented and will always raise a `SAMBrokerErrorNotImplemented` exception.
+        This is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
 
         :param request: Django HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: SAMBrokerErrorNotImplemented. This method always raises an exception.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug(
@@ -1100,19 +1105,19 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Undeploy not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Handle logs operations for the API connection broker.
 
-        This is not implemented and will always raise a `SAMBrokerErrorNotImplemented` exception.
+        This is not implemented and will always raise a `SAMBrokerNotImplementedError` exception.
 
         :param request: Django HTTP request object.
         :type request: "HttpRequest"
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
-        :return: SAMBrokerErrorNotImplemented. This method always raises an exception.
+        :return: SAMBrokerNotImplementedError. This method always raises an exception.
         :rtype: SmarterJournaledJsonResponse
         """
         logger.debug(
@@ -1123,4 +1128,4 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
             kwargs,
         )
         command = SmarterJournalCliCommands(self.logs.__name__)
-        raise SAMBrokerErrorNotImplemented(message="Logs not implemented", thing=self.kind, command=command)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

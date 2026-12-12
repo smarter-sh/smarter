@@ -16,9 +16,11 @@ how ``manage.py initialize_platform`` runs it.
 from smarter.apps.mcpserver.services.indexing.blog import index_blog
 from smarter.apps.mcpserver.services.indexing.github import index_repository
 from smarter.apps.mcpserver.services.repositories import repository_names
-from smarter.apps.mcpserver.tasks import index_blog as index_blog_task
-from smarter.apps.mcpserver.tasks import index_repositories
-from smarter.apps.mcpserver.tasks import index_repository as index_repository_task
+from smarter.apps.mcpserver.tasks.queue import (
+    queue_index_blog,
+    queue_index_repositories,
+    queue_index_repository,
+)
 from smarter.lib.django.management.base import SmarterCommand
 
 
@@ -71,7 +73,7 @@ class Command(SmarterCommand):
         Index the repositories and the blog that the options name, or queue their indexing.
 
         Without ``--repository`` or ``--blog``, every repository and the blog are indexed. With
-        ``--queue`` and neither of them, one :func:`~smarter.apps.mcpserver.tasks.index_repositories`
+        ``--queue`` and neither of them, one :func:`~smarter.apps.mcpserver.tasks.indexing.index_repositories`
         task is queued, which queues the others.
 
         :param args: Unused.
@@ -93,11 +95,11 @@ class Command(SmarterCommand):
         if options["queue"]:
             if requested_names or only_blog:
                 for name in names:
-                    index_repository_task.delay(name, force=force)
+                    queue_index_repository(name, force=force)
                 if include_blog:
-                    index_blog_task.delay(force=force)
+                    queue_index_blog(force=force)
             else:
-                index_repositories.delay(force=force)
+                queue_index_repositories(force=force)
             queued = list(names)
             if include_blog:
                 queued.append("the blog")

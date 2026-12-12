@@ -13,7 +13,7 @@ from smarter.apps.vectorsearch.manifest.brokers.vectorsearch import (
 )
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorstore.tests.base_classes import VectorstoreTestBase
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.parsing import parse_manifest
 
 NAME = "test_llmclient_broker_vectorsearches"
@@ -104,7 +104,7 @@ class TestLLMClientBrokerVectorsearches(VectorstoreTestBase):
 
     def test_apply_unknown_vectorsearch(self):
         """A Vectorsearch that doesn't exist, or isn't shared with the user, is not found."""
-        with self.assertRaisesRegex(SAMBrokerErrorNotFound, "not found, or not shared"):
+        with self.assertRaisesRegex(SAMBrokerNotFoundError, "not found, or not shared"):
             self.apply(["no_such_vectorsearch"])
 
     def test_a_disabled_vectorsearch_is_linked_but_not_offered(self):

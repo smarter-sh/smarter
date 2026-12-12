@@ -1,0 +1,223 @@
+"""The installed Django apps, the middleware chain, and the template engine."""
+
+import sys
+
+from smarter.common.conf import smarter_settings
+from smarter.common.helpers.console_helpers import SmarterFormattedText
+from smarter.lib import logging
+from smarter.lib.typing import SmarterDictType
+
+from .core import BASE_DIR
+
+logger = logging.getSmarterLogger(__name__)
+
+
+# Application definition
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.admindocs",
+    "django.contrib.humanize",
+    "django_hosts",
+    "storages",
+    # smarter apps
+    # -------------------------------
+    "smarter.lib.annotation",
+    "smarter.lib.drf",
+    "smarter.lib.journal",
+    "smarter.apps.account",
+    "smarter.apps.api",
+    "smarter.apps.connection",
+    "smarter.apps.customdomain",
+    "smarter.apps.dashboard",
+    "smarter.apps.docs",
+    "smarter.apps.doodle",
+    "smarter.apps.guardrail",
+    "smarter.apps.infrastructure",
+    "smarter.apps.llmclient",
+    "smarter.apps.llmhost",
+    "smarter.apps.mcpclient",
+    "smarter.apps.mcpserver",
+    "smarter.apps.orchestrator",
+    "smarter.apps.llmtool",
+    "smarter.apps.prompt",
+    "smarter.apps.provider",
+    "smarter.apps.proxy",
+    "smarter.apps.secret",
+    "smarter.apps.vectorsearch",
+    "smarter.apps.vectorstore",
+    # 3rd party apps
+    # -------------------------------
+    "rest_framework",
+    "knox",
+    "taggit",
+    "corsheaders",
+    "social_django",
+    "waffle",
+]
+
+MIDDLEWARE = [
+    # this is a diagnostic middleware used for local development and testing.
+    # It enforces the return type of all middleware in the request chain.
+    # It should be placed at the beginning of the chain to catch any issues
+    # as early as possible.
+    # "smarter.lib.django.middleware.debug.MiddlewareDebugMiddleware",
+    # -------------------------------
+    #
+    "django_hosts.middleware.HostsRequestMiddleware",
+    #
+    # routes a request for a Proxy's custom host, e.g. https://openai.llm.example.com/, to the Proxy's
+    # passthrough: django-hosts gives a host that it doesn't know the console's urlconf. It is right
+    # after django-hosts, which sets the urlconf, and before the security middleware, which accepts
+    # the host because this middleware found its Proxy.
+    # -------------------------------
+    "smarter.apps.proxy.middleware.SmarterProxyCustomHostMiddleware",
+    #
+    # replaces django.middleware.security.SecurityMiddleware: rejects, with a 400, a request for a
+    # host that Smarter doesn't serve (smarter_settings.allowed_hosts, or a deployed llmclient's
+    # domain), and sets Django's security headers. It is first, as Django recommends, so that a
+    # request for a bad host, mostly bots, is rejected before the session, authentication and
+    # profile middleware query the database. It doesn't need request.user.
+    # -------------------------------
+    "smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware",
+    #
+    # replaces corsheaders.middleware.CorsMiddleware. It handles cors, for the platform and for
+    # deployed llmclients. It is near the top so that every response, including the errors that
+    # later middleware returns, e.g. a 401 for an invalid api key or a 500, gets its CORS headers.
+    # Otherwise the browser reports a CORS error in place of the real one. Its llmclient lookup
+    # doesn't need request.user.
+    # -------------------------------
+    "smarter.lib.django.middleware.cors.SmarterCorsMiddleware",
+    #
+    # serves static files, compressed, and answers them here, so that a static file request skips
+    # every middleware below it. It is after SmarterCorsMiddleware, so that static files keep
+    # their CORS headers.
+    # -------------------------------
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    #
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    #
+    #
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    #
+    # replaces django.middleware.locale.LocaleMiddleware. It activates the
+    # web console's language for each request, from the language cookie
+    # (set by smarter.apps.account.console.language.set_language), or else, for a
+    # signed-in user, the language they last chose, or else the browser's
+    # Accept-Language header. It must come after AuthenticationMiddleware,
+    # whose request.user it reads, and before CommonMiddleware.
+    # -------------------------------
+    "smarter.apps.account.console.middleware.SmarterLocaleMiddleware",
+    #
+    # replaces rest_framework.authentication.TokenAuthentication
+    # for api-key token authentication. Adds waffle-switched enable,
+    # and Django signals for logging context. This should be placed
+    # near and after AuthenticationMiddleware
+    # -------------------------------
+    "smarter.lib.drf.middleware.SmarterTokenAuthenticationMiddleware",
+    #
+    # applies the UserProfile that a user with more than one chose in the
+    # user menu, for the length of each request. It must come after
+    # SessionMiddleware. See smarter.apps.account.console.profile_selection.
+    # -------------------------------
+    "smarter.apps.account.console.middleware.SmarterUserProfileSelectionMiddleware",
+    #
+    #
+    "waffle.middleware.WaffleMiddleware",
+    #
+    # to manage logging context by user. This has to run AFTER
+    # authentication middleware so that it can get the user info for logging context.
+    # -------------------------------
+    "smarter.lib.logging.middleware.SmarterRequestLogContextMiddleware",
+    #
+    # custom middleware that returns 400 responses for requests for common
+    # sensitive files like .env, private key files, etc.
+    # -------------------------------
+    "smarter.lib.django.middleware.sensitive_files.SmarterBlockSensitiveFilesMiddleware",
+    #
+    # custom throttling middleware to block excessive 404 errors originating
+    # from botnets probing for vulnerabilities.
+    # -------------------------------
+    "smarter.lib.django.middleware.excessive_404.SmarterBlockExcessive404Middleware",
+    #
+    # -------------------------------
+    "django.middleware.common.CommonMiddleware",
+    #
+    #
+    # this replaces django.middleware.csrf.SmarterCsrfViewMiddleware
+    # to add llmclient-specific CSRF handling
+    # -------------------------------
+    "smarter.lib.django.middleware.csrf.SmarterCsrfViewMiddleware",
+    #
+    # -------------------------------
+    # sends the Content-Security-Policy(-Report-Only) header from SECURE_CSP and
+    # SECURE_CSP_REPORT_ONLY, and gives each request the nonce that templates
+    # read as {{ csp_nonce }}.
+    # -------------------------------
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    #
+    # -------------------------------
+    # to handle 'already associated error from python social auth'
+    # -------------------------------
+    "smarter.apps.account.auth.pipeline.SmarterSocialAuthExceptionMiddleware",
+    #
+    #
+    ###########################################################################
+    # Response middleware
+    ###########################################################################
+    #
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_hosts.middleware.HostsResponseMiddleware",
+    "smarter.lib.django.middleware.json.SmarterJsonErrorMiddleware",
+    "smarter.lib.django.middleware.html_minify.HTMLMinifyMiddleware",
+]
+
+if smarter_settings.debug_mode and "test" not in sys.argv:
+    INSTALLED_APPS += [
+        "debug_toolbar",
+    ]
+    logger.debug(
+        SmarterFormattedText.text(
+            "Debug mode is ON. debug_toolbar is added to INSTALLED_APPS.", SmarterFormattedText.BRIGHT_GREEN
+        )
+    )
+
+    MIDDLEWARE += [
+        "debug_toolbar.middleware.DebugToolbarMiddleware",
+    ]
+    logger.debug(
+        SmarterFormattedText.text(
+            "Debug mode is ON. debug_toolbar middleware is enabled.", SmarterFormattedText.BRIGHT_GREEN
+        )
+    )
+
+TEMPLATES: list[SmarterDictType] = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [
+            BASE_DIR / "templates",
+        ],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.i18n",
+                "django.template.context_processors.request",
+                "django.template.context_processors.csp",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "smarter.apps.account.console.context_processors.base",
+                "smarter.apps.dashboard.context_processors.branding",
+                "smarter.apps.dashboard.context_processors.static_version",
+                "smarter.apps.dashboard.context_processors.base",
+                "smarter.apps.dashboard.context_processors.footer",
+            ],
+        },
+    },
+]

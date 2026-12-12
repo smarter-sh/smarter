@@ -1,6 +1,6 @@
 ---
 name: smarter-docker-environment
-description: Use whenever Smarter code must run in its Docker containers (smarter-api, smarter-worker, smarter-worker-infrastructure, smarter-beat), for migrations, manage.py commands or the dev server (tests run with make docker-test; see smarter-python-testing). Explains how to sync host edits into containers that have no bind mount, the docker cp traps, restarts, and the safety rules for the live credentials inside.
+description: Use whenever Smarter code must run in its Docker containers (smarter-api, smarter-worker, smarter-worker-infrastructure, smarter-worker-tools, smarter-beat), for migrations, manage.py commands or the dev server (tests run with make docker-test; see smarter-python-testing). Explains how to sync host edits into containers that have no bind mount, the docker cp traps, restarts, and the safety rules for the live credentials inside.
 ---
 
 # Smarter Docker Environment
@@ -32,6 +32,7 @@ description: Use whenever Smarter code must run in its Docker containers (smarte
 | `smarter-api`                      | Django dev server on http://localhost:9357, and where `manage.py` commands run |
 | `smarter-worker`                   | Celery worker for operational tasks                                            |
 | `smarter-worker-infrastructure`    | Celery worker for infrastructure tasks (deploys, DNS, certificates)            |
+| `smarter-worker-tools`             | Celery tool worker (ADR-038), no database; used when the runner is `remote`    |
 | `smarter-beat`                     | Celery beat scheduler                                                          |
 | `smarter-mariadb`, `smarter-redis` | Database and cache/broker                                                      |
 
@@ -63,7 +64,7 @@ never deploy an LLMClient for real to try (see `smarter-infrastructure-safety`).
 ## The containers don't see your edits
 
 There's **no bind mount** of the source. (Docker Compose mounts only `overrides/`, read-only, at
-`/home/smarter_user/overrides/`: the local overrides of Django settings, which `smarter.settings.overrides`
+`/home/smarter_user/overrides/`: the local overrides of Django settings, which `smarter.settings.utils.overrides`
 applies. A change to it needs only a restart.) Edits on the host do nothing until they
 reach the containers, which can drift far behind the host, by dozens of files
 and unapplied migrations. Celery tasks run in the workers, so a stale worker runs
@@ -176,7 +177,7 @@ image on an isolated network:
 1. `docker network create smarter-newcomer`, then throwaway `mariadb:latest` and
    `redis:latest` (`--requirepass smarter`) on it, with
    `--network-alias smarter-mariadb` and `--network-alias smarter-redis`. The
-   hostnames are hard-coded in `settings/base.py`, so the aliases redirect
+   hostnames are hard-coded in `settings/base/`, so the aliases redirect
    everything.
 2. Grant `smarter` all privileges, as `docker-init` does, and pass
    `SMARTER_SUBSYSTEM_SQL_ROOT_PASSWORD`: `initialize_platform` creates the Stackademy

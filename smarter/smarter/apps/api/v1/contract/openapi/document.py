@@ -4,7 +4,7 @@ The Smarter api's OpenAPI document: its metadata, its tags, and every family's p
 ``manage.py export_api_contract`` writes it to ``openapi.json``, with :func:`write_openapi`.
 """
 
-import json
+import functools
 
 from smarter.apps.api.v1.contract.const import (
     API_VERSION,
@@ -25,6 +25,7 @@ from smarter.apps.api.v1.contract.models import (
     OpenApiServer,
     OpenApiServerVariable,
 )
+from smarter.lib import json
 
 from .builders import API_KEY_AUTH, merge_paths
 from .chat import CHAT_TAG, chat_paths
@@ -64,9 +65,14 @@ from .families.vectorstore import vectorstore_paths
 from .schemas import cli_schemas
 
 
+@functools.cache
 def openapi_document() -> OpenApiDocument:
     """
     The Smarter api's OpenAPI document.
+
+    It is generated from the platform's Pydantic models and the families' constants, which don't
+    change while the process runs, so it is built once per process: the contract tests read it for
+    every response that they validate. Callers must not change the document that it returns.
 
     :returns: The document.
     :rtype: OpenApiDocument

@@ -41,11 +41,56 @@ Ingresses outlive undeployments (see :doc:`llmclient-deploy`), so their number f
 LLMClients that were ever deployed and not yet deleted, not the ones deployed now.
 
 
+Lite and Production
+-------------------
+
+One setting, ``global.replicaCount``, sizes the platform for the way it is used. The api
+(``smarter-api``), the Celery worker (``smarter-worker``), the tool worker (``smarter-worker-tools``),
+the Extension worker (``smarter-worker-extensions``) and the egress proxy (``smarter-egress-proxy``) each
+start with that many pods, and their autoscalers, the HorizontalPodAutoscalers or, with
+``keda.enabled``, KEDA's ScaledObjects, never scale them below it. Their maximums are their own
+(``hpa.maxReplicas``, ``keda.workers.<worker>.maxReplicas``), so load still scales them out.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 15 70
+
+   * - Deployment
+     - ``global.replicaCount``
+     - For
+   * - Lite, the default
+     - 1
+     - Long idle periods, at the lowest cost: a platform that is quiet for days at a time, such as a
+       course between its classes. One pod of each serves the first request after a quiet week at once;
+       a burst waits a minute or two for the autoscalers to add pods, longer when the cluster autoscaler
+       must add a node. With one api pod, a deploy starts the new pod before it stops the old one. If no
+       node has room for it, the deploy fails at helm's timeout while the old pod keeps serving.
+   * - Production
+     - 3
+     - Responsiveness under varying load, idle periods included: a class can arrive at once without
+       waiting for new pods, and when a spot node is replaced, the pods on the other nodes keep serving.
+
+``smarter-beat`` always runs exactly one pod, since a second scheduler would send every scheduled task
+twice. ``smarter-worker-infrastructure`` keeps its own ``workerInfrastructure.replicaCount`` and, with
+KEDA, ``keda.workers.workerInfrastructure.minReplicas`` (see below).
+
+The deploy workflow sets it with ``REPLICA_COUNT`` in ``.github/workflows/deploy.yml``, which the deploy
+action's ``replica-count`` input passes to the chart. With ``helm`` itself:
+
+.. code-block:: bash
+
+   helm upgrade --install smarter oci://ghcr.io/smarter-sh/charts/smarter --set global.replicaCount=3 ...
+
+The saving is in nodes, not pods: the cluster autoscaler removes a node once the pods' requests fit on
+fewer nodes. With the chart's default requests, the api's, the workers', Beat's and the egress proxy's
+pods request about 1.25 vCPU and 3.4 GiB at 1, and about 3 vCPU and 8.3 GiB at 3.
+
+
 Sizing the Infrastructure Worker
 --------------------------------
 
 Every deployment, undeployment and deletion runs in the ``smarter-worker-infrastructure`` Deployment.
-Each pod runs 4 concurrent tasks (``--concurrency=4``), and each task shells out to ``kubectl`` and the
+Each pod runs 4 concurrent tasks by default (``workerInfrastructure.concurrency``), and each task shells out to ``kubectl`` and the
 AWS CLI, which are CPU bound while they start. That is why the chart gives this worker a CPU limit of 2.
 
 A deployment holds a worker only while it works: its waits (10 minutes for the certificate, up to 4
@@ -56,13 +101,81 @@ can carry many deployments in flight. Add replicas (``workerInfrastructure.repli
   cluster, when the init Job deploys every built-in LLMClient at once, or after restoring a database;
 - deployments take noticeably longer than the timeline in :doc:`llmclient-deploy`.
 
-The infrastructure worker has no HorizontalPodAutoscaler, on purpose: its work is bursty and bounded by
-the cloud's and cert-manager's speed, not by CPU.
+CPU doesn't show that this worker is behind: its work is bursty and bounded by the cloud's and
+cert-manager's speed, and a task that waits uses almost none. So without KEDA it has no
+HorizontalPodAutoscaler, and with KEDA it scales on its queue's length (below).
+
+
+Scaling the Workers on Their Queues
+-----------------------------------
+
+With ``keda.enabled`` (issue #1097), every Celery worker scales on the number of tasks waiting in its own
+queue, as well as on its pods' CPU: ``smarter-worker``, ``smarter-worker-infrastructure``, and, with the
+tool worker, ``smarter-worker-tools`` and ``smarter-worker-extensions``. Each gets a
+`KEDA <https://keda.sh/>`__ ScaledObject (``templates/scaledobject-workers.yaml``), which creates and owns
+its HorizontalPodAutoscaler. It adds a replica for every ``listLength`` waiting tasks, or when CPU passes
+``cpuUtilization``, between ``global.replicaCount`` (see `Lite and Production`_) and ``maxReplicas``
+(``keda.workers`` in ``values.yaml``); the infrastructure worker between its own ``minReplicas`` and
+``maxReplicas``.
+Scaling out is immediate. Scaling in waits for 5 minutes of a shorter queue, and removes one pod a minute
+(``keda.behavior``). No worker scales to zero.
+
+- **The metric.** Celery's Redis transport keeps each queue as a list named after it, and with
+  ``CELERY_WORKER_PREFETCH_MULTIPLIER = 1`` a worker reserves only the task it runs, so the list's length
+  is the backlog. A task sent with a priority would go to a list of its own, which the metric would
+  miss; Smarter sends none.
+- **KEDA's access.** KEDA's operator reads the lengths as its own Redis user, ``keda``, which may run
+  ``LLEN`` and ``TYPE`` on the four queues, through ``EVAL`` (below), and nothing else: it can't read,
+  take or add a message. Its password is in
+  the Secret ``smarter-redis-keda``, the only Secret that KEDA's operator may read.
+  ``make redis-chart-check`` checks the user against the chart's Redis image.
+- **Turning it on.** smarter-infrastructure installs the KEDA operator, once per cluster
+  (``install_keda``), generates the user's password, and lets KEDA's operator reach Redis. Then set
+  ``keda.enabled``. smarter-sh's deploy workflow sets it from ``KEDA_ENABLED`` in its ``env``, which is ``true``.
+  The worker's CPU-only HorizontalPodAutoscaler (``hpa-worker.yaml``) is then left out, and the workers'
+  Deployments leave their replicas to KEDA.
+- **The first deploy with KEDA.** KEDA refuses a ScaledObject for a Deployment that another
+  HorizontalPodAutoscaler already scales, and Helm creates the ScaledObjects before it deletes the old
+  HPA, so that deploy fails with ``the workload 'smarter-worker' ... is already managed by the hpa
+  'smarter-worker'``. Delete the old HPA first, ``kubectl delete hpa smarter-worker -n <namespace>``, then
+  deploy. ``smarter-worker`` keeps its replicas in between.
+- **KEDA's Redis user.** KEDA's Redis scaler reads a queue's length with a Lua script (``EVAL``) that runs
+  ``TYPE``, then ``LLEN``. So the user ``keda`` may run ``EVAL``, ``TYPE`` and ``LLEN``, on the four queues
+  only: Redis checks every command that a script runs against the user's ACL.
 
 Delayed tasks wait in the broker (Redis) and in the workers that have reserved them. When a worker
 shuts down cleanly, Celery returns its reserved tasks to the queue; when it is killed, the Redis
 transport redelivers them after its visibility timeout. Restarting the infrastructure worker in the
 middle of deployments delays them, but does not lose them.
+
+
+The Workers' Memory
+-------------------
+
+Every Celery worker process loads Django, every installed app and every task module, about 290 MiB.
+The packages that only a few code paths use, such as the Qdrant client and paramiko, are imported by
+the functions that use them, so that they aren't in every process (issue #1118).
+
+Each worker's pool is a chart value: ``worker.pool``, ``workerInfrastructure.pool`` and
+``workerTools.pool``, with its ``concurrency`` beside it.
+
+- ``prefork``, the default of the operational and infrastructure workers, runs each task in a process of its own. The processes are forked from the
+  worker's main process after it has frozen its objects (``gc.freeze()``), so that they go on sharing
+  its memory pages: four idle processes use about 360 MiB in all rather than about 1 GiB. A process
+  that runs tasks grows from there.
+- ``threads``, the tool worker's default, runs the tasks in threads of one process, about 80 MiB less
+  per pod at rest with 4 tasks, and more under load. But Celery enforces ``CELERY_TASK_TIME_LIMIT``
+  (30 minutes) only with prefork, by killing the process. With threads, a task that hangs holds its
+  thread until the pod restarts. Tool calls wait on the network, each kind has a timeout of its own,
+  and the app stops waiting for one after at most 10 minutes, so the tool worker uses threads. Document
+  loads and data exports use the CPU and memory, and the infrastructure tasks run ``kubectl`` and the
+  AWS CLI, so those workers stay prefork, where the time limit stops a task that hangs.
+
+The Extension worker is always prefork, because each Extension call runs in a process of its own.
+The app's uvicorn workers (``api.workers``) don't fork: each is a new interpreter of its own, about
+300 MiB at rest, so the chart runs one per pod, and the HorizontalPodAutoscaler adds pods.
+Lower a worker's ``resources.requests.memory`` to what its pods use once they are running, which the
+scheduler places them by.
 
 
 Security
@@ -197,7 +310,7 @@ hours of the logs of the app, the Celery workers, beat and MariaDB, in
   ``stored_token = self.redis.get(self.name)``. Its rules are ``loki.process "redact"`` in the Helm
   chart's ``values.yaml``, and ``helm/charts/smarter/tests/test_alloy_redact.py`` tests them.
 - Loki (``smarter-loki``) runs as one pod, with its data on its own 10Gi gp3 volume, and deletes
-  logs older than 72 hours. Nothing is sent to S3 or CloudWatch. It has no authentication, and only
+  logs older than six months. Nothing is sent to S3 or CloudWatch. It has no authentication, and only
   the pods of the namespace can reach it, on port 3100.
 
 Both are subcharts, ``loki`` and ``alloy`` in ``helm/charts/smarter/values.yaml``. Turn them off with
@@ -219,12 +332,12 @@ e.g. the errors of the Celery workers in the last hour:
 A failed sign-in to the web console is logged at WARNING, with why it failed (``wrong_password``,
 ``unknown_account``, ``inactive_account``, ``no_password``, ``invalid_form`` or ``error``) and a
 keyed hash of the email address instead of the address
-(:py:mod:`smarter.apps.account.login_audit`). To find a user's failed sign-ins, compute the hash of
+(:py:mod:`smarter.apps.account.auth.login_audit`). To find a user's failed sign-ins, compute the hash of
 their email address in ``python manage.py shell``:
 
 .. code-block:: python
 
-   from smarter.apps.account.login_audit import login_identity
+   from smarter.apps.account.auth.login_audit import login_identity
 
    login_identity("user@example.com")
 

@@ -18,6 +18,7 @@ import os
 from contextlib import contextmanager
 from typing import Optional
 from unittest import mock
+from unittest.mock import MagicMock
 
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
@@ -27,10 +28,13 @@ from smarter.apps.connection.tests.factories import secret_factory
 from smarter.apps.mcpclient.caching import invalidate_cached_catalog
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.tasks import queue as mcpclient_queue
 from smarter.apps.secret.models import Secret
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import logging
 from smarter.lib.typing import SmarterDictType
+from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -47,7 +51,7 @@ TEST_SERVER_INSTRUCTIONS = "Use echo to repeat text, and add_numbers to add numb
 README_URI = "docs://test/readme"
 README_TEXT = "Hello from the test readme."
 
-GUARD_PATCH = "smarter.apps.mcpclient.connection.validate_public_url"
+GUARD_PATCH = "smarter.apps.llmtool.plugin.safe_http.validate_public_url"
 
 
 def get_data_path(filename: str) -> str:
@@ -119,7 +123,56 @@ def mock_mcp_server(server: Optional[MCPServer] = None):
         yield guard
 
 
-class MCPClientTestBase(TestAccountMixin):
+class TestMCPClientQueuedTasksMixin(SmarterTestBase):
+    """
+    Keep every mcpclient task from reaching a worker, for a whole test class (ADR-030, rule 10).
+
+    Saving an MCPClient queues ``refresh_mcpclient``. Celery isn't eager in tests: unpatched, it runs in a live worker,
+    which connects to the MCPClient's server and writes its status while the test deletes it. This mixin patches ``delay`` and ``apply_async`` on every task that
+    :mod:`smarter.apps.mcpclient.tasks.queue` holds, from ``setUpClass`` to ``tearDownClass``, with
+    :class:`~smarter.lib.unittest.queued_tasks.QueuedTasksPatcher`. :attr:`mcpclient_tasks` holds a stand-in for
+    each task, by its function's name, which :meth:`setUp` resets.
+
+    List it last among a test class's bases, so that it comes just before :class:`SmarterTestBase`.
+    """
+
+    mcpclient_tasks: dict[str, MagicMock]
+    _mcpclient_tasks_patcher: QueuedTasksPatcher
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._mcpclient_tasks_patcher = QueuedTasksPatcher(mcpclient_queue)
+        cls.mcpclient_tasks = cls._mcpclient_tasks_patcher.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._mcpclient_tasks_patcher.stop()
+
+    def setUp(self):
+        """Forget the calls that the class's fixtures, or an earlier test, queued."""
+        super().setUp()
+        self.forget_mcpclient_tasks()
+
+    def forget_mcpclient_tasks(self) -> None:
+        """Forget every call recorded so far."""
+        self._mcpclient_tasks_patcher.forget()
+
+    def mcpclient_calls(self, name: str) -> list[SmarterDictType]:
+        """
+        Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+
+        :param name: The task's function's name, e.g. ``refresh_mcpclient``.
+        :returns: The arguments of each call, in order.
+        """
+        calls = queued_calls(self.mcpclient_tasks[name])
+        return calls
+
+
+class MCPClientTestBase(TestAccountMixin, TestMCPClientQueuedTasksMixin):
     """
     Base class for the mcpclient app's tests.
 
@@ -187,8 +240,8 @@ class MCPClientTestBase(TestAccountMixin):
             "priority": config["priority"],
             **fields,
         }
-        with mock.patch("smarter.apps.mcpclient.receivers.refresh_mcpclient"):
-            return MCPClient.objects.create(**data)
+        # saving it queues refresh_mcpclient, which TestMCPClientQueuedTasksMixin records.
+        return MCPClient.objects.create(**data)
 
     def new_mcpclient(self, name: str, user_profile=None, **fields) -> MCPClient:
         """Create a throwaway MCPClient, which is deleted when the test ends."""

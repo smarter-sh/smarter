@@ -120,11 +120,11 @@ Run the command you installed with, with the new version and the same values fil
 ``helm upgrade`` then does three things, and returns when the last one has finished:
 
 1. **Migrates the database**, before any pod is replaced, in a Job named
-   ``smarter-smarter-job-migrate-<number>``, with the new release's image and settings. If the
+   ``smarter-job-migrate-<number>``, with the new release's image and settings. If the
    migration fails, ``helm upgrade`` fails, the running pods are left untouched and keep serving,
    and the failed Job is kept so that you can read its log.
 2. **Rolls out the new pods**: the application server, the Celery workers and Celery Beat.
-3. **Runs the init Job**, ``smarter-smarter-job-db-init-<number>``, which runs
+3. **Runs the init Job**, ``smarter-job-init-<number>``, which runs
    ``manage.py initialize_platform`` and brings the example resources and Stackademy up to date. It
    emails its log to the platform's administrator, and posts it to Slack when that is configured.
 

@@ -21,7 +21,7 @@ Each prompt of a session saves its request, its response and the conversation's 
 :py:class:`~smarter.apps.prompt.models.PromptPluginUsage` row. Smarter keeps these rows for
 ``SMARTER_PROMPT_HISTORY_MAX_AGE`` days, 90 by default
 (:py:attr:`smarter_settings.prompt_history_max_age <smarter.common.conf.settings.llm.LLMSettings.prompt_history_max_age>`).
-Celery Beat runs :py:func:`~smarter.apps.prompt.tasks.purge_prompt_history` once a day, which
+Celery Beat runs :py:func:`~smarter.apps.prompt.tasks.history.purge_prompt_history` once a day, which
 deletes the older rows, then the sessions that are older than that and have none left. A session
 that is still in use keeps its recent prompts; one that has been idle for longer is deleted.
 

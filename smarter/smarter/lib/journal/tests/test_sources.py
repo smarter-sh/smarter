@@ -4,7 +4,7 @@ from pydantic import JsonValue
 
 from smarter.lib.journal.sources import (
     UNRESOLVED_KEY,
-    JournalSourceGone,
+    JournalSourceGoneError,
     JournalSourceLookup,
     JournalSourceNotReady,
     SAMJournalSource,
@@ -27,7 +27,7 @@ def resolve_test_thread(lookup: JournalSourceLookup) -> JsonValue:
     """A test source: ROWS[id], not ready while missing, gone for a negative id."""
     row_id = int(lookup["id"])
     if row_id < 0:
-        raise JournalSourceGone("deleted")
+        raise JournalSourceGoneError("deleted")
     if row_id not in ROWS:
         raise JournalSourceNotReady("not written yet")
     return ROWS[row_id]
@@ -106,4 +106,4 @@ class TestJournalSources(SmarterTestBase):
     def test_error_messages(self):
         """Test the sources' error message prefixes."""
         self.assertIn("Not Ready", JournalSourceNotReady("x").get_formatted_err_message)
-        self.assertIn("Gone", JournalSourceGone("x").get_formatted_err_message)
+        self.assertIn("Gone", JournalSourceGoneError("x").get_formatted_err_message)

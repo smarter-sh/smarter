@@ -164,7 +164,7 @@ skipped or failed. For a manifest that failed or was skipped, it shows why, what
 the file on GitHub, at the commit that was applied, so that you can fix it and apply the repository again: applying
 is idempotent, and updates what exists. The repository's ``scripts/`` never run from the console, the folders that
 its ``owners.yaml`` gives to other users are skipped, and no LLMClient is deployed. You can apply 20 repositories a
-day, one at a time. See :mod:`smarter.apps.account.repository_apply`.
+day, one at a time. See :mod:`smarter.apps.account.repositories.apply`.
 
 .. raw:: html
 
@@ -175,9 +175,9 @@ day, one at a time. See :mod:`smarter.apps.account.repository_apply`.
 LLM Provider API Passthrough Tool
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Authors can use the console's LLM Provider API Passthrough Tool to send raw requests directly to any
-configured LLM provider API, with full control over request parameters and immediate visibility into
-raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
+Authors can use the console's LLM Provider API Passthrough Tool to send raw requests to any LLM provider
+API through a :doc:`Proxy </smarter-resources/smarter-proxy>`, in the provider's own format, with full control
+over request parameters and immediate visibility into raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
 and for evaluating new LLM providers.
 
 .. raw:: html
@@ -276,6 +276,18 @@ Django Admin Console
    <img src="https://cdn.smarter.sh/docs/smarter-framework/smarter-web-dashboard/django-admin-console.png"
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Django Admin Console"/>
+
+Reports
+~~~~~~~
+
+The Reports page, the last item of the Workbench section of the sidebar, puts every usage report in one place:
+those of LLMClients, API keys, Custom Domains, LLM tools, Extensions, MCP Clients, Providers, Proxies and the
+Smarter cli. Choose what to report on, then a resource, and it shows the same reports as the resource's own Reports
+tab. Without a resource, a kind shows its summary, with every resource of the kind that you may read. It also reports
+on accounts, each one's users and usage in a month, leading to its detail: its attributes, resource counts, recent
+activity and usage by month; and on users, banded by account, each with their last sign-in
+and lifetime usage, and leading to their detail: their usage by month and the resources that they own. See
+:doc:`../costs-and-auditing/usage-reports`.
 
 Terminal
 ~~~~~~~~

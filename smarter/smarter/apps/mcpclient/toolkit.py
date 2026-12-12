@@ -43,7 +43,11 @@ from .connection import (
     is_tool_allowed,
     truncate,
 )
-from .exceptions import SmarterMCPClientException, SmarterMCPClientToolError
+from .exceptions import (
+    SmarterMCPClientException,
+    SmarterMCPClientToolError,
+)
+from .execution import READ_RESOURCE, TOOL, MCPOperation, result_text, run_mcp_call
 from .models import MCPClient
 from .signals import (
     mcpclient_resource_read,
@@ -65,8 +69,6 @@ See :meth:`MCPToolkit.system_prompt`.
 """The maximum length of an OpenAI function name."""
 MAX_DESCRIPTION_LENGTH = 1024
 """The maximum length of a tool description offered to the LLM."""
-READ_RESOURCE = "read_resource"
-TOOL = "tool"
 TOOL_CACHE_NAMESPACE = "mcpclient"
 """The namespace of MCP tool results in :func:`~smarter.lib.cache.tool_results.cached_tool_call`."""
 
@@ -267,14 +269,27 @@ class MCPToolkit:
         mcpclient_tool_called.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, arguments=arguments)
 
         def run() -> str:
+            # resolved here, in the app, only when the cache misses: the credential is read from
+            # its Secret, and the permissions checked, before anything leaves for the runner.
             connection = MCPServerConnection(mcpclient)
+            uri = str(arguments.get("uri", ""))
             if function.kind == READ_RESOURCE:
-                return connection.read_resource(str(arguments.get("uri", "")))
-            result = connection.call_tool(function.tool_name or "", arguments)
+                connection.require_allowed_resource(uri)
+            else:
+                connection.require_allowed_tool(function.tool_name or "")
+            operation: MCPOperation = READ_RESOURCE if function.kind == READ_RESOURCE else TOOL
+            result = run_mcp_call(
+                connection,
+                operation,
+                tool_name=function.tool_name or "",
+                uri=uri,
+                arguments=arguments,
+            )
+            text = result_text(result.value)
             if result.is_error:
                 # raised, rather than returned, so that an error is never cached.
-                raise SmarterMCPClientToolError(result.text)
-            return result.text
+                raise SmarterMCPClientToolError(text)
+            return text
 
         # a call that may change something, or that this platform's staff-only MCPServer endpoint answers for
         # the user who is chatting, is never cached. Changing how the MCPClient connects changes its

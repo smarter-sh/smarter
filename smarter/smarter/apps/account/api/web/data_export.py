@@ -4,23 +4,23 @@ The user menu's Download My Data, under the console's account api, ``/api/web/ac
 - ``GET data-export/``: what the dialog says before the user starts: the address that the link is emailed to,
   how long it works, how many exports are left today, and the latest export.
 - ``POST data-export/``: start an export, or return the one in progress. See
-  :func:`smarter.apps.account.data_export.start_data_export`.
+  :func:`smarter.apps.account.tasks.queue.queue_create_data_export`.
 - ``GET data-export/<id>/``: an export's progress, which the dialog polls.
 
-Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.data_export`.
+Every response is camelCase JSON, from the Pydantic models of :mod:`smarter.apps.account.utils.data_export`.
 """
 
 from http import HTTPStatus
 
 from django import http
 
-from smarter.apps.account.data_export import (
-    DataExportOverviewResponse,
-    DataExportStartRefused,
-    DataExportStatusResponse,
-    start_data_export,
-)
 from smarter.apps.account.models import DataExport
+from smarter.apps.account.tasks.queue import queue_create_data_export
+from smarter.apps.account.utils.data_export import (
+    DataExportOverviewResponse,
+    DataExportStartRefusedError,
+    DataExportStatusResponse,
+)
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -41,7 +41,7 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
         Return the overview of the user's data exports.
 
         :param request: The request.
-        :returns: A json response, see :class:`~smarter.apps.account.data_export.DataExportOverviewResponse`.
+        :returns: A json response, see :class:`~smarter.apps.account.utils.data_export.DataExportOverviewResponse`.
         """
         overview = DataExportOverviewResponse.for_user(request.user)
         return http.JsonResponse(status=HTTPStatus.OK.value, data=overview.model_dump(mode="json"))
@@ -52,11 +52,11 @@ class DataExportView(SmarterAuthenticatedNeverCachedWebView):
 
         :param request: The request.
         :returns: A json response with the export's progress, see
-            :class:`~smarter.apps.account.data_export.DataExportStatusResponse`.
+            :class:`~smarter.apps.account.utils.data_export.DataExportStatusResponse`.
         """
         try:
-            export, started = start_data_export(request.user)
-        except DataExportStartRefused as e:
+            export, started = queue_create_data_export(request.user)
+        except DataExportStartRefusedError as e:
             logger.info("refused a data export for %s: %s", request.user, e)
             return http.JsonResponse(status=HTTPStatus.TOO_MANY_REQUESTS.value, data={"error": str(e)})
         status = HTTPStatus.ACCEPTED if started else HTTPStatus.OK

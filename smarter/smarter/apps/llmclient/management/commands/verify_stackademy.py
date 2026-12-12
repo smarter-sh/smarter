@@ -2,10 +2,8 @@
 
 from django.core.management import CommandError
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
 from smarter.apps.account.models import Account, UserProfile
-from smarter.apps.account.utils import (
-    get_cached_admin_user_for_account,
-)
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.prompting import (
     SmarterLLMClientPromptError,

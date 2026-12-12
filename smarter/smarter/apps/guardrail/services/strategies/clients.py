@@ -10,11 +10,19 @@ with a fake.
 OpenAI-compatible Smarter :class:`~smarter.apps.provider.models.Provider`.
 :func:`default_client_for` returns one for the Provider that a Guardrail names in its
 ``provider`` field, ``openai`` by default, as its owner may read it.
+
+The tokens of each call are recorded, as a :class:`GuardrailUsage`, in the meter of the
+:func:`metered_usage` context that the call runs in, if any, so that the caller can charge them
+(:func:`smarter.apps.guardrail.services.charges.charge_guardrail_usage`). Each names the Guardrail that made the
+call, which the pipeline sets with :func:`metering_guardrail`, and the Provider that it called. Outside a
+:func:`metered_usage` context they are not recorded.
 """
 
 import hashlib
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Protocol
+from typing import Any, Callable, Iterator, Optional, Protocol
 
 import openai
 
@@ -24,6 +32,7 @@ from smarter.apps.guardrail.services.exceptions import (
     GuardrailConfigError,
     GuardrailProviderError,
 )
+from smarter.apps.provider.egress import provider_http_client
 from smarter.lib import json, logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 from smarter.lib.openai.model_quirks import (
@@ -49,6 +58,120 @@ JUDGE_SYSTEM_MESSAGE = (
     '{"triggered": true or false, "confidence": 0.0 to 1.0, "rationale": "one sentence"}.'
 )
 """Seconds to wait for an LLM provider's reply to a guardrail's call."""
+
+
+@dataclass
+class GuardrailUsage:
+    """
+    The tokens of one LLM provider call that a guardrail made.
+
+    :ivar provider: The Provider's name, to price the tokens.
+    :ivar model: The model that was called, to price the tokens.
+    :ivar prompt_tokens: The prompt's tokens.
+    :ivar completion_tokens: The completion's tokens; none for embeddings.
+    :ivar total_tokens: All of the tokens.
+    :ivar provider_locator: The Provider's record locator, which the tokens are charged to, or empty.
+    :ivar guardrail_locator: The record locator of the Guardrail that made the call, which the tokens are charged
+        to, or empty outside a :func:`metering_guardrail` context.
+    """
+
+    provider: str
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    provider_locator: str = ""
+    guardrail_locator: str = ""
+
+
+_usage_meter: ContextVar[Optional[list[GuardrailUsage]]] = ContextVar("guardrail_usage_meter", default=None)
+_metered_guardrail: ContextVar[str] = ContextVar("metered_guardrail", default="")
+
+
+@contextmanager
+def metering_guardrail(guardrail_locator: str) -> Iterator[None]:
+    """
+    Name the Guardrail whose LLM provider calls are made within the context, in their :class:`GuardrailUsage`.
+
+    :param guardrail_locator: The Guardrail's record locator.
+    """
+    token = _metered_guardrail.set(guardrail_locator)
+    try:
+        yield
+    finally:
+        _metered_guardrail.reset(token)
+
+
+@contextmanager
+def metered_usage() -> Iterator[list[GuardrailUsage]]:
+    """
+    Collect the tokens of the guardrails' LLM provider calls made within the context.
+
+    .. code-block:: python
+
+        with metered_usage() as meter:
+            pipeline.run_pre(payload)
+        for usage in meter:
+            charge(usage)
+
+    :returns: The meter: a list, to which each call's :class:`GuardrailUsage` is appended.
+    :rtype: Iterator[list[GuardrailUsage]]
+    """
+    meter: list[GuardrailUsage] = []
+    token = _usage_meter.set(meter)
+    try:
+        yield meter
+    finally:
+        _usage_meter.reset(token)
+
+
+def token_count(usage: Any, name: str) -> int:
+    """
+    A token count of a usage object, or 0 if it has none.
+
+    :param usage: The usage object.
+    :param name: The count's attribute, e.g. ``prompt_tokens``.
+    :returns: The count, if it is an integer, else 0.
+    """
+    value = getattr(usage, name, 0)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return 0
+
+
+def record_usage(provider: str, model: str, usage: Any, provider_locator: str = "") -> None:
+    """
+    Record the tokens of a call in the current :func:`metered_usage` context's meter, if there is one.
+
+    The call is the current :func:`metering_guardrail` context's Guardrail's.
+
+    :param provider: The Provider's name.
+    :param model: The model.
+    :param usage: The response's ``usage``: an OpenAI SDK usage object, with ``prompt_tokens`` and, for chat
+        completions, ``completion_tokens`` and ``total_tokens``; or None, e.g. for moderations, which report none.
+    :param provider_locator: The Provider's record locator, or empty.
+    """
+    meter = _usage_meter.get()
+    if meter is None or usage is None:
+        return
+    prompt_tokens = token_count(usage, "prompt_tokens")
+    completion_tokens = token_count(usage, "completion_tokens")
+    total_tokens = token_count(usage, "total_tokens")
+    if not total_tokens:
+        total_tokens = prompt_tokens + completion_tokens
+    if not total_tokens:
+        return
+    meter.append(
+        GuardrailUsage(
+            provider=provider,
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            provider_locator=provider_locator,
+            guardrail_locator=_metered_guardrail.get(),
+        )
+    )
 
 
 @dataclass
@@ -151,10 +274,27 @@ class OpenAIGuardrailClient:
 
     :param api_key: The API key.
     :param base_url: The API's base URL, or ``None`` for OpenAI's.
+    :param provider_name: The Provider's name, for the :class:`GuardrailUsage` of its calls.
+    :param provider_locator: The Provider's record locator, for the :class:`GuardrailUsage` of its calls.
     """
 
-    def __init__(self, api_key: str, base_url: Optional[str] = None):
-        self._client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=CLIENT_TIMEOUT, max_retries=1)
+    def __init__(
+        self,
+        api_key: str,
+        base_url: Optional[str] = None,
+        provider_name: str = DEFAULT_PROVIDER,
+        provider_locator: str = "",
+    ):
+        self.provider_name = provider_name
+        self.provider_locator = provider_locator
+        # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.provider.egress.
+        self._client = openai.OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=CLIENT_TIMEOUT,
+            max_retries=1,
+            http_client=provider_http_client(),
+        )
 
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         """
@@ -169,6 +309,7 @@ class OpenAIGuardrailClient:
             response = self._client.embeddings.create(model=model, input=texts)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The embeddings call failed: {e}") from e
+        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
         items_in_order = sorted(response.data, key=lambda item: item.index)
         vectors = []
         for item in items_in_order:
@@ -220,6 +361,7 @@ class OpenAIGuardrailClient:
             response = self.create_judge_completion(kwargs)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The LLM judge call failed: {e}") from e
+        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
         return parse_verdict(response.choices[0].message.content)
 
     def create_judge_completion(self, kwargs: dict):
@@ -274,7 +416,12 @@ def default_client_for(guardrail: Guardrail) -> GuardrailClient:
         raise GuardrailConfigError(f"Guardrail '{guardrail.name}': the LLM provider '{name}' has no API key.")
     key = f"{provider.pk}:{provider.updated_at}:{hashlib.sha256(api_key.encode()).hexdigest()[:12]}"
     if key not in _clients:
-        _clients[key] = OpenAIGuardrailClient(api_key=api_key, base_url=provider.base_url or None)
+        _clients[key] = OpenAIGuardrailClient(
+            api_key=api_key,
+            base_url=provider.base_url or None,
+            provider_name=provider.name,
+            provider_locator=provider.record_locator,
+        )
     return _clients[key]
 
 
@@ -301,6 +448,10 @@ def get_client(guardrail: Guardrail) -> GuardrailClient:
 
 __all__ = [
     "GuardrailClient",
+    "GuardrailUsage",
+    "metered_usage",
+    "metering_guardrail",
+    "record_usage",
     "JudgeVerdict",
     "ModerationResult",
     "OpenAIGuardrailClient",

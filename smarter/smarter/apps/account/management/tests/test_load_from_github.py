@@ -13,23 +13,26 @@ import tempfile
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
+import yaml
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from smarter.apps.account.management.commands.load_from_github import (
-    Command,
+from smarter.apps.account.management.commands.load_from_github import Command
+from smarter.apps.account.models import UserProfile
+from smarter.apps.account.repositories.loader import (
     RepositoryManifest,
     load_ignore_spec,
+    yaml_error_message,
 )
-from smarter.apps.account.models import UserProfile
-from smarter.apps.account.repository_owners import (
+from smarter.apps.account.repositories.owners import (
     OWNERS_CONFIG,
     RepositoryOwnersConfig,
 )
-from smarter.apps.account.repository_scripts import SCRIPTS_CONFIG, SCRIPTS_FOLDER
+from smarter.apps.account.repositories.scripts import SCRIPTS_CONFIG, SCRIPTS_FOLDER
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.v1.manifests.enum import SAMKinds
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.annotation.const import (
@@ -38,13 +41,24 @@ from smarter.lib.annotation.const import (
     SOURCE_REPOSITORY_ANNOTATION,
 )
 from smarter.lib.annotation.selectors import filter_by_annotations
-from smarter.lib.manifest.broker import SAMBrokerErrorNotFound
+from smarter.lib.manifest.broker import (
+    SAMBrokerNotFoundError,
+    SAMBrokerPermissionError,
+)
 from smarter.lib.manifest.template import manifest_template_values
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.sam_apps import disabled_sam_apps
 
-MODULE = "smarter.apps.account.management.commands.load_from_github"
+LOADER_MODULE = "smarter.apps.account.repositories.loader"
+"""Where the command's loader looks up what the tests patch: see RepositoryLoader."""
 URL = "https://github.com/smarter-sh/no-such-repo"
+HELM_TEMPLATE = (
+    "apiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    metadata:\n      annotations:\n"
+    '        checksum/code: "{{ .Files.Get "files/bot.py" | sha256sum }}"\n'
+)
+"""A Helm chart's template, which isn't valid YAML until Helm renders it (issue #1137)."""
+BROKEN_MANIFEST = "apiVersion: smarter.sh/v1\nkind: Secret\nmetadata:\n  name: [broken\n"
+"""A Smarter manifest that isn't valid YAML."""
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -154,6 +168,57 @@ class TestLoadFromGithub(TestAccountMixin):
         self.assertIn("Skipped empty.yaml", output)
         self.assertNotIn("dependabot", output)
 
+    def test_a_file_that_is_not_valid_yaml_is_skipped(self):
+        """Test that a Helm template or a multi-document file is skipped, and the manifests next to it are found."""
+        root = self.repo(
+            {
+                "helm/templates/deployment.yaml": HELM_TEMPLATE,
+                "k8s/all.yaml": "apiVersion: v1\nkind: ConfigMap\n---\napiVersion: v1\nkind: Service\n",
+                "secrets/s.yaml": manifest("Secret", "s"),
+            }
+        )
+        command = Command(stdout=StringIO())
+        manifests = command.find_manifests(root)
+        self.assertEqual([m.path for m in manifests], ["secrets/s.yaml"])
+        self.assertIsNone(manifests[0].error)
+        output = command.stdout.getvalue()
+        self.assertIn("Skipped helm/templates/deployment.yaml: it is not valid YAML, nor a Smarter manifest.", output)
+        self.assertIn("Skipped k8s/all.yaml: it is not valid YAML, nor a Smarter manifest.", output)
+
+    def test_a_smarter_manifest_that_is_not_valid_yaml_is_found_with_its_error(self):
+        root = self.repo(
+            {
+                "secrets/broken.yaml": BROKEN_MANIFEST,
+                "secrets/two.yaml": manifest("Secret", "a") + "---\n" + manifest("Secret", "b"),
+            }
+        )
+        manifests = Command(stdout=StringIO()).find_manifests(root)
+        self.assertEqual([m.path for m in manifests], ["secrets/broken.yaml", "secrets/two.yaml"])
+        broken, two = manifests
+        self.assertEqual((broken.kind, broken.name, broken.manifest), ("Secret", "", {}))
+        self.assertTrue(str(broken.error).startswith("It is not valid YAML: line 5, column 1: "), broken.error)
+        self.assertIn("expected a single document in the stream", str(two.error))
+
+    def test_a_broken_manifest_without_a_kind_line(self):
+        root = self.repo({"broken.yaml": '  apiVersion: "smarter.sh/v1"\nkind: [\n'})
+        manifests = Command(stdout=StringIO()).find_manifests(root)
+        self.assertEqual([(m.path, m.kind) for m in manifests], [("broken.yaml", "")])
+        self.assertEqual(manifests[0].rank, len(SAMKinds.apply_order()))
+
+    def test_yaml_error_message(self):
+        with self.assertRaises(yaml.YAMLError) as context:
+            yaml.safe_load(HELM_TEMPLATE)
+        message = yaml_error_message(context.exception)
+        self.assertEqual(
+            message,
+            "line 7, column 40: while parsing a block mapping, expected <block end>, but found '<scalar>'",
+        )
+        self.assertNotIn("\n", message)
+        no_mark = yaml.MarkedYAMLError(problem="bad")
+        self.assertEqual(yaml_error_message(no_mark), "bad")
+        self.assertEqual(yaml_error_message(yaml.MarkedYAMLError()), "it can't be parsed")
+        self.assertEqual(yaml_error_message(yaml.YAMLError("two\n  lines")), "two lines")
+
     # -------------------------------------------------------------------------
     # applying
     # -------------------------------------------------------------------------
@@ -238,12 +303,12 @@ class TestLoadFromGithub(TestAccountMixin):
     def test_head_commit(self):
         command = Command()
         command.url = URL
-        with patch(f"{MODULE}.subprocess.run", return_value=MagicMock(stdout=f"{COMMIT}\n")) as run:
+        with patch(f"{LOADER_MODULE}.subprocess.run", return_value=MagicMock(stdout=f"{COMMIT}\n")) as run:
             self.assertEqual(command.head_commit("/a/folder"), COMMIT)
         self.assertEqual(run.call_args.args[0], ["git", "-C", "/a/folder", "rev-parse", "HEAD"])
-        with patch(f"{MODULE}.subprocess.run", side_effect=subprocess.CalledProcessError(128, "git")):
+        with patch(f"{LOADER_MODULE}.subprocess.run", side_effect=subprocess.CalledProcessError(128, "git")):
             self.assertIsNone(command.head_commit("/a/folder"))
-        with patch(f"{MODULE}.subprocess.run", return_value=MagicMock(stdout="")):
+        with patch(f"{LOADER_MODULE}.subprocess.run", return_value=MagicMock(stdout="")):
             self.assertIsNone(command.head_commit("/a/folder"))
 
     def test_head_commit_of_a_real_clone(self):
@@ -320,7 +385,7 @@ class TestLoadFromGithub(TestAccountMixin):
                 }
             )
         )
-        with patch(f"{MODULE}.Budget") as budget, patch.object(Command, "apply", return_value=None) as apply:
+        with patch(f"{LOADER_MODULE}.Budget") as budget, patch.object(Command, "apply", return_value=None) as apply:
             budget.objects.filter.return_value.exists.return_value = True
             output = self.run_command()
             self.assertEqual([os.path.basename(c.args[0]) for c in apply.call_args_list], ["attached.yaml"])
@@ -343,6 +408,23 @@ class TestLoadFromGithub(TestAccountMixin):
             with self.assertRaisesRegex(CommandError, r"1 of the 2 manifests .* failed:\na.yaml: a.yaml: ValueError"):
                 self.run_command()
         self.assertEqual(apply.call_count, 2)
+
+    def test_a_file_that_is_not_valid_yaml_does_not_stop_the_others(self):
+        """Test that a Helm template is skipped, and a broken manifest fails, with its path, after the rest are applied."""
+        self.use_repo(
+            self.repo(
+                {
+                    "helm/templates/deployment.yaml": HELM_TEMPLATE,
+                    "secrets/broken.yaml": BROKEN_MANIFEST,
+                    "secrets/s.yaml": manifest("Secret", self.secret_name, "  config:\n    value: x\n"),
+                }
+            )
+        )
+        with self.assertRaisesRegex(
+            CommandError, r"1 of the 2 manifests .* failed:\nsecrets/broken.yaml: It is not valid YAML: line 5"
+        ):
+            self.run_command()
+        self.assertTrue(Secret.objects.filter(name=self.secret_name, user_profile=self.user_profile).exists())
 
     def test_a_repository_without_manifests_fails(self):
         self.use_repo(self.repo({"README.md": "# nothing here\n"}))
@@ -382,7 +464,7 @@ class TestLoadFromGithub(TestAccountMixin):
         spec = "  config:\n    prompt:\n      staffOnly: true\n"
         self.use_repo(self.repo({"llm-clients/c.yaml": manifest("LLMClient", "c", spec)}))
         with (
-            patch(f"{MODULE}.smarter_cached_objects", MagicMock(smarter_account=self.account)),
+            patch(f"{LOADER_MODULE}.smarter_cached_objects", MagicMock(smarter_account=self.account)),
             patch.object(Command, "missing_extensions", return_value=[]),
             patch.object(Command, "deploy_llmclient", return_value=True) as deploy_llmclient,
             patch.object(Command, "apply", return_value=None) as apply,
@@ -509,7 +591,7 @@ class TestLoadFromGithub(TestAccountMixin):
     def test_scripts_are_opt_in(self):
         """Test that without --run_scripts no script runs, and the command says so."""
         self.use_repo(self.scripts_repo("scripts:\n  - {path: x.sh, stage: pre}\n", {"x.sh": "#!/bin/sh\nexit 1\n"}))
-        with patch(f"{MODULE}.run_script") as run_script, patch.object(Command, "apply", return_value=None):
+        with patch(f"{LOADER_MODULE}.run_script") as run_script, patch.object(Command, "apply", return_value=None):
             output = self.run_command()
         run_script.assert_not_called()
         self.assertIn(f"Skipped the scripts of {SCRIPTS_FOLDER}/{SCRIPTS_CONFIG}: --run_scripts is not set.", output)
@@ -547,10 +629,10 @@ class TestLoadFromGithub(TestAccountMixin):
     def test_clone_repo(self):
         command = Command()
         command.url = URL
-        with patch(f"{MODULE}.subprocess.call", return_value=0) as call:
+        with patch(f"{LOADER_MODULE}.subprocess.call", return_value=0) as call:
             command.clone_repo("/a/folder")
         self.assertEqual(call.call_args.args[0], ["git", "clone", "--depth", "1", "--quiet", URL, "/a/folder"])
-        with patch(f"{MODULE}.subprocess.call", return_value=128):
+        with patch(f"{LOADER_MODULE}.subprocess.call", return_value=128):
             with self.assertRaises(subprocess.CalledProcessError):
                 command.clone_repo("/a/folder")
 
@@ -619,7 +701,7 @@ class TestLoadFromGithub(TestAccountMixin):
 
     def as_smarter_account(self) -> None:
         """Make this test's account the platform's Smarter account, where owned folders are applied."""
-        patcher = patch(f"{MODULE}.smarter_cached_objects", MagicMock(smarter_account=self.account))
+        patcher = patch(f"{LOADER_MODULE}.smarter_cached_objects", MagicMock(smarter_account=self.account))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -723,7 +805,7 @@ class TestLoadFromGithubApply(TestAccountMixin):
             "s.yaml.tpl",
             manifest("Secret", self.secret_name, "  config:\n    value: ${environment_platform_domain}\n"),
         )
-        with patch(f"{MODULE}.call_command") as call:
+        with patch(f"{LOADER_MODULE}.call_command") as call:
             self.assertIsNone(self.command.apply(filespec, self.user_profile))
         self.assertIn(manifest_template_values()["environment_platform_domain"], call.call_args.kwargs["manifest"])
         self.assertNotIn("filespec", call.call_args.kwargs)
@@ -731,11 +813,11 @@ class TestLoadFromGithubApply(TestAccountMixin):
     def test_missing_reference_fails_or_is_skipped(self):
         """Test that a manifest that names a resource that doesn't exist fails, or with --skip_missing_references is skipped."""
         filespec = self.write("m.yaml", manifest("MCPClient", self.secret_name))
-        missing = SAMBrokerErrorNotFound(message="Secret nope not found.", thing="MCPClient")
-        with patch(f"{MODULE}.call_command", side_effect=missing):
+        missing = SAMBrokerNotFoundError(message="Secret nope not found.", thing="MCPClient")
+        with patch(f"{LOADER_MODULE}.call_command", side_effect=missing):
             failure = self.command.apply(filespec, self.user_profile)
             assert failure is not None
-            self.assertRegex(failure, "^m.yaml: SAMBrokerErrorNotFound: ")
+            self.assertRegex(failure, "^m.yaml: SAMBrokerNotFoundError: ")
             self.assertEqual(self.command.skipped, set())
             self.command.skip_missing_references = True
             self.assertIsNone(self.command.apply(filespec, self.user_profile))
@@ -770,33 +852,44 @@ class TestLoadFromGithubApply(TestAccountMixin):
 
     def test_failure_is_returned(self):
         filespec = self.write("bad.yaml", manifest("Secret", self.secret_name))
-        with patch(f"{MODULE}.call_command", side_effect=SystemExit(1)):
+        with patch(f"{LOADER_MODULE}.call_command", side_effect=SystemExit(1)):
             self.assertEqual(self.command.apply(filespec, self.user_profile), "bad.yaml: SystemExit: 1")
 
+    def test_a_client_error_is_not_logged_as_an_error(self):
+        """A manifest that fails by its user's error is logged at WARNING; a platform failure at ERROR (#1196)."""
+        filespec = self.write("bad.yaml", manifest("Secret", self.secret_name))
+        refused = SAMBrokerPermissionError(message="Only superusers can apply Account manifests.", thing="Account")
+        with patch(f"{LOADER_MODULE}.call_command", side_effect=refused):
+            with self.assertLogs(LOADER_MODULE, level="DEBUG") as logs:
+                self.assertIsNotNone(self.command.apply(filespec, self.user_profile))
+        levels = [record.levelname for record in logs.records]
+        self.assertIn("WARNING", levels)
+        self.assertNotIn("ERROR", levels)
 
-class TestLoadFromGithubLLMClients(TestAccountMixin):
+        with patch(f"{LOADER_MODULE}.call_command", side_effect=RuntimeError("boom")):
+            with self.assertLogs(LOADER_MODULE, level="ERROR") as logs:
+                self.assertIsNotNone(self.command.apply(filespec, self.user_profile))
+        self.assertIn("RuntimeError: boom", logs.output[0])
+
+
+class TestLoadFromGithubLLMClients(TestAccountMixin, TestLLMClientQueuedTasksMixin):
     """Test the LLMClient helpers: keep_deployed(), missing_extensions() and deploy_llmclient().
 
-    The deploy tasks are patched.
+    TestLLMClientQueuedTasksMixin records the tasks that saving or deleting an LLMClient queues.
     """
-
-    RECEIVERS = "smarter.apps.llmclient.receivers"
 
     deploy_default_api: MagicMock
     undeploy_default_api: MagicMock
-    delete_default_api: MagicMock
 
     def setUp(self):
         super().setUp()
         self.name = f"test_lfg_llmclient_{self.hash_suffix}".lower()
-        for target in ("deploy_default_api", "undeploy_default_api", "delete_default_api"):
-            patcher = patch(f"{self.RECEIVERS}.{target}")
-            setattr(self, target, patcher.start())
-            self.addCleanup(patcher.stop)
-        patcher = patch(f"{MODULE}.deploy_default_api")
+        self.deploy_default_api = self.llmclient_tasks["deploy_default_api"]
+        self.undeploy_default_api = self.llmclient_tasks["undeploy_default_api"]
+        patcher = patch(f"{LOADER_MODULE}.queue_deploy_default_api")
         self.redeploy_default_api = patcher.start()
         self.addCleanup(patcher.stop)
-        # deleted while delete_default_api is patched, so that no task is queued.
+        # deleted while TestLLMClientQueuedTasksMixin records delete_default_api, so that no task reaches a worker.
         self.addCleanup(lambda: LLMClient.objects.filter(name__startswith="test_lfg_llmclient_").delete())
         self.command = Command(stdout=StringIO(), stderr=StringIO())
 
@@ -841,7 +934,7 @@ class TestLoadFromGithubLLMClients(TestAccountMixin):
         self.assertTrue(self.command.deploy_llmclient(self.name, self.user_profile))
         self.deploy_default_api.delay.assert_not_called()
         self.undeploy_default_api.delay.assert_not_called()
-        self.redeploy_default_api.delay.assert_not_called()
+        self.redeploy_default_api.assert_not_called()
         self.assertIn(f"LLMClient {self.name} is deployed.", self.command.stdout.getvalue())
 
     def test_deployed_llmclient_with_unverified_domain_is_redeployed(self):
@@ -854,9 +947,11 @@ class TestLoadFromGithubLLMClients(TestAccountMixin):
                 self.assertTrue(self.command.deploy_llmclient(self.name, self.user_profile))
                 if status == LLMClient.DnsVerificationStatusChoices.VERIFYING:
                     # a domain that is being verified is left to the task that is verifying it.
-                    self.redeploy_default_api.delay.assert_not_called()
+                    self.redeploy_default_api.assert_not_called()
                 else:
-                    self.redeploy_default_api.delay.assert_called_once_with(llmclient_id=llmclient.id)
+                    self.redeploy_default_api.assert_called_once()
+                    queued_llmclient = self.redeploy_default_api.call_args.args[0]
+                    self.assertEqual(queued_llmclient.pk, llmclient.pk)
 
     def test_missing_llmclient_fails(self):
         self.assertFalse(self.command.deploy_llmclient(f"{self.name}_none", self.user_profile))

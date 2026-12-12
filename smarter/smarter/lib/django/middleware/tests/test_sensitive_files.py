@@ -20,6 +20,7 @@ from smarter.lib.django.middleware.sensitive_files import (
     is_sensitive_path,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.unittest.cache_outage import unreachable_cache
 from smarter.lib.unittest.narrowing import http_response
 
 
@@ -67,6 +68,21 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/Gemfile.lock",
             "/requirements.txt",
             "/ecp/Current/exporttool/microsoft.exchange.ediscovery.exporttool.application",
+            # what scanners probed production for, and got an ordinary 404 that counted toward no throttle.
+            "/wp-login.php",
+            "/blog/wp-login.php",
+            "/wp-json",
+            "/livewire/livewire.js",
+            "/sanctum/csrf-cookie",
+            "/cgi-bin/welcome",
+            "/global-protect/login.esp",
+            "/+CSCOE+/logon.html",
+            "/dana-na/auth/url_default/welcome.cgi",
+            "/logon/LogonPoint/index.html",
+            "/remote/login",
+            "/sslvpn/login/login",
+            "/userportal/webpages/myaccount/login.jsp",
+            "/vpn/index.html",
         ]:
             with self.subTest(sensitive=sensitive):
                 req = self.make_request(sensitive)
@@ -177,6 +193,22 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         self.assertIn("/.env.remote", args)
         self.assertNotIn(ip, " ".join(str(arg) for arg in args))
 
+    def test_requests_pass_while_the_cache_is_down(self):
+        """During a Redis outage, e.g. /jsi18n/ is served rather than answering 500 (issue #1091)."""
+        with (
+            patch("smarter.lib.django.middleware.sensitive_files.cache", unreachable_cache()),
+            self.assertLogs("smarter.lib.django.middleware.sensitive_files", level="WARNING") as logs,
+        ):
+            ok = http_response(self.middleware(self.make_request("/jsi18n/")))
+            blocked = http_response(self.middleware(self.make_request("/.env")))
+        self.assertEqual(ok.content, b"OK")
+        # a sensitive path is still blocked: only its count is lost.
+        self.assertEqual(blocked.status_code, 404)
+        output = "\n".join(logs.output)
+        self.assertIn("not throttling", output)
+        self.assertIn("not counting the probe", output)
+        self.assertNotIn("Traceback", output)
+
     def test_blocked_path_looks_like_any_missing_page(self):
         """Test that a blocked path gets the platform's ordinary 404, with no sign that it was blocked."""
         resp = http_response(self.middleware(self.make_request("/.env")))
@@ -248,6 +280,40 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             expected = any(fnmatch.fnmatch(sample, pattern) for pattern in GLOB_MATCHES)
             with self.subTest(sample=sample):
                 self.assertEqual(bool(GLOB_REGEX.match(sample)), expected)
+
+    def test_platform_paths_are_not_sensitive(self):
+        """The new names match whole segments only: the platform's own paths that resemble them pass."""
+        for path in ("/remote/", "/vpn/", "/docs/php/", "/api/v1/cli/login/", "/login/"):
+            with self.subTest(path=path):
+                self.assertFalse(is_sensitive_path(path))
+
+    def test_throttle_rejected_request_counts_sensitive_paths(self):
+        """A probe that an earlier middleware rejected counts toward the throttle, and a throttled client gets 429."""
+        ip = self.public_ip()
+        for _ in range(self.middleware.THROTTLE_LIMIT):
+            self.assertIsNone(self.middleware.throttle_rejected_request(self.make_request("/.env", ip=ip)))
+        self.assertTrue(self.middleware.is_throttled(ip))
+        resp = self.middleware.throttle_rejected_request(self.make_request("/wp-json/", ip=ip))
+        assert resp is not None
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp["Retry-After"], str(self.middleware.THROTTLE_TIMEOUT))
+
+    def test_throttle_rejected_request_ignores_other_paths(self):
+        """A rejected path that isn't sensitive, or from a private ip, counts toward no throttle."""
+        ip = self.public_ip()
+        for _ in range(self.middleware.THROTTLE_LIMIT + 1):
+            self.assertIsNone(self.middleware.throttle_rejected_request(self.make_request("/no-such-page/", ip=ip)))
+        self.assertFalse(self.middleware.is_throttled(ip))
+        for _ in range(self.middleware.THROTTLE_LIMIT + 1):
+            self.assertIsNone(self.middleware.throttle_rejected_request(self.make_request("/.env", ip="10.0.0.1")))
+
+    def test_throttle_rejected_request_switch_off(self):
+        """Nothing is counted while the waffle switch is off."""
+        ip = self.public_ip()
+        with patch("smarter.lib.django.waffle.switch_is_active", return_value=False):
+            for _ in range(self.middleware.THROTTLE_LIMIT):
+                self.middleware.throttle_rejected_request(self.make_request("/.env", ip=ip))
+        self.assertFalse(self.middleware.is_throttled(ip))
 
     def test_inspection_does_not_use_the_cache(self):
         """The check is in memory: it costs no Redis round trip, and caches nothing in Redis."""

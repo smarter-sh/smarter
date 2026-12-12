@@ -2,7 +2,7 @@
 The REST api's token usage, ``GET /api/v1/accounts/usage/``: the tokens that the user's LLM requests used.
 
 The series is the one that the web console's dashboard charts, built by
-:mod:`smarter.apps.account.token_usage`.
+:mod:`smarter.apps.account.pricing.token_usage`.
 """
 
 from http import HTTPStatus
@@ -11,7 +11,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from smarter.apps.account.models import UserProfile, get_resolved_user
-from smarter.apps.account.token_usage import TokenUsageWindow, token_usage_series
+from smarter.apps.account.pricing.token_usage import (
+    TokenUsageWindow,
+    token_usage_series,
+)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.views.token_authentication_helpers import (
@@ -26,7 +29,7 @@ class TokenUsageView(SmarterAuthenticatedAPIView):
     The tokens that the user's LLM requests used, over a window of time.
 
     ``?periodicity=24_hours`` names the window, one of :attr:`TokenUsageWindow.WINDOWS`. The response is a
-    :class:`~smarter.apps.account.token_usage.TokenUsageSeries` of the charges to the user's UserProfile,
+    :class:`~smarter.apps.account.pricing.token_usage.TokenUsageSeries` of the charges to the user's UserProfile,
     cached for five minutes. An unknown periodicity is a 400.
     """
 

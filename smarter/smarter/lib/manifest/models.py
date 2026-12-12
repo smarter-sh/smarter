@@ -3,9 +3,10 @@
 import abc
 import datetime
 import re
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Iterator, List, Optional
+from typing import List, Optional
 
 from django.utils.text import slugify
 from pydantic import (
@@ -40,7 +41,7 @@ _CLIENT_MANIFEST: ContextVar[bool] = ContextVar("smarter_client_manifest", defau
 
 
 @contextmanager
-def client_manifest_validation() -> Iterator[None]:
+def client_manifest_validation() -> Generator[None]:
     """
     Validate, inside this context, a manifest that a client sent, e.g. to apply or validate it.
 

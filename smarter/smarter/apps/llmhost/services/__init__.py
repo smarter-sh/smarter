@@ -18,7 +18,7 @@ from .cluster import (
 )
 from .discovery import ModelInfo, draft_manifest, estimate_vram_gb, get_catalog
 from .exceptions import (
-    LLMHostBudgetExceeded,
+    LLMHostBudgetExceededError,
     LLMHostClusterError,
     LLMHostConfigurationError,
     LLMHostDiscoveryError,
@@ -34,7 +34,7 @@ __all__ = [
     "KubectlClusterBackend",
     "LLMHostClusterError",
     "LLMHostConfigurationError",
-    "LLMHostBudgetExceeded",
+    "LLMHostBudgetExceededError",
     "LLMHostDiscoveryError",
     "LLMHostObservation",
     "LLMHostService",

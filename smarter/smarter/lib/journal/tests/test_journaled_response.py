@@ -4,10 +4,13 @@ from http import HTTPStatus
 from unittest.mock import Mock, patch
 
 from smarter.lib import json
+from smarter.lib.journal.context import journal_context
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.http import (
     SmarterJournaledJsonErrorResponse,
     SmarterJournaledJsonResponse,
+    warn_if_unlinked_prompt,
 )
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -16,9 +19,11 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 class TestSmarterJournaledJsonResponse(SmarterTestBase):
     """Test the SmarterJournaledJsonResponse class."""
 
+    # a Mock request isn't authenticated by an API key, but its auto-created attributes look like one.
+    @patch("smarter.lib.journal.http.authenticated_api_key", return_value=None)
     @patch("smarter.lib.journal.http.waffle")
     @patch("smarter.lib.journal.http.queue_journal_entry")
-    def test_response_with_authenticated_user(self, mock_queue, mock_waffle):
+    def test_response_with_authenticated_user(self, mock_queue, mock_waffle, mock_api_key):
         mock_waffle.switch_is_active.return_value = True
         mock_request = Mock()
         mock_request.user.is_authenticated = True
@@ -45,10 +50,14 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
         record = mock_queue.call_args.args[0]
         self.assertEqual(data["metadata"]["key"], record.key)
         self.assertRegex(record.key, JOURNAL_KEY_PATTERN)
+        mock_api_key.assert_called_once_with(mock_request)
+        self.assertEqual(record.api_key_locator, "")
 
+    # a Mock request isn't authenticated by an API key, but its auto-created attributes look like one.
+    @patch("smarter.lib.journal.http.authenticated_api_key", return_value=None)
     @patch("smarter.lib.journal.http.waffle")
     @patch("smarter.lib.journal.http.queue_journal_entry")
-    def test_response_with_anonymous_user(self, mock_queue, mock_waffle):
+    def test_response_with_anonymous_user(self, mock_queue, mock_waffle, mock_api_key):
         mock_waffle.switch_is_active.return_value = True
         mock_request = Mock()
         mock_request.user.is_authenticated = False
@@ -73,6 +82,8 @@ class TestSmarterJournaledJsonResponse(SmarterTestBase):
         record = mock_queue.call_args.args[0]
         self.assertEqual(data["metadata"]["key"], record.key)
         self.assertRegex(record.key, JOURNAL_KEY_PATTERN)
+        mock_api_key.assert_called_once_with(mock_request)
+        self.assertEqual(record.api_key_locator, "")
 
     @patch("smarter.lib.journal.http.waffle")
     def test_response_waffle_inactive(self, mock_waffle):
@@ -183,3 +194,55 @@ class TestSmarterJournaledJsonErrorResponse(SmarterTestBase):
         self.assertNotIn("stacktrace", data["error"])
         self.assertEqual(data["error"]["description"], "Upstream failed.")
         self.assertIn("trace", str(mock_logger.error.call_args))
+
+    @patch("smarter.lib.journal.http.logger")
+    def test_client_note_is_sent_but_not_logged(self, mock_logger):
+        """Test that a client_note starts the description that the client receives, and is never logged."""
+        mock_request = Mock()
+        mock_request.build_absolute_uri.return_value = "http://testserver/api/"
+        mock_request.META = {}
+        mock_request.GET = {}
+        mock_request.POST = {}
+        mock_request.COOKIES = {}
+        mock_request.headers = {}
+        note = "Please contact support@example.com."
+        resp = SmarterJournaledJsonErrorResponse(
+            request=mock_request,
+            e=Exception("fail"),
+            thing="thing",
+            command="command",  # type: ignore[arg-type]  # a plain string stands in for the command
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            stack_trace="trace",
+            description="Something broke.",
+            client_note=note,
+        )
+        data = json.loads(resp.content.decode("utf-8"))
+        self.assertEqual(data["error"]["description"], f"{note} Something broke.")
+        mock_logger.error.assert_called_once()
+        logged = str(mock_logger.error.call_args)
+        self.assertIn("Something broke.", logged)
+        self.assertNotIn("support@example.com", logged)
+
+
+class TestWarnIfUnlinkedPrompt(SmarterTestBase):
+    """An LLMClient prompt journaled outside a journal context is logged, because its charges can't be attributed."""
+
+    def test_an_llmclient_prompt_outside_a_context_is_logged(self):
+        with patch("smarter.lib.journal.http.logger") as logger:
+            warn_if_unlinked_prompt(SmarterJournalThings.LLM_CLIENT, SmarterJournalCliCommands.PROMPT)
+        logger.warning.assert_called_once()
+
+    def test_inside_a_context_nothing_is_logged(self):
+        with patch("smarter.lib.django.waffle.switch_is_active", return_value=True):
+            with journal_context("llmclient-rMTAwMDAwMQx"):
+                with patch("smarter.lib.journal.http.logger") as logger:
+                    warn_if_unlinked_prompt("LLMClient", "prompt")
+        logger.warning.assert_not_called()
+
+    def test_other_entries_are_not_logged(self):
+        """A cli command, or the cli's own Prompt entry that wraps an LLMClient's, has no context of its own."""
+        with patch("smarter.lib.journal.http.logger") as logger:
+            warn_if_unlinked_prompt(SmarterJournalThings.PROMPT, SmarterJournalCliCommands.PROMPT)
+            warn_if_unlinked_prompt(SmarterJournalThings.LLM_CLIENT, SmarterJournalCliCommands.APPLY)
+            warn_if_unlinked_prompt(None, None)
+        logger.warning.assert_not_called()

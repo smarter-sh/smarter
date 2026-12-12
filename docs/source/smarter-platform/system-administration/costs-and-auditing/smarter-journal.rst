@@ -9,11 +9,22 @@ Enabling the Smarter Journal
 
 The Smarter Journal is on by default: a new platform's ``enable_journal`` waffle switch is on, so it
 keeps an audit trail of every api command and prompt from the start. The web console's dashboard
-shows its latest commands, such as apply, deploy and delete, in Recent Activity, and
+shows its activity in Recent Activity, page by page, newest first: the commands that change
+something (apply, delete, deploy and undeploy), and the LLMClient prompts and Proxy requests, with
+the tokens that each one used. Each user sees their own activity, a staff user sees that of every
+user of their account, and a superuser sees everyone's. A row's timestamp is a link that opens its journal
+entry, with its request and response, whose credentials and Secret values the journal redacted.
 ``GET /api/v1/journal/`` lists its entries. Turn it off, or on again, at run-time in the Django admin's
 DJANGO-WAFFLE `Switches` page. It is not necessary to restart any services when enabling or disabling
 the journal. ``manage.py initialize_waffle`` creates only the switches that don't exist, so a platform
 whose journal was turned off keeps it off.
+
+The usage reports of :doc:`Providers </smarter-resources/provider/reports>` and
+:doc:`Proxies </smarter-resources/proxy/reports>` are built from the journal's entries and the token charges that
+share their keys, so a platform whose journal is off has no breakdowns of its usage by user, account, API key or
+source: a superuser sees only its totals. An entry is kept for ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months,
+12 by default, then deleted, with its request's charges, by the daily ``prune_journal_entries`` task. See
+:doc:`/smarter-framework/smarter-api/smarter-journal`.
 
 .. raw:: html
 

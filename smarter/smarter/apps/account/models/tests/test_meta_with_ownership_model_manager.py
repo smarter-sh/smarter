@@ -1,6 +1,7 @@
 # pylint: disable=wrong-import-position
 """Test RBAC methods from MetaDataWithOwnershipModelManager class."""
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.models.metadata_with_ownership import (
     SmarterQuerySetWithPermissions,
@@ -10,7 +11,6 @@ from smarter.apps.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.account.utils import smarter_cached_objects
 from smarter.apps.secret.models import Secret
 from smarter.lib import logging
 

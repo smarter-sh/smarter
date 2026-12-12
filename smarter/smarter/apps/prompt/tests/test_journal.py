@@ -1,6 +1,5 @@
 """Test the prompt app's journal sources: :mod:`smarter.apps.prompt.journal`."""
 
-import json
 import secrets
 from http import HTTPStatus
 from unittest.mock import patch
@@ -19,16 +18,18 @@ from smarter.apps.prompt.journal import (
     resolve_chat_history,
 )
 from smarter.apps.prompt.models import Prompt, PromptHistory
+from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.sources import (
     UNRESOLVED_KEY,
-    JournalSourceGone,
+    JournalSourceGoneError,
     JournalSourceLookup,
     get_at_path,
     value_digest,
 )
-from smarter.lib.journal.tasks import create_journal_entry, queue_journal_entry
+from smarter.lib.journal.tasks.entries import create_journal_entry
+from smarter.lib.journal.tasks.queue import queue_journal_entry
 
 MESSAGES = [
     {"role": "system", "content": "journal thread marker. " * 100, "smarter_is_new": False},
@@ -75,7 +76,7 @@ class TestPromptJournal(TestAccountMixin):
         queued: list[dict] = []
         with (
             patch("smarter.lib.journal.http.queue_journal_entry", side_effect=queue_journal_entry),
-            patch("smarter.lib.journal.tasks.create_journal_entry.delay", side_effect=queued.append),
+            patch.object(create_journal_entry, "delay", side_effect=queued.append),
         ):
             response = self.client.post(
                 f"{path}?session_key={self.prompt.session_key}", data="{}", content_type="application/json", **headers
@@ -112,7 +113,7 @@ class TestPromptJournal(TestAccountMixin):
         """Test that the resolver reads the row, and reports a deleted row as gone, never as not ready."""
         lookup: JournalSourceLookup = {PROMPT_HISTORY_ID: self.row.pk, PROMPT_ID: self.prompt.pk}
         self.assertTrue(resolve_chat_history(lookup))
-        with self.assertRaises(JournalSourceGone):
+        with self.assertRaises(JournalSourceGoneError):
             resolve_chat_history({PROMPT_HISTORY_ID: self.row.pk + 1000000, PROMPT_ID: self.prompt.pk})
 
     def test_deleted_row_is_journaled_as_its_reference(self):

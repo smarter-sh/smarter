@@ -5,6 +5,7 @@ from typing import Optional, Union
 
 from django.dispatch import receiver
 
+from smarter.apps.llmtool.tasks.queue import queue_create_plugin_selector_history
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -28,7 +29,6 @@ from ..signals.plugin import (
     plugin_updated,
     search_term_matched,
 )
-from ..tasks import create_plugin_selector_history
 from .utils import response_characters
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING])
@@ -210,7 +210,7 @@ def handle_plugin_selected(sender, *args, **kwargs):
         )
         return
 
-    create_plugin_selector_history.delay(
+    queue_create_plugin_selector_history(
         plugin_id=plugin.id,
         user_id=user_id,
         input_text=input_text,

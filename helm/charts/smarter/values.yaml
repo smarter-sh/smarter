@@ -39,20 +39,23 @@ env:
   AWS_REGION: "us-east-1"
   # ///////////////////////////////////////////////////////////////////////////////////////////////
   # DJANGO_<SETTING> overrides the Django setting <SETTING>, e.g. DJANGO_SESSION_COOKIE_AGE: "3600", after
-  # everything in smarter/smarter/settings/ (smarter.settings.overrides). A JSON value sets a list or a dict.
+  # everything in smarter/smarter/settings/ (smarter.settings.utils.overrides). A JSON value sets a list or a dict.
   # WARNING: each one is a hammer. It replaces Smarter's value outright, and nothing derived from the
   # old value is computed again. Only the type is checked, never the meaning: a wrong value can stop
   # every pod, or quietly weaken the platform's security. Prefer a SMARTER_* variable where one exists,
   # and try the change in alpha before prod.
   DJANGO_AUTHENTICATION_BACKENDS: "social_core.backends.google.GoogleOAuth2,social_core.backends.github.GithubOAuth2,django.contrib.auth.backends.ModelBackend"
   # DJANGO_CELERY_BROKER_URL: Celery's broker, also the workers' liveness probe's and RedBeat's Redis.
-  # Left out, the chart's own Redis in the release's namespace. The cache is the chart's Redis too,
+  # Left out, the chart's own Redis in the release's namespace, with SMARTER_SUBSYSTEM_REDIS_PASSWORD,
+  # which smarter-infrastructure generates (infrastructureSecrets, below). The cache is the chart's Redis too,
   # databases 1 and 2: for another, set DJANGO_CACHES, as JSON, with its default and sessions caches.
   # DJANGO_SETTINGS_MODULE: left out, smarter.settings.<SMARTER_ENVIRONMENT>.
   # DJANGO_SECRET_KEY: smarter_settings.django_secret_key, Django's SECRET_KEY. On a cluster that
   # smarter-infrastructure built, read from its Kubernetes Secret smarter-django-secret-key
   # (infrastructureSecrets, below). Otherwise, set it.
 
+  # The Docker Hub account that pulls Smarter's image: only the image-pull Secret, secret-docker.yaml,
+  # reads them. Unlike the rest of env, they reach no pod's environment (smarter.env in _helpers.tpl).
   DOCKERHUB_PAT: "SET-ME-IN-helm/charts/smarter/values.yaml"
   DOCKERHUB_USERNAME: "SET-ME-IN-helm/charts/smarter/values.yaml"
   # Optional. The platform's GitHub token, smarter_settings.github_token: SkillPlugin skill downloads
@@ -130,7 +133,7 @@ env:
 
   SMARTER_SUBSYSTEM_CACHE_CHAT_EXPIRATION: "5"
   SMARTER_SUBSYSTEM_CACHE_EXPIRATION: "60"
-  SMARTER_SUBSYSTEM_CACHE_LISTVIEW_EXPIRATION: "3600"
+  SMARTER_SUBSYSTEM_CACHE_LISTVIEW_EXPIRATION: "86400"
   SMARTER_SUBSYSTEM_CACHE_LLM_CLIENT_EXPIRATION: "300"
   # The Kubernetes cluster that hosts the platform (e.g. its EKS cluster on AWS), where Smarter deploys
   # LLMClients and LLMHosts. SMARTER_SUBSYSTEM_K8S_NAMESPACE, left out, is the release's namespace.
@@ -181,9 +184,11 @@ env:
 
   SMARTER_APP_CONNECTION_ENABLE: true
 
+  # customdomain: custom domains, which LLMClients serve on.
+  SMARTER_APP_CUSTOMDOMAIN_ENABLE: true
+
   # dashboard: the web console's own features.
   SMARTER_APP_DASHBOARD_MANIFEST_DROPZONE_ENABLE: true
-  SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE: true
   SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE: true
   SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE: false
 
@@ -192,6 +197,10 @@ env:
   # infrastructure: the cloud-agnostic service layer, whose Celery queue the other apps' infrastructure
   # tasks use too.
   SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE: "infrastructure_celery_task_queue"
+
+  # the tool worker's queue (workerTools). SMARTER_APP_LLMTOOL_TOOL_RUNNER, which sends the app's tool
+  # calls there, is derived from workerTools.enabled (smarter.env in templates/_helpers.tpl).
+  SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE: "tools_celery_task_queue"
 
   # llmclient: deploying LLMClients: its Celery tasks' DNS records, ingresses, retries and queue.
   SMARTER_APP_LLMCLIENT_ENABLE: true
@@ -211,16 +220,11 @@ env:
 
   # llmtool: plugins and extensions.
   SMARTER_APP_LLMTOOL_ENABLE: true
-  # The search plugins' keys, which manage.py initialize_llmtool_api_keys stores as the Secrets
-  # tavily_api_key and brave_search_api_key: web search (Tavily), and image search and the Brave web
-  # search samples (Brave Search). A plugin without its key fails, and says which Secret is missing.
-  SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
   # The Smarter Extension registry's base64 Ed25519 public key. This is a
   # public key, not a secret. An empty value disables the registry.
   SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY: "i0kR0g3ZEf6YzyyjnQbIwq85D7QGwTrvzubYsw6sdtg="
   SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_URL: "https://smarter-sh.github.io/extensions-registry/index.json"
   SMARTER_APP_LLMTOOL_PLUGIN_MAX_DATA_RESULTS: "50"
-  SMARTER_APP_LLMTOOL_TAVILY_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
 
   SMARTER_APP_MCPCLIENT_ENABLE: true
 
@@ -229,31 +233,34 @@ env:
 
   SMARTER_APP_ORCHESTRATOR_ENABLE: true
 
-  # provider: the built-in LLM Providers. manage.py initialize_providers stores each key as a Secret,
-  # named without SMARTER_APP_PROVIDER_ (e.g. openai_api_key), for the Providers and the weather extension
-  # (Google Maps). A Provider without its key still exists, and its prompts fail with instructions.
+  # provider: the built-in LLM Providers. Their keys are bootstrapSecrets, below, not env.
   SMARTER_APP_PROVIDER_ENABLE: true
-  SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_COHERE_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_FIREWORKS_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_GEMINI_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_LLAMA_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_MISTRAL_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_OPENAI_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  SMARTER_APP_PROVIDER_TOGETHERAI_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
 
   SMARTER_APP_PROXY_ENABLE: true
   SMARTER_APP_SECRET_ENABLE: true
   SMARTER_APP_VECTORSEARCH_ENABLE: true
 
   # vectorstore: the managed vector databases, which manage.py initialize_vectorstore_providers
-  # connects. Qdrant Cloud needs both of its values.
+  # connects. Their keys are bootstrapSecrets, below; Qdrant Cloud also needs its url.
   SMARTER_APP_VECTORSTORE_ENABLE: true
-  SMARTER_APP_VECTORSTORE_PINECONE_API_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
-  # SMARTER_APP_VECTORSTORE_QDRANT_CLOUD_API_KEY: "your-qdrant-cloud-api-key"
   # SMARTER_APP_VECTORSTORE_QDRANT_CLOUD_URL: "https://xyz-example.us-east-1-0.aws.cloud.qdrant.io:6333"
+
+# -----------------------------------------------------------------------------
+## The platform's bootstrap secrets: the Smarter Secrets that the init Job creates (issue #1099), by name, e.g.
+## openai_api_key: "sk-...". The chart puts them in the Kubernetes Secret smarter-bootstrap-secrets, which only
+## the init Job mounts, at smarter_settings.bootstrap_secrets_dir, and manage.py initialize_bootstrap_secrets
+## turns each into the Smarter admin's Secret of that name. Every service then reads the Secret, never an
+## environment variable. An empty value is skipped. Each key is optional: a Provider, plugin or connection whose
+## Secret doesn't exist says which Secret to set. An existing platform's Secrets are kept when a key is left out.
+##
+## The built-in Providers: anthropic_api_key, cohere_api_key, fireworks_api_key, gemini_api_key, llama_api_key,
+## mistral_api_key, openai_api_key, togetherai_api_key, and their Admin keys, which read the vendor's billing for the
+## Provider's usage report: openai_admin_api_key, anthropic_admin_api_key. Google: google_maps_api_key (the
+## weather extension), and
+## google_service_account (its json, for Google Cloud bearer tokens). The search plugins: tavily_api_key,
+## brave_search_api_key. The managed vector databases: pinecone_api_key, qdrant_cloud_api_key.
+# -----------------------------------------------------------------------------
+bootstrapSecrets: {}
 
 # -----------------------------------------------------------------------------
 ## @param infrastructureSecrets The Kubernetes Secrets that smarter-infrastructure creates in each
@@ -280,6 +287,9 @@ infrastructureSecrets:
       SMARTER_ADMIN_PASSWORD: SMARTER_PLATFORM_ADMIN_PASSWORD
     smarter-django-secret-key:
       SECRET_KEY: DJANGO_SECRET_KEY
+    # Redis's password, which the Redis subchart reads from the same Secret (redis.auth below).
+    smarter-redis-password:
+      REDIS_PASSWORD: SMARTER_SUBSYSTEM_REDIS_PASSWORD
     aws-ses-config:
       SMTP_HOST: SMARTER_SUBSYSTEM_SMTP_HOST
       SMTP_PORT: SMARTER_SUBSYSTEM_SMTP_PORT
@@ -293,9 +303,16 @@ infrastructureSecrets:
 # -----------------------------------------------------------------------------
 global:
   appName: smarter
+  # The replicas of the platform's scalable Deployments: the api, the Celery worker, the tool worker,
+  # the Extension worker and the egress proxy each start with this many pods, and their autoscalers
+  # (hpa, keda) never scale them below it. Their maximums are their own (hpa.maxReplicas,
+  # keda.workers.<worker>.maxReplicas), so load still scales them out. Suggested values:
+  #   1: (default) Good for environments with expected long idle periods. Ensures the lowest cost.
+  #   3: production. Guaranteed responsiveness under varying load conditions.
+  replicaCount: 1
   image:
     pullPolicy: Always
-    repository: lpm0073/smarter
+    repository: mcdaniel0073/smarter
     tag: v9999.9999.9999.dev9999
   affinity:
     nodeAffinity:
@@ -338,18 +355,23 @@ global:
 
 
 # -----------------------------------------------------------------------------
-# Smarter Application Configuration
+# Smarter api (uvicorn web server) Configuration
 # -----------------------------------------------------------------------------
-app:
-  replicaCount: 2
+api:
+  # The replicas of the api's Deployment, and its HorizontalPodAutoscaler's minimum (hpa.maxReplicas
+  # stays its maximum). Leave it empty for global.replicaCount, which also sizes the workers and the
+  # egress proxy. Set it to size the api alone, e.g. 2 api pods with global.replicaCount 1. The deploy
+  # workflow sets it from API_REPLICA_COUNT.
+  replicaCount: null
   # The number of uvicorn worker processes in each app pod (uvicorn --workers). Each worker
-  # is a separate Python process that loads all of Django, about 420 MB at rest, and runs
-  # Python on at most one core at a time, so match it to resources.requests.cpu (one worker
-  # per core) and grow resources.requests.memory with it. Django's synchronous code runs on
-  # a thread pool inside each worker, so a worker that waits on an LLM provider keeps
-  # serving other requests. Capacity beyond that comes from more pods (hpa), not more
-  # workers per pod.
-  workers: 2
+  # is a separate Python process that loads all of Django, about 300 MB at rest, and runs
+  # Python on at most one core at a time, so give resources.limits.cpu at least one core per
+  # worker, and grow resources.requests.memory with it. uvicorn starts each worker as a
+  # new interpreter, so its workers share no memory (issue #1118). Django's synchronous
+  # code runs on a thread pool inside each worker, so a worker that waits on an LLM
+  # provider keeps serving other requests. Capacity beyond that comes from more pods (hpa),
+  # not more workers per pod.
+  workers: 1
   # The most concurrent connections and tasks that each uvicorn worker accepts
   # (uvicorn --limit-concurrency). Above it, uvicorn answers 503 at once instead of
   # accepting the request. Without a limit, every request gets its own thread for
@@ -362,7 +384,7 @@ app:
   # a write (env SMARTER_DATABASE_READ_TIMEOUT, PyMySQL's read_timeout and
   # write_timeout). A query that the database never answers would otherwise hold
   # the request's thread forever. Rendered only into the app Deployment, never
-  # into app.env or the global env map: app.env also reaches the init job and the
+  # into api.env or the global env map: api.env also reaches the init job and the
   # backup job's email container, and the workers, beat and the init job run
   # migrations, management commands and tasks that can legitimately take longer
   # than a web request. Leave it empty for no timeout.
@@ -377,13 +399,21 @@ app:
   promptThreads: 32
   resources:
     requests:
-      # One core per uvicorn worker (app.workers).
-      cpu: "1"
-      # About 420 MB for each of the 2 uvicorn workers (app.workers), plus headroom for
-      # the threads and buffers of requests in flight. The scheduler only places a pod
-      # on a node with this much memory free, and the HorizontalPodAutoscaler measures
-      # memory utilization against it.
-      memory: "1280Mi"
+      # What the scheduler reserves for each pod, not what it may use: an idle pod uses
+      # under 0.01 vCPU, and limits.cpu lets a busy one use up to two cores. The
+      # HorizontalPodAutoscaler measures CPU against it, so with
+      # hpa.targetCPUUtilizationPercentage at 75 it adds pods when they average about
+      # 0.19 vCPU each, well before a uvicorn worker saturates its one core. A whole core
+      # per pod, times global.replicaCount, reserved more than one node's CPU for pods that
+      # sat idle.
+      cpu: "250m"
+      # About 340Mi for the uvicorn worker (api.workers), idle in production, plus headroom for
+      # the threads and buffers of requests in flight. The scheduler only places a pod on a
+      # node with this much memory free, and the HorizontalPodAutoscaler measures memory
+      # utilization against it (hpa.targetMemoryUtilizationPercentage), so it is kept well
+      # above idle use: Python rarely returns memory, and a pod that has served requests
+      # would otherwise keep the app scaled out.
+      memory: "640Mi"
     limits:
       cpu: "2"
       memory: "2Gi"
@@ -394,7 +424,8 @@ app:
   # node (spot capacity, a node group at its max size), the new pod stays Pending and the
   # deploy never finishes. maxUnavailable: 1 lets it stop one old pod to make room, so the
   # deploy always completes, with one pod fewer than replicas for a minute or so at worst.
-  # Keep it at or below app.podDisruptionBudget.maxUnavailable, and hpa.minReplicas above it.
+  # Keep it at or below api.podDisruptionBudget.maxUnavailable. With one api pod (api.replicaCount, or
+  # global.replicaCount, 1), the Deployment ignores it, and uses maxSurge 1 and maxUnavailable 0 (templates/deployment-api.yaml).
   rollingUpdate:
     maxSurge: 1
     maxUnavailable: 1
@@ -423,17 +454,27 @@ service:
   port: 8000
   targetPort: 8000
 
-# Memory requests match what the processes use once they are running, because the
-# scheduler places pods by their requests. Requests below real use let it put too many
+# Memory requests match what the processes use once they are running, plus headroom, because
+# the scheduler places pods by their requests. Requests below real use let it put too many
 # pods on one node, which then runs out of memory, and the kubelet evicts the pods that
-# use the most memory above their requests. Each Celery worker process loads Django;
-# the infrastructure worker used about 1.1Gi with 4 of them, and beat about 380Mi.
+# use the most memory above their requests. Idle in production (v1.0.11), the worker used
+# about 590Mi, the infrastructure worker 400Mi, the tool worker 280Mi, the Extension worker
+# 310Mi and beat 270Mi. A task grows its process while it runs, and the infrastructure
+# worker's kubectl and aws cli count against its pod, so the limits stay well above them.
 worker:
-  replicaCount: 2
+  # How the worker runs its tasks (celery worker --pool), and how many at once (--concurrency).
+  # prefork runs each task in a process of its own, forked from the worker's main process, which
+  # freezes its objects first so that the processes share their memory (issue #1118). threads runs
+  # them in threads of one process, which uses less memory, about 80Mi less per pod at rest with 4
+  # tasks, and more under load. The tasks wait on the network, not the cpu, so threads suit them.
+  # But Celery enforces the task time limit (CELERY_TASK_TIME_LIMIT, 30 minutes) only with prefork,
+  # by killing the process: with threads, a task that hangs holds its thread until the pod restarts.
+  pool: prefork
+  concurrency: 5
   resources:
     requests:
       cpu: "250m"
-      memory: "1280Mi"
+      memory: "896Mi"
     limits:
       cpu: "1"
       memory: "2Gi"
@@ -442,25 +483,176 @@ worker:
 # cloud, Kubernetes and DNS resources. See templates/deployment-worker-infrastructure.yaml.
 workerInfrastructure:
   replicaCount: 1
+  # How the worker runs its tasks (celery worker --pool), and how many at once (--concurrency).
+  # prefork runs each task in a process of its own, forked from the worker's main process, which
+  # freezes its objects first so that the processes share their memory (issue #1118). threads runs
+  # them in threads of one process, which uses less memory, about 80Mi less per pod at rest with 4
+  # tasks, and more under load. The tasks wait on the network, not the cpu, so threads suit them.
+  # But Celery enforces the task time limit (CELERY_TASK_TIME_LIMIT, 30 minutes) only with prefork,
+  # by killing the process: with threads, a task that hangs holds its thread until the pod restarts.
+  pool: prefork
+  concurrency: 4
   resources:
     requests:
       cpu: "250m"
-      memory: "1280Mi"
+      memory: "640Mi"
     limits:
       # 2, the minimum that Django settings recommend. Each of its 4 concurrent tasks runs kubectl and
       # the aws cli, which are CPU bound while they start, and slowed one another down on 1.
       cpu: "2"
       memory: "2Gi"
 
+# The tool worker (ADR-038), which executes the tool calls that the app resolves: API, SQL and MCP
+# calls, extension tools, web search page fetches. It has no database, no Smarter Secret, no IAM role
+# and no Kubernetes token: its environment is a Secret of its own, with the broker's and the cache's
+# url and a few settings that aren't secret (templates/secret-env-tools.yaml). With enabled, the
+# app's pods send every tool call to it (SMARTER_APP_LLMTOOL_TOOL_RUNNER=remote); without, they run
+# each call themselves. Enable it after smarter-infrastructure's network policies for its pods
+# (application-group <appName>-tools), which let it reach Redis. See
+# templates/deployment-worker-tools.yaml.
+workerTools:
+  enabled: false
+  # concurrent tool calls per pod, threads of one process (pool). Tool calls wait on the network, rarely
+  # on the cpu, so scale with replicas (global.replicaCount, keda) rather than past what
+  # resources.limits.memory holds.
+  concurrency: 4
+  # threads or prefork (celery worker --pool), as worker.pool describes. threads by default: tool calls
+  # wait on the network, each kind of call has a timeout of its own, and the app stops waiting for a call
+  # after at most 10 minutes, so Celery's time limit, which only prefork enforces, is a last resort here.
+  # One process already runs every call, one after another, and holds no credential but each call's own.
+  # The Extension worker is always prefork: each Extension call needs a process of its own.
+  pool: threads
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "448Mi"
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+  # The Extension worker (issue #1077), deployed with the tool worker: it runs Extensions' tool calls, which
+  # the app sends to their own queue, each in a process of its own (--max-tasks-per-child=1), as the Redis
+  # user extensions, which can't read the tool worker's queue. Extensions are third-party code: apart from
+  # the tool worker, they can't see the API, SQL and MCP calls' credentials, in their process or in Redis.
+  # Its pods are in the same application-group, so the same network policies apply. Its Secret holds the
+  # Redis user extensions' password, from smarter-infrastructure's smarter-redis-users. See
+  # templates/deployment-worker-extensions.yaml.
+  extensions:
+    # concurrent Extension calls per pod, each in a process forked for it from the worker's loaded parent,
+    # and discarded after it.
+    concurrency: 2
+    resources:
+      requests:
+        cpu: "100m"
+        memory: "448Mi"
+      limits:
+        cpu: "1"
+        memory: "1Gi"
+
 beat:
   replicaCount: 1
   resources:
     requests:
       cpu: "100m"
-      memory: "512Mi"
+      memory: "384Mi"
     limits:
       cpu: "500m"
       memory: "1Gi"
+
+# The egress proxy (ADR-038, phase 4, #1085): Stripe's Smokescreen, an HTTP CONNECT proxy, in the
+# namespace. With enabled, the app, the workers, Beat and the Jobs send their HTTP and HTTPS requests
+# through it (HTTPS_PROXY, HTTP_PROXY and NO_PROXY, smarter.egressProxyEnv in _helpers.tpl), and it
+# logs one CANONICAL-PROXY-DECISION line per connection: the host, the client pod's address, and
+# whether the allowlist would refuse it (enforce_would_deny). It refuses private, link-local and
+# metadata addresses whatever the action, so NO_PROXY sends the cluster's own services around it. The
+# tool worker, the Extension worker and the bastion don't use it: their network policies are their own.
+#
+# Enable it after smarter-infrastructure's network policies for its pods (application-group
+# <appName>-egress), which let the platform's pods reach it, and it reach the internet. See
+# templates/deployment-egress-proxy.yaml.
+egressProxy:
+  enabled: false
+  # ghcr.io/stripe/smokescreen, Stripe's own image (distroless, non-root), pinned by digest.
+  image: "ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8"
+  port: 4750
+  # The fewest proxy pods, whatever global.replicaCount is: every request of the app, the workers and
+  # the Jobs goes through the proxy, AWS's included, so one pod is a single point of failure. They are
+  # spread over nodes, with a PodDisruptionBudget (issue #1149).
+  minReplicas: 2
+  # report: allow every host, and log the ones that allowedDomains doesn't list (stage 1, a week of
+  # the live traffic's inventory). enforce: refuse them (stage 2).
+  action: report
+  # The fixed hosts of ADR-038's inventory of the code (docs/source/_static/adr-038/egress.svg), the
+  # seed of stage 2's allowlist, which stage 1's log corrects. A leading "*." matches every subdomain,
+  # not the domain itself.
+  allowedDomains:
+    # the built-in LLM providers. A custom Provider's host is called through the tool worker (ADR-038), not
+    # from these pods. smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
+    # -------------------------------------------
+    - api.openai.com
+    - api.anthropic.com
+    - generativelanguage.googleapis.com
+    - api.mistral.ai
+    - api.cohere.com
+    - api.cohere.ai
+    - api.fireworks.ai
+    - api.together.xyz
+    - api.together.ai
+    - api.llama.com
+    - api.meta.ai
+    # Pinecone, the managed vectorstore's control plane and indexes
+    # -------------------------------------------
+    - api.pinecone.io
+    - "*.pinecone.io"
+    # GitHub: load_from_github, skills, bug reports, indexing, smarter version, the extension registry
+    # -------------------------------------------
+    - github.com
+    - api.github.com
+    - codeload.github.com
+    - raw.githubusercontent.com
+    - objects.githubusercontent.com
+    - release-assets.githubusercontent.com
+    - smarter-sh.github.io
+    # the web search and image search plugins' providers
+    # -------------------------------------------
+    - api.search.brave.com
+    - api.tavily.com
+    # the Doodle's trending topics
+    # -------------------------------------------
+    - wikimedia.org
+    - www.wikidata.org
+    # the MCP server's status feeds
+    # -------------------------------------------
+    - status.aws.amazon.com
+    # social sign-in
+    # -------------------------------------------
+    - accounts.google.com
+    - oauth2.googleapis.com
+    - www.googleapis.com
+    - www.linkedin.com
+    - api.linkedin.com
+    # Slack, the Jobs' notifications and their files
+    # -------------------------------------------
+    - slack.com
+    - files.slack.com
+    # the backup Job's Debian container, which installs its tools with apt, and the AWS CLI
+    # -------------------------------------------
+    - deb.debian.org
+    - awscli.amazonaws.com
+    # the blog, which the worker indexes
+    # -------------------------------------------
+    - blog.smarter.sh
+    # the Hugging Face Hub, where LLMHost's model discovery finds models
+    # -------------------------------------------
+    - huggingface.co
+  # More hosts to send around the proxy, after the chart's own (smarter.egressProxyNoProxy).
+  noProxy: []
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
 
 database:
   type: mysql   # Options: mysql, mariadb, external
@@ -474,16 +666,15 @@ deployment:
 # -----------------------------------------------------------------------------
 # Horizontal Pod Autoscaler Configuration
 # ----------------------------------------------------------------------------
-# minReplicas, targetMemoryUtilizationPercentage and behavior apply to the app's
+# targetMemoryUtilizationPercentage and behavior apply to the app's
 # HorizontalPodAutoscaler (templates/hpa-api.yaml); maxReplicas and
 # targetCPUUtilizationPercentage apply to it and to the Celery worker's
-# (templates/hpa-worker.yaml).
+# (templates/hpa-worker.yaml). Their minimum is global.replicaCount.
 hpa:
-  minReplicas: 3
   maxReplicas: 25
   targetCPUUtilizationPercentage: 75
-  # Measured against app.resources.requests.memory. The 2 uvicorn workers of an idle
-  # pod already use about 66% of their 1280Mi request, and Python rarely returns memory
+  # Measured against api.resources.requests.memory. The uvicorn worker of an idle pod
+  # already uses about half of its 640Mi request, and Python rarely returns memory
   # to the operating system, so a lower target would keep the app scaled out after
   # the load is gone. Leave it empty to scale on CPU only.
   targetMemoryUtilizationPercentage: 90
@@ -504,6 +695,56 @@ hpa:
         - type: Percent
           value: 100
           periodSeconds: 60
+
+# KEDA (issue #1097): the Celery workers scale on the length of their own queue, as well as on CPU. CPU is
+# a poor signal for a queue worker: a task that waits on the network uses almost none, while hundreds of
+# tasks wait behind it. When enabled, each worker gets a KEDA ScaledObject (templates/scaledobject-workers.yaml),
+# which creates and owns its HorizontalPodAutoscaler, in place of hpa-worker.yaml, and the workers'
+# Deployments leave their replicas to it. Each scales out by one replica per listLength waiting tasks, or
+# when its pods' CPU passes cpuUtilization, between global.replicaCount and maxReplicas (the infrastructure
+# worker from its own minReplicas). Never to zero: Beat's entries and the tool calls need a worker ready.
+#
+# It needs, from smarter-infrastructure: the KEDA operator on the cluster (install_keda), the Redis user keda,
+# whose password is in the Secret smarter-redis-users, and the Secret smarter-redis-keda, which the
+# TriggerAuthentication reads, and the network policy that lets KEDA's operator reach Redis. The user keda
+# may only run LLEN on the four queues (redis.master.preExecCmds). Celery's Redis transport keeps each queue
+# as a list named after it, and with CELERY_WORKER_PREFETCH_MULTIPLIER = 1 the list's length is the backlog.
+# A message sent with a priority would go to another list, which the metric would miss: Smarter sends none.
+keda:
+  enabled: false
+  # how often KEDA reads the queues, in seconds
+  pollingInterval: 15
+  # Rendered as the HorizontalPodAutoscaler's spec.behavior: scale out at once, scale in only after 5
+  # minutes of a shorter queue, one pod a minute, so that a pod isn't removed while the backlog drains.
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+  workers:
+    # hpa-worker.yaml's maximum, hpa.maxReplicas
+    worker:
+      maxReplicas: 25
+      listLength: 10
+      cpuUtilization: 75
+    workerInfrastructure:
+      minReplicas: 1
+      maxReplicas: 4
+      listLength: 5
+      cpuUtilization: 75
+    # with workerTools.enabled
+    workerTools:
+      maxReplicas: 10
+      listLength: 10
+      cpuUtilization: 75
+    workerExtensions:
+      maxReplicas: 6
+      listLength: 5
+      cpuUtilization: 75
 
 # -----------------------------------------------------------------------------
 # Backing Services Configuration
@@ -536,19 +777,25 @@ databaseScheduledBackup:
   awsRoleArn: ""
 
 # -----------------------------------------------------------------------------
-# The platform's ServiceAccount (templates/serviceaccount.yaml, templates/rbac.yaml)
+# The platform's ServiceAccounts (templates/serviceaccount.yaml, templates/rbac.yaml)
 # -----------------------------------------------------------------------------
-# The app, the Celery workers, beat and the init job run as the smarter ServiceAccount.
-# kubectl authenticates as it, with the Role and ClusterRole in templates/rbac.yaml.
+# Each kind of pod runs as its own ServiceAccount, <appName>-<pod>: the app (api), the
+# Celery workers, beat, the init Job and the migrate Job (ADR-038, phase 3). kubectl
+# authenticates as it, with only its kind's Role and ClusterRole in templates/rbac.yaml.
 serviceAccount:
-  # the IAM role (IRSA) that the pods use for Route53, ACM, EKS node groups and S3, e.g.
-  # arn:aws:iam::<account>:role/<namespace>-smarter. smarter-infrastructure creates one per
-  # environment. Empty: the pods use env.AWS_ACCESS_KEY_ID and env.AWS_SECRET_ACCESS_KEY.
+  # each kind of pod's own IAM role (IRSA), whose trust policy names its ServiceAccount, e.g.
+  # api: arn:aws:iam::<account>:role/<namespace>-smarter-api-irsa. smarter-infrastructure creates
+  # them, one per kind and environment, with only what that kind does in AWS (ADR-038, phase 3).
+  # The kinds that call AWS: api, worker, worker-infrastructure, job-init. Celery Beat and the
+  # migrate Job make no AWS call, and get no role.
+  awsRoleArns: {}
+  # the IAM role of a kind that awsRoleArns leaves out, e.g. one role for every kind.
+  # Empty, and no awsRoleArns: the pods use env.AWS_ACCESS_KEY_ID and env.AWS_SECRET_ACCESS_KEY.
   awsRoleArn: ""
-  # create the ServiceAccount's read-only ClusterRole (nodes, PersistentVolumes, node metrics), which
-  # needs a deployer with cluster-wide permissions. smarter-sh's own deploy workflow turns it off,
-  # because smarter-infrastructure creates the same ClusterRole, so that each environment deploys with
-  # namespace-scoped permissions only. See templates/rbac.yaml.
+  # create the ServiceAccounts' read-only ClusterRoles (their namespace, nodes, PersistentVolumes,
+  # node metrics, each kind's own), which need a deployer with cluster-wide permissions. smarter-sh's
+  # own deploy workflow turns it off, because smarter-infrastructure creates the same ClusterRoles, so
+  # that each environment deploys with namespace-scoped permissions only. See templates/rbac.yaml.
   createClusterRole: true
 
 # -----------------------------------------------------------------------------
@@ -647,13 +894,16 @@ mariadb:
     # scaling down MariaDB's node.
     podAnnotations:
       cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
-    # The chart's default PodDisruptionBudget is maxUnavailable: 1, which allows evicting the
-    # only pod. minAvailable: 1 blocks every voluntary eviction. A node drain, or a managed node
-    # group upgrade, then waits for an operator to delete the pod by hand, at a time they choose.
+    # maxUnavailable: 1 lets a node drain evict the only pod, so that an upgrade of the stateful
+    # node group (a new AMI or Kubernetes version) proceeds on its own: EKS starts the new node,
+    # drains the old one, and MariaDB moves over with an outage of a minute or two. A
+    # minAvailable: 1 would block every drain, and EKS fails the upgrade after 15 minutes. The
+    # other evictors stay away: the annotation above stops the cluster autoscaler, and the
+    # descheduler's policy (smarter-infrastructure) protects every pod with a PVC.
     pdb:
       create: true
-      minAvailable: 1
-      maxUnavailable: ""
+      minAvailable: ""
+      maxUnavailable: 1
     # Smarter stores emoji and other 4-byte characters (prompts, manifests,
     # chat history), which need utf8mb4. The Bitnami chart's default my.cnf sets
     # character-set-server=UTF8, which is the 3-byte utf8mb3. Command-line flags
@@ -662,13 +912,16 @@ mariadb:
     extraFlags: "--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci"
     podLabels:
       app.kubernetes.io/application-group: "{{ .Values.global.appName }}"
+    # Sized to fit the stateful node (a t3.medium, about 3.4 GiB allocatable) together with
+    # Redis and Loki. MariaDB uses about 300Mi and a few tens of millicores in prod. The scheduler
+    # places pods by their requests, so a request far above use keeps them off the node.
     resources:
       requests:
-        cpu: 500m
-        memory: 2Gi
+        cpu: 250m
+        memory: 1Gi
       limits:
         cpu: 2
-        memory: 4Gi
+        memory: 2Gi
     livenessProbe:
       enabled: true
       initialDelaySeconds: 30
@@ -676,13 +929,33 @@ mariadb:
       timeoutSeconds: 5
       failureThreshold: 6
       successThreshold: 1
-    # The annotation and the PodDisruptionBudget above stop only voluntary evictions. A spot node
-    # that AWS reclaims takes MariaDB with it, whatever they say (issue #942: every node was spot,
-    # and MariaDB went down when its node was replaced). On a cluster with an on-demand node group,
-    # pin MariaDB to it, e.g. on EKS:
-    #   nodeSelector:
-    #     eks.amazonaws.com/capacityType: ON_DEMAND
-    # Leave it empty while every node is spot, or the pod can't be scheduled.
+    # A spot node that AWS reclaims takes MariaDB with it, whatever the annotation above says
+    # (issue #942). So MariaDB prefers the stateful node pool: on-demand nodes, labeled and
+    # tainted smarter.sh/node-pool=stateful, that only pods with this toleration may use.
+    # smarter-infrastructure creates the pool (aws/terraform/smarter/node-group-stateful.tf), in
+    # the zone of MariaDB's volume.
+    #
+    # The toleration and affinity are defined once, here, as YAML anchors. Every service that
+    # belongs on the pool references them (redis.master and loki.singleBinary below), so the
+    # pool's key and value live in one place. The affinity is preferred, not required: when the
+    # pool has no node (a cluster without one, or while its node is replaced), the pod runs on
+    # any node that can attach its volume, rather than staying Pending. It doesn't move back by
+    # itself; delete the pod at a quiet time to return it to the pool.
+    tolerations: &statefulNodePoolTolerations
+      - key: smarter.sh/node-pool
+        operator: Equal
+        value: stateful
+        effect: NoSchedule
+    affinity: &statefulNodePoolAffinity
+      nodeAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: smarter.sh/node-pool
+                  operator: In
+                  values:
+                    - stateful
     nodeSelector: {}
     readinessProbe:
       enabled: true
@@ -701,6 +974,10 @@ mariadb:
 
 # -----------------------------------------------------------------------------
 # Redis Configuration
+#
+# **IMPORTANT**:After any change to Redis's values or its image, run make
+# redis-chart-check: it starts this Redis as its pod does, and checks its users,
+# which neither docker-compose nor helm template can show.
 # -----------------------------------------------------------------------------
 redis:
   enabled: true
@@ -709,9 +986,16 @@ redis:
     port: 6379
     password: ""
   fullnameOverride: "smarter-redis"
+  # Redis's password is generated per environment by smarter-infrastructure, in the Kubernetes Secret
+  # smarter-redis-password, which the platform's pods read too (infrastructureSecrets, above). It guards
+  # the Celery queues, whose workers hold the platform's credentials, and every user's session, so it is
+  # never a default here (smarter ADR-030, rule 5). On a cluster that smarter-infrastructure didn't build,
+  # create that Secret, with the key REDIS_PASSWORD, before installing. Letters and digits only: the pods
+  # put it in a redis:// url.
   auth:
     enabled: true
-    password: "smarter"
+    existingSecret: "smarter-redis-password"
+    existingSecretPasswordKey: "REDIS_PASSWORD"
   architecture: standalone
   # Bitnami publishes bitnami/redis only as `latest`, so a version tag can't be pinned. The
   # digest pins the image, so that a restarted pod runs the same Redis as before. A digest
@@ -722,6 +1006,62 @@ redis:
     digest: "sha256:59078af5aec997137eb95f34fed376487b471e05c9a244c2812a13598c434950"
   master:
     disableCommands: []
+    # Redis's ACL (smarter ADR-030, rule 8). Every pod but the tool worker is Redis's default user, whose
+    # password is auth.existingSecret's, and which may do anything. The tool worker, which runs Extensions
+    # and the requests that the LLM chooses, is the user tools, which may touch only:
+    #   ~tools_celery_task_queue*   its queue, and kombu's in-flight keys under it (settings/base/celery.py)
+    #   ~celery-task-meta-*         the tool calls' results, which Celery reads before it writes
+    #   %R~...extension:archive:*   Extensions' archives in the cache, read-only
+    #   ~tools_cache:*              its own @cache_results cache, e.g. the robots.txt rules of a page
+    #                               fetch's redirects (CACHE_RESULTS["CACHE"] in settings/base/cache.py)
+    #   %W~stream:logs:*            the console's log streams, write-only, and the logs:* channels
+    # and no command that lists keys or channels, whose names include sessions' keys. The Extension worker
+    # (issue #1077), which runs Extensions' code, is the user extensions, with the same rules for its own
+    # queue, extensions_celery_task_queue, and its own @cache_results cache, extensions_cache:*: it can't
+    # read the tools queue, where API, SQL and MCP calls wait with their credentials, nor the tool worker's
+    # cache. Without it, code in
+    # the tool worker could push a task to the infrastructure worker, which holds the Kubernetes Role and
+    # the IAM role, or read every session.
+    #
+    # KEDA's operator (keda above, issue #1097) is the user keda, which may run LLEN and TYPE on the four
+    # Celery queues and nothing else, besides what a client needs to connect (PING, HELLO, SELECT, CLIENT
+    # SETINFO and SETNAME): it reads their lengths to scale the workers, and can read no message. KEDA's
+    # Redis scaler sends a Lua script with EVAL, which calls TYPE, then LLEN (redis_scaler.go, KEDA 2.21),
+    # so it may run EVAL too. Redis checks every command that a script runs against the user's ACL, keys
+    # included, so a script of keda's can still run only TYPE and LLEN, on the four queues.
+    #
+    # The users' passwords are in smarter-infrastructure's Secret smarter-redis-users, keys tools,
+    # extensions and keda, mounted
+    # whole at /opt/bitnami/redis/users. When Redis starts, the start script has copied master.conf to a
+    # writable directory; this appends the user to that copy, which Redis includes, after a newline: the
+    # copy doesn't end with one, and its last line is a comment, which would swallow the user. Not the subchart's
+    # auth.acl: it mounts its ACL file as a subPath inside the ConfigMap's directory, which runc can't
+    # create on the cluster's nodes ("not a directory"), and Redis never started (2026-11-27). The Secret
+    # is optional: without it no user tools is written, the tool worker can't log in, and Redis starts.
+    # Keep these rules the same as docker-compose.yml's and docker-compose.shard.yml's smarter-redis
+    # (tests/test_env_secret.py), and the queue's name the same as SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE.
+    extraVolumes:
+      - name: redis-users
+        secret:
+          secretName: smarter-redis-users
+          optional: true
+    extraVolumeMounts:
+      - name: redis-users
+        mountPath: /opt/bitnami/redis/users
+        readOnly: true
+    preExecCmds:
+      - |
+        if [[ -f /opt/bitnami/redis/users/tools ]]; then
+          printf '\n%s\n' "user tools on >$(< /opt/bitnami/redis/users/tools) ~tools_celery_task_queue* ~celery-task-meta-* %R~django*:1:smarter:extension:archive:* ~tools_cache:* %W~stream:logs:* &logs:* &celery-task-meta-* +@all -@dangerous -@admin -scan -randomkey -pubsub -subscribe -psubscribe -ssubscribe" >> /opt/bitnami/redis/etc/master.conf
+        fi
+      - |
+        if [[ -f /opt/bitnami/redis/users/keda ]]; then
+          printf '\n%s\n' "user keda on >$(< /opt/bitnami/redis/users/keda) ~default_celery_task_queue ~infrastructure_celery_task_queue ~tools_celery_task_queue ~extensions_celery_task_queue -@all +llen +type +eval +ping +hello +select +client|setinfo +client|setname" >> /opt/bitnami/redis/etc/master.conf
+        fi
+      - |
+        if [[ -f /opt/bitnami/redis/users/extensions ]]; then
+          printf '\n%s\n' "user extensions on >$(< /opt/bitnami/redis/users/extensions) ~extensions_celery_task_queue* ~celery-task-meta-* %R~django*:1:smarter:extension:archive:* ~extensions_cache:* %W~stream:logs:* &logs:* &celery-task-meta-* +@all -@dangerous -@admin -scan -randomkey -pubsub -subscribe -psubscribe -ssubscribe" >> /opt/bitnami/redis/etc/master.conf
+        fi
     podLabels:
       app.kubernetes.io/application-group: "{{ .Values.global.appName }}"
     # Redis is one pod on a ReadWriteOnce volume, so any eviction is an outage of about a
@@ -729,18 +1069,17 @@ redis:
     # This annotation stops the cluster autoscaler from scaling down Redis's node.
     podAnnotations:
       cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
-    # The chart's default PodDisruptionBudget is maxUnavailable: 1, which allows evicting the
-    # only pod. minAvailable: 1 blocks every voluntary eviction. A node drain, or a managed node
-    # group upgrade, then waits for an operator to delete the pod by hand, at a time they choose.
+    # As for MariaDB: a node drain may evict Redis, so that an upgrade of the stateful node group
+    # proceeds on its own.
     pdb:
       create: true
-      minAvailable: 1
-      maxUnavailable: ""
-    # As for MariaDB: a reclaimed spot node takes Redis with it (issue #942). On a cluster with an
-    # on-demand node group, pin Redis to it, e.g. on EKS:
-    #   nodeSelector:
-    #     eks.amazonaws.com/capacityType: ON_DEMAND
-    # Leave it empty while every node is spot, or the pod can't be scheduled.
+      minAvailable: ""
+      maxUnavailable: 1
+    # As for MariaDB: a reclaimed spot node takes Redis with it (issue #942), so Redis prefers the
+    # stateful node pool, with the anchors that mariadb.primary defines. Its volume must be in
+    # the pool's zone, or it can't run there.
+    tolerations: *statefulNodePoolTolerations
+    affinity: *statefulNodePoolAffinity
     nodeSelector: {}
     containerSecurityContext:
       enabled: true
@@ -750,13 +1089,16 @@ redis:
       storageClass: gp3
     podSecurityContext:
       enabled: true
+    # Sized to fit the stateful node together with MariaDB and Loki (see
+    # mariadb.primary.resources).
+    # Redis uses about 10Mi in prod: it holds the cache, Celery's queues and sessions.
     resources:
       requests:
-        cpu: "250m"
-        memory: "2Gi"
+        cpu: "100m"
+        memory: "256Mi"
       limits:
         cpu: "1"
-        memory: "4Gi"
+        memory: "1Gi"
     service:
       headless:
         sessionAffinity: None
@@ -801,12 +1143,15 @@ grafana:
 # ----------------------------------------------------------------------------
 # Pod logs: Loki stores them, Alloy collects them
 # ----------------------------------------------------------------------------
-# The last 72 hours of the logs of the app, the Celery workers, beat and MariaDB,
+# The last six months (183 days) of the logs of the app, the Celery workers, beat and MariaDB,
 # which the Smarter MCP Server's log tools search (smarter.apps.mcpserver.services.logs).
 #
 # - Loki runs as one pod (deploymentMode SingleBinary) with its chunks and index on
 #   its own gp3 volume. Nothing is sent to S3 or CloudWatch, which would add cost.
-#   Its compactor deletes logs older than limits_config.retention_period.
+#   Its compactor deletes logs older than limits_config.retention_period, which must
+#   equal LOG_RETENTION in smarter.apps.infrastructure.services.logs. Prod stores
+#   under 1 MiB of logs a day (2026-12), so six months, about 200 MiB, fit the
+#   10Gi volume many times over.
 # - Alloy runs as one pod, not a DaemonSet on every node. loki.source.kubernetes
 #   tails the logs through the Kubernetes api, so Alloy needs no host paths, and
 #   reads only its own namespace, with the Role in templates/role-alloy.yaml. Its
@@ -814,7 +1159,7 @@ grafana:
 #   and two releases would each claim the same cluster-wide objects.
 # - Alloy redacts email addresses, IP addresses, tokens, api keys and passwords
 #   before a line is stored (loki.process "redact"). A failed sign-in is logged
-#   with a hash of the email address instead (smarter.apps.account.login_audit).
+#   with a hash of the email address instead (smarter.apps.account.auth.login_audit).
 # - Both pods carry the application-group label, so the namespace's network
 #   policies admit them. The application group's egress policy must allow TCP 3100
 #   to Loki (smarter-infrastructure, aws/terraform/kubernetes/network_policy.tf).
@@ -848,10 +1193,14 @@ loki:
             prefix: loki_index_
             period: 24h
     limits_config:
-      retention_period: 72h
+      # 183 days, so that any six months of logs are always there.
+      retention_period: 4392h
       # Alloy can resend lines after a restart; older ones are already deleted.
-      reject_old_samples_max_age: 72h
-      max_query_lookback: 72h
+      reject_old_samples_max_age: 4392h
+      max_query_lookback: 4392h
+      # a query may span the whole retention, plus the five minutes of grace that
+      # LogQuery allows; Loki's default, 721h, is shorter than six months.
+      max_query_length: 4393h
     compactor:
       retention_enabled: true
       delete_request_store: filesystem
@@ -863,6 +1212,11 @@ loki:
     replicas: 1
     podLabels:
       app.kubernetes.io/application-group: "smarter"
+    # Loki is one pod on a ReadWriteOnce volume, like MariaDB and Redis, so it prefers the
+    # stateful node pool too, with the anchors that mariadb.primary defines. These replace the
+    # Loki chart's default affinity, a pod anti-affinity that means nothing with one replica.
+    tolerations: *statefulNodePoolTolerations
+    affinity: *statefulNodePoolAffinity
     persistence:
       enabled: true
       size: 10Gi
@@ -926,7 +1280,9 @@ alloy:
       # Alloy's configuration language. The chart passes it through tpl, so Helm
       # expressions work, and Alloy's own braces need no escaping.
       content: |
-        // The pods of the app, the Celery workers, beat and MariaDB, in this namespace only.
+        // The pods of the app, the Celery workers, beat, MariaDB and the egress proxy, in this
+        // namespace only. The tool worker's and the proxy's pods are in other application-groups,
+        // but the same namespace.
         discovery.kubernetes "pods" {
           role = "pod"
           namespaces {
@@ -934,7 +1290,7 @@ alloy:
           }
           selectors {
             role  = "pod"
-            label = "app.kubernetes.io/name in ({{ .Values.global.appName }},{{ .Values.global.appName }}-api,{{ .Values.global.appName }}-worker,{{ .Values.global.appName }}-worker-infrastructure,{{ .Values.global.appName }}-beat,mariadb)"
+            label = "app.kubernetes.io/name in ({{ .Values.global.appName }},{{ .Values.global.appName }}-api,{{ .Values.global.appName }}-worker,{{ .Values.global.appName }}-worker-infrastructure,{{ .Values.global.appName }}-worker-tools,{{ .Values.global.appName }}-worker-extensions,{{ .Values.global.appName }}-beat,{{ .Values.global.appName }}-egress-proxy,mariadb)"
           }
         }
 
@@ -972,9 +1328,15 @@ alloy:
             expression = "([\\w.+-]+@[\\w-]+\\.[\\w.-]+)"
             replace    = "<email>"
           }
-          stage.replace {
-            expression = "\\b((?:\\d{1,3}\\.){3}\\d{1,3})\\b"
-            replace    = "<ip>"
+          // Every pod's lines but the egress proxy's: its lines hold no user's address, only
+          // the client pod's (inbound_remote_addr), which names the kind of pod that asked for
+          // each host, and the hosts' public addresses (#1085).
+          stage.match {
+            selector = "{component=~\".+\", component!=\"{{ .Values.global.appName }}-egress-proxy\"}"
+            stage.replace {
+              expression = "\\b((?:\\d{1,3}\\.){3}\\d{1,3})\\b"
+              replace    = "<ip>"
+            }
           }
           // A token, but not code that calls something, e.g. the traceback source line
           // stored_token = self.redis.get(self.name): the value must not run into a "(".
@@ -1003,10 +1365,14 @@ alloy:
           // already masked: mask_string() and SqlConnection.get_connection_string() write
           // masks that start with "*", e.g. "api_key": "****abcd" and mysql://user:******@host.
           // The word must not end a longer word, e.g. "tokenSecret": "<name>", which names a
-          // Smarter Secret (#990). A JSON null, true or false is matched outside the capture
-          // group, which stage.replace then leaves as it is, e.g. "apiKeySecret": null.
+          // Smarter Secret (#990). A JSON null, true or false, or Python's None, True or False,
+          // is matched outside the capture group, which stage.replace then leaves as it is, e.g.
+          // "apiKeySecret": null, or 'password': None in a dict's repr (#1143). So are the word
+          // Secret and a space, which a broker writes before a Secret's name, e.g.
+          // "spec.apiKey: Secret openai_api_key not found", and MySQL's "(using password: YES)"
+          // or "NO)" (#1186).
           stage.replace {
-            expression = "(?i)(?:^|[^a-z])(?:password|passwd|secret|api_key|apikey)[\"']?\\s*[:=]\\s*(?:(?:null|true|false)(?:[\\s,}\\]]|$)|[\"']?([^\\s\"',}*][^\\s\"',}]{3,}))"
+            expression = "(?i)(?:^|[^a-z])(?:password|passwd|secret|api_key|apikey)[\"']?\\s*[:=]\\s*(?:(?:null|none|true|false)(?:[\\s,}\\]]|$)|secret\\s|(?:yes|no)\\)|[\"']?([^\\s\"',}*][^\\s\"',}]{3,}))"
             replace    = "<redacted>"
           }
           stage.replace {

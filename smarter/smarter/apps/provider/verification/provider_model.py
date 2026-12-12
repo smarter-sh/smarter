@@ -16,6 +16,9 @@ from typing import Callable, Optional
 import openai
 from openai import APIConnectionError, APIStatusError
 
+from smarter.apps.account.models import ChargeTypes
+from smarter.apps.account.tasks.queue import queue_create_charge
+from smarter.apps.provider.egress import configure_openai_module
 from smarter.apps.provider.models import ProviderModel, ProviderModelVerificationTypes
 from smarter.apps.provider.signals import (
     model_verification_failure,
@@ -64,7 +67,7 @@ a third party until the organization enables third-party data sharing. The model
 """
 
 
-class ProviderModelVerificationInconclusive(Exception):
+class ProviderModelVerificationInconclusiveError(Exception):
     """
     Raised by a check when its provider's error says nothing about the model.
 
@@ -76,16 +79,16 @@ class ProviderModelVerificationInconclusive(Exception):
 
 def raise_if_inconclusive(error: Exception) -> None:
     """
-    Raise :class:`ProviderModelVerificationInconclusive` if ``error`` is about the account or the provider, not the model.
+    Raise :class:`ProviderModelVerificationInconclusiveError` if ``error`` is about the account or the provider, not the model.
 
     Anthropic, for example, reports an account without credit as a 400 ``invalid_request_error``,
     so the error's text is checked as well as its status code.
 
     :param error: The exception that a check's call to the provider raised.
-    :raises ProviderModelVerificationInconclusive: if the error does not show that the model fails the check.
+    :raises ProviderModelVerificationInconclusiveError: if the error does not show that the model fails the check.
     """
     if isinstance(error, APIConnectionError):
-        raise ProviderModelVerificationInconclusive(str(error)) from error
+        raise ProviderModelVerificationInconclusiveError(str(error)) from error
     if isinstance(error, APIStatusError):
         message = str(error).lower()
         if (
@@ -94,7 +97,7 @@ def raise_if_inconclusive(error: Exception) -> None:
             or any(marker in message for marker in BILLING_ERROR_MARKERS)
             or any(marker in message for marker in ACCOUNT_POLICY_ERROR_MARKERS)
         ):
-            raise ProviderModelVerificationInconclusive(str(error)) from error
+            raise ProviderModelVerificationInconclusiveError(str(error)) from error
 
 
 def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exception) -> None:
@@ -155,6 +158,51 @@ def content_part_text(part) -> str:
     return text
 
 
+def charge_verification(provider_model: ProviderModel, response) -> None:
+    """
+    Charge the tokens of a check's chat completion to the model's Provider.
+
+    A check calls the provider with the Provider's own api key, so its tokens are billed like any prompt's. They are
+    charged to the Provider alone: no user, account or LLMClient made the call. A response without integer token
+    counts, e.g. a stream's, is not charged.
+
+    :param provider_model: The model that was checked.
+    :param response: The provider's chat completion.
+    """
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+    prompt_tokens = getattr(usage, "prompt_tokens", None)
+    completion_tokens = getattr(usage, "completion_tokens", None)
+    total_tokens = getattr(usage, "total_tokens", None)
+    for count in (prompt_tokens, completion_tokens, total_tokens):
+        if not isinstance(count, int):
+            return
+    provider = provider_model.provider
+    queue_create_charge(
+        provider.record_locator,
+        ChargeTypes.PROMPT_COMPLETION.value,
+        prompt_tokens,  # type: ignore[arg-type]
+        completion_tokens,  # type: ignore[arg-type]
+        total_tokens,  # type: ignore[arg-type]
+        provider=provider.name,
+        model=provider_model.name,
+    )
+
+
+def create_chat_completion(provider_model: ProviderModel, **kwargs):
+    """
+    Call the provider's chat completions api for a check, and charge its tokens to the Provider.
+
+    :param provider_model: The model that is checked, whose name is the request's model.
+    :param kwargs: The request's other parameters, e.g. ``messages``.
+    :returns: The chat completion.
+    """
+    response = openai.chat.completions.create(model=provider_model.name, **kwargs)
+    charge_verification(provider_model, response)
+    return response
+
+
 def completion_text(response) -> str:
     """
     Return the stripped text of a chat completion's first choice.
@@ -189,10 +237,9 @@ def verify_model_streaming(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.base_url = provider_model.provider.base_url
-        openai.api_key = provider_api_key(provider_model)
-        response = openai.chat.completions.create(
-            model=provider_model.name,
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
+        response = create_chat_completion(
+            provider_model,
             messages=[{"role": "user", "content": "Hello"}],
             stream=True,
             max_completion_tokens=10,
@@ -221,10 +268,9 @@ def verify_model_tools(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.base_url = provider_model.provider.base_url
-        openai.api_key = provider_api_key(provider_model)
-        openai.chat.completions.create(
-            model=provider_model.name,
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
+        create_chat_completion(
+            provider_model,
             messages=[{"role": "user", "content": "What is the weather in Boston?"}],
             tools=[
                 {
@@ -263,10 +309,9 @@ def verify_model_text_input(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.base_url = provider_model.provider.base_url
-        openai.api_key = provider_api_key(provider_model)
-        openai.chat.completions.create(
-            model=provider_model.name,
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
+        create_chat_completion(
+            provider_model,
             messages=[{"role": "user", "content": "Hello"}],
             max_completion_tokens=5,
         )
@@ -294,10 +339,9 @@ def verify_model_image_input(provider_model: ProviderModel, **kwargs) -> bool:
     try:
         # Example: using a small PNG image as base64 (replace with a real image in production)
         dummy_image_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgQnQn1wAAAAASUVORK5CYII="
-        openai.base_url = provider_model.provider.base_url
-        openai.api_key = provider_api_key(provider_model)
-        openai.chat.completions.create(
-            model=provider_model.name,
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
+        create_chat_completion(
+            provider_model,
             messages=[
                 {
                     "role": "user",
@@ -343,8 +387,7 @@ def verify_model_audio_input(provider_model: ProviderModel, **kwargs) -> bool:
             wf.writeframes(b"\x00\x00" * 16000)
         buffer.seek(0)
 
-        openai.api_key = provider_api_key(provider_model)
-        openai.base_url = provider_model.provider.base_url
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
 
         # Try transcription (you can also try translation if needed)
         openai.audio.transcriptions.create(model="gpt-4o-transcribe", file=buffer)
@@ -371,8 +414,7 @@ def verify_model_fine_tuning(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.api_key = provider_api_key(provider_model)
-        openai.base_url = provider_model.provider.base_url
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
 
         # Attempt to create a fine-tuning job with minimal dummy data
         # This will likely fail due to missing training file, but if the model is unsupported,
@@ -448,8 +490,7 @@ def verify_model_text_to_image(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.api_key = provider_api_key(provider_model)
-        openai.base_url = provider_model.provider.base_url
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
 
         # Attempt to generate an image with a simple prompt
         openai.images.generate(model=provider_model.name, prompt="A red apple on a table", n=1, size="256x256")
@@ -475,8 +516,7 @@ def verify_model_text_to_audio(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.api_key = provider_api_key(provider_model)
-        openai.base_url = provider_model.provider.base_url
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
 
         # Attempt to generate audio from text
         openai.audio.speech.create(
@@ -526,11 +566,10 @@ def verify_model_translation(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.api_key = provider_api_key(provider_model)
-        openai.base_url = provider_model.provider.base_url
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
 
-        response = openai.chat.completions.create(
-            model=provider_model.name,
+        response = create_chat_completion(
+            provider_model,
             messages=[{"role": "user", "content": "Translate this to Spanish: Hello"}],
             max_completion_tokens=VERIFICATION_MAX_COMPLETION_TOKENS,
         )
@@ -564,8 +603,7 @@ def verify_model_summarization(provider_model: ProviderModel, **kwargs) -> bool:
         return True
 
     try:
-        openai.api_key = provider_api_key(provider_model)
-        openai.base_url = provider_model.provider.base_url
+        configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
 
         long_text = (
             "OpenAI is an AI research and deployment company. "
@@ -573,8 +611,8 @@ def verify_model_summarization(provider_model: ProviderModel, **kwargs) -> bool:
             "We are committed to ensuring that artificial general intelligence—AI systems that are generally smarter than humans—"
             "benefits all of humanity. We will build safe and beneficial AGI, or help others achieve this goal."
         )
-        response = openai.chat.completions.create(
-            model=provider_model.name,
+        response = create_chat_completion(
+            provider_model,
             messages=[{"role": "user", "content": f"Summarize this into 10 words or less: {long_text}"}],
             max_completion_tokens=VERIFICATION_MAX_COMPLETION_TOKENS,
         )
@@ -656,7 +694,7 @@ def verify_provider_model(provider_model_id, **kwargs):
             success = success and verify_model_translation(provider_model=provider_model)
         if provider_model.supports_summarization:
             success = success and verify_model_summarization(provider_model=provider_model)
-    except ProviderModelVerificationInconclusive as e:
+    except ProviderModelVerificationInconclusiveError as e:
         logger.warning(
             "verification of provider model %s is inconclusive, so it remains %s. The provider said: %s",
             provider_model.name,
