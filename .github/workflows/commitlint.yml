@@ -75,6 +75,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      models: read
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -214,12 +215,11 @@ jobs:
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v3
-        env:
-          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
+        uses: actions/ai-inference@v2
         with:
           model: gpt-4.1
           prompt-file: prompt.txt
+          token: ${{ secrets.GITHUB_TOKEN }}
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
