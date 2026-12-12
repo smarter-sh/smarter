@@ -106,6 +106,32 @@ def ancestor_ids(account_id: int) -> list[int]:
     return retval
 
 
+def descendant_ids(account_id: int) -> list[int]:
+    """
+    The accounts under an account, at any depth, nearest first.
+
+    It reads the database, not the cache, one query per level.
+
+    :param account_id: The account's id.
+    :returns: The ids of its children, their children, and so on, without its own. Every other account is under the
+        root, the accounts whose ``parent`` is null too.
+    """
+    # pylint: disable=C0415
+    from smarter.apps.account.models import Account
+
+    if account_id == root_account_id():
+        others = Account.objects.exclude(pk=account_id).order_by("pk")
+        return list(others.values_list("pk", flat=True))
+    retval: list[int] = []
+    level = [account_id]
+    while level:
+        children = Account.objects.filter(parent_id__in=level).order_by("pk").values_list("pk", flat=True)
+        # an account that was met already is a cycle, which only a direct database edit could create.
+        level = [child_id for child_id in children if child_id != account_id and child_id not in retval]
+        retval.extend(level)
+    return retval
+
+
 @cache_results(timeout=READABLE_ACCOUNTS_CACHE_TIMEOUT)
 def readable_account_ids(account_id: int) -> tuple[int, ...]:
     """

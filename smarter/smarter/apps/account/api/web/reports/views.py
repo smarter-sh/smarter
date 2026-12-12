@@ -16,6 +16,13 @@ The web console's account reports api: the Reports page's Users reports.
 - ``GET /api/web/account/reports/account/<account id>/``: an account's detail. Its query string is
   :class:`~smarter.apps.account.api.web.reports.contract.AccountDetailQuery`: ``start`` and ``end`` (ISO dates). The
   answer is an :class:`~smarter.apps.account.api.web.reports.contract.AccountDetailReport`.
+- ``GET /api/web/account/reports/class-progress/``: an account as a class, one row per student. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.ClassProgressQuery`: ``account`` (an id),
+  ``includeChildren``, ``includeAdministrators``, ``granularity``, ``start`` and ``end``. The answer is a
+  :class:`~smarter.apps.account.api.web.reports.contract.ClassProgressReport`.
+- ``GET /api/web/account/reports/student-progress/<user profile id>/``: one student's progress. Its query string is
+  :class:`~smarter.apps.account.api.web.reports.contract.StudentProgressQuery`: ``granularity``, ``start`` and
+  ``end``. The answer is a :class:`~smarter.apps.account.api.web.reports.contract.StudentProgressReport`.
 
 Whom a user sees is decided by :func:`~smarter.lib.reports.scope.usage_scope`: everyone, for a superuser; their
 account's users, for its administrator; else only themselves. A user whom they may not see is not found. The account
@@ -32,12 +39,19 @@ from smarter.apps.account.api.web.reports.contract import (
     AccountDetailQuery,
     AccountSummaryQuery,
     AccountUsersQuery,
+    ClassProgressQuery,
+    StudentProgressQuery,
     UserDetailQuery,
 )
 from smarter.apps.account.reports.accounts import (
     build_account_detail,
     build_account_summary,
     detail_account,
+)
+from smarter.apps.account.reports.progress import (
+    build_class_progress,
+    build_student_progress,
+    class_account,
 )
 from smarter.apps.account.reports.users import (
     build_account_choices,
@@ -57,6 +71,12 @@ INVALID_RANGE = f"The range must end on or after its start, and have at most {MA
 """The answer to a detail's range that can't be reported, whichever rule it breaks.
 
 The message is fixed, rather than the exception's own, so that nothing of an exception ever reaches the response.
+"""
+
+INVALID_PROGRESS_RANGE = f"The range must end on or after its start, and have at most {MAX_PERIODS} days or weeks."
+"""The answer to a progress report's range that can't be reported.
+
+Fixed, as :data:`INVALID_RANGE` is.
 """
 
 
@@ -89,9 +109,14 @@ def bad_request(error: ValidationError) -> JsonResponse:
     return retval
 
 
-def invalid_range() -> JsonResponse:
-    """The answer to a range that can't be reported: 400, with :data:`INVALID_RANGE`."""
-    retval = JsonResponse({"error": INVALID_RANGE}, status=HTTPStatus.BAD_REQUEST)
+def invalid_range(message: str = INVALID_RANGE) -> JsonResponse:
+    """
+    The answer to a range that can't be reported.
+
+    :param message: What a range must be, a fixed message.
+    :returns: A 400, with the message.
+    """
+    retval = JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
     return retval
 
 
@@ -226,12 +251,76 @@ class AccountDetailView(SmarterAuthenticatedNeverCachedWebView):
         return JsonResponse(report.to_json(), status=HTTPStatus.OK)
 
 
+class ClassProgressView(SmarterAuthenticatedNeverCachedWebView):
+    """An account as a class: one row per student, with whether they have started and what they did."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return a class's progress, as the signed-in user may see it.
+
+        :param request: The request, whose query string is the report's query.
+        :returns: The report, 400 for an invalid query, or 404 if the user may not see the account.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        try:
+            query = ClassProgressQuery.model_validate(query_fields(request, ClassProgressQuery))
+        except ValidationError as e:
+            return bad_request(e)
+        account = class_account(user_profile, query.account)
+        if account is None:
+            return JsonResponse({"error": f"Account {query.account} not found."}, status=HTTPStatus.NOT_FOUND)
+        try:
+            report = build_class_progress(user_profile, account, query)
+        except UsageQueryError:
+            logger.debug("class progress of account %s: a range that can't be reported", account.pk)
+            return invalid_range(INVALID_PROGRESS_RANGE)
+        logger.debug(
+            "class progress of account %s: %s students, scope %s", account.pk, report.totals.students, report.scope
+        )
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
+class StudentProgressView(SmarterAuthenticatedNeverCachedWebView):
+    """One student's progress: their activity, milestones, failed requests and resources."""
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+        """
+        Return a student's progress.
+
+        :param request: The request, whose query string is the report's query.
+        :param kwargs: ``user_profile_id``, the student's profile id.
+        :returns: The report, 400 for an invalid query, or 404 if the signed-in user may not see the student.
+        """
+        user_profile = self.user_profile
+        if user_profile is None:
+            return not_signed_in()
+        user_profile_id: int = kwargs["user_profile_id"]
+        profile = detail_profile(user_profile, user_profile_id)
+        if profile is None:
+            return JsonResponse({"error": f"User {user_profile_id} not found."}, status=HTTPStatus.NOT_FOUND)
+        try:
+            query = StudentProgressQuery.model_validate(query_fields(request, StudentProgressQuery))
+            report = build_student_progress(user_profile, profile, query)
+        except ValidationError as e:
+            return bad_request(e)
+        except UsageQueryError:
+            logger.debug("progress of user profile %s: a range that can't be reported", profile.pk)
+            return invalid_range(INVALID_PROGRESS_RANGE)
+        logger.debug("progress of user profile %s, scope %s", profile.pk, report.scope)
+        return JsonResponse(report.to_json(), status=HTTPStatus.OK)
+
+
 __all__ = [
     "AccountChoicesView",
     "AccountDetailView",
     "AccountSummaryView",
     "AccountUsersView",
+    "ClassProgressView",
+    "StudentProgressView",
     "UserDetailView",
+    "INVALID_PROGRESS_RANGE",
     "INVALID_RANGE",
     "bad_request",
     "invalid_range",

@@ -9,6 +9,8 @@ page's Users reports call them:
 - ``user/<user profile id>/``: a user's detail.
 - ``account-summary/``: the account summary, one row per account.
 - ``account/<account id>/``: an account's detail.
+- ``class-progress/``: an account as a class, one row per student.
+- ``student-progress/<user profile id>/``: one student's progress.
 
 See :mod:`smarter.apps.account.api.web.reports.views`. A new report is a new path here, beside the others.
 
@@ -23,6 +25,8 @@ from smarter.apps.account.api.web.reports.views import (
     AccountDetailView,
     AccountSummaryView,
     AccountUsersView,
+    ClassProgressView,
+    StudentProgressView,
     UserDetailView,
 )
 from smarter.apps.account.const import namespace as account_namespace
@@ -56,6 +60,8 @@ class AccountReportsApiWebReverseNames:
     user_detail = to_snake_case(UserDetailView.__name__)
     account_summary = to_snake_case(AccountSummaryView.__name__)
     account_detail = to_snake_case(AccountDetailView.__name__)
+    class_progress = to_snake_case(ClassProgressView.__name__)
+    student_progress = to_snake_case(StudentProgressView.__name__)
 
 
 urlpatterns = [
@@ -75,5 +81,11 @@ urlpatterns = [
         "account/<int:account_id>/",
         AccountDetailView.as_view(),
         name=AccountReportsApiWebReverseNames.account_detail,
+    ),
+    path("class-progress/", ClassProgressView.as_view(), name=AccountReportsApiWebReverseNames.class_progress),
+    path(
+        "student-progress/<int:user_profile_id>/",
+        StudentProgressView.as_view(),
+        name=AccountReportsApiWebReverseNames.student_progress,
     ),
 ]

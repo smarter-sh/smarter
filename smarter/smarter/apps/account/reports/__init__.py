@@ -7,4 +7,5 @@ Reports built from charges, shared by every resource that reports its usage, and
   detail, with their usage by month and the resources that they own.
 - :mod:`~smarter.apps.account.reports.accounts`: the account summary, one row per account, with its users and its
   usage in one month.
+- :mod:`~smarter.apps.account.reports.progress`: a class's progress, one row per student, and a student's own.
 """

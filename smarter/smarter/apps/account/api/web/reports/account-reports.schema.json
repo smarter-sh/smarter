@@ -801,6 +801,362 @@
       "title": "AccountUsersReport",
       "type": "object"
     },
+    "ClassProgressPeriod": {
+      "additionalProperties": false,
+      "description": "One day's or week's requests of a class.",
+      "properties": {
+        "activeStudents": {
+          "default": 0,
+          "description": "The students with a request in it.",
+          "title": "Activestudents",
+          "type": "integer"
+        },
+        "manifestsApplied": {
+          "default": 0,
+          "description": "The manifests that were applied successfully.",
+          "title": "Manifestsapplied",
+          "type": "integer"
+        },
+        "platformErrors": {
+          "default": 0,
+          "description": "The failures that aren't the student's: an HTTP status of 500 or more, 402 (a budget) or 429.",
+          "title": "Platformerrors",
+          "type": "integer"
+        },
+        "prompts": {
+          "default": 0,
+          "description": "The prompts sent to an LLMClient or a Proxy, those that failed too.",
+          "title": "Prompts",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "The requests refused for what they asked: an HTTP status of 400 to 499, but 402 and 429.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day. A week starts on Monday.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "prompts",
+        "manifestsApplied",
+        "rejected",
+        "platformErrors",
+        "start",
+        "activeStudents"
+      ],
+      "title": "ClassProgressPeriod",
+      "type": "object"
+    },
+    "ClassProgressQuery": {
+      "additionalProperties": false,
+      "description": "The query string of a class's progress.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The class's account, by id, or null for the signed-in user's own.",
+          "title": "Account"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "includeAdministrators": {
+          "default": false,
+          "description": "Whether to include the administrators.",
+          "title": "Includeadministrators",
+          "type": "boolean"
+        },
+        "includeChildren": {
+          "default": false,
+          "description": "Whether to include the accounts under it.",
+          "title": "Includechildren",
+          "type": "boolean"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days, or 12 weeks, by default.",
+          "title": "Start"
+        }
+      },
+      "title": "ClassProgressQuery",
+      "type": "object"
+    },
+    "ClassProgressReport": {
+      "additionalProperties": false,
+      "description": "An account as a class: one row per student, those who haven't started first.\n\n``journalEnabled`` says whether requests are being recorded. While they aren't, nothing new is counted.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "childAccounts": {
+          "description": "The accounts under it, at any depth, that the signed-in user may see.",
+          "title": "Childaccounts",
+          "type": "integer"
+        },
+        "companyName": {
+          "title": "Companyname",
+          "type": "string"
+        },
+        "earliest": {
+          "description": "The first day that a range may have: older requests are deleted.",
+          "format": "date",
+          "title": "Earliest",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "inactiveAfterDays": {
+          "description": "How many days without a request make a student inactive.",
+          "title": "Inactiveafterdays",
+          "type": "integer"
+        },
+        "includeAdministrators": {
+          "description": "Whether the accounts' administrators are included.",
+          "title": "Includeadministrators",
+          "type": "boolean"
+        },
+        "includeChildren": {
+          "description": "Whether the students of those accounts are included.",
+          "title": "Includechildren",
+          "type": "boolean"
+        },
+        "journalEnabled": {
+          "description": "Whether the journal is being written.",
+          "title": "Journalenabled",
+          "type": "boolean"
+        },
+        "periods": {
+          "description": "Every period of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/ClassProgressPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "students": {
+          "description": "The students: not started, unknown, inactive, then active, each by username.",
+          "items": {
+            "$ref": "#/$defs/StudentProgress"
+          },
+          "title": "Students",
+          "type": "array"
+        },
+        "totals": {
+          "$ref": "#/$defs/ClassProgressTotals"
+        }
+      },
+      "required": [
+        "scope",
+        "accountId",
+        "accountNumber",
+        "companyName",
+        "childAccounts",
+        "includeChildren",
+        "includeAdministrators",
+        "granularity",
+        "start",
+        "end",
+        "earliest",
+        "journalEnabled",
+        "inactiveAfterDays",
+        "totals",
+        "periods",
+        "students"
+      ],
+      "title": "ClassProgressReport",
+      "type": "object"
+    },
+    "ClassProgressTotals": {
+      "additionalProperties": false,
+      "description": "A class's students, and their requests, added up.\n\nA student who is in two of the report's accounts counts once here, though they have a row in each.",
+      "properties": {
+        "active": {
+          "default": 0,
+          "title": "Active",
+          "type": "integer"
+        },
+        "built": {
+          "default": 0,
+          "description": "The students who own an LLMClient.",
+          "title": "Built",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "title": "Cost",
+          "type": "number"
+        },
+        "deployed": {
+          "default": 0,
+          "description": "The students who own a deployed LLMClient.",
+          "title": "Deployed",
+          "type": "integer"
+        },
+        "inactive": {
+          "default": 0,
+          "title": "Inactive",
+          "type": "integer"
+        },
+        "llmclients": {
+          "default": 0,
+          "title": "Llmclients",
+          "type": "integer"
+        },
+        "llmclientsDeployed": {
+          "default": 0,
+          "title": "Llmclientsdeployed",
+          "type": "integer"
+        },
+        "manifestsApplied": {
+          "default": 0,
+          "description": "The manifests that were applied successfully.",
+          "title": "Manifestsapplied",
+          "type": "integer"
+        },
+        "notStarted": {
+          "default": 0,
+          "title": "Notstarted",
+          "type": "integer"
+        },
+        "platformErrors": {
+          "default": 0,
+          "description": "The failures that aren't the student's: an HTTP status of 500 or more, 402 (a budget) or 429.",
+          "title": "Platformerrors",
+          "type": "integer"
+        },
+        "prompted": {
+          "default": 0,
+          "description": "The students who have ever sent a prompt.",
+          "title": "Prompted",
+          "type": "integer"
+        },
+        "prompts": {
+          "default": 0,
+          "description": "The prompts sent to an LLMClient or a Proxy, those that failed too.",
+          "title": "Prompts",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "The requests refused for what they asked: an HTTP status of 400 to 499, but 402 and 429.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "students": {
+          "default": 0,
+          "title": "Students",
+          "type": "integer"
+        },
+        "unknown": {
+          "default": 0,
+          "title": "Unknown",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "prompts",
+        "manifestsApplied",
+        "rejected",
+        "platformErrors",
+        "students",
+        "notStarted",
+        "active",
+        "inactive",
+        "unknown",
+        "prompted",
+        "built",
+        "deployed",
+        "llmclients",
+        "llmclientsDeployed",
+        "cost"
+      ],
+      "title": "ClassProgressTotals",
+      "type": "object"
+    },
     "OwnedResource": {
       "additionalProperties": false,
       "description": "A resource that the user owns, with its own lifetime usage.\n\nA resource's usage is every call that used it, whoever made it, so the resources don't add up to the user's.",
@@ -898,6 +1254,447 @@
         "count"
       ],
       "title": "ResourceCount",
+      "type": "object"
+    },
+    "StudentFailure": {
+      "additionalProperties": false,
+      "description": "A student's failed requests of one kind of resource, command and HTTP status.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply or prompt.",
+          "title": "Command",
+          "type": "string"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "statusCode": {
+          "title": "Statuscode",
+          "type": "integer"
+        },
+        "thing": {
+          "description": "The kind of resource, e.g. LLMClient.",
+          "title": "Thing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thing",
+        "command",
+        "statusCode",
+        "requests"
+      ],
+      "title": "StudentFailure",
+      "type": "object"
+    },
+    "StudentMilestone": {
+      "additionalProperties": false,
+      "description": "One of a student's milestones.\n\nIt may be reached without a known time, e.g. a deployment from the web console, which isn't journaled.",
+      "properties": {
+        "milestone": {
+          "enum": [
+            "joined",
+            "first_request",
+            "first_manifest",
+            "first_prompt",
+            "first_llmclient",
+            "first_deployment"
+          ],
+          "title": "Milestone",
+          "type": "string"
+        },
+        "reached": {
+          "title": "Reached",
+          "type": "boolean"
+        },
+        "reachedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reachedat"
+        }
+      },
+      "required": [
+        "milestone",
+        "reached",
+        "reachedAt"
+      ],
+      "title": "StudentMilestone",
+      "type": "object"
+    },
+    "StudentProgress": {
+      "additionalProperties": false,
+      "description": "One student of a class.\n\nThe counts, ``daysActive`` and ``cost`` are the range's; the rest is of any day.",
+      "properties": {
+        "accountId": {
+          "title": "Accountid",
+          "type": "integer"
+        },
+        "companyName": {
+          "description": "The account's company name.",
+          "title": "Companyname",
+          "type": "string"
+        },
+        "cost": {
+          "description": "The cost of their LLM calls in the account, in USD.",
+          "title": "Cost",
+          "type": "number"
+        },
+        "dateJoined": {
+          "description": "When the user joined the account.",
+          "format": "date-time",
+          "title": "Datejoined",
+          "type": "string"
+        },
+        "daysActive": {
+          "description": "The days of the range, in UTC, with a request.",
+          "title": "Daysactive",
+          "type": "integer"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "firstPrompt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Their first prompt in the journal, or null.",
+          "title": "Firstprompt"
+        },
+        "fullName": {
+          "description": "The student's first and last names, or empty.",
+          "title": "Fullname",
+          "type": "string"
+        },
+        "inOtherAccounts": {
+          "description": "Whether the user has profiles in other accounts. The journal records the user, so their requests in every account are counted in each.",
+          "title": "Inotheraccounts",
+          "type": "boolean"
+        },
+        "isAccountAdmin": {
+          "description": "Whether the user administers the account.",
+          "title": "Isaccountadmin",
+          "type": "boolean"
+        },
+        "lastActive": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Their latest request in the journal, or null.",
+          "title": "Lastactive"
+        },
+        "lastLogin": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the user last signed in, or null if never.",
+          "title": "Lastlogin"
+        },
+        "llmclients": {
+          "description": "The LLMClients that they own now.",
+          "title": "Llmclients",
+          "type": "integer"
+        },
+        "llmclientsDeployed": {
+          "description": "Those that are deployed now.",
+          "title": "Llmclientsdeployed",
+          "type": "integer"
+        },
+        "manifestsApplied": {
+          "default": 0,
+          "description": "The manifests that were applied successfully.",
+          "title": "Manifestsapplied",
+          "type": "integer"
+        },
+        "platformErrors": {
+          "default": 0,
+          "description": "The failures that aren't the student's: an HTTP status of 500 or more, 402 (a budget) or 429.",
+          "title": "Platformerrors",
+          "type": "integer"
+        },
+        "prompts": {
+          "default": 0,
+          "description": "The prompts sent to an LLMClient or a Proxy, those that failed too.",
+          "title": "Prompts",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "The requests refused for what they asked: an HTTP status of 400 to 499, but 402 and 429.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "not_started",
+            "active",
+            "inactive",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "userProfileId": {
+          "description": "The student's profile id in the account, for their progress.",
+          "title": "Userprofileid",
+          "type": "integer"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "prompts",
+        "manifestsApplied",
+        "rejected",
+        "platformErrors",
+        "userProfileId",
+        "username",
+        "fullName",
+        "email",
+        "accountId",
+        "companyName",
+        "isAccountAdmin",
+        "inOtherAccounts",
+        "status",
+        "dateJoined",
+        "lastLogin",
+        "firstPrompt",
+        "lastActive",
+        "daysActive",
+        "llmclients",
+        "llmclientsDeployed",
+        "cost"
+      ],
+      "title": "StudentProgress",
+      "type": "object"
+    },
+    "StudentProgressPeriod": {
+      "additionalProperties": false,
+      "description": "One day's or week's requests of a student.",
+      "properties": {
+        "manifestsApplied": {
+          "default": 0,
+          "description": "The manifests that were applied successfully.",
+          "title": "Manifestsapplied",
+          "type": "integer"
+        },
+        "platformErrors": {
+          "default": 0,
+          "description": "The failures that aren't the student's: an HTTP status of 500 or more, 402 (a budget) or 429.",
+          "title": "Platformerrors",
+          "type": "integer"
+        },
+        "prompts": {
+          "default": 0,
+          "description": "The prompts sent to an LLMClient or a Proxy, those that failed too.",
+          "title": "Prompts",
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "The requests refused for what they asked: an HTTP status of 400 to 499, but 402 and 429.",
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day. A week starts on Monday.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requests",
+        "prompts",
+        "manifestsApplied",
+        "rejected",
+        "platformErrors",
+        "start"
+      ],
+      "title": "StudentProgressPeriod",
+      "type": "object"
+    },
+    "StudentProgressQuery": {
+      "additionalProperties": false,
+      "description": "The query string of a student's progress.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last day. Today, in UTC, by default.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first day. 30 days, or 12 weeks, by default.",
+          "title": "Start"
+        }
+      },
+      "title": "StudentProgressQuery",
+      "type": "object"
+    },
+    "StudentProgressReport": {
+      "additionalProperties": false,
+      "description": "One student's progress: never what they, or an LLM, wrote.",
+      "properties": {
+        "earliest": {
+          "description": "The first day that a range may have: older requests are deleted.",
+          "format": "date",
+          "title": "Earliest",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "failures": {
+          "description": "The range's failed requests, the most first.",
+          "items": {
+            "$ref": "#/$defs/StudentFailure"
+          },
+          "title": "Failures",
+          "type": "array"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "inactiveAfterDays": {
+          "description": "How many days without a request make a student inactive.",
+          "title": "Inactiveafterdays",
+          "type": "integer"
+        },
+        "journalEnabled": {
+          "description": "Whether the journal is being written.",
+          "title": "Journalenabled",
+          "type": "boolean"
+        },
+        "milestones": {
+          "items": {
+            "$ref": "#/$defs/StudentMilestone"
+          },
+          "title": "Milestones",
+          "type": "array"
+        },
+        "periods": {
+          "description": "Every period of the range, oldest first.",
+          "items": {
+            "$ref": "#/$defs/StudentProgressPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "resources": {
+          "description": "The resources that the student owns, by kind and name.",
+          "items": {
+            "$ref": "#/$defs/OwnedResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "student": {
+          "$ref": "#/$defs/StudentProgress"
+        }
+      },
+      "required": [
+        "scope",
+        "student",
+        "granularity",
+        "start",
+        "end",
+        "earliest",
+        "journalEnabled",
+        "inactiveAfterDays",
+        "milestones",
+        "periods",
+        "failures",
+        "resources"
+      ],
+      "title": "StudentProgressReport",
       "type": "object"
     },
     "UserDetailQuery": {
@@ -1166,6 +1963,6 @@
   },
   "$id": "https://smarter.sh/schemas/account-reports.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary and an account's detail. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
+  "description": "The requests and responses of the account reports: the user list, the account choices, a user's detail, the account summary, an account's detail, and a class's and a student's progress. Generated from smarter.apps.account.api.web.reports.contract; do not edit.",
   "title": "Smarter account reports api contract"
 }

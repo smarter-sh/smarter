@@ -279,3 +279,54 @@ every one of its users'.
 
 Their JSON Schema is ``account-reports.schema.json``, which ``make account-reports-contract`` writes. They are built
 by :mod:`smarter.apps.account.reports.users` and :mod:`smarter.apps.account.reports.accounts`.
+
+Class progress
+--------------
+
+An instructor needs to know what each student did, and above all who hasn't started. The class progress report reads
+an account as a class, as :doc:`/smarter-instructor` suggests, with one row per student:
+
+- **Class**: each student's status, when they last signed in, first sent a prompt and were last active, and, over a
+  range of days, the days they were active, their prompts, the manifests that they applied, their failed requests and
+  their cost, with the LLMClients that they own and have deployed. Students who haven't started come first. Its totals
+  say how many students have started, sent a prompt, and built and deployed an LLMClient, and it counts the class's
+  activity by day or week.
+- **Student**: one student's milestones, from joining the account to deploying an LLMClient, with when each was
+  reached; their activity by day or week; their failed requests by kind of resource, command and HTTP status; and the
+  resources that they own. It never shows what they, or an LLM, wrote.
+
+A student is **active** if they sent a request in the last 7 days, **inactive** if their last one was earlier, and
+**not started** if they have done nothing, even if they signed in. Students are the account's users who may sign in and
+don't administer it; its administrators can be included too. Failed requests are of two kinds: those **rejected** for
+what they asked, e.g. an invalid manifest (an HTTP status of 400 to 499), and **platform errors**, which aren't the
+student's mistake: a status of 500 or more, a spent budget (402), or too many requests (429).
+
+The report reads the journal, the resources that students own now, and their charges, so:
+
+- while the journal isn't written (the ``ENABLE_JOURNAL`` switch), nothing new is counted, and a student of whom nothing
+  is recorded is **unknown** rather than not started. A range starts no earlier than the journal's retention allows;
+- a request that nobody signed in for, e.g. a prompt to a deployed LLMClient, is nobody's;
+- the journal records the user, not the account, so a student of two classes has the same requests in both. Their row
+  says that they are in other accounts;
+- an LLMClient that was deleted isn't counted, and one that was deployed from the web console has no known time of
+  deployment.
+
+A superuser sees every account, and can include the accounts under one, e.g. when each student or team has an account
+of its own under the course's. An account's administrators see their own account only. A student sees only themselves.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Report
+     - Path
+     - Query string, each field optional
+   * - Class
+     - ``/api/web/account/reports/class-progress/``
+     - ``account`` (an account id, the user's own by default), ``includeChildren``, ``includeAdministrators``,
+       ``granularity`` (``day`` or ``week``), ``start`` and ``end`` (``YYYY-MM-DD``)
+   * - Student
+     - ``/api/web/account/reports/student-progress/<user profile id>/``
+     - ``granularity``, ``start`` and ``end``
+
+Their JSON Schema is part of ``account-reports.schema.json``. They are built by
+:mod:`smarter.apps.account.reports.progress`.

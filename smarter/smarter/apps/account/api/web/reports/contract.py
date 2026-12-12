@@ -11,7 +11,11 @@ The web console's Reports page reports on an organization's people from these:
 - the account summary (:class:`AccountSummaryReport`): one row per account, with when it was created, when it was
   last active, its users, and its requests, tokens and cost in one month;
 - an account's detail (:class:`AccountDetailReport`): one account, its attributes, its users, how many of each kind of
-  resource it has, its recent activity, and its usage by month.
+  resource it has, its recent activity, and its usage by month;
+- a class's progress (:class:`ClassProgressReport`): an account as a class, with one row per student: whether they
+  have started, when they were last active, and what they did;
+- a student's progress (:class:`StudentProgressReport`): one student's activity by day or week, their milestones, the
+  requests of theirs that failed, and the resources that they own.
 
 A user's usage is their profile's charges: every LLM call that they made, from any LLMClient, Proxy or guardrail,
 whether aggregated or not, the same figures as their budgets read. Its api, :mod:`smarter.apps.account.api.web.reports.views`,
@@ -26,7 +30,7 @@ It imports nothing of Django, so that the schema can be generated from it alone.
 
 from datetime import date, datetime
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 from pydantic.json_schema import models_json_schema
@@ -306,12 +310,205 @@ class AccountDetailQuery(UserDetailQuery):
     """The query string of an account's detail: its range, as a user's detail has."""
 
 
+###############################################################################
+# Class progress
+###############################################################################
+ProgressGranularity = Literal["day", "week"]
+"""The length of a progress report's periods."""
+
+ProgressStatus = Literal["not_started", "active", "inactive", "unknown"]
+"""Whether a student works.
+
+``active`` and ``inactive`` students have done something, the active ones in the last :data:`INACTIVE_AFTER_DAYS` days.
+A ``not_started`` student has done nothing, though they may have signed in. ``unknown`` is a student of whom nothing is
+recorded while the journal isn't written, so that they aren't reported as not started.
+"""
+
+ProgressMilestone = Literal[
+    "joined", "first_request", "first_manifest", "first_prompt", "first_llmclient", "first_deployment"
+]
+"""What a student reaches, in the order of a course."""
+
+INACTIVE_AFTER_DAYS = 7
+"""How many days without a request make a student inactive."""
+
+
+class ProgressCounts(UsageReportModel):
+    """
+    What a set of a student's, or a class's, requests adds up to, from the journal.
+
+    ``requests`` is every request, so it includes the prompts, the manifests applied, and the failures: the
+    ``rejected`` and the ``platformErrors``.
+    """
+
+    requests: int = 0
+    prompts: int = Field(default=0, description="The prompts sent to an LLMClient or a Proxy, those that failed too.")
+    manifests_applied: int = Field(default=0, description="The manifests that were applied successfully.")
+    rejected: int = Field(
+        default=0,
+        description="The requests refused for what they asked: an HTTP status of 400 to 499, but 402 and 429.",
+    )
+    platform_errors: int = Field(
+        default=0,
+        description="The failures that aren't the student's: an HTTP status of 500 or more, 402 (a budget) or 429.",
+    )
+
+
+class StudentProgress(ProgressCounts):
+    """One student of a class.
+
+    The counts, ``daysActive`` and ``cost`` are the range's; the rest is of any day.
+    """
+
+    user_profile_id: int = Field(..., description="The student's profile id in the account, for their progress.")
+    username: str
+    full_name: str = Field(..., description="The student's first and last names, or empty.")
+    email: str
+    account_id: int
+    company_name: str = Field(..., description="The account's company name.")
+    is_account_admin: bool = Field(..., description="Whether the user administers the account.")
+    in_other_accounts: bool = Field(
+        ...,
+        description="Whether the user has profiles in other accounts. The journal records the user, so their requests "
+        "in every account are counted in each.",
+    )
+    status: ProgressStatus
+    date_joined: datetime = Field(..., description="When the user joined the account.")
+    last_login: Optional[datetime] = Field(..., description="When the user last signed in, or null if never.")
+    first_prompt: Optional[datetime] = Field(..., description="Their first prompt in the journal, or null.")
+    last_active: Optional[datetime] = Field(..., description="Their latest request in the journal, or null.")
+    days_active: int = Field(..., description="The days of the range, in UTC, with a request.")
+    llmclients: int = Field(..., description="The LLMClients that they own now.")
+    llmclients_deployed: int = Field(..., description="Those that are deployed now.")
+    cost: float = Field(..., description="The cost of their LLM calls in the account, in USD.")
+
+
+class ClassProgressTotals(ProgressCounts):
+    """
+    A class's students, and their requests, added up.
+
+    A student who is in two of the report's accounts counts once here, though they have a row in each.
+    """
+
+    students: int = 0
+    not_started: int = 0
+    active: int = 0
+    inactive: int = 0
+    unknown: int = 0
+    prompted: int = Field(default=0, description="The students who have ever sent a prompt.")
+    built: int = Field(default=0, description="The students who own an LLMClient.")
+    deployed: int = Field(default=0, description="The students who own a deployed LLMClient.")
+    llmclients: int = 0
+    llmclients_deployed: int = 0
+    cost: float = 0.0
+
+
+class ClassProgressPeriod(ProgressCounts):
+    """One day's or week's requests of a class."""
+
+    start: date = Field(..., description="The period's first day. A week starts on Monday.")
+    active_students: int = Field(default=0, description="The students with a request in it.")
+
+
+class ClassProgressReport(UsageReportModel):
+    """
+    An account as a class: one row per student, those who haven't started first.
+
+    ``journalEnabled`` says whether requests are being recorded. While they aren't, nothing new is counted.
+    """
+
+    scope: UsageScope
+    account_id: int
+    account_number: str
+    company_name: str
+    child_accounts: int = Field(
+        ..., description="The accounts under it, at any depth, that the signed-in user may see."
+    )
+    include_children: bool = Field(..., description="Whether the students of those accounts are included.")
+    include_administrators: bool = Field(..., description="Whether the accounts' administrators are included.")
+    granularity: ProgressGranularity
+    start: date
+    end: date
+    earliest: date = Field(..., description="The first day that a range may have: older requests are deleted.")
+    journal_enabled: bool = Field(..., description="Whether the journal is being written.")
+    inactive_after_days: int = Field(..., description="How many days without a request make a student inactive.")
+    totals: ClassProgressTotals
+    periods: list[ClassProgressPeriod] = Field(..., description="Every period of the range, oldest first.")
+    students: list[StudentProgress] = Field(
+        ..., description="The students: not started, unknown, inactive, then active, each by username."
+    )
+
+
+class StudentProgressPeriod(ProgressCounts):
+    """One day's or week's requests of a student."""
+
+    start: date = Field(..., description="The period's first day. A week starts on Monday.")
+
+
+class StudentMilestone(UsageReportModel):
+    """
+    One of a student's milestones.
+
+    It may be reached without a known time, e.g. a deployment from the web console, which isn't journaled.
+    """
+
+    milestone: ProgressMilestone
+    reached: bool
+    reached_at: Optional[datetime]
+
+
+class StudentFailure(UsageReportModel):
+    """A student's failed requests of one kind of resource, command and HTTP status."""
+
+    thing: str = Field(..., description="The kind of resource, e.g. LLMClient.")
+    command: str = Field(..., description="The command, e.g. apply or prompt.")
+    status_code: int
+    requests: int
+
+
+class StudentProgressReport(UsageReportModel):
+    """One student's progress: never what they, or an LLM, wrote."""
+
+    scope: UsageScope
+    student: StudentProgress
+    granularity: ProgressGranularity
+    start: date
+    end: date
+    earliest: date = Field(..., description="The first day that a range may have: older requests are deleted.")
+    journal_enabled: bool = Field(..., description="Whether the journal is being written.")
+    inactive_after_days: int = Field(..., description="How many days without a request make a student inactive.")
+    milestones: list[StudentMilestone]
+    periods: list[StudentProgressPeriod] = Field(..., description="Every period of the range, oldest first.")
+    failures: list[StudentFailure] = Field(..., description="The range's failed requests, the most first.")
+    resources: list[OwnedResource] = Field(..., description="The resources that the student owns, by kind and name.")
+
+
+class StudentProgressQuery(UsageReportModel):
+    """The query string of a student's progress."""
+
+    granularity: ProgressGranularity = "day"
+    start: Optional[date] = Field(default=None, description="The first day. 30 days, or 12 weeks, by default.")
+    end: Optional[date] = Field(default=None, description="The last day. Today, in UTC, by default.")
+
+
+class ClassProgressQuery(StudentProgressQuery):
+    """The query string of a class's progress."""
+
+    account: Optional[int] = Field(
+        default=None, description="The class's account, by id, or null for the signed-in user's own."
+    )
+    include_children: bool = Field(default=False, description="Whether to include the accounts under it.")
+    include_administrators: bool = Field(default=False, description="Whether to include the administrators.")
+
+
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (
     AccountUsersReport,
     AccountChoices,
     UserDetailReport,
     AccountSummaryReport,
     AccountDetailReport,
+    ClassProgressReport,
+    StudentProgressReport,
 )
 """The api's responses, whose schemas describe what the api sends.
 
@@ -324,6 +521,8 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (
     UserDetailQuery,
     AccountSummaryQuery,
     AccountDetailQuery,
+    ClassProgressQuery,
+    StudentProgressQuery,
 )
 """The api's requests."""
 
@@ -337,7 +536,7 @@ def contract_schema() -> SmarterDictType:
         title="Smarter account reports api contract",
         description=(
             "The requests and responses of the account reports: the user list, the account choices, a user's "
-            "detail, the account summary and an account's detail. Generated from "
+            "detail, the account summary, an account's detail, and a class's and a student's progress. Generated from "
             "smarter.apps.account.api.web.reports.contract; do not edit."
         ),
     )
@@ -350,6 +549,7 @@ def contract_schema_json() -> str:
 
 
 __all__ = [
+    "INACTIVE_AFTER_DAYS",
     "MAX_ACCOUNT_CHOICES",
     "MAX_FILTER_LENGTH",
     "MONTH_PATTERN",
@@ -370,8 +570,22 @@ __all__ = [
     "AccountUsersBand",
     "AccountUsersQuery",
     "AccountUsersReport",
+    "ClassProgressPeriod",
+    "ClassProgressQuery",
+    "ClassProgressReport",
+    "ClassProgressTotals",
     "OwnedResource",
+    "ProgressCounts",
+    "ProgressGranularity",
+    "ProgressMilestone",
+    "ProgressStatus",
     "ResourceCount",
+    "StudentFailure",
+    "StudentMilestone",
+    "StudentProgress",
+    "StudentProgressPeriod",
+    "StudentProgressQuery",
+    "StudentProgressReport",
     "UserDetailQuery",
     "UserDetailReport",
     "UserUsageMonth",

@@ -22,6 +22,7 @@ from smarter.apps.account.models.metadata_with_ownership import (
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.utils.hierarchy import (
     ancestor_ids,
+    descendant_ids,
     readable_account_ids,
     resolve_by_name,
     resolve_by_name_or_none,
@@ -108,6 +109,25 @@ class TestAccountHierarchy(SmarterTestBase):
         self.addCleanup(Account.objects.filter(pk=self.corp.pk).update, parent=None)
         with self.assertRaises(ValueError):
             ancestor_ids(self.hr.pk)
+
+    def test_descendant_ids(self):
+        """Test that an account's descendants are its subtree, without itself; every other account, for the root."""
+        self.assertEqual(sorted(descendant_ids(self.corp.pk)), sorted([self.it.pk, self.hr.pk]))
+        self.assertEqual(descendant_ids(self.hr.pk), [])
+        root_id = root_account_id()
+        under_root = descendant_ids(root_id)  # type: ignore[arg-type]
+        self.assertNotIn(root_id, under_root)
+        for account in (self.corp, self.it, self.hr, self.outsider):
+            self.assertIn(account.pk, under_root)
+
+    def test_descendant_ids_at_any_depth(self):
+        """Test that grandchildren are included, and that a cycle ends."""
+        Account.objects.filter(pk=self.outsider.pk).update(parent=self.hr)
+        self.addCleanup(Account.objects.filter(pk=self.outsider.pk).update, parent=None)
+        self.assertEqual(descendant_ids(self.corp.pk)[-1], self.outsider.pk)
+        Account.objects.filter(pk=self.corp.pk).update(parent=self.outsider)
+        self.addCleanup(Account.objects.filter(pk=self.corp.pk).update, parent=None)
+        self.assertEqual(len(descendant_ids(self.corp.pk)), 3)
 
     def test_readable_account_ids(self):
         """Test that each account reads itself first, then the nearest sharing accounts, then the root."""
