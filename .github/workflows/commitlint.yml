@@ -199,10 +199,21 @@ jobs:
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v1
-        with:
-          model: openai/gpt-4.1-mini
-          prompt-file: prompt.txt
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL: gemini-3.5-flash-lite
+        run: |
+          jq -n --rawfile prompt prompt.txt '{contents: [{parts: [{text: $prompt}]}]}' > request.json
+          curl -sS --fail-with-body "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent" \
+            -H "x-goog-api-key: $GEMINI_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data @request.json > response.json
+          DELIMITER="AI_$(openssl rand -hex 8)"
+          {
+            echo "response<<$DELIMITER"
+            jq -r '.candidates[0].content.parts[0].text' response.json
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
