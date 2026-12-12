@@ -238,7 +238,8 @@ jobs:
             Each header must be one Conventional Commits line.
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
-            echo "::notice::No OPENAI_API_KEY secret, so the comment goes out without AI suggestions."
+            echo "::notice::No OPENAI_API_KEY secret configured."
+            echo "status=not-configured" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           jq -n --arg model "$MODEL" --arg system "$SYSTEM_PROMPT" --rawfile user prompt.txt \
@@ -247,10 +248,15 @@ jobs:
           curl -sS --fail-with-body https://api.openai.com/v1/chat/completions \
             -H "Authorization: Bearer $OPENAI_API_KEY" \
             -H "Content-Type: application/json" \
-            --data @request.json > response.json || { cat response.json; exit 1; }
+            --data @request.json > response.json || {
+              echo "::warning::The AI request failed."
+              echo "status=api-error" >> "$GITHUB_OUTPUT"
+              exit 1
+            }
           # Treat the model response as untrusted data.
           if ! suggestions=$(jq -er '.choices[0].message.content | select(type == "string" and length > 0)' response.json); then
             echo "::warning::The AI returned no usable suggestions."
+            echo "status=invalid-response" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -270,11 +276,13 @@ jobs:
             else error("Invalid suggestion structure or commit identifiers")
             end'); then
             echo "::warning::AI response did not match the failing commits."
+            echo "status=invalid-response" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if ! validated=$(printf '%s\n' "$headers" | bash .github/scripts/validate-commit-suggestions.sh); then
             echo "::warning::AI suggestions failed validation and were withheld."
+            echo "status=rejected" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -284,6 +292,7 @@ jobs:
             paste -d ' ' <(jq -r '.sha' prompt.txt) <(printf '%s\n' "$validated")
             echo "$DELIMITER"
           } >> "$GITHUB_OUTPUT"
+          echo "status=validated" >> "$GITHUB_OUTPUT"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
@@ -327,12 +336,13 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+          AI_STATUS: ${{ steps.ai.outputs.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # --edit-last --create-if-none keeps one comment per pull request: the
         # first failure creates it, and each later failing push edits it, so
         # the author isn't buried under a new comment for every attempt.
         run: |
-          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+          comment="@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
 
           See which commit failed, and why: $RUN_URL
 
@@ -340,8 +350,37 @@ jobs:
           To fix an older commit's message: git rebase -i
           Then update this pull request: git push --force-with-lease
 
-          An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          "
+          case "$AI_STATUS" in
+            validated)
+              if [[ -n "$AI_SUGGESTIONS" ]]; then
+                comment+=$'\nAI suggestions passed Commitlint validation. Review their meaning before use:'
+                comment+=$'\n\n'
+                while IFS= read -r suggestion; do
+                  comment+="    $suggestion"$'\n'
+                done <<< "$AI_SUGGESTIONS"
+              else
+                comment+=$'\nAI assistance returned no suggestions. Use the manual instructions above.'
+              fi
+              ;;
+            not-configured)
+              comment+=$'\nAI assistance is not configured. Use the manual instructions above.'
+              ;;
+            api-error)
+              comment+=$'\nAI assistance is temporarily unavailable. Use the manual instructions above.'
+              ;;
+            invalid-response)
+              comment+=$'\nThe AI response could not be verified. Suggestions were withheld.'
+              ;;
+            rejected)
+              comment+=$'\nAI suggestions failed Commitlint validation and were withheld.'
+              ;;
+            *)
+              comment+=$'\nAI suggestions are unavailable. Use the manual instructions above.'
+              ;;
+          esac
+
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "$comment"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
