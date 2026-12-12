@@ -208,18 +208,19 @@ jobs:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
         run: |
           copilot --version
-          copilot -p "Say hi" -s --no-ask-user --model gpt-4.1 2>&1 | tail -20
+          copilot -p "Say hi" -s --no-ask-user 2>&1 | tail -20
           echo "exit: ${PIPESTATUS[0]}"
 
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/ai-inference@v2
+        uses: actions/ai-inference@v3
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
         with:
-          model: gpt-4.1
+          model: ""
           prompt-file: prompt.txt
-          token: ${{ secrets.GITHUB_TOKEN }}
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
