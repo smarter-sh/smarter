@@ -77,6 +77,7 @@ with tempfile.TemporaryDirectory() as directory:
     curl = mock_bin / "curl"
     curl.write_text(
         '#!/usr/bin/env bash\n'
+        'printf "%s\\n" "$@" > mock-request.txt\n'
         'cat "$MOCK_RESPONSE"\n'
         'exit "$MOCK_CURL_STATUS"\n'
     )
@@ -113,6 +114,8 @@ with tempfile.TemporaryDirectory() as directory:
         "MOCK_RESPONSE": str(response),
         "MOCK_CURL_STATUS": "0",
         "OPENAI_API_KEY": "mock-key",
+        "GROQ_API_KEY": "mock-groq-key",
+        "AI_PROVIDER": "openai",
         "MODEL": "mock-model",
         "SYSTEM_PROMPT": "Test instructions",
         "GH_TOKEN": "mock-token",
@@ -229,6 +232,7 @@ with tempfile.TemporaryDirectory() as directory:
         ("validated", "passed Commitlint validation"),
         ("not-configured", "not configured"),
         ("api-error", "temporarily unavailable"),
+        ("invalid-provider", "unsupported"),
         ("invalid-response", "could not be verified"),
         ("rejected", "failed Commitlint validation"),
         ("", "suggestions are unavailable"),
@@ -258,6 +262,66 @@ with tempfile.TemporaryDirectory() as directory:
                 (first["header"] in result.stdout)
                 == (status == "validated")
             )
+        )
+
+
+    print("\n=== PROVIDER SELECTION TESTS ===")
+
+    request_log = work / "mock-request.txt"
+
+    for name, provider, model, url, key, expected_model in [
+        ("Default OpenAI", "", "",
+         "https://api.openai.com/v1/chat/completions",
+         "mock-key", "gpt-4o-mini"),
+        ("OpenAI model override", "openai", "custom-model",
+         "https://api.openai.com/v1/chat/completions",
+         "mock-key", "custom-model"),
+        ("Default Groq", "groq", "",
+         "https://api.groq.com/openai/v1/chat/completions",
+         "mock-groq-key", "qwen/qwen3.8-27b"),
+        ("Groq model override", "groq", "custom-model",
+         "https://api.groq.com/openai/v1/chat/completions",
+         "mock-groq-key", "custom-model"),
+    ]:
+        output.write_text("")
+        request_log.unlink(missing_ok=True)
+        response.write_text(api_response(json.dumps(valid)))
+
+        result = run_script(ai, work, {
+            **env, "AI_PROVIDER": provider, "MODEL": model
+        })
+
+        args = request_log.read_text().splitlines() if request_log.exists() else []
+        request = json.loads((work / "request.json").read_text())
+
+        check(
+            name,
+            result.returncode == 0
+            and "status=validated" in output.read_text()
+            and url in args
+            and f"Authorization: Bearer {key}" in args
+            and request["model"] == expected_model
+            and (provider != "groq" or model != ""
+                 or request.get("reasoning_effort") == "none")
+        )
+
+    for name, settings, expected in [
+        ("Missing Groq key without fallback",
+         {"AI_PROVIDER": "groq", "GROQ_API_KEY": ""},
+         "not-configured"),
+        ("Unsupported provider",
+         {"AI_PROVIDER": "unsupported"},
+         "invalid-provider"),
+    ]:
+        output.write_text("")
+        request_log.unlink(missing_ok=True)
+        result = run_script(ai, work, {**env, **settings})
+
+        check(
+            name,
+            result.returncode == 0
+            and f"status={expected}" in output.read_text()
+            and not request_log.exists()
         )
 
 print(f"\n{passed}/{total} regression tests passed.")
