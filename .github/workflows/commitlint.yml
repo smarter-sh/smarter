@@ -44,6 +44,8 @@ name: Commitlint
 
 on:
   pull_request:
+    # edited: a fixed pull request title is checked again right away.
+    types: [opened, synchronize, reopened, edited]
 
 # A new push to the pull request cancels the check of the previous one.
 concurrency:
@@ -223,9 +225,9 @@ jobs:
       # below 1 on recent models, and the default works for every provider.
       #
       # It also checks the answer before using it: when the secret is missing,
-      # the request fails, or the reply holds no line that looks like a
-      # Conventional Commits message, it logs why and leaves the suggestion
-      # out, so the comment never shows an error page or a meaningless reply.
+      # the request fails, or no line of the reply passes commitlint, it logs
+      # why (with the raw reply) and leaves the suggestion out, so the comment
+      # never shows an error page or a message that would fail the check again.
       # The commit messages travel to the AI as data inside a JSON file built
       # by jq, and the reply reaches the next step through GITHUB_OUTPUT with a
       # random delimiter, so neither is ever pasted into a script.
@@ -257,11 +259,28 @@ jobs:
             echo "status=failed: HTTP $STATUS" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          jq -r '.choices[0].message.content // ""' response.json \
-            | grep -E '^[a-z]+(\([^)]+\))?!?: .+' > suggestions.txt || true
+          jq -r '.choices[0].message.content // ""' response.json > reply.txt
+          echo "::group::The AI's raw reply"
+          cat reply.txt
+          echo "::endgroup::"
+          # Models often wrap messages in list markers, backticks, bold or
+          # quotes. Strip those, keep lines shaped like a commit header, then
+          # keep only the ones that pass this repository's commitlint rules,
+          # so a suggestion never fails the same check it is meant to fix.
+          sed -E -e 's/^[[:space:]]*([-*>]|[0-9]+[.)])[[:space:]]+//' \
+                 -e 's/[`*]//g' -e 's/^"(.*)"$/\1/' -e 's/[[:space:]]+$//' reply.txt \
+            | grep -E '^[a-z]+(\([^)]+\))?!?: .+' | head -n 5 > candidates.txt || true
+          : > suggestions.txt
+          while IFS= read -r line; do
+            if printf '%s\n' "$line" | npx commitlint > /dev/null 2>&1; then
+              printf '%s\n' "$line" >> suggestions.txt
+            else
+              echo "Left out, fails commitlint: $line"
+            fi
+          done < candidates.txt
           if [ ! -s suggestions.txt ]; then
-            echo "::warning::The AI replied, but with no Conventional Commits message, so the comment goes out without suggestions."
-            echo "status=discarded: the reply held no Conventional Commits message" >> "$GITHUB_OUTPUT"
+            echo "::warning::The AI replied, but no line in it passes commitlint (raw reply in the log above), so the comment goes out without suggestions."
+            echo "status=discarded: no suggestion passed commitlint" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "status=received from $AI_MODEL" >> "$GITHUB_OUTPUT"
