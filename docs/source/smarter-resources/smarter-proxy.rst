@@ -115,13 +115,11 @@ Deploying the Proxy on Its Own
 An organization can put its AI traffic behind the Proxy in its first month, one application at a time, without
 stopping any of them:
 
-1. **Install Smarter.** Follow the :doc:`Quick Start Guide <../smarter-platform/installation/quick-start>` to run it
-   on a laptop in about ten minutes, then the
-   :doc:`production deployment <../smarter-platform/installation/production-deployment>` guide to run it on
-   Kubernetes, in your own cloud account or data center, where it scales automatically.
+1. :doc:`Install <../smarter-platform/installation>` Smarter or see
+   `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
 2. **Connect your providers.** Put each provider's API key in the platform's environment, e.g.
    ``SMARTER_APP_PROVIDER_OPENAI_API_KEY`` or ``SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY`` in the ``.env`` file of the
-   Quick Start, and Smarter applies a built-in Proxy for each one. See `Built-in Proxies`_. To use another API key,
+   :doc:`Quick Start <../smarter-platform/installation/quick-start>`, and Smarter applies a built-in Proxy for each one. See `Built-in Proxies`_. To use another API key,
    base URL or set of paths, apply a Proxy of your own instead. See `Creating a Proxy`_.
 3. **Give each team or application a key.** Issue it a Smarter API key in the **API Keys** tab of the Proxy's
    detail, on the web console's **Proxies** page, with an expiry if you like. Each key is scoped to its Proxy. See
