@@ -48,6 +48,11 @@ The Smarter Project is an open source, cloud-native :doc:`platform <smarter-plat
 databases, calls your APIs, uses the tools of any MCP server, and defends itself against prompt
 injection and data leaks is described in one short YAML file, and deployed with one command.
 
+Smarter also governs the AI applications that **you already have**. Its
+:doc:`Proxy <smarter-resources/smarter-proxy>` puts one checkpoint between all of them and the AI vendors that
+they call, so that your organization controls what they spend, what they may send, and who may use which
+vendor, and keeps a record of every prompt and every answer.
+
 Smarter is also a complete **platform for teaching AI**. Companies use it to train and retrain
 their employees, and universities and bootcamps use it to teach their students. The
 :doc:`Free Course Catalog <smarter-instructors/example-courses/index>` includes
@@ -58,6 +63,33 @@ two-week online course and a four-week online course.
 .. raw:: html
 
    <iframe style="width: 100%; aspect-ratio: 16 / 9; border: 0;" src="https://www.youtube.com/embed/u82i4m7a6VQ" title="The Smarter Project" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+
+.. _govern-existing-ai:
+
+Govern the AI you already use
+-----------------------------
+
+Most organizations don't start from nothing. Their teams already have AI applications, each with its own vendor
+account, its own API key and its own idea of what is safe to send. That is where most organizations begin
+with Smarter: they point those applications at the :doc:`Smarter Proxy <smarter-resources/smarter-proxy>`
+instead of at OpenAI, Anthropic or Google Gemini. Each application changes only the address it calls and the
+key it sends, and otherwise works as it did before. From then on, the organization has:
+
+- **Budgets that are enforced.** A team that reaches its :doc:`Budget <smarter-resources/smarter-budget>` is
+  paused until the next period, or until someone raises it.
+- **One set of rules in front of every vendor.** The same
+  :doc:`Guardrails <smarter-resources/smarter-guardrail>` and content moderation screen every prompt and every
+  answer, whichever vendor a team uses.
+- **The vendor relationships.** One account and one bill per vendor, owned by the organization. Vendor keys
+  never leave Smarter.
+- **An audit trail.** The
+  :doc:`Smarter Journal <smarter-platform/system-administration/costs-and-auditing/smarter-journal>` records who
+  asked what, of which model, what it answered and what it cost.
+
+The applications that you go on to build in Smarter, described below, run under the same controls.
+`Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
+explains the Proxy for managers and lays out a sensible first month, and the case study
+:doc:`Shadow AI <case-studies/shadow-ai>` follows an organization through it.
 
 .. _ai-training-courses:
 
@@ -120,8 +152,8 @@ prerequisites. A trainer can take a plan, set the dates, and teach it.
 Smarter is built to be run for a group of learners:
 
 - **Run it locally or for everyone at once.** Learners can run Smarter on their own laptops with
-  Docker, or use one shared instance that your team hosts on Kubernetes, which costs around $350
-  USD a month in the cloud. The variable cost per learner is well under a dollar a month, so a
+  Docker, or use one shared instance, hosted by a :ref:`Smarter partner <smarter-hosting-options>` or by
+  your own team on Kubernetes, which costs around $450 USD a month in the cloud. The variable cost per learner is well under a dollar a month, so a
   shared instance costs about the same for 30 learners as for 300.
 - **No licenses and no seat counts.** Smarter is open source, so every employee can use it, and
   keep using it after the course ends.
@@ -292,14 +324,19 @@ and who is paying for it.
 Runs at scale, on your infrastructure
 -------------------------------------
 
-Smarter runs wherever you do. Start with a single
-`Docker <https://hub.docker.com/r/mcdaniel0073/smarter>`_ container on your laptop, then go to
+Smarter runs wherever you do. Start with
+`Docker <https://hub.docker.com/r/mcdaniel0073/smarter>`_ on your laptop, then go to
 production on `Kubernetes <https://kubernetes.io/>`_ with the
 `Smarter Helm chart <https://artifacthub.io/packages/helm/project-smarter/smarter>`_, where the
 application servers and background workers scale horizontally and automatically with demand.
 The same manifests that you wrote on your laptop run unchanged in a production cluster that
-serves your whole organization. There is no managed-service dependency and no vendor lock-in.
-You own the deployment, the data, and the infrastructure that it runs on.
+serves your whole organization. There is no dependency on a managed service and no vendor lock-in:
+host Smarter yourself, and you own the deployment, the data, and the infrastructure that it runs on.
+
+Running a production Kubernetes cluster takes skilled people, so you can also have a Smarter hosting partner do
+it: on a shared installation, on an installation of your own, or in a cloud account that your organization owns.
+`Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__ compares the choices, and
+`smarter.sh/partners <https://smarter.sh/partners>`__ lists the partners.
 
 That includes the models. With :doc:`LLMHost <smarter-resources/smarter-llmhost>`, you deploy
 freely downloadable models, such as Llama, Qwen, Gemma, Mistral or gpt-oss, to your Kubernetes
@@ -344,7 +381,7 @@ clients have no access to the platform that your code doesn't have.
 At a glance
 -----------
 
-- **Get started** | :doc:`smarter-platform/installation/quick-start` | :doc:`smarter-platform/prerequisites` | :doc:`smarter-platform/trouble-shooting` | `Tutorial <https://docs.smarter.sh/learn/>`__
+- **Get started** | :ref:`Govern the AI you already use <govern-existing-ai>` | :doc:`smarter-platform/installation/quick-start` | :ref:`Hosting options <smarter-hosting-options>` | :doc:`smarter-platform/prerequisites` | :doc:`smarter-platform/trouble-shooting` | `Tutorial <https://docs.smarter.sh/learn/>`__
 - **Teaching and training** | :doc:`Free Course Catalog <smarter-instructors/example-courses/index>` | :doc:`Instructor Guide <smarter-instructor>` | :doc:`Course formats <smarter-instructors/example-courses/micro-courses/course-formats>`
 
   - 23 free courses for employees, managers, developers and platform engineers, with plans for a one-day bootcamp, a two-week online course and a four-week online course, and three 18-hour master classes, on Django, on AI application development, and on Python programming with agentic AI.

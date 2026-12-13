@@ -18,7 +18,8 @@ database; in Kubernetes, it also creates cloud and cluster resources that someon
 This section is for the people who install, operate and support Smarter in production: platform
 engineers, SREs, and the administrators who answer "why isn't my LLMClient reachable?".
 :doc:`ADR-002 <../adr/002-docker>` and :doc:`ADR-003 <../adr/003-kubernetes>` record why Smarter
-chose Docker and Kubernetes (AWS EKS) in the first place.
+chose Docker and Kubernetes (AWS EKS) in the first place. If you are still deciding who will run Smarter, read
+`Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__ first.
 
 .. toctree::
    :maxdepth: 1

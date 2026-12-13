@@ -8,6 +8,10 @@ done in the :doc:`web console <system-administration/tools/smarter-web-console>`
 the platform's ``manage.py`` commands. For the cluster itself, its sizing, monitoring, pod logs and
 housekeeping, see :doc:`../smarter-framework/smarter-on-kubernetes/operations`.
 
+Who does this work depends on who hosts your platform. A Smarter hosting partner keeps the platform up to date,
+monitors it and backs it up; if you host it yourself, so do you. See the
+:ref:`hosting options <smarter-hosting-options>`.
+
 .. toctree::
    :maxdepth: 2
 

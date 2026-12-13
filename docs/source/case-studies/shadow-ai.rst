@@ -55,7 +55,7 @@ that it had never had:
 
 - **Budgets.** Each Proxy joined its department's monthly Budget, which refuses the project's calls, with a 402, once
   the money is spent.
-- **C provider keys.** The AI providers' master API keys moved into Smarter, as Secrets, and left every
+- **Consolidated provider keys.** The AI providers' master API keys moved into Smarter, as Secrets, and left every
   project's code and configuration. Each project got a Smarter API key of its own instead, which reaches the provider
   only through the project's Proxy, and only on the endpoints the project needs.
 - **An audit trail.** Smarter records every call: who made it, through which project, with which model and how many
@@ -596,6 +596,8 @@ Sources
   ``gl_entries``), ``scripts/generate_backoffice.py``, ``budgets/``, and the department plugins in
   ``departments/accounting/plugins/``, ``departments/hr/plugins/`` and ``departments/admissions/plugins/``,
   ``plugins/api/stackademy-api.yaml`` and ``departments/it/guardrails/stackademy-pii-redaction.yaml``
+- `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__,
+  on blog.smarter.sh, for the same first steps in any organization
 - :doc:`/smarter-resources/smarter-proxy`, :doc:`/smarter-resources/smarter-secret` and
   :doc:`/smarter-platform/system-administration/accounts-and-access/api-keys`
 - :doc:`/smarter-resources/smarter-budget` and :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`

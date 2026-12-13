@@ -21,8 +21,12 @@ the address that it calls and the key that it sends.
 **You can install Smarter for the Proxy alone.** It is on from the first login, and it needs nothing else from the
 platform: no LLMClients, plugins or manifests to write. Add your providers' API keys, give each team or application
 a Smarter API key, and point its SDK at the Proxy. See `Deploying the Proxy on Its Own`_. Smarter is free,
-open-source software that you install on your own infrastructure, a laptop for a trial or Kubernetes in your own
-cloud account or data center for production, so there is no managed service, subscription or vendor lock-in.
+open-source software that runs on a laptop for a trial, and on Kubernetes in your own cloud account or data center
+for production, so you depend on no managed service, subscription or vendor. If you would rather not run it yourself,
+a Smarter hosting partner can: see the :ref:`hosting options <smarter-hosting-options>`.
+
+This page is the reference for IT teams. `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
+explains the Proxy for the managers who decide on it.
 
 Callers use the provider's own SDK, unchanged. They set the SDK's base URL to the Proxy's URL, and use a Smarter API
 key in place of the provider's. Smarter forwards each request to the provider as it is, adds the provider's API key,
@@ -66,6 +70,8 @@ providers and endpoints its teams use, and of what data goes out and comes back,
 
 .. seealso::
 
+   - `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__: what
+     the Proxy does for an organization, and a sensible first month.
    - :doc:`Shadow AI <../case-studies/shadow-ai>`: a case study of an organization that put its existing AI
      projects behind Proxies without stopping any of them.
    - :doc:`Smarter Provider <smarter-provider>`: a Proxy forwards to a Provider's API.
@@ -111,12 +117,14 @@ Deploying the Proxy on Its Own
 ------------------------------
 
 An organization can put its AI traffic behind the Proxy in its first month, one application at a time, without
-stopping any of them:
+stopping any of them. Start with one AI vendor and one willing team, then widen:
 
 1. **Install Smarter.** Follow the :doc:`Quick Start Guide <../smarter-platform/installation/quick-start>` to run it
    on a laptop in about ten minutes, then the
    :doc:`production deployment <../smarter-platform/installation/production-deployment>` guide to run it on
-   Kubernetes, in your own cloud account or data center, where it scales automatically.
+   Kubernetes, in your own cloud account or data center, where it scales automatically. Or have a
+   `Smarter hosting partner <https://smarter.sh/partners>`__ host it for you:
+   `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__ compares the choices.
 2. **Connect your providers.** Put each provider's API key in the platform's environment, e.g.
    ``SMARTER_APP_PROVIDER_OPENAI_API_KEY`` or ``SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY`` in the ``.env`` file of the
    Quick Start, and Smarter applies a built-in Proxy for each one. See `Built-in Proxies`_. To use another API key,

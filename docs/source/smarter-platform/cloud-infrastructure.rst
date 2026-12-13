@@ -29,7 +29,9 @@ Terraform scripts as this facilitates reuse of the Terraform modules across diff
   **CREATING AND MANAGING CLOUD INFRASTRUCTURE IS MUCH MORE COMPLEX THAN SIMPLY DEPLOYING THE SMARTER APPLICATION ITSELF**. It is assumed that the person using these Terraform scripts
   has a good understanding of AWS services, Terraform, and Terragrunt. If you are not familiar
   with these technologies, it is highly recommended to seek assistance from someone who is
-  experienced in cloud infrastructure management before attempting to use these scripts.
+  experienced in cloud infrastructure management before attempting to use these scripts. A
+  `Smarter hosting partner <https://smarter.sh/partners>`__ can build and run this infrastructure for you, in its own AWS
+  account or in yours: see `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
 
 
 Usage
