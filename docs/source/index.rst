@@ -14,26 +14,14 @@ bad actors; all with one short YAML manifest. Smarter is also a complete
 :doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate
 training, universities and bootcamps.
 
-.. admonition:: Quick Start: up and running on your desktop in about 10 minutes
+.. admonition:: Get started
    :class: tip
 
-   With `make <https://www.youtube.com/watch?v=j5gJJe_0zP4>`__ and `Docker Desktop <https://docs.docker.com/desktop/>`__ installed:
-
-   .. code-block:: console
-
-      git clone https://github.com/smarter-sh/smarter-deploy.git
-      cd smarter-deploy
-      make            # creates a .env file. Add your credentials to it before continuing.
-      make init       # pulls the Docker containers and seeds the platform with test data
-      make run        # starts the platform
-
-   Then open http://localhost:9357/login/ and log in as ``admin@smarter.sh`` with password
-   ``smarter`` (change it after your first login), and install the
-   `Smarter CLI <https://smarter.sh/cli>`__.
-
-   See the :doc:`Quick Start Guide <smarter-platform/installation/quick-start>` for step-by-step
-   instructions with screenshots, or watch `Up and Running in Less Than 10 Minutes
-   <https://youtu.be/El8L6zgGyRU>`__, which follows the same steps.
+   - **Install Smarter:** the :doc:`Installation <smarter-platform/installation>` page covers Docker, on your own
+     computer or a virtual server, and Kubernetes, for production.
+   - **Watch the video:** `Up and Running in Less Than 10 Minutes <https://youtu.be/El8L6zgGyRU>`__ follows a Docker
+     installation from start to finish.
+   - **Developers:** :doc:`Developer Installation Guide <smarter-platform/installation/developer-installation>`
 
 First steps
 -----------
