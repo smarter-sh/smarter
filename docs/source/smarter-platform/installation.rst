@@ -8,7 +8,8 @@ There are two ways to install Smarter. Choose the one that best suits your needs
    The quickest way to get Smarter up and running, either on your own computer or on a
    cloud-hosted virtual server. A Docker Compose-based deployment runs all components of
    the platform in Docker containers on one machine. This method is ideal for evaluating the
-   platform, and for personal use. Follow the :doc:`Quick Start Guide <installation/quick-start>`.
+   platform, and for personal use. Follow the :doc:`Quick Start Guide <installation/quick-start>`,
+   or watch `Up and Running in Less Than 10 Minutes <https://youtu.be/El8L6zgGyRU>`__.
 
 2. **Production: Kubernetes**
 

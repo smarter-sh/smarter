@@ -14,22 +14,17 @@ bad actors; all with one short YAML manifest. Smarter is also a complete
 :doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate
 training, universities and bootcamps.
 
-.. admonition:: Get started
+.. admonition:: Quick Start
    :class: tip
 
-   - **Install Smarter:** the :doc:`Installation <smarter-platform/installation>` page covers Docker, on your own
-     computer or a virtual server, and Kubernetes, for production.
-   - **Watch the video:** `Up and Running in Less Than 10 Minutes <https://youtu.be/El8L6zgGyRU>`__ follows a Docker
-     installation from start to finish.
-   - **Developers:** :doc:`Developer Installation Guide <smarter-platform/installation/developer-installation>`
+   - **Install Smarter:** :doc:`Installation <smarter-platform/installation>`
+   - **Developers:** :doc:`Developer Setup Guide <smarter-platform/installation/developer-installation>`
 
-First steps
------------
-
-Are you new to Smarter? This is the place to start.
+New to Smarter?
+---------------
 
 - **From scratch:** :doc:`Why Smarter <smarter-overview>` | :doc:`Prerequisites <smarter-platform/prerequisites>` | :doc:`Quick Start <smarter-platform/installation/quick-start>`
-- **Govern the AI you already use:** :doc:`The Smarter Proxy <smarter-resources/smarter-proxy>` puts every team's calls to OpenAI, Anthropic, Gemini and other providers behind one checkpoint, with budgets, guardrails and an audit trail. Install Smarter for the Proxy alone: :ref:`Deploying the Proxy on its own <smarter-proxy-deploying>` | `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
+- **Take control:** :ref:`Smarter Proxy Service <smarter-proxy-deploying>` is the quickest, most effective way to take immediate control of the AI services already running in your organization. Moves OpenAI, Anthropic, Gemini and other providers behind a single, common checkpoint, with budgets, guardrails and an audit trail. See: `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
 - **Tutorial, Your First AI Application:** `Part 1: A chatbot in the workbench <https://blog.smarter.sh/2026/11/23/first-ai-application-part-1-workbench/>`__ | `Part 2: The YAML manifest <https://blog.smarter.sh/2026/11/23/first-ai-application-part-2-yaml-manifest/>`__ | `Part 3: Calling a REST API <https://blog.smarter.sh/2026/11/23/first-ai-application-part-3-rest-api/>`__ | `Part 4: Querying a SQL database <https://blog.smarter.sh/2026/11/23/first-ai-application-part-4-sql-database/>`__ | `Part 5: Guardrails <https://blog.smarter.sh/2026/11/23/first-ai-application-part-5-guardrails/>`__ | `Part 6: Searching documents with a Vectorstore <https://blog.smarter.sh/2026/11/23/first-ai-application-part-6-vectorstore/>`__ | `Part 7: Deploying and embedding a chatbot <https://blog.smarter.sh/2026/11/23/first-ai-application-part-7-deploy-embed/>`__ | `Part 8: Budgets and the Journal <https://blog.smarter.sh/2026/11/23/first-ai-application-part-8-budgets/>`__
 - **Advanced tutorials:** `Build a Smarter Extension in Python <https://blog.smarter.sh/2026/11/01/smarter-extension-cookiecutter-how-to/>`__
 - **More tutorials:** `Tutorials on the Smarter blog <https://blog.smarter.sh/category/tutorials/>`__ | :doc:`Video tutorials <external-links/youtube>`
