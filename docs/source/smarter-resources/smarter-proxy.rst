@@ -117,10 +117,12 @@ stopping any of them:
 
 1. :doc:`Install <../smarter-platform/installation>` Smarter or see
    `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
-2. **Connect your providers.** Put each provider's API key in the platform's environment, e.g.
-   ``SMARTER_APP_PROVIDER_OPENAI_API_KEY`` or ``SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY`` in the ``.env`` file of the
-   :doc:`Quick Start <../smarter-platform/installation/quick-start>`, and Smarter applies a built-in Proxy for each one. See `Built-in Proxies`_. To use another API key,
-   base URL or set of paths, apply a Proxy of your own instead. See `Creating a Proxy`_.
+2. **Connect your providers.** Give Smarter each provider's API key as a bootstrap secret, e.g. ``openai_api_key``
+   or ``anthropic_api_key``, and it applies a built-in Proxy for each one. On Kubernetes, set it in the Helm chart's
+   ``bootstrapSecrets``. In a :doc:`developer installation <../smarter-platform/installation/developer-installation>`,
+   write it into a file of that name in the ``bootstrap-secrets/`` folder. The keys are not environment variables. See
+   `Built-in Proxies`_. To use another API key, base URL or set of paths, apply a Proxy of your own instead. See
+   `Creating a Proxy`_.
 3. **Give each team or application a key.** Issue it a Smarter API key in the **API Keys** tab of the Proxy's
    detail, on the web console's **Proxies** page, with an expiry if you like. Each key is scoped to its Proxy. See
    `Authentication`_.
@@ -685,13 +687,14 @@ Built-in Proxies
 ----------------
 
 ``manage.py initialize_platform`` applies a built-in Proxy for each built-in Provider whose API
-key is configured, e.g. with the ``APP_PROVIDER_OPENAI_API_KEY`` environment variable. The Smarter admin owns
-them, so every account may use them. A Proxy whose Provider or API key does not exist fails to
-apply, and is reported without stopping the others. To apply them again, e.g. after adding an API
-key:
+key is a :doc:`Secret <smarter-secret>` of the Smarter admin, e.g. ``openai_api_key``, which it creates from the
+platform's bootstrap secrets. The Smarter admin owns the Proxies too, so every account may use them. A Proxy
+whose Provider or API key does not exist fails to apply, and is reported without stopping the others. To apply
+them again, e.g. after adding an API key:
 
 .. code-block:: console
 
+   python manage.py initialize_bootstrap_secrets
    python manage.py initialize_providers
    python manage.py load_from_github --url https://github.com/smarter-sh/example-manifests --include_kind Proxy
 

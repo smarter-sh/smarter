@@ -41,6 +41,60 @@ Then, on the same platform and under the same controls, your team can:
   for corporate training, universities and bootcamps. It is used to teach AI at
   the [University of British Columbia](https://www.ubc.ca/).
 
+## Quickstart
+
+This setup uses Docker and takes around 20 minutes for first time installations.
+
+1. Verify project requirements:
+
+   - [Windows](./setup/windows/), [macOS](./setup/macos/), [Linux](./setup/ubuntu/)
+     operating system
+   - 20Gib disk storage capacity
+   - 4Gib system memory
+   - [Python 3.14](https://www.python.org/)
+   - [Docker](https://www.docker.com/products/docker-desktop/),
+   - [Docker Compose](https://docs.docker.com/compose/install/).
+
+2. Have an LLM provider's API key ready, e.g. from
+   [OpenAI](https://platform.openai.com/api-keys). The platform runs without one,
+   but the Smarter Proxy and the built-in LLMClients need it to reach the provider.
+   Provider keys are not `.env` variables: each is a file in the gitignored
+   `bootstrap-secrets/` folder, named after its Smarter Secret, such as
+   `openai_api_key` or `anthropic_api_key`. Section 3 of
+   [.env.example](./.env.example) lists every name.
+
+3. Initialize, build and run the application locally.
+
+```console
+git clone https://github.com/smarter-sh/smarter
+cd smarter
+make help           # scaffolds a .env file in the root of the repo, with the one
+                    # required value, an encryption key
+
+mkdir -p bootstrap-secrets
+printf %s 'sk-...' > bootstrap-secrets/openai_api_key
+
+make init           # pulls Docker containers, creates a Python virtual environment,
+                    # installs all packages, creates and initializes a
+                    # local MySql database, stores your API keys as Smarter Secrets,
+                    # preloads example AI resources
+make run            # runs all docker containers and starts a
+                    # local web server http://localhost:9357/
+```
+
+4. Login at http://localhost:9357/login/ with user `admin@example.com` and
+   password `smarter`.
+
+See these onboarding videos:
+
+- [Smarter Developer Onboarding: the Development Environment](https://youtu.be/POjSx6mpTq8),
+  eight minutes from cloning this repository to a running development environment
+- [Smarter Developer Onboarding I](https://youtu.be/-hZEO9sMm1s)
+- [Smarter Developer Onboarding II](https://www.youtube.com/watch?v=G2RSCzxxupE)
+- [Smarter Developer Workflow Tutorial](https://youtu.be/XolFLX1u9Kg)
+
+## See It in Action
+
 ![Smarter Manifest](https://cdn.smarter.sh/docs/smarter-framework/smarter-manifest.png)
 ![Smarter Web Console](https://cdn.smarter.sh/github.com/smarter-sh/react/dashboard-screenshot.png)
 
@@ -148,52 +202,6 @@ New to Smarter? Watch this five-minute video.
   - [Python SDK](https://pypi.org/project/smarter-api/),
     [NPM packages](https://www.npmjs.com/package/@smarter.sh/ui-chat), and a
     [VS Code extension](https://marketplace.visualstudio.com/items?itemName=querium.smarter-manifest).
-
-## Quickstart
-
-This setup uses Docker and takes around 20 minutes for first time installations.
-
-1. Verify project requirements:
-
-   - [Windows](./setup/windows/), [macOS](./setup/macos/), [Linux](./setup/ubuntu/)
-     operating system
-   - 20Gib disk storage capacity
-   - 4Gib system memory
-   - [Python 3.14](https://www.python.org/)
-   - [Docker](https://www.docker.com/products/docker-desktop/),
-   - [Docker Compose](https://docs.docker.com/compose/install/).
-
-2. Optionally, add your credentials to [.env](./.env.example) in the root of
-   this repo. None are needed to run the platform locally: `make` creates `.env`
-   with the one required value, an encryption key. Add an LLM provider's API key
-   so that the built-in LLMClients can answer prompts: keys aren't `.env` variables,
-   but files in the gitignored `bootstrap-secrets/` folder, named after their Smarter
-   Secret, e.g. `printf %s 'sk-...' > bootstrap-secrets/openai_api_key`. A feature
-   whose setting is missing logs what to set when it is used.
-
-3. Initialize, build and run the application locally.
-
-```console
-git clone https://github.com/smarter-sh/smarter
-make help           # scaffolds a .env file in the root of the repo
-                    # Optionally, add your API keys to .env.
-make init           # pulls Docker containers, creates a Python virtual environment,
-                    # installs all packages, creates and initializes a
-                    # local MySql database, preloads example AI resources
-make run            # runs all docker containers and starts a
-                    # local web server http://localhost:9357/
-```
-
-4. Login at http://localhost:9357/login/ with user `admin@example.com` and
-   password `smarter`.
-
-See these onboarding videos:
-
-- [Smarter Developer Onboarding: the Development Environment](https://youtu.be/POjSx6mpTq8),
-  eight minutes from cloning this repository to a running development environment
-- [Smarter Developer Onboarding I](https://youtu.be/-hZEO9sMm1s)
-- [Smarter Developer Onboarding II](https://www.youtube.com/watch?v=G2RSCzxxupE)
-- [Smarter Developer Workflow Tutorial](https://youtu.be/XolFLX1u9Kg)
 
 ## Helm Chart
 

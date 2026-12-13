@@ -161,11 +161,12 @@ Quick Start
 
    git clone https://github.com/smarter-sh/smarter-deploy.git
    cd smarter-deploy
-   make            # creates a .env file. Add your OpenAI API key to it before continuing.
+   make            # creates a .env file, with an encryption key, and the bootstrap-secrets folder
+   printf %s 'sk-...' > bootstrap-secrets/openai_api_key   # your OpenAI API key
    make init       # pulls the Docker images and seeds the platform with example data
    make run        # starts the platform
 
-Open http://localhost:9357/login/ and log in as ``admin@smarter.sh`` with the password
+Open http://localhost:9357/login/ and log in as ``admin@example.com`` with the password
 ``smarter``. Change the password straight away. The
 :doc:`Quick Start Guide <smarter-platform/installation/quick-start>` has screenshots of each step,
 and this video follows them from start to finish. It also makes a good first assignment for
@@ -182,7 +183,9 @@ From Source
 
    git clone https://github.com/smarter-sh/smarter.git
    cd smarter
-   make            # creates a .env file and its encryption key. Add your API keys to it.
+   make            # creates a .env file and its encryption key
+   mkdir -p bootstrap-secrets
+   printf %s 'sk-...' > bootstrap-secrets/openai_api_key   # your OpenAI API key
    make init       # creates the Python virtual environment, builds the containers, seeds the database
    make build      # rebuilds the containers from your working copy
    make run        # starts every container, and the web server on http://localhost:9357
@@ -415,9 +418,9 @@ Before the first class:
   keys and budgets.
 - Choose inexpensive default models, and attach a :doc:`Budget <smarter-resources/smarter-budget>`
   to every student.
-- Change the ``admin@smarter.sh`` password on every installation.
-- Teach students to keep API keys out of Git: the ``.env`` file is ignored by Git for this reason,
-  and the ``detect-private-key`` hook is a second line of defense.
+- Change the ``admin@example.com`` password on every installation.
+- Teach students to keep API keys out of Git: the ``.env`` file and the ``bootstrap-secrets``
+  folder are ignored by Git for this reason, and the ``detect-private-key`` hook is a second line of defense.
 - Tell students that their prompts are recorded, and keep personal data out of exercises.
 
 
