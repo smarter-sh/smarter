@@ -596,8 +596,6 @@ Sources
   ``gl_entries``), ``scripts/generate_backoffice.py``, ``budgets/``, and the department plugins in
   ``departments/accounting/plugins/``, ``departments/hr/plugins/`` and ``departments/admissions/plugins/``,
   ``plugins/api/stackademy-api.yaml`` and ``departments/it/guardrails/stackademy-pii-redaction.yaml``
-- `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__,
-  on blog.smarter.sh, for the same first steps in any organization
 - :doc:`/smarter-resources/smarter-proxy`, :doc:`/smarter-resources/smarter-secret` and
   :doc:`/smarter-platform/system-administration/accounts-and-access/api-keys`
 - :doc:`/smarter-resources/smarter-budget` and :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`

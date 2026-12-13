@@ -9,9 +9,7 @@ Everything you need to know about Smarter |smarter-version|.
 Smarter is a secure, cost-effective and resilient open-source platform for building governed,
 production AI applications **without writing code**. Create AI applications that search the web,
 query your corporate databases, call your APIs, use any MCP server and defend themselves against
-bad actors; all with one short YAML manifest. Already have AI applications? Put them behind the
-:doc:`Smarter Proxy <smarter-resources/smarter-proxy>`, as they are, and gain control of their costs, their
-vendors and their data. Smarter is also a complete
+bad actors; all with one short YAML manifest. Smarter is also a complete
 **platform for teaching AI**, with
 :doc:`23 ready-to-teach courses <smarter-instructors/example-courses/index>` for corporate
 training, universities and bootcamps.
@@ -43,7 +41,7 @@ First steps
 Are you new to Smarter? This is the place to start.
 
 - **From scratch:** :doc:`Why Smarter <smarter-overview>` | :doc:`Prerequisites <smarter-platform/prerequisites>` | :doc:`Quick Start <smarter-platform/installation/quick-start>`
-- **Govern the AI you already use:** :doc:`The Smarter Proxy <smarter-resources/smarter-proxy>` puts every team's calls to OpenAI, Anthropic, Gemini and other providers behind one checkpoint, with budgets, guardrails and an audit trail. Start with `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__, then :ref:`Deploying the Proxy on its own <smarter-proxy-deploying>`
+- **Govern the AI you already use:** :doc:`The Smarter Proxy <smarter-resources/smarter-proxy>` puts every team's calls to OpenAI, Anthropic, Gemini and other providers behind one checkpoint, with budgets, guardrails and an audit trail. Install Smarter for the Proxy alone: :ref:`Deploying the Proxy on its own <smarter-proxy-deploying>` | `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__
 - **Tutorial, Your First AI Application:** `Part 1: A chatbot in the workbench <https://blog.smarter.sh/2026/11/23/first-ai-application-part-1-workbench/>`__ | `Part 2: The YAML manifest <https://blog.smarter.sh/2026/11/23/first-ai-application-part-2-yaml-manifest/>`__ | `Part 3: Calling a REST API <https://blog.smarter.sh/2026/11/23/first-ai-application-part-3-rest-api/>`__ | `Part 4: Querying a SQL database <https://blog.smarter.sh/2026/11/23/first-ai-application-part-4-sql-database/>`__ | `Part 5: Guardrails <https://blog.smarter.sh/2026/11/23/first-ai-application-part-5-guardrails/>`__ | `Part 6: Searching documents with a Vectorstore <https://blog.smarter.sh/2026/11/23/first-ai-application-part-6-vectorstore/>`__ | `Part 7: Deploying and embedding a chatbot <https://blog.smarter.sh/2026/11/23/first-ai-application-part-7-deploy-embed/>`__ | `Part 8: Budgets and the Journal <https://blog.smarter.sh/2026/11/23/first-ai-application-part-8-budgets/>`__
 - **Advanced tutorials:** `Build a Smarter Extension in Python <https://blog.smarter.sh/2026/11/01/smarter-extension-cookiecutter-how-to/>`__
 - **More tutorials:** `Tutorials on the Smarter blog <https://blog.smarter.sh/category/tutorials/>`__ | :doc:`Video tutorials <external-links/youtube>`
@@ -157,10 +155,9 @@ Everything you can do in the web console, your own software can do too:
 Installation and operations
 ---------------------------
 
-Smarter runs wherever you do, from Docker on a laptop to a Kubernetes cluster that serves your whole
-organization. Run it yourself, or have a Smarter hosting partner run it for you:
+Smarter runs wherever you do, from one Docker container on a laptop to a Kubernetes cluster that
+serves your whole organization:
 
-- **Choose who hosts it:** :ref:`The five hosting options <smarter-hosting-options>` | `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__, compared in full | `Smarter hosting partners <https://smarter.sh/partners>`__
 - **Install:** :doc:`Overview <smarter-platform/installation>` | :doc:`Quick Start <smarter-platform/installation/quick-start>` | :doc:`Developer installation <smarter-platform/installation/developer-installation>` | :doc:`Production deployment <smarter-platform/installation/production-deployment>`
 - **Configure:** :doc:`Configuration <smarter-platform/configuration>` | :doc:`Overrides <smarter-platform/overrides>` | :doc:`Cloud infrastructure <smarter-platform/cloud-infrastructure>` | :doc:`URL patterns <smarter-platform/url-patterns>`
 - **Operate:** :doc:`System administration <smarter-platform/system-administration>` | :doc:`Updates <smarter-platform/system-administration/operations/updates>` | :doc:`Backup and restore <smarter-platform/system-administration/operations/backup-and-restore>` | :doc:`Smarter on Kubernetes <smarter-framework/smarter-on-kubernetes>` | :doc:`Trouble Shooting <smarter-platform/trouble-shooting>`

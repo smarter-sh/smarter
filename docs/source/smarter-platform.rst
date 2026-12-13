@@ -12,14 +12,6 @@ It provides the necessary :doc:`infrastructure <smarter-platform/cloud-infrastru
 are :doc:`securely integrated <smarter-resources/smarter-llmtool>` to
 enterprise data sources and systems.
 
-Organizations that already have AI applications usually install Smarter for its
-:doc:`Proxy <smarter-resources/smarter-proxy>` first, which puts those applications under one set of budgets,
-guardrails and access controls, with an audit trail, without rebuilding them. See
-`Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__.
-
-This guide is for whoever runs the platform. That can be your own IT team or a Smarter hosting partner:
-see the :ref:`hosting options <smarter-hosting-options>`.
-
 .. image:: _static/smarter-stack.svg
    :alt: The complete stack, each layer inside the one that hosts it. An AWS VPC holds one Amazon EKS
          cluster. Each environment has a namespace, installed by the smarter Helm chart, with Smarter's pods

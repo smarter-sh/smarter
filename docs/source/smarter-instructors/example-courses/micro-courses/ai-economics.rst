@@ -57,9 +57,8 @@ Code*.
 **Read.** :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`, :doc:`/smarter-resources/smarter-budget`,
 :doc:`/smarter-resources/smarter-provider`, :doc:`/smarter-resources/smarter-llmhost`, `Django and
 httpx: An LLM Proxy That Keeps Provider API Keys Away From Callers
-<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__, `Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__,
-`Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__, which compares the total cost of
-self-hosting and partner hosting.
+<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__,
+`Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
 
 **Exercises.**
 

@@ -17,12 +17,6 @@ These pages describe each level as it is configured when you install as
 :doc:`../installation/production-deployment` describes, the risk that Smarter's dependencies carry, and what
 Smarter leaves to you.
 
-Who hosts the platform decides where Smarter stores your data, and who controls the cloud account that it is in. It
-doesn't decide where prompts go: they are sent to the AI vendor that you choose, unless you
-:doc:`run the model yourself </smarter-resources/smarter-llmhost>`. The data privacy section of
-`Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__ lists what to ask a hosting
-partner.
-
 Smarter's security design follows :doc:`ADR-016 <../../adr/016-security>`: use Django's and Kubernetes'
 well-maintained protections, and add Smarter's own only where an AI platform needs more. Several other
 architecture decisions carry the rest of it:

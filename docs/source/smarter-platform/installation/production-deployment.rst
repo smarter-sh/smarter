@@ -4,16 +4,8 @@ Production Deployment
 ===================================
 
 A production deployment of Smarter runs on Kubernetes, on any cluster: a cloud provider's managed
-Kubernetes, or your own cluster, wherever it runs, including your own data center.
-
-.. tip::
-
-   This guide is for an engineer with experience of Kubernetes, Terraform and cloud networking. Expect to spend about
-   half of an engineer's time on running the platform afterwards. If your organization doesn't have that to spare, a
-   `Smarter hosting partner <https://smarter.sh/partners>`__ can do all of it, in its own cloud account or in yours. See
-   `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
-
-At a high level, you'll be performing the following three steps:
+Kubernetes, or your own cluster, wherever it runs, including your own data center. At a high level,
+you'll be performing the following three steps:
 
 1. **Identify the common settings** that are needed by both the cloud infrastructure and the Kubernetes deployment.
 2. **Build the cloud infrastructure**: the Kubernetes cluster, and for each environment its namespace,
@@ -411,8 +403,7 @@ change by the hour and by availability zone, and the cluster bills whole nodes, 
 pays for at least one shared node, about $22. They leave out the EKS control plane, the load balancer, EBS
 volumes, data transfer and Route53.
 
-So each environment has a baseline cost of around $50 a month with one replica of each pod, and around $70 with the
-production deployment's three, on top of the cluster that the environments share.
+So each environment has a baseline cost of around $50 a month.
 
 These figures leave out the DaemonSets that run on every node (the VPC CNI, kube-proxy and the EBS CSI
 driver), which take a little of each node's CPU and a few of its pod slots. At rest, a lite environment

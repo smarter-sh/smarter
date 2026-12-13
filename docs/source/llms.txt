@@ -29,8 +29,6 @@ Official website: https://smarter.sh/
 
 - https://smarter.sh/developers
 
-- https://smarter.sh/partners
-
 - https://smarter.sh/cli
 
 - https://hub.docker.com/r/mcdaniel0073/smarter

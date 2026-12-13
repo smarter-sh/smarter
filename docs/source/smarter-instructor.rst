@@ -50,10 +50,8 @@ computer or their institution's servers, and keep using it after the course ends
 Smarter is community supported. Help comes from the project's maintainers and contributors through
 `GitHub Discussions <https://github.com/smarter-sh/smarter/discussions>`__ and
 `GitHub Issues <https://github.com/smarter-sh/smarter/issues>`__, and from the tutorials on the
-`Smarter YouTube channel <https://www.youtube.com/@project-smarter>`__. The project has no support
-desk, so plan your first installation well before your first class, and ask questions early. If you would
-rather have someone run Smarter for your class, under a service-level agreement, a `Smarter hosting partner
-<https://smarter.sh/partners>`__ can.
+`Smarter YouTube channel <https://www.youtube.com/@project-smarter>`__. There is no vendor support
+desk, so plan your first installation well before your first class, and ask questions early.
 
 .. note::
 
@@ -251,8 +249,7 @@ Choosing a Deployment Model
      - Students follow `Getting Smarter Running`_ on their own laptops.
      - The instructor runs Smarter on a lab server with Docker Compose, or on a Kubernetes cluster
        with the Helm chart (see :doc:`smarter-platform/installation/production-deployment`), for
-       around $450 USD a month in the cloud. Or a hosting partner runs it: see the
-       :ref:`hosting options <smarter-hosting-options>`.
+       around $450 USD a month in the cloud.
    * - **Students need**
      - A laptop that runs Docker Desktop comfortably (8 GB of memory at the very least), and their own
        provider API key, or one that you give them.
@@ -318,9 +315,7 @@ run it in the cloud, and the model provider charges for each request.
 **Infrastructure.** Smarter on students' laptops, or on a lab server that your institution
 already owns, costs nothing to run. A shared instance on a managed Kubernetes cluster in the cloud
 has an expected baseline cost of around $450 USD a month, for the cluster, its nodes, the load
-balancer, the database and the other services that Smarter needs. Someone also has to run it, which takes about
-half of an engineer's time. `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__
-compares that with having a partner host it. That cost grows very slightly
+balancer, the database and the other services that Smarter needs. That cost grows very slightly
 with each student: in production, the variable cloud infrastructure cost per student is
 significantly less than a dollar a month. A class of 30 costs about the same to host as a class
 of 300, so sharing one cluster between several courses, or across a department, spreads the

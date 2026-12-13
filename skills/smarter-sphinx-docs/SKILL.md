@@ -127,6 +127,11 @@ Pydantic Models
   (git-ignored). Never include from an app's `data/` folder: there is none.
 - Use `double backticks` for literals, field names, and commands, and
   `.. code-block:: console | yaml | python` for examples.
+- **The docs are technical documentation, not marketing.** An installation page tells the reader how to
+  install Smarter. Never open a page with, or restructure it around, hosting partners or why to use
+  Smarter. "Keep the docs consistent with a blog article" means fixing contradictions and adding a link
+  where it fits, such as the hosting callout in `smarter-platform/installation.rst`, not reprinting the
+  article.
 - Keep the docs consistent with the code. When behavior changes, update the
   page in the same change.
 - Python API documentation comes from docstrings. Fix a bad API page in the
@@ -238,8 +243,8 @@ illustrations, in `docs/source/_static/proxy/`, are redrawn from the blog post "
 With the Smarter Proxy", in its look: one route for every team's traffic, the six steps on every
 request (the page's How It Works, in the same order), what you control, sample budgets, and the
 platform's layers above the Proxy. [scripts/proxy-diagrams.py](scripts/proxy-diagrams.py) draws
-them. Update them when the Proxy's steps, controls or the layers above it change. See
-"Cornerstone articles" below for what the docs take from the post:
+them. Update them when the Proxy's steps, controls or the layers above it change. Prices and
+hosting offers from the blog post stay out of the docs:
 
 ```console
 skills/smarter-sphinx-docs/scripts/proxy-diagrams.py
@@ -254,22 +259,6 @@ rsvg-convert -w 1680 docs/source/_static/proxy/six-steps.svg -o <scratchpad>/six
   Homebrew, APT and Chocolatey steps from smarter-cli.
 - When a package gets its own docs site, add it to `intersphinx_mapping` in
   `conf.py` too, and to `llms.txt`.
-
-## Cornerstone articles
-
-Two blog articles set the docs' story. Keep the docs consistent with them, and link to them where a
-reader is deciding rather than configuring:
-
-- [Getting Started With Smarter Proxy Service](https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/):
-  the primary use case, an organization that already has AI applications and wants control and
-  governance of them. Lead with it wherever the docs say who Smarter is for, beside the teaching goal.
-- [Smarter Hosting Options](https://blog.smarter.sh/2026/12/12/smarter-hosting-options/): the five ways
-  to run Smarter. `docs/source/smarter-platform/installation.rst` (label `smarter-hosting-options`)
-  summarizes them; other pages link to that label. Recommend a Smarter Certified Hosting Partner to
-  organizations without a Kubernetes team, and link to https://smarter.sh/partners.
-
-Hosting partners' prices and the cost comparison stay in the article, so that they change in one place.
-The docs state only the baseline cloud cost of a Kubernetes installation, about $450 USD a month.
 
 ## ADRs
 
