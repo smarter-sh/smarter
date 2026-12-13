@@ -31,8 +31,6 @@ and every intervention is recorded for audit.
 
 .. note::
 
-  **Experimental.** The Guardrail was designed and coded by Claude Code (Anthropic's Claude
-  Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will be documented.
   The Smarter Guardrail app is included in v0.15.0 and later.
 
 .. seealso::

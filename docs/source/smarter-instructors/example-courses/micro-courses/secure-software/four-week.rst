@@ -228,8 +228,8 @@ least-privilege tools, are attacked again, and report the results.
 Assignment 3: Secrets and SSRF Review
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Students trace a provider API key from the ``.env`` file or a Secret manifest to the outbound HTTP
-request, listing every place it is stored, decrypted or could be logged, then assess five SSRF
+Students trace a provider API key from its ``bootstrap-secrets/`` file or a Secret manifest to the
+outbound HTTP request, listing every place it is stored, decrypted or could be logged, then assess five SSRF
 techniques against ``safe_http.py``.
 
 **Turn in:** a two-page review with code references.
