@@ -124,11 +124,13 @@ repos:
         additional_dependencies: ["@commitlint/config-conventional", "@commitlint/config-angular"]
 ci:
   # for more information, see https://pre-commit.ci
-  autofix_commit_msg: |
-    [pre-commit.ci] auto fixes from pre-commit.com hooks
+  # Conventional Commits messages, so that the Commitlint workflow passes
+  # pre-commit.ci's own commits, and semantic-release can read them. style and
+  # chore never start a release.
+  autofix_commit_msg: "style(pre-commit): apply the automatic fixes of the pre-commit hooks"
   autofix_prs: true
   autoupdate_branch: ""
-  autoupdate_commit_msg: "[pre-commit.ci] pre-commit autoupdate"
+  autoupdate_commit_msg: "chore(pre-commit): update the pre-commit hooks"
   autoupdate_schedule: weekly
   skip: [helmlint, shellcheck, markdown-link-check, commitlint, pyright-new-errors]
   submodules: false
