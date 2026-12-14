@@ -69,6 +69,9 @@ class SmarterWaffleSwitches:
     CONNECTION_LOGGING = "log_connection"
     """Enables logging throughout the smarter.app.connection namespace."""
 
+    CUSTOM_DOMAIN_LOGGING = "log_customdomain"
+    """Enables logging throughout the smarter.app.customdomain namespace."""
+
     DOODLE_LOGGING = "log_doodle"
     """Enables logging throughout the smarter.app.doodle namespace."""
 
@@ -313,6 +316,11 @@ class SmarterWaffleSwitches:
         CONNECTION_LOGGING: SmarterWaffleSwitch(
             name=CONNECTION_LOGGING,
             comment="Enables logging throughout the smarter.app.connection namespace.",
+            default=True,
+        ),
+        CUSTOM_DOMAIN_LOGGING: SmarterWaffleSwitch(
+            name=CUSTOM_DOMAIN_LOGGING,
+            comment="Enables logging throughout the smarter.app.customdomain namespace.",
             default=True,
         ),
         DOODLE_LOGGING: SmarterWaffleSwitch(

@@ -67,6 +67,10 @@ Official website: https://smarter.sh/
 
 - https://blog.smarter.sh/
 
+- https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/
+
+- https://blog.smarter.sh/2026/12/12/smarter-hosting-options/
+
 ## Legal
 
 - https://smarter.sh/privacy

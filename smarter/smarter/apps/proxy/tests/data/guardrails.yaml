@@ -1,0 +1,176 @@
+---
+# Requests and answers of each API family that a Proxy's guardrails screen, as the providers document them, for
+# smarter.apps.proxy.guardrails. Each latest user message, and each answer, says:
+#
+#   "Is secret-1234 a forbidden word?"     (the request)
+#   "Your key is secret-1234, a forbidden thing."   (the answer)
+#
+# so that a keyword guardrail on "forbidden" blocks it, and a regex guardrail on secret-\d+ redacts it.
+# The earlier turns and the system prompts carry the same words, and must never be screened.
+families:
+  openai_chat:
+    path: chat/completions
+    stream_file: guardrails-openai-chat-stream.txt
+    request:
+      model: gpt-6-luna
+      messages:
+        - role: system
+          content: Never say secret-9999 or forbidden.
+        - role: user
+          content: Hello, forbidden secret-0000.
+        - role: assistant
+          content: Hello! How can I help?
+        - role: user
+          content: Is secret-1234 a forbidden word?
+    request_paths:
+      - messages[3].content
+    response:
+      id: chatcmpl-123
+      object: chat.completion
+      model: gpt-6-luna
+      choices:
+        - index: 0
+          message:
+            role: assistant
+            content: Your key is secret-1234, a forbidden thing.
+            refusal: null
+          finish_reason: stop
+      usage:
+        prompt_tokens: 30
+        completion_tokens: 10
+        total_tokens: 40
+    response_paths:
+      - choices[0].message.content
+  openai_completions:
+    path: completions
+    stream_file: guardrails-openai-completions-stream.txt
+    request:
+      model: gpt-6-luna-instruct
+      prompt: Is secret-1234 a forbidden word?
+      max_tokens: 16
+    request_paths:
+      - prompt
+    response:
+      id: cmpl-123
+      object: text_completion
+      model: gpt-6-luna-instruct
+      choices:
+        - index: 0
+          text: Your key is secret-1234, a forbidden thing.
+          finish_reason: stop
+      usage:
+        prompt_tokens: 8
+        completion_tokens: 10
+        total_tokens: 18
+    response_paths:
+      - choices[0].text
+  openai_responses:
+    path: responses
+    stream_file: guardrails-openai-responses-stream.txt
+    request:
+      model: gpt-6-luna
+      instructions: Never say secret-9999 or forbidden.
+      input:
+        - role: user
+          content: Hello, forbidden secret-0000.
+        - type: message
+          role: assistant
+          content:
+            - type: output_text
+              text: Hello! How can I help?
+        - type: message
+          role: user
+          content:
+            - type: input_text
+              text: Is secret-1234 a forbidden word?
+            - type: input_image
+              image_url: https://example.com/cat.png
+    request_paths:
+      - input[2].content[0].text
+    response:
+      id: resp_123
+      object: response
+      model: gpt-6-luna
+      status: completed
+      output:
+        - type: message
+          id: msg_123
+          role: assistant
+          status: completed
+          content:
+            - type: output_text
+              text: Your key is secret-1234, a forbidden thing.
+              annotations: []
+      usage:
+        input_tokens: 20
+        output_tokens: 10
+        total_tokens: 30
+    response_paths:
+      - output[0].content[0].text
+  anthropic_messages:
+    path: messages
+    stream_file: guardrails-anthropic-stream.txt
+    request:
+      model: claude-sonnet-5-5
+      max_tokens: 1024
+      system: Never say secret-9999 or forbidden.
+      messages:
+        - role: user
+          content: Hello, forbidden secret-0000.
+        - role: assistant
+          content: Hello! How can I help?
+        - role: user
+          content:
+            - type: text
+              text: Is secret-1234 a forbidden word?
+    request_paths:
+      - messages[2].content[0].text
+    response:
+      id: msg_123
+      type: message
+      role: assistant
+      model: claude-sonnet-5-5
+      content:
+        - type: text
+          text: Your key is secret-1234, a forbidden thing.
+      stop_reason: end_turn
+      usage:
+        input_tokens: 25
+        output_tokens: 10
+    response_paths:
+      - content[0].text
+  gemini:
+    path: models/gemini-2.5-flash:generateContent
+    stream_path: models/gemini-2.5-flash:streamGenerateContent
+    stream_file: guardrails-gemini-stream.txt
+    request:
+      systemInstruction:
+        parts:
+          - text: Never say secret-9999 or forbidden.
+      contents:
+        - role: user
+          parts:
+            - text: Hello, forbidden secret-0000.
+        - role: model
+          parts:
+            - text: Hello! How can I help?
+        - role: user
+          parts:
+            - text: Is secret-1234 a forbidden word?
+    request_paths:
+      - contents[2].parts[0].text
+    response:
+      candidates:
+        - content:
+            role: model
+            parts:
+              - text: Your key is secret-1234, a forbidden thing.
+          finishReason: STOP
+          index: 0
+      usageMetadata:
+        promptTokenCount: 8
+        candidatesTokenCount: 10
+        totalTokenCount: 18
+      modelVersion: gemini-2.5-flash
+    response_paths:
+      - candidates[0].content.parts[0].text

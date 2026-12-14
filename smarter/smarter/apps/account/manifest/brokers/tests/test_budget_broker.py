@@ -186,6 +186,24 @@ class TestSmarterBudgetBroker(TestSAMBrokerBaseClass):
         data = self.describe(self.broker_for(self.manifest_text(), token_key=key))
         self.assertEqual(len(data["spec"]["resources"]), 3)
 
+    def test_apply_to_an_api_key(self):
+        """Test that a budget attaches to an API key by name, and describe reports it by kind and name."""
+        api_key, _ = SmarterAuthToken.objects.create(
+            user_profile=self.user_profile,
+            name=f"budget_key_{self.hash_suffix}",
+            user=self.admin_user,
+            description="Test API Key",
+        )  # type: ignore
+        self.addCleanup(api_key.delete)
+        text = self.manifest_text() + f"    - kind: SmarterAuthToken\n      name: {api_key.name}\n"
+        self.broker_for(text).apply(self.request, **self.kwargs)
+        budget = Budget.objects.get(name=self.budget_name)
+        locators = set(budget.constraints.values_list("resource_locator", flat=True))  # type: ignore[attr-defined]
+        self.assertIn(api_key.record_locator, locators)
+        data = self.describe(self.broker_for(text))
+        kinds = {(r["kind"], r["name"]) for r in data["spec"]["resources"]}
+        self.assertIn(("SmarterAuthToken", api_key.name), kinds)
+
     def test_unknown_resource(self):
         """Test that a resource that does not exist is refused, and nothing is applied."""
         text = self.manifest_text().replace(self.llmclient.name, "no_such_llmclient")

@@ -4,6 +4,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 from pydantic import SecretStr
 
+from smarter.apps.provider.egress import provider_http_client
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.typing import SmarterDictType
 
@@ -35,6 +36,8 @@ def get_embeddings(vectorstore: VectorstoreMeta) -> Embeddings:
         "chunk_size": embeddings_spec.get("batchSize") or 64,
         # tiktoken's token counting is only right for OpenAI's own models.
         "check_embedding_ctx_length": provider.name.lower() == OPENAI_PROVIDER,
+        # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.provider.egress.
+        "http_client": provider_http_client(),
     }
     if provider.base_url:
         kwargs["base_url"] = provider.base_url

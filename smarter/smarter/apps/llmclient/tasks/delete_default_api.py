@@ -43,7 +43,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from smarter.apps.account.models import Account
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.llmclient.signals import (
     post_delete_default_api,
     pre_delete_default_api,
@@ -55,7 +55,6 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 from .destroy_domain_a_record import destroy_domain_A_record
-from .utils import is_taskable
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]

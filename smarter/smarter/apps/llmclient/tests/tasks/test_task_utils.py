@@ -4,35 +4,16 @@ Test :mod:`smarter.apps.llmclient.tasks.utils`.
 The infrastructure services are mocked: nothing is read or applied.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from smarter.apps.llmclient.tasks.utils import apply_ingress_manifest, is_taskable
+from smarter.apps.llmclient.tasks.utils import apply_ingress_manifest
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 MODULE = "smarter.apps.llmclient.tasks.utils"
 
 
 class TestTaskUtils(SmarterTestBase):
-    """Test is_taskable() and apply_ingress_manifest()."""
-
-    def infrastructure(self, ready=True, dns=True, certificates=True) -> MagicMock:
-        infrastructure = MagicMock()
-        infrastructure.ready = ready
-        infrastructure.dns.ready = dns
-        infrastructure.certificates.ready = certificates
-        return infrastructure
-
-    def test_is_taskable(self):
-        """Test that a request is taskable only when the provider, DNS and certificates are all ready."""
-        for kwargs, expected in (
-            ({}, True),
-            ({"ready": False}, False),
-            ({"dns": False}, False),
-            ({"certificates": False}, False),
-        ):
-            with self.subTest(**kwargs):
-                with patch(f"{MODULE}.infrastructure", self.infrastructure(**kwargs)):
-                    self.assertEqual(is_taskable(), expected)
+    """Test apply_ingress_manifest()."""
 
     def test_apply_ingress_manifest(self):
         """Test that the ingress manifest of a hostname is rendered and applied."""
@@ -42,6 +23,14 @@ class TestTaskUtils(SmarterTestBase):
         manifest = infrastructure.kubernetes.apply_manifest.call_args.args[0]
         self.assertIn("test-llmclient.api.example.com", manifest)
         self.assertNotIn("$domain", manifest)
+
+    def test_a_custom_hosts_cluster_issuer(self):
+        """A custom host's ingress names its custom domain's ClusterIssuer, which answers challenges in its zone."""
+        with patch(f"{MODULE}.infrastructure") as infrastructure:
+            apply_ingress_manifest("support.example.com", cluster_issuer="smarter-local-example.com")
+        manifest = infrastructure.kubernetes.apply_manifest.call_args.args[0]
+        self.assertIn("cert-manager.io/cluster-issuer: smarter-local-example.com", manifest)
+        self.assertIn("secretName: support.example.com-tls", manifest)
 
     def test_cluster_issuer_is_the_dns_domain(self):
         """

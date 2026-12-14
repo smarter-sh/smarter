@@ -23,6 +23,25 @@ A Provider belongs to the platform as a whole, so onboarding one is a platform
 administrator's job: only a superuser may apply or delete a Provider. Every
 account may use the Providers that the platform offers.
 
+Smarter calls the built-in Providers' APIs from its own pods. A Provider at any
+other ``base_url`` is called through the tool worker, which holds no credential
+of the platform's and reaches only public addresses, so its host never needs to
+be on the platform's egress allowlist (:doc:`ADR-038 <../adr/038-tool-isolation-and-egress>`).
+Such a Provider's responses arrive whole: a streamed response through a Proxy
+arrives as one chunk. A Provider whose ``base_url`` is an LLMHost's endpoint, in
+the cluster, is called from Smarter's pods.
+
+
+Usage Reports
+-------------
+
+A Provider's usage reports count every call that Smarter made to it: an LLMClient's model calls, a
+:doc:`Proxy <smarter-proxy>`'s requests, and the :doc:`Guardrails <smarter-guardrail>`' own LLM
+calls, with their tokens and cost, per day, week, month or year, by user, account, Smarter API key,
+model and source. A superuser also sees what the provider itself billed over the same range, read
+from the provider's own cost and usage api with an admin key that a Secret named
+``<provider name>_admin_api_key`` holds, and how much of it Smarter didn't record. See
+:doc:`provider/reports`.
 
 .. note::
 
@@ -44,9 +63,11 @@ Technical Reference
 
    provider/api
    provider/const
+   provider/egress
    provider/management
    provider/manifest
    provider/models
+   provider/reports
    provider/serializers
    provider/services
    provider/signals

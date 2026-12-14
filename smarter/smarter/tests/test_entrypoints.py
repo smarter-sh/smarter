@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import Optional
 from unittest.mock import patch
@@ -404,6 +405,11 @@ class TestApplicationEntryPoints(SmarterTestBase):
 
             self.assertEqual(schedule["prune-journal-blobs"]["task"], prune_journal_blobs.name)
             self.assertEqual(schedule["prune-journal-blobs"]["options"], module.OPERATIONAL)
+            from smarter.lib.journal.tasks.retention import prune_journal_entries
+
+            self.assertEqual(schedule["prune-journal-entries"]["task"], prune_journal_entries.name)
+            self.assertEqual(schedule["prune-journal-entries"]["schedule"], timedelta(days=1))
+            self.assertEqual(schedule["prune-journal-entries"]["options"], module.OPERATIONAL)
             for entry in schedule.values():
                 # the tasks of the Django apps, and of the framework's apps in smarter.lib, e.g. the journal.
                 self.assertTrue(entry["task"].startswith(("smarter.apps.", "smarter.lib.")))

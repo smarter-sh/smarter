@@ -66,14 +66,11 @@ from smarter.apps.account.models import (
     UserProfile,
     get_resolved_user,
 )
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.guardrail.urls import GuardrailReverseNames
-from smarter.apps.llmclient.models import (
-    LLMClient,
-    LLMClientAPIKey,
-    LLMClientCustomDomain,
-)
-from smarter.apps.llmclient.urls import LLMClientReverseNames
+from smarter.apps.llmclient.models import LLMClient, LLMClientAPIKey
 from smarter.apps.llmhost.models import LLMHost
 from smarter.apps.llmhost.urls import LLMHostReverseNames
 from smarter.apps.llmtool.extension.urls import ExtensionReverseNames
@@ -262,7 +259,7 @@ def get_custom_domains(invalidate: bool = False, user_profile: Optional[UserProf
             invalidate,
             user_profile,
         )
-        retval = LLMClientCustomDomain.objects.filter(user_profile__id=user_profile_id).count() or 0
+        retval = CustomDomain.objects.filter(user_profile__id=user_profile_id).count() or 0
         logger.debug("retrieved and cached custom domains count: %s", retval)
         return retval
 
@@ -507,9 +504,9 @@ class MyResourcesView(SmarterAuthenticatedWebView):
                 ),
                 "custom_domains_qty": get_custom_domains(user_profile=user_profile),
                 "custom_domains_url": reverse_if_enabled(
-                    "app_llmclient_enable",
-                    LLMClientReverseNames.namespace,
-                    LLMClientReverseNames.custom_domain_listview,
+                    "app_customdomain_enable",
+                    CustomDomainReverseNames.namespace,
+                    CustomDomainReverseNames.listview,
                 ),
                 "llmhosts_qty": get_llmhosts(user_profile=user_profile),
                 "llmhosts_url": reverse_if_enabled(

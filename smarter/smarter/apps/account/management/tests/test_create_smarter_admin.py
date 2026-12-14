@@ -9,7 +9,8 @@ from django.contrib.auth.models import User
 
 from smarter.apps.account import caching
 from smarter.apps.account.models import Account, UserProfile
-from smarter.common.const import SMARTER_ACCOUNT_NUMBER
+from smarter.common.const import SMARTER_ACCOUNT_NUMBER, SMARTER_ADMIN_ACCOUNT_NAME
+from smarter.common.utils import to_snake_case
 from smarter.lib.drf.models import SmarterAuthToken
 
 from .base import CommandTestBase
@@ -63,6 +64,9 @@ class TestCreateSmarterAdmin(CommandTestBase):
         self.assertTrue(user.is_superuser and user.is_staff)
         profile = UserProfile.objects.get(user=user)
         self.assertEqual(profile.account.account_number, SMARTER_ACCOUNT_NUMBER)
+        # a valid manifest name, which describe Account returns unchanged, as get Account lists it.
+        self.assertEqual(profile.account.name, SMARTER_ADMIN_ACCOUNT_NAME)
+        self.assertEqual(to_snake_case(profile.account.name), profile.account.name)
         self.assertTrue(SmarterAuthToken.objects.filter(user=user).exists())
         # a second run updates the user, but only a new user's password is set.
         self.run_command("create_smarter_admin", username=username, password="new-password")

@@ -34,10 +34,13 @@ replace it, with :func:`~smarter.apps.infrastructure.providers.configure_provide
 importing the platform never reaches the network.
 
 Tests of code that uses :data:`infrastructure` can also patch it where it is used, e.g.
-``patch("smarter.apps.llmclient.tasks.verify_custom_domain.infrastructure")``.
+``patch("smarter.apps.customdomain.tasks.verify_custom_domain.infrastructure")``.
 """
 
 from typing import TYPE_CHECKING
+
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .base import InfrastructureService, refuse_in_unit_tests
 from .certificates import Certificate, CertificateService
@@ -135,8 +138,29 @@ class InfrastructureServices:
         return get_logs()
 
 
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
+
 infrastructure = InfrastructureServices()
 """The platform's infrastructure services."""
+
+
+def is_taskable() -> bool:
+    """
+    Whether the cloud provider and its DNS service are both ready, so a task may use them.
+
+    The Celery tasks that change DNS records, ingresses or certificate issuers, e.g. those of LLMClients and custom
+    domains, call it first, and do nothing when it is False, e.g. in an environment without cloud credentials. Their
+    TLS certificates come from cert-manager, in the cluster, not from the cloud's certificate service.
+
+    :returns: True if the provider and DNS are both ready.
+    """
+    if not infrastructure.ready:
+        logger.info("the cloud provider is not ready. Request is not taskable.")
+        return False
+    if not infrastructure.dns.ready:
+        logger.info("the DNS service is not ready. Request is not taskable.")
+        return False
+    return True
 
 
 __all__ = [
@@ -173,6 +197,7 @@ __all__ = [
     "get_kubernetes",
     "get_logs",
     "get_slack",
+    "is_taskable",
     "infrastructure",
     "refuse_in_unit_tests",
 ]

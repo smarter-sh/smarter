@@ -28,7 +28,7 @@ updates:
       - "javascript"
       - "automated pr"
     schedule:
-      interval: "monthly"
+      interval: "semiannually"
     target-branch: "alpha"
     cooldown:
       default-days: 14

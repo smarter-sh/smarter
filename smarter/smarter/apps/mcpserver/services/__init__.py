@@ -23,7 +23,7 @@ Import them from this package, which names the app's capabilities, rather than f
 
 - :mod:`~smarter.apps.mcpserver.services.status`: the platform's health now, and the cluster as
   the cloud provider sees it.
-- :mod:`~smarter.apps.mcpserver.services.logs`: the last 72 hours of the pod logs.
+- :mod:`~smarter.apps.mcpserver.services.logs`: the last six months of the pod logs.
 - :mod:`~smarter.apps.mcpserver.services.helpdesk`: one user's account and problems, and the
   check of a reply to them.
 - :mod:`~smarter.apps.mcpserver.services.acting_user`: who is chatting with an LLMClient, signed by

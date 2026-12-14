@@ -13,6 +13,7 @@ They render the chart with helm. Run them from the repository's root:
     python -m unittest discover -s helm/charts/smarter/tests
 """
 
+import ast
 import re
 import unittest
 
@@ -28,8 +29,10 @@ from chart_render import (
     workloads,
 )
 
+VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
 WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
+PROVIDER_CONST_PATH = CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "provider" / "const.py"
 
 PROXY_NAME = f"{APP_NAME}-egress-proxy"
 PROXY_URL = f"http://{PROXY_NAME}.{NAMESPACE}.svc.cluster.local:4750"
@@ -70,6 +73,23 @@ def config_file(configmap: str, name: str) -> str:
 
 
 @needs_helm
+def builtin_provider_hosts() -> list[str]:
+    """Return BUILTIN_PROVIDER_HOSTS, read from the provider app's const.py without importing it."""
+    tree = ast.parse(PROVIDER_CONST_PATH.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+        if "BUILTIN_PROVIDER_HOSTS" not in names:
+            continue
+        hosts = []
+        for constant in ast.walk(node.value):
+            if isinstance(constant, ast.Constant) and isinstance(constant.value, str):
+                hosts.append(constant.value)
+        return sorted(hosts)
+    raise AssertionError(f"BUILTIN_PROVIDER_HOSTS is not in {PROVIDER_CONST_PATH}")
+
+
 class TestEgressProxyDisabled(unittest.TestCase):
     """Off by default, the chart renders no proxy, and no pod's requests go through one."""
 
@@ -151,8 +171,46 @@ class TestEgressProxy(unittest.TestCase):
             "raw.githubusercontent.com",
             "sts.us-east-1.amazonaws.com",
             "api.am.example.com",
+            "cdn.example.com",
         ):
             self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_fixed_hosts_of_stage_1(self):
+        """The built-in providers, plugins and Jobs whose hosts stage 1's log found unlisted (#1085)."""
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in (
+            "api.meta.ai",
+            "api.search.brave.com",
+            "api.tavily.com",
+            "wikimedia.org",
+            "www.wikidata.org",
+            "status.aws.amazon.com",
+            "release-assets.githubusercontent.com",
+            "files.slack.com",
+            "deb.debian.org",
+            "awscli.amazonaws.com",
+            "huggingface.co",
+        ):
+            self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_builtin_providers(self):
+        """
+        Every built-in Provider's host, which the app calls itself, is allowed.
+
+        A custom Provider's host is called through the tool worker (ADR-038, decision 1), so the app's list holds only
+        smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS. The test reads that constant from its source: these tests
+        run without Django.
+        """
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in builtin_provider_hosts():
+            with self.subTest(host=host):
+                self.assertIn(f'- "{host}"', acl)
+
+    def test_alloy_collects_its_log(self):
+        """Alloy ships the proxy's log to Loki, with the client pods' addresses, which name the kind of each pod."""
+        values = VALUES_PATH.read_text(encoding="utf-8")
+        self.assertIn("{{ .Values.global.appName }}-egress-proxy,mariadb)", values)
+        self.assertIn('component!=\\"{{ .Values.global.appName }}-egress-proxy\\"', values)
 
     def test_platform_pods_use_the_proxy(self):
         """Every container of each proxied kind sends its requests through the proxy."""
@@ -204,6 +262,49 @@ class TestEgressProxy(unittest.TestCase):
         for host in expected:
             self.assertIn(host, hosts)
         self.assertEqual(len(hosts), len(set(hosts)))
+
+
+@needs_helm
+class TestEgressProxyAvailability(unittest.TestCase):
+    """Issue #1149: the proxy outlives the loss of one node, and of a voluntary disruption."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.documents = render(ENABLED)
+        cls.deployment = workloads(cls.documents)[PROXY_NAME]
+
+    def test_two_replicas_by_default(self):
+        """Global.replicaCount 1 still runs two proxy pods."""
+        self.assertIn("\n  replicas: 2\n", self.deployment)
+
+    def test_min_replicas_is_a_value(self):
+        """EgressProxy.minReplicas raises the floor, and global.replicaCount above it wins."""
+        documents = render({**ENABLED, "egressProxy": {"enabled": True, "minReplicas": 3}})
+        self.assertIn("\n  replicas: 3\n", workloads(documents)[PROXY_NAME])
+        documents = render({**ENABLED, "global": {"replicaCount": 4}})
+        self.assertIn("\n  replicas: 4\n", workloads(documents)[PROXY_NAME])
+
+    def test_spread_over_nodes(self):
+        """Its pods spread over nodes, and still schedule on a one-node cluster."""
+        self.assertIn("topologySpreadConstraints:", self.deployment)
+        self.assertIn("topologyKey: kubernetes.io/hostname", self.deployment)
+        self.assertIn("whenUnsatisfiable: ScheduleAnyway", self.deployment)
+        spread = self.deployment.split("topologySpreadConstraints:", 1)[1].split("containers:", 1)[0]
+        self.assertIn(f'app.kubernetes.io/name: "{PROXY_NAME}"', spread)
+
+    def test_disruption_budget(self):
+        """A PodDisruptionBudget keeps one proxy pod while the others are evicted."""
+        budgets = documents_of_kind(self.documents, "PodDisruptionBudget")
+        budget = budgets[PROXY_NAME]
+        self.assertIn("minAvailable: 1", budget)
+        self.assertIn(f'app.kubernetes.io/name: "{PROXY_NAME}"', budget)
+        self.assertIn(f'app.kubernetes.io/application-group: "{APP_NAME}-egress"', budget)
+
+    def test_no_disruption_budget_when_disabled(self):
+        """Off, the chart renders no budget for it."""
+        documents = render({"workerTools": {"enabled": True}})
+        budgets = documents_of_kind(documents, "PodDisruptionBudget")
+        self.assertNotIn(PROXY_NAME, budgets)
 
 
 @needs_helm

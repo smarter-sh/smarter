@@ -6,4 +6,3 @@ Views
 
    views/history
    views/smarter-chat
-   views/paththrough-chat

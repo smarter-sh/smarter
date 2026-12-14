@@ -32,6 +32,7 @@ from smarter.apps.account.utils.data_export import (
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.journal.context import current_journal_key
 
 from .billing import create_charge
 from .data_exports import create_data_export
@@ -51,6 +52,7 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
     *,
     provider: Optional[str] = None,
     model: Optional[str] = None,
+    journal_key: Optional[str] = None,
 ) -> None:
     """
     Queue :func:`~smarter.apps.account.tasks.billing.create_charge`, which records a charge against a resource.
@@ -65,8 +67,12 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
     :param completion_tokens: The completion's tokens.
     :param total_tokens: All of the tokens.
     :param provider: The LLM provider's name, to price the tokens with ``LLMPrices``.
-    :param model: The LLM's name, to price the tokens with ``LLMPrices``.
+    :param model: The LLM's name, to price the tokens with ``LLMPrices``, which the charge keeps.
+    :param journal_key: The key of the journal entry of the request that made the charge. By default, the current
+        :func:`~smarter.lib.journal.context.journal_context`'s, or None outside one or while the journal is off.
     """
+    if journal_key is None:
+        journal_key = current_journal_key()
     kwargs = {
         "resource_locator": resource_locator,
         "charge_type": charge_type,
@@ -75,6 +81,7 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
         "total_tokens": total_tokens,
         "provider": provider,
         "model": model,
+        "journal_key": journal_key,
     }
     transaction.on_commit(lambda: create_charge.delay(**kwargs))
 

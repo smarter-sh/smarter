@@ -2,7 +2,7 @@
 The operations tools of the platform's pod logs: ``list_log_sources``, ``search_logs`` and ``summarize_log_errors``.
 
 Each tool validates its arguments, calls :mod:`smarter.apps.mcpserver.services.logs`, which reads the
-last 72 hours of the app, the Celery workers, beat and MariaDB from Loki, and formats the lines as
+last six months of the app, the Celery workers, beat and MariaDB from Loki, and formats the lines as
 Markdown. Each query is structured, not LogQL, so the LLM cannot inject a query of its own.
 
 They are staff-only tools of the MCPServer, built on
@@ -89,7 +89,7 @@ class ListLogSourcesTool(StaffTool):
     title = "List log sources"
     description = (
         "List the components and pods that wrote to the logs in the last minutes, from the log store, which "
-        "keeps 72 hours. A component that is missing has written nothing, e.g. because its pods are down. "
+        "keeps six months. A component that is missing has written nothing, e.g. because its pods are down. "
         "Pod names change on every deploy and restart: use them with search_logs' pod argument."
     )
     arguments_model = ListLogSourcesArguments
@@ -186,7 +186,7 @@ class SearchLogsTool(StaffTool):
     name = "search_logs"
     title = "Search pod logs"
     description = (
-        "Search the logs of the platform's pods, from the log store, which keeps 72 hours. Filter by component, "
+        "Search the logs of the platform's pods, from the log store, which keeps six months. Filter by component, "
         "pod, text, a regular expression and the least severe level. Returns the newest matching lines first, "
         "each with its time (UTC), component and pod. With no filters, it returns the latest lines, like tail. "
         "To find what went wrong, start with summarize_log_errors, then search for a signature it returns."

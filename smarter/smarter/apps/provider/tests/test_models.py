@@ -2,12 +2,17 @@
 
 import os
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import requests
 from django.utils import timezone
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.llmtool.plugin.tests.base_classes import (
+    SAFE_HTTP_DNS_PATCH,
+    FakeWebHost,
+    mock_web_host,
+    resolves_to,
+)
 from smarter.apps.provider.models import (
     Provider,
     ProviderModel,
@@ -152,14 +157,24 @@ class TestProviderApiKeys(ProviderTestBase):
         self.assertEqual(self.provider.authorization_header, {"Authorization": "Bearer sk-secret"})
 
     def test_connectivity(self):
-        """Test the connectivity test, without an api key, for a 200, another status, and a network error."""
-        with patch("smarter.apps.provider.models.requests.get", return_value=MagicMock(status_code=200)) as get:
+        """
+        Test the connectivity test, without an api key, for a 200, another status, and a refused host.
+
+        The provider's host is a custom one, so the request goes through the tool runner, to the fake web host.
+        """
+        url = "https://api.example.com/v1/"
+        host = FakeWebHost()
+        host.add_json(url, {"data": []})
+        with mock_web_host(host):
             self.assertTrue(self.provider.test_connectivity())
-        self.assertTrue(get.call_args.args[0].startswith("https://api.example.com/v1/"))
-        with patch("smarter.apps.provider.models.requests.get", return_value=MagicMock(status_code=401)):
+        self.assertEqual(host.requested, [url])
+        self.assertNotIn("Authorization", host.calls[0]["headers"])
+        host.add_json(url, {"error": "no"}, status_code=401)
+        with mock_web_host(host):
             self.assertFalse(self.provider.test_connectivity())
-        with patch("smarter.apps.provider.models.requests.get", side_effect=requests.ConnectionError("down")):
+        with mock_web_host() as refused, patch(SAFE_HTTP_DNS_PATCH, side_effect=resolves_to("10.0.0.5")):
             self.assertFalse(self.provider.test_connectivity())
+        self.assertEqual(refused.requested, [])
         self.provider.base_url = None
         with self.assertRaises(SmarterValueError):
             self.provider.test_connectivity()

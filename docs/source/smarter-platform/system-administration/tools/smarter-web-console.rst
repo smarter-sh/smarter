@@ -175,9 +175,9 @@ day, one at a time. See :mod:`smarter.apps.account.repositories.apply`.
 LLM Provider API Passthrough Tool
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Authors can use the console's LLM Provider API Passthrough Tool to send raw requests directly to any
-configured LLM provider API, with full control over request parameters and immediate visibility into
-raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
+Authors can use the console's LLM Provider API Passthrough Tool to send raw requests to any LLM provider
+API through a :doc:`Proxy </smarter-resources/smarter-proxy>`, in the provider's own format, with full control
+over request parameters and immediate visibility into raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
 and for evaluating new LLM providers.
 
 .. raw:: html
@@ -276,6 +276,19 @@ Django Admin Console
    <img src="https://cdn.smarter.sh/docs/smarter-framework/smarter-web-dashboard/django-admin-console.png"
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Django Admin Console"/>
+
+Reports
+~~~~~~~
+
+The Reports page, the last item of the Workbench section of the sidebar, puts every usage report in one place:
+those of LLMClients, API keys, Custom Domains, LLM tools, Extensions, MCP Clients, Providers, Proxies and the
+Smarter cli. Each report is a card with the question that it answers, in sections such as Costs, People and Health,
+and a search finds one by what you want to know. A kind of resource shows its summary, with every resource of the kind
+that you may read; choose a resource to see the same reports as its own Reports tab. The page also reports
+on accounts, each one's users and usage in a month, leading to its detail: its attributes, resource counts, recent
+activity and usage by month; and on users, banded by account, each with their last sign-in
+and lifetime usage, and leading to their detail: their usage by month and the resources that they own. See
+:doc:`../costs-and-auditing/usage-reports`.
 
 Terminal
 ~~~~~~~~

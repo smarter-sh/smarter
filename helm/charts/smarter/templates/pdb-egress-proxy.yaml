@@ -1,0 +1,27 @@
+# -----------------------------------------------------------------------------------
+# PodDisruptionBudget Manifest for the egress proxy (issue #1149)
+#
+# - Purpose: Keeps one egress proxy pod serving while voluntary disruptions (node drains,
+#   cluster upgrades, node consolidation) evict the others. Every request of the app, the
+#   workers and the Jobs goes through the proxy, AWS's included.
+# - Usage: Managed via Helm, with the proxy (egressProxy.enabled). It does not protect
+#   against involuntary disruptions such as a spot node's loss: the proxy's replicas
+#   (egressProxy.minReplicas) and its spread over nodes do.
+# - Notes: The selector must match the pod labels of deployment-egress-proxy.yaml.
+# -----------------------------------------------------------------------------------
+{{- if .Values.egressProxy.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: "{{ .Values.global.appName }}-egress-proxy"
+  namespace: "{{ .Release.Namespace }}"
+  labels:
+    helm.sh/chart: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+    app.kubernetes.io/name: "{{ .Values.global.appName }}-egress-proxy"
+    app.kubernetes.io/application-group: "{{ .Values.global.appName }}-egress"
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: "{{ .Values.global.appName }}-egress-proxy"
+{{- end }}

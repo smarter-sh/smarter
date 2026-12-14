@@ -8,6 +8,7 @@ Test :mod:`smarter.apps.guardrail.services.strategies.clients`, with a mocked Op
     be documented.
 """
 
+import uuid
 from types import SimpleNamespace
 from unittest import mock
 
@@ -17,10 +18,15 @@ from smarter.apps.guardrail.services.exceptions import (
     GuardrailConfigError,
     GuardrailProviderError,
 )
+from smarter.apps.guardrail.services.strategies import clients as clients_module
 from smarter.apps.guardrail.services.strategies.clients import (
     JUDGE_SYSTEM_MESSAGE,
+    GuardrailUsage,
     OpenAIGuardrailClient,
     default_client_for,
+    metered_usage,
+    metering_guardrail,
+    record_usage,
 )
 from smarter.lib.openai.model_quirks import DEFAULT_TEMPERATURE_ONLY_MODELS
 
@@ -78,6 +84,130 @@ class TestGuardrailClients(GuardrailTestBase):
         # the text under judgement may try to instruct the judge, so the system message forbids it
         self.assertEqual(kwargs["messages"][0], {"role": "system", "content": JUDGE_SYSTEM_MESSAGE})
         self.assertEqual(kwargs["messages"][1], {"role": "user", "content": "prompt"})
+
+    def test_usage_is_metered(self):
+        """The tokens of the judge's and the embeddings' calls are recorded in a metered_usage context only."""
+        client, sdk = self.client()
+        client.provider_name = "test_provider"
+        message = SimpleNamespace(content='{"triggered": false}')
+        judge_usage = SimpleNamespace(prompt_tokens=40, completion_tokens=6, total_tokens=46)
+        sdk.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(message=message)], usage=judge_usage
+        )
+        embed_usage = SimpleNamespace(prompt_tokens=8, total_tokens=8)
+        sdk.embeddings.create.return_value = SimpleNamespace(
+            data=[SimpleNamespace(index=0, embedding=[1.0])], usage=embed_usage
+        )
+        client.judge("prompt", model="test-judge-model")
+        with metered_usage() as meter:
+            client.judge("prompt", model="test-judge-model")
+            client.embed(["a"], model="test-embedding-model")
+        self.assertEqual(
+            meter,
+            [
+                GuardrailUsage("test_provider", "test-judge-model", 40, 6, 46),
+                GuardrailUsage("test_provider", "test-embedding-model", 8, 0, 8),
+            ],
+        )
+
+    def test_record_usage(self):
+        """Missing, empty and non-integer counts are not recorded, and a missing total is the sum."""
+        with metered_usage() as meter:
+            record_usage("p", "m", None)
+            record_usage("p", "m", SimpleNamespace())
+            record_usage("p", "m", mock.MagicMock())
+            record_usage("p", "m", SimpleNamespace(prompt_tokens=3, completion_tokens=2))
+            with metered_usage() as inner:
+                record_usage("p", "inner", SimpleNamespace(prompt_tokens=1))
+        self.assertEqual(meter, [GuardrailUsage("p", "m", 3, 2, 5)])
+        self.assertEqual(inner, [GuardrailUsage("p", "inner", 1, 0, 1)])
+
+    def test_record_usage_stores_the_provider_locator(self):
+        """The Provider's record locator is kept with the call's tokens, which it is charged."""
+        with metered_usage() as meter:
+            record_usage("p", "m", SimpleNamespace(prompt_tokens=3), "provider-test")
+        [usage] = meter
+        self.assertEqual(usage.provider_locator, "provider-test")
+        self.assertEqual(usage.guardrail_locator, "")
+
+    def test_metering_guardrail(self):
+        """The calls in a metering_guardrail context name its Guardrail, and the outer one is restored on exit."""
+        tokens = SimpleNamespace(prompt_tokens=1)
+        with metered_usage() as meter:
+            with metering_guardrail("guardrail-outer"):
+                record_usage("p", "outer", tokens)
+                with metering_guardrail("guardrail-inner"):
+                    record_usage("p", "inner", tokens)
+                record_usage("p", "outer-again", tokens)
+            record_usage("p", "none", tokens)
+        locators = [usage.guardrail_locator for usage in meter]
+        self.assertEqual(locators, ["guardrail-outer", "guardrail-inner", "guardrail-outer", ""])
+
+    def test_metering_guardrail_is_restored_after_an_error(self):
+        """A guardrail whose evaluation raises doesn't name the calls that are made after it."""
+        with metered_usage() as meter:
+            with self.assertRaises(RuntimeError):
+                with metering_guardrail("guardrail-failed"):
+                    raise RuntimeError("the strategy failed")
+            record_usage("p", "m", SimpleNamespace(prompt_tokens=1))
+        self.assertEqual(meter[0].guardrail_locator, "")
+
+    def test_the_client_records_its_provider_locator(self):
+        """The client's judge and embeddings calls are recorded with its Provider's record locator."""
+        client = OpenAIGuardrailClient(api_key="sk-test", provider_name="test_provider", provider_locator="provider-x")
+        sdk = mock.MagicMock()
+        client._client = sdk  # pylint: disable=protected-access
+        message = SimpleNamespace(content='{"triggered": false}')
+        judge_usage = SimpleNamespace(prompt_tokens=40, completion_tokens=6, total_tokens=46)
+        sdk.chat.completions.create.return_value = SimpleNamespace(
+            choices=[SimpleNamespace(message=message)], usage=judge_usage
+        )
+        embed_usage = SimpleNamespace(prompt_tokens=8, total_tokens=8)
+        sdk.embeddings.create.return_value = SimpleNamespace(
+            data=[SimpleNamespace(index=0, embedding=[1.0])], usage=embed_usage
+        )
+        with metered_usage() as meter:
+            with metering_guardrail("guardrail-x"):
+                client.judge("prompt", model="test-judge-model")
+                client.embed(["a"], model="test-embedding-model")
+        self.assertEqual(
+            meter,
+            [
+                GuardrailUsage("test_provider", "test-judge-model", 40, 6, 46, "provider-x", "guardrail-x"),
+                GuardrailUsage("test_provider", "test-embedding-model", 8, 0, 8, "provider-x", "guardrail-x"),
+            ],
+        )
+
+    def test_default_client_for_passes_the_provider_locator(self):
+        """Default_client_for builds the Provider's client with its name and record locator, without calling it."""
+        provider = SimpleNamespace(
+            pk=0,
+            updated_at=f"test-{uuid.uuid4()}",
+            api_key=SimpleNamespace(get_secret=lambda: "sk-test"),
+            base_url=None,
+            name="test_clients_provider",
+            record_locator="provider-test-clients",
+        )
+        cached_before = set(clients_module._clients)  # pylint: disable=protected-access
+        self.addCleanup(self.forget_new_clients, cached_before)
+        g = self.new_guardrail("test_clients_locator", strategy="moderation", config={})
+        with mock.patch(
+            "smarter.apps.provider.models.get_cached_active_provider_for_user", return_value=provider
+        ) as get_provider:
+            client = default_client_for(g)
+        get_provider.assert_called_once()
+        self.assertIsInstance(client, OpenAIGuardrailClient)
+        assert isinstance(client, OpenAIGuardrailClient)
+        self.assertEqual(client.provider_name, "test_clients_provider")
+        self.assertEqual(client.provider_locator, "provider-test-clients")
+
+    @staticmethod
+    def forget_new_clients(cached_before: set[str]) -> None:
+        """Drop the clients that a test cached in default_client_for's cache."""
+        cached = clients_module._clients  # pylint: disable=protected-access
+        for key in list(cached):
+            if key not in cached_before:
+                del cached[key]
 
     def test_judge_system_message_names_no_task(self):
         """

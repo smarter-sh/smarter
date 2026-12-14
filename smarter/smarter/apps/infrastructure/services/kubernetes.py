@@ -225,13 +225,13 @@ class KubernetesService(InfrastructureService):
         """
 
     @abstractmethod
-    def get_resource(self, kind: str, name: str, namespace: str) -> Optional[SmarterDictType]:
+    def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
         Return a resource, or None if it does not exist or the cluster is unavailable.
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The namespace.
+        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
         :returns: The resource, as ``kubectl get -o json`` returns it, or None.
         """
 
@@ -281,8 +281,8 @@ class KubernetesService(InfrastructureService):
         return None
 
     @abstractmethod
-    def delete_resource(self, kind: str, name: str, namespace: str) -> bool:
-        """Delete a resource by name.
+    def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
+        """Delete a resource by name: in a namespace, or, with namespace None, of a cluster-scoped kind.
 
         A resource that does not exist counts as deleted.
         """
@@ -681,18 +681,22 @@ class KubectlKubernetesService(KubernetesService):
         self.send(resource_applied, kinds=manifest_kinds(manifest))
         return None
 
-    def get_resource(self, kind: str, name: str, namespace: str) -> Optional[SmarterDictType]:
+    def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
         Return a resource with ``kubectl get``.
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The namespace.
+        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
         :returns: The resource, or None if it does not exist, kubectl fails, or the cluster is not ready.
         """
         if not self.ready:
             return None
-        return self._kubectl_json("get", kind, name, "-n", namespace, "--ignore-not-found")
+        args = ["get", kind, name]
+        if namespace:
+            args += ["-n", namespace]
+        resource = self._kubectl_json(*args, "--ignore-not-found")
+        return resource
 
     def get_resources(self, resources: list[tuple[str, str]], namespace: str) -> dict[tuple[str, str], SmarterDictType]:
         """
@@ -787,7 +791,7 @@ class KubectlKubernetesService(KubernetesService):
             return None
         return items if isinstance(items, list) else None
 
-    def delete_resource(self, kind: str, name: str, namespace: str) -> bool:
+    def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
         """
         Delete a resource with ``kubectl delete``.
 
@@ -798,15 +802,18 @@ class KubectlKubernetesService(KubernetesService):
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The namespace.
+        :param namespace: The namespace, or None for a cluster-scoped kind, e.g. ``clusterissuer``.
         :returns: True if it was deleted, False if kubectl failed or the cluster is not ready.
         """
         if not self.ready:
             return False
         billable = kind.lower() in BILLABLE_KUBERNETES_KINDS
         resource = self.destroying_resource(f"{RESOURCE_TYPE_PREFIX}.{kind.lower()}", name, name, billable=billable)
+        args = ["delete", kind, name]
+        if namespace:
+            args += ["-n", namespace]
         # --ignore-not-found: a resource that is already gone counts as deleted.
-        result = self._kubectl("delete", kind, name, "-n", namespace, "--ignore-not-found")
+        result = self._kubectl(*args, "--ignore-not-found")
         if result.returncode != 0:
             logger.error(
                 "failed to delete %s %s: %s",
@@ -958,13 +965,13 @@ class InMemoryKubernetesService(KubernetesService):
         """
         self.manifests.append(manifest)
 
-    def get_resource(self, kind: str, name: str, namespace: str) -> Optional[SmarterDictType]:
+    def get_resource(self, kind: str, name: str, namespace: Optional[str]) -> Optional[SmarterDictType]:
         """
         Find one resource of :attr:`items` by its kind, name and namespace.
 
         :param kind: The kind, e.g. ``ingress``.
         :param name: The resource's name.
-        :param namespace: The resource's namespace.
+        :param namespace: The resource's namespace, or None for a cluster-scoped kind.
         :returns: The resource, or None if there is none.
         """
         for item in self._in(kind, namespace):
@@ -1007,13 +1014,13 @@ class InMemoryKubernetesService(KubernetesService):
             return None
         return self._in(kind, namespace)
 
-    def delete_resource(self, kind: str, name: str, namespace: str) -> bool:
+    def delete_resource(self, kind: str, name: str, namespace: Optional[str]) -> bool:
         """
         Remove a resource from :attr:`items`.
 
         :param kind: The kind.
         :param name: The resource's name.
-        :param namespace: The resource's namespace.
+        :param namespace: The resource's namespace, or None for a cluster-scoped kind.
         :returns: True, also for a resource that does not exist, as Kubernetes' delete is idempotent.
         """
         item = self.get_resource(kind, name, namespace)

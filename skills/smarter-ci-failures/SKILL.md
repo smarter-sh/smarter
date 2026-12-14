@@ -57,6 +57,14 @@ failed, is that: list main's rules with `gh api repos/smarter-sh/smarter/rules/b
 the user the command that removes the extra rule (`gh api -X DELETE repos/smarter-sh/smarter/rulesets/<id>`,
 when it is the ruleset's only rule). Never change a ruleset yourself.
 
+The **commitlint** workflow (`.github/workflows/commitlint.yml`, on pull requests) runs
+`npx commitlint --from <base sha> --to <head sha>` over every commit of the pull request, and
+comments the failures on it. Its failures are almost always commits made on GitHub, which skip the
+local hook: Copilot Autofix (`Potential fix for pull request finding '...'`), "Apply suggestions from
+code review", `Update <file>`. Reproduce it locally with the command in `smarter-git-commits`
+("Commits made on GitHub"), read what those commits changed, and write the commands that reword or
+fold them. Never run them.
+
 A shard's failure is either a test failure (`FAILED (failures=…, errors=…)`), or the platform failing
 to start before the tests ran (no `Ran N tests` line: read the shard's setup steps, e.g. migrations,
 `initialize_platform`, or _Install the web console_, which fails when the release that

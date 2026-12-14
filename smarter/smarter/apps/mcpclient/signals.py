@@ -48,10 +48,11 @@ Signal sent when Smarter cannot connect to an MCP server, or fetch its catalog.
 Arguments:
     mcpclient (MCPClient): The MCPClient.
     error (str): A description of the error.
+    repeated (bool): Whether the MCPClient's last connection had failed too. Optional, default False.
 
 Example::
 
-    mcpclient_connection_failed.send(sender=self.__class__, mcpclient=mcpclient, error=str(e))
+    mcpclient_connection_failed.send(sender=self.__class__, mcpclient=mcpclient, error=str(e), repeated=False)
 """
 
 mcpclient_tool_called = Signal()

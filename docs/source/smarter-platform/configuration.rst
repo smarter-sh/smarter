@@ -161,10 +161,12 @@ students see only the resources that it teaches. Every flag defaults to true.
      - Resource kinds
    * - ``SMARTER_APP_CONNECTION_ENABLE``
      - ApiConnection, SqlConnection
+   * - ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``
+     - CustomDomain
    * - ``SMARTER_APP_GUARDRAIL_ENABLE``
      - Guardrail
    * - ``SMARTER_APP_LLMCLIENT_ENABLE``
-     - LLMClient, CustomDomain
+     - LLMClient
    * - ``SMARTER_APP_LLMHOST_ENABLE``
      - LLMHost, LLMHostCompute
    * - ``SMARTER_APP_LLMTOOL_ENABLE``
@@ -222,6 +224,16 @@ not in the database, so it can't be edited in the Django admin.
 Like asynchronous task queue configuration, the Beat scheduler relies on the same message broker as Celery.
 In AWS, Beat keeps its schedule state in Redis with RedBeat (``CELERY_BEAT_SCHEDULER``), so that a restarted Beat pod
 picks up where the last one stopped. Locally it uses Celery's default file-based scheduler.
+
+One schedule has a setting of its own. ``prune_journal_entries`` runs every day and deletes the
+:doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`'s entries that are older than
+``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months (``smarter_settings.platform_journal_retention_months``, a
+positive whole number, 12 by default), and the token charges of their requests. The usage reports of Providers and
+Proxies read both, so this is also how far back their breakdowns reach.
+
+.. code-block:: ini
+
+   SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS=24
 
 6. Helm Chart Configuration
 ---------------------------
@@ -343,7 +355,7 @@ in one place, and each pod receives only the ones that its code uses.
 Every process logs to its standard output, with Python's logging module, configured in ``LOGGING`` in
 `smarter/settings/base/logs.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/settings/base/logs.py>`_.
 There are no log files in the pods. ``SMARTER_LOG_LEVEL`` sets the level. On Kubernetes, the Helm chart's Alloy
-collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for 72 hours
+collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for six months
 (``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``), where the MCPServer's staff tools search it. See
 :doc:`../smarter-framework/smarter-on-kubernetes/operations`. A second handler streams each request's records,
 through Redis, to the web console's server logs and to Smarter Chat's sandbox mode.

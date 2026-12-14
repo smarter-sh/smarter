@@ -26,6 +26,7 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType
 
 
@@ -79,6 +80,7 @@ class ChatDbMixin(AccountMixin):
         "_provider_name",
         "_provider",
         "_prompting_user_profile",
+        "_smarter_api_key",
         "_ready",
     )
 
@@ -120,6 +122,7 @@ class ChatDbMixin(AccountMixin):
         self._provider_name: Optional[str] = kwargs.get("provider_name", None)
         self._provider: Optional[Provider] = kwargs.get("provider", None)
         self._prompting_user_profile: Optional[UserProfile] = kwargs.get("prompting_user_profile", None)
+        self._smarter_api_key: Optional[SmarterAuthToken] = kwargs.get("smarter_api_key", None)
         self._ready: bool = False
         super().__init__(*args, **kwargs)
         session_key = kwargs.get(SMARTER_CHAT_SESSION_KEY_NAME, None)
@@ -252,6 +255,30 @@ class ChatDbMixin(AccountMixin):
         if value is not None and not isinstance(value, UserProfile):
             raise SmarterValueError(f"prompting_user_profile must be a UserProfile or None, got {type(value)}")
         self._prompting_user_profile = value
+
+    @property
+    def smarter_api_key(self) -> Optional[SmarterAuthToken]:
+        """
+        The Smarter API key that authenticated the prompt, which is charged for it too, and whose budgets it must respect.
+
+        :returns: The key, or None for a prompt that no key authenticated, e.g. from the workbench, or to a
+            deployed LLMClient's own host.
+        :rtype: Optional[SmarterAuthToken]
+        """
+        return self._smarter_api_key
+
+    @smarter_api_key.setter
+    def smarter_api_key(self, value: Optional[SmarterAuthToken]) -> None:
+        """
+        Set the Smarter API key that authenticated the prompt.
+
+        :param value: The key, or None.
+        :type value: Optional[SmarterAuthToken]
+        :raises SmarterValueError: If the value is neither a SmarterAuthToken nor None.
+        """
+        if value is not None and not isinstance(value, SmarterAuthToken):
+            raise SmarterValueError(f"smarter_api_key must be a SmarterAuthToken or None, got {type(value)}")
+        self._smarter_api_key = value
 
     @property
     def billed_user_profile(self) -> Optional[UserProfile]:
@@ -579,7 +606,8 @@ class ChatDbMixin(AccountMixin):
             does. The user is :attr:`billed_user_profile`: the LLMClient's owner, or in the web
             console's workbench, the person who is prompting. A plugin's or a tool's charge, whose tokens are the completion's, is
             charged to the tool's own resources only, so that a model call's tokens are counted once for
-            the user and the account.
+            the user and the account. The Smarter API key that authenticated the prompt, if any, is charged
+            with them.
 
         Raises
         ------
@@ -609,6 +637,8 @@ class ChatDbMixin(AccountMixin):
         if charge_user:
             resource_locators.append(billed_user_profile.record_locator)
             resource_locators.append(billed_user_profile.account.record_locator)
+            if self._smarter_api_key is not None:
+                resource_locators.append(self._smarter_api_key.record_locator)
 
         # the same for every charge, so read once rather than per resource locator.
         provider_name = getattr(self, "provider_name", None)

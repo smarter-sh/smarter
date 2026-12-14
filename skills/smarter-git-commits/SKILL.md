@@ -62,6 +62,61 @@ git commit --author="Claude <noreply@anthropic.com>" \
 - When the user asks for the `git add` too, write it as a separate code block.
   List the paths explicitly. Leave out files that don't belong to the change
   (for example, untracked work for another task).
+- **Don't split a change into several commits when one commit's files need
+  another's.** pre-commit stashes unstaged edits to tracked files, but leaves
+  untracked files in place, so mypy checks the new files against the old
+  versions of the files they import, and fails. One split commit failed with
+  22 mypy errors this way: its new `hosts.py`, `tasks/` and tests imported the
+  unstaged `models.py` and `const.py`. Split only along a line that each commit
+  passes on its own, and check that by staging exactly its files and running
+  `pre-commit run` before handing the commands over.
+
+## Commits made on GitHub
+
+The local commitlint hook checks only commits made on the command line. Commits
+made in GitHub's web interface skip it, and GitHub writes their messages itself:
+
+- Copilot Autofix of a CodeQL finding: `Potential fix for pull request finding
+'CodeQL / Information exposure through an exception'`, with a `Co-authored-by:
+Copilot Autofix powered by AI` trailer;
+- "Commit suggestion" in a review: `Apply suggestions from code review`;
+- the web editor: `Update views.py`.
+
+None of these is a conventional commit. The **commitlint** workflow
+(`.github/workflows/commitlint.yml`) checks every commit of a pull request, from
+its base to its head, so one of them fails the pull request with
+`type-empty`, `subject-empty`, and usually `header-max-length` too.
+This happened on smarter-sh/smarter#1218: two Autofix commits, with
+91-character headers, failed it, although every commit written from this skill
+passed.
+
+When the user asks about such a failure:
+
+1. Reproduce it locally over the pull request's range:
+
+   ```console
+   npx --yes -p @commitlint/cli -p @commitlint/config-conventional \
+     -p @commitlint/config-angular -p @commitlint/format \
+     commitlint --from origin/main --to origin/alpha
+   ```
+
+2. Read what each of those commits changed (`git show <sha>`). An Autofix is
+   code that nobody reviewed, so check it against the tests and the skills before
+   giving it a message. On #1218, the Autofix commits replaced the reports'
+   `UsageQueryError` messages, which are written for the user ("The range ends
+   before it starts."), with "Invalid usage query.". That broke a test that asserts
+   the message, logged a user's bad input at ERROR with a traceback
+   (`logger.exception`), and handled the two views differently.
+3. Write, never run, the commands that give each of them a conventional
+   message, or that fold them into the commit they fix. For example, run
+   `git rebase -i origin/main` with `reword` on each of them (or `fixup` onto
+   the commit that introduced the code), then `git push --force-with-lease
+origin alpha`. Force-pushing a shared branch is the user's decision: say that
+   it rewrites the branch.
+
+To prevent it, tell the user to commit such fixes locally, or to replace the
+message that GitHub proposes, if its dialog offers one, with a conventional
+header (e.g. `fix(account): ...`).
 
 ## Subject line
 
@@ -140,6 +195,14 @@ now. A terse four-bullet body has been rejected as "too brief".
 - End with the current status, such as known skips, pre-existing failures, or
   follow-ups.
 - Use good grammar and plain sentences. Add links where they help.
+- **Never write a CI skip token anywhere in the message**, not even when
+  quoting one: `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`,
+  `[actions skip]`, or a `skip-checks: true` trailer. GitHub reads them in the
+  body too, and skips every workflow for the push. As the head of a pull request,
+  such a commit stops its required checks from ever starting, so the pull request
+  can't merge. To describe the token, write "the CI skip tag". Commit messages
+  that explained a skip-tag fix this way once blocked the pull requests of ten
+  repositories at once.
 
 ## Before writing
 

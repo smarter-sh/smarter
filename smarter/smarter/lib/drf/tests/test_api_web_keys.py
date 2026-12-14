@@ -1,0 +1,272 @@
+"""Test the web console's API key manager, :mod:`smarter.lib.drf.api.web.keys`."""
+
+from datetime import date, timedelta
+from datetime import timezone as dt_timezone
+from decimal import Decimal
+from http import HTTPStatus
+
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from smarter.apps.account.models import Budget, Charge, ResourceConstraint
+from smarter.apps.account.models.charge import Actuals
+from smarter.apps.account.tests.factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
+from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.lib import json
+from smarter.lib.drf.api.web.contract import (
+    MAX_EXPIRY_DAYS,
+    MAX_TAG_LENGTH,
+    ApiKeyCreated,
+    ApiKeyItem,
+    ApiKeyList,
+)
+from smarter.lib.drf.api.web.keys import (
+    USAGE_DAYS,
+    key_status,
+    key_usage,
+    may_scope_to,
+    usage_start,
+)
+from smarter.lib.drf.api.web.urls import AuthTokenApiWebReverseNames as WebNames
+from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.typing import SmarterDictType
+
+
+def web_url(name: str, **kwargs) -> str:
+    """The url of one of the manager's routes."""
+    return reverse(f"{WebNames.namespace}:{name}", kwargs=kwargs or None)
+
+
+class TestApiKeyManagerFunctions(TestAccountMixin):
+    """Test the functions that build the manager's models."""
+
+    def test_key_status(self):
+        """A key is expired once its expiry passes, else revoked while inactive, else active."""
+        api_key, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=self.user_profile, user=self.admin_user, name=f"status_{self.hash_suffix}"
+        )
+        self.addCleanup(api_key.delete)
+        now = timezone.now()
+        self.assertEqual(key_status(api_key, now), "active")
+        api_key.is_active = False
+        self.assertEqual(key_status(api_key, now), "revoked")
+        api_key.expiry = now - timedelta(minutes=1)
+        self.assertEqual(key_status(api_key, now), "expired")
+
+    def test_key_usage_fills_every_day(self):
+        """The usage has one entry per day of the window, oldest first, with zeros for days without charges."""
+        today = date(2026, 12, 8)
+        by_day = {
+            today: Actuals(records=2, prompt_tokens=10, completion_tokens=5, total_tokens=15, total_cost=Decimal("0.5"))
+        }
+        usage = key_usage(by_day, today)
+        self.assertEqual(len(usage.days), USAGE_DAYS)
+        self.assertEqual(usage.days[-1].day, today)
+        self.assertEqual(usage.days[0].day, today - timedelta(days=USAGE_DAYS - 1))
+        self.assertEqual(usage.days[0].requests, 0)
+        self.assertEqual((usage.requests, usage.total_tokens, usage.cost), (2, 15, 0.5))
+
+    def test_usage_start_is_local_midnight(self):
+        """The window starts at local midnight, USAGE_DAYS - 1 days ago."""
+        now = timezone.now()
+        start = timezone.localtime(usage_start(now))
+        self.assertEqual((start.hour, start.minute, start.second), (0, 0, 0))
+        self.assertEqual(timezone.localdate(now) - start.date(), timedelta(days=USAGE_DAYS - 1))
+
+    def test_may_scope_to(self):
+        """A key may be scoped to an owned resource that the user may see, and to nothing else."""
+        resource, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=self.user_profile, user=self.admin_user, name=f"resource_{self.hash_suffix}"
+        )
+        self.addCleanup(resource.delete)
+        self.assertTrue(may_scope_to(self.user_profile, resource.record_locator))
+        self.assertFalse(may_scope_to(self.user_profile, "smarterauthtoken-00000000-0000-0000-0000-000000000000"))
+        self.assertFalse(may_scope_to(self.user_profile, self.account.record_locator))
+
+
+class TestApiKeyManagerApi(TestAccountMixin):
+    """Test listing, issuing, revoking, deleting and budgeting keys through the web console's api."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+        self.client.force_login(self.admin_user)
+        self.addCleanup(self.client.logout)
+        self.addCleanup(SmarterAuthToken.objects.filter(user_profile=self.user_profile, name__startswith="mgr_").delete)
+        self.scope_resource, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=self.user_profile, user=self.admin_user, name="mgr_scope_resource"
+        )
+        self.budget = Budget.objects.create(name=f"mgr_budget_{self.hash_suffix}", periodic_limit=Decimal("25"))
+        self.addCleanup(self.budget.delete)
+
+    def create(self, **body) -> ApiKeyCreated:
+        """Issue a key through the api."""
+        response = self.client.post(web_url(WebNames.keys), data=json.dumps(body), content_type="application/json")
+        self.assertEqual(response.status_code, HTTPStatus.CREATED, response.content)
+        return ApiKeyCreated.model_validate(response.json())
+
+    def test_paths(self):
+        """The manager's routes are under the API key endpoints."""
+        self.assertEqual(web_url(WebNames.keys), "/api/web/authtoken/keys/")
+
+    def test_issue_a_scoped_key_with_an_expiry(self):
+        """An issued key's token is returned once, and the key is scoped and expires as asked."""
+        created = self.create(
+            name="mgr_issued",
+            description="for a notebook",
+            expiresInDays=30,
+            resourceScope=self.scope_resource.record_locator,
+        )
+        self.assertTrue(created.token.startswith(created.api_key.prefix))
+        api_key = SmarterAuthToken.objects.get(key_id=created.api_key.key_id)
+        self.assertEqual(api_key.resource_scope, self.scope_resource.record_locator)
+        self.assertTrue(api_key.validate_token(created.token))
+        self.assertIsNotNone(api_key.expiry)
+        self.assertEqual(created.api_key.status, "active")
+        self.assertEqual(len(created.api_key.usage.days), USAGE_DAYS)
+
+    def test_issue_a_key_with_tags_annotations_and_a_last_day(self):
+        """A key keeps its tags and annotations, and expiresOn makes it expire at the end of that day, UTC."""
+        last_day = timezone.now().date() + timedelta(days=10)
+        created = self.create(
+            name="mgr_tagged",
+            tags=[" team-data ", "notebook", "notebook", ""],
+            annotations={"acme.com/cost-center": "4410"},
+            expiresOn=last_day.isoformat(),
+        )
+        self.assertEqual(created.api_key.tags, ["team-data", "notebook"])
+        self.assertEqual(created.api_key.annotations, {"acme.com/cost-center": "4410"})
+        api_key = SmarterAuthToken.objects.get(key_id=created.api_key.key_id)
+        self.assertEqual(api_key.tags, ["team-data", "notebook"])
+        self.assertEqual(api_key.annotations, {"acme.com/cost-center": "4410"})
+        expiry = api_key.expiry.astimezone(dt_timezone.utc)
+        self.assertEqual(expiry.date(), last_day + timedelta(days=1))
+        self.assertEqual((expiry.hour, expiry.minute), (0, 0))
+        listed = ApiKeyList.model_validate(self.client.get(web_url(WebNames.keys)).json())
+        items = {item.key_id: item for item in listed.objects}
+        self.assertEqual(items[created.api_key.key_id].annotations, {"acme.com/cost-center": "4410"})
+
+    def test_invalid_expiry_tags_and_annotations(self):
+        """Two expiries, a past or too distant last day, a long tag and an invalid annotation key are 400."""
+        today = timezone.now().date()
+        bodies: list[SmarterDictType] = [
+            {"name": "mgr_two_expiries", "expiresInDays": 3, "expiresOn": (today + timedelta(days=3)).isoformat()},
+            {"name": "mgr_past", "expiresOn": (today - timedelta(days=2)).isoformat()},
+            {"name": "mgr_distant", "expiresOn": (today + timedelta(days=MAX_EXPIRY_DAYS + 5)).isoformat()},
+            {"name": "mgr_long_tag", "tags": ["x" * (MAX_TAG_LENGTH + 1)]},
+            {"name": "mgr_bad_annotation", "annotations": {"not a key!": "value"}},
+        ]
+        for body in bodies:
+            with self.subTest(name=body["name"]):
+                response = self.client.post(
+                    web_url(WebNames.keys), data=json.dumps(body), content_type="application/json"
+                )
+                self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, response.content)
+        self.assertFalse(SmarterAuthToken.objects.filter(name="mgr_bad_annotation").exists())
+
+    def test_list_by_scope_with_usage_and_budgets(self):
+        """The list has the scope's keys, their usage and budgets, and the budgets that may be attached."""
+        created = self.create(name="mgr_listed", resourceScope=self.scope_resource.record_locator)
+        self.create(name="mgr_unscoped")
+        api_key = SmarterAuthToken.objects.get(key_id=created.api_key.key_id)
+        self.budget.attach(api_key)
+        charge = Charge.objects.create(
+            resource_locator=api_key.record_locator,
+            charge_type="prompt_completion",
+            prompt_tokens=7,
+            completion_tokens=3,
+            total_tokens=10,
+            total_cost=Decimal("0.25"),
+        )
+        self.addCleanup(charge.delete)
+        response = self.client.get(web_url(WebNames.keys), {"scope": self.scope_resource.record_locator})
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        listed = ApiKeyList.model_validate(response.json())
+        self.assertEqual([item.name for item in listed.objects], ["mgr_listed"])
+        item = listed.objects[0]
+        self.assertTrue(item.can_manage)
+        self.assertEqual((item.usage.requests, item.usage.total_tokens), (1, 10))
+        self.assertEqual(item.usage.days[-1].cost, 0.25)
+        self.assertEqual([budget.name for budget in item.budgets], [self.budget.name])
+        self.assertIn(self.budget.name, [budget.name for budget in listed.budgets])
+        self.assertTrue(listed.can_create)
+        self.assertEqual(listed.usage_days, USAGE_DAYS)
+
+    def test_list_one_key(self):
+        """The list is narrowed to one key by its public identifier, and to none by a malformed one."""
+        created = self.create(name="mgr_one")
+        self.create(name="mgr_other")
+        listed = ApiKeyList.model_validate(
+            self.client.get(web_url(WebNames.keys), {"key": created.api_key.key_id}).json()
+        )
+        self.assertEqual([item.name for item in listed.objects], ["mgr_one"])
+        listed = ApiKeyList.model_validate(self.client.get(web_url(WebNames.keys), {"key": "not-a-uuid"}).json())
+        self.assertEqual(listed.objects, [])
+
+    def test_revoke_and_activate(self):
+        """A key is revoked, and activated again."""
+        created = self.create(name="mgr_revoked")
+        url = web_url(WebNames.key, key_id=created.api_key.key_id)
+        response = self.client.patch(url, data=json.dumps({"isActive": False}), content_type="application/json")
+        self.assertEqual(ApiKeyItem.model_validate(response.json()).status, "revoked")
+        response = self.client.patch(url, data=json.dumps({"isActive": True}), content_type="application/json")
+        self.assertEqual(ApiKeyItem.model_validate(response.json()).status, "active")
+
+    def test_attach_and_detach_a_budget(self):
+        """A budget is attached to a key, and detached."""
+        created = self.create(name="mgr_budgeted")
+        url = web_url(WebNames.key_budget, key_id=created.api_key.key_id, budget_id=self.budget.pk)
+        item = ApiKeyItem.model_validate(self.client.post(url).json())
+        self.assertEqual([budget.name for budget in item.budgets], [self.budget.name])
+        self.assertEqual(item.budgets[0].periodic_limit, 25.0)
+        item = ApiKeyItem.model_validate(self.client.delete(url).json())
+        self.assertEqual(item.budgets, [])
+
+    def test_delete_detaches_budgets(self):
+        """Deleting a key deletes it, and detaches its budgets."""
+        created = self.create(name="mgr_deleted")
+        api_key = SmarterAuthToken.objects.get(key_id=created.api_key.key_id)
+        self.budget.attach(api_key)
+        response = self.client.delete(web_url(WebNames.key, key_id=created.api_key.key_id))
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertFalse(SmarterAuthToken.objects.filter(key_id=created.api_key.key_id).exists())
+        self.assertFalse(ResourceConstraint.objects.filter(resource_locator=api_key.record_locator).exists())
+
+    def test_invalid_requests(self):
+        """Invalid bodies are 400, a scope that isn't the user's is 403, and an unknown key or budget is 404."""
+        response = self.client.post(web_url(WebNames.keys), data="not json", content_type="application/json")
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        body = json.dumps({"name": "mgr_bad_scope", "resourceScope": self.account.record_locator})
+        response = self.client.post(web_url(WebNames.keys), data=body, content_type="application/json")
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        unknown = "00000000-0000-0000-0000-000000000000"
+        url = web_url(WebNames.key, key_id=unknown)
+        self.assertEqual(self.client.delete(url).status_code, HTTPStatus.NOT_FOUND)
+        response = self.client.patch(url, data=json.dumps({"isActive": False}), content_type="application/json")
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+        created = self.create(name="mgr_invalid")
+        url = web_url(WebNames.key, key_id=created.api_key.key_id)
+        response = self.client.patch(url, data=json.dumps({"isActive": "x"}), content_type="application/json")
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        url = web_url(WebNames.key_budget, key_id=created.api_key.key_id, budget_id=0)
+        self.assertEqual(self.client.post(url).status_code, HTTPStatus.NOT_FOUND)
+        self.assertEqual(self.client.delete(url).status_code, HTTPStatus.NOT_FOUND)
+
+    def test_only_administrators_issue_keys(self):
+        """A user who doesn't administer their account may not issue a key, and can't manage others' keys."""
+        user, account, user_profile = mortal_user_factory()
+        self.addCleanup(factory_account_teardown, user=user, account=account, user_profile=user_profile)
+        client = Client()
+        client.force_login(user)
+        self.addCleanup(client.logout)
+        body = json.dumps({"name": "mgr_mortal"})
+        response = client.post(web_url(WebNames.keys), data=body, content_type="application/json")
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        listed = ApiKeyList.model_validate(client.get(web_url(WebNames.keys)).json())
+        self.assertFalse(listed.can_create)
+        for item in listed.objects:
+            self.assertFalse(item.can_manage)

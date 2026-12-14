@@ -47,8 +47,11 @@ from smarter.apps.account.auth.login_audit import LoginFailure, login_identity
 from smarter.apps.account.models import User, UserProfile
 from smarter.apps.infrastructure.exceptions import SmarterInfrastructureError
 from smarter.apps.infrastructure.services import infrastructure
-from smarter.apps.infrastructure.services.logs import LOG_RETENTION, LogQuery
+from smarter.apps.infrastructure.services.logs import LogQuery
 from smarter.lib.journal.models import SAMJournal
+
+SIGN_IN_PERIOD = timedelta(hours=72)
+"""How far back a snapshot reads failed sign-ins: the recent ones that explain a problem today, not the log store's whole retention."""
 
 MAX_FAILED_REQUESTS = 15
 """The most failed requests that a snapshot lists, newest first."""
@@ -240,7 +243,7 @@ def failed_sign_ins(snapshot: SupportSnapshot) -> None:
     """
     identity = login_identity(snapshot.email)
     query = LogQuery.last(
-        LOG_RETENTION,
+        SIGN_IN_PERIOD,
         components=("smarter",),
         contains=(f"identity={identity}",),
         limit=MAX_SIGN_IN_LINES,
@@ -386,6 +389,7 @@ def hints(snapshot: SupportSnapshot) -> list[str]:
 
 
 __all__ = [
+    "SIGN_IN_PERIOD",
     "AccountState",
     "FailedRequest",
     "SupportSnapshot",

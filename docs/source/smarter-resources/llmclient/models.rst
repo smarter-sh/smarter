@@ -8,8 +8,6 @@ Models
    models/llmclient-helper
    models/llmclient
    models/llmclient-api-key
-   models/llmclient-custom-domain
-   models/custom-domain-dns
    models/llmclient-extensions
    models/llmclient-guardrails
    models/llmclient-mcpclients

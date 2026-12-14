@@ -29,6 +29,7 @@ from smarter.apps.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.models import CustomDomainDNS
 from smarter.apps.dashboard.admin import (
     DELETE_ERRORS_ATTRIBUTE,
     SITE_HEADER,
@@ -55,11 +56,7 @@ from smarter.apps.dashboard.models import EmailContactList
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.infrastructure.models import InfrastructureResource
-from smarter.apps.llmclient.models import (
-    LLMClient,
-    LLMClientCustomDomainDNS,
-    LLMClientGuardrails,
-)
+from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.apps.orchestrator.models import OrchestrationStep
 from smarter.lib.drf.models import SmarterAuthToken
 
@@ -333,7 +330,7 @@ class TestDashboardAdmin(TestAccountMixin):
         for model in (EmailContactList, LogEntry):
             with self.subTest(model=model.__name__):
                 self.assertFalse(site._registry[model].has_module_permission(staff_request))  # pylint: disable=W0212
-        read_only_models: tuple[type[models.Model], ...] = (LogEntry, InfrastructureResource, LLMClientCustomDomainDNS)
+        read_only_models: tuple[type[models.Model], ...] = (LogEntry, InfrastructureResource, CustomDomainDNS)
         for read_only_model in read_only_models:
             model_admin = site._registry[read_only_model]  # pylint: disable=protected-access
             with self.subTest(model=read_only_model.__name__):

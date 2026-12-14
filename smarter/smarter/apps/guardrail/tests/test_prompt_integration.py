@@ -14,6 +14,7 @@ response to a blocked message.
 
 import secrets
 import time
+from types import SimpleNamespace
 from unittest import mock
 
 from openai.types.chat.chat_completion import ChatCompletion, Choice
@@ -33,8 +34,14 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     BLOCKED_MESSAGE_PLACEHOLDER,
     OpenAICompatibleHarness,
 )
+from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
 
-from .base_classes import GuardrailTestBase, get_test_data
+from .base_classes import (
+    FakeGuardrailClient,
+    GuardrailTestBase,
+    fake_client,
+    get_test_data,
+)
 
 PROMPTS = get_test_data("prompts.yaml")
 SYSTEM_ROLE = "You are a helpful assistant."
@@ -42,6 +49,8 @@ CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compat
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
+JOURNAL_IS_ENABLED_PATCH = "smarter.apps.guardrail.services.charges.journal_is_enabled"
+JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 
 
 def completion(content: str) -> ChatCompletion:
@@ -58,7 +67,9 @@ def completion(content: str) -> ChatCompletion:
     )
 
 
-class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
+class TestGuardrailPromptIntegration(
+    GuardrailTestBase, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin, TestJournalQueuedTasksMixin
+):
     """Test the protection of prompts by guardrails."""
 
     llmclient: LLMClient
@@ -241,3 +252,85 @@ class TestGuardrailPromptIntegration(GuardrailTestBase, TestAccountQueuedTasksMi
         self.assertNotIn("jane.doe@example.com", sent)
         reply = response.get("body", response) if isinstance(response, dict) else response
         self.assertNotIn("jane.doe@example.com", str(reply))
+
+    def judge_client(self) -> FakeGuardrailClient:
+        """A fake LLM judge client whose calls record their usage, as the real client's do."""
+        usage = SimpleNamespace(prompt_tokens=40, completion_tokens=6, total_tokens=46)
+        client = FakeGuardrailClient(usage=usage, provider_locator=JUDGE_PROVIDER_LOCATOR)
+        return client
+
+    def attach_judge(self, name: str, stage: str) -> Guardrail:
+        """Attach a blocking LLM judge guardrail, which runs first, to the LLMClient, for this test."""
+        judge = self.new_guardrail(
+            name,
+            stage=stage,
+            strategy="llm_judge",
+            config={"judgePrompt": "Judge {text}"},
+            threshold=0.8,
+            priority=0,
+            message="The judge blocked it.",
+        )
+        LLMClientGuardrails.objects.create(llmclient=self.llmclient, guardrail=judge)
+        return judge
+
+    def charged_locators(self) -> list[str]:
+        """The resource locators of the charges that were queued, in order."""
+        charges = self.account_calls("create_charge")
+        locators = [charge["resource_locator"] for charge in charges]
+        return locators
+
+    def test_input_guardrail_calls_are_charged_when_blocked(self):
+        """An input guardrail's LLM call is charged with the LLMClient and the billed user, though it blocks."""
+        judge = self.attach_judge("test_prompt_charged_input_judge", "input")
+        provider = self.provider("a forbidden question")
+        billed = self.non_admin_user_profile
+        provider.prompting_user_profile = billed
+        with fake_client(self.judge_client()), mock.patch(JOURNAL_IS_ENABLED_PATCH, return_value=False):
+            with self.assertRaises(GuardrailBlockedError) as cm:
+                provider.handle_input_guardrails()
+        self.assertEqual(cm.exception.message, "The judge blocked it.")
+        expected = [
+            judge.record_locator,
+            JUDGE_PROVIDER_LOCATOR,
+            self.llmclient.record_locator,
+            billed.record_locator,
+            billed.account.record_locator,
+        ]
+        self.assertEqual(self.charged_locators(), expected)
+
+    def test_output_guardrail_calls_are_charged_when_blocked(self):
+        """An output guardrail's LLM call is charged with the LLMClient and the billed user, though it blocks."""
+        judge = self.attach_judge("test_prompt_charged_output_judge", "output")
+        provider = self.provider(PROMPTS["benign"])
+        billed = self.non_admin_user_profile
+        provider.prompting_user_profile = billed
+        with fake_client(self.judge_client()), mock.patch(JOURNAL_IS_ENABLED_PATCH, return_value=False):
+            provider.handle_input_guardrails()
+            # the input stage has no LLM guardrail, so it charges nothing.
+            self.assertEqual(self.charged_locators(), [])
+            response = provider.handle_output_guardrails(completion("a forbidden reply"))
+        self.assertEqual(response.choices[0].message.content, "The judge blocked it.")
+        expected = [
+            judge.record_locator,
+            JUDGE_PROVIDER_LOCATOR,
+            self.llmclient.record_locator,
+            billed.record_locator,
+            billed.account.record_locator,
+        ]
+        self.assertEqual(self.charged_locators(), expected)
+
+    def test_guardrail_calls_are_journaled_with_their_charges(self):
+        """While the journal is on, the charges of a guardrail's call carry the key of its journal entry."""
+        self.attach_judge("test_prompt_journaled_judge", "input")
+        provider = self.provider("a forbidden question")
+        provider.prompting_user_profile = self.non_admin_user_profile
+        with fake_client(self.judge_client()), mock.patch(JOURNAL_IS_ENABLED_PATCH, return_value=True):
+            with self.assertRaises(GuardrailBlockedError):
+                provider.handle_input_guardrails()
+        delay = self.journal_tasks["create_journal_entry"].delay
+        delay.assert_called_once()
+        entry = delay.call_args.args[0]
+        charges = self.account_calls("create_charge")
+        self.assertEqual(len(charges), 5)
+        for charge in charges:
+            self.assertEqual(charge["journal_key"], entry["key"])

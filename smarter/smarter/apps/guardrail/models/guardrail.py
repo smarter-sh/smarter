@@ -12,6 +12,7 @@ Guardrail models.
     be documented.
 """
 
+from django.conf import settings
 from django.db import models
 
 from smarter.apps.account.models import (
@@ -97,6 +98,16 @@ class GuardrailDisposition(models.TextChoices):
     ERROR = "error", "Error"
 
 
+AWAITING_REVIEW = (GuardrailDisposition.FLAGGED, GuardrailDisposition.ESCALATED)
+"""The dispositions of events that await review, and are kept until they are reviewed."""
+
+
+def awaiting_review() -> models.Q:
+    """The condition of the :class:`GuardrailEvent` rows that await review: flagged or escalated, and not reviewed."""
+    retval = models.Q(disposition__in=AWAITING_REVIEW, reviewed=False)
+    return retval
+
+
 class Guardrail(MetaDataWithOwnershipModel):
     """
     A guardrail: a protection of LLM prompts.
@@ -174,6 +185,9 @@ class GuardrailEvent(TimestampedModel):
     """
     A guardrail that triggered, or failed to run, on a prompt.
 
+    The prompt is an LLMClient's (``llmclient`` and ``session_key``), or a request that a Proxy relayed
+    (``proxy``, and the caller's ``account`` and API key's ``key_id``).
+
     Events are the audit trail of guardrails: flagged and escalated events await review in the
     Smarter admin. For the pii and secrets categories, ``excerpt`` is masked, so that the
     event does not store the personal data or secret that the guardrail detected.
@@ -195,6 +209,27 @@ class GuardrailEvent(TimestampedModel):
         related_name="guardrail_events",
     )
     session_key = models.CharField(max_length=255, blank=True, null=True, help_text="The prompt's session key.")
+    proxy = models.ForeignKey(
+        "proxy.Proxy",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="guardrail_events",
+        help_text="The Proxy whose relayed request or answer triggered the guardrail, if any.",
+    )
+    account = models.ForeignKey(
+        "account.Account",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The account of the Proxy's caller, which was charged for the request.",
+    )
+    key_id = models.UUIDField(
+        null=True,
+        blank=True,
+        help_text="The key_id of the Smarter API key that sent the Proxy's request, or null, e.g. for the web console.",
+    )
     stage = models.CharField(max_length=16, choices=GuardrailStage)
     category = models.CharField(max_length=32, choices=GuardrailCategory)
     strategy = models.CharField(max_length=16, choices=GuardrailStrategy)
@@ -209,12 +244,24 @@ class GuardrailEvent(TimestampedModel):
     rationale = models.TextField(blank=True, null=True)
     error = models.TextField(blank=True, null=True, help_text="Why the guardrail failed to run, if it did.")
     reviewed = models.BooleanField(default=False)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who marked the event as reviewed, or null, e.g. if it was reviewed before this was recorded.",
+    )
+    reviewed_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the event was marked as reviewed, or null."
+    )
 
     def __str__(self) -> str:
         return f"{self.guardrail_name} {self.stage} {self.disposition}"
 
 
 __all__ = [
+    "AWAITING_REVIEW",
     "Guardrail",
     "GuardrailAction",
     "GuardrailCategory",
@@ -223,4 +270,5 @@ __all__ = [
     "GuardrailMode",
     "GuardrailStage",
     "GuardrailStrategy",
+    "awaiting_review",
 ]

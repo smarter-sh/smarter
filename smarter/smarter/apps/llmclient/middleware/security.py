@@ -4,9 +4,10 @@ import fnmatch
 from typing import Optional
 from urllib.parse import urlparse
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.middleware.security import SecurityMiddleware as DjangoSecurityMiddleware
 
+from smarter.apps.proxy.middleware import PROXY_ID_ATTRIBUTE
 from smarter.common.conf import smarter_settings
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.common.utils import mask_url_query
@@ -15,6 +16,11 @@ from smarter.lib.django import waffle
 from smarter.lib.django.http.shortcuts import (
     SmarterHttpResponseBadRequest,
     SmarterHttpResponseServerError,
+)
+from smarter.lib.django.middleware.sensitive_files import (
+    AsyncGetResponseCallable,
+    GetResponseCallable,
+    SmarterBlockSensitiveFilesMiddleware,
 )
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -64,11 +70,17 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
     4. **Allowed Hosts:**
        Requests matching any pattern in ``smarter_settings.allowed_hosts`` are allowed.
 
-    5. **LLMClient Domains:**
-       Requests where the host matches a deployed LLMClient’s domain are allowed.
+    5. **Resource hosts:**
+       Requests for a Proxy's custom host, which
+       :class:`~smarter.apps.proxy.middleware.SmarterProxyCustomHostMiddleware` resolved, are allowed.
+
+       Requests where the host matches a deployed LLMClient’s domain are allowed too.
 
     6. **Fallback:**
-       All other requests are rejected with a ``400 Bad Request`` response.
+       All other requests are rejected with a ``400 Bad Request`` response. A rejected request for a
+       sensitive path counts toward the throttle of
+       :class:`~smarter.lib.django.middleware.sensitive_files.SmarterBlockSensitiveFilesMiddleware`,
+       and a throttled client gets its ``429`` instead.
 
     **Example Usage:**
 
@@ -80,6 +92,12 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
              ...
          ]
     """
+
+    def __init__(self, get_response: GetResponseCallable | AsyncGetResponseCallable):
+        super().__init__(get_response)
+        # the sensitive-files middleware's throttle, which comes after this middleware, also counts
+        # the probes that this one rejects: see process_request.
+        self.probe_throttle = SmarterBlockSensitiveFilesMiddleware(get_response)
 
     def __call__(self, request):
 
@@ -103,13 +121,41 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
+    def is_resource_host(self, request: HttpRequest, host: str, masked_url: str) -> bool:
+        """
+        Whether the request's host is a resource's own: a Proxy's custom host, or a deployed LLMClient's host.
+
+        :class:`~smarter.apps.proxy.middleware.SmarterProxyCustomHostMiddleware`, which comes before this one,
+        resolved a Proxy's custom host. An LLMClient's host is resolved here.
+
+        FIX NOTE: this is ham fisted and should be refactored. we shouldn't need to instantiate a
+        LLMClientHelper object just to check if the host is a domain for a deployed LLMClient.
+
+        :param request: The request.
+        :param host: The request's host.
+        :param masked_url: The request's url, with its query string masked, for the log.
+        :returns: True if a Proxy or an LLMClient answers the host.
+        """
+        if getattr(request, PROXY_ID_ATTRIBUTE, None) is not None:
+            logger.debug("%s is the custom host of a Proxy", host)
+            return True
+        logger.debug(
+            "instantiating LLMClientHelper() for url: %s",
+            masked_url,
+        )
+        llmclient: Optional[LLMClient] = get_cached_llmclient_by_request(request=request)
+        if llmclient is not None:
+            logger.info("verified %s, a url of the LLMClient %s", masked_url, llmclient.name)
+            return True
+        return False
+
     def process_request(self, request: HttpRequest):
         """
         Allow the request, or reject it with a 400 response if its host is not one Smarter serves.
 
         When the ``ENABLE_MIDDLEWARE_SECURITY`` switch is on, a request passes if its path is a health
         check, its host is an internal IP address or a local host, it is an ACME challenge, its host
-        matches ``smarter_settings.allowed_hosts``, or it resolves to an LLMClient.
+        matches ``smarter_settings.allowed_hosts``, it is a Proxy's custom host, or it resolves to an LLMClient.
 
         :param request: The HTTP request.
         :returns: None to let the request continue, a 400 response for a rejected host, or a 500 response
@@ -212,25 +258,33 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
                 )
                 return None
 
-        # 6.) If the host is a domain for a deployed LLMClient, allow it to pass through
-        #     FIX NOTE: this is ham fisted and should be refactored. we shouldn't need
-        #     to instantiate a LLMClientHelper object just to check if the host is a domain
-        #     for a deployed LLMClient.
+        # 6.) If the host is a Proxy's custom host, or a deployed LLMClient's, allow it to pass through
         # ---------------------------------------------------------------------
-        logger.debug(
-            "instantiating LLMClientHelper() for url: %s",
-            masked_url,
-        )
-        llmclient: Optional[LLMClient] = get_cached_llmclient_by_request(request=request)
-        if llmclient is not None:
-            logger.info("verified %s, a url of the LLMClient %s", masked_url, llmclient.name)
+        if self.is_resource_host(request, host, masked_url):
             return None
 
         # ---------------------------------------------------------------------
         # End of the road. Reject the request with a 400 Bad Request response.
         # ---------------------------------------------------------------------
+        return self.reject(request, masked_url)
+
+    def reject(self, request: HttpRequest, masked_url: str) -> HttpResponse:
+        """
+        Reject a request for a host that Smarter doesn't serve.
+
+        Most are scanners probing an LLMClient's host for other paths, e.g. ``/wp-json/`` or ``/.env``,
+        hundreds at a time: a sensitive path counts toward the same throttle as on the platform's own
+        hosts, and a throttled client gets its ``429``.
+
+        :param request: The request.
+        :param masked_url: The request's url, with its query string masked, for the log.
+        :returns: The ``429`` if the client is throttled, otherwise a ``400``.
+        """
+        throttled = self.probe_throttle.throttle_rejected_request(request)
+        if throttled is not None:
+            return throttled
+
         # a rejected request is the client's error, a 4xx, which Django logs as a warning too ("Bad Request: ...").
-        # Most are scanners probing an LLMClient's host for other paths, e.g. /wp-json/ or /.env.
         logger.warning("%s failed security tests.", masked_url)
         return SmarterHttpResponseBadRequest(
             request=request, error_message="SecurityMiddleware() Bad Request (400) - Invalid Hostname."

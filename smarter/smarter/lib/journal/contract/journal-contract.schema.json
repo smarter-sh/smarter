@@ -153,6 +153,13 @@
       "additionalProperties": false,
       "description": "A journal entry: a :class:`smarter.lib.journal.models.SAMJournal` row.\n\nIts fields are exactly the row's fields, so extra fields are forbidden. It is built from the row by\n:meth:`from_model`.",
       "properties": {
+        "api_key_locator": {
+          "default": "",
+          "description": "SAMJournal.api_key_locator: the record locator of the Smarter API key that authenticated it.",
+          "maxLength": 255,
+          "title": "Api Key Locator",
+          "type": "string"
+        },
         "command": {
           "description": "SAMJournal.command.",
           "enum": [
@@ -173,7 +180,8 @@
             "validate",
             "whoami",
             "resources",
-            "documents"
+            "documents",
+            "passthrough"
           ],
           "title": "Command",
           "type": "string"
@@ -192,6 +200,20 @@
           "description": "SAMJournal.created_at.",
           "title": "Created At"
         },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SAMJournal.duration_ms: how long the request took, or null if it isn't known.",
+          "title": "Duration Ms"
+        },
         "key": {
           "description": "SAMJournal.key, the entry's primary key.",
           "pattern": "^[a-f0-9]{64}$",
@@ -201,6 +223,13 @@
         "request": {
           "$ref": "#/$defs/JsonValue",
           "description": "SAMJournal.request: the serialized http request."
+        },
+        "resource_locator": {
+          "default": "",
+          "description": "SAMJournal.resource_locator: the record locator of the resource that the request was sent to.",
+          "maxLength": 255,
+          "title": "Resource Locator",
+          "type": "string"
         },
         "response": {
           "$ref": "#/$defs/JsonValue",

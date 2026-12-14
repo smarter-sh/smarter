@@ -333,6 +333,16 @@ class TestKubernetesResources(KubernetesTestBase):
         self.assertTrue(self.kubernetes.delete_secret("app.example.com-tls", NAMESPACE))
         self.assertTrue(self.kubernetes.delete_certificate("app.example.com-tls", NAMESPACE))
 
+    def test_cluster_scoped_kind(self):
+        """A cluster-scoped kind, e.g. a ClusterIssuer, is read and deleted with no namespace."""
+        self.kubectl.resources[("clusterissuer", "example.com")] = {"kind": "ClusterIssuer"}
+        issuer = self.kubernetes.get_resource("clusterissuer", "example.com", None)
+        self.assertEqual(required(issuer, "example.com")["kind"], "ClusterIssuer")
+        self.assertNotIn("-n", self.kubectl.commands[-1])
+        self.assertTrue(self.kubernetes.delete_resource("clusterissuer", "example.com", None))
+        self.assertNotIn("-n", self.kubectl.commands[-1])
+        self.assertNotIn(("clusterissuer", "example.com"), self.kubectl.resources)
+
     def test_delete_billable(self):
         events = self.capture(billable_resource_destroyed)
         self.assertTrue(self.kubernetes.delete_resource("persistentvolumeclaim", "models", NAMESPACE))

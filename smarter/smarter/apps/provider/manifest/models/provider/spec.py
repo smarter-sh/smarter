@@ -239,5 +239,5 @@ class SAMProviderSpec(AbstractSAMSpecBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     provider: SAMProviderSpecProvider = Field(
-        ..., description=f"{class_identifier}.selector[obj]: the spec for the {MANIFEST_KIND}"
+        ..., description=f"{class_identifier}.provider[obj]: the spec for the {MANIFEST_KIND}"
     )

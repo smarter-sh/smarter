@@ -99,8 +99,8 @@ The actions are siblings of ``listview/``, so a React app derives them from its 
      - ``/api/web/connection/``
      - ``ConnectionApiWebReverseNames``
    * - Custom Domains
-     - ``/api/web/llmclient/custom-domains/``
-     - ``LLMClientApiWebReverseNames``
+     - ``/api/web/customdomain/``
+     - ``CustomDomainApiWebReverseNames``
    * - Guardrails
      - ``/api/web/guardrail/``
      - ``GuardrailApiWebReverseNames``
@@ -126,11 +126,12 @@ The actions are siblings of ``listview/``, so a React app derives them from its 
      - ``/api/web/orchestrator/``
      - ``OrchestratorApiWebReverseNames``
    * - Providers
-     - ``/api/web/provider/``
-     - ``ProviderApiWebReverseNames``
+     - ``/api/web/provider/``, plus ``reports/usage/<id>/``, for its usage reports
+     - ``ProviderApiWebReverseNames``, ``ProviderReportsApiWebReverseNames``
    * - Proxies
-     - ``/api/web/proxy/``
-     - ``ProxyApiWebReverseNames``
+     - ``/api/web/proxy/``, plus ``passthrough/<name>/<path>``, for the Prompt Passthrough, and
+       ``reports/usage/<id>/`` and ``reports/history/<id>/``, for its usage reports
+     - ``ProxyApiWebReverseNames``, ``ProxyReportsApiWebReverseNames``
    * - Secrets
      - ``/api/web/secret/``
      - ``SecretApiWebReverseNames``
@@ -250,9 +251,6 @@ The other endpoints
        :doc:`Resource Detail <smarter-dashboard/resource_detail>`.
    * - ``/api/web/dashboard/welcome/``, ``welcome/dismiss/``, ``onboarding/seen/``
      - The welcome card and the onboarding tour.
-   * - ``/api/web/dashboard/passthrough/providers/``
-     - The Prompt Passthrough's providers and their models, when
-       ``SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE`` is true.
    * - ``/api/web/dashboard/logs/stream/``
      - The user's server log stream, when ``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE`` is true.
        The server ends the stream when Redis is lost, or when the server stops; the browser then

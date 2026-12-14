@@ -25,3 +25,11 @@ class LLMHostBudgetExceededError(LLMHostServiceError):
 
 class LLMHostDiscoveryError(LLMHostServiceError):
     """A model catalog is unavailable, or does not have the model."""
+
+
+LLMHOST_UNAVAILABLE_ERRORS: tuple[type[LLMHostServiceError], ...] = (LLMHostClusterError, LLMHostDiscoveryError)
+"""The service errors that mean a dependency is unavailable, the cluster or a model catalog: a 503, which a.
+
+client may retry later. Every other service error is the request's, a 400. The REST api and the cli's
+LLMHost broker both answer this way.
+"""

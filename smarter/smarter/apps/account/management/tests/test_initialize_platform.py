@@ -66,6 +66,8 @@ class TestInitializePlatform(CommandTestBase):
             self.assertLess(names.index("initialize_bootstrap_secrets"), names.index(user))
         # the built-in providers' default models are priced right after the providers are created.
         self.assertEqual(names.index("initialize_llm_prices"), names.index("initialize_providers") + 1)
+        # the platform's admin receives the Proxies' month-end report, on a new platform.
+        self.assertIn("initialize_proxy_report_lists", names)
         self.assertLess(len(names) - 1 - names[::-1].index("load_from_github"), names.index("verify_stackademy"))
         # the retired examples are deleted after the example manifests are loaded, for their owner.
         retired = names.index("delete_retired_examples")

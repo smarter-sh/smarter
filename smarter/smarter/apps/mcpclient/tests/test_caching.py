@@ -8,10 +8,17 @@ Test :mod:`smarter.apps.mcpclient.caching`.
     be documented.
 """
 
+from typing import Optional
 from unittest import mock
 
 from smarter.apps.llmtool.plugin.tests.base_classes import capture_signal
+from smarter.apps.llmtool.runner import (
+    ToolCallLabel,
+    current_tool_call_label,
+    labeled_tool_calls,
+)
 from smarter.apps.mcpclient.caching import (
+    catalog_call_label,
     get_cached_catalog,
     get_cached_mcpclients_available_to_user_profile,
     get_cached_mcpclients_owned_by_user_profile,
@@ -171,6 +178,42 @@ class TestMCPClientCaching(MCPClientTestBase):
         mcpclient = MCPClient.objects.get(pk=self.mcpclient.pk)
         self.assertEqual(mcpclient.status, MCPConnectionStatus.ERROR)
         self.assertIn("server is down", mcpclient.last_error)
+
+    def test_repeated_failure_is_marked(self):
+        """
+        Test that a failure says whether the MCPClient was already failing, in its signal and in the label.
+
+        of the call that the tool worker logs (issue #1211).
+        """
+        # an earlier test may have left the shared MCPClient failing.
+        self.mcpclient.status = MCPConnectionStatus.CONNECTED
+        labels: list[Optional[ToolCallLabel]] = []
+
+        def discover(*args, **kwargs):
+            labels.append(current_tool_call_label())
+            raise SmarterMCPClientConnectionError("server is down")
+
+        with (
+            mock.patch.object(MCPServerConnection, "discover", side_effect=discover),
+            capture_signal(mcpclient_connection_failed) as failed,
+        ):
+            for _ in range(2):
+                with self.assertRaises(SmarterMCPClientConnectionError):
+                    get_cached_catalog(self.mcpclient, refresh=True)
+        repeated = [received["repeated"] for received in failed]
+        self.assertEqual(repeated, [False, True])
+        expected_labels = [
+            ToolCallLabel(tool=f"{MCPCLIENT_NAME}:catalog", known_failing=False),
+            ToolCallLabel(tool=f"{MCPCLIENT_NAME}:catalog", known_failing=True),
+        ]
+        self.assertEqual(labels, expected_labels)
+
+    def test_catalog_call_keeps_a_chat_label(self):
+        """Test that a catalog listed during a labeled tool call keeps that call's label."""
+        chat_label = ToolCallLabel(tool="echo", llmclient="stackademy (12)", request_id="r-1")
+        with labeled_tool_calls(chat_label):
+            label = catalog_call_label(self.mcpclient, known_failing=True)
+        self.assertEqual(label, chat_label.model_copy(update={"known_failing": True}))
 
     def test_invalidate_clears_failure(self):
         """Test that invalidating the catalog also forgets a cached failure."""

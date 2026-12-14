@@ -35,6 +35,7 @@ PLACEHOLDER_PREFIX = "SET-ME"
 VARIABLES = {
     "SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY": "brave_search_api_key",
     "SMARTER_APP_LLMTOOL_TAVILY_API_KEY": "tavily_api_key",
+    "SMARTER_APP_PROVIDER_ANTHROPIC_ADMIN_API_KEY": "anthropic_admin_api_key",
     "SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY": "anthropic_api_key",
     "SMARTER_APP_PROVIDER_COHERE_API_KEY": "cohere_api_key",
     "SMARTER_APP_PROVIDER_FIREWORKS_API_KEY": "fireworks_api_key",
@@ -43,6 +44,7 @@ VARIABLES = {
     "SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64": "google_service_account",
     "SMARTER_APP_PROVIDER_LLAMA_API_KEY": "llama_api_key",
     "SMARTER_APP_PROVIDER_MISTRAL_API_KEY": "mistral_api_key",
+    "SMARTER_APP_PROVIDER_OPENAI_ADMIN_API_KEY": "openai_admin_api_key",
     "SMARTER_APP_PROVIDER_OPENAI_API_KEY": "openai_api_key",
     "SMARTER_APP_PROVIDER_TOGETHERAI_API_KEY": "togetherai_api_key",
     "SMARTER_APP_VECTORSTORE_PINECONE_API_KEY": "pinecone_api_key",

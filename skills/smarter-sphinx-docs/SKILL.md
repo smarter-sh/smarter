@@ -127,6 +127,11 @@ Pydantic Models
   (git-ignored). Never include from an app's `data/` folder: there is none.
 - Use `double backticks` for literals, field names, and commands, and
   `.. code-block:: console | yaml | python` for examples.
+- **The docs are technical documentation, not marketing.** An installation page tells the reader how to
+  install Smarter. Never open a page with, or restructure it around, hosting partners or why to use
+  Smarter. "Keep the docs consistent with a blog article" means fixing contradictions and adding a link
+  where it fits, such as the hosting callout in `smarter-platform/installation.rst`, not reprinting the
+  article.
 - Keep the docs consistent with the code. When behavior changes, update the
   page in the same change.
 - Python API documentation comes from docstrings. Fix a bad API page in the
@@ -230,6 +235,20 @@ when a security control is added or a gap closes, with the ADR's inventory:
 skills/smarter-sphinx-docs/scripts/adr-030-diagrams.py
 skills/smarter-sphinx-docs/scripts/adr-016-diagrams.py
 rsvg-convert -w 1875 docs/source/_static/adr-030/queues.svg -o <scratchpad>/queues.png
+```
+
+The Proxy page, `docs/source/smarter-resources/smarter-proxy.rst`, is the landing page of the
+Proxy as a product of its own: an organization can install Smarter for the Proxy alone. Its five
+illustrations, in `docs/source/_static/proxy/`, are redrawn from the blog post "Getting Started
+With the Smarter Proxy", in its look: one route for every team's traffic, the six steps on every
+request (the page's How It Works, in the same order), what you control, sample budgets, and the
+platform's layers above the Proxy. [scripts/proxy-diagrams.py](scripts/proxy-diagrams.py) draws
+them. Update them when the Proxy's steps, controls or the layers above it change. Prices and
+hosting offers from the blog post stay out of the docs:
+
+```console
+skills/smarter-sphinx-docs/scripts/proxy-diagrams.py
+rsvg-convert -w 1680 docs/source/_static/proxy/six-steps.svg -o <scratchpad>/six-steps.png
 ```
 
 - **List only what's published.** Check each package on its registry before you

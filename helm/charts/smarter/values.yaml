@@ -133,7 +133,7 @@ env:
 
   SMARTER_SUBSYSTEM_CACHE_CHAT_EXPIRATION: "5"
   SMARTER_SUBSYSTEM_CACHE_EXPIRATION: "60"
-  SMARTER_SUBSYSTEM_CACHE_LISTVIEW_EXPIRATION: "3600"
+  SMARTER_SUBSYSTEM_CACHE_LISTVIEW_EXPIRATION: "86400"
   SMARTER_SUBSYSTEM_CACHE_LLM_CLIENT_EXPIRATION: "300"
   # The Kubernetes cluster that hosts the platform (e.g. its EKS cluster on AWS), where Smarter deploys
   # LLMClients and LLMHosts. SMARTER_SUBSYSTEM_K8S_NAMESPACE, left out, is the release's namespace.
@@ -184,9 +184,11 @@ env:
 
   SMARTER_APP_CONNECTION_ENABLE: true
 
+  # customdomain: custom domains, which LLMClients serve on.
+  SMARTER_APP_CUSTOMDOMAIN_ENABLE: true
+
   # dashboard: the web console's own features.
   SMARTER_APP_DASHBOARD_MANIFEST_DROPZONE_ENABLE: true
-  SMARTER_APP_DASHBOARD_PASSTHROUGH_PROMPT_ENABLE: true
   SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE: true
   SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE: false
 
@@ -252,7 +254,9 @@ env:
 ## Secret doesn't exist says which Secret to set. An existing platform's Secrets are kept when a key is left out.
 ##
 ## The built-in Providers: anthropic_api_key, cohere_api_key, fireworks_api_key, gemini_api_key, llama_api_key,
-## mistral_api_key, openai_api_key, togetherai_api_key. Google: google_maps_api_key (the weather extension), and
+## mistral_api_key, openai_api_key, togetherai_api_key, and their Admin keys, which read the vendor's billing for the
+## Provider's usage report: openai_admin_api_key, anthropic_admin_api_key. Google: google_maps_api_key (the
+## weather extension), and
 ## google_service_account (its json, for Google Cloud bearer tokens). The search plugins: tavily_api_key,
 ## brave_search_api_key. The managed vector databases: pinecone_api_key, qdrant_cloud_api_key.
 # -----------------------------------------------------------------------------
@@ -570,6 +574,10 @@ egressProxy:
   # ghcr.io/stripe/smokescreen, Stripe's own image (distroless, non-root), pinned by digest.
   image: "ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8"
   port: 4750
+  # The fewest proxy pods, whatever global.replicaCount is: every request of the app, the workers and
+  # the Jobs goes through the proxy, AWS's included, so one pod is a single point of failure. They are
+  # spread over nodes, with a PodDisruptionBudget (issue #1149).
+  minReplicas: 2
   # report: allow every host, and log the ones that allowedDomains doesn't list (stage 1, a week of
   # the live traffic's inventory). enforce: refuse them (stage 2).
   action: report
@@ -577,7 +585,9 @@ egressProxy:
   # seed of stage 2's allowlist, which stage 1's log corrects. A leading "*." matches every subdomain,
   # not the domain itself.
   allowedDomains:
-    # the LLM providers
+    # the built-in LLM providers. A custom Provider's host is called through the tool worker (ADR-038), not
+    # from these pods. smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS is this list, and a test keeps them in step.
+    # -------------------------------------------
     - api.openai.com
     - api.anthropic.com
     - generativelanguage.googleapis.com
@@ -588,26 +598,52 @@ egressProxy:
     - api.together.xyz
     - api.together.ai
     - api.llama.com
+    - api.meta.ai
     # Pinecone, the managed vectorstore's control plane and indexes
+    # -------------------------------------------
     - api.pinecone.io
     - "*.pinecone.io"
     # GitHub: load_from_github, skills, bug reports, indexing, smarter version, the extension registry
+    # -------------------------------------------
     - github.com
     - api.github.com
     - codeload.github.com
     - raw.githubusercontent.com
     - objects.githubusercontent.com
+    - release-assets.githubusercontent.com
     - smarter-sh.github.io
+    # the web search and image search plugins' providers
+    # -------------------------------------------
+    - api.search.brave.com
+    - api.tavily.com
+    # the Doodle's trending topics
+    # -------------------------------------------
+    - wikimedia.org
+    - www.wikidata.org
+    # the MCP server's status feeds
+    # -------------------------------------------
+    - status.aws.amazon.com
     # social sign-in
+    # -------------------------------------------
     - accounts.google.com
     - oauth2.googleapis.com
     - www.googleapis.com
     - www.linkedin.com
     - api.linkedin.com
-    # Slack, the Jobs' notifications
+    # Slack, the Jobs' notifications and their files
+    # -------------------------------------------
     - slack.com
+    - files.slack.com
+    # the backup Job's Debian container, which installs its tools with apt, and the AWS CLI
+    # -------------------------------------------
+    - deb.debian.org
+    - awscli.amazonaws.com
     # the blog, which the worker indexes
+    # -------------------------------------------
     - blog.smarter.sh
+    # the Hugging Face Hub, where LLMHost's model discovery finds models
+    # -------------------------------------------
+    - huggingface.co
   # More hosts to send around the proxy, after the chart's own (smarter.egressProxyNoProxy).
   noProxy: []
   resources:
@@ -1107,12 +1143,15 @@ grafana:
 # ----------------------------------------------------------------------------
 # Pod logs: Loki stores them, Alloy collects them
 # ----------------------------------------------------------------------------
-# The last 72 hours of the logs of the app, the Celery workers, beat and MariaDB,
+# The last six months (183 days) of the logs of the app, the Celery workers, beat and MariaDB,
 # which the Smarter MCP Server's log tools search (smarter.apps.mcpserver.services.logs).
 #
 # - Loki runs as one pod (deploymentMode SingleBinary) with its chunks and index on
 #   its own gp3 volume. Nothing is sent to S3 or CloudWatch, which would add cost.
-#   Its compactor deletes logs older than limits_config.retention_period.
+#   Its compactor deletes logs older than limits_config.retention_period, which must
+#   equal LOG_RETENTION in smarter.apps.infrastructure.services.logs. Prod stores
+#   under 1 MiB of logs a day (2026-12), so six months, about 200 MiB, fit the
+#   10Gi volume many times over.
 # - Alloy runs as one pod, not a DaemonSet on every node. loki.source.kubernetes
 #   tails the logs through the Kubernetes api, so Alloy needs no host paths, and
 #   reads only its own namespace, with the Role in templates/role-alloy.yaml. Its
@@ -1154,10 +1193,14 @@ loki:
             prefix: loki_index_
             period: 24h
     limits_config:
-      retention_period: 72h
+      # 183 days, so that any six months of logs are always there.
+      retention_period: 4392h
       # Alloy can resend lines after a restart; older ones are already deleted.
-      reject_old_samples_max_age: 72h
-      max_query_lookback: 72h
+      reject_old_samples_max_age: 4392h
+      max_query_lookback: 4392h
+      # a query may span the whole retention, plus the five minutes of grace that
+      # LogQuery allows; Loki's default, 721h, is shorter than six months.
+      max_query_length: 4393h
     compactor:
       retention_enabled: true
       delete_request_store: filesystem
@@ -1237,8 +1280,9 @@ alloy:
       # Alloy's configuration language. The chart passes it through tpl, so Helm
       # expressions work, and Alloy's own braces need no escaping.
       content: |
-        // The pods of the app, the Celery workers, beat and MariaDB, in this namespace only.
-        // The tool worker's pods are in another application-group, but the same namespace.
+        // The pods of the app, the Celery workers, beat, MariaDB and the egress proxy, in this
+        // namespace only. The tool worker's and the proxy's pods are in other application-groups,
+        // but the same namespace.
         discovery.kubernetes "pods" {
           role = "pod"
           namespaces {
@@ -1246,7 +1290,7 @@ alloy:
           }
           selectors {
             role  = "pod"
-            label = "app.kubernetes.io/name in ({{ .Values.global.appName }},{{ .Values.global.appName }}-api,{{ .Values.global.appName }}-worker,{{ .Values.global.appName }}-worker-infrastructure,{{ .Values.global.appName }}-worker-tools,{{ .Values.global.appName }}-worker-extensions,{{ .Values.global.appName }}-beat,mariadb)"
+            label = "app.kubernetes.io/name in ({{ .Values.global.appName }},{{ .Values.global.appName }}-api,{{ .Values.global.appName }}-worker,{{ .Values.global.appName }}-worker-infrastructure,{{ .Values.global.appName }}-worker-tools,{{ .Values.global.appName }}-worker-extensions,{{ .Values.global.appName }}-beat,{{ .Values.global.appName }}-egress-proxy,mariadb)"
           }
         }
 
@@ -1284,9 +1328,15 @@ alloy:
             expression = "([\\w.+-]+@[\\w-]+\\.[\\w.-]+)"
             replace    = "<email>"
           }
-          stage.replace {
-            expression = "\\b((?:\\d{1,3}\\.){3}\\d{1,3})\\b"
-            replace    = "<ip>"
+          // Every pod's lines but the egress proxy's: its lines hold no user's address, only
+          // the client pod's (inbound_remote_addr), which names the kind of pod that asked for
+          // each host, and the hosts' public addresses (#1085).
+          stage.match {
+            selector = "{component=~\".+\", component!=\"{{ .Values.global.appName }}-egress-proxy\"}"
+            stage.replace {
+              expression = "\\b((?:\\d{1,3}\\.){3}\\d{1,3})\\b"
+              replace    = "<ip>"
+            }
           }
           // A token, but not code that calls something, e.g. the traceback source line
           // stored_token = self.redis.get(self.name): the value must not run into a "(".
@@ -1317,9 +1367,12 @@ alloy:
           // The word must not end a longer word, e.g. "tokenSecret": "<name>", which names a
           // Smarter Secret (#990). A JSON null, true or false, or Python's None, True or False,
           // is matched outside the capture group, which stage.replace then leaves as it is, e.g.
-          // "apiKeySecret": null, or 'password': None in a dict's repr (#1143).
+          // "apiKeySecret": null, or 'password': None in a dict's repr (#1143). So are the word
+          // Secret and a space, which a broker writes before a Secret's name, e.g.
+          // "spec.apiKey: Secret openai_api_key not found", and MySQL's "(using password: YES)"
+          // or "NO)" (#1186).
           stage.replace {
-            expression = "(?i)(?:^|[^a-z])(?:password|passwd|secret|api_key|apikey)[\"']?\\s*[:=]\\s*(?:(?:null|none|true|false)(?:[\\s,}\\]]|$)|[\"']?([^\\s\"',}*][^\\s\"',}]{3,}))"
+            expression = "(?i)(?:^|[^a-z])(?:password|passwd|secret|api_key|apikey)[\"']?\\s*[:=]\\s*(?:(?:null|none|true|false)(?:[\\s,}\\]]|$)|secret\\s|(?:yes|no)\\)|[\"']?([^\\s\"',}*][^\\s\"',}]{3,}))"
             replace    = "<redacted>"
           }
           stage.replace {

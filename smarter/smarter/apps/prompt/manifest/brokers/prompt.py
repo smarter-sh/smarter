@@ -469,11 +469,10 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         :param request: The request.
         :param args: Unused positional arguments.
         :param kwargs: Unused keyword arguments.
-        :returns: A journaled response with empty data.
+        :returns: A journaled response with empty logs.
         :raises SAMBrokerNotFoundError: when the user has no such Prompt.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
         if self.chat_object:
-            data: SmarterDictType = {}
-            return self.json_response_ok(command=command, data=data)
+            return self.json_response_logs()
         raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)

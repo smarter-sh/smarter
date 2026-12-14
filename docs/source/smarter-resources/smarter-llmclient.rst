@@ -323,6 +323,7 @@ Technical Reference
    llmclient/sam
    llmclient/serializers
    llmclient/react-ui
+   llmclient/reports
    llmclient/helper
    llmclient/kubernetes-ingress
    llmclient/management-commands
@@ -435,6 +436,16 @@ Test your Smarter LLMClient using the Smarter Workbench while in Sandbox Mode.
    </div>
    <br/>
 
+
+Usage Reports
+-------------
+
+An LLMClient reports its usage over time: the prompts that it answered and the ones that failed, the LLM calls that
+they took, with their tokens and cost, and who sent them, with which API key, from which account. Its report breaks
+the calls down by model and Provider, and by source: the LLMClient's own calls, and each of its guardrails' checks.
+It lists the tools that its prompts called (plugins, MCP Clients, Extensions), its requests by command, e.g.
+``prompt`` or ``apply``, and its failed requests by HTTP status. Its history lists its requests one by one, newest
+first, and the summary lists every LLMClient that the user may read, with when each was last used. See :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 
 Monitoring
 ----------

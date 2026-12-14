@@ -2,7 +2,7 @@
 Tests of global.replicaCount, which sizes the platform's scalable Deployments, and api.replicaCount, which sizes the api alone.
 
 The api, the Celery worker, the tool worker, the Extension worker and the egress proxy start with
-global.replicaCount pods, and their autoscalers, the api's and the worker's HorizontalPodAutoscalers or
+global.replicaCount pods, the egress proxy never fewer than egressProxy.minReplicas (2, issue #1149), and their autoscalers, the api's and the worker's HorizontalPodAutoscalers or
 the workers' KEDA ScaledObjects, never scale them below it. 1, the default, is the lite deployment; 3 is
 the production one. Beat and the infrastructure worker keep one replica. These tests render the chart at
 1 and at 3, and check every Deployment and autoscaler, the api's rolling update at 1, and that the deploy
@@ -36,6 +36,9 @@ SCALED = (
     f"{APP_NAME}-egress-proxy",
 )
 """The Deployments that global.replicaCount sizes."""
+
+PROXY = f"{APP_NAME}-egress-proxy"
+"""The egress proxy, which runs at least egressProxy.minReplicas pods."""
 
 SINGLE = (f"{APP_NAME}-beat", f"{APP_NAME}-worker-infrastructure")
 """The Deployments that keep one replica, whatever global.replicaCount is."""
@@ -76,10 +79,16 @@ class TestLite(unittest.TestCase):
         cls.deployments = workloads(cls.documents)
 
     def test_one_replica_of_each(self):
-        """Every scalable Deployment, and Beat and the infrastructure worker, run one pod."""
+        """Every scalable Deployment but the egress proxy, and Beat and the infrastructure worker, run one pod."""
         for name in SCALED + SINGLE:
+            if name == PROXY:
+                continue
             with self.subTest(deployment=name):
                 self.assertEqual(replicas(self.deployments[name]), 1)
+
+    def test_two_egress_proxies(self):
+        """The egress proxy runs egressProxy.minReplicas, 2, pods: one would be a single point of failure (#1149)."""
+        self.assertEqual(replicas(self.deployments[PROXY]), 2)
 
     def test_autoscalers_from_one(self):
         """The api's and the worker's HorizontalPodAutoscalers scale from one pod."""
@@ -146,9 +155,9 @@ class TestApiAlone(unittest.TestCase):
         self.assertEqual(field(autoscalers[f"{APP_NAME}-api"], "minReplicas"), 2)
 
     def test_the_others_keep_global_replica_count(self):
-        """The workers and the egress proxy, and the worker's autoscaler, keep global.replicaCount, 1."""
+        """The workers, and the worker's autoscaler, keep global.replicaCount, 1."""
         for name in SCALED:
-            if name == f"{APP_NAME}-api":
+            if name in (f"{APP_NAME}-api", PROXY):
                 continue
             with self.subTest(deployment=name):
                 self.assertEqual(replicas(self.deployments[name]), 1)

@@ -2,11 +2,12 @@
 """Utility functions for Provider app."""
 
 import google.auth.transport.requests
-import requests
 from google.auth.exceptions import GoogleAuthError
 from google.oauth2 import service_account
 
 from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.llmtool.plugin import safe_http
+from smarter.apps.llmtool.runner.http import fetch_with_runner
 from smarter.apps.secret.models import Secret
 from smarter.common.conf.env import is_missing_value
 from smarter.lib import json, logging
@@ -38,6 +39,12 @@ def should_log(level):
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
+
+WEB_PAGE_TIMEOUT = 10
+"""Seconds that :func:`test_web_page` waits for a page."""
+
+WEB_PAGE_MAX_REDIRECTS = 5
+"""Redirects that :func:`test_web_page` follows, e.g. from a site's root to its language's page."""
 
 
 def get_provider_verification_for_type(
@@ -136,6 +143,9 @@ def test_web_page(url: str, test_str: str) -> bool:
     """
     Fetch a web page, and check that it is an HTML page that contains a string.
 
+    The page's url is one that a Provider's manifest names, e.g. its ``docs_url``, so it is fetched through the tool
+    worker (ADR-038), as any host that a manifest author chooses is.
+
     :param url: The page's URL, fetched with a 10 second timeout.
     :param test_str: The text that the page must contain, case-insensitively.
     :returns: True if the page returns 200, is HTML and contains ``test_str``; False otherwise,
@@ -144,20 +154,24 @@ def test_web_page(url: str, test_str: str) -> bool:
     logger.debug("Testing web page %s", url)
 
     try:
-        response = requests.get(url, timeout=10)
-        page_text = response.text.lower()
-        is_ok = response.status_code == 200
-        is_html = "<html" in page_text or "<!doctype html" in page_text
-        has_test_str = test_str.lower() in page_text
-        if is_ok and is_html and has_test_str:
-            logger.debug("Web page test succeeded.")
-            return True
-        else:
-            logger.error("Web page test failed: Non-200 status or missing documentation HTML.")
-            return False
-    except requests.RequestException as exc:
+        response = fetch_with_runner(
+            url,
+            timeout=WEB_PAGE_TIMEOUT,
+            max_redirects=WEB_PAGE_MAX_REDIRECTS,
+            require_https=False,
+        )
+    except safe_http.SafeHttpError as exc:
         logger.error("Web page test failed: %s", exc)
         return False
+    charset = response.charset or "utf-8"
+    page_text = response.content.decode(charset, errors="replace").lower()
+    is_html = "<html" in page_text or "<!doctype html" in page_text
+    has_test_str = test_str.lower() in page_text
+    if is_html and has_test_str:
+        logger.debug("Web page test succeeded.")
+        return True
+    logger.error("Web page test failed: the page is not HTML, or lacks the expected text.")
+    return False
 
 
 def get_google_service_account_bearer_token() -> str | None:

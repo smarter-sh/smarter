@@ -24,7 +24,7 @@ def signal_kwargs() -> SmarterDictType:
     return {
         "llmclient": llmclient,
         "llmclient_id": 1,
-        "llmclient_custom_domain_id": 1,
+        "custom_domain_id": 1,
         "account_id": 1,
         "account_number": "0000-0000-0000",
         "api_host_domain": "api.example.com",
@@ -103,8 +103,6 @@ class TestLLMClientReceivers(TestLLMClientQueuedTasksMixin):
     def test_model_saved_receivers(self):
         """Test the post_save receivers of the llmclient models, for a created and an updated instance."""
         for name in (
-            "llmclient_custom_domain_saved",
-            "llmclient_custom_domain_dns_saved",
             "llmclient_api_key_saved",
             "llmclient_plugin_saved",
             "llmclient_extensions_saved",
@@ -114,6 +112,32 @@ class TestLLMClientReceivers(TestLLMClientQueuedTasksMixin):
                 with self.subTest(receiver=name, created=created):
                     getattr(receivers, name)(sender=None, instance=MagicMock(), created=created)
         receivers.llmclient_plugin_deleted(sender=None, instance=MagicMock())
+
+    def test_custom_domain_verified_deploys_the_llmclient_that_uses_it(self):
+        """A verified custom domain's LLMClient is served on its custom host, through its queue function."""
+        llmclient = MagicMock(id=1, pk=1)
+        with (
+            patch.object(receivers.LLMClient.objects, "filter") as llmclients,
+            patch.object(receivers, "queue_deploy_custom_api") as queue_deploy_custom_api,
+        ):
+            llmclients.return_value.first.return_value = llmclient
+            receivers.handle_custom_domain_verified(sender=None, custom_domain_id=3)
+        llmclients.assert_called_once_with(custom_domain_id=3)
+        queue_deploy_custom_api.assert_called_once_with(llmclient)
+
+    def test_custom_domain_verified_without_an_llmclient_deploys_nothing(self):
+        """A verified custom domain that no LLMClient uses deploys nothing."""
+        with patch.object(receivers, "queue_deploy_custom_api") as queue_deploy_custom_api:
+            receivers.handle_custom_domain_verified(sender=None, custom_domain_id=999999999)
+        queue_deploy_custom_api.assert_not_called()
+
+    def test_custom_domain_verification_status_changed_invalidates_the_llmclient_list(self):
+        """The LLMClient list shows each custom domain's status, so a new status invalidates its cached pages."""
+        with patch.object(receivers, "invalidate_listview_cache") as invalidate:
+            receivers.handle_custom_domain_verification_status_changed(
+                sender=None, custom_domain_id=3, verification_status="Verified"
+            )
+        invalidate.assert_called_once_with(receivers.LLMCLIENT_LISTVIEW_CACHE_KIND)
 
     def test_chat_requests_log_no_prompt_or_session_key(self):
         """Test that a chat request's prompt is logged at DEBUG only, and its session key only masked."""
@@ -157,14 +181,6 @@ class TestLLMClientTaskLogging(TestLLMClientQueuedTasksMixin):
             sender=None, llmclient_id=7, success=False, outcome="it was not found"
         )
         self.assertIn("cannot undeploy llmclient 7: it was not found", self.capture.text(logging.ERROR))
-
-    def test_custom_domain_verification(self):
-        receivers.handle_post_verify_custom_domain(sender=None, domain_name="example.com", verified=True)
-        self.assertIn("example.com is verified", self.capture.text(logging.INFO))
-        receivers.handle_post_verify_custom_domain(
-            sender=None, domain_name="example.com", verified=False, blocker="its NS records are wrong"
-        )
-        self.assertIn("example.com: its NS records are wrong", self.capture.text(logging.ERROR))
 
     def test_domain_verification(self):
         receivers.handle_post_verify_domain(sender=None, domain_name="example.com", record_type="A", verified=True)

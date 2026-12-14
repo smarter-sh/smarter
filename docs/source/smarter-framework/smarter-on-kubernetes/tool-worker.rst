@@ -149,7 +149,9 @@ What Changes for Tool Calls
   long it took, and its label: the tool's name, the LLMClient, the chat session's key, masked, and the
   request's id. For example, ``http call 8b96acda-... succeeded (HTTP 200) in 0.586s: tool=image_search
   llmclient=stackademy (12) session=****a1b2c3 request=-``. A call that failed or that the tool answered
-  with an error is a warning. The line never holds the call's arguments, its result or a failure's text,
+  with an error is a warning, unless the app already records its target as failing: the hourly refresh
+  of an MCPClient whose server stays unreachable warns once, when it begins failing, and logs ``INFO``
+  after that, labeled ``tool=<mcpclient>:catalog``. The line never holds the call's arguments, its result or a failure's text,
   which can hold a credential or what a database answered. Celery's own lines hide each task's
   arguments and result. A call made outside a chat, e.g. by an orchestration, is ``unlabeled``. When
   the tool worker doesn't answer, the app logs a warning with the same label.

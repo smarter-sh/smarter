@@ -310,14 +310,16 @@ class TestApiCliV1LLMClient(ApiV1CliTestBase):
         self.assertFalse(self.llmclient.deployed)
 
     def test_logs(self) -> None:
-        """Test logs command."""
+        """Test that logs answers 501, because LLMClient logs are not implemented (#1163)."""
         path = reverse(self.namespace + ApiV1CliReverseViews.logs, kwargs=self.kwargs)
         url_with_query_params = f"{path}?{self.query_params}"
         response, status = self.get_response(path=url_with_query_params)
 
-        # validate the response and status are both good
-        self.assertEqual(status, HTTPStatus.OK)
+        self.assertEqual(status, HTTPStatus.NOT_IMPLEMENTED.value)
         self.assertIsInstance(response, dict)
+        error = response["error"]
+        self.assertIn("errorClass", error.keys())
+        self.assertIn("not implemented", error["description"])
 
     def test_delete(self) -> None:
         """Test delete command."""

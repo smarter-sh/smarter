@@ -13,6 +13,7 @@ from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.manifest.record_locator import (
     console_paths,
     console_url,
+    models_by_record_locator_prefix,
     parse_record_locator,
     record_locator_prefix,
 )
@@ -28,6 +29,13 @@ class TestRecordLocator(SmarterTestBase):
         """Test that a model's prefix is the one that its record locators start with."""
         self.assertEqual(record_locator_prefix(LLMClient), "llmclient")
         self.assertEqual(LLMClient(id=1).record_locator, f"{record_locator_prefix(LLMClient)}-{HASHED_ID}")
+
+    def test_models_by_record_locator_prefix(self):
+        """Test that each model with record locators is found by its prefix, from a map built once per process."""
+        models = models_by_record_locator_prefix()
+        self.assertIs(models["guardrail"], Guardrail)
+        self.assertIs(models["llmclient"], LLMClient)
+        self.assertIs(models_by_record_locator_prefix(), models)
 
     def test_parse_record_locator(self):
         """Test that a record locator splits at its first hyphen, so that a key_id keeps its own."""
@@ -62,7 +70,7 @@ class TestRecordLocator(SmarterTestBase):
         """Test that each prefix is that of a model that has record locators."""
         self.assertIn("pluginmeta", console_paths())
         self.assertIn("vectorstoremeta", console_paths())
-        self.assertIn("llmclientcustomdomain", console_paths())
+        self.assertIn("customdomain", console_paths())
         for prefix in console_paths():
             self.assertEqual(prefix, prefix.lower())
             self.assertNotIn("-", prefix)
