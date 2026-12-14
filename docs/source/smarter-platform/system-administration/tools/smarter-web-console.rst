@@ -104,7 +104,13 @@ Choose a row, by clicking it or by pressing Enter on it, to open the resource's 
   download, or open in the manifest editor to change it.
 - **Hierarchy**: every resource that it uses, and what those use in turn, as a tree of cards, each of
   which opens that resource's manifest.
-- **Dependencies**: the resources that use it. A resource can't be deleted while others use it.
+- **Dependencies**: the resources that use it. A resource can't be deleted while others use it. A picture above them
+  shows everything that a change to the resource reaches, step by step: a Secret's Provider, the LLMClients that prompt
+  it, and so on. What people use now, i.e. a deployed LLMClient or an active Proxy, is marked **Live**.
+
+A Proxy also has **Guardrails** and **Budgets** tabs, the same pictures as those of
+:doc:`the Prompt Engineer's Workbench </smarter-framework/smarter-chat/features>`: what its guardrails do to a request,
+with a box to try a text, and which budget stops a request first.
 
 The detail's Previous and Next buttons, or the left and right arrow keys, move through the list, on
 to the next or previous page, and keep the same tab open, so that two resources' manifests, say, can

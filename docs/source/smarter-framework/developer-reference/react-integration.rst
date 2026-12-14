@@ -144,7 +144,8 @@ one, it shows *Page not found*, by the same rule as the console's manifest pages
 the hashed id and the session: the chat's ``apiUrl``, the LLMClient in the public api,
 ``/api/v1/llm-clients/<hashed_id>/``, from whose ``config/`` the chat reads its configuration;
 the Manifest, Architecture and Deployment tabs' urls in the web console api,
-``/api/web/prompt/llm-clients/<hashed_id>/``; the apply, validate and delete apis; the Server Logs
+``/api/web/prompt/llm-clients/<hashed_id>/``; the record locator, for the diagrams of the Guardrails and
+Budgets tabs; the apply, validate and delete apis; the Server Logs
 stream, while the session's ``serverLogs`` is on; the cookie names; and the router's ``navigate``,
 with which the workbench returns to the LLM Clients list after its LLMClient is deleted.
 
