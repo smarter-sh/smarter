@@ -197,9 +197,10 @@ jobs:
           git log --format=%B "$FIRST..$LAST" >> prompt.txt
 
       - name: Install the Copilot CLI
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
         run: npm install -g @github/copilot
-        
+
       - name: Ask the AI
         id: ai
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
