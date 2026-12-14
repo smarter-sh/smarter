@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1290" width="1200" height="1290" role="img" aria-label="What a prompt is charged to, and how the first used-up budget stops the next one">
+<title>What a prompt is charged to, and how the first used-up budget stops the next one</title>
+<defs><linearGradient id="dk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1C24"/><stop offset="1" stop-color="#24203A"/></linearGradient><radialGradient id="dk-orange" cx="0.04" cy="1.12" r="0.62"><stop offset="0" stop-color="#EA580C" stop-opacity="0.32"/><stop offset="0.55" stop-color="#EA580C" stop-opacity="0.08"/><stop offset="1" stop-color="#EA580C" stop-opacity="0"/></radialGradient><radialGradient id="dk-purple" cx="0.98" cy="-0.06" r="0.5"><stop offset="0" stop-color="#7239EA" stop-opacity="0.3"/><stop offset="1" stop-color="#7239EA" stop-opacity="0"/></radialGradient><marker id="dk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/></marker><marker id="dk-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3DD68C"/></marker><marker id="dk-arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A78BFA"/></marker></defs>
+<rect width="1200" height="1290" rx="24" fill="url(#dk-bg)"/>
+<rect width="1200" height="1290" rx="24" fill="url(#dk-orange)"/>
+<rect width="1200" height="1290" rx="24" fill="url(#dk-purple)"/>
+<rect x="50" y="52" width="26" height="4" rx="2" fill="#3DD68C"/>
+<text x="88" y="59" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#3DD68C" text-anchor="start">Charges and budgets</text>
+<text x="48" y="116" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="46" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-1.2">One prompt, charged to everything it used.</text>
+<text x="50" y="154" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Any of them can have a budget. The amounts here are examples.</text>
+<circle cx="72" cy="222" r="22" fill="#F59E0B"/>
+<text x="72" y="230" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1A1C24" text-anchor="middle">1</text>
+<text x="110" y="232" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-0.6">The prompt</text>
+<text x="110" y="262" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Its cost counts once for each of these.</text>
+<rect x="425" y="290" width="350" height="84" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="425" y="308" width="4" height="48" rx="2" fill="#F59E0B"/>
+<rect x="445" y="306" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
+<g transform="translate(458,319) scale(1.0833)" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 9.4c-.5-.9-1.4-1.4-2.6-1.4-1.4 0-2.5.8-2.5 2s1.1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.4M12 6.5V8M12 16v1.5"/></g>
+<text x="513" y="326" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">One call to the LLM</text>
+<text x="513" y="353" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">Its tokens, and their cost</text>
+<path d="M600,374 C600,402.0 152.0,402.0 152.0,430" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
+<circle cx="600" cy="374" r="5" fill="#FFC50C"/>
+<circle cx="152.0" cy="430" r="5" fill="#FFC50C"/>
+<rect x="50" y="430" width="204" height="154" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="448" width="4" height="118" rx="2" fill="#4FA3FF"/>
+<rect x="70" y="448" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(83,461) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></g>
+<text x="70" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">Provider</text>
+<text x="70" y="561" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">openai</text>
+<path d="M600,374 C600,402.0 376.0,402.0 376.0,430" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
+<circle cx="600" cy="374" r="5" fill="#FFC50C"/>
+<circle cx="376.0" cy="430" r="5" fill="#FFC50C"/>
+<rect x="274" y="430" width="204" height="154" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="274" y="448" width="4" height="118" rx="2" fill="#4FA3FF"/>
+<rect x="294" y="448" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(307,461) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4.5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></g>
+<text x="294" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">LLMClient</text>
+<text x="294" y="561" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">course_tutor</text>
+<path d="M600,374 L600.0,430" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
+<circle cx="600" cy="374" r="5" fill="#FFC50C"/>
+<circle cx="600.0" cy="430" r="5" fill="#FFC50C"/>
+<rect x="498" y="430" width="204" height="154" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="498" y="448" width="4" height="118" rx="2" fill="#4FA3FF"/>
+<rect x="518" y="448" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(531,461) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></g>
+<text x="518" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">User</text>
+<text x="518" y="561" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">Its owner</text>
+<path d="M600,374 C600,402.0 824.0,402.0 824.0,430" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
+<circle cx="600" cy="374" r="5" fill="#FFC50C"/>
+<circle cx="824.0" cy="430" r="5" fill="#FFC50C"/>
+<rect x="722" y="430" width="204" height="154" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="722" y="448" width="4" height="118" rx="2" fill="#4FA3FF"/>
+<rect x="742" y="448" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(755,461) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V6l8-3 8 3v15M2.5 21h19M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4"/></g>
+<text x="742" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">Account</text>
+<text x="742" y="561" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">Their account</text>
+<path d="M600,374 C600,402.0 1048.0,402.0 1048.0,430" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-opacity="0.85"/>
+<circle cx="600" cy="374" r="5" fill="#FFC50C"/>
+<circle cx="1048.0" cy="430" r="5" fill="#FFC50C"/>
+<rect x="946" y="430" width="204" height="154" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="946" y="448" width="4" height="118" rx="2" fill="#4FA3FF"/>
+<rect x="966" y="448" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(979,461) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3M16 7l3 3M14 9l2 2"/></g>
+<text x="966" y="534" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">API key</text>
+<text x="966" y="561" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">If one was used</text>
+<circle cx="72" cy="636" r="22" fill="#F59E0B"/>
+<text x="72" y="644" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1A1C24" text-anchor="middle">2</text>
+<text x="110" y="646" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-0.6">A tool that the LLM calls</text>
+<text x="110" y="676" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Its tokens are charged to the tool, and to nothing else.</text>
+<rect x="50.0" y="704" width="535.0" height="88" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50.0" y="722" width="4" height="52" rx="2" fill="#A78BFA"/>
+<rect x="70.0" y="722" width="52" height="52" rx="14" fill="#A78BFA" fill-opacity="0.18"/>
+<g transform="translate(83.0,735) scale(1.0833)" fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3.5a6 6 0 0 1-12 0zM12 17.5V21"/></g>
+<text x="140.0" y="742" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">A plugin</text>
+<text x="140.0" y="769" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">Charged to the plugin and its connection</text>
+<rect x="615.0" y="704" width="535.0" height="88" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="615.0" y="722" width="4" height="52" rx="2" fill="#A78BFA"/>
+<rect x="635.0" y="722" width="52" height="52" rx="14" fill="#A78BFA" fill-opacity="0.18"/>
+<g transform="translate(648.0,735) scale(1.0833)" fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5L6.7 17.1M12 11.5l5.3 5.6"/></g>
+<text x="705.0" y="742" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">An MCP server’s tool</text>
+<text x="705.0" y="769" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">Charged to the MCPClient</text>
+<circle cx="72" cy="846" r="22" fill="#F59E0B"/>
+<text x="72" y="854" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1A1C24" text-anchor="middle">3</text>
+<text x="110" y="856" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-0.6">The next prompt</text>
+<text x="110" y="886" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Budgets are checked from left to right. The first one that is used up stops it.</text>
+<rect x="50" y="914" width="204" height="144" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<text x="68" y="948" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Provider</text>
+<text x="68" y="976" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">$310 of $500</text>
+<rect x="68" y="992" width="168" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.12"/>
+<rect x="68" y="992" width="104" height="10" rx="5" fill="#3DD68C"/>
+<text x="68" y="1034" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="700" fill="#3DD68C" text-anchor="start">OK</text>
+<rect x="274" y="914" width="204" height="144" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<text x="292" y="948" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">LLMClient</text>
+<text x="292" y="976" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">$42 of $100</text>
+<rect x="292" y="992" width="168" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.12"/>
+<rect x="292" y="992" width="71" height="10" rx="5" fill="#3DD68C"/>
+<text x="292" y="1034" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="700" fill="#3DD68C" text-anchor="start">OK</text>
+<rect x="498" y="914" width="204" height="144" rx="18" fill="#F87171" fill-opacity="0.08" stroke="#F87171" stroke-opacity="0.55" stroke-width="1.2"/>
+<text x="516" y="948" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">User</text>
+<text x="516" y="976" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">$20 of $20</text>
+<rect x="516" y="992" width="168" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.12"/>
+<rect x="516" y="992" width="168" height="10" rx="5" fill="#F87171"/>
+<text x="516" y="1034" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="700" fill="#F87171" text-anchor="start">Used up</text>
+<rect x="722" y="914" width="204" height="144" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1" opacity="0.55"/>
+<text x="740" y="948" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Account</text>
+<text x="740" y="976" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">$180 of $400</text>
+<rect x="740" y="992" width="168" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.12"/>
+<rect x="740" y="992" width="76" height="10" rx="5" fill="#8D8FA0"/>
+<text x="740" y="1034" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="700" fill="#8D8FA0" text-anchor="start">Not reached</text>
+<rect x="946" y="914" width="204" height="144" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1" opacity="0.55"/>
+<text x="964" y="948" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">API key</text>
+<text x="964" y="976" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">$12 of $50</text>
+<rect x="964" y="992" width="168" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.12"/>
+<rect x="964" y="992" width="40" height="10" rx="5" fill="#8D8FA0"/>
+<text x="964" y="1034" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="700" fill="#8D8FA0" text-anchor="start">Not reached</text>
+<path d="M256,986 L272,986" fill="none" stroke="#3DD68C" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow-green)"/>
+<path d="M480,986 L496,986" fill="none" stroke="#3DD68C" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow-green)"/>
+<rect x="50" y="1096" width="350" height="146" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="1114" width="4" height="110" rx="2" fill="#F87171"/>
+<text x="74" y="1134" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#F87171" text-anchor="start">The LLM isn’t called</text>
+<text x="74" y="1166" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">The chat answers with the</text>
+<text x="74" y="1192" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">budget’s message. An API</text>
+<text x="74" y="1218" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">answers 402.</text>
+<rect x="425" y="1096" width="350" height="146" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="425" y="1114" width="4" height="110" rx="2" fill="#A78BFA"/>
+<text x="449" y="1134" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#A78BFA" text-anchor="start">Until when?</text>
+<text x="449" y="1166" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">A monthly limit: until next</text>
+<text x="449" y="1192" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">month. A total limit: until</text>
+<text x="449" y="1218" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">the budget is raised.</text>
+<rect x="800" y="1096" width="350" height="146" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="800" y="1114" width="4" height="110" rx="2" fill="#A78BFA"/>
+<text x="824" y="1134" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="700" fill="#A78BFA" text-anchor="start">Only if it blocks</text>
+<text x="824" y="1166" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">A budget whose action is</text>
+<text x="824" y="1192" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">warn never stops a prompt.</text>
+<text x="824" y="1218" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">It only sends a warning.</text>
+</svg>

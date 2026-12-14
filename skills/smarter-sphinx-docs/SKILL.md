@@ -262,6 +262,22 @@ skills/smarter-sphinx-docs/scripts/account-permissions-diagram.py
 rsvg-convert -w 1200 docs/source/_static/account-permissions.svg -o <scratchpad>/account-permissions.png
 ```
 
+Four more pictures in the same look each explain one page to a new reader, and
+[scripts/resource-diagrams.py](scripts/resource-diagrams.py) draws them, one function each. Update one when the rule that
+it shows changes:
+
+| Picture, in `docs/source/_static/` | Page                        | Shows                                                          |
+| ---------------------------------- | --------------------------- | -------------------------------------------------------------- |
+| `guardrail-pipeline.svg`           | `smarter-guardrail.rst`     | The order in which guardrails run, and what a block does       |
+| `prompt-charges.svg`               | `cost-accounting.rst`       | What a prompt is charged to, and how a used-up budget stops it |
+| `user-roles.svg`                   | `user-management.rst`       | What a user, account admin, staff user and superuser can do    |
+| `custom-domain-setup.svg`          | `smarter-custom-domain.rst` | Who does what to set up a custom domain                        |
+
+```console
+skills/smarter-sphinx-docs/scripts/resource-diagrams.py
+rsvg-convert -w 1200 docs/source/_static/user-roles.svg -o <scratchpad>/user-roles.png
+```
+
 - **List only what's published.** Check each package on its registry before you
   list it there (`registry.npmjs.org/<name>`, `pypi.org/pypi/<name>/json`,
   `proxy.golang.org/<module>/@latest`, Docker Hub's and Artifact Hub's APIs).

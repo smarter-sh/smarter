@@ -30,6 +30,19 @@ A CustomDomain is managed with the ``smarter`` CLI, and in the web console's Cus
     smarter get customdomains
     smarter delete customdomain example_custom_domain
 
+Setting one up takes three steps of yours, and Smarter does the rest:
+
+.. figure:: /_static/custom-domain-setup.svg
+   :alt: A timeline of seven steps, yours on the left and Smarter's on the right. 1, you apply and deploy the
+         CustomDomain. 2, Smarter creates its DNS zone. 3, you add the NS records to your root domain's DNS settings.
+         4, Smarter checks the domain every 30 minutes, for up to 24 hours. 5, Smarter verifies it, and emails you. 6,
+         you give the domain to a Proxy or an LLMClient, before or after it is verified. 7, Smarter serves it over
+         https, with a certificate of its own. A domain that isn't verified after 24 hours is Failed: correct the NS
+         records, and deploy it again.
+   :width: 100%
+
+   Who does what to set up a custom domain.
+
 - ``apply`` creates, or updates, the CustomDomain. Its ``domainName`` can be changed until the
   domain is registered.
 - ``deploy`` registers the domain with AWS: Smarter creates its Route53 hosted zone, in the
@@ -64,7 +77,7 @@ Verification
 ------------
 
 After ``deploy``, Smarter checks the domain every 30 minutes, for up to 24 hours, and emails the
-owner the result. ``status.verificationStatus`` is ``Not Verified``, ``Verifying``, ``Verified`` or
+account's contacts the result. If it failed, correct the NS records, and ``deploy`` it again to restart the checks. ``status.verificationStatus`` is ``Not Verified``, ``Verifying``, ``Verified`` or
 ``Failed``, and the web console's Custom Domains page shows it as a badge. A CustomDomain is
 **Verified**, at ``status.verifiedAt``, when:
 
@@ -89,7 +102,7 @@ Serving on a Custom Domain
 --------------------------
 
 Custom domains are a Django app of their own, ``smarter.apps.customdomain``, which knows nothing about the
-resources that serve on a domain. A resource that does, e.g. an LLMClient with its ``spec.customDomain``, refers
+resources that serve on a domain. A resource that does, e.g. a Proxy with its ``spec.customDomain``, refers
 to the CustomDomain, and listens for the ``custom_domain_verified`` signal, which the verification sends once the
 domain is verified, to deploy itself on it. The CustomDomain broker's ``dependents`` lists those resources, so
 that a CustomDomain that one of them uses is never deleted. The app, its web console pages and its manifest are

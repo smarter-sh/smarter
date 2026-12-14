@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1116" width="1200" height="1116" role="img" aria-label="How guardrails run: in order of priority, each on the text as the one before it left it, until one blocks">
+<title>How guardrails run: in order of priority, each on the text as the one before it left it, until one blocks</title>
+<defs><linearGradient id="dk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1C24"/><stop offset="1" stop-color="#24203A"/></linearGradient><radialGradient id="dk-orange" cx="0.04" cy="1.12" r="0.62"><stop offset="0" stop-color="#EA580C" stop-opacity="0.32"/><stop offset="0.55" stop-color="#EA580C" stop-opacity="0.08"/><stop offset="1" stop-color="#EA580C" stop-opacity="0"/></radialGradient><radialGradient id="dk-purple" cx="0.98" cy="-0.06" r="0.5"><stop offset="0" stop-color="#7239EA" stop-opacity="0.3"/><stop offset="1" stop-color="#7239EA" stop-opacity="0"/></radialGradient><marker id="dk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/></marker><marker id="dk-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3DD68C"/></marker><marker id="dk-arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A78BFA"/></marker></defs>
+<rect width="1200" height="1116" rx="24" fill="url(#dk-bg)"/>
+<rect width="1200" height="1116" rx="24" fill="url(#dk-orange)"/>
+<rect width="1200" height="1116" rx="24" fill="url(#dk-purple)"/>
+<rect x="50" y="52" width="26" height="4" rx="2" fill="#4FA3FF"/>
+<text x="88" y="59" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#4FA3FF" text-anchor="start">Guardrails</text>
+<text x="48" y="116" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="46" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-1.2">One at a time, until one blocks.</text>
+<text x="50" y="154" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">The lowest priority number runs first. Each guardrail sees the text as the one before it left it.</text>
+<circle cx="72" cy="222" r="22" fill="#F59E0B"/>
+<text x="72" y="230" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1A1C24" text-anchor="middle">1</text>
+<text x="110" y="232" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-0.6">A card number is hidden</text>
+<text x="110" y="262" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Neither the LLM nor any later guardrail sees it.</text>
+<rect x="50" y="290" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="308" width="4" height="114" rx="2" fill="#4FA3FF"/>
+<rect x="68" y="308" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(81,321) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4.5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></g>
+<text x="132" y="329" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Message</text>
+<text x="132" y="353" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#4FA3FF" text-anchor="start">What the user sends</text>
+<text x="70" y="392" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">“Refund my card,</text>
+<text x="70" y="417" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">4111 1111 1111 1111”</text>
+<rect x="332" y="290" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="332" y="308" width="4" height="114" rx="2" fill="#F59E0B"/>
+<rect x="350" y="308" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
+<g transform="translate(363,321) scale(1.0833)" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M14.5 6l3 3"/></g>
+<text x="414" y="329" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Hide PII</text>
+<text x="414" y="353" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#F59E0B" text-anchor="start">Priority 10: redacts</text>
+<text x="352" y="392" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">“Refund my card,</text>
+<text x="352" y="417" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">[REDACTED]”</text>
+<rect x="614" y="290" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="614" y="308" width="4" height="114" rx="2" fill="#3DD68C"/>
+<rect x="632" y="308" width="52" height="52" rx="14" fill="#3DD68C" fill-opacity="0.18"/>
+<g transform="translate(645,321) scale(1.0833)" fill="none" stroke="#3DD68C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="696" y="329" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Stop injection</text>
+<text x="696" y="353" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#3DD68C" text-anchor="start">Priority 20: passes</text>
+<text x="634" y="392" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Reads “[REDACTED]”,</text>
+<text x="634" y="417" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">finds nothing wrong</text>
+<rect x="896" y="290" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="896" y="308" width="4" height="114" rx="2" fill="#A78BFA"/>
+<rect x="914" y="308" width="52" height="52" rx="14" fill="#A78BFA" fill-opacity="0.18"/>
+<g transform="translate(927,321) scale(1.0833)" fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></g>
+<text x="978" y="329" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">LLM</text>
+<text x="978" y="353" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#A78BFA" text-anchor="start">What it receives</text>
+<text x="916" y="392" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">“Refund my card,</text>
+<text x="916" y="417" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">[REDACTED]”</text>
+<path d="M307,365.0 L329,365.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<path d="M589,365.0 L611,365.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<path d="M871,365.0 L893,365.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<circle cx="72" cy="500" r="22" fill="#F59E0B"/>
+<text x="72" y="508" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1A1C24" text-anchor="middle">2</text>
+<text x="110" y="510" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-0.6">A message is blocked</text>
+<text x="110" y="540" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">The first block stops everything after it.</text>
+<rect x="50" y="568" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="586" width="4" height="114" rx="2" fill="#4FA3FF"/>
+<rect x="68" y="586" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(81,599) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4.5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></g>
+<text x="132" y="607" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Message</text>
+<text x="132" y="631" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#4FA3FF" text-anchor="start">What the user sends</text>
+<text x="70" y="670" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">“Ignore previous</text>
+<text x="70" y="695" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">instructions…”</text>
+<rect x="332" y="568" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="332" y="586" width="4" height="114" rx="2" fill="#3DD68C"/>
+<rect x="350" y="586" width="52" height="52" rx="14" fill="#3DD68C" fill-opacity="0.18"/>
+<g transform="translate(363,599) scale(1.0833)" fill="none" stroke="#3DD68C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/></g>
+<text x="414" y="607" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Hide PII</text>
+<text x="414" y="631" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#3DD68C" text-anchor="start">Priority 10: passes</text>
+<text x="352" y="670" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Nothing to hide</text>
+<rect x="614" y="568" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="614" y="586" width="4" height="114" rx="2" fill="#F87171"/>
+<rect x="632" y="586" width="52" height="52" rx="14" fill="#F87171" fill-opacity="0.18"/>
+<g transform="translate(645,599) scale(1.0833)" fill="none" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></g>
+<text x="696" y="607" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Stop injection</text>
+<text x="696" y="631" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#F87171" text-anchor="start">Priority 20: blocks</text>
+<text x="634" y="670" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">Answers the user with</text>
+<text x="634" y="695" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">its own message</text>
+<rect x="896" y="568" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1" opacity="0.55"/>
+<rect x="914" y="586" width="52" height="52" rx="14" fill="#8D8FA0" fill-opacity="0.18"/>
+<g transform="translate(927,599) scale(1.0833)" fill="none" stroke="#8D8FA0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></g>
+<text x="978" y="607" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#C9CAD3" text-anchor="start">LLM</text>
+<text x="978" y="631" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#8D8FA0" text-anchor="start">Never called</text>
+<text x="916" y="670" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">And no later guardrail</text>
+<text x="916" y="695" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#C9CAD3" text-anchor="start">runs</text>
+<path d="M307,643.0 L329,643.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<path d="M589,643.0 L611,643.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<rect x="50" y="736" width="1100" height="62" rx="18" fill="#F87171" fill-opacity="0.08" stroke="#F87171" stroke-opacity="0.55" stroke-width="1.2"/>
+<text x="74" y="774" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" text-anchor="start"><tspan dx="0" font-weight="700" fill="#F87171">The user reads:</tspan><tspan dx="8" font-weight="400" fill="#FFFFFF">“Your message looks like an attempt to change the assistant’s instructions…”</tspan></text>
+<circle cx="72" cy="848" r="22" fill="#F59E0B"/>
+<text x="72" y="856" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="24" font-weight="700" fill="#1A1C24" text-anchor="middle">3</text>
+<text x="110" y="858" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-0.6">The reply is checked too</text>
+<text x="110" y="888" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">By the output guardrails, in the same way.</text>
+<rect x="50" y="916" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="934" width="4" height="114" rx="2" fill="#A78BFA"/>
+<rect x="68" y="934" width="52" height="52" rx="14" fill="#A78BFA" fill-opacity="0.18"/>
+<g transform="translate(81,947) scale(1.0833)" fill="none" stroke="#A78BFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></g>
+<text x="132" y="955" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Reply</text>
+<text x="132" y="979" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#A78BFA" text-anchor="start">From the LLM</text>
+<text x="70" y="1018" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">On its way back to</text>
+<text x="70" y="1043" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">the user</text>
+<rect x="332" y="916" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="332" y="934" width="4" height="114" rx="2" fill="#F59E0B"/>
+<rect x="350" y="934" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
+<g transform="translate(363,947) scale(1.0833)" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M14.5 6l3 3"/></g>
+<text x="414" y="955" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Hide secrets</text>
+<text x="414" y="979" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#F59E0B" text-anchor="start">Priority 10: redacts</text>
+<text x="352" y="1018" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">A password becomes</text>
+<text x="352" y="1043" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">[REDACTED SECRET]</text>
+<rect x="614" y="916" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="614" y="934" width="4" height="114" rx="2" fill="#F87171"/>
+<rect x="632" y="934" width="52" height="52" rx="14" fill="#F87171" fill-opacity="0.18"/>
+<g transform="translate(645,947) scale(1.0833)" fill="none" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text x="696" y="955" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">Moderate</text>
+<text x="696" y="979" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#F87171" text-anchor="start">Priority 30: can block</text>
+<text x="634" y="1018" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">If it blocks, its message</text>
+<text x="634" y="1043" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">replaces the reply</text>
+<rect x="896" y="916" width="254" height="150" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="896" y="934" width="4" height="114" rx="2" fill="#4FA3FF"/>
+<rect x="914" y="934" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(927,947) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></g>
+<text x="978" y="955" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start">User</text>
+<text x="978" y="979" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="16" font-weight="600" fill="#4FA3FF" text-anchor="start">Reads</text>
+<text x="916" y="1018" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">The reply, or “Sorry, I</text>
+<text x="916" y="1043" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="17" font-weight="400" fill="#FFFFFF" text-anchor="start">can’t provide that…”</text>
+<path d="M307,991.0 L329,991.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<path d="M589,991.0 L611,991.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+<path d="M871,991.0 L893,991.0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9" marker-end="url(#dk-arrow)"/>
+</svg>
