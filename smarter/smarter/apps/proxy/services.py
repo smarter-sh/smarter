@@ -42,10 +42,9 @@ import ipaddress
 import socket
 import time
 from dataclasses import dataclass, field
-from typing import Any, AsyncGenerator, Callable, Iterator, Mapping, Optional
+from typing import Any, Callable, Iterator, Mapping, Optional
 
 import httpx
-from asgiref.sync import sync_to_async
 from django.db import models
 from django.http import HttpResponse, StreamingHttpResponse
 from django.http.response import HttpResponseBase
@@ -60,6 +59,7 @@ from smarter.apps.account.utils.hierarchy import resolve_by_name
 from smarter.apps.guardrail.services.charges import charge_guardrail_usage
 from smarter.apps.provider.egress import ProviderTransport
 from smarter.lib import json, logging
+from smarter.lib.django.http.streaming import stream_asynchronously
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.context import journal_is_enabled, new_journal_key
@@ -843,44 +843,6 @@ class ProxyForwarder:
         )
 
 
-def _next_chunk(chunks: Iterator[bytes]) -> Optional[bytes]:
-    """
-    Read the next chunk of a stream, for :func:`stream_asynchronously`.
-
-    :param chunks: The synchronous stream.
-    :returns: The next chunk, or None when the stream has no more chunks.
-    """
-    return next(chunks, None)
-
-
-async def stream_asynchronously(chunks: Iterator[bytes]) -> AsyncGenerator[bytes, None]:
-    """
-    Serve a synchronous stream, e.g. a provider's event stream read with httpx, as the ASGI server reads it.
-
-    Django serves a :class:`~django.http.StreamingHttpResponse` whose content is a synchronous iterator by
-    reading the whole iterator first, which is no stream at all: the client waited for the provider's whole
-    response, and a thread was held for as long as it lasted. Each chunk is read here in the request's own
-    thread, the one where its view ran, and passed on as soon as it arrives. When the stream ends, or the
-    client disconnects, the iterator is closed, which runs its ``finally`` block, e.g.
-    :meth:`ProxyForwarder._stream`'s charges, in the same thread.
-
-    :param chunks: The synchronous stream.
-    :returns: The same chunks, as an asynchronous iterator.
-    :rtype: AsyncGenerator[bytes, None]
-    """
-    read = sync_to_async(_next_chunk, thread_sensitive=True)
-    try:
-        while True:
-            chunk = await read(chunks)
-            if chunk is None:
-                break
-            yield chunk
-    finally:
-        close = getattr(chunks, "close", None)
-        if close is not None:
-            await sync_to_async(close, thread_sensitive=True)()
-
-
 __all__ = [
     "ProxyForwarder",
     "SSEUsageReader",
@@ -899,6 +861,5 @@ __all__ = [
     "resolve_proxy",
     "response_usage",
     "returned_response_headers",
-    "stream_asynchronously",
     "with_content_type",
 ]
