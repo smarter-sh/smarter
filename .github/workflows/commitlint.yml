@@ -381,3 +381,41 @@ jobs:
               echo "Validation did not complete. Review the workflow logs."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+      # Report commit validation statistics.
+      - name: Generate validation statistics
+        if: ${{ !cancelled() && (steps.lint.outcome == 'success' || steps.lint.outcome == 'failure') }}
+        shell: bash
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          total=0
+          passed=0
+          failed=0
+          commits=$(git rev-list "$FIRST..$LAST")
+
+          while IFS= read -r sha; do
+            [ -n "$sha" ] || continue
+            total=$((total + 1))
+            if git log -1 --format=%B "$sha" | npx --no-install commitlint > /dev/null 2>&1; then
+              passed=$((passed + 1))
+            else
+              failed=$((failed + 1))
+            fi
+          done <<< "$commits"
+
+          rate="N/A"
+          if [ "$total" -gt 0 ]; then
+            rate="$((passed * 100 / total))%"
+          fi
+
+          {
+            echo "### Validation Statistics"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| --- | ---: |"
+            echo "| Commits Reviewed | $total |"
+            echo "| Passed | $passed |"
+            echo "| Failed | $failed |"
+            echo "| Compliance Rate | $rate |"
+          } >> "$GITHUB_STEP_SUMMARY"
