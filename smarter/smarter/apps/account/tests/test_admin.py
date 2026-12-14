@@ -84,6 +84,13 @@ class TestAccountAdmin(TestAccountMixin):
                 self.assertTrue(model_admin.has_change_permission(self.request(self.admin_user), record))
                 self.assertFalse(model_admin.has_change_permission(self.request(self.staff_user), record))
 
+    def test_an_account_number_never_changes(self):
+        """It is read-only, for a superuser too, once the account exists."""
+        model_admin = account_admin.smarter_restricted_admin_site._registry[Account]  # pylint: disable=W0212
+        request = self.request(self.admin_user)
+        self.assertIn("account_number", model_admin.get_readonly_fields(request, self.account))
+        self.assertNotIn("account_number", model_admin.get_readonly_fields(request))
+
     def test_superuser_sees_every_account(self):
         account_admin_instance = account_admin.smarter_restricted_admin_site._registry[
             Account

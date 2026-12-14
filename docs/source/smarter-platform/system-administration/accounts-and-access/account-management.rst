@@ -90,6 +90,11 @@ the fields that you changed are checked and saved. The page disables those that 
 :ref:`the picture above <account-permissions>` explains. If you can't open the account's parent, the page doesn't name
 it. Nobody can change the account number, or the Smarter account's place at the top of the tree.
 
+Under **Organization and sharing**, a diagram shows what the settings do. On the left is whose resources the account can
+use, and on the right, who can use its own. Green accounts share, red ones are blocked by a sharing switch that is off,
+and nothing is shared with the gray ones. The diagram follows the form as you change it, so you see the result before
+you save. It names only the accounts that you can open, at most five of each kind, and says when there are others.
+
 **Can use resources shared by other accounts** is on unless someone turns it off. Turning it off affects the account
 and every account under it. They can still use their own resources, what they share with one another, and the Smarter
 account's. Before you save, the page lists the shared resources that they use now, and says what happens to each:
@@ -122,6 +127,8 @@ the form do the same. The first row names the columns, in any order. ``company_n
    company_name,account_number,parent,share_scope,country,timezone
    "Physics 101, Fall",,1234-5678-9012,,CA,America/Vancouver
    Physics IT,,1234-5678-9012,1234-5678-9012,CA,America/Vancouver
+
+For a single account, the form has the same sharing diagram as :ref:`the Account page <account-page>`.
 
 The page's template has every column. They are named as in this table:
 
