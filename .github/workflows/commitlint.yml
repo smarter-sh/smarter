@@ -119,6 +119,8 @@ jobs:
       #     failed.
       #
       # ----- UNCOMMENT FROM HERE -----
+      # Validate every commit in the pull request against Conventional Commits.
+      # This prevents incorrectly formatted messages from being overlooked.
       - name: Check the commit messages
         id: lint
         env:
