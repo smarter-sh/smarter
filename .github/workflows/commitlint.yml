@@ -249,6 +249,19 @@ jobs:
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+        # Validate each AI-generated suggestion before displaying it.
+          VALID_SUGGESTIONS=""
+
+          while IFS= read -r suggestion; do
+            if [ -n "$suggestion" ] && printf '%s\n' "$suggestion" | npx commitlint --strict; then
+              VALID_SUGGESTIONS+="$suggestion"$'\n'
+            fi
+          done <<< "$AI_SUGGESTIONS"
+
+          if [ -z "$VALID_SUGGESTIONS" ]; then
+            VALID_SUGGESTIONS="No valid AI suggestions available."
+          fi
+
           gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
       
           See which commit failed, and why: $RUN_URL
@@ -258,7 +271,7 @@ jobs:
           Then update this pull request: git push --force-with-lease
 
           An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          $VALID_SUGGESTIONS"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
