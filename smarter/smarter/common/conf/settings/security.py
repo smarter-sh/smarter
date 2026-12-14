@@ -31,6 +31,9 @@ _generated_fernet_encryption_key: Optional[SecretStr] = None
 DATABASE_UNAVAILABLE_VARIABLE = "SMARTER_DATABASE_UNAVAILABLE"
 """The environment variable of ``database_unavailable``, which the Helm chart sets for the tool worker only."""
 
+SERVICE_TYPE_VARIABLE = "SERVICE_TYPE"
+"""The environment variable of ``service_type``, the kind of pod, which the Helm chart sets on every pod."""
+
 
 def is_tool_worker() -> bool:
     """
@@ -45,19 +48,59 @@ def is_tool_worker() -> bool:
     return tool_worker
 
 
+def pod_kind() -> Optional[str]:
+    """
+    Return the kind of pod that this process runs in, from ``SERVICE_TYPE``, trimmed and in lower case, or None.
+
+    The keys' defaults are made while the settings are validated, before ``service_type`` has a value, so its
+    environment variable is read directly. It isn't validated here: ``service_type``'s validator does that.
+
+    :returns: The kind, e.g. ``beat``, or None if ``SERVICE_TYPE`` is not set.
+    """
+    value = get_env(SERVICE_TYPE_VARIABLE, None)
+    if value is None:
+        return None
+    kind = str(value).strip().lower()
+    if not kind:
+        return None
+    return kind
+
+
+def is_given_key(holders: List[str]) -> bool:
+    """
+    Whether this process is a kind of pod that the Helm chart gives a key to, so that a missing key deserves a warning.
+
+    Since ADR-038, each key is given only to the kinds of pod in its :class:`SmarterPodCapabilities` list. The
+    others, e.g. Celery Beat, start with a random key of their own, by design. The tool worker
+    (:func:`is_tool_worker`) never holds a key. A process of no known kind (``SERVICE_TYPE`` unset, e.g. a local
+    script or a ``manage.py shell``) is assumed to hold it.
+
+    :param holders: The kinds of pod that hold the key, e.g. :attr:`SmarterPodCapabilities.signing`.
+    :returns: True if this process should have been given the key.
+    """
+    if is_tool_worker():
+        return False
+    kind = pod_kind()
+    if kind is None:
+        return True
+    given = kind in holders
+    return given
+
+
 def generated_django_secret_key() -> SecretStr:
     """
     Return a random Django secret key, the same one for the life of the process: the default of ``django_secret_key``.
 
     It is generated, with a warning, the first time a ``django_secret_key`` isn't configured. Outside of the
     local environment, Smarter refuses to start with it: see :meth:`SecuritySettings.django_secret_key_is_set`.
-    The tool worker (:func:`is_tool_worker`) is never given the key, so it generates one without a warning.
+    The kinds of pod that are never given the key (:func:`is_given_key`), e.g. Celery Beat and the tool worker,
+    generate one without a warning.
 
     :returns: The key.
     """
     global _generated_django_secret_key  # pylint: disable=global-statement
     if _generated_django_secret_key is None:
-        if not is_tool_worker():
+        if is_given_key(SmarterPodCapabilities.signing):
             warnings.warn(
                 "DJANGO_SECRET_KEY is not set. A new secret key will be generated. "
                 "This may cause existing sessions and other cryptographic operations to become invalid. "
@@ -75,14 +118,15 @@ def generated_fernet_encryption_key() -> SecretStr:
     Return a new Fernet key, the same one for the life of the process: the default of ``platform_fernet_encryption_key``.
 
     It is generated, with a warning, the first time the key isn't configured. Secrets encrypted with
-    it can't be read by another process, or after a restart. The tool worker (:func:`is_tool_worker`) is
-    never given the key, and decrypts nothing, so it generates one without a warning.
+    it can't be read by another process, or after a restart. The kinds of pod that are never given the key
+    (:func:`is_given_key`), e.g. Celery Beat and the tool worker, decrypt nothing, so they generate one without
+    a warning.
 
     :returns: The key.
     """
     global _generated_fernet_encryption_key  # pylint: disable=global-statement
     if _generated_fernet_encryption_key is None:
-        if not is_tool_worker():
+        if is_given_key(SmarterPodCapabilities.smarter_secrets):
             warnings.warn(
                 "PLATFORM_FERNET_ENCRYPTION_KEY is not set. "
                 "A new encryption key will be generated. This may cause existing encrypted data to become inaccessible. "
@@ -385,5 +429,7 @@ __all__ = [
     "SecuritySettings",
     "generated_fernet_encryption_key",
     "generated_django_secret_key",
+    "is_given_key",
     "is_tool_worker",
+    "pod_kind",
 ]

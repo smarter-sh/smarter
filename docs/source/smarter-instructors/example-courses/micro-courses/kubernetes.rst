@@ -83,7 +83,7 @@ case study `What Happens When You Click Deploy <https://smarter.sh/case-studies/
   create, and why each one is needed.
 
 **What it costs.** A class that runs Smarter on a managed Kubernetes cluster in the cloud should
-expect a baseline infrastructure cost of around $350 USD a month, for the cluster, its nodes, the
+expect a baseline infrastructure cost of around $450 USD a month, for the cluster, its nodes, the
 load balancer, the database and the other services that Smarter needs. This grows very slightly
 with each student: the variable cloud infrastructure cost per student is significantly less than
 a dollar a month. Model provider charges are separate, and are controlled with

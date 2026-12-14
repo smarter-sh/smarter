@@ -80,8 +80,8 @@ Technical Prerequisites
   3.12 or later, a code editor, at least 16 GB of memory, and Smarter running from source as
   described in :doc:`/smarter-platform/installation/developer-installation`. Send students the instructions
   at least a week ahead, and ask for a screenshot of the running web console.
-- **Required before day 1:** an OpenAI API key with credit, set in Smarter's ``.env``, and a
-  prompt answered in Smarter's LLMClient workbench.
+- **Required before day 1:** an OpenAI API key with credit, in Smarter's
+  ``bootstrap-secrets/openai_api_key`` file, and a prompt answered in Smarter's LLMClient workbench.
 - **Helpful:** reading TypeScript, Django, and the Model-View-Controller pattern. Students new to
   Docker can take :doc:`/smarter-instructors/example-courses/micro-courses/docker` first.
 - **Not needed:** machine learning, statistics or experience with LLMs beyond using a chat
