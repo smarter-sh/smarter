@@ -88,10 +88,10 @@ Guardrail that **blocks** stops the pipeline:
 
    Two messages and a reply, screened by built-in Guardrails.
 
- - A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
-   as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
-   in the conversation's history, so that it is not sent to the LLM on a later prompt.
- - A blocked **output** is replaced with the Guardrail's ``message``.
+- A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
+  as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
+  in the conversation's history, so that it is not sent to the LLM on a later prompt.
+- A blocked **output** is replaced with the Guardrail's ``message``.
 
 Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
 session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
