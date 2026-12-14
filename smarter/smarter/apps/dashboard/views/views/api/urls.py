@@ -15,6 +15,11 @@ from django.urls import path
 
 from smarter.apps.api.web.const import path_namespace
 from smarter.apps.dashboard.const import namespace
+from smarter.apps.dashboard.diagrams.views import (
+    BudgetChecksView,
+    ChangeReachView,
+    PromptPathView,
+)
 from smarter.apps.dashboard.views.views.api.activity import (
     ActivityDetailView,
     ActivityView,
@@ -72,6 +77,9 @@ class DashboardApiReverseNames:
     global_search = to_snake_case(GlobalSearchView.__name__)
     resource_detail = to_snake_case(ResourceDetailView.__name__)
     resource_detail_by_locator = f"{resource_detail}_by_locator"
+    prompt_path = to_snake_case(PromptPathView.__name__)
+    budget_checks = to_snake_case(BudgetChecksView.__name__)
+    change_reach = to_snake_case(ChangeReachView.__name__)
     welcome = to_snake_case(WelcomeView.__name__)
     welcome_dismiss = to_snake_case(WelcomeDismissView.__name__)
     onboarding_seen = to_snake_case(OnboardingSeenView.__name__)
@@ -104,6 +112,22 @@ urlpatterns = [
         "resource/<str:record_locator>/",
         ResourceDetailView.as_view(),
         name=DashboardApiReverseNames.resource_detail_by_locator,
+    ),
+    # the diagrams of what a resource's settings result in. See smarter.apps.dashboard.diagrams.
+    path(
+        "diagrams/<str:record_locator>/prompt-path/",
+        PromptPathView.as_view(),
+        name=DashboardApiReverseNames.prompt_path,
+    ),
+    path(
+        "diagrams/<str:record_locator>/budgets/",
+        BudgetChecksView.as_view(),
+        name=DashboardApiReverseNames.budget_checks,
+    ),
+    path(
+        "diagrams/<str:record_locator>/change-reach/",
+        ChangeReachView.as_view(),
+        name=DashboardApiReverseNames.change_reach,
     ),
     path("welcome/", WelcomeView.as_view(), name=DashboardApiReverseNames.welcome),
     path("welcome/dismiss/", WelcomeDismissView.as_view(), name=DashboardApiReverseNames.welcome_dismiss),

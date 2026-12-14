@@ -15,6 +15,8 @@ The Add New User page's requests and responses, :class:`NewUsersRequest` and the
 suggests a country's :class:`Regions`: see :mod:`smarter.apps.account.api.web.regions`.
 
 The Account page changes an account, an :class:`AccountDetail`: see :mod:`smarter.apps.account.api.web.account_editor`.
+The page draws what the account's sharing results in, a :class:`SharingMap`: see
+:mod:`smarter.apps.account.api.web.sharing_map`.
 The Users page finds users with :class:`FoundUsers`, and changes one, a :class:`UserDetail`: see
 :mod:`smarter.apps.account.api.web.user_editor`.
 
@@ -335,6 +337,46 @@ class SharedResourcesInUse(ConsoleSessionModel):
     resources: list[SharedResourceInUse] = Field(..., description="The shared resources in use, those that stop first.")
 
 
+class SharingAccount(ConsoleSessionModel):
+    """An account in the diagram of what another one's sharing settings result in."""
+
+    account_number: str = Field(..., description="The account's number, e.g. 1234-5678-9012.")
+    name: str = Field(..., description="The account's company name.")
+    is_platform: bool = Field(..., description="Whether it is the Smarter account, which shares with every account.")
+    is_above: bool = Field(..., description="Whether it is above the account that the diagram is about.")
+    refused_by: str = Field(
+        ...,
+        description="Of a refused account: the name of the one whose useSharedResources is off, which may be itself. Empty if the user may not know of it.",
+    )
+
+
+class SharingGroup(ConsoleSessionModel):
+    """Accounts between which and another one sharing does the same."""
+
+    accounts: list[SharingAccount] = Field(..., description="The first of those that the user may know of, at most 5.")
+    more: int = Field(..., description="How many more there are that the user may know of.")
+    has_hidden: bool = Field(..., description="Whether there are others, that the user may not know of.")
+
+
+class SharingSide(ConsoleSessionModel):
+    """One side of the diagram: whose resources an account can use, or who can use its own."""
+
+    shared: SharingGroup = Field(..., description="Those that share, and whose resources can be used.")
+    refused: SharingGroup = Field(
+        ..., description="Those where resources are shared, but a useSharedResources that is off refuses them."
+    )
+    unshared: SharingGroup = Field(
+        ..., description="The others in the same organization, that the user may know of: nothing is shared."
+    )
+
+
+class SharingMap(ConsoleSessionModel):
+    """The response of ``GET /api/web/account/sharing-map/``: what an account's sharing settings result in."""
+
+    uses: SharingSide = Field(..., description="Whose resources the account can use, besides its own.")
+    used_by: SharingSide = Field(..., description="Which accounts can use the account's resources.")
+
+
 class ExistingUser(ConsoleSessionModel):
     """A user's values, as the Users page's form has them.
 
@@ -372,6 +414,16 @@ class ExistingUser(ConsoleSessionModel):
         )
 
 
+class UserAccount(ConsoleSessionModel):
+    """An account that a user belongs to, as the Users page lists it."""
+
+    account_number: str = Field(..., description="The account number, e.g. 1234-5678-9012.")
+    name: str = Field(..., description="The company name.")
+    is_active: bool = Field(
+        ..., description="Whether the account is active. An inactive one's Providers answer no prompts."
+    )
+
+
 class UserDetail(ConsoleSessionModel):
     """The response of ``GET`` and ``POST /api/web/account/user-editor/``: a user, as the Users page shows them."""
 
@@ -380,8 +432,15 @@ class UserDetail(ConsoleSessionModel):
     account: Optional[NewUserAccount] = Field(
         ..., description="The account that the last three values are about, or null for a user who has none."
     )
-    accounts: list[NewUserAccount] = Field(
+    accounts: list[UserAccount] = Field(
         ..., description="The accounts that the user belongs to, of those that the signed-in user administers, by name."
+    )
+    can_add_accounts: bool = Field(
+        ..., description="Whether there is another account that the signed-in user may add the user to."
+    )
+    can_remove_accounts: bool = Field(
+        ...,
+        description="Whether the signed-in user may remove the user from an account. Never from their only one.",
     )
     locked_fields: list[str] = Field(
         ..., description="The fields that the signed-in user may not change, by their camelCase names."
@@ -398,6 +457,39 @@ class SaveUserRequest(ConsoleSessionModel):
         ..., description="The number of the account that the last three values are about, or empty for none."
     )
     user: ExistingUser = Field(..., description="The user's values. Those that didn't change are left alone.")
+
+
+class OwnedResourceCount(ConsoleSessionModel):
+    """How many resources of one kind a user owns in an account."""
+
+    name: str = Field(..., description="The kind's plural name, e.g. Secrets.")
+    count: int = Field(..., description="How many.")
+
+
+class LeavingAccount(ConsoleSessionModel):
+    """The response of ``GET /api/web/account/user-accounts/``: what removing a user from an account would do."""
+
+    refusal: str = Field(
+        ..., description="Why the user can't be removed from the account, in the session's language, or empty."
+    )
+    owned: list[OwnedResourceCount] = Field(
+        ..., description="What the user owns in the account, which is deleted with their place in it."
+    )
+
+
+class ChangeUserAccountRequest(ConsoleSessionModel):
+    """The body of ``POST /api/web/account/user-accounts/``, which answers with a UserDetail."""
+
+    id: int = Field(..., description="The user's id.")
+    account_number: str = Field(..., description="The number of the account to add them to, or remove them from.")
+    action: Literal["add", "remove"] = Field(..., description="Whether to add or remove them.")
+    delete_owned: bool = Field(
+        ...,
+        description="Whether to delete what the user owns in the account. Without it, removing one who owns something is refused.",
+    )
+    shown_account_number: str = Field(
+        ..., description="The number of the account whose settings the page shows, for the response, or empty."
+    )
 
 
 class FindUsersRequest(ConsoleSessionModel):
@@ -434,6 +526,7 @@ REQUEST_MODELS = (
     NewUsersRequest,
     FindUsersRequest,
     SaveUserRequest,
+    ChangeUserAccountRequest,
 )
 """What the console sends."""
 
@@ -443,12 +536,14 @@ RESPONSE_MODELS = (
     AccountDetail,
     AdministeredAccounts,
     FoundUsers,
+    LeavingAccount,
     NewAccountsOptions,
     NewAccountsResponse,
     NewUsersOptions,
     NewUsersResponse,
     Regions,
     SharedResourcesInUse,
+    SharingMap,
     UserDetail,
 )
 """What the views send, besides the console session."""
@@ -460,10 +555,12 @@ __all__ = [
     "AccountMessage",
     "AdministeredAccount",
     "AdministeredAccounts",
+    "ChangeUserAccountRequest",
     "ExistingUser",
     "FindUsersRequest",
     "FoundUser",
     "FoundUsers",
+    "LeavingAccount",
     "NewAccount",
     "NewAccountDefaults",
     "NewAccountResult",
@@ -477,6 +574,7 @@ __all__ = [
     "NewUsersOptions",
     "NewUsersRequest",
     "NewUsersResponse",
+    "OwnedResourceCount",
     "PasswordResetRequest",
     "REQUEST_MODELS",
     "RESPONSE_MODELS",
@@ -485,7 +583,12 @@ __all__ = [
     "SharedResourceInUse",
     "SharedResourcesInUse",
     "SaveUserRequest",
+    "SharingAccount",
+    "SharingGroup",
+    "SharingMap",
+    "SharingSide",
     "SignInRequest",
     "SignUpRequest",
+    "UserAccount",
     "UserDetail",
 ]
