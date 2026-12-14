@@ -194,10 +194,14 @@ Modes and Failure
 
  - ``mode: monitor`` evaluates the Guardrail and records what it would have done, as a
    ``monitored`` event, without changing or blocking anything. Use it to measure a new Guardrail's
-   false positives before you enforce it.
+   false positives before you enforce it. A Guardrail whose action is ``block`` blocks nothing in this mode.
  - ``failClosed`` decides what happens when a Guardrail cannot run, for example when its provider
    is unreachable. When false, the default, the failure is recorded and the Guardrail is skipped.
    When true, the text is blocked. Use it for Guardrails whose absence is unacceptable.
+
+To see what an LLMClient's or a Proxy's Guardrails do together, open the **Guardrails** tab of the Prompt Engineer's
+Workbench, or of the Proxy's detail in the Proxies list. It draws them in the order in which they run, and tries them
+on a text that you type, without recording an event.
 
 Built-in Guardrails
 -------------------

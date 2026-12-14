@@ -18,8 +18,11 @@ Only a staff user or a superuser may call it:
   to a user, so changing those of a superuser, of other staff, or of someone who is also in another account, would open
   what the staff user has no right to.
 - Only a superuser makes someone a superuser.
-- Nobody changes a username, by which a User manifest finds its user, or their own role, or makes themselves inactive
-  or a test user.
+- Nobody changes a username, by which a User manifest finds its user.
+- A staff user doesn't change their own role, or make themselves inactive, an account admin or a test user. A superuser
+  may, except that the platform always keeps an active superuser: nobody else could make another.
+
+The accounts that the user belongs to are changed by :mod:`smarter.apps.account.api.web.user_accounts`.
 
 This endpoint is part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -50,6 +53,7 @@ from smarter.apps.account.api.web.contract import (
     FoundUser,
     FoundUsers,
     SaveUserRequest,
+    UserAccount,
     UserDetail,
 )
 from smarter.apps.account.api.web.reports.contract import MAX_FILTER_LENGTH
@@ -145,12 +149,27 @@ def locked_fields(user: User, user_profile: Optional[UserProfile], acting_user: 
     if not may_change(user, acting_user):
         return set(ExistingUser.model_fields)
     locked = {"username"}
-    if user.pk == acting_user.pk:
-        # nobody locks themselves out, or raises their own role.
+    if user.pk == acting_user.pk and not acting_user.is_superuser:
+        # staff don't lock themselves out, or raise their own role.
         locked |= {"role", "is_active", "is_account_admin", "is_test"}
     if user_profile is None:
         locked |= set(PROFILE_FIELDS)
     return locked
+
+
+def may_remove_from_accounts(user: User, acting_user: User) -> bool:
+    """
+    Whether a user may remove another, or themselves, from one of their accounts.
+
+    :param user: The user, whom the acting user may find.
+    :param acting_user: The user who would remove them.
+    :returns: False for a user of one account, and for a staff user's own, whose users they would no longer administer.
+    """
+    if not may_change(user, acting_user):
+        return False
+    if user.pk == acting_user.pk and not acting_user.is_superuser:
+        return False
+    return UserProfile.objects.filter(user=user).count() > 1
 
 
 def user_role(user: User) -> Literal["user", "staff", "superuser"]:
@@ -249,12 +268,23 @@ def user_detail(user: User, acting_user: User, account_number: str) -> UserDetai
     account = None
     if user_profile is not None:
         account = account_choice(user_profile.account)
+    accounts = []
+    for profile in profiles:
+        choice = account_choice(profile.account)
+        user_account = UserAccount(
+            account_number=choice.account_number, name=choice.name, is_active=profile.account.is_active
+        )
+        accounts.append(user_account)
+    own_account_ids = [profile.account_id for profile in profiles]  # type: ignore[attr-defined]
+    has_other_accounts = accounts_to_add_to(acting_user).exclude(pk__in=own_account_ids).exists()
     locked = [to_camel(name) for name in sorted(locked_fields(user, user_profile, acting_user))]
     return UserDetail(
         id=user.pk,
         user=existing_values(user, user_profile),
         account=account,
-        accounts=[account_choice(profile.account) for profile in profiles],
+        accounts=accounts,
+        can_add_accounts=has_other_accounts and may_change(user, acting_user),
+        can_remove_accounts=may_remove_from_accounts(user, acting_user),
         locked_fields=locked,
         is_self=user.pk == acting_user.pk,
         can_make_superuser=acting_user.is_superuser,
@@ -364,6 +394,20 @@ def update_profile(user_profile: UserProfile, values: ExistingUser, changed: set
         contacts.update(is_test=user_profile.is_test)
 
 
+def check_superuser_remains(user: User) -> None:
+    """
+    Check that the platform keeps a superuser who can sign in, after one is changed.
+
+    :param user: A user who was an active superuser, with the new values, not yet saved.
+    :raises UserRefusedError: If nobody else is one.
+    """
+    if user.is_superuser and user.is_active:
+        return
+    others = User.objects.filter(is_superuser=True, is_active=True).exclude(pk=user.pk)
+    if not others.exists():
+        raise UserRefusedError(_("This is the platform's only active superuser. Make someone else a superuser first."))
+
+
 def set_user_fields(user: User, values: ExistingUser, changed: set[str], acting_user: User) -> None:
     """
     Check what changed of a user, and set it.
@@ -374,6 +418,7 @@ def set_user_fields(user: User, values: ExistingUser, changed: set[str], acting_
     :param acting_user: The user who changes them.
     :raises UserRefusedError: If a value is invalid, or only a superuser may set it.
     """
+    was_active_superuser = user.is_superuser and user.is_active
     for name in PERSON_FIELDS:
         setattr(user, name, getattr(values, name))
     check_person(user, changed)
@@ -381,6 +426,8 @@ def set_user_fields(user: User, values: ExistingUser, changed: set[str], acting_
         change_role(user, values.role, acting_user)
     if "is_active" in changed:
         user.is_active = values.is_active
+    if was_active_superuser:
+        check_superuser_remains(user)
     if "password" in changed:
         change_password(user, values.password)
 
@@ -425,6 +472,32 @@ def save_user(user: User, user_profile: Optional[UserProfile], values: ExistingU
     return changed
 
 
+def saved_detail(user: User, acting_user: User, account_number: str) -> UserDetail:
+    """
+    Return a user who was just saved, as the page shows them.
+
+    :param user: The user.
+    :param acting_user: The user who changed them.
+    :param account_number: The number of the account to show them in, or empty.
+    :returns: Their values, as the database has them, and what the acting user may change now.
+    """
+    user = User.objects.get(pk=user.pk)
+    if user.pk == acting_user.pk:
+        # a superuser may have changed their own role.
+        acting_user = user
+    return user_detail(user, acting_user, account_number)
+
+
+def user_not_found_response() -> http.JsonResponse:
+    """
+    The response for a user whom the signed-in user may not find.
+
+    :returns: A 404 that doesn't say whether the user exists.
+    """
+    message = _("This user doesn't exist, or isn't in an account that you administer.")
+    return errors_response(message, status=HTTPStatus.NOT_FOUND)
+
+
 class FindUsersView(SmarterAuthenticatedNeverCachedWebView):
     """The users that the Users page suggests as the user types."""
 
@@ -459,15 +532,6 @@ class UserEditorView(SmarterAuthenticatedNeverCachedWebView):
 
     http_method_names = ["get", "post"]
 
-    def not_found(self) -> http.JsonResponse:
-        """
-        The response for a user whom the signed-in user may not find.
-
-        :returns: A 404 that doesn't say whether the user exists.
-        """
-        message = _("This user doesn't exist, or isn't in an account that you administer.")
-        return errors_response(message, status=HTTPStatus.NOT_FOUND)
-
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
         Return a user.
@@ -481,10 +545,10 @@ class UserEditorView(SmarterAuthenticatedNeverCachedWebView):
             return errors_response(_("Only staff can change users."), status=HTTPStatus.FORBIDDEN)
         user_id = request.GET.get("user", "") or str(acting_user.pk)
         if not user_id.isdecimal():
-            return self.not_found()
+            return user_not_found_response()
         user = users_to_find(acting_user).filter(pk=int(user_id)).first()
         if user is None:
-            return self.not_found()
+            return user_not_found_response()
         detail = user_detail(user, acting_user, request.GET.get("account", ""))
         return http.JsonResponse(detail.to_json(), status=HTTPStatus.OK)
 
@@ -506,13 +570,13 @@ class UserEditorView(SmarterAuthenticatedNeverCachedWebView):
             return errors_response(_("Invalid request."))
         user = users_to_find(acting_user).filter(pk=body.id).first()
         if user is None:
-            return self.not_found()
+            return user_not_found_response()
         user_profile = None
         if body.account_number:
             profiles = UserProfile.objects.filter(user=user, account__in=accounts_to_add_to(acting_user).order_by())
             user_profile = profiles.filter(account__account_number=body.account_number).first()
             if user_profile is None:
-                return self.not_found()
+                return user_not_found_response()
         try:
             changed = save_user(user, user_profile, body.user.stripped(), acting_user)
         except UserRefusedError as e:
@@ -520,9 +584,17 @@ class UserEditorView(SmarterAuthenticatedNeverCachedWebView):
         if "password" in changed and user.pk == acting_user.pk:
             # a new password ends the user's sessions, except this one.
             update_session_auth_hash(request, user)
-        user = User.objects.get(pk=user.pk)
-        detail = user_detail(user, acting_user, body.account_number)
+        detail = saved_detail(user, acting_user, body.account_number)
         return http.JsonResponse(detail.to_json(), status=HTTPStatus.OK)
 
 
-__all__ = ["FindUsersView", "UserEditorView", "UserRefusedError"]
+__all__ = [
+    "FindUsersView",
+    "UserEditorView",
+    "UserRefusedError",
+    "may_change",
+    "may_remove_from_accounts",
+    "user_detail",
+    "user_not_found_response",
+    "users_to_find",
+]

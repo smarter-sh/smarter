@@ -3,7 +3,9 @@ URL configuration for the Account app's endpoints in the web console's api.
 
 These are mounted at ``/api/web/account/``. The Budget list page's React app calls the ones under
 ``/api/web/account/budget/``, the Apply page the ones under ``/api/web/account/repository-apply/``, the
-Account and Users pages ``/api/web/account/account-editor/``, ``/api/web/account/shared-in-use/``, ``/api/web/account/user-editor/`` and
+Account and Users pages ``/api/web/account/account-editor/``, ``/api/web/account/shared-in-use/``,
+``/api/web/account/sharing-map/``, ``/api/web/account/user-editor/``,
+``/api/web/account/user-accounts/`` and
 ``/api/web/account/find-users/``, the pages that add accounts and users ``/api/web/account/new-accounts/`` and
 ``/api/web/account/new-users/``, all four ``/api/web/account/administered-accounts/`` and
 ``/api/web/account/regions/``, the Reports
@@ -40,6 +42,8 @@ from smarter.apps.account.api.web.repository_apply import (
     RepositoryApplyDetailView,
     RepositoryApplyView,
 )
+from smarter.apps.account.api.web.sharing_map import SharingMapView
+from smarter.apps.account.api.web.user_accounts import UserAccountsView
 from smarter.apps.account.api.web.user_editor import FindUsersView, UserEditorView
 from smarter.apps.account.api.web.user_profiles import (
     UserProfileSelectView,
@@ -99,7 +103,9 @@ class AccountApiWebReverseNames:
     repository_apply_detail = to_snake_case(RepositoryApplyDetailView.__name__)
     account_editor = to_snake_case(AccountEditorView.__name__)
     shared_in_use = to_snake_case(SharedInUseView.__name__)
+    sharing_map = to_snake_case(SharingMapView.__name__)
     user_editor = to_snake_case(UserEditorView.__name__)
+    user_accounts = to_snake_case(UserAccountsView.__name__)
     find_users = to_snake_case(FindUsersView.__name__)
     administered_accounts = to_snake_case(AdministeredAccountsView.__name__)
     new_accounts = to_snake_case(NewAccountsView.__name__)
@@ -147,8 +153,11 @@ urlpatterns = [
     # the Account page's: see smarter.apps.account.api.web.account_editor.
     path("account-editor/", AccountEditorView.as_view(), name=AccountApiWebReverseNames.account_editor),
     path("shared-in-use/", SharedInUseView.as_view(), name=AccountApiWebReverseNames.shared_in_use),
-    # the Users page's: see smarter.apps.account.api.web.user_editor.
+    # the Add New Account page's too: see smarter.apps.account.api.web.sharing_map.
+    path("sharing-map/", SharingMapView.as_view(), name=AccountApiWebReverseNames.sharing_map),
+    # the Users page's: see smarter.apps.account.api.web.user_editor and user_accounts.
     path("user-editor/", UserEditorView.as_view(), name=AccountApiWebReverseNames.user_editor),
+    path("user-accounts/", UserAccountsView.as_view(), name=AccountApiWebReverseNames.user_accounts),
     path("find-users/", FindUsersView.as_view(), name=AccountApiWebReverseNames.find_users),
     # the accounts that the pages above and below suggest: see smarter.apps.account.api.web.administered_accounts.
     path(
