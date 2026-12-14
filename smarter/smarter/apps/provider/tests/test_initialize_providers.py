@@ -389,5 +389,12 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
         command.handle()
         for mock in mocks:
             mock.assert_called_once()
-        mocks[0].side_effect = RuntimeError("failed")
-        command.handle()
+        # one that fails doesn't stop the others.
+        for mock in mocks:
+            mock.reset_mock()
+            mock.side_effect = RuntimeError("failed")
+        with patch.object(Command, "handle_completed_failure") as failure:
+            command.handle()
+        for mock in mocks:
+            mock.assert_called_once()
+        self.assertIn("google service account", failure.call_args.kwargs["msg"])
