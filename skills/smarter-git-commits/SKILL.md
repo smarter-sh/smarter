@@ -90,6 +90,13 @@ This happened on smarter-sh/smarter#1218: two Autofix commits, with
 91-character headers, failed it, although every commit written from this skill
 passed.
 
+Commits that automation makes through GitHub's API skip the local hook too, e.g.
+those of the daily pod log review (`claude/pod-log-review/...` branches). Their
+messages are conventional, but nothing measured their headers: a 74-character one
+in #1238 failed commitlint there, was merged into `alpha` anyway, and failed the
+`alpha` pull request, #1255, again. Reword such a commit on its own branch, before
+it is merged into `alpha`, where nobody else's history is rewritten.
+
 When the user asks about such a failure:
 
 1. Reproduce it locally over the pull request's range:
