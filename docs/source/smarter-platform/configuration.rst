@@ -307,7 +307,7 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
    * - TAVILY_API_KEY, BRAVE_SEARCH_API_KEY
      - The search plugins' api keys, bootstrap secrets ``tavily_api_key`` and ``brave_search_api_key``. See :doc:`Tavily <../smarter-framework/technologies/tavily>` and :doc:`ImageSearchPlugin <../smarter-resources/llmtool/plugin/image-search>`
    * - GOOGLE_MAPS_API_KEY, GOOGLE_SERVICE_ACCOUNT_B64
-     - Google's: the weather Extension's key, and a service account, base64 encoded, whose json becomes the bootstrap secret ``google_service_account``
+     - Google's: the weather Extension's key, and a service account, base64 encoded, whose json becomes the bootstrap secret ``google_service_account``. One that can't be decoded is skipped with a warning, and the deployment goes on
    * - PINECONE_API_KEY
      - (optional) The Pinecone managed vector database's key, bootstrap secret ``pinecone_api_key``
 

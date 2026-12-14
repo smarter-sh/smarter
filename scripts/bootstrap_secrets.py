@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Write the platform's bootstrap secrets, one file per Smarter Secret, into ``bootstrap-secrets/`` (issue #1099).
+"""Write the platform's bootstrap secrets, one per Smarter Secret, for the init Job to create (issue #1099).
 
 Usage::
 
     python3 -I scripts/bootstrap_secrets.py                 # from the environment (CI's test workflow)
     python3 -I scripts/bootstrap_secrets.py --env-file .env # from a developer's .env (make bootstrap-secrets)
+    python3 -I scripts/bootstrap_secrets.py --helm-values /tmp/values.json # the deploy action
 
 The keys of the built-in Providers, the search plugins and the managed vector databases reach the platform as
 Smarter Secrets, never as environment variables. ``manage.py initialize_bootstrap_secrets``, which
@@ -13,20 +14,24 @@ Kubernetes the folder is the chart's Kubernetes Secret ``smarter-bootstrap-secre
 ``bootstrapSecrets`` values. Locally it is this repository's ``bootstrap-secrets/``, which is gitignored and mounted,
 read-only, into ``smarter-api`` only, at the same path as on Kubernetes.
 
-This script fills that folder from the variables that used to carry the keys, by the names in VARIABLES, e.g.
+This script fills that folder, or the ``bootstrapSecrets`` of a Helm values file in json, from the variables that used to carry the keys, by the names in VARIABLES, e.g.
 ``SMARTER_APP_PROVIDER_OPENAI_API_KEY`` becomes ``bootstrap-secrets/openai_api_key``. Google's service account
 arrives base64 encoded, and its file holds the decoded json. An empty variable or a placeholder (``SET-ME-...``) is
 left out. The script prints only names, never a value.
 
-It exits with 1 when the Google service account isn't valid base64.
+Every key is optional: the platform runs without it, and only the features that use it fail. So a value that can't
+be used, e.g. a Google service account that isn't valid base64, is left out with a warning, and never fails a
+deployment.
 """
 
 import argparse
 import base64
 import binascii
+import json
 import os
 import sys
 from pathlib import Path
+from typing import Optional
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPOSITORY_ROOT / "bootstrap-secrets"
@@ -52,10 +57,10 @@ VARIABLES = {
 }
 """Each variable that used to carry a key, and the Smarter Secret that holds it now."""
 
-BASE64_VARIABLES = ("SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64",)
-"""The variables whose value is base64 encoded.
+SERVICE_ACCOUNT_VARIABLE = "SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64"
+"""The variable whose value is base64 encoded json.
 
-Their Secret holds the decoded text.
+Its Secret holds the json itself.
 """
 
 
@@ -86,23 +91,50 @@ def is_set(value: str) -> bool:
     return True
 
 
+def warn(message: str) -> None:
+    """Print a warning, which GitHub Actions also shows on the run's page."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning::{message}")
+        return
+    print(f"WARNING: {message}", file=sys.stderr)
+
+
+def decoded_service_account(value: str) -> Optional[str]:
+    """The json of a base64 encoded Google service account, or None if it isn't one.
+
+    :param value: The base64 encoded json. Line breaks in it are ignored, as ``base64`` wraps its output.
+    :returns: The json, as text, or None.
+    """
+    encoded = "".join(value.split())
+    try:
+        text = base64.b64decode(encoded, validate=True).decode("utf-8")
+        service_account = json.loads(text)
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(service_account, dict):
+        return None
+    return text
+
+
 def bootstrap_secrets(variables: dict[str, str]) -> dict[str, str]:
     """The bootstrap secrets, by Secret name, from the variables that are set.
 
+    A Google service account that can't be decoded is left out, with a warning that doesn't show its value.
+
     :param variables: Variables by name, e.g. ``os.environ`` or a .env file's.
     :returns: Each Secret's value, by its name.
-    :raises ValueError: if a base64 encoded value isn't valid base64.
     """
     secrets = {}
     for variable, secret_name in VARIABLES.items():
         value = variables.get(variable, "").strip()
         if not is_set(value):
             continue
-        if variable in BASE64_VARIABLES:
-            try:
-                value = base64.b64decode(value, validate=True).decode("utf-8")
-            except (binascii.Error, UnicodeDecodeError) as e:
-                raise ValueError(f"{variable} isn't valid base64: {type(e).__name__}") from e
+        if variable == SERVICE_ACCOUNT_VARIABLE:
+            service_account = decoded_service_account(value)
+            if service_account is None:
+                warn(f"{variable} isn't base64 encoded json, so the Secret {secret_name} is skipped.")
+                continue
+            value = service_account
         secrets[secret_name] = value
     return secrets
 
@@ -120,24 +152,35 @@ def write_secrets(secrets: dict[str, str], out_dir: Path) -> None:
         path.chmod(0o644)
 
 
+def add_to_helm_values(secrets: dict[str, str], values_path: Path) -> None:
+    """Set the ``bootstrapSecrets`` of a Helm values file, in json, from which the chart builds its Secret."""
+    values = json.loads(values_path.read_text(encoding="utf-8"))
+    values["bootstrapSecrets"] = secrets
+    values_path.write_text(json.dumps(values, indent=2), encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
     """Write the bootstrap secrets from the environment, or from a .env file."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--env-file", type=Path, help="Read the variables from this .env file, not the environment.")
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="The folder to write. bootstrap-secrets/ by default.")
+    parser.add_argument(
+        "--helm-values", type=Path, help="Set bootstrapSecrets in this Helm values file, in json, and write no files."
+    )
     args = parser.parse_args(argv)
     if args.env_file:
         variables = read_env_file(args.env_file)
     else:
         variables = dict(os.environ)
-    try:
-        secrets = bootstrap_secrets(variables)
-    except ValueError as e:
-        print(e, file=sys.stderr)
-        return 1
-    write_secrets(secrets, args.out)
+    secrets = bootstrap_secrets(variables)
+    if args.helm_values:
+        out = args.helm_values
+        add_to_helm_values(secrets, out)
+    else:
+        out = args.out
+        write_secrets(secrets, out)
     names = ", ".join(sorted(secrets)) or "none"
-    print(f"Wrote the bootstrap secrets {names} into {args.out}.")
+    print(f"Wrote the bootstrap secrets {names} into {out}.")
     if args.env_file and secrets:
         print(f"You can delete their variables from {args.env_file}: no service reads them any more.")
     return 0

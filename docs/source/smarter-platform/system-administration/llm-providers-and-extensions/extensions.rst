@@ -231,6 +231,7 @@ Each action is also a management command, for scripts and automation:
 ``manage.py initialize_platform`` runs ``install_official_extensions``, which installs the official
 Extensions, *calculator*, *date-calculator* and *weather*, from the registry, configures their
 secret settings from the platform's Secrets of the same names, for example the weather
-Extension's ``google_maps_api_key``, and enables them. While the registry is disabled, it installs
+Extension's ``google_maps_api_key``, and enables them. An Extension whose required api key the
+platform doesn't have is installed, disabled, with a warning. While the registry is disabled, it installs
 nothing, and the example LLMClients that list these Extensions are skipped until they are
 installed.
