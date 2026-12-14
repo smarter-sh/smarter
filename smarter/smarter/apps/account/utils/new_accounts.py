@@ -159,6 +159,7 @@ def run_create_account(
     parent: Optional[str] = None,
     share_scope: Optional[str] = None,
     is_active: bool = True,
+    use_shared_resources: bool = True,
 ) -> None:
     """
     Run ``manage.py create_account`` for an api, without changing an account that exists.
@@ -170,6 +171,7 @@ def run_create_account(
     :param share_scope: The number of the account whose whole subtree may read its resources,
         :data:`SHARE_WITH_SELF`, or None to share nothing.
     :param is_active: Whether it is active.
+    :param use_shared_resources: Whether it may use what accounts outside its own subtree share.
     :raises CommandError: If the account can't be created, or exists.
     """
     output = StringIO()
@@ -181,6 +183,7 @@ def run_create_account(
         parent=parent,
         share_scope=share_scope,
         inactive=not is_active,
+        no_shared_resources=not use_shared_resources,
         **details.given(),
         stdout=output,
         stderr=output,

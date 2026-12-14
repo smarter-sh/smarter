@@ -23,9 +23,16 @@ from smarter.lib.unittest.resource_views import assert_console_page
 
 
 class TestAccountEditor(TestAccountMixin):
-    """A staff user belongs to a team, but not to its department, the department's company, or a stranger."""
+    """
+    The team is under the department, which is under the company, and the stranger is another company.
+
+    ``staff_user`` belongs to the team and to the department above it. ``own_user`` belongs to the team alone, and
+    ``company_user`` to the company alone.
+    """
 
     staff_user: User
+    own_user: User
+    company_user: User
     root: Account
     company: Account
     department: Account
@@ -42,18 +49,27 @@ class TestAccountEditor(TestAccountMixin):
         self.team = Account.objects.create(company_name=f"{self.prefix} Team", parent=self.department)
         self.stranger = Account.objects.create(company_name=f"{self.prefix} Stranger")
         self.addCleanup(self.delete_fixtures)
-        username = f"test_editor_{self.hash_suffix}"
-        with patch.object(AccountContact, "send_welcome_email"):
-            self.staff_user = User.objects.create_user(username, email=f"{username}@example.com", is_staff=True)
-            UserProfile.objects.create(user=self.staff_user, account=self.team, is_test=True)
+        self.staff_user = self.create_staff("editor", self.department, self.team)
+        self.own_user = self.create_staff("own", self.team)
+        self.company_user = self.create_staff("company", self.company)
         self.url = reverse(f"{AccountApiWebReverseNames.namespace}:{AccountApiWebReverseNames.account_editor}")
         self.client = Client()
         self.client.force_login(self.staff_user)
 
+    def create_staff(self, name: str, *accounts: Account) -> User:
+        """Create a staff user who belongs to some accounts, the last of which is the one that the console acts as."""
+        username = f"test_{name}_{self.hash_suffix}"
+        with patch.object(AccountContact, "send_welcome_email"):
+            user = User.objects.create_user(username, email=f"{username}@example.com", is_staff=True)
+            for account in accounts:
+                UserProfile.objects.create(user=user, account=account, is_test=True)
+        return user
+
     def delete_fixtures(self):
-        """Delete the staff user and the accounts, the lowest first, since an account's parent is protected."""
-        AccountContact.objects.filter(email=self.staff_user.email).delete()
-        self.staff_user.delete()
+        """Delete the users and the accounts, whose parents are protected."""
+        for user in (self.staff_user, self.own_user, self.company_user):
+            AccountContact.objects.filter(email=user.email).delete()
+            user.delete()
         accounts = Account.objects.filter(company_name__startswith=self.prefix)
         accounts.update(parent=None, share_scope=None)
         for account in accounts:
@@ -89,20 +105,58 @@ class TestAccountEditor(TestAccountMixin):
         assert_console_page(self, url)
 
     def test_opens_the_users_own_account(self):
-        """Without a number, the page opens the account that the console acts as, and doesn't name those above it."""
+        """Without a number, the page opens the account that the console acts as, read-only, and names none above it."""
+        self.client.force_login(self.own_user)
         self.assertEqual(self.url, "/api/web/account/account-editor/")
         detail = self.get()
         self.assertEqual(detail["account"]["accountNumber"], self.team.account_number)
-        self.assertEqual(detail["lockedFields"], ["accountNumber", "isActive", "parent"])
+        self.assertEqual(set(detail["lockedFields"]), set(detail["account"]))
+        self.assertIn("your own account", detail["note"])
+        # they still administer its users.
+        self.assertTrue(detail["canAddUsers"])
         self.assertEqual(detail["account"]["parent"], "")
         self.assertEqual(detail["parentLabel"], "An account that you don't administer")
         text = json.dumps(detail)
         self.assertNotIn(str(self.department.account_number), text)
         self.assertNotIn(str(self.department.company_name), text)
 
+    def test_staff_do_not_change_their_own_account(self):
+        """Not even with a request that the page doesn't send."""
+        self.client.force_login(self.own_user)
+        for changes in ({"city": "Seattle"}, {"shareScope": "self"}, {"useSharedResources": False}):
+            self.assert_refused(self.team, "You can't change some of these values.", **changes)
+        # the accounts above theirs aren't even found.
+        self.get(self.department, status=HTTPStatus.NOT_FOUND)
+
+    def test_staff_of_an_account_far_above(self):
+        """They see the accounts under theirs, and change only whether those use shared resources."""
+        self.client.force_login(self.company_user)
+        for account in (self.department, self.team):
+            detail = self.get(account)
+            self.assertEqual(set(detail["account"]) - set(detail["lockedFields"]), {"useSharedResources"})
+            self.assertIn("you don't belong to it", detail["note"])
+            self.assertFalse(detail["canAddUsers"])
+            self.assert_refused(account, "You can't change some of these values.", shareScope="self")
+            self.assert_refused(account, "You can't change some of these values.", city="Seattle")
+            self.assertTrue(self.save(account, useSharedResources=False))
+            self.assertFalse(account.use_shared_resources)
+        # its parent is one that they may open, so it is named.
+        label = f"{self.department.company_name} ({self.department.account_number})"
+        self.assertEqual(self.get(self.team)["parentLabel"], label)
+
+    def test_staff_of_the_smarter_account(self):
+        """Every account is under the Smarter account, so its staff change none because of that."""
+        staff = self.create_staff("root", self.root)
+        self.addCleanup(staff.delete)
+        self.addCleanup(AccountContact.objects.filter(email=staff.email).delete)
+        self.client.force_login(staff)
+        self.get(self.team, status=HTTPStatus.NOT_FOUND)
+        detail = self.get(self.root)
+        self.assertEqual(set(detail["lockedFields"]), set(detail["account"]))
+
     def test_only_staff_and_only_their_accounts(self):
         self.get(self.stranger, status=HTTPStatus.NOT_FOUND)
-        values = self.get()["account"]
+        values = self.get(self.team)["account"]
         values["accountNumber"] = self.stranger.account_number
         values["city"] = "Taken"
         response = self.client.post(self.url, data=json.dumps(values), content_type="application/json")
@@ -125,10 +179,13 @@ class TestAccountEditor(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
 
     def test_staff_change_details(self):
-        """Staff change their account's name, regional settings, contact details and sharing.
+        """
+        Staff of an account and of the one above it change its name, settings, details and sharing.
 
         Empty values are null.
         """
+        self.assertEqual(self.get(self.team)["lockedFields"], ["accountNumber", "isActive", "parent"])
+        self.assertEqual(self.get(self.team)["note"], "")
         name = f"{self.prefix} Renamed"
         detail = self.save(
             self.team,
@@ -138,12 +195,14 @@ class TestAccountEditor(TestAccountMixin):
             currency="",
             city="Vancouver",
             shareScope="self",
+            useSharedResources=False,
         )
         self.assertEqual(detail["account"]["companyName"], name)
         self.assertEqual(self.team.company_name, name)
         self.assertEqual(self.team.city, "Vancouver")
         self.assertIsNone(self.team.currency)
         self.assertEqual(self.team.share_scope, self.team)
+        self.assertFalse(self.team.use_shared_resources)
         # what the user can't see is as it was.
         self.assertEqual(self.team.parent, self.department)
         self.assertEqual(detail["account"]["shareScope"], "self")
@@ -179,28 +238,30 @@ class TestAccountEditor(TestAccountMixin):
             self.assert_refused(self.team, "The account could not be saved.", city="Seattle")
 
     def test_sharing_that_the_user_did_not_choose(self):
-        """Staff see who the account shares with, without an account's name that they don't know, and keep it."""
+        """Staff see who the account shares with, without an account's name that they don't know."""
         for share_scope, label in (
             (self.company, "Accounts above this one, which you don't administer"),
             (self.root, "Every account on the platform"),
         ):
             Account.objects.filter(pk=self.team.pk).update(share_scope=share_scope)
-            detail = self.get()
+            detail = self.get(self.team)
             self.assertEqual(detail["account"]["shareScope"], account_editor.SHARE_UNCHANGED)
             self.assertEqual(detail["shareScopeLabel"], label)
+            # another change keeps it.
             self.save(self.team, city=f"City {share_scope.pk}")
             self.assertEqual(self.team.share_scope, share_scope)
 
     def test_parent_and_sharing_that_the_user_knows(self):
-        """A staff user who belongs to the accounts above theirs too sees which they are."""
+        """A staff user who may open the accounts above one sees which they are."""
         Account.objects.filter(pk=self.team.pk).update(share_scope=self.company)
+        # they don't belong to the parent, so the page couldn't offer the company.
+        self.client.force_login(self.company_user)
+        detail = self.get(self.team)
+        self.assertEqual(detail["account"]["shareScope"], account_editor.SHARE_UNCHANGED)
+        self.assertEqual(detail["shareScopeLabel"], f"Every account under {self.company.company_name}")
+        self.client.force_login(self.staff_user)
         with patch.object(AccountContact, "send_welcome_email"):
             UserProfile.objects.create(user=self.staff_user, account=self.company, is_test=True)
-            # the parent is still unknown, so the page couldn't offer the company.
-            detail = self.get(self.team)
-            self.assertEqual(detail["account"]["shareScope"], account_editor.SHARE_UNCHANGED)
-            self.assertEqual(detail["shareScopeLabel"], f"Every account under {self.company.company_name}")
-            UserProfile.objects.create(user=self.staff_user, account=self.department, is_test=True)
         detail = self.get(self.team)
         self.assertEqual(detail["account"]["parent"], self.department.account_number)
         self.assertEqual(detail["parentLabel"], "")
@@ -239,5 +300,7 @@ class TestAccountEditor(TestAccountMixin):
         """Nobody moves the root of the tree, or changes its sharing."""
         self.client.force_login(self.admin_user)
         detail = self.get(self.root)
-        self.assertEqual(detail["lockedFields"], ["accountNumber", "isActive", "parent", "shareScope"])
+        locked = ["accountNumber", "isActive", "parent", "shareScope", "useSharedResources"]
+        self.assertEqual(detail["lockedFields"], locked)
+        self.assert_refused(self.root, "You can't change some of these values.", useSharedResources=False)
         self.assert_refused(self.root, "You can't change some of these values.", shareScope="")

@@ -260,6 +260,7 @@ def create_new_account(new_account: NewAccount, acting_user: User) -> str:
             parent=new_account.parent or None,
             share_scope=new_account.share_scope or None,
             is_active=new_account.is_active,
+            use_shared_resources=new_account.use_shared_resources,
         )
         account = Account.objects.get(account_number=account_number)
         if not acting_user.is_superuser:

@@ -251,6 +251,17 @@ skills/smarter-sphinx-docs/scripts/proxy-diagrams.py
 rsvg-convert -w 1680 docs/source/_static/proxy/six-steps.svg -o <scratchpad>/six-steps.png
 ```
 
+The account permissions diagram, `docs/source/_static/account-permissions.svg`, in
+`docs/source/smarter-platform/system-administration/accounts-and-access/account-management.rst`, is the main tool for
+explaining accounts to new staff users: which accounts they can change, and whose resources each account can use.
+[scripts/account-permissions-diagram.py](scripts/account-permissions-diagram.py) draws it, with the functions of
+`case-study-diagrams.py`. Update it when either rule changes (ADR-036), and keep its words few:
+
+```console
+skills/smarter-sphinx-docs/scripts/account-permissions-diagram.py
+rsvg-convert -w 1200 docs/source/_static/account-permissions.svg -o <scratchpad>/account-permissions.png
+```
+
 - **List only what's published.** Check each package on its registry before you
   list it there (`registry.npmjs.org/<name>`, `pypi.org/pypi/<name>/json`,
   `proxy.golang.org/<module>/@latest`, Docker Hub's and Artifact Hub's APIs).

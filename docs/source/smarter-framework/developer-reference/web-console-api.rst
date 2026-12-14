@@ -217,8 +217,12 @@ whole form, and the messages of each field, which the console shows beside it.
      - ``GET`` an export's progress, which the dialog polls.
    * - ``account-editor/``
      - The Account page's, for staff and superusers: ``GET`` answers with the user's own account, or the one whose
-       number is ``account``, and which of its fields they may not change; ``POST`` saves it. See
-       :ref:`The Account page <account-page>`.
+       number is ``account``, and which of its fields they may not change, with a note that says why; ``POST`` saves it.
+       See :ref:`The Account page <account-page>`.
+   * - ``shared-in-use/``
+     - What the Account page shows before ``useSharedResources`` is turned off: ``GET`` with ``account`` answers with the
+       shared resources that the account, and those under it, use now, and whether each would stop working. It names
+       only the resources that the user may read, and counts the others.
    * - ``user-editor/``
      - The Users page's, for staff and superusers: ``GET`` answers with the signed-in user, or the one whose id is
        ``user``, and which of their fields may not be changed; ``POST`` saves them. See
@@ -230,7 +234,8 @@ whole form, and the messages of each field, which the console shows beside it.
    * - ``administered-accounts/``
      - The accounts that these pages suggest as the user types: ``GET`` with ``q``, part of a company name or
        the start of an account number. It answers with at most 20 of the accounts that the user administers: any
-       account for a superuser, and the ones that they belong to for staff.
+       account for a superuser, and the ones that they belong to for staff. With ``toOpen=true``, as the Account page
+       sends, staff also get the accounts under theirs.
    * - ``new-accounts/``
      - The Add New Account page's, for staff and superusers: ``GET`` lists the choices of its fields, e.g. the time
        zones, and what a new one starts with; ``POST`` checks up to 50 accounts, or creates them with

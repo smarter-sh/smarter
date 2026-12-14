@@ -74,6 +74,7 @@ class TestCreateAccount(CommandTestBase):
             share_scope=parent_number,
             timezone="America/Denver",
             inactive=True,
+            no_shared_resources=True,
         )
         self.run_command("create_account", account_number=account_number, city="Denver")
         account = Account.objects.get(account_number=account_number)
@@ -81,6 +82,8 @@ class TestCreateAccount(CommandTestBase):
         self.assertEqual(account.share_scope, parent)
         self.assertEqual((account.city, account.timezone), ("Denver", "America/Denver"))
         self.assertFalse(account.is_active)
+        self.assertFalse(account.use_shared_resources)
+        self.assertTrue(parent.use_shared_resources)
 
     def test_resource_name_without_latin_letters(self):
         self.assertEqual(account_resource_name("東京"), "account")

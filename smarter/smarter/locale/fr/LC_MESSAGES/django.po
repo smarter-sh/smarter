@@ -42,6 +42,14 @@ msgid "Every account under %(name)s"
 msgstr "Tous les comptes sous %(name)s"
 
 #: smarter/apps/account/api/web/account_editor.py
+msgid "You can see your own account, but not change it. A superuser can, and so can staff who belong to an account above it."
+msgstr "Vous pouvez voir votre propre compte, mais pas le modifier. Un superutilisateur le peut, ainsi que les membres de l'équipe qui appartiennent à un compte au-dessus de lui."
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "This account is under yours, but you don't belong to it. You can only change whether it uses shared resources."
+msgstr "Ce compte est sous le vôtre, mais vous n'y appartenez pas. Vous pouvez seulement choisir s'il utilise des ressources partagées."
+
+#: smarter/apps/account/api/web/account_editor.py
 msgid "An account that you don't administer"
 msgstr "Un compte que vous n'administrez pas"
 

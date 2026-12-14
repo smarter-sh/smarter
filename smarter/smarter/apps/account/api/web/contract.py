@@ -213,6 +213,10 @@ class NewAccount(ConsoleSessionModel):
         ...,
         description="Whose whole subtree may read its resources: self, the number of one of its ancestors, or empty to share nothing.",
     )
+    use_shared_resources: bool = Field(
+        ...,
+        description="Whether it, and every account under it, may use what accounts outside its own subtree share. The Smarter account's resources are always shared.",
+    )
     is_active: bool = Field(
         ..., description="Whether the account is active. An inactive one's Providers answer no prompts."
     )
@@ -303,6 +307,32 @@ class AccountDetail(ConsoleSessionModel):
     share_scope_label: str = Field(
         ..., description="What to call the choice 'unchanged', in the session's language, or empty."
     )
+    note: str = Field(
+        ...,
+        description="Why the user may change little or nothing of the account, in the session's language, or empty.",
+    )
+    can_add_users: bool = Field(..., description="Whether the user administers the account's users.")
+
+
+class SharedResourceInUse(ConsoleSessionModel):
+    """A resource that another account shares, and what uses it in an account and those under it."""
+
+    kind: str = Field(..., description="Its SAM kind, e.g. Guardrail.")
+    name: str = Field(..., description="Its name, or empty if the user may not read it.")
+    used_by: list[str] = Field(
+        ...,
+        description="The kind and name of each resource that uses it, e.g. LLMClient hr_helper, that the user may know of.",
+    )
+    other_uses: int = Field(..., description="How many others use it.")
+    stops: bool = Field(
+        ..., description="Whether they stop working with it when it is no longer shared. The others keep it."
+    )
+
+
+class SharedResourcesInUse(ConsoleSessionModel):
+    """The response of ``GET /api/web/account/shared-in-use/``: what turning useSharedResources off would unshare."""
+
+    resources: list[SharedResourceInUse] = Field(..., description="The shared resources in use, those that stop first.")
 
 
 class ExistingUser(ConsoleSessionModel):
@@ -418,6 +448,7 @@ RESPONSE_MODELS = (
     NewUsersOptions,
     NewUsersResponse,
     Regions,
+    SharedResourcesInUse,
     UserDetail,
 )
 """What the views send, besides the console session."""
@@ -451,6 +482,8 @@ __all__ = [
     "RESPONSE_MODELS",
     "Region",
     "Regions",
+    "SharedResourceInUse",
+    "SharedResourcesInUse",
     "SaveUserRequest",
     "SignInRequest",
     "SignUpRequest",

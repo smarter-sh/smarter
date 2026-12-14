@@ -8,6 +8,11 @@
           "$ref": "#/$defs/NewAccount",
           "description": "The account's values. Its shareScope is 'unchanged' for a choice that the user couldn't make themselves."
         },
+        "canAddUsers": {
+          "description": "Whether the user administers the account's users.",
+          "title": "Canaddusers",
+          "type": "boolean"
+        },
         "lockedFields": {
           "description": "The fields that the user may not change, by their camelCase names.",
           "items": {
@@ -15,6 +20,11 @@
           },
           "title": "Lockedfields",
           "type": "array"
+        },
+        "note": {
+          "description": "Why the user may change little or nothing of the account, in the session's language, or empty.",
+          "title": "Note",
+          "type": "string"
         },
         "parentLabel": {
           "description": "What to show for a parent that the user may not know of, whose number is empty, or empty.",
@@ -31,7 +41,9 @@
         "account",
         "lockedFields",
         "parentLabel",
-        "shareScopeLabel"
+        "shareScopeLabel",
+        "note",
+        "canAddUsers"
       ],
       "title": "AccountDetail",
       "type": "object"
@@ -1346,6 +1358,11 @@
           "description": "The IANA time zone, e.g. America/New_York, or empty.",
           "title": "Timezone",
           "type": "string"
+        },
+        "useSharedResources": {
+          "description": "Whether it, and every account under it, may use what accounts outside its own subtree share. The Smarter account's resources are always shared.",
+          "title": "Usesharedresources",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1353,6 +1370,7 @@
         "accountNumber",
         "parent",
         "shareScope",
+        "useSharedResources",
         "isActive",
         "country",
         "language",
@@ -1864,6 +1882,68 @@
         "user"
       ],
       "title": "SaveUserRequest",
+      "type": "object"
+    },
+    "SharedResourceInUse": {
+      "additionalProperties": false,
+      "description": "A resource that another account shares, and what uses it in an account and those under it.",
+      "properties": {
+        "kind": {
+          "description": "Its SAM kind, e.g. Guardrail.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, or empty if the user may not read it.",
+          "title": "Name",
+          "type": "string"
+        },
+        "otherUses": {
+          "description": "How many others use it.",
+          "title": "Otheruses",
+          "type": "integer"
+        },
+        "stops": {
+          "description": "Whether they stop working with it when it is no longer shared. The others keep it.",
+          "title": "Stops",
+          "type": "boolean"
+        },
+        "usedBy": {
+          "description": "The kind and name of each resource that uses it, e.g. LLMClient hr_helper, that the user may know of.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Usedby",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "usedBy",
+        "otherUses",
+        "stops"
+      ],
+      "title": "SharedResourceInUse",
+      "type": "object"
+    },
+    "SharedResourcesInUse": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/shared-in-use/``: what turning useSharedResources off would unshare.",
+      "properties": {
+        "resources": {
+          "description": "The shared resources in use, those that stop first.",
+          "items": {
+            "$ref": "#/$defs/SharedResourceInUse"
+          },
+          "title": "Resources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "resources"
+      ],
+      "title": "SharedResourcesInUse",
       "type": "object"
     },
     "SignInRequest": {

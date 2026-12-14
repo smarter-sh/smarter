@@ -21,6 +21,9 @@ Command-line Arguments
 --share_scope : str, optional
     Who may read the account's resources: ``self`` for the accounts under it, or the number of one of its ancestors
     for every account under that one.
+--no_shared_resources : bool (flag), optional
+    The account, and every account under it, may not use what accounts outside its own subtree share. The Smarter
+    account's resources, e.g. its Providers, are always shared.
 --inactive : bool (flag), optional
     Create the account inactive: its Providers then answer no prompts.
 --create_only : bool (flag), optional
@@ -75,6 +78,12 @@ class Command(SmarterCommand):
             "--share_scope",
             type=str,
             help="Who may read the account's resources: 'self' for the accounts under it, or an ancestor's number",
+        )
+        parser.add_argument(
+            "--no_shared_resources",
+            action="store_true",
+            default=False,
+            help="The account, and those under it, may not use what accounts outside its own subtree share",
         )
         parser.add_argument("--inactive", action="store_true", default=False, help="Make the account inactive")
         parser.add_argument(
@@ -147,6 +156,8 @@ class Command(SmarterCommand):
             values["share_scope"] = self.get_related_account(share_scope, "share_scope")
         if options.get("inactive"):
             values["is_active"] = False
+        if options.get("no_shared_resources"):
+            values["use_shared_resources"] = False
         if not values:
             return
         for name, value in values.items():

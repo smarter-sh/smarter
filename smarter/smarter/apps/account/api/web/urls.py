@@ -3,7 +3,7 @@ URL configuration for the Account app's endpoints in the web console's api.
 
 These are mounted at ``/api/web/account/``. The Budget list page's React app calls the ones under
 ``/api/web/account/budget/``, the Apply page the ones under ``/api/web/account/repository-apply/``, the
-Account and Users pages ``/api/web/account/account-editor/``, ``/api/web/account/user-editor/`` and
+Account and Users pages ``/api/web/account/account-editor/``, ``/api/web/account/shared-in-use/``, ``/api/web/account/user-editor/`` and
 ``/api/web/account/find-users/``, the pages that add accounts and users ``/api/web/account/new-accounts/`` and
 ``/api/web/account/new-users/``, all four ``/api/web/account/administered-accounts/`` and
 ``/api/web/account/regions/``, the Reports
@@ -20,7 +20,10 @@ its root element, and the app calls them with the browser's Django session and C
 
 from django.urls import include, path
 
-from smarter.apps.account.api.web.account_editor import AccountEditorView
+from smarter.apps.account.api.web.account_editor import (
+    AccountEditorView,
+    SharedInUseView,
+)
 from smarter.apps.account.api.web.administered_accounts import (
     AdministeredAccountsView,
 )
@@ -95,6 +98,7 @@ class AccountApiWebReverseNames:
     repository_apply = to_snake_case(RepositoryApplyView.__name__)
     repository_apply_detail = to_snake_case(RepositoryApplyDetailView.__name__)
     account_editor = to_snake_case(AccountEditorView.__name__)
+    shared_in_use = to_snake_case(SharedInUseView.__name__)
     user_editor = to_snake_case(UserEditorView.__name__)
     find_users = to_snake_case(FindUsersView.__name__)
     administered_accounts = to_snake_case(AdministeredAccountsView.__name__)
@@ -142,6 +146,7 @@ urlpatterns = [
     ),
     # the Account page's: see smarter.apps.account.api.web.account_editor.
     path("account-editor/", AccountEditorView.as_view(), name=AccountApiWebReverseNames.account_editor),
+    path("shared-in-use/", SharedInUseView.as_view(), name=AccountApiWebReverseNames.shared_in_use),
     # the Users page's: see smarter.apps.account.api.web.user_editor.
     path("user-editor/", UserEditorView.as_view(), name=AccountApiWebReverseNames.user_editor),
     path("find-users/", FindUsersView.as_view(), name=AccountApiWebReverseNames.find_users),

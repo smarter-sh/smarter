@@ -77,6 +77,7 @@ class TestNewAccounts(TestAccountMixin):
             "accountNumber": account_number,
             "parent": str(self.account.account_number),
             "shareScope": "",
+            "useSharedResources": True,
             "isActive": True,
             "country": "CA",
             "language": "fr-CA",
@@ -186,6 +187,7 @@ class TestNewAccounts(TestAccountMixin):
         account = self.create(
             "Full",
             isActive=False,
+            useSharedResources=False,
             phoneNumber=" 604-555-0100 ",
             address1="1 Main Mall",
             address2="Room 2",
@@ -194,6 +196,7 @@ class TestNewAccounts(TestAccountMixin):
             postalCode="V6T 1Z4",
         )
         self.assertFalse(account.is_active)
+        self.assertFalse(account.use_shared_resources)
         self.assertEqual(account.phone_number, "604-555-0100")
         self.assertEqual((account.address1, account.address2), ("1 Main Mall", "Room 2"))
         self.assertEqual((account.city, account.state, account.postal_code), ("Vancouver", "BC", "V6T 1Z4"))
@@ -202,6 +205,7 @@ class TestNewAccounts(TestAccountMixin):
 
         bare = self.create("Bare", country="", language="", timezone="", currency="")
         self.assertTrue(bare.is_active)
+        self.assertTrue(bare.use_shared_resources)
         self.assertEqual((bare.country, bare.currency, bare.timezone), ("USA", "USD", None))
         self.assertEqual(bare.parent, self.account)
         self.assertIsNone(bare.share_scope)

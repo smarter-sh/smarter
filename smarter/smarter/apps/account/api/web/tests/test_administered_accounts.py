@@ -84,6 +84,15 @@ class TestAdministeredAccounts(TestAccountMixin):
         company = {"accountNumber": self.company.account_number, "name": self.company.company_name}
         self.assertEqual(suggestions, {self.company.company_name: [], self.team.company_name: [company]})
 
+    def test_the_account_page_finds_those_below_too(self):
+        """``toOpen`` adds the department, which is under the user's company.
+
+        The stranger is still unknown.
+        """
+        below = [account.company_name for account in (self.company, self.department, self.team)]
+        self.assertEqual(self.names(self.prefix, toOpen="true"), below)
+        self.assertEqual(self.names("Stranger", toOpen="true"), [])
+
     def test_a_superuser_sees_every_account(self):
         self.client.force_login(self.admin_user)
         self.assertEqual(len(self.names(self.prefix)), 4)
