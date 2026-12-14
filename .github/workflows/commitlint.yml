@@ -207,7 +207,7 @@ jobs:
         continue-on-error: true
         uses: actions/ai-inference@2c43c91ae16266ca159d311430343c67a5ffa222 # v3
         with:
-          model: gpt-4.1
+          model: auto
           prompt-file: prompt.txt
         env:
           GITHUB_TOKEN: ${{ github.token }}
