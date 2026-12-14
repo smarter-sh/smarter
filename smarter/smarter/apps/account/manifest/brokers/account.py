@@ -296,6 +296,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 currency=self.brokered_account.currency or "USD",
                 parent=self.related_account_number(self.brokered_account.parent_id),  # type: ignore[attr-defined]
                 shareScope=self.related_account_number(self.brokered_account.share_scope_id),  # type: ignore[attr-defined]
+                useSharedResources=self.brokered_account.use_shared_resources,
             )
             self._manifest = SAMAccount(
                 apiVersion=self.api_version,
@@ -620,6 +621,7 @@ class SAMAccountBroker(AbstractBroker[Account, Account]):
                 companyName="Example Company Inc.",
                 parent=None,
                 shareScope=None,
+                useSharedResources=True,
                 phoneNumber="555-123-4567",
                 address1="123 Example St.",
                 address2="Suite 100",

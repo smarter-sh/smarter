@@ -110,7 +110,7 @@ class TestUrls(TestAccountMixin):
 
     def test_unexpected_failure_gets_a_fixed_error(self):
         """Test that a user whose creation fails unexpectedly gets the unknown error, and the batch still answers."""
-        with patch(f"{BatchCreateUsersView.__module__}.call_command", side_effect=RuntimeError("internal detail")):
+        with patch(f"{BatchCreateUsersView.__module__}.run_create_user", side_effect=RuntimeError("internal detail")):
             response = self.client.post(self.url, data=json.dumps(self.batch_data), content_type="application/json")
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertNotIn("internal detail", response.content.decode())

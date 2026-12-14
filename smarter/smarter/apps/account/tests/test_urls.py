@@ -59,6 +59,27 @@ class TestUrls(TestAccountMixin):
         self.assertEqual(activate, "/account/activate/MQ/a-token/")
         self.assertIs(resolve(activate).func.view_class, ConsoleAppView)  # type: ignore[attr-defined]
 
+    def test_users_page_changes_nobody(self):
+        """
+        The Users page only serves the console, so a form posted to it changes nobody.
+
+        A page at this address once let staff edit any user's ``is_superuser`` flag. The page's api,
+        ``/api/web/account/user-editor/``, has its own tests of who may change whom.
+        """
+        url = reverse(AccountReverseNames.namespace, AccountReverseNames.users)
+        self.assertEqual(url, "/account/users/")
+        view = resolve(url).func
+        self.assertTrue(issubclass(view.view_class, ConsoleAppView))  # type: ignore[attr-defined]
+
+        self.client.force_login(self.admin_user)
+        response = self.client.post(
+            url,
+            data={"user": self.non_admin_user.pk, "is_superuser": "on", "is_staff": "on"},
+        )
+        self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
+        self.non_admin_user.refresh_from_db()
+        self.assertFalse(self.non_admin_user.is_superuser)
+
     def test_retired_urls_are_gone(self):
         """
         The duplicate and dead account urls answer 404, even for a staff user.
@@ -75,7 +96,6 @@ class TestUrls(TestAccountMixin):
             "/account/dashboard/user-profiles/",
             "/account/register/",
             "/account/api-keys/",
-            "/account/users/",
             f"/account/user/{self.non_admin_user.pk}/",
             "/account/deactivate/",
             "/password-confirm/",
