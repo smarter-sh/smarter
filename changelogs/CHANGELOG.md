@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.5.7](https://github.com/smarter-sh/smarter/compare/v1.5.6...v1.5.7) (2026-12-14)
+
+### Bug Fixes
+
+* **deploy:** skip an unusable vendor key instead of failing ([f738394](https://github.com/smarter-sh/smarter/commit/f7383944e8d77860371781677de264496ddc44ca))
+
 ## [1.5.6](https://github.com/smarter-sh/smarter/compare/v1.5.5...v1.5.6) (2026-12-14)
 
 ### Bug Fixes

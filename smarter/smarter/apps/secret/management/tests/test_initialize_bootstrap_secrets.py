@@ -73,6 +73,16 @@ class TestInitializeBootstrapSecrets(TestAccountMixin):
                 self.run_command()
                 self.assertFalse(Secret.objects.filter(user_profile=self.user_profile, name=self.name).exists())
 
+    def test_one_bad_file_does_not_stop_the_others(self):
+        """A file that isn't text is reported by name, without its content, and the next file's Secret is created."""
+        with open(os.path.join(self.folder, "test_bootstrap_0_bad"), "wb") as f:
+            f.write(b"\xff\xfe")
+        self.write(self.name, "good")
+        with patch.object(initialize_bootstrap_secrets.logger, "error") as error:
+            self.run_command()
+        self.assertEqual(error.call_args.args[1:], ("test_bootstrap_0_bad", "UnicodeDecodeError"))
+        self.assertEqual(self.secret().get_secret(), "good")
+
     def test_only_names_are_logged(self):
         self.write(self.name, "sk-never-logged")
         with patch.object(initialize_bootstrap_secrets.logger, "info") as info:

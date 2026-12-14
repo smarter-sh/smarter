@@ -108,15 +108,15 @@ class Command(SmarterCommand):
 
             service_account_json = {
             "type": "service_account",
-            "project_id": "smarter-sh",
-            "private_key_id": "65fc3e5bd38b1234567890676f6d6abcdefghijk",
+            "project_id": "my-project",
+            "private_key_id": "PRIVATE-KEY-ID",
             "private_key": "PRIVATE-KEY-DATA",
-            "client_email": "smarter-gemini-initializer@smarter-sh.iam.gserviceaccount.com",
-            "client_id": "104887368144732193269",
+            "client_email": "my-service-account@my-project.iam.gserviceaccount.com",
+            "client_id": "CLIENT-ID",
             "auth_uri": "https://accounts.google.com/o/oauth2/auth",
             "token_uri": "https://oauth2.googleapis.com/token",
             "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-            "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/smarter-gemini-initializer%40smarter-sh.iam.gserviceaccount.com",
+            "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/my-service-account%40my-project.iam.gserviceaccount.com",
             "universe_domain": "googleapis.com"
             }
 
@@ -678,21 +678,36 @@ class Command(SmarterCommand):
         self.missing_api_keys = []
         try:
             self.user_profile = smarter_cached_objects.smarter_admin_user_profile
-            self.initialize_anthropic()
-            self.initialize_cohere()
-            self.initialize_fireworks()
-            self.initialize_google_service_account()
-            self.initialize_googleai()
-            self.initialize_google_maps()
-            self.initialize_metaai()
-            self.initialize_mistral()
-            self.initialize_openai()
-            self.initialize_togetheria()
-            self.initialize_admin_api_keys()
         # pylint: disable=broad-except
         except Exception as exc:
             self.handle_completed_failure(msg=f"initialize_providers: Error initializing providers: {exc}")
             return
+
+        steps = {
+            "anthropic": self.initialize_anthropic,
+            "cohere": self.initialize_cohere,
+            "fireworks": self.initialize_fireworks,
+            "google service account": self.initialize_google_service_account,
+            "googleai": self.initialize_googleai,
+            "google maps": self.initialize_google_maps,
+            "metaai": self.initialize_metaai,
+            "mistral": self.initialize_mistral,
+            "openai": self.initialize_openai,
+            "togetherai": self.initialize_togetheria,
+            "admin api keys": self.initialize_admin_api_keys,
+        }
+        failed = []
+        for name, initialize in steps.items():
+            try:
+                initialize()
+            # pylint: disable=broad-except
+            except Exception as exc:
+                # one vendor's bad key or unexpected response doesn't keep the others from being initialized.
+                logger.error("failed to initialize %s: %s", name, exc)
+                failed.append(name)
         self.log_missing_api_keys()
+        if failed:
+            self.handle_completed_failure(msg=f"initialize_providers: these were not initialized: {', '.join(failed)}")
+            return
 
         self.handle_completed_success()
