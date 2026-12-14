@@ -360,3 +360,24 @@ jobs:
       #        An AI suggests these messages (check them before you use them):
       #        $AI_SUGGESTIONS
       #------------------------------------------------------------------------
+      # Generate a quality report for maintainers.
+      - name: Generate commit quality report
+        if: ${{ !cancelled() }}
+        env:
+          LINT_RESULT: ${{ steps.lint.outcome }}
+        run: |
+          {
+            echo "## Commitlint Quality Report"
+            echo ""
+            echo "| Control | Result |"
+            echo "| --- | --- |"
+            echo "| Commit validation | ${LINT_RESULT:-not run} |"
+            echo ""
+            if [ "$LINT_RESULT" = "success" ]; then
+              echo "All commit messages passed validation."
+            elif [ "$LINT_RESULT" = "failure" ]; then
+              echo "Validation failed. Author review and correction required."
+            else
+              echo "Validation did not complete. Review the workflow logs."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
