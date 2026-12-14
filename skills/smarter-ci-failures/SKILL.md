@@ -25,8 +25,9 @@ Use your scratchpad as the output dir. The script prints:
 
 It handles what goes wrong when you do this by hand:
 
-- **No gh login.** It reads `GH_TOKEN` or `GITHUB_TOKEN` from the repository's `.env`, without printing
-  it. Never ask the user to `gh auth login`.
+- **No gh login, or an old token in the shell.** When gh can't sign in, it reads `GH_TOKEN` or
+  `GITHUB_TOKEN` from the repository's `.env`, without printing it. A token that was replaced stays in the
+  environment of every program that started before, e.g. VS Code, until it restarts. Never ask the user to `gh auth login`.
 - **GitHub's api answers 502 or 503** (`failed to get jobs: HTTP 502`): every call is retried. A 502 is
   also why the user's own download failed: say so.
 - **`gh run view --log-failed` and `gh api .../logs` refuse to print a log with color codes** ("the

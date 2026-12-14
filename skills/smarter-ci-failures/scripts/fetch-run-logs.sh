@@ -10,8 +10,8 @@
 # Vitest failure), and prints the run's commit, its jobs, and the failures. The output dir defaults to a
 # new temporary folder. A job url (.../job/<id>) fetches that job only, failed or not.
 #
-# It uses the gh cli. Without a gh login, it reads GH_TOKEN (or GITHUB_TOKEN) from the repository's .env,
-# without printing it. GitHub's api sometimes answers 502 or 503; each call is retried.
+# It uses the gh cli. Without a working gh login, it reads GH_TOKEN (or GITHUB_TOKEN) from the repository's .env,
+# without printing it, even if the shell already has a GH_TOKEN: after a rotation, that one is the old token. GitHub's api sometimes answers 502 or 503; each call is retried.
 set -euo pipefail
 
 url="${1:?usage: fetch-run-logs.sh <run or job url, or run id> [output dir]}"
@@ -32,9 +32,11 @@ else
   exit 2
 fi
 
-if ! gh auth status >/dev/null 2>&1 && [ -z "${GH_TOKEN:-}" ] && [ -f .env ]; then
-  GH_TOKEN="$(grep -E '^(GH_TOKEN|GITHUB_TOKEN)=' .env | head -1 | cut -d= -f2- | tr -d '"' || true)"
-  export GH_TOKEN
+if ! gh api rate_limit >/dev/null 2>&1 && [ -f .env ]; then
+  env_token="$(grep -E '^(GH_TOKEN|GITHUB_TOKEN)=' .env | head -1 | cut -d= -f2- | tr -d '"' || true)"
+  if [ -n "$env_token" ]; then
+    export GH_TOKEN="$env_token"
+  fi
 fi
 
 # gh api, retried: GitHub's api answers 502 and 503 now and then, the run's logs included.

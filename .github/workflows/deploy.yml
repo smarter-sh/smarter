@@ -319,7 +319,9 @@ jobs:
             echo "DEPLOYMENT_DOMAIN=${{ env.ENVIRONMENT }}.${{ env.PLATFORM_SUBDOMAIN }}.${{ env.ROOT_DOMAIN }}" >> "$GITHUB_ENV"
           fi
 
+      # The platform is already deployed: an email that can't be sent doesn't fail the run, so Publish still follows.
       - name: Send Email
+        continue-on-error: true
         uses: ./.github/actions/send-mail
         with:
           environment: ${{ env.ENVIRONMENT }}
