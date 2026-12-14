@@ -20,6 +20,7 @@ import os
 from typing import Optional
 
 from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.models import UserProfile
 from smarter.apps.secret.models import Secret
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.env import is_missing_value
@@ -33,6 +34,11 @@ DESCRIPTION = "Created from the platform's bootstrap secrets by manage.py initia
 
 An existing Secret keeps its own.
 """
+
+CREATED = "created"
+UPDATED = "updated"
+UNCHANGED = "unchanged"
+SKIPPED = "skipped"
 
 
 def bootstrap_files(folder: str) -> list[str]:
@@ -73,6 +79,35 @@ def read_value(path: str) -> Optional[str]:
     return value
 
 
+def save_secret(name: str, path: str, user_profile: UserProfile) -> str:
+    """
+    Create or update one file's Secret.
+
+    :param name: The Secret's name.
+    :param path: The file that holds its value.
+    :param user_profile: The Secret's owner.
+    :returns: What was done: CREATED, UPDATED, UNCHANGED, or SKIPPED when the file is empty or a placeholder.
+    """
+    value = read_value(path)
+    if value is None:
+        return SKIPPED
+    secret = Secret.objects.filter(name=name, user_profile=user_profile).first()
+    if secret is None:
+        Secret.objects.create(
+            name=name,
+            user_profile=user_profile,
+            description=DESCRIPTION,
+            encrypted_value=Secret.encrypt(value),
+        )
+        return CREATED
+    # Fernet gives a new ciphertext each time, so only a changed value is saved: every deploy runs this.
+    if secret.get_secret(update_last_accessed=False) == value:
+        return UNCHANGED
+    secret.encrypted_value = Secret.encrypt(value)
+    secret.save()
+    return UPDATED
+
+
 class Command(SmarterCommand):
     """Django manage.py initialize_bootstrap_secrets command, which creates or updates the Smarter admin's Secrets."""
 
@@ -107,36 +142,35 @@ class Command(SmarterCommand):
         updated = []
         unchanged = []
         skipped = []
+        failed = []
         for name in names:
-            value = read_value(os.path.join(folder, name))
-            if value is None:
-                skipped.append(name)
+            try:
+                outcome = save_secret(name, os.path.join(folder, name), user_profile)
+            # pylint: disable=broad-except
+            except Exception as e:
+                # one key that can't be read or saved doesn't keep the others from the platform. Only the error's
+                # type is logged: its message may hold the value.
+                logger.error("failed to create the Secret %s: %s", name, type(e).__name__)
+                failed.append(name)
                 continue
-            secret = Secret.objects.filter(name=name, user_profile=user_profile).first()
-            if secret is None:
-                Secret.objects.create(
-                    name=name,
-                    user_profile=user_profile,
-                    description=DESCRIPTION,
-                    encrypted_value=Secret.encrypt(value),
-                )
+            if outcome == CREATED:
                 created.append(name)
-                continue
-            # Fernet gives a new ciphertext each time, so only a changed value is saved: every deploy runs this.
-            if secret.get_secret(update_last_accessed=False) == value:
+            elif outcome == UPDATED:
+                updated.append(name)
+            elif outcome == UNCHANGED:
                 unchanged.append(name)
-                continue
-            secret.encrypted_value = Secret.encrypt(value)
-            secret.save()
-            updated.append(name)
+            else:
+                skipped.append(name)
         logger.info(
-            "bootstrap secrets from %s: created %s, updated %s, unchanged %s, skipped (empty) %s",
+            "bootstrap secrets from %s: created %s, updated %s, unchanged %s, skipped (empty) %s, failed %s",
             folder,
             ", ".join(created) or "none",
             ", ".join(updated) or "none",
             ", ".join(unchanged) or "none",
             ", ".join(skipped) or "none",
+            ", ".join(failed) or "none",
         )
         self.handle_completed_success(
-            msg=f"Bootstrap secrets: {len(created)} created, {len(updated)} updated, {len(unchanged)} unchanged."
+            msg=f"Bootstrap secrets: {len(created)} created, {len(updated)} updated, {len(unchanged)} unchanged, "
+            f"{len(failed)} failed."
         )

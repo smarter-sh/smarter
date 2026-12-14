@@ -14,7 +14,7 @@ inputs:
     default: "smarter-ubc"
   anthropic-api-key:
     description: "The Anthropic API key"
-    required: true
+    required: false
   authentication-backends:
     description: "The authentication backends to enable"
     required: false
@@ -70,22 +70,22 @@ inputs:
     required: false
   gemini-api-key:
     description: "The Gemini API key"
-    required: true
+    required: false
   google-service-account-b64:
     description: "The Google service account in base64 encoding"
-    required: true
+    required: false
   google-maps-api-key:
     description: "The Google Maps API key"
-    required: true
+    required: false
   llama-api-key:
     description: "The MetaAI Llama API key"
-    required: true
+    required: false
   mistral-api-key:
     description: "The Mistral API key"
     required: false
   openai-api-key:
     description: "The OpenAI API key"
-    required: true
+    required: false
   openai-admin-api-key:
     description: "The OpenAI Admin API key, which reads OpenAI's billing for the openai Provider's usage report"
     required: false
@@ -97,7 +97,7 @@ inputs:
     required: true
   pinecone-api-key:
     description: "The Pinecone API key"
-    required: true
+    required: false
   root-domain:
     description: "The root domain for the deployment: e.g. smarter.sh"
     required: true
@@ -523,51 +523,29 @@ runs:
 
     # the platform's bootstrap secrets (issue #1099): the Smarter Secrets that the init Job creates, by name,
     # which the chart puts in a Kubernetes Secret that only the init Job mounts, never in a pod's environment.
-    # jq --arg quotes each value, and the inputs reach the script as variables, never pasted into its text.
-    # Google's service account arrives base64 encoded; its Secret holds the json itself.
+    # The inputs reach the script as variables, never pasted into its text. Every key is optional: one that is
+    # empty or can't be decoded, e.g. Google's service account, is skipped with a warning, and the deployment
+    # goes on. See scripts/bootstrap_secrets.py.
     - name: Add the bootstrap secrets to the values file
       id: bootstrap-secrets
       shell: bash
       env:
-        ANTHROPIC_ADMIN_API_KEY: ${{ inputs.anthropic-admin-api-key }}
-        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
-        BRAVE_SEARCH_API_KEY: ${{ inputs.brave-search-api-key }}
-        COHERE_API_KEY: ${{ inputs.cohere-api-key }}
-        FIREWORKS_API_KEY: ${{ inputs.fireworks-api-key }}
-        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
-        GOOGLE_MAPS_API_KEY: ${{ inputs.google-maps-api-key }}
-        GOOGLE_SERVICE_ACCOUNT_B64: ${{ inputs.google-service-account-b64 }}
-        LLAMA_API_KEY: ${{ inputs.llama-api-key }}
-        MISTRAL_API_KEY: ${{ inputs.mistral-api-key }}
-        OPENAI_ADMIN_API_KEY: ${{ inputs.openai-admin-api-key }}
-        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
-        PINECONE_API_KEY: ${{ inputs.pinecone-api-key }}
-        TAVILY_API_KEY: ${{ inputs.tavily-api-key }}
-        TOGETHERAI_API_KEY: ${{ inputs.togetherai-api-key }}
-      run: |-
-        GOOGLE_SERVICE_ACCOUNT=""
-        if [ -n "$GOOGLE_SERVICE_ACCOUNT_B64" ]; then
-          GOOGLE_SERVICE_ACCOUNT="$(printf '%s' "$GOOGLE_SERVICE_ACCOUNT_B64" | base64 -d)"
-        fi
-        jq \
-          --arg anthropic_admin_api_key "$ANTHROPIC_ADMIN_API_KEY" \
-          --arg anthropic_api_key "$ANTHROPIC_API_KEY" \
-          --arg brave_search_api_key "$BRAVE_SEARCH_API_KEY" \
-          --arg cohere_api_key "$COHERE_API_KEY" \
-          --arg fireworks_api_key "$FIREWORKS_API_KEY" \
-          --arg gemini_api_key "$GEMINI_API_KEY" \
-          --arg google_maps_api_key "$GOOGLE_MAPS_API_KEY" \
-          --arg google_service_account "$GOOGLE_SERVICE_ACCOUNT" \
-          --arg llama_api_key "$LLAMA_API_KEY" \
-          --arg mistral_api_key "$MISTRAL_API_KEY" \
-          --arg openai_admin_api_key "$OPENAI_ADMIN_API_KEY" \
-          --arg openai_api_key "$OPENAI_API_KEY" \
-          --arg pinecone_api_key "$PINECONE_API_KEY" \
-          --arg tavily_api_key "$TAVILY_API_KEY" \
-          --arg togetherai_api_key "$TOGETHERAI_API_KEY" \
-          '.bootstrapSecrets = ($ARGS.named | with_entries(select(.value != "")))' \
-          /tmp/values.json > /tmp/values_bootstrap.json
-        mv /tmp/values_bootstrap.json /tmp/values.json
+        SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY: ${{ inputs.brave-search-api-key }}
+        SMARTER_APP_LLMTOOL_TAVILY_API_KEY: ${{ inputs.tavily-api-key }}
+        SMARTER_APP_PROVIDER_ANTHROPIC_ADMIN_API_KEY: ${{ inputs.anthropic-admin-api-key }}
+        SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        SMARTER_APP_PROVIDER_COHERE_API_KEY: ${{ inputs.cohere-api-key }}
+        SMARTER_APP_PROVIDER_FIREWORKS_API_KEY: ${{ inputs.fireworks-api-key }}
+        SMARTER_APP_PROVIDER_GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY: ${{ inputs.google-maps-api-key }}
+        SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64: ${{ inputs.google-service-account-b64 }}
+        SMARTER_APP_PROVIDER_LLAMA_API_KEY: ${{ inputs.llama-api-key }}
+        SMARTER_APP_PROVIDER_MISTRAL_API_KEY: ${{ inputs.mistral-api-key }}
+        SMARTER_APP_PROVIDER_OPENAI_ADMIN_API_KEY: ${{ inputs.openai-admin-api-key }}
+        SMARTER_APP_PROVIDER_OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        SMARTER_APP_PROVIDER_TOGETHERAI_API_KEY: ${{ inputs.togetherai-api-key }}
+        SMARTER_APP_VECTORSTORE_PINECONE_API_KEY: ${{ inputs.pinecone-api-key }}
+      run: python3 -I scripts/bootstrap_secrets.py --helm-values /tmp/values.json
 
     # each kind of pod's own IAM role (ADR-038, phase 3, step 4), derived from the secret AWS_IAM_ROLE_ARN by
     # smarter-infrastructure's naming (aws/terraform/smarter/iam-irsa.tf): <namespace>-smarter-irsa is the
