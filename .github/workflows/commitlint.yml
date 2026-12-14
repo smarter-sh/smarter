@@ -249,6 +249,7 @@ jobs:
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          FENCE='```'
           gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
       
           See which commit failed, and why: $RUN_URL
@@ -258,7 +259,9 @@ jobs:
           Then update this pull request: git push --force-with-lease
 
           An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          ${FENCE}
+          $AI_SUGGESTIONS
+          ${FENCE}"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
