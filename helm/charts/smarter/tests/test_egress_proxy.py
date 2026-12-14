@@ -16,6 +16,7 @@ They render the chart with helm. Run them from the repository's root:
 import ast
 import re
 import unittest
+from urllib.parse import urlparse
 
 from chart_render import (
     APP_NAME,
@@ -33,6 +34,9 @@ VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
 WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
 PROVIDER_CONST_PATH = CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "provider" / "const.py"
+STATUS_FEEDS_PATH = (
+    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "mcpserver" / "services" / "status" / "feeds.py"
+)
 
 PROXY_NAME = f"{APP_NAME}-egress-proxy"
 PROXY_URL = f"http://{PROXY_NAME}.{NAMESPACE}.svc.cluster.local:4750"
@@ -88,6 +92,33 @@ def builtin_provider_hosts() -> list[str]:
                 hosts.append(constant.value)
         return sorted(hosts)
     raise AssertionError(f"BUILTIN_PROVIDER_HOSTS is not in {PROVIDER_CONST_PATH}")
+
+
+def status_page_hosts() -> list[str]:
+    """Return the hosts of STATUS_PAGES, read from the MCP server's status feeds module without importing it."""
+    tree = ast.parse(STATUS_FEEDS_PATH.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.AnnAssign):
+            continue
+        if not isinstance(node.target, ast.Name):
+            continue
+        if node.target.id != "STATUS_PAGES":
+            continue
+        if node.value is None:
+            break
+        hosts = set()
+        for constant in ast.walk(node.value):
+            if not isinstance(constant, ast.Constant):
+                continue
+            if not isinstance(constant.value, str):
+                continue
+            if not constant.value.startswith("https://"):
+                continue
+            host = urlparse(constant.value).hostname
+            if host:
+                hosts.add(host)
+        return sorted(hosts)
+    raise AssertionError(f"STATUS_PAGES is not in {STATUS_FEEDS_PATH}")
 
 
 class TestEgressProxyDisabled(unittest.TestCase):
@@ -203,6 +234,20 @@ class TestEgressProxy(unittest.TestCase):
         """
         acl = config_file(self.configmap, "acl.yaml")
         for host in builtin_provider_hosts():
+            with self.subTest(host=host):
+                self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_status_pages(self):
+        """
+        Every AI provider's status page that the MCP server's platform_status tool reads is allowed (#1253).
+
+        They are smarter.apps.mcpserver.services.status.feeds.STATUS_PAGES, which the test reads from its source:
+        these tests run without Django.
+        """
+        acl = config_file(self.configmap, "acl.yaml")
+        hosts = status_page_hosts()
+        self.assertNotEqual(hosts, [])
+        for host in hosts:
             with self.subTest(host=host):
                 self.assertIn(f'- "{host}"', acl)
 

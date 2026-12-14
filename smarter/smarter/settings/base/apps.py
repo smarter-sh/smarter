@@ -99,11 +99,12 @@ MIDDLEWARE = [
     # -------------------------------
     "smarter.lib.django.middleware.cors.SmarterCorsMiddleware",
     #
-    # serves static files, compressed, and answers them here, so that a static file request skips
-    # every middleware below it. It is after SmarterCorsMiddleware, so that static files keep
-    # their CORS headers.
+    # replaces whitenoise.middleware.WhiteNoiseMiddleware. It serves static files, compressed, and
+    # answers them here, so that a static file request skips every middleware below it. It is after
+    # SmarterCorsMiddleware, so that static files keep their CORS headers. Under ASGI, it streams
+    # them, and every other FileResponse from below it, rather than have Django read each file whole.
     # -------------------------------
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "smarter.lib.django.middleware.static_files.SmarterWhiteNoiseMiddleware",
     #
     "django.contrib.sessions.middleware.SessionMiddleware",
     #

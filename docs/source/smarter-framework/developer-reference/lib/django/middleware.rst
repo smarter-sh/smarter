@@ -14,3 +14,4 @@ support for LLMClient/Agent http requests.
    middleware/json
    middleware/security
    middleware/sensitive-files
+   middleware/static-files
