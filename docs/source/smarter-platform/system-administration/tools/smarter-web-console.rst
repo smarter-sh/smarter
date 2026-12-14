@@ -277,6 +277,21 @@ Django Admin Console
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Django Admin Console"/>
 
+Account
+~~~~~~~
+
+Account, in the Settings section of the sidebar, is for staff and superusers. It opens your own account to change, and
+finds the others that you administer: see :ref:`The Account page <account-page>`. Its **Add New Account** button creates
+one with a form that explains each field, or several from a CSV file: see
+:ref:`The Add New Account page <add-accounts-page>`.
+
+Users
+~~~~~
+
+Users, also for staff and superusers, opens your own user to change, and finds the other users of the accounts that you
+administer: see :ref:`The Users page <users-page>`. Its **Add New User** button adds one user to an account, or a whole
+class from a CSV file or a spreadsheet's cells: see :ref:`The Add New User page <add-users-page>`.
+
 Reports
 ~~~~~~~
 

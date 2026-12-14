@@ -2,7 +2,7 @@
 
 from typing import List, Optional
 
-from django.core.management import CommandError, call_command
+from django.core.management import CommandError
 from django.http import (
     HttpResponseBadRequest,
     JsonResponse,
@@ -11,6 +11,7 @@ from pydantic import BaseModel, EmailStr
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework.request import Request
 
+from smarter.apps.account.utils.new_users import run_create_user
 from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
@@ -173,7 +174,7 @@ class BatchCreateUsersView(AccountViewBase):
 
             - :class:`smarter.apps.account.api.v1.views.base.AccountViewBase`
             - :class:`pydantic.BaseModel`
-            - :class:`django.core.management.call_command`
+            - :func:`smarter.apps.account.utils.new_users.run_create_user`
             - :class:`django.http.JsonResponse`
             - :class:`django.http.HttpResponseBadRequest`
             - :class:`rest_framework.request.Request`
@@ -230,21 +231,18 @@ class BatchCreateUsersView(AccountViewBase):
         :returns: The user's fields, without the password, with a ``status`` of ``success`` or
             ``failure``, and the ``error`` of a failure.
         """
-        params: dict[str, str | bool] = {
-            "account_number": account_number,
-            "username": user.username,
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-        }
-        if user.password:
-            params["password"] = user.password
-        if user.is_admin:
-            params["admin"] = True
         user_fields = user.model_dump(exclude={"password"})
 
         try:
-            call_command("create_user", **params)
+            run_create_user(
+                account_number=account_number,
+                username=user.username,
+                email=user.email,
+                first_name=user.first_name,
+                last_name=user.last_name,
+                password=user.password,
+                is_admin=bool(user.is_admin),
+            )
         # create_user's refusals, e.g. an account that doesn't exist. Some of their messages
         # wrap a database error, so the response gets client_error_message()'s fixed message.
         except (CommandError,) + CLIENT_ERROR_TYPES as e:

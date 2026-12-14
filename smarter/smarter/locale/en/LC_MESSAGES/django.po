@@ -33,6 +33,245 @@ msgstr ""
 msgid "The image must be a PNG, JPEG, GIF or WebP file."
 msgstr ""
 
+#: smarter/apps/account/api/web/account_editor.py
+msgid "Every account on the platform"
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+#, python-format
+msgid "Every account under %(name)s"
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "You can see your own account, but not change it. A superuser can, and so can staff who belong to an account above it."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "This account is under yours, but you don't belong to it. You can only change whether it uses shared resources."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "An account that you don't administer"
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "Accounts above this one, which you don't administer"
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "An account can't be under itself, or under an account that is under it."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+#, python-format
+msgid "The account %(name)s, which is under this one, shares its resources with an account that would no longer be above it. Change that first."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "You can't change some of these values."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "The account could not be saved."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "This account doesn't exist, or you don't administer it."
+msgstr ""
+
+#: smarter/apps/account/api/web/account_editor.py
+msgid "Only staff can change accounts."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid "This email address belongs to another user."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid "Only a superuser can make someone a superuser."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid "The user could not be saved."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid "Only staff can change users."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid "This user doesn't exist, or isn't in an account that you administer."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Enter a company name."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "The company name is too long."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "This account number is reserved. Choose another, or leave it empty."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Enter the account number as 1234-5678-9012, or leave it empty."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Another account has this account number."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Another account has this company name."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "The account could not be created."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Only staff can add accounts."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "phone number"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "address line 1"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "address line 2"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "city"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "state or region"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "postal code"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "country"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "language"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "time zone"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "currency"
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+#, python-format
+msgid "This value is too long: %(field)s."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "The country isn't an ISO 3166 code, e.g. US."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "The language isn't a language tag, e.g. en-US."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "The time zone isn't an IANA time zone, e.g. America/New_York."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "The currency isn't an ISO 4217 code, e.g. USD."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+#, python-format
+msgid "The parent account %(number)s doesn't exist, or you don't administer it."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Only a superuser can share an account with the whole platform."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "Choose a parent account. Only a superuser can create a top-level account, whose owner is billed for its usage."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_accounts.py
+msgid "An account can share only with the accounts under itself, its parent, or an account above its parent."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "Enter an email address, a first name and a last name."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "Enter a username."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "The email address isn't valid."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "Only a superuser can add a superuser."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid ""
+"This username belongs to a user with another email address. Choose another "
+"username."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+#, python-format
+msgid ""
+"This email address belongs to the user %(username)s. Enter that username to "
+"add them."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid ""
+"This email address belongs to a user with another username. Enter their "
+"username to add them."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "This user is inactive."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "This user exists already, and their role can't be changed here."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "The user could not be created."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "Only staff can add users."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "Invalid request."
+msgstr ""
+
+#: smarter/apps/account/api/web/new_users.py
+msgid "You can't add users to this account."
+msgstr ""
+
 #: smarter/apps/account/api/web/views.py
 msgid "An unknown error occurred. Please try again later."
 msgstr ""
@@ -385,8 +624,12 @@ msgstr ""
 
 #: smarter/templates/account/email/data-export.html
 #, python-format
-msgid "The link works for %(hours)s hour. After that, the file is deleted, and you can ask for a new one from the user menu."
-msgid_plural "The link works for %(hours)s hours. After that, the file is deleted, and you can ask for a new one from the user menu."
+msgid ""
+"The link works for %(hours)s hour. After that, the file is deleted, and you "
+"can ask for a new one from the user menu."
+msgid_plural ""
+"The link works for %(hours)s hours. After that, the file is deleted, and you "
+"can ask for a new one from the user menu."
 msgstr[0] ""
 msgstr[1] ""
 

@@ -27,6 +27,7 @@ from smarter.apps.account.utils.hierarchy import (
     resolve_by_name,
     resolve_by_name_or_none,
     root_account_id,
+    shared_resources_boundary,
 )
 from smarter.apps.secret.models import Secret
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
@@ -224,6 +225,71 @@ class TestAccountHierarchy(SmarterTestBase):
         facilities_pk = facilities.pk
         facilities.delete()
         self.assertNotIn(facilities_pk, readable_account_ids(self.hr.pk))
+
+    def refuse_shared(self, account: Account):
+        """Turn an account's ``use_shared_resources`` off until the test ends."""
+
+        def set_use(use: bool):
+            fresh = self.reload(account)
+            fresh.use_shared_resources = use
+            fresh.save()
+
+        set_use(False)
+        self.addCleanup(set_use, True)
+
+    def test_an_account_that_uses_no_shared_resources(self):
+        """It loses what its sibling shares, at once, but never the Smarter account's, and shares as before."""
+        root_id = root_account_id()
+        secret = self.secret(self.it_profile, self.name)
+        self.assertEqual(readable_account_ids(self.hr.pk), (self.hr.pk, self.it.pk, root_id))
+        self.refuse_shared(self.hr)
+        self.assertEqual(readable_account_ids(self.hr.pk), (self.hr.pk, root_id))
+        self.assertFalse(self.readable.with_read_permission_for(self.hr_profile.user).filter(pk=secret.pk).exists())
+        self.assertIsNone(resolve_by_name_or_none(self.readable, self.name, self.hr_profile))
+        # nobody else is affected.
+        self.assertIn(self.it.pk, readable_account_ids(self.corp.pk))
+        self.refuse_shared(self.it)
+        self.assertIn(self.it.pk, readable_account_ids(self.corp.pk))
+
+    def test_the_accounts_under_one_that_uses_no_shared_resources(self):
+        """They lose what is shared from outside its subtree, and keep what is shared within it."""
+        root_id = root_account_id()
+        team = Account.objects.create(company_name=f"{self.name} team", parent=self.hr)
+        self.addCleanup(Account.objects.filter(pk=team.pk).delete)
+        # shares with the whole company, from within HR.
+        desk = Account.objects.create(company_name=f"{self.name} desk", parent=self.hr, share_scope=self.corp)
+        self.addCleanup(Account.objects.filter(pk=desk.pk).delete)
+        self.assertEqual(set(readable_account_ids(team.pk)), {team.pk, desk.pk, self.it.pk, root_id})
+        self.refuse_shared(self.hr)
+        self.assertEqual(readable_account_ids(team.pk), (team.pk, desk.pk, root_id))
+        self.assertEqual(readable_account_ids(self.hr.pk), (self.hr.pk, desk.pk, root_id))
+        # the nearest one that refuses is the strictest.
+        self.refuse_shared(team)
+        self.assertEqual(readable_account_ids(team.pk), (team.pk, root_id))
+
+    def test_another_account_that_shares_with_the_whole_platform(self):
+        """Only the Smarter account's resources are always shared."""
+        self.outsider.share_scope = Account.objects.get(account_number=SMARTER_ACCOUNT_NUMBER)
+        self.outsider.save()
+        self.addCleanup(self.restore_outsider)
+        self.assertIn(self.outsider.pk, readable_account_ids(self.hr.pk))
+        self.refuse_shared(self.hr)
+        self.assertNotIn(self.outsider.pk, readable_account_ids(self.hr.pk))
+
+    def restore_outsider(self):
+        """Stop the outsider's sharing."""
+        self.outsider.share_scope = None
+        self.outsider.save()
+
+    def test_root_can_not_refuse(self):
+        """Every account is under the root, so it can't refuse, and a direct database edit changes nothing."""
+        root = Account.objects.get(account_number=SMARTER_ACCOUNT_NUMBER)
+        root.use_shared_resources = False
+        with self.assertRaisesRegex(SmarterValueError, "can't refuse shared resources"):
+            root.save()
+        Account.objects.filter(pk=root.pk).update(use_shared_resources=False)
+        self.addCleanup(Account.objects.filter(pk=root.pk).update, use_shared_resources=True)
+        self.assertIsNone(shared_resources_boundary([self.hr.pk, root.pk]))
 
     def test_share_scope_must_be_self_or_ancestor(self):
         """Test that an account can't share with a sibling's subtree, or with another company."""

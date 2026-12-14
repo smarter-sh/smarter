@@ -305,9 +305,13 @@ On a shared instance, create accounts, users and API keys with ``manage.py`` com
      --username "student1" --description "CS 4410 coursework"
 
 Replace ``####-####-####`` with the account number that ``create_account`` prints. Each API key is
-shown once, so hand it to the student straight away. A short shell script that reads your class
-roster from a CSV file makes this quick for a large class, and is itself a good first exercise
-for a scripting course.
+shown once, so hand it to the student straight away.
+
+To add a whole class at once, open your roster as a CSV file on the web console's Add New User page, or
+paste it from a spreadsheet: see :ref:`The Add New User page <add-users-page>`. The
+:ref:`Add New Account page <add-accounts-page>` creates several accounts, e.g. one for each section, in the
+same way. A short shell script
+that creates the API keys from the same file is a good first exercise for a scripting course.
 
 Managing Cost
 ~~~~~~~~~~~~~

@@ -74,6 +74,16 @@ class TestAccountAdmin(TestAccountMixin):
                     model_admin.has_delete_permission(request)
                     model_admin.get_readonly_fields(request)
 
+    def test_only_a_superuser_changes_accounts(self):
+        """Staff can't change their own account here, which is read-only to them in the web console too."""
+        records = {Account: self.account, UserProfile: self.staff_user_profile}
+        registry = account_admin.smarter_restricted_admin_site._registry  # pylint: disable=protected-access
+        for model, record in records.items():
+            model_admin = registry[model]
+            with self.subTest(model=model.__name__):
+                self.assertTrue(model_admin.has_change_permission(self.request(self.admin_user), record))
+                self.assertFalse(model_admin.has_change_permission(self.request(self.staff_user), record))
+
     def test_superuser_sees_every_account(self):
         account_admin_instance = account_admin.smarter_restricted_admin_site._registry[
             Account

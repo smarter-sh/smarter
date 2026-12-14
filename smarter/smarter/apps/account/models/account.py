@@ -85,11 +85,16 @@ verbose_logger = logging.getSmarterLogger(
 )
 
 
-def welcome_email_context(first_name: str) -> SmarterDictType:
+def welcome_email_context(first_name: str, password_emailed: Optional[bool] = None) -> SmarterDictType:
     """
     Return the context for the welcome email template.
 
     templates/account/email/welcome.html
+
+    :param first_name: The recipient's first name, or an empty string.
+    :param password_emailed: Whether the recipient is emailed their password separately, which the email then says.
+        Defaults to the ``enable_new_user_password_email`` switch.
+    :returns: The context.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.dashboard.context_processors import branding
@@ -99,7 +104,9 @@ def welcome_email_context(first_name: str) -> SmarterDictType:
     retval = branding(request=request)
     retval["first_name"] = first_name
     retval["environment_platform_domain"] = smarter_settings.environment_url.rstrip("/")
-    retval["send_password_email"] = waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
+    if password_emailed is None:
+        password_emailed = waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
+    retval["send_password_email"] = password_emailed
     return retval
 
 
@@ -223,6 +230,8 @@ class Account(MetaDataModel):
     :param share_scope: Account. This account or one of its ancestors, whose whole subtree may read this
         account's resources. Null means that the account shares nothing. The Smarter account always shares
         with itself, the root, so every account may read its resources.
+    :param use_shared_resources: bool. Whether this account, and every account under it, may use what accounts
+        outside its own subtree share. The Smarter account's resources are always shared.
 
     **Example usage**::
 
@@ -283,6 +292,10 @@ class Account(MetaDataModel):
         null=True,
         related_name="shared_with_subtrees",
         help_text="This account or one of its ancestors, whose whole subtree may read this account's resources. Null means that the account shares nothing.",
+    )
+    use_shared_resources = models.BooleanField(
+        default=True,
+        help_text="Whether this account, and every account under it, may use what accounts outside its own subtree share. The Smarter account's resources are always shared.",
     )
 
     @classmethod
@@ -415,7 +428,8 @@ class Account(MetaDataModel):
         Whether a save changes the account tree, or who may read this account's resources.
 
         :param orig: The account as it was in the database before the save, or None for a new account.
-        :returns: True if ``parent`` or ``share_scope`` changed, or a new account has either.
+        :returns: True if ``parent``, ``share_scope`` or ``use_shared_resources`` changed, or a new account has either
+            of the first two. Nobody has read anything through a new account yet, so its own setting changes nothing.
         """
         if orig is None:
             has_parent = self.parent_id is not None  # type: ignore[attr-defined]
@@ -423,7 +437,8 @@ class Account(MetaDataModel):
             return has_parent or has_share_scope
         parent_changed = orig.parent_id != self.parent_id  # type: ignore[attr-defined]
         share_scope_changed = orig.share_scope_id != self.share_scope_id  # type: ignore[attr-defined]
-        return parent_changed or share_scope_changed
+        use_changed = orig.use_shared_resources != self.use_shared_resources
+        return parent_changed or share_scope_changed or use_changed
 
     def invalidate_hierarchy(self) -> None:
         """Forget every account's readable accounts, after a change to the tree or to sharing."""
@@ -433,15 +448,28 @@ class Account(MetaDataModel):
         logger.debug("account %s changed the account tree.", self)
         invalidate_readable_account_ids()
 
+    def validate_root(self) -> None:
+        """
+        Check that the root, the Smarter account, has no parent, and uses shared resources: every account is under it.
+
+        :raises SmarterValueError: if it doesn't.
+        """
+        if not self.is_root:
+            return
+        if self.parent_id is not None:  # type: ignore[attr-defined]
+            raise SmarterValueError("The Smarter account is the root of the account tree, and can't have a parent.")
+        if not self.use_shared_resources:
+            raise SmarterValueError("Every account is under the Smarter account, so it can't refuse shared resources.")
+
     def validate_hierarchy(self) -> None:
         """
-        Check ``parent`` and ``share_scope`` before a save.
+        Check ``parent``, ``share_scope`` and ``use_shared_resources`` before a save.
 
-        - The root, the Smarter account, has no parent.
+        - The root has no parent, and uses shared resources (:meth:`validate_root`).
         - An account can't be its own ancestor.
         - ``share_scope`` is this account or one of its ancestors.
 
-        :raises SmarterValueError: if either is invalid.
+        :raises SmarterValueError: if one is invalid.
         """
         # pylint: disable=C0415
         from smarter.apps.account.utils.hierarchy import ancestor_ids
@@ -449,8 +477,7 @@ class Account(MetaDataModel):
         parent_id = self.parent_id  # type: ignore[attr-defined]
         share_scope_id = self.share_scope_id  # type: ignore[attr-defined]
 
-        if self.is_root and parent_id is not None:
-            raise SmarterValueError("The Smarter account is the root of the account tree, and can't have a parent.")
+        self.validate_root()
 
         ancestors: list[int] = []
         if parent_id is not None:
