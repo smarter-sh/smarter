@@ -127,6 +127,11 @@ Pydantic Models
   (git-ignored). Never include from an app's `data/` folder: there is none.
 - Use `double backticks` for literals, field names, and commands, and
   `.. code-block:: console | yaml | python` for examples.
+- **The docs are technical documentation, not marketing.** An installation page tells the reader how to
+  install Smarter. Never open a page with, or restructure it around, hosting partners or why to use
+  Smarter. "Keep the docs consistent with a blog article" means fixing contradictions and adding a link
+  where it fits, such as the hosting callout in `smarter-platform/installation.rst`, not reprinting the
+  article.
 - Keep the docs consistent with the code. When behavior changes, update the
   page in the same change.
 - Python API documentation comes from docstrings. Fix a bad API page in the

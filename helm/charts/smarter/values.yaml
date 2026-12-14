@@ -620,9 +620,13 @@ egressProxy:
     # -------------------------------------------
     - wikimedia.org
     - www.wikidata.org
-    # the MCP server's status feeds
+    # the MCP server's status feeds: AWS's, and the AI providers' status pages, which
+    # smarter.apps.mcpserver.services.status.feeds.STATUS_PAGES lists, and a test keeps in step (#1253).
     # -------------------------------------------
     - status.aws.amazon.com
+    - status.openai.com
+    - status.claude.com
+    - status.mistral.ai
     # social sign-in
     # -------------------------------------------
     - accounts.google.com

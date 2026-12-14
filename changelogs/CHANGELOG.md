@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.5.6](https://github.com/smarter-sh/smarter/compare/v1.5.5...v1.5.6) (2026-12-14)
+
+### Bug Fixes
+
+* **django:** stream static files under ASGI, not read them whole ([6904f78](https://github.com/smarter-sh/smarter/commit/6904f7853739f0ea3ede9ec2d5ffb02d2f367eb8)), closes [#1239](https://github.com/smarter-sh/smarter/issues/1239)
+* **helm:** allow the AI providers' status pages through the egress proxy ([1f794dc](https://github.com/smarter-sh/smarter/commit/1f794dc52201432423bd3a7602df3f8f117fd10f)), closes [#1253](https://github.com/smarter-sh/smarter/issues/1253)
+* **settings:** warn about a missing key only in the pods that are given it ([1d3ece4](https://github.com/smarter-sh/smarter/commit/1d3ece400d531bfecdecbe5524e5eb5c9b798a3b)), closes [#1237](https://github.com/smarter-sh/smarter/issues/1237)
+
 ## [1.5.5](https://github.com/smarter-sh/smarter/compare/v1.5.4...v1.5.5) (2026-12-12)
 
 ### Bug Fixes

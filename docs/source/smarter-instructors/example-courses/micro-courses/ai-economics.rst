@@ -23,7 +23,7 @@ application, and weigh it against quality, on a platform that they can run thems
   about $55, and :doc:`LLMHost </smarter-resources/smarter-llmhost>` charges each ready node by
   the hour, so per-token APIs and open models can be compared on the same records.
 - **The platform's own costs are visible.** A shared Smarter instance on a managed Kubernetes
-  cluster costs around $350 USD a month, and every resource behind that figure is declared in
+  cluster costs around $450 USD a month, and every resource behind that figure is declared in
   `Terraform <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/terraform>`__.
   The variable cost per learner is well under a dollar a month, which makes economies of scale
   concrete. See :doc:`kubernetes`.
@@ -57,7 +57,8 @@ Code*.
 **Read.** :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`, :doc:`/smarter-resources/smarter-budget`,
 :doc:`/smarter-resources/smarter-provider`, :doc:`/smarter-resources/smarter-llmhost`, `Django and
 httpx: An LLM Proxy That Keeps Provider API Keys Away From Callers
-<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__.
+<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__,
+`Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
 
 **Exercises.**
 
