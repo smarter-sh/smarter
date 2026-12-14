@@ -14,7 +14,11 @@ from pydantic_core import ValidationError as PydanticValidationError
 from smarter.common.conf import Settings
 from smarter.common.conf.settings import security
 from smarter.common.conf.util import validate_throttle_rate
-from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
+from smarter.common.const import (
+    SmarterEnvironments,
+    SmarterKubernetesPodKinds,
+    SmarterPodCapabilities,
+)
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.environment import as_restricted_worker
@@ -146,6 +150,68 @@ class TestSettingsValidators(SmarterTestBase):
         self.assertTrue(secret_key.get_secret_value())
         self.assertEqual(len(fernet_key.get_secret_value()), 44)
         self.assertEqual(caught, [])
+
+    def test_beat_generates_its_keys_quietly(self):
+        """Celery Beat is never given the keys (ADR-038), so it generates both without a warning (issue #1237)."""
+        environ = {
+            security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.BEAT,
+            security.DATABASE_UNAVAILABLE_VARIABLE: "false",
+        }
+        with (
+            patch.dict(os.environ, environ),
+            patch.object(security, "_generated_django_secret_key", None),
+            patch.object(security, "_generated_fernet_encryption_key", None),
+            warnings.catch_warnings(record=True) as caught,
+        ):
+            warnings.simplefilter("always")
+            secret_key = security.generated_django_secret_key()
+            fernet_key = security.generated_fernet_encryption_key()
+        self.assertTrue(secret_key.get_secret_value())
+        self.assertEqual(len(fernet_key.get_secret_value()), 44)
+        self.assertEqual(caught, [])
+
+    def test_the_api_warns_about_its_missing_keys(self):
+        """The api is given both keys, so it warns when either is missing."""
+        environ = {
+            security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.API,
+            security.DATABASE_UNAVAILABLE_VARIABLE: "false",
+        }
+        with (
+            patch.dict(os.environ, environ),
+            patch.object(security, "_generated_django_secret_key", None),
+            patch.object(security, "_generated_fernet_encryption_key", None),
+        ):
+            with self.assertWarns(UserWarning):
+                security.generated_django_secret_key()
+            with self.assertWarns(UserWarning):
+                security.generated_fernet_encryption_key()
+
+    def test_pod_kind(self):
+        """The kind of pod is SERVICE_TYPE, trimmed and in lower case, or None when it is unset or empty."""
+        with patch.dict(os.environ, {security.SERVICE_TYPE_VARIABLE: " Beat "}):
+            self.assertEqual(security.pod_kind(), SmarterKubernetesPodKinds.BEAT)
+        with patch.dict(os.environ, {security.SERVICE_TYPE_VARIABLE: ""}):
+            self.assertIsNone(security.pod_kind())
+            os.environ.pop(security.SERVICE_TYPE_VARIABLE)
+            self.assertIsNone(security.pod_kind())
+
+    def test_is_given_key(self):
+        """A kind that holds the key, or of no known kind, is given it; any other kind, and the tool worker, aren't."""
+        holders = SmarterPodCapabilities.signing
+        no_tool_worker = {security.DATABASE_UNAVAILABLE_VARIABLE: "false"}
+        with patch.dict(os.environ, {**no_tool_worker, security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.API}):
+            self.assertTrue(security.is_given_key(holders))
+        with patch.dict(os.environ, {**no_tool_worker, security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.BEAT}):
+            self.assertFalse(security.is_given_key(holders))
+        with patch.dict(os.environ, {**no_tool_worker, security.SERVICE_TYPE_VARIABLE: ""}):
+            os.environ.pop(security.SERVICE_TYPE_VARIABLE)
+            self.assertTrue(security.is_given_key(holders))
+        tool_worker = {
+            security.DATABASE_UNAVAILABLE_VARIABLE: "true",
+            security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.API,
+        }
+        with patch.dict(os.environ, tool_worker):
+            self.assertFalse(security.is_given_key(holders))
 
     def test_is_tool_worker(self):
         """The tool worker is recognized by SMARTER_DATABASE_UNAVAILABLE, which the Helm chart sets for it only."""

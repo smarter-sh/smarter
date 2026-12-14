@@ -174,7 +174,8 @@ class names its views differently, add a small adapter class (see
   real. Provider-side errors are logged at ERROR and skipped, not failed. Read
   the skip reasons. A provider's `base_url` is its SDK's root (the client
   appends `chat/completions`), not an endpoint url, and provider rows change
-  only after `manage.py initialize_providers`, which reads the keys from `.env`.
+  only after `manage.py initialize_providers`, which finds each key in its Smarter
+  Secret (`initialize_bootstrap_secrets` creates those from `bootstrap-secrets/`).
 - **`PluginController(manifest=...)` prefers an existing `PluginMeta`** over the
   manifest, and doesn't update it. To apply a manifest to an existing plugin,
   instantiate `PLUGIN_MAP[kind](manifest=..., user_profile=...)`.

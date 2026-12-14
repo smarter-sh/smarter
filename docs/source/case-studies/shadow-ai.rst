@@ -55,7 +55,7 @@ that it had never had:
 
 - **Budgets.** Each Proxy joined its department's monthly Budget, which refuses the project's calls, with a 402, once
   the money is spent.
-- **C provider keys.** The AI providers' master API keys moved into Smarter, as Secrets, and left every
+- **Consolidated provider keys.** The AI providers' master API keys moved into Smarter, as Secrets, and left every
   project's code and configuration. Each project got a Smarter API key of its own instead, which reaches the provider
   only through the project's Proxy, and only on the endpoints the project needs.
 - **An audit trail.** Smarter records every call: who made it, through which project, with which model and how many
