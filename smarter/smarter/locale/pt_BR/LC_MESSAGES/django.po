@@ -94,6 +94,53 @@ msgstr "Somente um superusuário pode tornar alguém superusuário."
 msgid "The user could not be saved."
 msgstr "Não foi possível salvar o usuário."
 
+#: smarter/apps/account/api/web/user_accounts.py
+#, python-format
+msgid ""
+"The user owns resources in this account that other people's resources use, "
+"or that run in the cloud: %(names)s. Delete them first."
+msgstr ""
+"O usuário tem nesta conta recursos que os recursos de outras pessoas usam, "
+"ou que são executados na nuvem: %(names)s. Exclua-os primeiro."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user is already in this account."
+msgstr "O usuário já está nesta conta."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user has no email address, which an account needs. Save one first."
+msgstr ""
+"O usuário não tem endereço de e-mail, que uma conta exige. Salve um "
+"primeiro."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user could not be added to this account."
+msgstr "Não foi possível adicionar o usuário a esta conta."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user isn't in this account."
+msgstr "O usuário não está nesta conta."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "You can't remove the user from this account."
+msgstr "Você não pode remover o usuário desta conta."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user owns resources in this account, which would be deleted."
+msgstr "O usuário tem recursos nesta conta, que seriam excluídos."
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "Something else uses the user's resources in this account."
+msgstr "Algo mais usa os recursos do usuário nesta conta."
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid ""
+"This is the platform's only active superuser. Make someone else a superuser "
+"first."
+msgstr ""
+"Este é o único superusuário ativo da plataforma. Torne outra pessoa "
+"superusuária primeiro."
+
 #: smarter/apps/account/api/web/user_editor.py
 msgid "Only staff can change users."
 msgstr "Somente a equipe pode alterar usuários."
@@ -426,6 +473,15 @@ msgstr "API"
 #: smarter/apps/connection/const.py
 msgid "Connection"
 msgstr "Conexão"
+
+#: smarter/apps/dashboard/diagrams/views.py
+msgid "Not found."
+msgstr "Não encontrado."
+
+#: smarter/apps/dashboard/diagrams/views.py
+#, python-format
+msgid "Enter a text of at most %(count)s characters."
+msgstr "Digite um texto de no máximo %(count)s caracteres."
 
 #: smarter/apps/dashboard/const.py
 msgid "Dashboard"

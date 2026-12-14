@@ -225,8 +225,8 @@ The Console
 package and the embed script have no Console.*
 
 The Console is a simulated terminal beside the chat. Its tabs follow a prompt engineer's work, from
-left to right: the LLMClient's manifest, which each change starts with, the chat session's server logs
-and tool calls, which show what a prompt did, its configuration, as JSON, and the LLMClient's
+left to right: the LLMClient's manifest, which each change starts with, what it is built from, what its
+guardrails and budgets do to a prompt, the chat session's server logs and tool calls, which show what a prompt did, its configuration, as JSON, and the LLMClient's
 deployment:
 
 .. list-table::
@@ -260,12 +260,25 @@ deployment:
        LLMClient without one is public once it is deployed, and points to the Deployment tab, which creates
        and attaches a key in one step. A step disappears once the LLMClient has what it suggests.
        The tab is right of Manifest, and loads when you first open it.
+   * - Guardrails
+     - What happens to a prompt, as a picture: the Guardrails that check the message, in the order in which they
+       run, the model and the tools that it can use, and the Guardrails that check the reply. Each says what it
+       does, what people see when it stops something, and whether it asks an AI model, which costs tokens. A
+       Guardrail in monitor mode stands out, because it only records what it finds. Beneath the picture, type a
+       message or a reply to see what each Guardrail does to it. Only the Guardrails see the text: the LLMClient's
+       model doesn't, and no event is recorded. A Guardrail that asks an AI model still does, at your cost.
+   * - Budgets
+     - The budgets that a prompt must fit in: those of the Provider, of the LLMClient, of who pays and of their
+       account, how much of each is used, and which one runs out first at the pace so far. If one is used up already,
+       the tab shows what people are told. You pay for your prompts in the workbench, and the LLMClient's owner
+       pays once it is deployed, so a switch shows either one's budgets. You see the budgets that the
+       **Budgets** page shows you, and for the others, only that you can't see them.
    * - Server Logs
      - The chat session's server logs, as they stream in, in the colors and font of the web console's log viewer.
        Long lines scroll horizontally, or wrap, with the tab's **Wrap lines** button. Blocks of
        pretty-printed JSON, such as a prompt's request and response, are collapsed to their first
        line and their length: each block's **+** button expands it, and **Expand JSON** expands or
-       collapses all of them. Copying the lines copies the JSON in full. The tab is right of Architecture. Present only
+       collapses all of them. Copying the lines copies the JSON in full. The tab is right of Budgets. Present only
        when log viewing in the browser is enabled (``SMARTER_APP_DASHBOARD_SERVER_LOGS_ENABLE``), and
        then selected when the Console opens. A new chat clears it.
    * - Tool Calls

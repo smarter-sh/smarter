@@ -95,6 +95,47 @@ msgstr ""
 msgid "The user could not be saved."
 msgstr ""
 
+#: smarter/apps/account/api/web/user_accounts.py
+#, python-format
+msgid ""
+"The user owns resources in this account that other people's resources use, "
+"or that run in the cloud: %(names)s. Delete them first."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user is already in this account."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user has no email address, which an account needs. Save one first."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user could not be added to this account."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user isn't in this account."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "You can't remove the user from this account."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "The user owns resources in this account, which would be deleted."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_accounts.py
+msgid "Something else uses the user's resources in this account."
+msgstr ""
+
+#: smarter/apps/account/api/web/user_editor.py
+msgid ""
+"This is the platform's only active superuser. Make someone else a superuser "
+"first."
+msgstr ""
+
 #: smarter/apps/account/api/web/user_editor.py
 msgid "Only staff can change users."
 msgstr ""
@@ -403,6 +444,15 @@ msgstr ""
 
 #: smarter/apps/connection/const.py
 msgid "Connection"
+msgstr ""
+
+#: smarter/apps/dashboard/diagrams/views.py
+msgid "Not found."
+msgstr ""
+
+#: smarter/apps/dashboard/diagrams/views.py
+#, python-format
+msgid "Enter a text of at most %(count)s characters."
 msgstr ""
 
 #: smarter/apps/dashboard/const.py

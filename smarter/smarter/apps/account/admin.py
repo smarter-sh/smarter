@@ -174,6 +174,19 @@ class AccountAdmin(SmarterStaffOnlyModelAdmin):
     list_display = ("company_name", "account_number", "created_at", "updated_at")
     search_fields = ("company_name", "account_number")
 
+    def get_readonly_fields(self, request, obj=None):
+        """
+        Make an existing account's number read-only, for superusers too: it never changes.
+
+        :param request: The admin request.
+        :param obj: The account, or None for a new one, which may be given a number.
+        :returns: The fields' names.
+        """
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if obj is None:
+            return readonly_fields
+        return (*readonly_fields, "account_number")
+
     def get_queryset(self, request: HttpRequest):
         """
         Return every account for a superuser, and a staff user's own accounts for them.

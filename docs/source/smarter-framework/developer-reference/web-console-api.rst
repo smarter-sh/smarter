@@ -223,10 +223,20 @@ whole form, and the messages of each field, which the console shows beside it.
      - What the Account page shows before ``useSharedResources`` is turned off: ``GET`` with ``account`` answers with the
        shared resources that the account, and those under it, use now, and whether each would stop working. It names
        only the resources that the user may read, and counts the others.
+   * - ``sharing-map/``
+     - The sharing diagram of the Account and Add New Account pages: ``GET`` with ``account``, or without it for a new
+       one, and the form's ``parent``, ``shareScope`` and ``useSharedResources`` answers with whose resources the
+       account could use, and who could use its own. Nothing is saved. Settings that the user couldn't save get a 400,
+       and accounts that they can't open aren't named.
    * - ``user-editor/``
      - The Users page's, for staff and superusers: ``GET`` answers with the signed-in user, or the one whose id is
        ``user``, and which of their fields may not be changed; ``POST`` saves them. See
        :ref:`The Users page <users-page>`.
+   * - ``user-accounts/``
+     - The accounts of the user on the Users page: ``GET`` with ``user`` and ``account`` counts what removing the user from
+       the account would delete, or says why they can't be removed; ``POST`` adds them to an account, or removes them, and
+       answers with the user. Removing someone who owns anything there is refused without ``deleteOwned``. See
+       :ref:`Adding a user to an account, and removing them <user-accounts>`.
    * - ``find-users/``
      - The users that the Users page suggests as the user types: ``POST`` with ``text`` answers with at most 20 whose
        name, username or email address matches. It saves nothing, and is a ``POST`` so that names and addresses stay out
@@ -282,6 +292,10 @@ The other endpoints
      - A resource's manifest, hierarchy and dependents, for a list row's detail, and for the console's
        manifest pages, which know only the record locator: the kind is then the resource's own. See
        :doc:`Resource Detail <smarter-dashboard/resource_detail>`.
+   * - ``/api/web/dashboard/diagrams/<record locator>/prompt-path/``, ``budgets/``, ``change-reach/``
+     - The diagrams that explain a resource: what happens to a prompt of an LLMClient or a Proxy, which budget stops
+       it first, and what a change to any resource reaches. A ``POST`` to ``prompt-path/`` tries a text on the
+       guardrails. See :doc:`Diagrams of a Resource <smarter-dashboard/diagrams>`.
    * - ``/api/web/dashboard/welcome/``, ``welcome/dismiss/``, ``onboarding/seen/``
      - The welcome card and the onboarding tour.
    * - ``/api/web/dashboard/logs/stream/``

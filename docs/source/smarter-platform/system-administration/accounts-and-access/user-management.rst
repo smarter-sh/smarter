@@ -85,8 +85,10 @@ Who can change whom:
 - Staff find the users of the accounts that they belong to. They can change themselves, and ordinary users who are only
   in accounts that the staff user belongs to too. They can see other staff, superusers, and people who are also in
   someone else's account, but not change them: whoever changes an email address or a password can sign in as that user.
-- Nobody can change a username, which is how a User manifest finds its user, or their own role, or make themselves
-  inactive or a test user.
+- Nobody can change a username, which is how a User manifest finds its user. It is the only field that is locked for a
+  superuser.
+- Staff can't change their own role, or make themselves inactive, an account admin or a test user. A superuser can, but
+  the platform's only active superuser has to make someone else a superuser first.
 
 The fields are those of :ref:`The Add New User page <add-users-page>`, with these differences:
 
@@ -94,8 +96,38 @@ The fields are those of :ref:`The Add New User page <add-users-page>`, with thes
 - **New password**: leave it empty to keep the one that they have. It isn't emailed to anyone, so tell the user what it
   is. It ends their other sessions.
 - **Active**: whether they can sign in. Their resources are kept.
+- **Accounts** lists the accounts that the user belongs to, and whether each is active: every one for a superuser, and
+  those that you belong to yourself for staff. See :ref:`Adding a user to an account, and removing them
+  <user-accounts>`.
 - **Language of the emails**, **Account admin** and **Test user** are the user's in one account. For a user of several,
-  choose the account to see and change them there.
+  choose **Show settings** beside an account to see and change them there.
+
+.. _user-accounts:
+
+Adding a user to an account, and removing them
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Whoever can change a user can also add them to an account and remove them from one, under **Accounts** on the Users page:
+a superuser with any account, and staff with the accounts that they belong to. Staff can't remove themselves. Both are
+saved at once, without **Save**.
+
+To add the user, type part of the account's name, or its number, choose a suggestion, and choose **Add to account**.
+They are sent the account's welcome email, and the web console opens in that account the next time that they sign in.
+They go back to another with **Change Profile** in the user menu.
+
+To remove the user, choose the button with the bin beside the account. **This deletes everything that they own in that
+account**, e.g. their LLMClients, Secrets, API keys and chat sessions, and it can't be undone. A dialog counts what will
+be deleted before it asks. Their other accounts don't change, and neither do the journal and the charges. The account
+also stops writing to them: if they were its primary contact, its oldest other contact becomes that.
+
+A user can't be removed:
+
+- From their only account. To stop someone from signing in, turn **Active** off instead.
+- While they own an LLMHost, an LLMHostCompute or a Vectorstore in the account. These run in the cloud, and have to be
+  deleted themselves first, so that nothing is left running.
+- While someone else's resource uses one of theirs, e.g. another user's connection that uses their Secret.
+
+The dialog names the resources that are in the way.
 
 .. _add-users-page:
 

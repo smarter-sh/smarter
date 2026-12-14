@@ -31,6 +31,9 @@ from smarter.apps.prompt.signals import (
 )
 from smarter.apps.provider.egress import configure_openai_module
 from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+from smarter.apps.provider.services.text_completion.lib.budgets import (
+    prompt_budget_resources,
+)
 from smarter.apps.provider.services.text_completion.lib.exception_map import (
     exception_status_and_message,
     provider_error_status_and_message,
@@ -124,17 +127,14 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to the provider,
             the llmclient, the user, their account, or the Smarter API key that authenticated the prompt.
         """
-        billed_user_profile = self.billed_user_profile
-        resources = [
-            getattr(self, "provider", None),
-            getattr(self.prompt, "llmclient", None),
-            billed_user_profile,
-            getattr(billed_user_profile, "account", None),
-            self.smarter_api_key,
-        ]
-        charge_authorization(
-            [resource.record_locator for resource in resources if resource is not None], self.__class__.__name__
+        resources = prompt_budget_resources(
+            provider=getattr(self, "provider", None),
+            llmclient=getattr(self.prompt, "llmclient", None),
+            billed_user_profile=self.billed_user_profile,
+            smarter_api_key=self.smarter_api_key,
         )
+        locators = [resource.record_locator for resource in resources]
+        charge_authorization(locators, self.__class__.__name__)
 
     def begin_prompt(
         self,
