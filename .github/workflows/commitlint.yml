@@ -249,7 +249,7 @@ jobs:
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-        # Validate each AI-generated suggestion before displaying it.
+          # Validate each AI-generated suggestion before displaying it.
           VALID_SUGGESTIONS=""
 
           while IFS= read -r suggestion; do
