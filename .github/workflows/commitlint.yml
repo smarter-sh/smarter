@@ -192,7 +192,7 @@ jobs:
           FIRST: ${{ github.event.pull_request.base.sha }}
           LAST: ${{ github.event.pull_request.head.sha }}
         run: |
-          echo "Rewrite each of the git commit messages below in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Answer with one suggested message per commit, and nothing else." > prompt.txt
+         echo "For each commit message below, give 2 suggested messages in the Conventional Commits format: type(scope): description. The types are build, chore, ci, docs, feat, fix, perf, refactor, revert, style and test. Then add one sentence saying why the original message failed. Put the suggestions first, one per line, then the reasons, and nothing else." > prompt.txt
           echo "" >> prompt.txt
           git log --format=%B "$FIRST..$LAST" >> prompt.txt
       
@@ -238,6 +238,28 @@ jobs:
       # value through env: is the safe habit.
       #
       # ----- UNCOMMENT FROM HERE -----
+      - name: Re-check the AI suggestions
+        id: recheck
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+        run: |
+          printf '%s\n' "$AI_SUGGESTIONS" > ai-suggestions.txt
+          : > checked-suggestions.txt
+          while IFS= read -r line; do
+            if printf '%s' "$line" | grep -Eq '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]*\))?: '; then
+              if printf '%s\n\nSuggestion checked by commitlint.\n' "$line" | npx commitlint; then
+                printf '%s\n' "$line" >> checked-suggestions.txt
+              fi
+            fi
+          done < ai-suggestions.txt
+          {
+            echo 'checked<<EOF'
+            cat checked-suggestions.txt
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Comment on the pull request
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
@@ -246,19 +268,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
-          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+          CHECKED: ${{ steps.recheck.outputs.checked }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          if [ -z "$CHECKED" ]; then
+            CHECKED="The AI did not suggest a message that passes the rules. Please write your own."
+          fi
           gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
-      
+
           See which commit failed, and why: $RUN_URL
-      
+
           To fix your newest commit's message: git commit --amend
           To fix an older commit's message: git rebase -i
           Then update this pull request: git push --force-with-lease
 
-          An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          An AI suggests these messages, each one checked by commitlint (check them before you use them):
+          $CHECKED"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
