@@ -28,6 +28,12 @@ const Configuration = {
       "always",
       ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"],
     ],
+    // Header max 100 is already the default - stated here so the choice is visible.
+    "header-max-length": [2, "always", 100],
+// A blank line before the body is now an error, not just a warning.
+    "body-leading-blank": [2, "always"],
+// Every commit must have a body of at least 20 characters.
+    "body-min-length": [2, "always", 20],
   },
   /*
    * Array of functions that return true if commitlint should ignore the given message.
