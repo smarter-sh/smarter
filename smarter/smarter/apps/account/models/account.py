@@ -85,11 +85,16 @@ verbose_logger = logging.getSmarterLogger(
 )
 
 
-def welcome_email_context(first_name: str) -> SmarterDictType:
+def welcome_email_context(first_name: str, password_emailed: Optional[bool] = None) -> SmarterDictType:
     """
     Return the context for the welcome email template.
 
     templates/account/email/welcome.html
+
+    :param first_name: The recipient's first name, or an empty string.
+    :param password_emailed: Whether the recipient is emailed their password separately, which the email then says.
+        Defaults to the ``enable_new_user_password_email`` switch.
+    :returns: The context.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.dashboard.context_processors import branding
@@ -99,7 +104,9 @@ def welcome_email_context(first_name: str) -> SmarterDictType:
     retval = branding(request=request)
     retval["first_name"] = first_name
     retval["environment_platform_domain"] = smarter_settings.environment_url.rstrip("/")
-    retval["send_password_email"] = waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
+    if password_emailed is None:
+        password_emailed = waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
+    retval["send_password_email"] = password_emailed
     return retval
 
 

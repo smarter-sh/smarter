@@ -25,6 +25,20 @@ Command-line Arguments
     The password for the new user. If not provided, a random password is generated.
 --admin : bool (flag), optional
     Set to true to mark the new user as an admin.
+--superuser : bool (flag), optional
+    Set to true to make the user a superuser, who may read and manage every account, and is an admin too.
+--account_admin : bool (flag), optional
+    Make the user an administrator of this account, and only this one. Unlike ``--admin``, it gives no access to the
+    Django admin site, and no rights in the user's other accounts. ``--admin`` and ``--superuser`` include it.
+--test : bool (flag), optional
+    Mark the user's new profile in the account as a test's. They are sent no emails, are left out of the progress
+    reports, and are deleted when the platform's unit tests run on this database.
+--keep_existing : bool (flag), optional
+    Never change an existing user: one who has both the username and the email address is only added to
+    the account, and the command fails when another user has either. The web console's Add New User page uses it.
+--send_password_email, --no-send_password_email : bool (flag), optional
+    Whether to email a new user their password, entered or random. Defaults to the platform's
+    ``enable_new_user_password_email`` Waffle switch.
 --language : str, optional
     The user's preferred language, one of ``settings.LANGUAGES``, e.g. ``es``, which is stored as
     ``UserProfile.language``. The password email and the welcome email are written in it.
@@ -35,17 +49,20 @@ Functionality
 - Creates or updates a ``User`` for the provided account.
 - Validates the provided email address.
 - Sets password (either provided or randomly generated for new users).
-- Optionally emails credentials if the `ENABLE_NEW_USER_PASSWORD_EMAIL` Waffle switch is enabled.
+- Emails a new user their credentials with ``--send_password_email``, or by default if the
+  `ENABLE_NEW_USER_PASSWORD_EMAIL` Waffle switch is enabled.
 - Creates or updates corresponding ``UserProfile`` and ``AccountContact`` records as needed.
 - All creation is wrapped in an atomic transaction for integrity.
 
 Usage Example
 =============
-    python manage.py create_user --account_number=<number> --username=<name> --email=<email> --first_name=<first> --last_name=<last> [--password=<pwd>] [--admin] [--language=<code>]
+    python manage.py create_user --account_number=<number> --username=<name> --email=<email> --first_name=<first> --last_name=<last> [--password=<pwd>] [--admin] [--superuser] [--account_admin] [--test] [--keep_existing] [--[no-]send_password_email] [--language=<code>]
 """
 
+import argparse
 import secrets
 import string
+from typing import Optional
 from urllib.parse import urljoin
 
 from django.conf import settings
@@ -62,12 +79,17 @@ from smarter.apps.account.models import (
     welcome_email_languages,
 )
 from smarter.apps.account.utils import set_account_admin
+from smarter.apps.account.utils.new_users import UserConflictError, matching_user
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
+from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.django.models.utils import assign_changed_fields
 from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.typing import SmarterDictType
+
+logger = logging.getSmarterLogger(__name__)
 
 
 # pylint: disable=E1101
@@ -76,6 +98,63 @@ class Command(SmarterCommand):
 
     This command is used to create a new user for an account.
     """
+
+    def get_account(self, account_number: str) -> Account:
+        """
+        Return the account that the user joins.
+
+        :param account_number: The account's number.
+        :returns: The account.
+        :raises CommandError: If it doesn't exist.
+        """
+        try:
+            return Account.objects.get(account_number=account_number)
+        except Account.DoesNotExist:
+            raise CommandError(f"Account with account number {account_number} does not exist.")
+
+    def get_or_create_user(self, username: str, keep_existing: bool) -> tuple[User, bool]:
+        """
+        Return the user with a username, created if there is none.
+
+        :param username: The username.
+        :param keep_existing: Whether an existing user may not be changed.
+        :returns: The user, and whether they were created.
+        :raises CommandError: If the user can't be created, or exists and may not be changed.
+        """
+        try:
+            user, created = User.objects.get_or_create(username=username)
+        # pylint: disable=broad-except
+        except Exception as e:
+            raise CommandError(f"Error creating user {username}: {str(e)}")
+        if keep_existing and not created:
+            raise CommandError(f"User {username} already exists.")
+        return user, created
+
+    def user_fields(
+        self, email: str, first_name: str, last_name: str, is_admin: bool, is_superuser: bool
+    ) -> SmarterDictType:
+        """
+        Return the fields of the user that the command sets.
+
+        ``is_superuser`` is only ever granted: without ``--superuser``, an existing superuser stays one.
+
+        :param email: The email address.
+        :param first_name: The first name.
+        :param last_name: The last name.
+        :param is_admin: Whether the user is an admin.
+        :param is_superuser: Whether to make the user a superuser, who is an admin too.
+        :returns: The values, by field name.
+        """
+        fields: SmarterDictType = {
+            "is_staff": bool(is_admin or is_superuser),
+            "email": email,
+            "first_name": first_name,
+            "last_name": last_name,
+            "is_active": True,
+        }
+        if is_superuser:
+            fields["is_superuser"] = True
+        return fields
 
     def create_user(
         self,
@@ -88,6 +167,11 @@ class Command(SmarterCommand):
         is_admin=False,
         language=None,
         show_password=False,
+        is_superuser=False,
+        keep_existing=False,
+        is_account_admin=False,
+        is_test=False,
+        send_password_email=None,
     ) -> bool:
         """
         Create a new user for the specified account.
@@ -111,9 +195,9 @@ class Command(SmarterCommand):
               Attempt to save the user and if there is an error during saving, log a
               failure and return False. Log a success message that the user has been
               created or updated.
-          4. If the user was created and the Waffle switch
-              ENABLE_NEW_USER_PASSWORD_EMAIL is active, attempt to send an email to the
-              user with their account credentials. If there is an error during email
+          4. If the user was created and send_password_email is True, or is None and the
+              Waffle switch ENABLE_NEW_USER_PASSWORD_EMAIL is active, attempt to send an
+              email to the user with their account credentials. If there is an error during email
               sending, log a failure but do not return False since the user account has
               been created successfully.
           5. Attempt to get or create a UserProfile for the user and account. If there
@@ -141,6 +225,14 @@ class Command(SmarterCommand):
         :param str language: The user's preferred language, one of ``settings.LANGUAGES``, e.g. ``es``,
             in which the password and welcome emails are written. Defaults to None: English for a new
             user, and an existing user's preference is kept.
+        :param bool is_superuser: Whether to make the user a superuser, who is an admin too. Defaults to False,
+            which leaves an existing superuser as they are.
+        :param bool keep_existing: Whether to fail, rather than update the user, if the username exists.
+            Defaults to False.
+        :param bool is_account_admin: Whether to make the user an administrator of this account only.
+        :param bool is_test: Whether a new profile is a test's, and so the user is sent no emails.
+        :param bool send_password_email: Whether to email a new user their password. Defaults to None: whether the
+            ENABLE_NEW_USER_PASSWORD_EMAIL switch is active.
         :returns: True if the user was created or updated successfully.
         :rtype: bool
         :raises CommandError: if the account doesn't exist, the email address is invalid, or the user,
@@ -150,16 +242,8 @@ class Command(SmarterCommand):
         user: User
         created: bool
 
-        try:
-            account = Account.objects.get(account_number=account_number)
-        except Account.DoesNotExist:
-            raise CommandError(f"Account with account number {account_number} does not exist.")
-
-        try:
-            user, created = User.objects.get_or_create(username=username)
-        # pylint: disable=broad-except
-        except Exception as e:
-            raise CommandError(f"Error creating user {username}: {str(e)}")
+        account = self.get_account(account_number)
+        user, created = self.get_or_create_user(username, keep_existing)
 
         if not SmarterValidator.is_valid_email(email):
             raise CommandError(f"Invalid email address: {email}")
@@ -169,13 +253,7 @@ class Command(SmarterCommand):
         # is compared, not set, because set_password() writes a new salted hash every time.
         changed = assign_changed_fields(
             user,
-            {
-                "is_staff": bool(is_admin),
-                "email": email,
-                "first_name": first_name,
-                "last_name": last_name,
-                "is_active": True,
-            },
+            self.user_fields(email, first_name, last_name, is_admin, is_superuser),
         )
         if password and (created or not user.check_password(password)):
             user.set_password(password)
@@ -209,7 +287,11 @@ class Command(SmarterCommand):
         else:
             self.stdout.write(f"User {username} {email} already exists, unchanged.")
 
-        if created and waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL):
+        if send_password_email is None:
+            send_password_email = waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
+        # an existing user is never emailed their password.
+        send_password_email = bool(created and send_password_email)
+        if send_password_email:
             # Send email to user, in the language of the welcome email.
             login_url = urljoin(smarter_settings.environment_url, "login")
             with translation.override(language or settings.LANGUAGE_CODE):
@@ -230,11 +312,12 @@ class Command(SmarterCommand):
                     to=email,
                     body=body,
                     html=False,
-                    quiet=False,
+                    quiet=is_test,
                     bcc_admin=False,
                 )
             # pylint: disable=broad-except
             except Exception as e:
+                logger.warning("could not send the password email to user %s: %s", user.pk, type(e).__name__)
                 self.stderr.write(
                     self.style.WARNING(
                         f"Could not send the password email to user {username} at {email}: {e}. "
@@ -244,15 +327,66 @@ class Command(SmarterCommand):
         elif created:
             self.stdout.write(
                 self.style.WARNING(
-                    f"Skipping sending password email to user {username} as the Waffle switch ENABLE_NEW_USER_PASSWORD_EMAIL is not active."
+                    f"Not sending user {username} their password: neither --send_password_email nor the Waffle switch "
+                    "ENABLE_NEW_USER_PASSWORD_EMAIL asks for it."
                 )
             )
 
+        self.join_account(
+            account,
+            user,
+            first_name,
+            last_name,
+            is_admin=any((is_admin, is_superuser, is_account_admin)),
+            language=language,
+            is_test=is_test,
+            password_emailed=send_password_email,
+        )
+
+        self.handle_completed_success()
+        return True
+
+    # pylint: disable=too-many-arguments
+    def join_account(
+        self,
+        account: Account,
+        user: User,
+        first_name: str,
+        last_name: str,
+        *,
+        is_admin: bool = False,
+        language: Optional[str] = None,
+        is_test: bool = False,
+        password_emailed: bool = False,
+    ) -> None:
+        """
+        Add a user to an account: their AccountContact, which is sent the welcome email, and their UserProfile.
+
+        :param account: The account.
+        :param user: The user.
+        :param first_name: The contact's first name.
+        :param last_name: The contact's last name.
+        :param is_admin: Whether the user administers the account.
+        :param language: The user's preferred language. None is English for a new profile, and keeps an existing one's.
+        :param is_test: Whether a new profile is a test's. An existing one is left as it is.
+        :param password_emailed: Whether the user is emailed their password, which the welcome email then says.
+        :raises CommandError: If the profile or the contact can't be saved.
+        """
+        # the contact comes first: a new profile without one creates it, and that welcome email would go by the
+        # platform's switch. See UserProfile.add_to_account_contacts(), which finds this contact by these values.
+        contact = AccountContact(
+            account=account,
+            email=user.email,
+            first_name=first_name or "account",
+            last_name=last_name or "contact",
+            is_test=is_test,
+        )
+        self.save_contact(contact, language, password_emailed)
         try:
-            # a new profile adds the user to the account's contacts, which sends the welcome email
-            # in the profile's language.
             user_profile, created = UserProfile.objects.get_or_create(
-                user=user, account=account, defaults={"language": language or settings.LANGUAGE_CODE}
+                user=user,
+                account=account,
+                defaults={"language": language or settings.LANGUAGE_CODE, "is_test": is_test},
             )
             if language and user_profile.language != language:
                 user_profile.language = language
@@ -261,32 +395,74 @@ class Command(SmarterCommand):
             set_account_admin(user_profile, bool(is_admin))
         # pylint: disable=broad-except
         except Exception as e:
-            raise CommandError(f"Error creating user profile for user {username}: {str(e)}")
+            raise CommandError(f"Error creating user profile for user {user.username}: {str(e)}")
 
         if created:
             self.stdout.write(
                 f"User profile created for {user_profile.user.username} {user_profile.user.email}, account {user_profile.account.account_number} {user_profile.account.company_name}."
             )
 
+    def save_contact(self, contact: AccountContact, language: Optional[str], password_emailed: bool) -> None:
+        """
+        Name a user's contact in an account, creating it if the account has none for their email address.
+
+        :param contact: The contact, unsaved, with the names that an existing one gets.
+        :param language: The language of a new contact's welcome email, or None for the platform's.
+        :param password_emailed: Whether a new contact's welcome email says that their password is emailed separately.
+        :raises CommandError: If the contact can't be saved.
+        """
         try:
-            account_contact = AccountContact.objects.get(account=account, email=email)
-            if assign_changed_fields(account_contact, {"first_name": first_name, "last_name": last_name}):
-                account_contact.save()
+            existing = AccountContact.objects.get(account=contact.account, email=contact.email)
+            names = {"first_name": contact.first_name, "last_name": contact.last_name}
+            if assign_changed_fields(existing, names):
+                existing.save()
         except AccountContact.DoesNotExist:
             try:
-                AccountContact(account=account, first_name=first_name, last_name=last_name, email=email).save(
-                    language=language
-                )
+                contact.save(language=language, password_emailed=password_emailed)
                 self.stdout.write(
-                    f"Account contact created for {first_name} {last_name}, account {account.account_number} {account.company_name}."
+                    f"Account contact created for {contact}, account {contact.account.account_number} {contact.account.company_name}."
                 )
             # pylint: disable=broad-except
             except Exception as e:
-                raise CommandError(f"Error creating account contact for user {username}: {str(e)}")
+                raise CommandError(f"Error creating account contact {contact}: {str(e)}")
         # pylint: disable=broad-except
         except Exception as e:
-            raise CommandError(f"Error creating account contact for user {username}: {str(e)}")
+            raise CommandError(f"Error creating account contact {contact}: {str(e)}")
 
+    def join_existing_user(
+        self, account_number: str, user: User, is_account_admin: bool = False, is_test: bool = False
+    ) -> bool:
+        """
+        Add an existing user to an account, and change nothing else about them.
+
+        Their name, email address, password and role stay as they are. They are welcomed to the account in the
+        language of their newest profile. A user who already belongs to the account is left alone.
+
+        :param account_number: The account's number.
+        :param user: The user.
+        :param is_account_admin: Whether they administer this account. It changes nothing in their others.
+        :param is_test: Whether their profile in this account is a test's.
+        :returns: True.
+        :raises CommandError: If the account doesn't exist, or the user is inactive, or can't be added.
+        """
+        account = self.get_account(account_number)
+        if not user.is_active:
+            raise CommandError(f"User {user.username} is inactive.")
+        profiles = UserProfile.objects.filter(user=user)
+        if profiles.filter(account=account).exists():
+            self.stdout.write(f"User {user.username} already belongs to account {account_number}, unchanged.")
+            return True
+        newest_profile = profiles.order_by("-pk").first()
+        language = newest_profile.language if newest_profile else None
+        self.join_account(
+            account,
+            user,
+            user.first_name,
+            user.last_name,
+            is_admin=is_account_admin,
+            language=language,
+            is_test=is_test,
+        )
         self.handle_completed_success()
         return True
 
@@ -302,6 +478,37 @@ class Command(SmarterCommand):
         parser.add_argument("--password", type=str, help="The password for the new user")
         parser.add_argument(
             "--admin", action="store_true", default=False, help="True if the new user is an admin, False otherwise."
+        )
+        parser.add_argument(
+            "--superuser",
+            action="store_true",
+            default=False,
+            help="Make the user a superuser, who may read and manage every account, and is an admin too.",
+        )
+        parser.add_argument(
+            "--account_admin",
+            action="store_true",
+            default=False,
+            help="Make the user an administrator of this account only, without access to the Django admin site.",
+        )
+        parser.add_argument(
+            "--test",
+            action="store_true",
+            default=False,
+            help="Mark a new profile as a test's: no emails, and deleted when the platform's unit tests run.",
+        )
+        parser.add_argument(
+            "--keep_existing",
+            action="store_true",
+            default=False,
+            help="Never change an existing user: only add one who has both the username and the email address to the "
+            "account, and fail when another user has either.",
+        )
+        parser.add_argument(
+            "--send_password_email",
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help="Whether to email a new user their password. Default: the enable_new_user_password_email switch.",
         )
         parser.add_argument(
             "--language",
@@ -329,9 +536,22 @@ class Command(SmarterCommand):
         is_admin = options["admin"]
         language = options.get("language")
         show_password = options.get("show_password", False)
+        keep_existing = options.get("keep_existing", False)
+        is_account_admin = options.get("account_admin", False)
+        is_test = options.get("test", False)
+        existing_user: Optional[User] = None
         retval = False
 
+        if keep_existing:
+            try:
+                existing_user = matching_user(username, email)
+            except UserConflictError as e:
+                raise CommandError(f"Could not create the user {username}. {e}")
+
         with transaction.atomic():
+            if existing_user is not None:
+                self.join_existing_user(account_number, existing_user, is_account_admin, is_test)
+                return
             retval = self.create_user(
                 account_number=account_number,
                 username=username,
@@ -342,6 +562,11 @@ class Command(SmarterCommand):
                 is_admin=is_admin,
                 language=language,
                 show_password=show_password,
+                is_superuser=options.get("superuser", False),
+                keep_existing=keep_existing,
+                is_account_admin=is_account_admin,
+                is_test=is_test,
+                send_password_email=options.get("send_password_email"),
             )
 
         if not retval:

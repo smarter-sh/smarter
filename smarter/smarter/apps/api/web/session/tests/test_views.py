@@ -186,6 +186,8 @@ class TestConsoleSessionView(TestAccountMixin):
         self.assertEqual(sidebar.reports, "/dashboard/reports/")  # type: ignore[union-attr]
         self.assertIsNone(sidebar.terminal)  # type: ignore[union-attr]
         self.assertIsNone(sidebar.infrastructure_resources)  # type: ignore[union-attr]
+        self.assertIsNone(sidebar.account)  # type: ignore[union-attr]
+        self.assertIsNone(sidebar.users)  # type: ignore[union-attr]
         self.assertIsNone(sidebar.admin)  # type: ignore[union-attr]
 
     def test_sidebar_of_a_superuser_and_of_a_staff_user(self):
@@ -204,6 +206,9 @@ class TestConsoleSessionView(TestAccountMixin):
         self.assertEqual(sidebar.infrastructure_resources, links["infrastructure_resources"])
         self.assertIsNone(sidebar.admin)
         self.assertIsNone(sidebar.prompt_passthrough)
+        self.assertEqual(sidebar.users, "/account/users/")
+        self.assertEqual(staff.users, "/account/users/")
+        self.assertEqual(staff.account, "/account/")
         self.assertEqual(staff.admin, links["admin"])
         self.assertIsNone(staff.infrastructure_resources)
 
