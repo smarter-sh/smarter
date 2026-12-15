@@ -197,6 +197,7 @@
         "SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY": { "type": "string" },
         "SMARTER_PLATFORM_INTERNAL_IP_PREFIXES": { "type": "string" },
         "SMARTER_PLATFORM_ROOT_DOMAIN": { "type": "string" },
+        "SMARTER_PLATFORM_REGION_SUBDOMAIN": { "type": "string" },
         "SMARTER_PLATFORM_S3_BUCKET": { "type": "string" },
         "SMARTER_PLATFORM_SETTINGS_OUTPUT": { "type": "string" },
         "SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER": { "type": "string" },

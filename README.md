@@ -2,7 +2,7 @@
 
 ![Build Status](https://github.com/smarter-sh/smarter/actions/workflows/build.yml/badge.svg?branch=main)
 ![Test Status](https://github.com/smarter-sh/smarter/actions/workflows/test.yml/badge.svg?branch=main)
-![Deploy Status](https://github.com/smarter-sh/smarter/actions/workflows/deploy.yml/badge.svg?branch=main)
+![Deploy Status](https://github.com/smarter-sh/smarter-deploy/actions/workflows/deploy.yml/badge.svg?branch=main)
 [![Python coverage](https://img.shields.io/codecov/c/github/smarter-sh/smarter/main?flag=python&label=Python%20coverage&logo=codecov)](https://codecov.io/gh/smarter-sh/smarter?flags%5B0%5D=python)
 [![Web console coverage](https://img.shields.io/codecov/c/github/smarter-sh/smarter-console/main?flag=react&label=web%20console%20coverage&logo=codecov)](https://codecov.io/gh/smarter-sh/smarter-console)
 [![Latest Release](https://img.shields.io/github/v/release/smarter-sh/smarter?label=release)](https://github.com/smarter-sh/smarter/releases)

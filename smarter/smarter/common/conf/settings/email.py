@@ -105,6 +105,10 @@ class EmailSettings(AwsSettings, PlatformSettings):
         sender = f"admin@{root_domain}"
         data = with_derived_default(data, "subsystem_smtp_sender", sender)
         subdomain = input_value(cls, data, "platform_subdomain")
+        region_subdomain = input_value(cls, data, "platform_region_subdomain")
+        if not is_missing_value(region_subdomain):
+            # the platform's domain, whose SES identity smarter-infrastructure verifies
+            subdomain = f"{region_subdomain}.{subdomain}"
         from_email = f"no-reply@{subdomain}.{root_domain}"
         data = with_derived_default(data, "subsystem_smtp_from_email", from_email)
         aws_region = input_value(cls, data, "aws_region")
