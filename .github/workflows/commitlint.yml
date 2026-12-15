@@ -211,7 +211,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
-
+      - name: List the rejected commits
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "### Rejected commit messages" >> "$GITHUB_STEP_SUMMARY"
+          for sha in $(git rev-list --no-merges "$FIRST..$LAST"); do
+            git log -1 --format=%B "$sha" | npx commitlint > /dev/null 2>&1 ||
+              git log -1 --format='- %h %s' "$sha" >> "$GITHUB_STEP_SUMMARY"
+          done
       #------------------------------------------------------------------------
       # TODO 4: tell the pull request's author when a message failed.
       #
@@ -261,7 +271,7 @@ jobs:
           To fix your newest commit's message: git commit --amend
           To fix an older commit's message: git rebase -i
           Then update this pull request: git push --force-with-lease
-          
+
           An AI suggests these messages (check them before you use them):
           $AI_SUGGESTIONS"          
       # ----- UNCOMMENT TO HERE -----
