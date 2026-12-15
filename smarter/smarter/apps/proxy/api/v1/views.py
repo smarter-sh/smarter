@@ -47,12 +47,20 @@ class ProxyApiViewBase(APIView):
 
     def get_user_profile(self, request: Request) -> UserProfile:
         """
-        Return the authenticated user's profile, from the cache.
+        Return the profile that the request acts as: the Smarter API key's own, from the cache.
+
+        A user can belong to several accounts, with a profile in each, and a key is issued in one of
+        them. The request acts as that profile, so that the Proxy is resolved from the key's account,
+        and the request is charged and journaled to it, whatever the user's newest profile is.
 
         :param request: The authenticated request.
-        :returns: The user's UserProfile.
+        :returns: The key's UserProfile, or the user's own when no key authenticated the request.
         """
-        return UserProfile.get_cached_object(user=request.user)  # type: ignore[arg-type]
+        api_key = self.get_smarter_api_key(request)
+        if api_key is None:
+            return UserProfile.get_cached_object(user=request.user)  # type: ignore[arg-type]
+        user_profile = UserProfile.get_cached_object(pk=api_key.user_profile_id)  # type: ignore[attr-defined]
+        return user_profile
 
     def get_smarter_api_key(self, request: Request) -> Optional[SmarterAuthToken]:
         """

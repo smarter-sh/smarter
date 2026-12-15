@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.8.0](https://github.com/smarter-sh/smarter/compare/v1.7.0...v1.8.0) (2026-12-15)
+
+### Features
+
+* **dashboard:** add blog, release and Slack activity widgets' apis ([352630b](https://github.com/smarter-sh/smarter/commit/352630b641ae31147226cfe54a8ae7cb32792aa6)), closes [#smarter](https://github.com/smarter-sh/smarter/issues/smarter) [#smarter](https://github.com/smarter-sh/smarter/issues/smarter)
+
+### Bug Fixes
+
+* **deploy:** release one image for every installation; deploy nothing ([f84c095](https://github.com/smarter-sh/smarter/commit/f84c09504a059a9a63576b3ea2cc9a3b57097059))
+* **i18n:** translate new console messages, and add four docs pictures ([5dd637b](https://github.com/smarter-sh/smarter/commit/5dd637bfa7c3ded3b2854da72839535366ca9fc3))
+* **proxy:** charge and report a request to its API key's account ([8f2c391](https://github.com/smarter-sh/smarter/commit/8f2c391e99e0d63fadbc71762370eab6d3b3c099))
+
 ## [1.7.0](https://github.com/smarter-sh/smarter/compare/v1.6.0...v1.7.0) (2026-12-14)
 
 ### Features

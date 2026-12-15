@@ -26,7 +26,12 @@ from django.db.models import (
 )
 
 from smarter.apps.account.models import UserProfile
-from smarter.apps.account.reports.charges import api_key_filter_locator
+from smarter.apps.account.reports.charges import (
+    api_key_filter_locator,
+    api_key_id,
+    api_key_locator,
+)
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.retention import retention_cutoff
@@ -127,6 +132,11 @@ def visible_entries(
     """
     The entries that a user may see.
 
+    An account's administrator sees the requests of the account's members, except those that a member sent with a
+    Smarter API key of another of their accounts: a user of several accounts, e.g. a company's IT staff who belong
+    to each department, has a key in each, and each request belongs to its key's account. A request without a key,
+    or with a key that was deleted, is seen in every account of its user.
+
     :param entries: The entries.
     :param user_profile: The user's profile.
     :param scope: The user's :func:`~smarter.lib.reports.scope.usage_scope`.
@@ -135,10 +145,76 @@ def visible_entries(
     if scope == "account":
         account_id = user_profile.account_id  # type: ignore[attr-defined]
         account_users = UserProfile.objects.filter(account_id=account_id).values("user_id")
-        return entries.filter(user_id__in=account_users)
+        members_entries = entries.filter(user_id__in=account_users)
+        other_accounts_keys = other_accounts_api_key_locators(account_id)
+        retval = members_entries.exclude(api_key_locator__in=other_accounts_keys)
+        return retval
     if scope == "own":
         return entries.filter(user_id=user_profile.user_id)  # type: ignore[attr-defined]
     return entries
+
+
+def other_accounts_api_key_locators(account_id: int) -> list[str]:
+    """
+    The record locators of the Smarter API keys that an account's members hold in their other accounts.
+
+    :param account_id: The account's id.
+    :returns: The locators, as journal entries record them.
+    """
+    account_users = UserProfile.objects.filter(account_id=account_id).values("user_id")
+    other_keys = SmarterAuthToken.objects.filter(user_profile__user_id__in=account_users)
+    other_keys = other_keys.exclude(user_profile__account_id=account_id)
+    key_ids = other_keys.values_list("key_id", flat=True)
+    retval = [api_key_locator(str(key_id)) for key_id in key_ids]
+    return retval
+
+
+def api_key_accounts(record_locators: Iterable[str]) -> dict[str, int]:
+    """
+    The account of each of some Smarter API keys: the account of the profile that the key was issued in.
+
+    :param record_locators: The keys' record locators, as journal entries record them.
+    :returns: Each existing key's account id, by locator. A deleted key has none.
+    """
+    locators_by_key_id: dict[str, str] = {}
+    for record_locator in record_locators:
+        key_id = api_key_id(record_locator)
+        if key_id is not None:
+            locators_by_key_id[key_id] = record_locator
+    keys = SmarterAuthToken.objects.filter(key_id__in=list(locators_by_key_id))
+    key_rows = keys.values("key_id", "user_profile__account_id")
+    retval: dict[str, int] = {}
+    for row in key_rows:
+        record_locator = locators_by_key_id[str(row["key_id"])]
+        retval[record_locator] = row["user_profile__account_id"]
+    return retval
+
+
+def entry_account_counts(entries: QuerySet[SAMJournal]) -> dict[Optional[int], tuple[int, int]]:
+    """
+    The requests and errors of each account.
+
+    A request belongs to the account of the Smarter API key that sent it. A request without a key, or with a deleted
+    key, belongs to its user's account: the first, for a user of several.
+
+    :param entries: The entries.
+    :returns: The requests and errors of each account id; None for the requests of no user.
+    """
+    grouped_entries = entries.values("user_id", "api_key_locator").annotate(**entry_sums())
+    rows: list[SmarterDictType] = [dict(row) for row in grouped_entries]
+    locators = [row["api_key_locator"] for row in rows if row["api_key_locator"]]
+    key_accounts = api_key_accounts(locators)
+    profiles = first_profiles(row["user_id"] for row in rows)
+    retval: dict[Optional[int], tuple[int, int]] = {}
+    for row in rows:
+        account_id = key_accounts.get(row["api_key_locator"])
+        if account_id is None:
+            profile = profiles.get(row["user_id"])
+            if profile is not None:
+                account_id = profile["account_id"]
+        previous_requests, previous_errors = retval.get(account_id, (0, 0))
+        retval[account_id] = (previous_requests + row["requests"], previous_errors + row["errors"])
+    return retval
 
 
 def entries_of_user(entries: QuerySet[SAMJournal], user: Optional[int]) -> QuerySet[SAMJournal]:
@@ -292,15 +368,18 @@ __all__ = [
     "LIMIT_STATUSES",
     "SERVER_ERROR_STATUS",
     "TO_LLMCLIENT",
+    "api_key_accounts",
     "before",
     "cursor_of",
     "earliest_day",
     "entries_of_api_key",
     "entries_of_user",
+    "entry_account_counts",
     "entry_counts",
     "entry_sums",
     "first_profiles",
     "journal_range",
+    "other_accounts_api_key_locators",
     "page_of",
     "parse_cursor",
     "unanswered_cli_prompts",

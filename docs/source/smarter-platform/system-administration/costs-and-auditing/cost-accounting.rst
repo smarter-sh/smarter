@@ -165,6 +165,16 @@ account and API key, so budgets count it too. When the model calls a plugin or a
 also charged, as a plugin or tool charge, to the plugin and its connection, or to the MCPClient, and
 to nothing else, so that no resource counts the same tokens twice.
 
+.. figure:: /_static/prompt-charges.svg
+   :alt: One call to the LLM is charged to five things: the Provider, the LLMClient, the user who owns it, their account,
+         and the API key, if one was used. A plugin's tokens are charged to the plugin and its connection, and an MCP
+         server's tool to the MCPClient. Before the next prompt, the budgets are checked in the same order. The
+         Provider's and the LLMClient's have money left, but the user's is used up, so the LLM isn't called, and the
+         account's and the API key's aren't checked. A budget that only warns never stops a prompt.
+   :width: 100%
+
+   What a prompt to an LLMClient is charged to, and how a used-up budget stops the next one.
+
 .. list-table:: Budget settings
    :header-rows: 1
 

@@ -190,7 +190,8 @@ class TestHolders(SmarterTestBase):
             if not name.startswith("_") and isinstance(value, list)
         }
         self.assertEqual(
-            set(capabilities), {"smarter_secrets", "signing", "email", "aws", "job_logs", "database_admin"}
+            set(capabilities),
+            {"smarter_secrets", "signing", "email", "aws", "job_logs", "slack_activity", "database_admin"},
         )
         for name, kinds in capabilities.items():
             with self.subTest(capability=name):
@@ -207,7 +208,7 @@ class TestHolders(SmarterTestBase):
             "subsystem_smtp_password": SmarterPodCapabilities.email,
             "subsystem_smtp_username": SmarterPodCapabilities.email,
             "aws_access_key_id": SmarterPodCapabilities.aws,
-            "subsystem_slack_bot_token": SmarterPodCapabilities.job_logs,
+            "subsystem_slack_bot_token": SmarterPodCapabilities.job_logs + SmarterPodCapabilities.slack_activity,
             "subsystem_sql_root_password": SmarterPodCapabilities.database_admin,
         }
         for name, kinds in expected.items():

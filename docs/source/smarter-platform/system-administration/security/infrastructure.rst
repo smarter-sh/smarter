@@ -63,7 +63,7 @@ Every request from the internet arrives through one AWS **Network Load Balancer*
 Node security groups
 ~~~~~~~~~~~~~~~~~~~~
 
-With ``enable_enhanced_security`` (on, in smarter-infrastructure's ``aws/stack/stack.hcl``), the
+With ``enable_enhanced_security`` (on, in smarter-infrastructure's ``aws/regions/<aws region>/stack/stack.hcl``), the
 nodes' security group replaces the EKS module's recommended rules with a narrower set:
 
 - **Ingress:** traffic from inside the VPC (the load balancer, the control plane's kubelet calls on
@@ -169,7 +169,7 @@ node groups.
   each have their own IRSA role too.
 
 Two IAM users with access keys remain, each with one narrow job: the environment's **deploy user**,
-whose key the GitHub Actions Deploy workflow uses to push the image to ECR and run ``helm`` in that
+whose key the GitHub Actions Deploy workflow uses to run ``helm`` in that
 environment's namespace only, and the **SMTP user**, which may only send email through SES. The pods
 send the platform's email with the SMTP user's SES SMTP password, which smarter-infrastructure puts in
 the Kubernetes Secret ``aws-ses-config``; it is the one AWS credential that the pods hold. Both
@@ -209,8 +209,9 @@ Pods and Containers
   in a Kubernetes Secret that every pod reads with ``envFrom``, so they aren't written into pod
   specs. The database, administrator and Django credentials come from Secrets that
   smarter-infrastructure generates in the namespace.
-- **Images.** Each environment's ECR repository scans every pushed image for vulnerabilities. The
-  cluster pulls third-party images through an ECR pull-through cache. Each release's Smarter image
+- **Images.** Every installation runs the same Smarter image, from Docker Hub. The cluster pulls it,
+  and every third-party image, through an ECR pull-through cache, which scans Docker Hub's images for
+  vulnerabilities. Each release's Smarter image
   and Helm chart are signed with Cosign, and the image carries a software bill of materials. See
   "Verifying a release" in :doc:`supply-chain`.
 - **The bastion pod** is the one place for a shell with the platform's environment, reached with

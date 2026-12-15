@@ -6,6 +6,11 @@ import httpx
 from django.test import Client
 from django.urls import reverse
 
+from smarter.apps.account.models import Account, UserProfile
+from smarter.apps.account.tests.factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
 from smarter.apps.proxy.api.v1.urls import ProxyApiV1ReverseViews as Names
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.services import PROXY_RESPONSE_HEADER, Usage
@@ -178,6 +183,64 @@ class TestProxyScopedKeys(ProxyTestBase):
         key = self.api_key(resource_scope=self.test_proxy.record_locator)
         response = Client().post("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=f"Token {key}")
         self.assertIn(response.status_code, (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN), response.content)
+
+
+class TestProxyKeyAccount(ProxyTestBase):
+    """
+    Test that a request acts as its Smarter API key's account, for a user who belongs to two.
+
+    The staff user's key is issued in the test account. They then join a second account, whose
+    profile is their newest, which the passthrough once charged every request to.
+    """
+
+    test_proxy: Proxy
+    second_account: Account
+    second_owner_profile: UserProfile
+    second_profile: UserProfile
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.test_proxy = cls.create_proxy("test_api_key_account_proxy")
+        _, cls.second_account, second_owner_profile = mortal_user_factory()
+        cls.second_owner_profile = second_owner_profile
+        cls.second_profile = UserProfile.objects.create(user=cls.staff_user, account=cls.second_account)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.second_profile.delete()
+            factory_account_teardown(cls.second_owner_profile.user, cls.second_account, cls.second_owner_profile)
+        finally:
+            super().tearDownClass()
+
+    def post(self, key: str):
+        return Client().post(
+            url("test_api_key_account_proxy", "chat/completions"),
+            data=json.dumps(CHAT),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {key}",
+        )
+
+    def test_the_newest_profile_is_the_second(self):
+        """The premise: without a key, the user resolves to their profile in the second account."""
+        newest = UserProfile.get_cached_object(invalidate=True, user=self.staff_user)
+        self.assertEqual(newest, self.second_profile)
+
+    def test_charged_to_the_keys_account(self):
+        """A key of the first account is charged to the first account."""
+        response = self.post(self.api_key())
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+        self.record_charges.assert_called_once()
+        _, user_profile, _, _ = self.record_charges.call_args.args
+        self.assertEqual(user_profile, self.staff_user_profile)
+        self.assertEqual(user_profile.account, self.account)
+
+    def test_proxy_resolved_from_the_keys_account(self):
+        """A key of the second account can't use the first account's Proxy, which isn't shared with it."""
+        response = self.post(self.api_key(user_profile=self.second_profile))
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND, response.content)
+        self.record_charges.assert_not_called()
 
 
 class TestProxyListApi(ProxyTestBase):

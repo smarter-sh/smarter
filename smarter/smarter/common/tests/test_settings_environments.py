@@ -387,6 +387,80 @@ class TestDerivedDefaults(SmarterTestBase):
         self.assertEqual(defaults["django_secret_key"], "<generated_django_secret_key()>")
 
 
+class TestRegionalInstallation(SmarterTestBase):
+    """A regional installation's region is in every host name, and not in its namespace."""
+
+    def make_regional_settings(self, **kwargs) -> Settings:
+        """Return the settings of the ca-central-1 multi-tenant installation."""
+        return make_settings(
+            environment=SmarterEnvironments.PROD,
+            platform_root_domain="smarter.sh",
+            platform_subdomain="console",
+            platform_region_subdomain="ca-central-1",
+            **kwargs,
+        )
+
+    def test_domains(self):
+        settings = self.make_regional_settings()
+        self.assertEqual(settings.platform_host_subdomain, "ca-central-1.console")
+        self.assertEqual(settings.root_platform_domain, "ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_platform_domain, "ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.root_api_domain, "api.ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_api_domain, "api.ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_cdn_domain, "cdn.ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_platform_url, "https://ca-central-1.console.smarter.sh/")
+
+    def test_alpha_domains(self):
+        settings = make_settings(
+            environment=SmarterEnvironments.ALPHA,
+            platform_root_domain="smarter.sh",
+            platform_subdomain="console",
+            platform_region_subdomain="us-east-2",
+        )
+        self.assertEqual(settings.environment_platform_domain, "alpha.us-east-2.console.smarter.sh")
+        self.assertEqual(settings.environment_api_domain, "alpha.api.us-east-2.console.smarter.sh")
+
+    def test_bucket_and_namespace(self):
+        """The bucket, like smarter-infrastructure's, is named after the domain; the namespace isn't."""
+        settings = self.make_regional_settings()
+        self.assertEqual(settings.aws_s3_bucket_name, "ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_namespace, "smarter-console-prod")
+
+    def test_allowed_hosts(self):
+        settings = self.make_regional_settings()
+        self.assertIn("ca-central-1.console.smarter.sh", settings.allowed_hosts)
+        self.assertIn(".api.ca-central-1.console.smarter.sh", settings.allowed_hosts)
+        self.assertIn("ca-central-1.console.smarter.sh", settings.all_domains)
+
+    def test_from_email(self):
+        """Without SMTP_FROM_EMAIL, which the test stacks' .env may set, the region is in the sender's domain."""
+        names = ("SUBSYSTEM_SMTP_FROM_EMAIL", "SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL")
+        with patch.dict(os.environ, {name: "" for name in names}):
+            for name in names:
+                os.environ.pop(name)
+            settings = self.make_regional_settings()
+        self.assertEqual(settings.subsystem_smtp_from_email, "no-reply@ca-central-1.console.smarter.sh")
+
+    def test_no_region(self):
+        """Without a region, the platform is where it always was."""
+        settings = make_settings(
+            environment=SmarterEnvironments.PROD,
+            platform_root_domain="smarter.sh",
+            platform_subdomain="ubc",
+            platform_region_subdomain="",
+        )
+        self.assertIsNone(settings.platform_region_subdomain)
+        self.assertEqual(settings.platform_host_subdomain, "ubc")
+        self.assertEqual(settings.root_platform_domain, "ubc.smarter.sh")
+        self.assertEqual(settings.root_api_domain, "api.ubc.smarter.sh")
+
+    def test_invalid_region(self):
+        for bad in ("US-East-2", "us_east_2", "-us-east-2", "us.east-2", 2):
+            with self.subTest(bad=bad):
+                with self.assertRaises(CONFIG_ERRORS):
+                    make_settings(platform_region_subdomain=bad)
+
+
 class TestDomainsAndSchema(SmarterTestBase):
     """Allowed_hosts is complete, with the platform's domains; api_schema is http locally."""
 

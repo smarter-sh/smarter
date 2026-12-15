@@ -123,7 +123,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 4
      - Lecture 10
      - **Operations.** Logs, events, upgrades, backups, monitoring with the chart's Grafana and
-       Loki subcharts, and :doc:`/smarter-framework/smarter-on-kubernetes/operations`.
+       Loki subcharts, and :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
    * - 4
      - Lecture 11
      - **Applications that manage Kubernetes.** How Smarter :doc:`deploys LLMClients
@@ -401,7 +401,7 @@ Recommended Texts
 - **Reference:** Josh Rosso, Rich Lander, Alex Brand and John Harris, *Production Kubernetes*
   (O'Reilly, 2021).
 - **Smarter documentation:** :doc:`/smarter-framework/smarter-on-kubernetes`,
-  :doc:`/smarter-framework/technologies/kubernetes`, :doc:`/smarter-platform/cloud-infrastructure`,
+  :doc:`/smarter-framework/technologies/kubernetes`, :doc:`/smarter-platform/installation/production-deployment`,
   :doc:`/smarter-resources/smarter-llmhost` and :doc:`/adr/003-kubernetes`.
 
 Further Study
