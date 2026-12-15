@@ -64,11 +64,13 @@ def table(rows: list[str]) -> str:
     head, body = cells[0], [r for r in cells[1:] if not all(re.fullmatch(r":?-+:?", c) for c in r)]
     thead = "".join(f"<th>{inline(c)}</th>" for c in head)
     tbody = "".join("<tr>" + "".join(f"<td>{inline(c)}</td>" for c in r) + "</tr>" for r in body)
+    # Automatic layout, so each column is as wide as its content. The fixed layout gave a column
+    # of step numbers as much width as a column of sentences.
     figure = (
-        '<figure class="wp-block-table"><table class="has-fixed-layout">'
+        '<figure class="wp-block-table"><table>'
         f"<thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table></figure>"
     )
-    return block("table", figure)
+    return block("table", figure, {"hasFixedLayout": False})
 
 
 def image(alt: str, url: str, caption: str | None) -> str:
