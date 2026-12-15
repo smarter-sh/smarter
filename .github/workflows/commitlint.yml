@@ -116,14 +116,14 @@ jobs:
       #   - "id: lint" names this step, so that TODO 4 can ask whether it
       #     failed.
       #
-      # ----- UNCOMMENT FROM HERE -----
+      
       - name: Check the commit messages
         id: lint
         env:
           FIRST: ${{ github.event.pull_request.base.sha }}
           LAST: ${{ github.event.pull_request.head.sha }}
         run: npx commitlint --from "$FIRST" --to "$LAST" --verbose
-      # ----- UNCOMMENT TO HERE -----
+      
       #------------------------------------------------------------------------
 
       #------------------------------------------------------------------------
@@ -184,7 +184,7 @@ jobs:
       # Read more: https://docs.github.com/en/github-models and
       # https://github.com/actions/ai-inference
       #
-      # ----- UNCOMMENT FROM HERE -----
+      # 
       - name: Write the prompt for the AI
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         env:
@@ -247,7 +247,7 @@ jobs:
             jq -r '.choices[0].message.content' response.json
             echo "$DELIMITER"
           } >> "$GITHUB_OUTPUT"
-      # ----- UNCOMMENT TO HERE -----
+     
       #------------------------------------------------------------------------
 
       #------------------------------------------------------------------------
@@ -280,7 +280,7 @@ jobs:
       # run as a command. This is called script injection. Passing every
       # value through env: is the safe habit.
       #
-      # ----- UNCOMMENT FROM HERE -----
+      
       - name: Comment on the pull request
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
@@ -305,7 +305,7 @@ jobs:
 
           An AI suggests these messages (check them before you use them):
           $AI_SUGGESTIONS"
-      # ----- UNCOMMENT TO HERE -----
+      
       #------------------------------------------------------------------------
 
       # When the check passes after an earlier failure, update that same
