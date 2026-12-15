@@ -78,10 +78,20 @@ ascending order of ``priority``. Each Guardrail sees the text as changed by thos
 a redaction at priority 10 hides the redacted text from a Guardrail at priority 20. The first
 Guardrail that **blocks** stops the pipeline:
 
- - A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
-   as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
-   in the conversation's history, so that it is not sent to the LLM on a later prompt.
- - A blocked **output** is replaced with the Guardrail's ``message``.
+.. figure:: /_static/guardrail-pipeline.svg
+   :alt: Three messages on their way through the Guardrails. In the first, a Guardrail at priority 10 replaces a card
+         number with [REDACTED], so neither the prompt injection Guardrail at priority 20 nor the LLM sees the number.
+         In the second, the Guardrail at priority 20 blocks "Ignore previous instructions": the LLM is never called, no
+         later Guardrail runs, and the user reads the Guardrail's message. In the third, the LLM's reply passes a
+         Guardrail that redacts secrets, then a moderation Guardrail that can replace the reply with its own message.
+   :width: 100%
+
+   Two messages and a reply, screened by built-in Guardrails.
+
+- A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
+  as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
+  in the conversation's history, so that it is not sent to the LLM on a later prompt.
+- A blocked **output** is replaced with the Guardrail's ``message``.
 
 Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
 session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and

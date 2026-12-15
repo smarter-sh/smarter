@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1372" width="1200" height="1372" role="img" aria-label="Setting up a custom domain: what you do, and what Smarter does">
+<title>Setting up a custom domain: what you do, and what Smarter does</title>
+<defs><linearGradient id="dk-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1C24"/><stop offset="1" stop-color="#24203A"/></linearGradient><radialGradient id="dk-orange" cx="0.04" cy="1.12" r="0.62"><stop offset="0" stop-color="#EA580C" stop-opacity="0.32"/><stop offset="0.55" stop-color="#EA580C" stop-opacity="0.08"/><stop offset="1" stop-color="#EA580C" stop-opacity="0"/></radialGradient><radialGradient id="dk-purple" cx="0.98" cy="-0.06" r="0.5"><stop offset="0" stop-color="#7239EA" stop-opacity="0.3"/><stop offset="1" stop-color="#7239EA" stop-opacity="0"/></radialGradient><marker id="dk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/></marker><marker id="dk-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3DD68C"/></marker><marker id="dk-arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A78BFA"/></marker></defs>
+<rect width="1200" height="1372" rx="24" fill="url(#dk-bg)"/>
+<rect width="1200" height="1372" rx="24" fill="url(#dk-orange)"/>
+<rect width="1200" height="1372" rx="24" fill="url(#dk-purple)"/>
+<rect x="50" y="52" width="26" height="4" rx="2" fill="#F59E0B"/>
+<text x="88" y="59" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="600" fill="#F59E0B" text-anchor="start">Custom domains</text>
+<text x="48" y="116" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="46" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="-1.2">You do three things. Smarter does the rest.</text>
+<text x="50" y="154" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Example: your Proxy named openai, on llm.example.com.</text>
+<text x="50" y="220" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="26" font-weight="700" fill="#F59E0B" text-anchor="start">You</text>
+<text x="1150" y="220" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="26" font-weight="700" fill="#4FA3FF" text-anchor="end">Smarter</text>
+<path d="M600,312.0 V1164.0" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="3"/>
+<rect x="50" y="250" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="268" width="4" height="88" rx="2" fill="#F59E0B"/>
+<rect x="72" y="286" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
+<g transform="translate(85,299) scale(1.0833)" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M14.5 6l3 3"/></g>
+<text x="144" y="290" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Apply and deploy</text>
+<text x="144" y="320" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Your manifest names the domain,</text>
+<text x="144" y="345" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">llm.example.com</text>
+<circle cx="600" cy="312.0" r="21" fill="#F59E0B"/>
+<text x="600" y="320.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">1</text>
+<rect x="660" y="392" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="660" y="410" width="4" height="88" rx="2" fill="#4FA3FF"/>
+<rect x="682" y="428" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(695,441) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></g>
+<text x="754" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Creates a DNS zone</text>
+<text x="754" y="462" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">describe then lists the NS records</text>
+<text x="754" y="487" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">that the domain needs</text>
+<rect x="1035" y="406" width="99" height="24" rx="12" fill="#C9CAD3" fill-opacity="0.16"/>
+<text x="1084.5" y="422.5" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="600" fill="#C9CAD3" text-anchor="middle">Verifying</text>
+<circle cx="600" cy="454.0" r="21" fill="#4FA3FF"/>
+<text x="600" y="462.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">2</text>
+<rect x="50" y="534" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="552" width="4" height="88" rx="2" fill="#F59E0B"/>
+<rect x="72" y="570" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
+<g transform="translate(85,583) scale(1.0833)" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g>
+<text x="144" y="574" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Add the NS records</text>
+<text x="144" y="604" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">In example.com’s DNS settings,</text>
+<text x="144" y="629" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">wherever you manage them</text>
+<circle cx="600" cy="596.0" r="21" fill="#F59E0B"/>
+<text x="600" y="604.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">3</text>
+<rect x="660" y="676" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="660" y="694" width="4" height="88" rx="2" fill="#4FA3FF"/>
+<rect x="682" y="712" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(695,725) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></g>
+<text x="754" y="716" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Checks the domain</text>
+<text x="754" y="746" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Every 30 minutes, for up to</text>
+<text x="754" y="771" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">24 hours</text>
+<circle cx="600" cy="738.0" r="21" fill="#4FA3FF"/>
+<text x="600" y="746.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">4</text>
+<rect x="660" y="818" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="660" y="836" width="4" height="88" rx="2" fill="#4FA3FF"/>
+<rect x="682" y="854" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(695,867) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></g>
+<text x="754" y="858" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Verifies it, and emails you</text>
+<text x="754" y="888" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Once it finds the records, and can</text>
+<text x="754" y="913" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">issue certificates for the domain</text>
+<rect x="1044" y="832" width="90" height="24" rx="12" fill="#3DD68C" fill-opacity="0.16"/>
+<text x="1089.0" y="848.5" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="15" font-weight="600" fill="#3DD68C" text-anchor="middle">Verified</text>
+<circle cx="600" cy="880.0" r="21" fill="#4FA3FF"/>
+<text x="600" y="888.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">5</text>
+<rect x="50" y="960" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="50" y="978" width="4" height="88" rx="2" fill="#F59E0B"/>
+<rect x="72" y="996" width="52" height="52" rx="14" fill="#F59E0B" fill-opacity="0.18"/>
+<g transform="translate(85,1009) scale(1.0833)" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4.5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></g>
+<text x="144" y="1000" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Give it to a Proxy or LLMClient</text>
+<text x="144" y="1030" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">Before or after it is verified. An</text>
+<text x="144" y="1055" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">LLMClient must be deployed too</text>
+<circle cx="600" cy="1022.0" r="21" fill="#F59E0B"/>
+<text x="600" y="1030.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">6</text>
+<rect x="660" y="1102" width="490" height="124" rx="18" fill="#23252E" fill-opacity="0.82" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+<rect x="660" y="1120" width="4" height="88" rx="2" fill="#4FA3FF"/>
+<rect x="682" y="1138" width="52" height="52" rx="14" fill="#4FA3FF" fill-opacity="0.18"/>
+<g transform="translate(695,1151) scale(1.0833)" fill="none" stroke="#4FA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></g>
+<text x="754" y="1142" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start">Serves it over https</text>
+<text x="754" y="1172" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">openai.llm.example.com,</text>
+<text x="754" y="1197" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#C9CAD3" text-anchor="start">with a certificate of its own</text>
+<circle cx="600" cy="1164.0" r="21" fill="#4FA3FF"/>
+<text x="600" y="1172.0" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="22" font-weight="700" fill="#1A1C24" text-anchor="middle">7</text>
+<rect x="50" y="1254" width="1100" height="78" rx="18" fill="#F87171" fill-opacity="0.08" stroke="#F87171" stroke-opacity="0.55" stroke-width="1.2"/>
+<text x="74" y="1287" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="700" fill="#F87171" text-anchor="start">Not verified after 24 hours?</text>
+<text x="74" y="1313" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="18" font-weight="400" fill="#FFFFFF" text-anchor="start">It is Failed, and you are emailed why. Correct the NS records, then deploy it again.</text>
+</svg>

@@ -83,11 +83,13 @@ env:
   SMARTER_ENVIRONMENT: "prod"
   SMARTER_PLATFORM_CLOUD_PROVIDER: "aws"
   SMARTER_PLATFORM_EMAIL_ADMIN: "SET-ME-IN-helm/charts/smarter/values.yaml"
+  # The key that encrypts the Smarter Secrets. On a cluster that smarter-infrastructure built, the chart reads it
+  # from the Secret smarter-fernet-encryption-key (infrastructureSecrets, below), which supersedes this.
   SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_PLATFORM_INTERNAL_IP_PREFIXES: "192.168."
   SMARTER_PLATFORM_ROOT_DOMAIN: "example.com"
   # SMARTER_PLATFORM_S3_BUCKET: left out, the bucket that smarter-infrastructure creates, named after the
-  # environment's platform domain: <subdomain>.<root domain> in prod, <environment>.<subdomain>.<root domain>.
+  # environment's platform domain: [<environment>.][<region>.]<subdomain>.<root domain>.
   SMARTER_PLATFORM_SETTINGS_OUTPUT: "false"
   SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER: "smarter"
   # true: initialize_platform uploads the static files to the environment's S3 bucket on each deployment, and
@@ -96,6 +98,10 @@ env:
 
   # The platform is at <SMARTER_PLATFORM_SUBDOMAIN>.<SMARTER_PLATFORM_ROOT_DOMAIN>.
   SMARTER_PLATFORM_SUBDOMAIN: "platform"
+  # A regional installation's AWS region, in front of the subdomain in every host name:
+  # "ca-central-1" with the subdomain "console" puts the platform at ca-central-1.console.<root domain>.
+  # The namespace stays smarter-<subdomain>-<environment>. Empty: no region.
+  SMARTER_PLATFORM_REGION_SUBDOMAIN: ""
   SMARTER_PLATFORM_ADMIN_PASSWORD: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_PLATFORM_ADMIN_USERNAME: "admin"
 
@@ -139,9 +145,13 @@ env:
   # LLMClients and LLMHosts. SMARTER_SUBSYSTEM_K8S_NAMESPACE, left out, is the release's namespace.
   SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME: "SET-ME-IN-helm/charts/smarter/values.yaml"
 
-  # The Slack app's tokens, which only the optional Slack bot reads (slackBot.enabled).
+  # The Slack app's tokens. The optional Slack bot reads both (slackBot.enabled). The init and backup Jobs post
+  # their logs with the bot token, and the worker reads SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL's newest
+  # messages with it, for the dashboard's Latest Runtime Activity widget, which then needs the scopes channels:history
+  # and channels:read too. Empty channel: the widget is hidden.
   SMARTER_SUBSYSTEM_SLACK_APP_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
+  SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL: ""
 
   SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SMTP_HOST: "SET-ME-IN-helm/charts/smarter/values.yaml"
@@ -265,7 +275,7 @@ bootstrapSecrets: {}
 # -----------------------------------------------------------------------------
 ## @param infrastructureSecrets The Kubernetes Secrets that smarter-infrastructure creates in each
 ## environment's namespace, and the env variables that their keys set: the database, administrator,
-## email and Django credentials. The chart reads them when it is installed or upgraded, so they are never
+## email and Django credentials, and the Fernet key that encrypts the Smarter Secrets. The chart reads them when it is installed or upgraded, so they are never
 ## copied into a values file. A value read from one of them supersedes the same variable in env. A Secret
 ## that doesn't exist is skipped, so the chart also works on a cluster that smarter-infrastructure didn't
 ## build: then set these variables in env. See smarter.env in templates/_helpers.tpl.
@@ -287,6 +297,10 @@ infrastructureSecrets:
       SMARTER_ADMIN_PASSWORD: SMARTER_PLATFORM_ADMIN_PASSWORD
     smarter-django-secret-key:
       SECRET_KEY: DJANGO_SECRET_KEY
+    # The key that encrypts the Smarter Secrets in this environment's database. Each environment has its own,
+    # which smarter-infrastructure generates once and never replaces.
+    smarter-fernet-encryption-key:
+      FERNET_ENCRYPTION_KEY: SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY
     # Redis's password, which the Redis subchart reads from the same Secret (redis.auth below).
     smarter-redis-password:
       REDIS_PASSWORD: SMARTER_SUBSYSTEM_REDIS_PASSWORD
@@ -642,7 +656,7 @@ egressProxy:
     # -------------------------------------------
     - deb.debian.org
     - awscli.amazonaws.com
-    # the blog, which the worker indexes
+    # the blog, which the worker indexes, and whose newest posts the dashboard shows
     # -------------------------------------------
     - blog.smarter.sh
     # the Hugging Face Hub, where LLMHost's model discovery finds models
@@ -1166,7 +1180,7 @@ grafana:
 #   with a hash of the email address instead (smarter.apps.account.auth.login_audit).
 # - Both pods carry the application-group label, so the namespace's network
 #   policies admit them. The application group's egress policy must allow TCP 3100
-#   to Loki (smarter-infrastructure, aws/terraform/kubernetes/network_policy.tf).
+#   to Loki (smarter-infrastructure, aws/terraform/smarter/network_policy.tf).
 # - Loki has no authentication (auth_enabled: false). Only pods in the namespace
 #   can reach it, and it has no Service outside the cluster.
 loki:

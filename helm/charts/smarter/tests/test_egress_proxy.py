@@ -32,7 +32,6 @@ from chart_render import (
 
 VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
-WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
 PROVIDER_CONST_PATH = CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "provider" / "const.py"
 STATUS_FEEDS_PATH = (
     CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "mcpserver" / "services" / "status" / "feeds.py"
@@ -392,7 +391,7 @@ class TestEgressProxyValues(unittest.TestCase):
 
 
 class TestDeployAction(unittest.TestCase):
-    """The deploy action turns the proxy on from its input, which the deploy workflow reads from a repository variable."""
+    """The deploy action turns the proxy on from its input, which each environment's settings in smarter-deploy set."""
 
     def test_action_sets_the_value(self):
         """EgressProxy.enabled follows egress-proxy-enabled, which is off by default."""
@@ -402,12 +401,6 @@ class TestDeployAction(unittest.TestCase):
         self.assertIsNotNone(match)
         assert match is not None
         self.assertIn('default: "false"', match.group(0))
-
-    def test_workflow_reads_the_variable(self):
-        """The deploy workflow turns the proxy on, from its env EGRESS_PROXY_ENABLED."""
-        workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertIn("egress-proxy-enabled: ${{ env.EGRESS_PROXY_ENABLED }}", workflow)
-        self.assertIn('\n  EGRESS_PROXY_ENABLED: "true"\n', workflow)
 
 
 if __name__ == "__main__":

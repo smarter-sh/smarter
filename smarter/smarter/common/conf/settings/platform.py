@@ -1,6 +1,7 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
 """The settings that identify a Smarter platform: its environment, root domain and subdomain."""
 
+import re
 from functools import cached_property
 from typing import Optional, Union
 
@@ -14,6 +15,9 @@ from smarter.common.conf.util import (
 )
 from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError
+
+# One DNS label: lowercase letters, digits and hyphens, neither first nor last a hyphen.
+DNS_LABEL_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
 
 class PlatformSettings(BaseModel):
@@ -176,6 +180,51 @@ class PlatformSettings(BaseModel):
         examples=["platform", "ubc"],
         title="Platform Subdomain",
     )
+
+    platform_region_subdomain: Optional[str] = Field(
+        None,
+        description=(
+            "The AWS region in front of the platform's subdomain, for a regional installation: "
+            "ca-central-1 puts the platform at ca-central-1.console.example.com. Empty: none."
+        ),
+        examples=["ca-central-1", "us-east-2", "eu-central-2"],
+        title="Platform Region Subdomain",
+    )
+    """
+    The AWS region in front of :attr:`platform_subdomain` in the platform's domain.
+
+    A multi-tenant installation runs in several AWS regions, one per region, after the AWS
+    console's own convention: ``ca-central-1.console.smarter.sh``,
+    ``us-east-2.console.smarter.sh``. Each of them sets ``platform_subdomain`` to ``console`` and
+    this setting to its region. The region is part of every host name the platform derives from
+    its domain (the web console, the api, the CDN, deployed LLMClients, the email sender), but not
+    of the Kubernetes namespace, which stays ``smarter-console-prod``. Set it with
+    ``SMARTER_PLATFORM_REGION_SUBDOMAIN``.
+
+    :type: Optional[str]
+    :default: ``None``: the platform is at ``<platform_subdomain>.<platform_root_domain>``
+    :raises SmarterConfigurationError: If the value is not a DNS label, e.g. ``us-east-2``.
+    """
+
+    @before_field_validator("platform_region_subdomain")
+    def validate_platform_region_subdomain(cls, v: Optional[str]) -> Optional[str]:
+        """
+        Validate the region subdomain: empty, or one DNS label.
+
+        :param v: The value to validate.
+        :returns: The region subdomain, or ``None`` when it is empty.
+        :raises SmarterConfigurationError: If the value is not a lowercase DNS label.
+        """
+        if v in THE_EMPTY_SET:
+            return None
+        if not isinstance(v, str):
+            raise SmarterConfigurationError(f"platform_region_subdomain of type {type(v)} is not a str: {v}")
+        is_dns_label = DNS_LABEL_PATTERN.fullmatch(v) is not None
+        if not is_dns_label:
+            raise SmarterConfigurationError(
+                f"platform_region_subdomain is not a lowercase DNS label, such as us-east-2: {v}"
+            )
+        return v
 
     platform_journal_retention_months: int = Field(
         12,

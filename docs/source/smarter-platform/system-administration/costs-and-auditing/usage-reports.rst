@@ -82,6 +82,12 @@ Who sees what follows the account. A superuser sees everyone's usage, and the br
 administrators see every user and key of their own account. Other users see only their own requests. No account sees
 another account's users or keys, and a resource that the user may not read is not found.
 
+A request sent with a Smarter API key belongs to the key's account: the account it was created in, which is charged for
+it. That matters for a user of several accounts, e.g. a company's IT staff who belong to each of its departments. The
+breakdown by account counts each of their requests in its key's account, and an administrator of one department doesn't
+see the requests that they sent with another department's key. A request without a key, or with a key that was deleted
+since, counts in the user's first account, and is seen in each of their accounts.
+
 Periods are UTC days, and weeks start on Monday. Without a ``start`` and an ``end``, a report's range is the last 30
 days, 12 weeks, 12 months or 5 years, up to today, by its granularity; a summary's is the last 12 months.
 

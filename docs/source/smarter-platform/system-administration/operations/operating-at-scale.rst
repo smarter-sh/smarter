@@ -3,7 +3,7 @@ Operating Smarter at Scale
 
 This page is for the people who keep a Smarter installation running: who answer tickets about
 LLMClients that can't be reached, size the cluster, review its security, and clean up after
-customers. It assumes you have read :doc:`llmclient-deploy`.
+customers. It assumes you have read :doc:`/smarter-framework/smarter-on-kubernetes/llmclient-deploy`.
 
 
 What Grows with Every LLMClient
@@ -37,7 +37,7 @@ the number of LLMClients. The routing does grow with the number of LLMClients:
      - about 10 to 15 per deployment, mostly short checks
      - The infrastructure worker's capacity. See below.
 
-Ingresses outlive undeployments (see :doc:`llmclient-deploy`), so their number follows the
+Ingresses outlive undeployments (see :doc:`/smarter-framework/smarter-on-kubernetes/llmclient-deploy`), so their number follows the
 LLMClients that were ever deployed and not yet deleted, not the ones deployed now.
 
 
@@ -74,8 +74,8 @@ start with that many pods, and their autoscalers, the HorizontalPodAutoscalers o
 twice. ``smarter-worker-infrastructure`` keeps its own ``workerInfrastructure.replicaCount`` and, with
 KEDA, ``keda.workers.workerInfrastructure.minReplicas`` (see below).
 
-The deploy workflow sets it with ``REPLICA_COUNT`` in ``.github/workflows/deploy.yml``, which the deploy
-action's ``replica-count`` input passes to the chart. With ``helm`` itself:
+smarter-deploy sets it with ``REPLICA_COUNT`` in each environment's settings file,
+``installations/<host>.env``, which the deploy action's ``replica-count`` input passes to the chart. With ``helm`` itself:
 
 .. code-block:: bash
 
@@ -99,7 +99,7 @@ can carry many deployments in flight. Add replicas (``workerInfrastructure.repli
 
 - the infrastructure queue's length grows and stays high, for example after ``helm install`` on a new
   cluster, when the init Job deploys every built-in LLMClient at once, or after restoring a database;
-- deployments take noticeably longer than the timeline in :doc:`llmclient-deploy`.
+- deployments take noticeably longer than the timeline in :doc:`/smarter-framework/smarter-on-kubernetes/llmclient-deploy`.
 
 CPU doesn't show that this worker is behind: its work is bursty and bounded by the cloud's and
 cert-manager's speed, and a task that waits uses almost none. So without KEDA it has no
@@ -204,8 +204,8 @@ namespace only. For LLMClient deployment, that is:
    * - ``namespaces``
      - ``get``
 
-:doc:`LLMHosts <../../smarter-resources/smarter-llmhost>` and self-hosted
-:doc:`vector stores <../../smarter-resources/smarter-vectorstore>` need more (StatefulSets,
+:doc:`LLMHosts </smarter-resources/smarter-llmhost>` and self-hosted
+:doc:`vector stores </smarter-resources/smarter-vectorstore>` need more (StatefulSets,
 PersistentVolumeClaims, Services, pod logs), and the infrastructure inventory lists cluster-scoped
 nodes and persistent volumes. Grant those only if you use those features.
 
@@ -216,7 +216,7 @@ Who Can Change DNS
 ~~~~~~~~~~~~~~~~~~
 
 The same identity changes DNS. It needs to read and change records in the API domain's hosted zone
-and, for :doc:`Custom Domains <../../smarter-resources/smarter-custom-domain>`, to create hosted zones
+and, for :doc:`Custom Domains </smarter-resources/smarter-custom-domain>`, to create hosted zones
 and records in them, and to request and read ACM certificates. Scope the IAM policy to those zones
 where you can.
 
@@ -243,7 +243,7 @@ Tenants and Isolation
 Every account's LLMClients run in the same pods, with the same database, and share the same Ingress
 controller and load balancer. Isolation between tenants is enforced by the application: each
 resource belongs to an account, and a request for a deployed LLMClient is authenticated with that
-LLMClient's :doc:`API keys <../../smarter-platform/system-administration/accounts-and-access/api-keys>`. An LLMClient that has no active API key
+LLMClient's :doc:`API keys </smarter-platform/system-administration/accounts-and-access/api-keys>`. An LLMClient that has no active API key
 is **public**: anyone who knows its URL can prompt it, and its prompts are billed to its account.
 Make sure your customers know this before they deploy.
 
@@ -267,7 +267,7 @@ Monitoring and Logs
 -------------------
 
 Deployment tasks log through Smarter's logger, behind `waffle <https://waffle.readthedocs.io/>`__
-switches that you turn on in the :doc:`Django admin <../../smarter-platform/system-administration/tools/django-admin>`:
+switches that you turn on in the :doc:`Django admin </smarter-platform/system-administration/tools/django-admin>`:
 
 - ``log_tasks``: every Celery task;
 - ``log_llmclient``: LLMClient deployment, undeployment and deletion;
@@ -429,4 +429,4 @@ Upgrades and Restores
   ``maxUnavailable: 0``, so deployed LLMClients stay reachable. It then runs the init Job, which
   migrates the database and deploys the built-in LLMClients again; those that are already deployed and
   verified need no new resources.
-- To restore the database, see :doc:`Backup and Restore </smarter-platform/system-administration/operations/backup-and-restore>`.
+- To upgrade, see :doc:`updates`. To restore the database, see :doc:`backup-and-restore`.

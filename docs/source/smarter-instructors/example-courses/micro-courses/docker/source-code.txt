@@ -119,7 +119,7 @@ Beyond the Laptop
      - `smarter-deploy: docker-compose.yml <https://github.com/smarter-sh/smarter-deploy/blob/main/docker-compose.yml>`__
    * - Images in CI
      - GitHub Actions builds the image for ``linux/amd64`` and ``linux/arm64`` with Buildx, and
-       pushes it to Amazon ECR, whose native vulnerability scanning the workflow switches on.
+       pushes one image to Docker Hub, which every installation deploys through Amazon ECR's pull-through cache, which scans it.
        :doc:`/smarter-framework/developer-reference/devops/build`.
      - `build.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/build.yml>`__
    * - Signed artifacts

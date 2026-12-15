@@ -272,7 +272,9 @@ message to the channel that owns it, and describe them this way in emails, docs 
 | `#releases`      | Releases from all smarter-sh repositories                               |
 | `#smarter`       | Workflow results that are specific to the smarter-sh/smarter repository |
 
-The bot token has no `channels:read` scope, so it can't list them: this table is the source.
+The bot (the Slack app Smarter Developer, `@smarter_developer`) has `channels:read` and
+`channels:history`, and is a member of #smarter, whose newest messages the dashboard's Latest
+Activity widget shows. Still, describe the channels from this table, not from what the bot lists.
 The invite link is `smarter_settings.platform_branding_url_slack` (`{{ branding.url_slack }}` in templates);
 don't hard-code it in Python or templates.
 

@@ -236,6 +236,29 @@ class DomainSettings(PlatformSettings):
         return retval
 
     @cached_property
+    def platform_host_subdomain(self) -> str:
+        """
+        Return the platform's subdomain of the root domain, with its region in front if it has one.
+
+        Every host name of the platform is built on it: the web console, the api, the CDN and the
+        deployed LLMClients. A regional installation (:attr:`platform_region_subdomain`) is at
+        ``<region>.<platform_subdomain>.<platform_root_domain>``.
+
+        Example:
+            >>> print(smarter_settings.platform_host_subdomain)
+            'platform'
+            >>> print(smarter_settings.platform_host_subdomain)
+            'ca-central-1.console'
+
+        See Also:
+            - smarter_settings.platform_subdomain
+            - smarter_settings.platform_region_subdomain
+        """
+        if self.platform_region_subdomain:
+            return f"{self.platform_region_subdomain}.{self.platform_subdomain}"
+        return str(self.platform_subdomain)
+
+    @cached_property
     def root_platform_domain(self) -> str:
         """
         Return the platform domain name for the root domain.
@@ -243,12 +266,14 @@ class DomainSettings(PlatformSettings):
         Example:
             >>> print(smarter_settings.root_platform_domain)
             'platform.example.com'
+            >>> print(smarter_settings.root_platform_domain)
+            'ca-central-1.console.example.com'
 
         See Also:
-            - smarter_settings.platform_subdomain
+            - smarter_settings.platform_host_subdomain
             - smarter_settings.platform_root_domain
         """
-        return f"{self.platform_subdomain}.{self.platform_root_domain}"
+        return f"{self.platform_host_subdomain}.{self.platform_root_domain}"
 
     @cached_property
     def root_proxy_domain(self) -> str:
@@ -383,7 +408,7 @@ class DomainSettings(PlatformSettings):
             SmarterEnvironments.NEXT,
         ]
         subdomains = [
-            self.platform_subdomain,
+            self.platform_host_subdomain,
             self.api_subdomain,
         ]
         domains = set()
@@ -503,7 +528,7 @@ class DomainSettings(PlatformSettings):
             - smarter_settings.environment_platform_domain
             - smarter_settings.api_subdomain
         """
-        return f"{self.api_subdomain}.{self.platform_subdomain}.{self.platform_root_domain}"
+        return f"{self.api_subdomain}.{self.platform_host_subdomain}.{self.platform_root_domain}"
 
     @cached_property
     def proxy_api_domain(self) -> str:

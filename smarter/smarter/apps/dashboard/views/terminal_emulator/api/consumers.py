@@ -4,7 +4,8 @@ The web console terminal's WebSocket: a bash shell inside the server's own conta
 :class:`TerminalConsumer` runs a :class:`.shell.TerminalShell` for each connection, in the server
 process that accepted it, and so in whichever pod, or container, the load balancer chose. It
 passes the browser's keystrokes to the shell, and the shell's output to the browser, where
-xterm.js draws it. See :mod:`.messages` for the protocol.
+xterm.js draws it. See :mod:`smarter.apps.dashboard.views.terminal_emulator.api.messages` for the
+protocol.
 
 The shell runs as the server's operating system user, with the server's environment, and so with
 every credential that the server has. Only a superuser can connect, while

@@ -3,6 +3,18 @@ User Management
 
 **Please review** `Account Management <account-management.html>`_ **before adding users.**
 
+A user has one of four roles, each of which can do more than the one before it:
+
+.. figure:: /_static/user-roles.svg
+   :alt: A grid of what each role can do. Everyone manages their own resources and uses those shared with them. An
+         account admin also manages everyone's resources, and creates API keys, in one account. Staff do so in every
+         account that they belong to, and also add and change users there, change and add accounts under their own, and
+         open the Django admin site. Superusers do all of this everywhere, and only they create budgets, manage
+         Providers and Vectorstores, and make someone a superuser.
+   :width: 100%
+
+   What each role can do. :ref:`The Users page <users-page>` and :ref:`account-permissions` have the details.
+
 Staff and superusers change users in the web console, on :ref:`The Users page <users-page>`, and add them, one at a time
 or a whole class at once: choose **Users** in the Settings section of the sidebar, and then **Add New User**. See
 :ref:`The Add New User page <add-users-page>`. The manage.py command, which that page runs for each user, does the same

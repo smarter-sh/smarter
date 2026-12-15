@@ -40,6 +40,18 @@ shown as alerts at the top of the dashboard, and new users see a getting started
 they have created and deployed their first LLM Client. It also provides quick access to the complete
 suite of The Smarter Project tools, resources, online tutorials, and documentation.
 
+Three widgets keep everyone up to date with The Smarter Project. **Latest Blog Posts** lists the four
+newest tutorials and articles of the platform's blog (``SMARTER_PLATFORM_BRANDING_BLOG_URL``,
+blog.smarter.sh by default), and **Latest Releases** the four newest posts of its
+``announcements`` category, the release announcements; the platform reads them from the blog's public
+WordPress REST api, at most once an hour. **Latest Runtime Activity** lists the four newest messages of the
+project's Slack channel, ``#smarter``, where its workflows post their results: tests, releases and
+deployments. The platform's worker reads the channel every five minutes with the Slack bot token,
+which the web server itself never holds, when ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL`` names it,
+and the bot has the scopes ``channels:history`` and ``channels:read``. A widget with nothing to show,
+for example on a platform without a Slack channel, is hidden. See
+:mod:`smarter.apps.dashboard.community`.
+
 The dashboard's search box finds resources of every kind at once, among those that you may read. Type
 text to find resources whose name or description contains it, or that have that tag;
 ``tag:production`` to find the resources tagged ``production``; or an

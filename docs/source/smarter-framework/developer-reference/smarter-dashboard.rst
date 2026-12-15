@@ -6,6 +6,7 @@ Smarter Dashboard App
    :glob:
 
    smarter-dashboard/admin
+   smarter-dashboard/community
    smarter-dashboard/const
    smarter-dashboard/context_processors
    smarter-dashboard/diagrams
@@ -15,6 +16,7 @@ Smarter Dashboard App
    smarter-dashboard/resource_detail
    smarter-dashboard/search
    smarter-dashboard/signals
+   smarter-dashboard/tasks
    smarter-dashboard/templatetags
    smarter-dashboard/urls
    smarter-dashboard/views
