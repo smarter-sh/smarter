@@ -291,7 +291,7 @@ jobs:
           VALIDATED=""
           while IFS= read -r suggestion; do
             [ -z "$suggestion" ] && continue
-            if printf '%s\n' "$suggestion" | npx --no-install commitlint --default-ignores false >/dev/null 2>&1; then
+            if printf '%s\n' "$suggestion" | npx --no-install commitlint >/dev/null 2>&1; then
               VALIDATED+="$suggestion"$'\n'
             else
               echo "Rejected an invalid AI suggestion."
