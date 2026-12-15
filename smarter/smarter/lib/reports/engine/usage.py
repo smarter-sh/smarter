@@ -93,6 +93,7 @@ from smarter.lib.reports.entries import (
     ERROR_STATUS,
     entries_of_api_key,
     entries_of_user,
+    entry_account_counts,
     entry_counts,
     entry_sums,
     first_profiles,
@@ -660,7 +661,8 @@ def report_accounts(
     """
     Each account's usage, the costliest first.
 
-    A request's account is its user's: the account of the user's profile. The usage of no account, or a deleted one,
+    A request's account is its Smarter API key's, or its user's for a request without one
+    (:func:`~smarter.lib.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
     and the part of the totals that no account can be named for are one entry, with a null id, no account number and
     the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 
@@ -669,14 +671,7 @@ def report_accounts(
     :param totals: The report's totals; None to leave out the part that the entries and charges don't count.
     :returns: One entry per account, and one for the unattributed usage, if there is any.
     """
-    user_counts = entry_counts(entries, "user_id")
-    profiles = first_profiles(user_counts)
-    counts: dict[Optional[int], tuple[int, int]] = {}
-    for user_id, (requests, errors) in user_counts.items():
-        profile = profiles.get(user_id)
-        account_id = profile["account_id"] if profile is not None else None
-        previous_requests, previous_errors = counts.get(account_id, (0, 0))
-        counts[account_id] = (previous_requests + requests, previous_errors + errors)
+    counts = entry_account_counts(entries)
     calls: dict[Optional[int], SmarterDictType] = {}
     for row in grouped_calls(charges, ACCOUNT_COLUMN):
         account_id = locator_id(Account, row[ACCOUNT_COLUMN])
