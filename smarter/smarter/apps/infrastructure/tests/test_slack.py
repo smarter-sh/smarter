@@ -263,3 +263,133 @@ class TestSlackWebApiService(InfrastructureTestBase):
                     self.assertIsNone(self.slack.post_message("smarter", "hello"))
         self.assertIn("slack_bot_token is not configured", str(logger.error.call_args))
         self.post.assert_not_called()
+
+
+class TestReadingAChannel(InfrastructureTestBase):
+    """Test find_channel_id(), channel_history() and permalink(), with the in-memory Slack service."""
+
+    def setUp(self):
+        super().setUp()
+        self.slack = InMemorySlackService()
+
+    def test_find_channel_id(self):
+        """A name is looked up; an id is returned as it is, without a request."""
+        self.slack.post_message("smarter", "hello")
+        self.assertEqual(self.slack.find_channel_id("smarter"), "CSMARTER")
+        self.slack.errors["conversations.list"] = "should_not_be_called"
+        self.assertEqual(self.slack.find_channel_id("C0123456789"), "C0123456789")
+
+    def test_find_channel_id_failures(self):
+        """Reading raises, unlike posting: no such channel, a missing scope, or a service that isn't ready."""
+        with self.assertRaisesRegex(SlackServiceError, "no public channel is named general"):
+            self.slack.find_channel_id("general")
+        self.slack.errors["conversations.list"] = "missing_scope"
+        with self.assertRaisesRegex(SlackServiceError, "conversations.list failed: missing_scope"):
+            self.slack.find_channel_id("smarter")
+        slack = InMemorySlackService(ready=False)
+        for read in (
+            lambda: slack.find_channel_id("smarter"),
+            lambda: slack.channel_history("CSMARTER", 4),
+            lambda: slack.permalink("CSMARTER", "1.2"),
+        ):
+            with self.assertRaisesRegex(SlackServiceError, "is not configured"):
+                read()
+
+    def test_channel_history(self):
+        """The newest first, without the replies in threads, at most the limit."""
+        first = self.slack.post_message("smarter", "first")
+        assert first is not None
+        self.slack.post_message("smarter", "a reply", thread_ts=first.ts)
+        self.slack.post_message("general", "elsewhere")
+        self.slack.post_message("smarter", "second")
+        self.slack.post_message("smarter", "third")
+        history = self.slack.channel_history("CSMARTER", 2)
+        self.assertEqual([message.text for message in history], ["third", "second"])
+        self.assertIsNone(history[0].subtype)
+
+    def test_permalink(self):
+        url = self.slack.permalink("CSMARTER", "1700000000.000100")
+        self.assertEqual(url, "https://example.slack.com/archives/CSMARTER/p1700000000000100")
+        with patch.object(self.slack, "_api", return_value=SlackApiResponse(ok=True)):
+            with self.assertRaisesRegex(SlackServiceError, "returned no permalink"):
+                self.slack.permalink("CSMARTER", "1.2")
+
+
+class TestSlackWebApiServiceReading(InfrastructureTestBase):
+    """Test the Web API's reading of a channel, with requests.post faked: form-encoded, and paginated."""
+
+    def setUp(self):
+        super().setUp()
+        self.slack = SlackWebApiService(allow_in_tests=True)
+        settings = patch(f"{MODULE}.smarter_settings", slack_settings())
+        settings.start()
+        self.addCleanup(settings.stop)
+        post = patch(f"{MODULE}.requests.post")
+        self.post = post.start()
+        self.addCleanup(post.stop)
+
+    def test_find_channel_id_pages(self):
+        """Conversations.list is read a page at a time, with the cursor of the page before."""
+        self.post.side_effect = [
+            response(
+                {
+                    "ok": True,
+                    "channels": [{"id": "C0000000001", "name": "general", "is_archived": False}],
+                    "response_metadata": {"next_cursor": "dGVhbTpDMDYx"},
+                }
+            ),
+            response(
+                {
+                    "ok": True,
+                    "channels": [{"id": "C0000000002", "name": "smarter"}],
+                    "response_metadata": {"next_cursor": ""},
+                }
+            ),
+        ]
+        self.assertEqual(self.slack.find_channel_id("smarter"), "C0000000002")
+        first, second = self.post.call_args_list
+        self.assertEqual(first.args[0], "https://slack.com/api/conversations.list")
+        self.assertEqual(first.kwargs["data"], {"types": "public_channel", "exclude_archived": "true", "limit": 200})
+        self.assertNotIn("Content-Type", first.kwargs["headers"], "form-encoded")
+        self.assertEqual(second.kwargs["data"]["cursor"], "dGVhbTpDMDYx")
+
+    def test_find_channel_id_last_page(self):
+        """A last page without response_metadata, and no such channel."""
+        self.post.side_effect = [response({"ok": True, "channels": [{"id": "C0000000001", "name": "general"}]})]
+        with self.assertRaisesRegex(SlackServiceError, "no public channel is named smarter"):
+            self.slack.find_channel_id("smarter")
+
+    def test_channel_history(self):
+        """Only the fields that the platform reads are kept: never a message's author."""
+        self.post.side_effect = [
+            response(
+                {
+                    "ok": True,
+                    "messages": [
+                        {"type": "message", "ts": "1.000200", "text": "*Deployed*", "user": "U0123", "blocks": []},
+                        {"type": "message", "subtype": "channel_join", "ts": "1.000100", "text": "joined"},
+                    ],
+                    "has_more": True,
+                }
+            )
+        ]
+        history = self.slack.channel_history("C0123456789", 12)
+        self.assertEqual(
+            [(m.ts, m.text, m.subtype) for m in history],
+            [("1.000200", "*Deployed*", None), ("1.000100", "joined", "channel_join")],
+        )
+        self.assertFalse(hasattr(history[0], "user"))
+        call = self.post.call_args
+        self.assertEqual(call.args[0], "https://slack.com/api/conversations.history")
+        self.assertEqual(call.kwargs["data"], {"channel": "C0123456789", "limit": 12})
+
+    def test_channel_history_missing_scope(self):
+        self.post.side_effect = [response({"ok": False, "error": "missing_scope", "needed": "channels:history"})]
+        with self.assertRaisesRegex(SlackServiceError, "the bot needs the scope channels:history"):
+            self.slack.channel_history("C0123456789", 12)
+
+    def test_permalink(self):
+        url = "https://example.slack.com/archives/C0123456789/p1000200"
+        self.post.side_effect = [response({"ok": True, "channel": "C0123456789", "permalink": url})]
+        self.assertEqual(self.slack.permalink("C0123456789", "1.000200"), url)
+        self.assertEqual(self.post.call_args.kwargs["data"], {"channel": "C0123456789", "message_ts": "1.000200"})

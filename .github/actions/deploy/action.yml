@@ -183,7 +183,7 @@ inputs:
     description: "The Slack app's bot token (xoxb-...). The init Job and the nightly backup post their logs with it, to slack-notify-channel. The optional Slack bot also uses it, and is deployed only when slack-app-token, slack-bot-token and slack-bot-agent-url are all set"
     required: false
   slack-notify-channel:
-    description: "The Slack channel, e.g. smarter, that the init Job and the nightly backup post their results and logs to, with slack-bot-token. The bot must be in the channel, with the chat:write and files:write scopes. Empty: they don't post"
+    description: "The Slack channel, e.g. smarter, that the init Job and the nightly backup post their results and logs to, with slack-bot-token. The bot must be in the channel, with the chat:write and files:write scopes. The dashboard's Latest Runtime Activity widget shows the channel's newest messages too, which the worker reads with the scopes channels:history and channels:read. Empty: they don't post, and the widget is hidden"
     required: false
     default: ""
   social-auth-google-oauth2-key:
@@ -524,6 +524,7 @@ runs:
             "SMARTER_SUBSYSTEM_CACHE_EXPIRATION": ${{ inputs.smarter-cache-expiration && format('"{0}"', inputs.smarter-cache-expiration) || 'null' }},
             "SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME": ${{ inputs.eks-cluster-name && format('"{0}"', inputs.eks-cluster-name) || 'null' }},
             "SMARTER_SUBSYSTEM_K8S_NAMESPACE": ${{ env.NAMESPACE && format('"{0}"', env.NAMESPACE) || 'null' }},
+            "SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL": ${{ inputs.slack-notify-channel && format('"{0}"', inputs.slack-notify-channel) || 'null' }},
             "SMARTER_SUBSYSTEM_SLACK_APP_TOKEN": ${{ inputs.slack-app-token && format('"{0}"', inputs.slack-app-token) || 'null' }},
             "SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN": ${{ inputs.slack-bot-token && format('"{0}"', inputs.slack-bot-token) || 'null' }},
             "SMARTER_SUBSYSTEM_SMTP_HOST": ${{ env.SMTP_HOST && format('"{0}"', env.SMTP_HOST) || 'null' }},

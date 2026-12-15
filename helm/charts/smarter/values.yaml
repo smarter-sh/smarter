@@ -145,9 +145,13 @@ env:
   # LLMClients and LLMHosts. SMARTER_SUBSYSTEM_K8S_NAMESPACE, left out, is the release's namespace.
   SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME: "SET-ME-IN-helm/charts/smarter/values.yaml"
 
-  # The Slack app's tokens, which only the optional Slack bot reads (slackBot.enabled).
+  # The Slack app's tokens. The optional Slack bot reads both (slackBot.enabled). The init and backup Jobs post
+  # their logs with the bot token, and the worker reads SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL's newest
+  # messages with it, for the dashboard's Latest Runtime Activity widget, which then needs the scopes channels:history
+  # and channels:read too. Empty channel: the widget is hidden.
   SMARTER_SUBSYSTEM_SLACK_APP_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
+  SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL: ""
 
   SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SMTP_HOST: "SET-ME-IN-helm/charts/smarter/values.yaml"
@@ -652,7 +656,7 @@ egressProxy:
     # -------------------------------------------
     - deb.debian.org
     - awscli.amazonaws.com
-    # the blog, which the worker indexes
+    # the blog, which the worker indexes, and whose newest posts the dashboard shows
     # -------------------------------------------
     - blog.smarter.sh
     # the Hugging Face Hub, where LLMHost's model discovery finds models
