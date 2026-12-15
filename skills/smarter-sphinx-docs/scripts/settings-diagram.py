@@ -147,9 +147,9 @@ box(
     122,
     w,
     "GitHub Actions",
-    ["settings, and the providers' api keys", "the deploy workflow's own env"],
+    ["settings, and the providers' api keys", "each environment's settings file"],
     "source",
-    code=".github/workflows/deploy.yml",
+    code="smarter-deploy: deploy.yml",
 )
 box(
     "k8s",

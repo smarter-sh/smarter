@@ -452,7 +452,7 @@ The components are ``smarter`` (the web app and api), ``smarter-worker`` and
 ``smarter-worker-infrastructure`` (the Celery workers), ``smarter-beat`` (the scheduler) and
 ``mariadb``. The logs come from Loki, which the Helm chart runs in the platform's namespace, and
 Grafana Alloy redacts email addresses, IP addresses, tokens, api keys and passwords before a line is
-stored. See :doc:`../../../smarter-framework/smarter-on-kubernetes/operations`. A failed sign-in is logged
+stored. See :doc:`/smarter-platform/system-administration/operations/operating-at-scale`. A failed sign-in is logged
 with a keyed hash of the email address, not the address: see
 :py:mod:`smarter.apps.account.auth.login_audit`.
 

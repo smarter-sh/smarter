@@ -1,5 +1,3 @@
-:orphan:
-
 Developer Installation Guide
 ============================
 

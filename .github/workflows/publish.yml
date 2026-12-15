@@ -1,10 +1,10 @@
 ---
 #------------------------------------------------------------------------------
-# Publish: the last step of the pipeline (see build.yml), after Deploy
-# succeeds on main. Builds the Sphinx documentation of the deployed release
+# Publish: the last step of the pipeline (see build.yml), after Build
+# succeeds on main. Builds the Sphinx documentation of the release
 # and publishes it to docs.smarter.sh.
 #
-# Deploy hands over the deployed tag as its release-info artifact. Started by
+# Build hands over the release's tag as its release-info artifact. Started by
 # hand, from main, it publishes the given tag, or main's head: e.g. after a
 # merge of docs-only commits, which release and deploy nothing.
 #
@@ -45,7 +45,7 @@ name: Publish
 
 on:
   workflow_run:
-    workflows: [Deploy]
+    workflows: [Build]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -74,9 +74,9 @@ env:
 
 jobs:
   #----------------------------------------------------------------------------
-  # The tag to publish: Deploy's release-info, or the one given by hand.
+  # The tag to publish: Build's release-info, or the one given by hand.
   #----------------------------------------------------------------------------
-  # A Deploy run started by semantic-release's own commit deployed nothing.
+  # A Build run started by semantic-release's own commit released nothing.
   resolve:
     if: >-
       github.event_name == 'workflow_dispatch'
@@ -90,7 +90,7 @@ jobs:
       publish: ${{ steps.tag.outputs.publish }}
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - name: Download Deploy's release-info
+      - name: Download Build's release-info
         if: github.event_name == 'workflow_run'
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -112,10 +112,10 @@ jobs:
           elif [ -s release-info/tag ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
             echo "tag=$(cat release-info/tag)" >> "$GITHUB_OUTPUT"
-            echo "Publishing the docs of $(cat release-info/tag), from Deploy." >> "$GITHUB_STEP_SUMMARY"
+            echo "Publishing the docs of $(cat release-info/tag), from Build." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Deploy deployed nothing, so there is nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+            echo "Build released nothing, so there is nothing to publish." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   docs:

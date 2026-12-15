@@ -188,6 +188,16 @@ class SmarterPodCapabilities:
     ]
     """Post a Job's log to Slack, with ``manage.py email_job_log``: the init Job and the backup Job."""
 
+    slack_activity = [
+        SmarterKubernetesPodKinds.WORKER,
+    ]
+    """
+    Read the newest messages of the platform's Slack channel, for the dashboard's Latest Runtime Activity widget: the worker.
+
+    Celery Beat sends :func:`smarter.apps.dashboard.tasks.community.refresh_slack_activity` to the worker, which
+    caches them. The app reads that cache, and never holds the Slack bot token.
+    """
+
     database_admin = [
         SmarterKubernetesPodKinds.JOB_INIT,
         SmarterKubernetesPodKinds.JOB_BACKUP,

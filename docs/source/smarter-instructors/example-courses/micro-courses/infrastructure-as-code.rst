@@ -17,14 +17,16 @@ Students can read a complete, real production configuration without having to pa
   `smarter <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/terraform/smarter>`__
   module's certificates, CloudFront, ECR, IAM, S3, SES, Route53 records and bastion host.
 - **Security built in.** A private network for the cluster, Calico
-  `network policies <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__
+  `network policies <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
   with default-deny ingress for the database, the cache and the application, and a
   `root configuration <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terragrunt.hcl>`__
   whose ``allowed_account_ids`` refuses to run against any other AWS account.
 - **Environments without copy and paste.** A shared
-  `stack <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/stack/stack.hcl>`__
-  of cluster versions and instance types, and ``alpha``, ``local`` and ``prod``
-  `environments <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/environments>`__
+  `stack <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/regions/ca-central-1/stack/stack.hcl>`__
+  of cluster versions and instance types, an
+  `installation <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/regions/ca-central-1/ubc/installation.hcl>`__
+  of shared domain settings, and its ``prod`` and ``alpha``
+  `environments <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/regions/ca-central-1/ubc>`__
   that are a few lines each.
 - **Real debts to find.** The remote state is stored with ``encrypt = false``, and a comment marks
   a known naming problem as a ``FIX NOTE``. Students learn to review infrastructure code as
@@ -62,7 +64,7 @@ pricing a plan; and infrastructure managed by the application itself.
 Each course plan lists every file that it uses, in both repositories, under *Smarter in the Source
 Code*.
 
-**Read.** :doc:`/smarter-platform/cloud-infrastructure`, :doc:`/smarter-framework/technologies/aws`,
+**Read.** :doc:`/smarter-platform/installation/production-deployment`, :doc:`/smarter-framework/technologies/aws`,
 :doc:`/smarter-framework/technologies/infrastructure`, `cert-manager and Route 53: DNS-01
 Certificates, One Issuer per Delegated Zone
 <https://blog.smarter.sh/2026/10/01/cert-manager-dns01-route53/>`__, `Amazon SES, DKIM and DMARC:

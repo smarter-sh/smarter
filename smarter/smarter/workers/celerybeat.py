@@ -13,6 +13,9 @@ from smarter.common.conf import smarter_settings
 # wsgi.py choose it, so that beat needs no DJANGO_SETTINGS_MODULE of its own. One that is set still wins.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings." + smarter_settings.environment)
 
+# after the Celery app, which configures Django: the dashboard's constants use its translation functions.
+from smarter.apps.dashboard.const import SLACK_ACTIVITY_REFRESH_INTERVAL  # noqa: E402
+
 # pylint: disable=wrong-import-position,unused-import
 from smarter.lib.celery_conf import APP as app  # noqa: E402
 
@@ -134,6 +137,12 @@ app.conf.beat_schedule = {
     "index-smarter-project": {
         "task": "smarter.apps.mcpserver.tasks.index_repositories",
         "schedule": timedelta(hours=1),
+        "options": OPERATIONAL,
+    },
+    # the worker holds the Slack bot token, and the app reads what it caches (ADR-038).
+    "refresh-slack-activity": {
+        "task": "smarter.apps.dashboard.tasks.refresh_slack_activity",
+        "schedule": timedelta(seconds=SLACK_ACTIVITY_REFRESH_INTERVAL),
         "options": OPERATIONAL,
     },
 }

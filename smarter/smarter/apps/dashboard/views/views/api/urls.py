@@ -30,6 +30,11 @@ from smarter.apps.dashboard.views.views.api.budgets import (
     BudgetsView,
 )
 from smarter.apps.dashboard.views.views.api.charges import ChargesView
+from smarter.apps.dashboard.views.views.api.community import (
+    BlogAnnouncementsView,
+    BlogPostsView,
+    SlackActivityView,
+)
 from smarter.apps.dashboard.views.views.api.doodles import NewestDoodlesView
 from smarter.apps.dashboard.views.views.api.getting_started import GettingStartedView
 from smarter.apps.dashboard.views.views.api.my_resources import MyResourcesView
@@ -72,6 +77,9 @@ class DashboardApiReverseNames:
     activity = to_snake_case(ActivityView.__name__)
     activity_detail = to_snake_case(ActivityDetailView.__name__)
     newest_doodles = to_snake_case(NewestDoodlesView.__name__)
+    blog_posts = to_snake_case(BlogPostsView.__name__)
+    blog_announcements = to_snake_case(BlogAnnouncementsView.__name__)
+    slack_activity = to_snake_case(SlackActivityView.__name__)
     getting_started = to_snake_case(GettingStartedView.__name__)
     quick_actions = to_snake_case(QuickActionsView.__name__)
     global_search = to_snake_case(GlobalSearchView.__name__)
@@ -99,6 +107,10 @@ urlpatterns = [
     path("activity/", ActivityView.as_view(), name=DashboardApiReverseNames.activity),
     path("activity/<str:key>/", ActivityDetailView.as_view(), name=DashboardApiReverseNames.activity_detail),
     path("doodles/", NewestDoodlesView.as_view(), name=DashboardApiReverseNames.newest_doodles),
+    # the news of The Smarter Project. See smarter.apps.dashboard.community.
+    path("blog-posts/", BlogPostsView.as_view(), name=DashboardApiReverseNames.blog_posts),
+    path("announcements/", BlogAnnouncementsView.as_view(), name=DashboardApiReverseNames.blog_announcements),
+    path("slack-activity/", SlackActivityView.as_view(), name=DashboardApiReverseNames.slack_activity),
     path("getting-started/", GettingStartedView.as_view(), name=DashboardApiReverseNames.getting_started),
     path("quick-actions/", QuickActionsView.as_view(), name=DashboardApiReverseNames.quick_actions),
     path("search/", GlobalSearchView.as_view(), name=DashboardApiReverseNames.global_search),

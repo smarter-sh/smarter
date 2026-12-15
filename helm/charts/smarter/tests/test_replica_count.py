@@ -26,7 +26,6 @@ from chart_render import (
 )
 
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
-WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
 
 SCALED = (
     f"{APP_NAME}-api",
@@ -214,19 +213,13 @@ class TestProductionWithKeda(unittest.TestCase):
 
 
 class TestDeployAction(unittest.TestCase):
-    """The deploy workflow sets the replicas, and the deploy action passes them to the chart."""
+    """The deploy action passes the replicas, which each environment's settings in smarter-deploy set, to the chart."""
 
     def test_the_action_sets_global_replica_count(self):
         """The action's replica-count input, 1 unless given, becomes global.replicaCount."""
         text = ACTION_PATH.read_text(encoding="utf-8")
         self.assertRegex(text, r'\n  replica-count:\n    description: "[^"]+"\n    required: false\n    default: "1"\n')
         self.assertIn("--set global.replicaCount=${{ inputs.replica-count }}", text)
-
-    def test_the_workflow_passes_its_replica_count(self):
-        """Deploy.yml's REPLICA_COUNT reaches the action."""
-        text = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertRegex(text, r'\n  REPLICA_COUNT: "\d+"\n')
-        self.assertIn("replica-count: ${{ env.REPLICA_COUNT }}", text)
 
     def test_the_action_sets_api_replica_count(self):
         """The action's api-replica-count input, or replica-count when it is empty, becomes api.replicaCount."""
@@ -235,12 +228,6 @@ class TestDeployAction(unittest.TestCase):
             text, r'\n  api-replica-count:\n    description: "[^"]+"\n    required: false\n    default: ""\n'
         )
         self.assertIn("--set api.replicaCount=${{ inputs.api-replica-count || inputs.replica-count }}", text)
-
-    def test_the_workflow_passes_its_api_replica_count(self):
-        """Deploy.yml's API_REPLICA_COUNT reaches the action."""
-        text = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertRegex(text, r'\n  API_REPLICA_COUNT: "\d*"\n')
-        self.assertIn("api-replica-count: ${{ env.API_REPLICA_COUNT }}", text)
 
 
 if __name__ == "__main__":

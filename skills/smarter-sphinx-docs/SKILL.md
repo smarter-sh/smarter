@@ -112,6 +112,11 @@ Pydantic Models
   topic belongs (security, teams, infrastructure, resources). Related features
   don't need to be presented together. The dashboard's What's New widget, not
   the docs, carries the release framing.
+- **Installing, deploying and operating Smarter is documented only in the Platform Administration
+  Guide** (`smarter-platform/`): the infrastructure, smarter-deploy, Helm, secrets, updates, backups,
+  scaling. The developer reference (`smarter-framework/developer-reference/devops/`) covers only the
+  project's own pipeline (tests, the release build, semantic-release, branches) and links to the guide
+  for the rest. Don't repeat an operator topic there.
 - Write for a reader new to Smarter, and perhaps new to Django. Define terms on
   first use, and link to the resource pages with `:doc:`.
 - **Every example must be true.** Check it against the code and its tests,
@@ -196,6 +201,24 @@ skills/smarter-sphinx-docs/scripts/stack-diagram.py
 rsvg-convert -w 1875 docs/source/_static/smarter-stack.svg -o <scratchpad>/smarter-stack.png
 ```
 
+The two deployment diagrams are in `docs/source/_static/deployment/`. `release-and-deploy.svg`, on
+`smarter-platform/system-administration/operations/automated-deployments.rst`, shows who runs what:
+smarter-sh/smarter releases one image and one chart for everyone and deploys nothing; your
+smarter-infrastructure builds a cluster per region and a namespace per environment; your
+smarter-deploy deploys each release to every environment. `aws-request-path.svg`, in Step 2 of
+`smarter-platform/installation/production-deployment.rst`, follows a request from the delegated
+Route53 zones through CloudFront or the load balancer, Traefik and the Ingresses to the pods. Both
+are drawn for any operator, with example.com, an installation named `acme` and made-up regions:
+never the project's own hosts, installations or regions.
+[scripts/deployment-diagrams.py](scripts/deployment-diagrams.py) draws them, with the same `Diagram`
+class. Update them when the Build or Deploy workflows, smarter-infrastructure's layout, the zones it
+delegates or the ingress path change:
+
+```console
+skills/smarter-sphinx-docs/scripts/deployment-diagrams.py
+rsvg-convert -w 1875 docs/source/_static/deployment/aws-request-path.svg -o <scratchpad>/aws-request-path.png
+```
+
 The tool runner's diagram, `docs/source/_static/tool-runner.svg`, at the top of
 `docs/source/smarter-resources/llmtool/runner.rst`, shows how an LLM tool call is
 resolved in the app, run by the tool runner (`smarter.apps.llmtool.runner`) and
@@ -262,6 +285,22 @@ skills/smarter-sphinx-docs/scripts/account-permissions-diagram.py
 rsvg-convert -w 1200 docs/source/_static/account-permissions.svg -o <scratchpad>/account-permissions.png
 ```
 
+Four more pictures in the same look each explain one page to a new reader, and
+[scripts/resource-diagrams.py](scripts/resource-diagrams.py) draws them, one function each. Update one when the rule that
+it shows changes:
+
+| Picture, in `docs/source/_static/` | Page                        | Shows                                                          |
+| ---------------------------------- | --------------------------- | -------------------------------------------------------------- |
+| `guardrail-pipeline.svg`           | `smarter-guardrail.rst`     | The order in which guardrails run, and what a block does       |
+| `prompt-charges.svg`               | `cost-accounting.rst`       | What a prompt is charged to, and how a used-up budget stops it |
+| `user-roles.svg`                   | `user-management.rst`       | What a user, account admin, staff user and superuser can do    |
+| `custom-domain-setup.svg`          | `smarter-custom-domain.rst` | Who does what to set up a custom domain                        |
+
+```console
+skills/smarter-sphinx-docs/scripts/resource-diagrams.py
+rsvg-convert -w 1200 docs/source/_static/user-roles.svg -o <scratchpad>/user-roles.png
+```
+
 - **List only what's published.** Check each package on its registry before you
   list it there (`registry.npmjs.org/<name>`, `pypi.org/pypi/<name>/json`,
   `proxy.golang.org/<module>/@latest`, Docker Hub's and Artifact Hub's APIs).
@@ -293,7 +332,7 @@ Terraform stack's outputs, as in smarter-python, smarter-types and
 cache-results. The user publishes; publish yourself only when asked.
 
 `.github/workflows/publish.yml` builds and publishes the docs of each release,
-after `deploy.yml` deploys it, signed in to AWS through GitHub's OIDC token as
+after `build.yml` releases it, signed in to AWS through GitHub's OIDC token as
 the `smarter-docs-publisher` role (`terraform/docs/github_actions.tf`), in the
 `docs` environment. Its build is incremental: it caches `docs/build`
 and the venv, and `scripts/sphinx_cache_mtimes.py` sets the files that haven't

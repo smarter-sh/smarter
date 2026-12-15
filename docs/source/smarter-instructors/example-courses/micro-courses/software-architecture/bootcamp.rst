@@ -391,7 +391,7 @@ Recommended Texts
 - **Zero trust:** NIST, `SP 800-207, Zero Trust Architecture
   <https://csrc.nist.gov/pubs/sp/800/207/final>`__ (2020).
 - **Smarter documentation:** :doc:`/adr`, :doc:`/smarter-framework/smarter-broker-model`,
-  :doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/cloud-infrastructure`
+  :doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/installation/production-deployment`
   and :doc:`/smarter-framework/smarter-on-kubernetes`.
 
 Further Study

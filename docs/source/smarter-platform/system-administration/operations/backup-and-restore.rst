@@ -122,8 +122,10 @@ Keep the Encryption Key
 
 Smarter Secrets are stored encrypted in the database, with ``SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``
 from the Helm values. The backup holds them encrypted, and a restored database can read them only
-with the same key. That key is not in the backup: it is in your values file, or the deploy
-workflow's secrets. A restore into a new platform needs it, or every Secret's value is lost.
+with the same key. That key is not in the backup. smarter-infrastructure generates it for each
+environment and keeps it in the namespace Secret ``smarter-fernet-encryption-key`` and in its
+Terraform state; without smarter-infrastructure, it is in your values file. Keep a copy somewhere
+safe: a restore into a new platform needs it, or every Secret's value is lost.
 
 
 Other Ways to Run Smarter

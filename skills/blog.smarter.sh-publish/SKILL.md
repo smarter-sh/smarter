@@ -216,6 +216,15 @@ That is snippet 7, "Posts: author signature", a `the_content` filter plus its
 CSS in `wp_head`. So don't write a signature or bio into a post's Markdown: it
 would appear twice.
 
+Code blocks have a VS Code dark style, a charcoal background with VS Code's
+colors (YAML keys teal, values light blue). That is snippet 8, "Code blocks: VS
+Code dark style", which prints its CSS in `wp_footer` at priority 1000, after
+SyntaxHighlighter's Default theme, with `body` in each selector so that its
+`!important` rules win. Don't change the plugin's theme setting; edit the
+snippet. To check a change, render a post with Playwright (it lives in
+smarter-console's `node_modules`) and screenshot a `div.syntaxhighlighter`,
+because the highlighting is done in the browser.
+
 WP Super Cache serves pages to visitors, and saving a snippet or theme setting
 does not clear it. After such a change, delete the whole cache with
 `wp.py clear-cache`. It reads the `wpsc_ajax` nonce from

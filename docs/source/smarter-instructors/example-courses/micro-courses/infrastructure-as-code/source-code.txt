@@ -30,7 +30,7 @@ The Terraform Stack
      - With ``enable_enhanced_security`` on, Calico as the network policy engine, default-deny
        ingress for MariaDB, Redis and the application, and egress from the application limited
        to the database ports.
-     - `aws/terraform/kubernetes/network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__
+     - `aws/terraform/smarter/network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
    * - ``kubernetes_ingress`` and ``kubernetes_cert_manager``
      - Traefik as the ingress controller, its DNS records, and cert-manager for TLS
        certificates, each installed as a Helm release from a values template.
@@ -40,7 +40,7 @@ The Terraform Stack
      - The descheduler, which moves pods to rebalance the cluster's nodes.
      - `aws/terraform/kubernetes_descheduler/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/terraform/kubernetes_descheduler>`__
    * - ``smarter``
-     - Each environment's own resources: certificates, CloudFront, an ECR repository, IAM, S3,
+     - Each environment's own resources: certificates, CloudFront, IAM, S3,
        SES for email, Route53 records, a bastion host, Kubernetes secrets and ingresses.
      - `aws/terraform/smarter/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/terraform/smarter>`__
 
@@ -66,12 +66,12 @@ Terragrunt and Environments
    * - The shared stack
      - The cluster's version, node group sizes, and the AMD64 and Graviton instance types, once
        for every environment.
-     - `aws/stack/stack.hcl <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/stack/stack.hcl>`__,
-       `aws/stack/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/stack>`__
+     - `aws/regions/ca-central-1/stack/stack.hcl <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/regions/ca-central-1/stack/stack.hcl>`__,
+       `aws/regions/ca-central-1/stack/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/regions/ca-central-1/stack>`__
    * - Environments
-     - ``alpha``, ``local`` and ``prod``, each a short ``terragrunt.hcl`` that points at the
-       ``smarter`` module and merges the shared values.
-     - `aws/environments/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/environments>`__
+     - An installation's ``prod`` and ``alpha``, each a short ``terragrunt.hcl`` that points at the
+       ``smarter`` module and merges the region's, the cluster's and the installation's shared values.
+     - `aws/regions/ca-central-1/ubc/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/regions/ca-central-1/ubc>`__
    * - Something to question
      - The remote state sets ``encrypt = false``, and a comment in the root configuration marks
        a known naming problem as a ``FIX NOTE``. Real code has debts, and finding them is part

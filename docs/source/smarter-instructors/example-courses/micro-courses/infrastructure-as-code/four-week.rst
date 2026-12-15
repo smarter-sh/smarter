@@ -6,7 +6,7 @@ A four-week online course on infrastructure as code with Terraform and Terragrun
 builds Smarter's complete AWS environment. It is a real production configuration, not a teaching
 example: an EKS cluster on Spot capacity with the Cluster Autoscaler and roles for service accounts,
 Calico `network policies
-<https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__,
+<https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__,
 Traefik and cert-manager as Helm releases, and a `root configuration
 <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terragrunt.hcl>`__ that refuses
 to run against the wrong AWS account. Smarter itself goes on to manage infrastructure at run time,
@@ -408,7 +408,7 @@ Recommended Texts
   Well-Architected Framework <https://aws.amazon.com/architecture/well-architected/>`__, in week 3.
 - **Reference:** the `Amazon EKS Best Practices Guide
   <https://docs.aws.amazon.com/eks/latest/best-practices/introduction.html>`__.
-- **Smarter documentation:** :doc:`/smarter-platform/cloud-infrastructure`,
+- **Smarter documentation:** :doc:`/smarter-platform/installation/production-deployment`,
   :doc:`/smarter-framework/technologies/aws`, :doc:`/smarter-framework/technologies/infrastructure`
   and :doc:`/smarter-framework/smarter-on-kubernetes`.
 

@@ -318,9 +318,14 @@ class IntegrationSettings(BaseModel):
             raise SmarterConfigurationError(f"social_auth_linkedin_oauth2_secret of type {type(v)} is not a SecretStr.")
         return v
 
-    subsystem_slack_bot_token: Annotated[Optional[SecretStr], HeldBy(*SmarterPodCapabilities.job_logs)] = Field(
+    subsystem_slack_bot_token: Annotated[
+        Optional[SecretStr], HeldBy(*SmarterPodCapabilities.job_logs, *SmarterPodCapabilities.slack_activity)
+    ] = Field(
         None,
-        description="A Slack app's bot token, xoxb-..., which the platform posts its Kubernetes jobs' logs to Slack with. Masked by pydantic SecretStr.",
+        description=(
+            "A Slack app's bot token, xoxb-..., which the platform posts its Kubernetes jobs' logs to Slack with, "
+            "and reads the dashboard's Latest Runtime Activity with. Masked by pydantic SecretStr."
+        ),
         examples=["xoxb-xxxxxxxxxxxx-xxxxxxxxxxxx-xxxxxxxxxxxxxxxxxxxxxxxx"],
         title="Slack Bot Token",
     )
@@ -333,6 +338,10 @@ class IntegrationSettings(BaseModel):
     ``chat:write`` and ``files:write``, and must be a member of the channel. The optional Slack
     bot, the Helm chart's ``slack-bot`` subchart, reads the same token from a Secret of its own,
     ``<appName>-env-slack-bot``, which holds only its two tokens.
+
+    The worker reads the newest messages of :attr:`subsystem_slack_activity_channel` with it too,
+    for the dashboard's Latest Runtime Activity widget, which needs the scopes ``channels:history`` and
+    ``channels:read`` as well. The app never holds it: it reads the messages that the worker cached.
 
     The token is sent only to ``slack.com``. See
     :py:class:`smarter.apps.infrastructure.services.slack.SlackWebApiService`.
@@ -359,6 +368,52 @@ class IntegrationSettings(BaseModel):
         if not isinstance(v, SecretStr):
             raise SmarterConfigurationError(f"slack_bot_token of type {type(v)} is not a SecretStr")
         return v
+
+    subsystem_slack_activity_channel: Optional[str] = Field(
+        None,
+        description=(
+            "The Slack channel, by name, e.g. smarter, or by id, whose newest messages the dashboard's Latest "
+            "Activity widget shows. Empty: the widget is hidden."
+        ),
+        examples=["smarter"],
+        title="Slack Activity Channel",
+    )
+    """
+    The Slack channel whose newest messages the dashboard's Latest Runtime Activity widget shows: ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL``.
+
+    A name, e.g. ``smarter``, with or without its ``#``, or a channel id, e.g. ``C0123456789``. Every
+    few minutes, the worker reads the channel's newest messages with :attr:`subsystem_slack_bot_token`,
+    and caches them for the dashboard. See :mod:`smarter.apps.dashboard.community.slack`. The bot must be
+    a member of the channel, with the scopes ``channels:history``, and ``channels:read`` to find a
+    channel by its name.
+
+    The deploy action sets it to its ``slack-notify-channel``, the channel that the init Job and the
+    nightly backup post to.
+
+    :type: Optional[str]
+    :default: None if it is not set, and the widget is hidden.
+    :raises SmarterConfigurationError: If the value is not a string.
+    """
+
+    @before_field_validator("subsystem_slack_activity_channel")
+    def validate_subsystem_slack_activity_channel(cls, v: Optional[str]) -> Optional[str]:
+        """Validates the `slack_activity_channel` field.
+
+        Args:
+            v (Optional[str]): The channel's name or id.
+        Returns:
+            Optional[str]: The channel's name, without its ``#``, or its id, or None if it is missing or a placeholder.
+        """
+        if v in THE_EMPTY_SET:
+            v = field_default(cls, "subsystem_slack_activity_channel")
+        if is_missing_value(v):
+            return None
+        if not isinstance(v, str):
+            raise SmarterConfigurationError(f"slack_activity_channel of type {type(v)} is not a str.")
+        channel = v.strip().lstrip("#")
+        if not channel:
+            return None
+        return channel
 
     subsystem_slack_app_token: Annotated[Optional[SecretStr], HeldBy()] = Field(
         None,
