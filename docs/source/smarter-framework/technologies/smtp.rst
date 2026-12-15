@@ -32,7 +32,7 @@ be consumed by :doc:`../developer-reference/smarter-settings`.
 ``email-smtp.<AWS_REGION>.amazonaws.com``, and ``SMTP_FROM_EMAIL`` defaults to ``no-reply@`` the
 platform's domain.
 
-Also see :doc:`Cloud infrastructure <../../smarter-platform/cloud-infrastructure>` for configuring
+Also see :doc:`Production Deployment <../../smarter-platform/installation/production-deployment>` for configuring
 AWS Simple Email Service (SES) as your SMTP provider.
 
 Basic Usage

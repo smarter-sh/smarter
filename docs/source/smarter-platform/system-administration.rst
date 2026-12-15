@@ -6,7 +6,7 @@ its data backed up, its accounts, users and API keys, its LLM providers and exte
 its audit trail and its security. Most of it is
 done in the :doc:`web console <system-administration/tools/smarter-web-console>`, the :doc:`Django admin <system-administration/tools/django-admin>`, or with
 the platform's ``manage.py`` commands. For the cluster itself, its sizing, monitoring, pod logs and
-housekeeping, see :doc:`../smarter-framework/smarter-on-kubernetes/operations`.
+housekeeping, see :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
 
 .. toctree::
    :maxdepth: 2

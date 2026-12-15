@@ -444,7 +444,7 @@ Recommended Texts
   2021), and Neal Ford, Mark Richards, Pramod Sadalage and Zhamak Dehghani, *Software
   Architecture: The Hard Parts* (O'Reilly, 2021).
 - **Smarter documentation:** :doc:`/adr`, :doc:`/smarter-framework/smarter-broker-model`,
-  :doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/cloud-infrastructure`,
+  :doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/installation/production-deployment`,
   :doc:`/smarter-platform/system-administration/security` and :doc:`/smarter-framework/smarter-on-kubernetes`.
 
 Further Study

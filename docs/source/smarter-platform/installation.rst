@@ -30,6 +30,14 @@ There are two ways to install Smarter. Choose the one that best suits your needs
    can install, host and support a Kubernetes deployment of Smarter for you. See
    `Smarter Hosting Options <https://blog.smarter.sh/2026/12/12/smarter-hosting-options/>`__.
 
+.. toctree::
+   :hidden:
+
+   prerequisites
+   installation/quick-start
+   installation/production-deployment
+   installation/developer-installation
+
 .. rubric:: Footnotes
 
 .. [#development] Developers who plan to contribute code to The Smarter Project build and run it from source

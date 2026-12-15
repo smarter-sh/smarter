@@ -57,7 +57,7 @@ Beyond the twelve factors, students find:
   records and Kubernetes ingresses.
 - **Zero trust.** Hashed API keys checked on every call, querysets filtered by owner, secrets
   encrypted at rest, `network policies
-  <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__
+  <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
   between pods, outbound plugin calls that `refuse private addresses
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/plugin/safe_http.py>`__,
   and the model itself treated as untrusted, with :doc:`guardrails
@@ -93,7 +93,7 @@ Each course plan lists every file that it uses, factor by factor and principle b
 *Principles in the Source Code*.
 
 **Read.** :doc:`/adr`, :doc:`/smarter-framework/smarter-broker-model`,
-:doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/cloud-infrastructure`,
+:doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/installation/production-deployment`,
 :doc:`/smarter-platform/system-administration/security`, `One Image, Laptop to Production: The Case for Smarter on Docker
 and Kubernetes <https://blog.smarter.sh/2026/04/11/smarter-docker-kubernetes/>`__, `Smarter's
 OpenAPI Contract: One Extensibility Model for Python, Go, React and VS Code

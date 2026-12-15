@@ -42,7 +42,7 @@ overwrite them: the ``overrides/settings.yaml`` file locally, then ``DJANGO_*`` 
 1. AWS Infrastructure Configuration
 -----------------------------------
 
-See :doc:`cloud-infrastructure` for details on configuring the necessary AWS resources using Smarter-supported Terraform modules.
+See :doc:`installation/production-deployment` for details on configuring the necessary AWS resources using Smarter-supported Terraform modules.
 The official Smarter Terraform modules favor simplicity, paradoxically making them conducive to customization.
 You should be able to fork and modify these modules to suit your specific infrastructure requirements.
 
@@ -262,10 +262,9 @@ This Docker image favors simplicity over configurability, hence, there are limit
 8. GitHub Actions Secrets Configuration
 ---------------------------------------
 
-If you intend to use the provided GitHub Actions workflows for CI/CD, you will need to a.) fork the repository, and b.) configure several GitHub Secrets in your repository.
-See :doc:`../smarter-framework/developer-reference/devops/ci-cd` for details on the required secrets and their configuration.
-
-See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/settings/secrets/actions>`_ for the list of currently configured GitHub Secrets in the main Smarter repository.
+To deploy every release automatically, fork smarter-deploy and give it these secrets, as
+:doc:`system-administration/operations/automated-deployments` describes. Those that differ from one
+environment to the next are secrets of the environment's GitHub Environment; the rest are the repository's.
 
 .. list-table:: **GitHub Actions Secrets Reference**
    :header-rows: 1
@@ -273,7 +272,7 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
    * - Secret Name
      - Description
    * - AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-     - The deploy IAM user's access key, with which the workflows push the image and run helm and kubectl in the environment's namespace. No pod receives it where the environment has IAM roles
+     - The deploy IAM user's access key, with which the deploy runs helm and kubectl in the environment's namespace. No pod receives it where the environment has IAM roles
    * - AWS_REGION
      - The AWS region of the environment
    * - AWS_IAM_ROLE_ARN
@@ -284,8 +283,6 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
      - The EKS cluster that the deploy runs helm against
    * - DOCKERHUB_USERNAME, DOCKERHUB_PAT
      - The Docker Hub login of the image-pull Secret. No pod's environment holds them
-   * - FERNET_ENCRYPTION_KEY
-     - The key that encrypts Smarter Secrets in the database. The app, the workers and the init Job hold it
    * - AUTHENTICATION_BACKENDS
      - Django's ``AUTHENTICATION_BACKENDS``, which turn the social sign-ins on
    * - SOCIAL_AUTH_GITHUB_KEY, SOCIAL_AUTH_GITHUB_SECRET, SOCIAL_AUTH_GOOGLE_OAUTH2_KEY, SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET, SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY, SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET
@@ -311,8 +308,9 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
    * - PINECONE_API_KEY
      - (optional) The Pinecone managed vector database's key, bootstrap secret ``pinecone_api_key``
 
-The SMTP credentials and the database's are not GitHub secrets: they are Kubernetes Secrets that smarter-infrastructure
-creates (``aws-ses-config``, ``mysql-smarter``, ``mysql-root``), which the chart and the deploy read.
+The SMTP credentials, the database's and the key that encrypts Smarter Secrets are not GitHub secrets: they are
+Kubernetes Secrets that smarter-infrastructure creates (``aws-ses-config``, ``mysql-smarter``, ``mysql-root``,
+``smarter-fernet-encryption-key``), which the chart and the deploy read.
 
 9. Secrets Management
 ---------------------
@@ -322,8 +320,8 @@ in one place, and each pod receives only the ones that its code uses.
 
 - **GitHub Actions secrets,** in each GitHub environment, for the deploy workflow, as described above.
 - **Kubernetes Secrets that smarter-infrastructure generates** with Terraform: ``mysql-smarter``, ``mysql-root``,
-  ``smarter-admin``, ``smarter-django-secret-key``, ``aws-ses-config``, ``smarter-redis-password`` and
-  ``smarter-redis-users``. The Helm chart reads them when it is installed or upgraded
+  ``smarter-admin``, ``smarter-django-secret-key``, ``smarter-fernet-encryption-key``, ``aws-ses-config``,
+  ``smarter-redis-password`` and ``smarter-redis-users``. The Helm chart reads them when it is installed or upgraded
   (``infrastructureSecrets`` in its ``values.yaml``), so they are never copied into a values file, and the deploy
   action reads some of them with ``.github/actions/k8s-get-secret``. Rotate one by regenerating it in Terraform,
   then deploying.
@@ -357,7 +355,7 @@ Every process logs to its standard output, with Python's logging module, configu
 There are no log files in the pods. ``SMARTER_LOG_LEVEL`` sets the level. On Kubernetes, the Helm chart's Alloy
 collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for six months
 (``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``), where the MCPServer's staff tools search it. See
-:doc:`../smarter-framework/smarter-on-kubernetes/operations`. A second handler streams each request's records,
+:doc:`/smarter-platform/system-administration/operations/operating-at-scale`. A second handler streams each request's records,
 through Redis, to the web console's server logs and to Smarter Chat's sandbox mode.
 
 Smarter additionally provides more granular control over logging for specific application components via waffle
@@ -400,7 +398,7 @@ port 587, but you can configure it to use any SMTP server of your choice.
 
 .. tip::
 
-   Use smarter-infrastructure's Terraform to set up SES (see :doc:`cloud-infrastructure`). It verifies the domain,
+   Use smarter-infrastructure's Terraform to set up SES (see :doc:`installation/production-deployment`). It verifies the domain,
    creates an IAM user whose only permission is ``ses:SendRawEmail``, and writes its SMTP credentials to the
    Kubernetes Secret ``aws-ses-config``, which the Helm chart reads.
 
