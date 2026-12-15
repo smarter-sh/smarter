@@ -7,7 +7,7 @@ which builds Smarter's complete AWS environment: the network, the Kubernetes clu
 certificates and the application's resources. It is a real production configuration, not a teaching
 example: an EKS cluster on Spot capacity with the Cluster Autoscaler and roles for service accounts,
 Calico `network policies
-<https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__,
+<https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__,
 Traefik and cert-manager as Helm releases, and a `root configuration
 <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terragrunt.hcl>`__ that refuses
 to run against the wrong AWS account. Smarter itself goes on to manage infrastructure at run time,
@@ -108,7 +108,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        private subnets, NAT, security groups, Calico network policies with default-deny ingress, IAM
        roles for service accounts, ``allowed_account_ids``, least privilege, and the repository's
        own unencrypted remote state as a finding to fix.
-       :doc:`/smarter-platform/cloud-infrastructure`.
+       :doc:`/smarter-platform/installation/production-deployment`.
    * - 7
      - 45
      - **Lab 3: Plan and price.** Run ``terraform plan`` (or ``terragrunt plan``) for the ``vpc``
@@ -351,7 +351,7 @@ Recommended Texts
 - **Pre-reading:** HashiCorp's `Get Started with AWS
   <https://developer.hashicorp.com/terraform/tutorials/aws-get-started>`__ tutorial.
 - **Reference:** Yevgeniy Brikman, *Terraform: Up & Running* (3rd edition, O'Reilly, 2022).
-- **Smarter documentation:** :doc:`/smarter-platform/cloud-infrastructure`,
+- **Smarter documentation:** :doc:`/smarter-platform/installation/production-deployment`,
   :doc:`/smarter-framework/technologies/aws` and
   :doc:`/smarter-framework/technologies/infrastructure`.
 

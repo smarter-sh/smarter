@@ -7,7 +7,7 @@ for deploying and managing :doc:`AI applications <smarter-resources>` in product
 
 Smarter runs natively on :doc:`Kubernetes <smarter-framework/technologies/kubernetes>` in
 the cloud at :doc:`Amazon Web Services (AWS) <smarter-framework/technologies/aws>`.
-It provides the necessary :doc:`infrastructure <smarter-platform/cloud-infrastructure>` and services to host and manage
+It provides the necessary :doc:`infrastructure <smarter-platform/installation/production-deployment>` and services to host and manage
 :doc:`AI-driven workflows, agents and llmclients <smarter-resources/smarter-llmclient>` that
 are :doc:`securely integrated <smarter-resources/smarter-llmtool>` to
 enterprise data sources and systems.

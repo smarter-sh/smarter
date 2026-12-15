@@ -25,7 +25,6 @@ chose Docker and Kubernetes (AWS EKS) in the first place.
 
    smarter-on-kubernetes/egress-proxy
    smarter-on-kubernetes/llmclient-deploy
-   smarter-on-kubernetes/operations
    smarter-on-kubernetes/slack-bot
    smarter-on-kubernetes/tool-worker
 
@@ -56,7 +55,7 @@ differs.
        at once, in a thread pool of their own (``api.promptThreads``,
        ``SMARTER_PROMPT_THREADS``), and queues the next ones. A HorizontalPodAutoscaler scales
        it on CPU and memory, from ``global.replicaCount`` pods (1 by default, 3 for production; see
-       :doc:`smarter-on-kubernetes/operations`) to 25 (``hpa.*``), and a PodDisruptionBudget lets
+       :doc:`/smarter-platform/system-administration/operations/operating-at-scale`) to 25 (``hpa.*``), and a PodDisruptionBudget lets
        node drains evict only one app pod at a time (``api.podDisruptionBudget``). A deploy
        replaces one app pod at a time, and with more than one pod may stop an old pod before its
        replacement is ready (``api.rollingUpdate``), so that it finishes even when no node has room
@@ -64,7 +63,7 @@ differs.
    * - Operational Celery worker
      - ``smarter-worker``, queue ``default_celery_task_queue``.
      - Deployment ``smarter-worker``, same queue, with its own HorizontalPodAutoscaler, from
-       ``global.replicaCount`` pods (1 by default; see :doc:`smarter-on-kubernetes/operations`).
+       ``global.replicaCount`` pods (1 by default; see :doc:`/smarter-platform/system-administration/operations/operating-at-scale`).
    * - Infrastructure Celery worker
      - ``smarter-worker-infrastructure``, queue ``infrastructure_celery_task_queue``.
      - Deployment ``smarter-worker-infrastructure``, same queue, a fixed number of replicas
@@ -195,7 +194,7 @@ Docker and Kubernetes Compared
      - HorizontalPodAutoscalers for the app and the operational worker; the app's also scales
        on memory, measured against ``api.resources.requests.memory``, and follows
        ``hpa.behavior``. With ``keda.enabled``, every Celery worker scales on its queue's length
-       and its CPU instead (see :doc:`smarter-on-kubernetes/operations`). Pods are stateless; all
+       and its CPU instead (see :doc:`/smarter-platform/system-administration/operations/operating-at-scale`). Pods are stateless; all
        state is in the database, Redis, and the cloud.
    * - Health checks
      - None.
@@ -253,7 +252,7 @@ points at ``/home/smarter_user/data/.kube/config``.
 
 In practice, the infrastructure worker is the pod that changes the cluster: it applies and deletes
 Ingresses, and reads Certificates and Secrets. The permissions that this requires, and how to keep them small, are described in
-:doc:`smarter-on-kubernetes/operations`.
+:doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
 
 Kubernetes, DNS and certificate calls all go through one facade,
 ``smarter.apps.infrastructure.services.infrastructure``, so the cloud is a configuration choice
@@ -276,7 +275,7 @@ deployment depends on. Before the first LLMClient is deployed, the cluster needs
 - A **DNS zone** for the API domain, whose **A record points at the load balancer**. Every LLMClient's
   A record is a copy of it.
 - An **identity** for the pods that can manage that DNS zone and the namespace's Ingresses. See
-  :doc:`smarter-on-kubernetes/operations`.
+  :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
 
 The `Smarter Terraform modules <https://github.com/smarter-sh/smarter-infrastructure>`__ build this
 infrastructure on AWS. See :doc:`Production Deployment <../smarter-platform/installation/production-deployment>`.

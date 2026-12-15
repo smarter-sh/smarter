@@ -30,7 +30,7 @@ installs, at which versions, and every control described here, in the code itsel
 - the image build, the `Dockerfile <https://github.com/smarter-sh/smarter/blob/main/Dockerfile>`__
   and `build.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/build.yml>`__;
 - the network policies, in smarter-infrastructure's
-  `network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__.
+  `network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__.
 
 What Smarter depends on
 -----------------------
@@ -109,8 +109,8 @@ What protects against it today
   ``Makefile``, with the reason, until the package is upgraded past it. So, for a time, is one that
   does reach Smarter but has no fixed release to upgrade to; its reason says so, and it is removed as
   soon as a fix ships.
-- **Image scanning.** Each environment's ECR repository scans every pushed image for known
-  vulnerabilities.
+- **Image scanning.** Every cluster pulls the release's one image from Docker Hub through its own
+  Amazon ECR pull-through cache, which scans each image it stores for known vulnerabilities.
 - **A signed Helm chart and a signed image.** Each release's chart and Docker image are signed with
   Cosign, with the same key, and each signature is recorded in Sigstore's public transparency log.
   Artifact Hub shows the chart's signature and the public key. See `Verifying a release`_.
