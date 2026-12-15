@@ -281,6 +281,34 @@ jobs:
       # value through env: is the safe habit.
       #
       # ----- UNCOMMENT FROM HERE -----
+      - name: Validate AI suggestions
+        id: validate_ai
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          AI_RESPONSE: ${{ steps.ai.outputs.response }}
+        run: |
+          VALIDATED=""
+          while IFS= read -r suggestion; do
+            [ -z "$suggestion" ] && continue
+            if printf '%s\n' "$suggestion" | npx --no-install commitlint --default-ignores false >/dev/null 2>&1; then
+              VALIDATED+="$suggestion"$'\n'
+            else
+              echo "Rejected an invalid AI suggestion."
+            fi
+          done <<< "$AI_RESPONSE"
+
+          if [ -z "$VALIDATED" ]; then
+            VALIDATED="No validated AI suggestions available."
+          fi
+
+          DELIMITER="AI_$(openssl rand -hex 8)"
+          {
+            echo "response<<$DELIMITER"
+            printf '%s\n' "$VALIDATED"
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Comment on the pull request
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
@@ -289,7 +317,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
-          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+          AI_SUGGESTIONS: ${{ steps.validate_ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # --edit-last --create-if-none keeps one comment per pull request: the
         # first failure creates it, and each later failing push edits it, so
