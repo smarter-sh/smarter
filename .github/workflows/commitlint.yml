@@ -71,11 +71,11 @@ jobs:
     # Un-comment the three lines below. "permissions:" must line up with
     # "runs-on:" above.
     #
-    # ----- UNCOMMENT FROM HERE -----
+
     permissions:
       contents: read
       pull-requests: write
-    # ----- UNCOMMENT TO HERE -----
+  
     #
     # Note: a pull request from a fork to another repository never gets write
     # access, whatever this block says. That is GitHub protecting the
