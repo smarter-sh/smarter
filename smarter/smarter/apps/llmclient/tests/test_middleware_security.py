@@ -66,11 +66,16 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
         return response
 
     def public_ip(self, last_octet: int) -> str:
-        """Return a public ip, whose probe count is deleted after the test."""
+        """Return a public ip, whose probe count, strikes and hold are deleted before and after the test."""
         ip = f"8.8.4.{last_octet}"
-        throttle_key = self.middleware.probe_throttle.get_throttle_key(ip)
-        cache.delete(throttle_key)
-        self.addCleanup(cache.delete, throttle_key)
+        probe_throttle = self.middleware.probe_throttle
+        keys = [
+            probe_throttle.get_throttle_key(ip),
+            probe_throttle.get_strikes_key(ip),
+            probe_throttle.get_hold_key(ip),
+        ]
+        cache.delete_many(keys)
+        self.addCleanup(cache.delete_many, keys)
         return ip
 
     def test_the_deployed_hosts_paths_pass(self):
@@ -103,10 +108,15 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
                 response = self.rejected("/.env", ip=ip)
             self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
 
-        # throttled: even a path that isn't sensitive gets the 429.
+        # throttled: the next sensitive path gets the 429.
         response = self.rejected("/wp-json/", ip=ip)
         self.assertEqual(response.status_code, HTTPStatus.TOO_MANY_REQUESTS)
         self.assertEqual(response["Retry-After"], str(self.middleware.probe_throttle.THROTTLE_TIMEOUT))
+
+        # a path that isn't sensitive gets the host's ordinary 400, not the 429 (issue #1280).
+        with self.assertLogs(MODULE, level="WARNING"):
+            response = self.rejected("/no-such-page/", ip=ip)
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
 
     def test_other_rejected_paths_are_not_counted(self):
         """A rejected path that isn't sensitive, e.g. a mistyped one, counts toward no throttle."""

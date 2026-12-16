@@ -143,7 +143,9 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
   Set your own prices, and those of other models, in the Django admin's LLM prices, without
   markup or with yours. A price that you change there becomes yours, and the checker never
   changes it. To hand a price back to the checker, choose its source, *Smarter LLM Price Checker*,
-  and give it the provider's pricing page.
+  and give it the provider's pricing page. On Kubernetes, with the egress proxy enforcing its
+  allowlist, the Helm chart's ``egressProxy.allowedDomains`` lists the catalog's pricing pages; add
+  the host of any other page you give the checker, or it can't fetch it.
 
 - **LLMHost compute** is charged hourly, by Celery Beat, at the compute's ``price_per_hour`` for
   each of its ready nodes. A compute without a price is not charged.
