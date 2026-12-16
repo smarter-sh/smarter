@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 22:41+0000\n"
+"POT-Creation-Date: 2026-12-16 22:28+0000\n"
 "PO-Revision-Date: 2026-10-16 19:22+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: English\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #. Translators: the tab of the Console that shows which budget stops a prompt first.
-#. Translators: used in packages/smarter-account-reports/src/BudgetReports.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-budget-list/src/App.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-deployment/src/components/SecureUrl.tsx, packages/smarter-proxy-list/src/App.tsx, packages/smarter-workbench/src/components/Console/Component.tsx, packages/smarter-workbench/src/components/WorkbenchTour/steps.ts, packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/BudgetReports.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-budget-list/src/App.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-deployment/src/components/SecureUrl.tsx, packages/smarter-proxy-list/src/App.tsx, packages/smarter-workbench/src/components/Console/Component.tsx, packages/smarter-workbench/src/components/WorkbenchTour/steps.ts
 msgid "Budgets"
 msgstr ""
 
@@ -1222,7 +1222,7 @@ msgstr ""
 msgid "Skipped"
 msgstr ""
 
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-custom-domain-list/src/components/StatusBar/VerificationBadge.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
+#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-custom-domain-list/src/components/StatusBar/VerificationBadge.tsx, packages/smarter-dashboard/src/components/SlackActivity/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
 msgid "Failed"
 msgstr ""
 
@@ -2388,7 +2388,7 @@ msgid ""
 "nothing does."
 msgstr ""
 
-#. Translators: used in packages/smarter-common/src/components/Diagrams/Diagram.tsx, packages/smarter-common/src/components/Loading/Component.tsx, packages/smarter-common/src/components/ResourceDetail/Component.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-console/src/App.tsx, packages/smarter-console/src/components/SharingMap.tsx, packages/smarter-console/src/components/UserAccounts.tsx, packages/smarter-console/src/routes/AccountPage.tsx, packages/smarter-console/src/routes/AddAccountsPage.tsx, packages/smarter-console/src/routes/AddUsersPage.tsx, packages/smarter-console/src/routes/PasswordResetPage.tsx, packages/smarter-console/src/routes/RouteError.tsx, packages/smarter-console/src/routes/UsersPage.tsx
+#. Translators: used in packages/smarter-common/src/components/Diagrams/Diagram.tsx, packages/smarter-common/src/components/Loading/Component.tsx, packages/smarter-common/src/components/ResourceDetail/Component.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-console/src/App.tsx, packages/smarter-console/src/components/SharingMap.tsx, packages/smarter-console/src/components/UserAccounts.tsx, packages/smarter-console/src/components/UserPermissionMap.tsx, packages/smarter-console/src/routes/AccountPage.tsx, packages/smarter-console/src/routes/AddAccountsPage.tsx, packages/smarter-console/src/routes/AddUsersPage.tsx, packages/smarter-console/src/routes/PasswordResetPage.tsx, packages/smarter-console/src/routes/RouteError.tsx, packages/smarter-console/src/routes/UsersPage.tsx
 msgid "Loading..."
 msgstr ""
 
@@ -4210,7 +4210,7 @@ msgstr ""
 msgid "Can't use its resources"
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/components/SharingMap.tsx
+#. Translators: used in packages/smarter-console/src/components/SharingMap.tsx, packages/smarter-console/src/components/UserPermissionMap.tsx
 msgid "%(count)s more account"
 msgid_plural "%(count)s more accounts"
 msgstr[0] ""
@@ -4276,7 +4276,7 @@ msgstr ""
 msgid "What these settings do"
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/components/SharingMap.tsx
+#. Translators: used in packages/smarter-console/src/components/SharingMap.tsx, packages/smarter-console/src/components/UserPermissionMap.tsx
 msgid "Preview: not saved yet"
 msgstr ""
 
@@ -4436,6 +4436,175 @@ msgid ""
 "the platform's unit tests run."
 msgstr ""
 
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Use their own resources"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Use resources shared with them"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Manage everyone's resources"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Add and change users"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Change the accounts under theirs"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Open the Django admin site"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Read and change everything"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "every account"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "accounts that you can't see"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "As a superuser"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "As staff"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "As a superuser, in every account"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "As staff, in %(accounts)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "As Account admin, in %(accounts)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "From %(accounts)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "In %(accounts)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Needs Account admin, or the Staff role"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Needs the Staff role"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Needs the Superuser role"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "No account is under theirs"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "No other account shares with theirs"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Blocked: they can't sign in"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Manages everything: superuser"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Manages every resource: staff"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Manages every resource: Account admin"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Member: manages their own resources"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Test user. %(status)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Inactive account. %(status)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "%(count)s account that you can't see"
+msgid_plural "%(count)s accounts that you can't see"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "They belong to it too"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "No account"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "They belong to none"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Role: User"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Role: Staff"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Role: Superuser"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Can sign in"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Can't sign in: not active"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "Their accounts"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "What they can do"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid "What these permissions do"
+msgstr ""
+
+#. Translators: used in packages/smarter-console/src/components/UserPermissionMap.tsx
+msgid ""
+"The user's accounts, their role and their switches flow into what they can "
+"do. It follows the form, including the settings of the account below, before "
+"anything is saved."
+msgstr ""
+
 #. Translators: used in packages/smarter-console/src/lib/account.ts
 msgid "Your session has expired. Reload the page, and try again."
 msgstr ""
@@ -4557,7 +4726,7 @@ msgid "token access authentication unused"
 msgstr ""
 
 #. Translators: the tab of the Console that shows what the LLMClient's guardrails do to a prompt.
-#. Translators: used in packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-guardrail-list/src/App.tsx, packages/smarter-guardrail-reports/src/components/GuardrailSummary.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/GettingStarted.tsx, packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-proxy-list/src/App.tsx, packages/smarter-workbench/src/components/Console/Component.tsx, packages/smarter-workbench/src/components/WorkbenchTour/steps.ts, packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+#. Translators: used in packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-guardrail-list/src/App.tsx, packages/smarter-guardrail-reports/src/components/GuardrailSummary.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/GettingStarted.tsx, packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-proxy-list/src/App.tsx, packages/smarter-workbench/src/components/Console/Component.tsx, packages/smarter-workbench/src/components/WorkbenchTour/steps.ts
 msgid "Guardrails"
 msgstr ""
 
@@ -4633,7 +4802,7 @@ msgstr ""
 msgid "dns url website hostname"
 msgstr ""
 
-#. Translators: used in packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-extension-console/src/components/ExtensionList.tsx, packages/smarter-extension-console/src/components/ExtensionPage.tsx, packages/smarter-llmclient-architecture/src/components/GettingStarted.tsx, packages/smarter-llmtool-list/src/App.tsx, packages/smarter.sh-widgets/src/components/Extensions/Component.tsx, packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+#. Translators: used in packages/smarter-console/src/lib/reports.ts, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-extension-console/src/components/ExtensionList.tsx, packages/smarter-extension-console/src/components/ExtensionPage.tsx, packages/smarter-llmclient-architecture/src/components/GettingStarted.tsx, packages/smarter-llmtool-list/src/App.tsx, packages/smarter.sh-widgets/src/components/Extensions/Component.tsx
 msgid "Extensions"
 msgstr ""
 
@@ -5510,6 +5679,38 @@ msgstr ""
 msgid "Delete: Delete this custom domain"
 msgstr ""
 
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "Latest Releases"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "New releases of Smarter, from its blog"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "Failed to load the latest releases: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "Latest Blog Posts"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "Tutorials and articles from the Smarter blog"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "Failed to load the latest blog posts: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "New"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/BlogPosts/Component.tsx
+msgid "Read the blog"
+msgstr ""
+
 #. Translators: used in packages/smarter-dashboard/src/components/BudgetAlerts/Component.tsx
 msgid ""
 "Budget %(budget)s on %(resource)s has spent %(percent)s of its hourly limit "
@@ -5562,6 +5763,24 @@ msgstr ""
 
 #. Translators: used in packages/smarter-dashboard/src/components/BudgetVsActual/Chart.tsx
 msgid "%(label)s: %(amount)s of %(amount2)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/CommunityNews/Component.tsx, packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx
+msgid "The Smarter Project"
+msgstr ""
+
+#. Translators: a headline. %(span)s is its highlighted last words, translated separately.
+#. Translators: used in packages/smarter-dashboard/src/components/CommunityNews/Component.tsx
+msgid "Activity in the %(span)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/CommunityNews/Component.tsx
+msgid "Smarter Ecosystem"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/CommunityNews/Component.tsx
+msgid ""
+"New articles, releases and platform run-time activities, as they happen."
 msgstr ""
 
 #. Translators: used in packages/smarter-dashboard/src/components/DownloadNpm/Component.tsx
@@ -5850,6 +6069,34 @@ msgstr ""
 #. Translators: a caption under a percentage, e.g. "75%" over "healthy": the share of health checks that pass.
 #. Translators: used in packages/smarter-dashboard/src/components/ServiceHealth/HealthRing.tsx
 msgid "healthy"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "Passed"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "Warning"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "Failed to load the latest activity: %(error)s"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "The newest posts in #%(channel)s on Slack"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "The newest posts in the project's Slack channel"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "Join the Slack workspace"
+msgstr ""
+
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+msgid "Latest Runtime Activity"
 msgstr ""
 
 #. Translators: used in packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx
@@ -8599,10 +8846,6 @@ msgstr ""
 msgid ""
 "For an internal tool, or a server-to-server integration, keep the key on "
 "your server, and call this url from there."
-msgstr ""
-
-#. Translators: used in packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx
-msgid "The Smarter Project"
 msgstr ""
 
 #. Translators: used in packages/smarter-llmclient-deployment/src/components/SmarterProject.tsx
@@ -13998,19 +14241,19 @@ msgid "Quick Start with Docker Compose"
 msgstr ""
 
 #. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
-msgid "Your cluster"
+msgid "Your Linux server"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
+msgid "Docker Compose on a virtual server"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
+msgid "Your Kubernetes"
 msgstr ""
 
 #. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
 msgid "The official Helm chart"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
-msgid "Your AWS cloud"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
-msgid "The official Terraform modules"
 msgstr ""
 
 #. Translators: used in packages/smarter.sh-widgets/src/components/SelfHost/Component.tsx
@@ -14089,6 +14332,72 @@ msgid "secret.yaml"
 msgstr ""
 
 #. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Guardrail Diagrams"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid ""
+"See the guardrails that check a prompt, in order, and try them on a text of "
+"your own"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Accounts and Users"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid ""
+"Add accounts and users in the web console, one at a time or from a "
+"spreadsheet"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Usage Reports"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid ""
+"See what every LLMClient, API key, tool and provider costs, and who used it"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Proxy Guardrails"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid ""
+"Screen the prompts and answers of any LLM provider's API with guardrails"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Scoped API Keys"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Give a team an API key for one resource, with its own usage and budget"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Smarter Proxy"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid ""
+"One checkpoint between your AI applications and every LLM provider, on your "
+"own domain"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid "Apply From GitHub"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
+msgid ""
+"Apply a whole repository of manifests, with an owners.yaml that says who "
+"owns what"
+msgstr ""
+
+#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
 msgid ""
 "Let an LLMClient search its own documents, as a tool, for answers grounded "
 "in them"
@@ -14110,66 +14419,6 @@ msgstr ""
 msgid ""
 "Nest accounts, e.g. a school's classes, share resources down them, and name "
 "account admins"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "New Web Console"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid ""
-"A faster, single-page web console, with a guided tour and onboarding hints"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "Slack Bot"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "Answer questions in your Slack workspace with any deployed LLMClient"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "Languages"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "Use the web console in English, Spanish, French or Brazilian Portuguese"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid ""
-"Install signed, third-party LLM tools from the Smarter Extension registry"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid ""
-"Ask any MCP client about The Smarter Project, from its own code, docs and "
-"blog"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid ""
-"Cap the tokens or cost of any resource, user or account, with a Budget "
-"manifest"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "Self-Hosted LLMs"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid ""
-"Run open-weight LLMs on your own Kubernetes cluster, with an LLMHost manifest"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid ""
-"Govern what goes into and comes out of an LLMClient, declared in its manifest"
-msgstr ""
-
-#. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
-msgid "Connect an LLMClient to any remote MCP server's tools"
 msgstr ""
 
 #. Translators: used in packages/smarter.sh-widgets/src/components/WhatsNew/Component.tsx
