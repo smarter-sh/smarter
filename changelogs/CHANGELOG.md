@@ -3,3 +3,17 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
+
+
+
+## [1.8.3](https://github.com/smarter-sh/smarter/compare/v1.8.2...v1.8.3) (2026-12-16)
+
+### Bug Fixes
+
+* **deploy:** sign helm in to Docker Hub before pulling bitnami charts ([67bd951](https://github.com/smarter-sh/smarter/commit/67bd951f72dd8e7a7eb645506ec00ea178c3f2ba))
+
+# Change Log
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
