@@ -325,7 +325,7 @@ are never touched. To see what it would delete, run:
    python manage.py delete_orphan_dns_records --dry-run
 
 Neither undeploying nor deleting removes the **custom host's** A record and Ingress. See
-:doc:`operations` for how to find and remove them.
+:doc:`/smarter-platform/system-administration/operations` for how to find and remove them.
 
 
 Configuration

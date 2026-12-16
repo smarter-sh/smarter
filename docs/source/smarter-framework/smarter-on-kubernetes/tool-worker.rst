@@ -48,10 +48,10 @@ What the Chart Deploys
 ``workerTools.enabled`` adds:
 
 - the Deployment ``smarter-worker-tools``, ``global.replicaCount`` pods (1 by default, see
-  :doc:`operations`), each
+  :doc:`/smarter-platform/system-administration/operations`), each
   running ``workerTools.concurrency`` calls at once (4 by default), in threads of one process with
   ``workerTools.pool: threads``, the default, or each in a process of its own with ``prefork`` (see
-  :doc:`operations`), on the queue
+  :doc:`/smarter-platform/system-administration/operations`), on the queue
   ``SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE``. It runs without task events (no ``-E``), which would
   copy each call's arguments to Celery's events stream, and without the init container that waits for
   the database;
