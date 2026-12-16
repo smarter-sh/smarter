@@ -356,18 +356,44 @@ runs:
     # release (git describe then finds the merged alpha tag), or before Build
     # has pushed the new version. The pull-through cache holds a tag only after
     # its first pull, so the image is looked for on Docker Hub.
+    #
+    # It signs in with the Docker Hub PAT when there is one: Docker Hub can
+    # refuse an anonymous token to a GitHub runner (401 from auth.docker.io)
+    # while the image is there. The sign-in goes to a docker config of its
+    # own, deleted afterwards, so no later step holds the PAT. Docker's own
+    # error is printed, so that a refused sign-in doesn't read as a missing
+    # image, and a failure is retried, since Docker Hub's errors are often
+    # momentary.
     - name: Verify Docker image exists on Docker Hub
       id: verify-docker-image
       shell: bash
       run: |-
-        if ! docker buildx imagetools inspect "docker.io/${DOCKERHUB_IMAGE}:${IMAGE_TAG}" > /dev/null; then
-          echo "::error::Image ${DOCKERHUB_IMAGE}:${IMAGE_TAG} is not on Docker Hub. Run the Build workflow for this release first."
-          exit 1
+        export DOCKER_CONFIG="$(mktemp -d)"
+        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+        if [ -n "${DOCKERHUB_PAT}" ] && [ -n "${DOCKERHUB_USERNAME}" ]; then
+          if ! printf '%s' "${DOCKERHUB_PAT}" | docker login docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin > /dev/null; then
+            echo "::warning::Docker Hub refused the PAT, so the image is looked for anonymously."
+          fi
         fi
-        echo "Found ${DOCKERHUB_IMAGE}:${IMAGE_TAG} on Docker Hub."
+        for attempt in 1 2 3; do
+          if output="$(docker buildx imagetools inspect "docker.io/${DOCKERHUB_IMAGE}:${IMAGE_TAG}" 2>&1 > /dev/null)"; then
+            echo "Found ${DOCKERHUB_IMAGE}:${IMAGE_TAG} on Docker Hub."
+            exit 0
+          fi
+          echo "Attempt ${attempt}: ${output}"
+          sleep $((attempt * 10))
+        done
+        if grep -qiE 'not found|manifest unknown' <<< "${output}"; then
+          echo "::error::Image ${DOCKERHUB_IMAGE}:${IMAGE_TAG} is not on Docker Hub. Run the Build workflow for this release first."
+        else
+          echo "::error::Could not check Docker Hub for ${DOCKERHUB_IMAGE}:${IMAGE_TAG}: ${output}"
+        fi
+        exit 1
       env:
         DOCKERHUB_IMAGE: ${{ inputs.dockerhub-image }}
         IMAGE_TAG: ${{ inputs.dockerhub-tag }}
+        DOCKERHUB_USERNAME: ${{ inputs.dockerhub-username }}
+        DOCKERHUB_PAT: ${{ inputs.dockerhub-pat }}
 
     # extract the mysql configuration from the Kubernetes secret.
     # these will be set as environment variables for the Helm deployment
