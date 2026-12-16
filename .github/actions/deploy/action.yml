@@ -645,10 +645,23 @@ runs:
         tar -zxvf helm-v3.14.2-linux-amd64.tar.gz
         sudo mv linux-amd64/helm /usr/local/bin/helm
 
+    # The bitnami charts are served from Docker Hub
+    # (oci://registry-1.docker.io/bitnamicharts), which can refuse an anonymous
+    # token to a GitHub runner (401 from auth.docker.io), as in Verify Docker
+    # image exists on Docker Hub. Helm signs in with the Docker Hub PAT when
+    # there is one, into a registry config of its own, deleted afterwards, so
+    # no later step holds the PAT.
     - name: Update Helm charts
       id: helm-update
       shell: bash
       run: |-
+        export HELM_REGISTRY_CONFIG="$(mktemp -d)/config.json"
+        trap 'rm -rf "$(dirname "$HELM_REGISTRY_CONFIG")"' EXIT
+        if [ -n "${DOCKERHUB_PAT}" ] && [ -n "${DOCKERHUB_USERNAME}" ]; then
+          if ! printf '%s' "${DOCKERHUB_PAT}" | helm registry login registry-1.docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin > /dev/null; then
+            echo "::warning::Docker Hub refused the PAT, so the bitnami charts are pulled anonymously."
+          fi
+        fi
         cd helm/charts/smarter
         helm repo add bitnami https://charts.bitnami.com/bitnami
         helm repo add grafana https://grafana.github.io/helm-charts
@@ -660,6 +673,9 @@ runs:
         helm repo update
         helm dependency update
         helm dependency build
+      env:
+        DOCKERHUB_USERNAME: ${{ inputs.dockerhub-username }}
+        DOCKERHUB_PAT: ${{ inputs.dockerhub-pat }}
 
     # Deploy the application to Kubernetes using Helm
     - name: Deploy
