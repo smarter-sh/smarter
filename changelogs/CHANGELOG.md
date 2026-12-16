@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.8.2](https://github.com/smarter-sh/smarter/compare/v1.8.1...v1.8.2) (2026-12-16)
+
+### Bug Fixes
+
+* **deploy:** sign in to Docker Hub before checking for the image ([f63b43c](https://github.com/smarter-sh/smarter/commit/f63b43c7db554d310fa282fce5d822845cf13fd7))
+
 ## [1.8.1](https://github.com/smarter-sh/smarter/compare/v1.8.0...v1.8.1) (2026-12-16)
 
 ### Bug Fixes
