@@ -641,6 +641,13 @@ egressProxy:
     - status.openai.com
     - status.claude.com
     - status.mistral.ai
+    # the LLM Price Checker's pricing pages: the source pages of
+    # smarter/smarter/apps/account/data/llm_prices.yaml, which a test keeps in step (#1284).
+    # -------------------------------------------
+    - developers.openai.com
+    - platform.claude.com
+    - www.together.ai
+    - dev.meta.ai
     # social sign-in
     # -------------------------------------------
     - accounts.google.com
