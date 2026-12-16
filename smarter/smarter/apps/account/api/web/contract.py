@@ -18,7 +18,8 @@ The Account page changes an account, an :class:`AccountDetail`: see :mod:`smarte
 The page draws what the account's sharing results in, a :class:`SharingMap`: see
 :mod:`smarter.apps.account.api.web.sharing_map`.
 The Users page finds users with :class:`FoundUsers`, and changes one, a :class:`UserDetail`: see
-:mod:`smarter.apps.account.api.web.user_editor`.
+:mod:`smarter.apps.account.api.web.user_editor`. It draws what the user's permissions result in, a
+:class:`UserPermissionMap`: see :mod:`smarter.apps.account.api.web.user_permission_map`.
 
 The models are part of the console's schema, ``console-session.schema.json``: see
 :func:`smarter.apps.api.web.session.contract.contract_schema`.
@@ -377,6 +378,84 @@ class SharingMap(ConsoleSessionModel):
     used_by: SharingSide = Field(..., description="Which accounts can use the account's resources.")
 
 
+class PermissionScope(ConsoleSessionModel):
+    """The accounts in which a user has a permission."""
+
+    is_everywhere: bool = Field(..., description="Whether it is every account on the platform: a superuser's.")
+    accounts: list[NewUserAccount] = Field(
+        ..., description="The first of the accounts that the signed-in user may know of, at most 5."
+    )
+    more: int = Field(..., description="How many more there are that the signed-in user may know of.")
+    has_hidden: bool = Field(..., description="Whether there are others, that the signed-in user may not know of.")
+
+
+class UserPermission(ConsoleSessionModel):
+    """One thing that a user may, or may not, do, in the diagram of their permissions."""
+
+    kind: Literal[
+        "own_resources",
+        "shared_resources",
+        "manage_resources",
+        "manage_users",
+        "manage_accounts",
+        "django_admin",
+        "everything",
+    ] = Field(
+        ...,
+        description=(
+            "What it is: use their own resources, use those that other accounts share with theirs, manage every "
+            "resource of an account, add and change users, change the settings of the accounts under theirs, open the "
+            "Django admin site, or read and change everything."
+        ),
+    )
+    state: Literal["granted", "blocked", "denied"] = Field(
+        ...,
+        description="Granted; blocked, because the user may not sign in; or denied, by their role and switches.",
+    )
+    reason: Literal[
+        "member",
+        "superuser",
+        "staff",
+        "account_admin",
+        "inactive",
+        "none",
+        "needs_admin",
+        "needs_staff",
+        "needs_superuser",
+    ] = Field(
+        ...,
+        description=(
+            "Why: what grants it (member, superuser, staff, account_admin), what blocks it (inactive), or what "
+            "denies it: nothing to grant (none), or the setting that it needs (needs_admin, needs_staff, "
+            "needs_superuser)."
+        ),
+    )
+    scope: PermissionScope = Field(..., description="The accounts where it is granted, or would be.")
+
+
+class PermissionAccount(ConsoleSessionModel):
+    """An account that a user belongs to, in the diagram of their permissions."""
+
+    account_number: str = Field(..., description="The account number, e.g. 1234-5678-9012.")
+    name: str = Field(..., description="The company name.")
+    is_shown: bool = Field(..., description="Whether it is the account whose settings the form has.")
+    is_active: bool = Field(..., description="Whether the account is active.")
+    administers: Literal["superuser", "staff", "account_admin", "no"] = Field(
+        ..., description="Whether the user manages every resource in it, and why: their role, or Account admin."
+    )
+    is_test: bool = Field(..., description="Whether the user is a test user in it.")
+
+
+class UserPermissionMap(ConsoleSessionModel):
+    """The response of ``GET /api/web/account/user-permission-map/``: what a user's permission settings result in."""
+
+    accounts: list[PermissionAccount] = Field(
+        ..., description="The accounts that the user belongs to, of those that the signed-in user administers, by name."
+    )
+    hidden_accounts: int = Field(..., description="How many other accounts the user belongs to.")
+    permissions: list[UserPermission] = Field(..., description="What the user may and may not do, one of each kind.")
+
+
 class ExistingUser(ConsoleSessionModel):
     """A user's values, as the Users page's form has them.
 
@@ -545,6 +624,7 @@ RESPONSE_MODELS = (
     SharedResourcesInUse,
     SharingMap,
     UserDetail,
+    UserPermissionMap,
 )
 """What the views send, besides the console session."""
 
@@ -576,6 +656,8 @@ __all__ = [
     "NewUsersResponse",
     "OwnedResourceCount",
     "PasswordResetRequest",
+    "PermissionAccount",
+    "PermissionScope",
     "REQUEST_MODELS",
     "RESPONSE_MODELS",
     "Region",
@@ -591,4 +673,6 @@ __all__ = [
     "SignUpRequest",
     "UserAccount",
     "UserDetail",
+    "UserPermission",
+    "UserPermissionMap",
 ]

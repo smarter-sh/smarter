@@ -237,6 +237,11 @@ whole form, and the messages of each field, which the console shows beside it.
        the account would delete, or says why they can't be removed; ``POST`` adds them to an account, or removes them, and
        answers with the user. Removing someone who owns anything there is refused without ``deleteOwned``. See
        :ref:`Adding a user to an account, and removing them <user-accounts>`.
+   * - ``user-permission-map/``
+     - The permissions diagram of the Users page: ``GET`` with ``user``, ``account`` and the form's ``role``,
+       ``isActive``, ``isAccountAdmin`` and ``isTest`` answers with the user's accounts, whether they manage every
+       resource in each, and what they may and may not do, and why. Nothing is saved. Settings that the user couldn't
+       save get a 400, and accounts that they can't open aren't named. See :ref:`The Users page <users-page>`.
    * - ``find-users/``
      - The users that the Users page suggests as the user types: ``POST`` with ``text`` answers with at most 20 whose
        name, username or email address matches. It saves nothing, and is a ``POST`` so that names and addresses stay out
