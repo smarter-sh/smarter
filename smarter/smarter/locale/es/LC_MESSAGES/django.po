@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 22:41+0000\n"
+"POT-Creation-Date: 2026-12-16 22:28+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -82,6 +82,7 @@ msgstr "Otra cuenta tiene este nombre de empresa."
 #: smarter/apps/account/api/web/account_editor.py
 #: smarter/apps/account/api/web/sharing_map.py
 #: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/account/api/web/user_permission_map.py
 msgid "You can't change some of these values."
 msgstr "Usted no puede cambiar algunos de estos valores."
 
@@ -104,6 +105,7 @@ msgstr "Solo el personal puede cambiar cuentas."
 #: smarter/apps/account/api/web/new_users.py
 #: smarter/apps/account/api/web/user_accounts.py
 #: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/account/api/web/user_permission_map.py
 msgid "Invalid request."
 msgstr "Solicitud no válida."
 
@@ -336,6 +338,7 @@ msgstr "Algo más usa los recursos del usuario en esta cuenta."
 
 #: smarter/apps/account/api/web/user_accounts.py
 #: smarter/apps/account/api/web/user_editor.py
+#: smarter/apps/account/api/web/user_permission_map.py
 msgid "Only staff can change users."
 msgstr "Solo el personal puede cambiar usuarios."
 

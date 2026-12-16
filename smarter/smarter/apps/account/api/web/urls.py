@@ -5,7 +5,7 @@ These are mounted at ``/api/web/account/``. The Budget list page's React app cal
 ``/api/web/account/budget/``, the Apply page the ones under ``/api/web/account/repository-apply/``, the
 Account and Users pages ``/api/web/account/account-editor/``, ``/api/web/account/shared-in-use/``,
 ``/api/web/account/sharing-map/``, ``/api/web/account/user-editor/``,
-``/api/web/account/user-accounts/`` and
+``/api/web/account/user-accounts/``, ``/api/web/account/user-permission-map/`` and
 ``/api/web/account/find-users/``, the pages that add accounts and users ``/api/web/account/new-accounts/`` and
 ``/api/web/account/new-users/``, all four ``/api/web/account/administered-accounts/`` and
 ``/api/web/account/regions/``, the Reports
@@ -45,6 +45,7 @@ from smarter.apps.account.api.web.repository_apply import (
 from smarter.apps.account.api.web.sharing_map import SharingMapView
 from smarter.apps.account.api.web.user_accounts import UserAccountsView
 from smarter.apps.account.api.web.user_editor import FindUsersView, UserEditorView
+from smarter.apps.account.api.web.user_permission_map import UserPermissionMapView
 from smarter.apps.account.api.web.user_profiles import (
     UserProfileSelectView,
     UserProfilesView,
@@ -106,6 +107,7 @@ class AccountApiWebReverseNames:
     sharing_map = to_snake_case(SharingMapView.__name__)
     user_editor = to_snake_case(UserEditorView.__name__)
     user_accounts = to_snake_case(UserAccountsView.__name__)
+    user_permission_map = to_snake_case(UserPermissionMapView.__name__)
     find_users = to_snake_case(FindUsersView.__name__)
     administered_accounts = to_snake_case(AdministeredAccountsView.__name__)
     new_accounts = to_snake_case(NewAccountsView.__name__)
@@ -155,9 +157,14 @@ urlpatterns = [
     path("shared-in-use/", SharedInUseView.as_view(), name=AccountApiWebReverseNames.shared_in_use),
     # the Add New Account page's too: see smarter.apps.account.api.web.sharing_map.
     path("sharing-map/", SharingMapView.as_view(), name=AccountApiWebReverseNames.sharing_map),
-    # the Users page's: see smarter.apps.account.api.web.user_editor and user_accounts.
+    # the Users page's: see smarter.apps.account.api.web.user_editor, user_accounts and user_permission_map.
     path("user-editor/", UserEditorView.as_view(), name=AccountApiWebReverseNames.user_editor),
     path("user-accounts/", UserAccountsView.as_view(), name=AccountApiWebReverseNames.user_accounts),
+    path(
+        "user-permission-map/",
+        UserPermissionMapView.as_view(),
+        name=AccountApiWebReverseNames.user_permission_map,
+    ),
     path("find-users/", FindUsersView.as_view(), name=AccountApiWebReverseNames.find_users),
     # the accounts that the pages above and below suggest: see smarter.apps.account.api.web.administered_accounts.
     path(
