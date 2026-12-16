@@ -114,6 +114,16 @@ The fields are those of :ref:`The Add New User page <add-users-page>`, with thes
 - **Language of the emails**, **Account admin** and **Test user** are the user's in one account. For a user of several,
   choose **Show settings** beside an account to see and change them there.
 
+Under **Permissions**, a diagram shows what the user's settings add up to. On the left are the accounts that they belong
+to, with the one whose settings the form shows outlined, and whether they manage every resource in each: as staff, as a
+superuser, or as Account admin of that account alone. In the middle are their role and whether they can sign in. On the
+right is what that lets them do: use their own resources and those that other accounts share with theirs, manage
+everyone's resources, add and change users, change the accounts under theirs, open the Django admin site, and read and
+change everything. Green is what they can do, gray what they can't, with the setting that it would take, and red what
+they could do but can't while **Active** is off. The diagram follows the form as you change it, the account's settings
+included, so you see the result before you save. It names only the accounts that you can open, at most five for each
+permission, and says when there are others.
+
 .. _user-accounts:
 
 Adding a user to an account, and removing them

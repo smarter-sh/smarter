@@ -1907,6 +1907,95 @@
       "title": "PasswordResetRequest",
       "type": "object"
     },
+    "PermissionAccount": {
+      "additionalProperties": false,
+      "description": "An account that a user belongs to, in the diagram of their permissions.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account number, e.g. 1234-5678-9012.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "administers": {
+          "description": "Whether the user manages every resource in it, and why: their role, or Account admin.",
+          "enum": [
+            "superuser",
+            "staff",
+            "account_admin",
+            "no"
+          ],
+          "title": "Administers",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isShown": {
+          "description": "Whether it is the account whose settings the form has.",
+          "title": "Isshown",
+          "type": "boolean"
+        },
+        "isTest": {
+          "description": "Whether the user is a test user in it.",
+          "title": "Istest",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The company name.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "name",
+        "isShown",
+        "isActive",
+        "administers",
+        "isTest"
+      ],
+      "title": "PermissionAccount",
+      "type": "object"
+    },
+    "PermissionScope": {
+      "additionalProperties": false,
+      "description": "The accounts in which a user has a permission.",
+      "properties": {
+        "accounts": {
+          "description": "The first of the accounts that the signed-in user may know of, at most 5.",
+          "items": {
+            "$ref": "#/$defs/NewUserAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "hasHidden": {
+          "description": "Whether there are others, that the signed-in user may not know of.",
+          "title": "Hashidden",
+          "type": "boolean"
+        },
+        "isEverywhere": {
+          "description": "Whether it is every account on the platform: a superuser's.",
+          "title": "Iseverywhere",
+          "type": "boolean"
+        },
+        "more": {
+          "description": "How many more there are that the signed-in user may know of.",
+          "title": "More",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "isEverywhere",
+        "accounts",
+        "more",
+        "hasHidden"
+      ],
+      "title": "PermissionScope",
+      "type": "object"
+    },
     "Region": {
       "additionalProperties": false,
       "description": "A state, province or other region of a country, as ISO 3166-2 has it.",
@@ -2298,6 +2387,98 @@
         "canMakeSuperuser"
       ],
       "title": "UserDetail",
+      "type": "object"
+    },
+    "UserPermission": {
+      "additionalProperties": false,
+      "description": "One thing that a user may, or may not, do, in the diagram of their permissions.",
+      "properties": {
+        "kind": {
+          "description": "What it is: use their own resources, use those that other accounts share with theirs, manage every resource of an account, add and change users, change the settings of the accounts under theirs, open the Django admin site, or read and change everything.",
+          "enum": [
+            "own_resources",
+            "shared_resources",
+            "manage_resources",
+            "manage_users",
+            "manage_accounts",
+            "django_admin",
+            "everything"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why: what grants it (member, superuser, staff, account_admin), what blocks it (inactive), or what denies it: nothing to grant (none), or the setting that it needs (needs_admin, needs_staff, needs_superuser).",
+          "enum": [
+            "member",
+            "superuser",
+            "staff",
+            "account_admin",
+            "inactive",
+            "none",
+            "needs_admin",
+            "needs_staff",
+            "needs_superuser"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/PermissionScope",
+          "description": "The accounts where it is granted, or would be."
+        },
+        "state": {
+          "description": "Granted; blocked, because the user may not sign in; or denied, by their role and switches.",
+          "enum": [
+            "granted",
+            "blocked",
+            "denied"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "reason",
+        "scope"
+      ],
+      "title": "UserPermission",
+      "type": "object"
+    },
+    "UserPermissionMap": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/user-permission-map/``: what a user's permission settings result in.",
+      "properties": {
+        "accounts": {
+          "description": "The accounts that the user belongs to, of those that the signed-in user administers, by name.",
+          "items": {
+            "$ref": "#/$defs/PermissionAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "hiddenAccounts": {
+          "description": "How many other accounts the user belongs to.",
+          "title": "Hiddenaccounts",
+          "type": "integer"
+        },
+        "permissions": {
+          "description": "What the user may and may not do, one of each kind.",
+          "items": {
+            "$ref": "#/$defs/UserPermission"
+          },
+          "title": "Permissions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accounts",
+        "hiddenAccounts",
+        "permissions"
+      ],
+      "title": "UserPermissionMap",
       "type": "object"
     }
   },

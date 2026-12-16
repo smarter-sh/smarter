@@ -74,6 +74,27 @@ Without `messages.js`, the command and the make target say to run `make console`
 only `POT-Creation-Date`. Commit the `.po` files; `messages.js` and `*.mo` are gitignored, and the
 Dockerfile compiles the `.mo` files.
 
+### Translating new messages
+
+A console release adds messages to `djangojs.po` with an empty `msgstr`, or with a guess from a similar
+older message marked `#, fuzzy` (e.g. "What these permissions do" got "What these settings do"'s
+translation). Django ignores both, so the text shows in English. Fill every one in, in `es`, `fr` and
+`pt_BR`, with the terms that the catalogs already use (look up e.g. Account admin, Staff, Superuser), and
+remove the fuzzy flag and its `#|` previous msgid. polib in a scratch script works well. Then:
+
+1. **Copy the catalogs into smarter-api before you regenerate.** `make i18n-messages` copies only
+   `messages.js` in: it runs makemessages on the container's own catalogs, then copies them back over
+   the host's, so translations that are only on the host are lost.
+   `docker cp smarter/smarter/locale/. smarter-api:/home/smarter_user/smarter/smarter/locale/`, then
+   `docker exec -u root smarter-api chown -R smarter_user /home/smarter_user/smarter/smarter/locale`.
+2. **Run `make i18n-messages` once more**, so that the files are in makemessages' format. polib wraps
+   the `#. Translators: used in ...` comments at 78 columns, and makemessages (msgmerge) never wraps
+   them, so a catalog saved by polib alone is rewritten line by line at the next regeneration: one such
+   commit, 5dd637bfa, made the next one's diff about 9,500 lines per language for 76 new messages.
+3. Check: `msgfmt --check -o /dev/null <file>.po` for each catalog, no `#, fuzzy` and no empty `msgstr`
+   left (`test_message_catalogs_are_translated` fails on either), and no existing translation changed
+   (compare each `msgstr` with `git show HEAD:<file>` in polib).
+
 ## Adding a language
 
 1. `LANGUAGES` in `settings/base/i18n.py`: add e.g. `("fr", "French")`. Use a code that Django's

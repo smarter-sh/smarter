@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.8.4](https://github.com/smarter-sh/smarter/compare/v1.8.3...v1.8.4) (2026-12-16)
+
+### Bug Fixes
+
+* **account:** work out what a user's permission settings result in ([5658faa](https://github.com/smarter-sh/smarter/commit/5658faa08c3663f14dd963e952507a44bfbe3d97))
+* **i18n:** translate console 1.10.1's messages in makemessages' format ([c903e80](https://github.com/smarter-sh/smarter/commit/c903e803b3cd8fb1e9b0e84f8491e14b56c142bb))
+
 ## [1.8.3](https://github.com/smarter-sh/smarter/compare/v1.8.2...v1.8.3) (2026-12-16)
 
 ### Bug Fixes
