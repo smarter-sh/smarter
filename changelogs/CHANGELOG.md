@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.8.1](https://github.com/smarter-sh/smarter/compare/v1.8.0...v1.8.1) (2026-12-16)
+
+### Bug Fixes
+
+* **helm:** let the price checker's pricing pages through the proxy ([c45c6f9](https://github.com/smarter-sh/smarter/commit/c45c6f9a896516df2d3650accd779636337cedde)), closes [#1085](https://github.com/smarter-sh/smarter/issues/1085) [#1253](https://github.com/smarter-sh/smarter/issues/1253) [#1284](https://github.com/smarter-sh/smarter/issues/1284)
+* **middleware:** throttle only probes, hold repeat probers for a day ([bfcb036](https://github.com/smarter-sh/smarter/commit/bfcb0367c7b159f4baf5fff624f9010aa10d51cf)), closes [#1280](https://github.com/smarter-sh/smarter/issues/1280) [#1091](https://github.com/smarter-sh/smarter/issues/1091) [#1279](https://github.com/smarter-sh/smarter/issues/1279) [#1282](https://github.com/smarter-sh/smarter/issues/1282)
+
 ## [1.8.0](https://github.com/smarter-sh/smarter/compare/v1.7.0...v1.8.0) (2026-12-15)
 
 ### Features

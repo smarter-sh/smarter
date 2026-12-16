@@ -20,7 +20,7 @@ from smarter.lib.django.middleware.sensitive_files import (
     is_sensitive_path,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.unittest.cache_outage import unreachable_cache
+from smarter.lib.unittest.cache_outage import cache_outage_error, unreachable_cache
 from smarter.lib.unittest.narrowing import http_response
 
 
@@ -47,8 +47,20 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         """Return a new public ip, whose throttle count is deleted after the test."""
         self.ip_count += 1
         ip = f"8.8.{self.ip_count // 250}.{self.ip_count % 250 + 1}"
-        self.addCleanup(cache.delete, self.middleware.get_throttle_key(ip))
+        keys = [
+            self.middleware.get_throttle_key(ip),
+            self.middleware.get_strikes_key(ip),
+            self.middleware.get_hold_key(ip),
+        ]
+        cache.delete_many(keys)
+        self.addCleanup(cache.delete_many, keys)
         return ip
+
+    def throttle(self, ip: str) -> None:
+        """Send THROTTLE_LIMIT probes from an ip, each answered with the 404, which throttles it."""
+        for _ in range(self.middleware.THROTTLE_LIMIT):
+            resp = http_response(self.middleware(self.make_request("/.env", ip=ip)))
+            self.assertEqual(resp.status_code, 404)
 
     def make_request(self, path, ip=None):
         """Return a request from a public ip: the middleware ignores requests whose client ip it can't find."""
@@ -170,15 +182,108 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         self.assertEqual(resp.content, b"OK", "Incorrect response content for amnesty pattern with sensitive file")
 
     def test_throttle(self):
-        """Test that a client is throttled after THROTTLE_LIMIT blocked requests, even for a normal path."""
+        """Test that a client is throttled after THROTTLE_LIMIT blocked requests, for its next sensitive path."""
         ip = self.public_ip()
-        for _ in range(self.middleware.THROTTLE_LIMIT):
-            self.assertEqual(http_response(self.middleware(self.make_request("/.env", ip=ip))).status_code, 404)
+        self.throttle(ip)
         self.assertTrue(self.middleware.is_throttled(ip))
-        resp = http_response(self.middleware(self.make_request("/some/normal/path/", ip=ip)))
+        resp = http_response(self.middleware(self.make_request("/.git/config", ip=ip)))
         self.assertEqual(resp.status_code, 429)
         self.assertEqual(resp["Retry-After"], str(self.middleware.THROTTLE_TIMEOUT))
         self.assertIn(b"Too many suspicious requests", resp.content)
+
+    def test_throttled_client_ordinary_requests_pass(self):
+        """
+        A throttled address's ordinary requests are served (issue #1280).
+
+        Many real users share one address, e.g. a campus network: one machine's probes must not lock
+        them out of the console, the api or a deployed LLMClient's public chat.
+        """
+        ip = self.public_ip()
+        self.throttle(ip)
+        for path in ("/", "/login/", "/api/v1/cli/whoami/", "/config/"):
+            with self.subTest(path=path):
+                resp = http_response(self.middleware(self.make_request(path, ip=ip)))
+                self.assertEqual(resp.content, b"OK")
+
+    def test_ordinary_request_does_not_read_the_cache(self):
+        """An ordinary request costs no cache round trip: only a sensitive path reads the throttle."""
+        with patch("smarter.lib.django.middleware.sensitive_files.cache") as redis_cache:
+            resp = http_response(self.middleware(self.make_request("/some/normal/path/")))
+        self.assertEqual(resp.content, b"OK")
+        redis_cache.get_many.assert_not_called()
+        redis_cache.incr.assert_not_called()
+
+    def test_first_throttle_is_one_strike(self):
+        """Being throttled once is one strike, and the client is not held."""
+        ip = self.public_ip()
+        self.throttle(ip)
+        self.assertEqual(cache.get(self.middleware.get_strikes_key(ip)), 1)
+        self.assertIsNone(cache.get(self.middleware.get_hold_key(ip)))
+        self.assertEqual(self.middleware.throttle_timeout(ip), self.middleware.THROTTLE_TIMEOUT)
+
+    def test_repeat_prober_is_held(self):
+        """A client throttled STRIKE_LIMIT times within STRIKE_WINDOW is held for HOLD_TIMEOUT (issue #1281)."""
+        ip = self.public_ip()
+        self.throttle(ip)
+        # the first throttle ends: its count expires, its strike stays.
+        cache.delete(self.middleware.get_throttle_key(ip))
+        self.assertFalse(self.middleware.is_throttled(ip))
+
+        with self.assertLogs("smarter.lib.django.middleware.sensitive_files", level="WARNING") as logs:
+            self.throttle(ip)
+        output = "\n".join(logs.output)
+        self.assertIn("holding a client throttled 2 times", output)
+        self.assertNotIn(ip, output)
+
+        self.assertEqual(self.middleware.throttle_timeout(ip), self.middleware.HOLD_TIMEOUT)
+        # held even after the probe count expires.
+        cache.delete(self.middleware.get_throttle_key(ip))
+        resp = http_response(self.middleware(self.make_request("/.env", ip=ip)))
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp["Retry-After"], str(self.middleware.HOLD_TIMEOUT))
+        # its ordinary requests are still served.
+        ok = http_response(self.middleware(self.make_request("/", ip=ip)))
+        self.assertEqual(ok.content, b"OK")
+
+    def test_expired_strikes_do_not_hold(self):
+        """Once STRIKE_WINDOW passes, the next throttle is a first strike again, and short."""
+        ip = self.public_ip()
+        self.throttle(ip)
+        cache.delete(self.middleware.get_throttle_key(ip))
+        cache.delete(self.middleware.get_strikes_key(ip))
+        self.throttle(ip)
+        self.assertIsNone(cache.get(self.middleware.get_hold_key(ip)))
+        self.assertEqual(self.middleware.throttle_timeout(ip), self.middleware.THROTTLE_TIMEOUT)
+
+    def test_rejected_host_repeat_prober_is_held(self):
+        """Probes of a host Smarter doesn't serve count toward the strikes too."""
+        ip = self.public_ip()
+        for _ in range(2):
+            cache.delete(self.middleware.get_throttle_key(ip))
+            for _ in range(self.middleware.THROTTLE_LIMIT):
+                self.assertIsNone(self.middleware.throttle_rejected_request(self.make_request("/.env", ip=ip)))
+        resp = self.middleware.throttle_rejected_request(self.make_request("/.env", ip=ip))
+        assert resp is not None
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp["Retry-After"], str(self.middleware.HOLD_TIMEOUT))
+
+    def test_strike_not_recorded_while_the_cache_fails(self):
+        """A cache failure while recording a strike is logged once, and the client is not held."""
+        ip = self.public_ip()
+        failing_cache = MagicMock()
+        failing_cache.incr.return_value = self.middleware.THROTTLE_LIMIT
+        failing_cache.add.side_effect = cache_outage_error()
+        with (
+            patch("smarter.lib.django.middleware.sensitive_files.cache", failing_cache),
+            self.assertLogs("smarter.lib.django.middleware.sensitive_files", level="WARNING") as logs,
+        ):
+            self.middleware.increment_throttle(ip)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("not counting the probe", logs.output[0])
+        self.assertNotIn("Traceback", logs.output[0])
+        hold_key = self.middleware.get_hold_key(ip)
+        for call in failing_cache.set.call_args_list:
+            self.assertNotEqual(call.args[0], hold_key)
 
     def test_throttle_log_names_the_path_not_the_client_ip(self):
         """Test that the throttled warning names the request's path, never the client's ip, which is personal data."""
@@ -297,6 +402,8 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
         assert resp is not None
         self.assertEqual(resp.status_code, 429)
         self.assertEqual(resp["Retry-After"], str(self.middleware.THROTTLE_TIMEOUT))
+        # a path that isn't sensitive is left to the caller's own 400.
+        self.assertIsNone(self.middleware.throttle_rejected_request(self.make_request("/no-such-page/", ip=ip)))
 
     def test_throttle_rejected_request_ignores_other_paths(self):
         """A rejected path that isn't sensitive, or from a private ip, counts toward no throttle."""
