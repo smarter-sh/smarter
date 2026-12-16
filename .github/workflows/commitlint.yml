@@ -74,7 +74,7 @@ jobs:
     # ----- UNCOMMENT FROM HERE -----
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: write # gh pr comment: posts and resolves the commit-message warning
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
