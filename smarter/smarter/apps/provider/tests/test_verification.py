@@ -360,6 +360,56 @@ class TestProviderModelVerification(ProviderTestBase):
                     self.assertEqual(ProviderModel.objects.get(pk=self.model.pk).is_active, is_active)
                     self.assertIn("inconclusive", "\n".join(logs.output))
 
+    def test_provider_text_is_not_logged(self):
+        """Test that neither the inconclusive WARNING nor a failed check's ERROR logs what the provider wrote, only its status, type and code (#1298)."""
+        request = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        address = "support@provider.example"
+        request_id = "f1e2d3c4-request-id"
+
+        def provider_error(cls: type[APIStatusError], status_code: int, body: dict) -> APIStatusError:
+            # the openai client's message is the whole body, and its body the body's "error".
+            message = f"Error code: {status_code} - {{'error': {body}, 'id': '{request_id}'}}"
+            return cls(message, response=httpx.Response(status_code, request=request), body=body)
+
+        rate_limited = provider_error(
+            RateLimitError,
+            429,
+            {"message": f"Trial key limited. Email us at {address}.", "type": "Too Many Requests", "code": 429},
+        )
+        retired = provider_error(
+            NotFoundError,
+            404,
+            {"message": f"Gone. Ask {address}.", "type": "not_found_error", "code": request_id + " " + address},
+        )
+        cases = [
+            (rate_limited, "WARNING", "429 RateLimitError (code=429)"),
+            (retired, "ERROR", "404 NotFoundError (type=not_found_error)"),
+        ]
+        for error, level, description in cases:
+            with self.subTest(error=type(error).__name__):
+                self.reset()
+                self.openai.chat.completions.create.side_effect = error
+                with self.assertLogs(model_checks.__name__, level) as logs:
+                    model_checks.verify_provider_model(self.model.id)
+                output = "\n".join(logs.output)
+                self.assertIn(description, output)
+                self.assertNotIn(address, output)
+                self.assertNotIn(request_id, output)
+                self.assertNotIn("Trial key", output)
+        self.assertEqual(
+            model_checks.describe_provider_error(APIConnectionError(request=request)), "APIConnectionError"
+        )
+        for value, expected in (
+            ("rate_limit", "rate_limit"),
+            (429, "429"),
+            (True, None),
+            ("two words", None),
+            (None, None),
+            ("x" * 65, None),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(model_checks.provider_error_token(value), expected)
+
     def test_model_errors(self):
         """Test that an error about the model, such as a retired model or one that cannot chat, deactivates it."""
         errors = [
