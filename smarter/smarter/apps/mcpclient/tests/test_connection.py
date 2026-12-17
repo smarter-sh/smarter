@@ -283,7 +283,7 @@ class TestMCPServerConnection(MCPClientTestBase):
         self.assertNotIn("Authorization", headers)
 
     def test_headers_acting_user(self):
-        """Only the platform's own staff-only MCPServer endpoint gets the signed acting user, and a stored one is never sent."""
+        """Only the platform's own MCPServer endpoints get the signed acting user, and a stored one is never sent."""
         stored = {"X-Client-Id": "smarter-tests", "x-smarter-acting-user": "forged"}
         with acting_user(self.admin_user):
             elsewhere = self.connection(headers=stored)

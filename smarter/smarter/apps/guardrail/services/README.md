@@ -24,6 +24,10 @@ from smarter.apps.guardrail.services.payloads import tool_message
 
 pipeline = GuardrailPipeline.for_llmclient(llmclient, session_key=session_key)
 
+# before the LLM is offered an MCP tool: screen what its server says about it (cached per definition)
+definition = pipeline.run_definition(tool_definition_json(tool_definition(tool)))
+screened_tool = definition.definition()  # possibly redacted; leave the tool out if definition.blocked
+
 pre = pipeline.run_pre(messages)  # list[ChatCompletionMessageParam]
 if pre.blocked:
     return pre.fallback_message  # never send a blocked message to the LLM
@@ -40,14 +44,16 @@ reply = post.fallback_message if post.blocked else post.completion()
 
 The pipeline takes and returns the openai package's own types, never JSON written by hand:
 a request's messages (`ChatCompletionMessageParam`), a response (`ChatCompletion`) and a tool's
-result (`ChatCompletionToolMessageParam`). Code that has only a text, such as a dry run, builds
+result (`ChatCompletionToolMessageParam`). An MCP tool's definition is the MCP SDK's `mcp.types.Tool`, as
+JSON, from `smarter.apps.mcpclient.pins`. Code that has only a text, such as a dry run, builds
 them with `services/payloads.py`.
 ```
 
 In the platform, this is done by `handle_input_guardrails()` and
 `handle_tool_guardrails()` and `handle_output_guardrails()` of `OpenAICompatibleHarness`, in
 `lib/openai_compatible_harness/guardrails.py` of
-`smarter/apps/provider/services/text_completion/`.
+`smarter/apps/provider/services/text_completion/`. The definition stage runs in
+`MCPToolkit.load()`, through `smarter.apps.mcpclient.screening`, which caches each verdict.
 On a block, `handle_input_guardrails()` raises `GuardrailBlockedError`. The chat
 handler catches it and answers with the guardrail's message, and a
 `finish_reason` of `content_filter`, without calling the LLM.

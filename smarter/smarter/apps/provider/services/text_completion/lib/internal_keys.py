@@ -9,6 +9,7 @@ class _InternalKeys:
     REQUEST_KEY = "request"
     RESPONSE_KEY = "response"
     TOOLS_KEY = "tools"
+    CONFIRMATION_KEY = "confirmation"
     MESSAGES_KEY = "messages"
     PLUGINS_KEY = "plugins"
     MODEL_KEY = "model"
@@ -23,7 +24,6 @@ class _InternalKeys:
     SMARTER_MCPCLIENT_KEY = SMARTER_SYSTEM_KEY_PREFIX + "mcpclient"
     SMARTER_EXTENSION_KEY = SMARTER_SYSTEM_KEY_PREFIX + "extension"
     SMARTER_VECTORSEARCH_KEY = SMARTER_SYSTEM_KEY_PREFIX + "vectorsearch"
-    SMARTER_IS_NEW = SMARTER_SYSTEM_KEY_PREFIX + "is_new"
     SMARTER_RESPONSE_KEY = "smarter"
     """A chat completion's Smarter section: the conversation's new messages, plugins and tools."""
 

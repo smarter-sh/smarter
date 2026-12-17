@@ -38,6 +38,7 @@ from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.lib.manifest.broker import SAMDependents
 from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.manifest.record_locator import console_url
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, reply, reply_texts, user_message
 
 PromptTarget = Union[LLMClient, Proxy]
@@ -240,7 +241,7 @@ def screen_text(pipeline: GuardrailPipeline, text: str, stage: GuardrailStage) -
     if stage == GuardrailStage.PRE:
         result = pipeline.run_pre([user_message(text)])
         screened_message = result.messages()[0]
-        screened = content_text(screened_message.get("content"))
+        screened = content_text(screened_message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
         return result, screened
     result = pipeline.run_post(reply([text]))
     screened = reply_texts(result.completion())[0]

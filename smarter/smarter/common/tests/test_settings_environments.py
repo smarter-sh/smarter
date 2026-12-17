@@ -271,6 +271,7 @@ class TestSettingsValidators(SmarterTestBase):
         """A worker without a database is the tool worker, unless its queue is the Extensions queue (issue #1077)."""
         with as_restricted_worker():
             tool_worker = make_settings(database_unavailable=True, app_tools_worker_queue="")
+        with as_restricted_worker(SmarterKubernetesPodKinds.WORKER_EXTENSIONS):
             extension_worker = make_settings(
                 database_unavailable=True, app_tools_worker_queue=" extensions_celery_task_queue "
             )
@@ -558,13 +559,14 @@ class TestServiceType(SmarterTestBase):
 
     def test_restricted_kinds_match_the_settings(self):
         """The restricted workers are the pods without a database, and only the Extension worker takes its queue."""
-        with as_restricted_worker():
-            tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
+        with as_restricted_worker(SmarterKubernetesPodKinds.WORKER_EXTENSIONS):
             extension_worker = make_settings(
                 service_type="worker-extensions",
                 database_unavailable=True,
                 app_tools_worker_queue="extensions_celery_task_queue",
             )
+        with as_restricted_worker():
+            tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
             with self.assertRaises(CONFIG_ERRORS):
                 make_settings(service_type="api", database_unavailable=True)
             with self.assertRaises(CONFIG_ERRORS):
@@ -579,7 +581,9 @@ class TestServiceType(SmarterTestBase):
         with as_restricted_worker():
             tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
         self.assertEqual(tool_worker.pod_description(), "for the tool worker")
-        self.assertEqual(tool_worker.readiness_checks(), ["it holds no credential but its own Redis password"])
+        self.assertEqual(
+            tool_worker.readiness_checks(), ["it holds no credential but its own Redis password and tool-call keys"]
+        )
         api = make_settings(service_type="api", environment=SmarterEnvironments.PROD)
         self.assertEqual(api.pod_description(), "for the api server")
         self.assertEqual(api.readiness_checks(), ["the root domain", "AWS credentials"])

@@ -182,6 +182,34 @@ class SmarterPodCapabilities:
     (ADR-038, phase 3), so the settings don't ask STS for credentials there (``Settings.uses_aws``).
     """
 
+    tool_calls = [
+        SmarterKubernetesPodKinds.API,
+        SmarterKubernetesPodKinds.WORKER,
+        SmarterKubernetesPodKinds.WORKER_INFRASTRUCTURE,
+        SmarterKubernetesPodKinds.JOB_INIT,
+        SmarterKubernetesPodKinds.WORKER_TOOLS,
+    ]
+    """
+    Encrypt and decrypt the tool calls that the tool worker runs, and their results (issue #1293).
+
+    The kinds that make tool calls, those that hold :attr:`smarter_secrets` and so a call's decrypted
+    credentials, and the tool worker, which runs them.
+    """
+
+    extension_calls = [
+        SmarterKubernetesPodKinds.API,
+        SmarterKubernetesPodKinds.WORKER,
+        SmarterKubernetesPodKinds.WORKER_INFRASTRUCTURE,
+        SmarterKubernetesPodKinds.JOB_INIT,
+        SmarterKubernetesPodKinds.WORKER_EXTENSIONS,
+    ]
+    """
+    Encrypt and decrypt the Extensions' tool calls that the Extension worker runs, and their results (issue #1293).
+
+    The kinds that make tool calls, and the Extension worker, which runs them. Its key is not the tool worker's, so
+    neither worker can read the other's calls.
+    """
+
     job_logs = [
         SmarterKubernetesPodKinds.JOB_INIT,
         SmarterKubernetesPodKinds.JOB_BACKUP,

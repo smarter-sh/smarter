@@ -117,6 +117,26 @@ class MCPClient(MetaDataWithOwnershipModel):
         default=DEFAULT_API_KEY_HEADER,
         help_text="The HTTP header that carries an api_key credential.",
     )
+    oauth = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=(
+            "An oauth2 MCPClient's OAuth settings from its manifest, and what Smarter learned when it was authorized: "
+            "its authorization server's endpoints and its client id. Never a token: see "
+            "smarter.apps.mcpclient.contract.models.MCPClientApiOAuth."
+        ),
+    )
+    oauth_refresh_token = models.ForeignKey(
+        Secret,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "The Secret that holds an authorized oauth2 MCPClient's refresh token, which Smarter creates. The access "
+            "token is in its credentials Secret."
+        ),
+        blank=True,
+        null=True,
+    )
 
     # --- capability scope ---
     allowed_tools = models.JSONField(
@@ -140,6 +160,19 @@ class MCPClient(MetaDataWithOwnershipModel):
         help_text=(
             "Offer the LLM a tool, and the server's instructions, only in a definition that was approved. A changed "
             "or new definition waits for approval."
+        ),
+    )
+    require_confirmation = models.JSONField(
+        default=list,
+        blank=True,
+        null=True,
+        help_text="Glob patterns of the tools that run only after the user allows each call.",
+    )
+    confirm_destructive = models.BooleanField(
+        default=True,
+        help_text=(
+            "Also ask the user before each call of a tool that the server doesn't mark read-only, or marks "
+            "destructive."
         ),
     )
     trust_next_catalog = models.BooleanField(
@@ -190,6 +223,13 @@ class MCPClient(MetaDataWithOwnershipModel):
     )
     last_error = models.TextField(blank=True, null=True, help_text="The error of the last failed connection, if any.")
 
+    #: The owner's and the refresh token's ids: the foreign keys' columns, which Django adds. Declared for type checkers.
+    user_profile_id: int
+    oauth_refresh_token_id: Optional[int]
+
+    _forgotten_refresh_token_id: Optional[int] = None
+    """The refresh token's Secret that :meth:`forget_oauth_authorization` dropped, which :meth:`save` deletes."""
+
     CONNECTION_FIELDS = (
         "transport",
         "endpoint_url",
@@ -237,9 +277,41 @@ class MCPClient(MetaDataWithOwnershipModel):
         saved = type(self).objects.filter(pk=self.pk).first()
         return saved is not None and saved.fingerprint != self.fingerprint
 
+    def _endpoint_changed(self) -> bool:
+        """
+        Whether the saved row has another ``endpoint_url``.
+
+        :returns: True if the MCPClient is saved and its endpoint changed, otherwise False.
+        """
+        if not self.pk:
+            return False
+        saved_url = type(self).objects.filter(pk=self.pk).values_list("endpoint_url", flat=True).first()
+        if saved_url is None:
+            return False
+        changed = saved_url != self.endpoint_url
+        return changed
+
+    def forget_oauth_authorization(self) -> None:
+        """
+        Forget what an OAuth authorization learned: the authorization server, the client id and the refresh token.
+
+        The settings from the manifest stay. The refresh token's Secret, which Smarter created, is deleted once the
+        MCPClient is saved. The access token stays in the credentials Secret, which the manifest's author chose, until
+        the next authorization.
+        """
+        oauth = dict(self.oauth or {})
+        oauth.pop("server", None)
+        self.oauth = oauth
+        if self.oauth_refresh_token_id is not None:
+            self._forgotten_refresh_token_id = self.oauth_refresh_token_id
+        self.oauth_refresh_token = None
+
     def save(self, *args, **kwargs):
         """
         Save the MCPClient, forgetting what it discovered if its connection settings changed.
+
+        A new ``endpoint_url`` also forgets its OAuth authorization (:meth:`forget_oauth_authorization`): the tokens
+        were issued for the old server.
 
         Its status, tools and server details describe the last server that it connected to.
         When, for example, its ``endpoint_url`` changes, they no longer describe its server,
@@ -251,6 +323,12 @@ class MCPClient(MetaDataWithOwnershipModel):
         definitions of the next catalog are approved on sight (``trust_next_catalog``), as a new
         MCPClient's are. See :mod:`smarter.apps.mcpclient.pins`.
         """
+        if self._endpoint_changed():
+            # a token is bound to its server (RFC 8707): another server needs another authorization.
+            self.forget_oauth_authorization()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"oauth", "oauth_refresh_token"}
         if self._connection_changed():
             self.status = MCPConnectionStatus.UNCONFIGURED
             self.tools = []
@@ -266,6 +344,10 @@ class MCPClient(MetaDataWithOwnershipModel):
                     *self.DISCOVERED_FIELDS,
                 }
         super().save(*args, **kwargs)
+        forgotten = self._forgotten_refresh_token_id
+        if forgotten is not None:
+            Secret.objects.filter(pk=forgotten).delete()
+            self._forgotten_refresh_token_id = None
 
     @property
     def credential_name(self) -> Optional[str]:

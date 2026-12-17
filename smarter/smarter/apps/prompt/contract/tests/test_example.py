@@ -15,6 +15,7 @@ from smarter.apps.prompt.contract.example import (
 )
 from smarter.apps.prompt.contract.models import CONTRACT_MODELS
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -31,8 +32,15 @@ class TestChatContractExample(SmarterTestBase):
 
     def test_example_declares_optional_fields(self):
         message = chat_contract_example()["PromptChatApiMessage"]
-        self.assertEqual(set(message), {"role", "content", "tool_calls", "tool_call_id", "name"})
-        self.assertEqual(message["tool_calls"][0]["type"], "function")
+        expected = {
+            OpenAIMessageKeys.MESSAGE_ROLE_KEY,
+            OpenAIMessageKeys.MESSAGE_CONTENT_KEY,
+            OpenAIMessageKeys.TOOL_CALLS_KEY,
+            OpenAIMessageKeys.TOOL_CALL_ID,
+            OpenAIMessageKeys.MESSAGE_NAME_KEY,
+        }
+        self.assertEqual(set(message), expected)
+        self.assertEqual(message[OpenAIMessageKeys.TOOL_CALLS_KEY][0]["type"], "function")
 
     def test_example_value_fallbacks(self):
         self.assertEqual(_example_value({"type": "number"}, {}, "x"), 0.0)

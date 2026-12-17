@@ -34,13 +34,14 @@ from smarter.lib.journal.sources import (
 )
 from smarter.lib.journal.tasks.entries import create_journal_entry
 from smarter.lib.journal.tasks.queue import queue_journal_entry
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 
 MESSAGES = [
     marked(system_message("journal thread marker. " * 100), False),
     marked(user_message("hello"), False),
     marked(assistant_message("hi there"), True),
-    marked(note_message("a failure", role="smarter_error"), True),
+    marked(note_message("a failure", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
 ]
 """A saved conversation, with Smarter's own messages and fields."""
 

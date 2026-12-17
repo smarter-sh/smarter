@@ -1,0 +1,21 @@
+---
+# An MCPClient that Smarter authorizes with OAuth (issue #1289). Its access token goes
+# into the Secret test_mcpclient_token.
+apiVersion: smarter.sh/v1
+kind: MCPClient
+metadata:
+  name: test_mcpclient_oauth
+  description: An oauth2 MCPClient, for unit testing.
+  version: 1.0.0
+  tags:
+    - test
+spec:
+  config:
+    transport: http
+    endpointUrl: https://mcp.example.com/mcp
+    authType: oauth2
+    credentials: test_mcpclient_token
+    oauth:
+      scope: read write
+    allowedTools: []
+    priority: 30

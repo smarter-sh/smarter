@@ -81,6 +81,10 @@
             "is_aggregation": false,
             "llmclient": 0,
             "request": {
+              "confirmation": {
+                "decision": "allow",
+                "toolCallId": "toolCallId"
+              },
               "messages": [
                 {
                   "content": "content",
@@ -459,6 +463,10 @@
             "id": 0,
             "is_aggregation": false,
             "request": {
+              "confirmation": {
+                "decision": "allow",
+                "toolCallId": "toolCallId"
+              },
               "messages": [
                 {
                   "content": "content",
@@ -701,6 +709,12 @@
             "total_tokens": 0
           }
         },
+        "confirmation": {
+          "arguments": "value",
+          "server": "server",
+          "tool": "tool",
+          "toolCallId": "toolCallId"
+        },
         "contract": 2,
         "messages": [
           {
@@ -741,6 +755,10 @@
     "status": 0
   },
   "PromptChatApiPromptRequest": {
+    "confirmation": {
+      "decision": "allow",
+      "toolCallId": "toolCallId"
+    },
     "messages": [
       {
         "content": "content",
@@ -808,6 +826,12 @@
           },
           "total_tokens": 0
         }
+      },
+      "confirmation": {
+        "arguments": "value",
+        "server": "server",
+        "tool": "tool",
+        "toolCallId": "toolCallId"
       },
       "contract": 2,
       "messages": [

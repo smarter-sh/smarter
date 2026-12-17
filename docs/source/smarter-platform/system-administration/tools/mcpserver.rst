@@ -52,11 +52,61 @@ Every endpoint is stateless: it answers every POST with ``application/json``, is
 platform's pods can answer any request. It speaks the ``initialize`` handshake of protocol versions
 2024-11-05 through 2025-11-25, and accepts batches of up to 20 messages.
 
-Each client IP address may send at most ``SMARTER_APP_MCPSERVER_RATE_LIMIT`` requests a minute, to all
-of the endpoints together, 1200 by default, and is answered ``429 Too Many Requests``, with a
-``Retry-After`` header, beyond that. The platform's own MCPClients count too: they connect from the
-platform's egress addresses, and each tool call is about three requests, so a busy platform may need
-a higher limit. ``0`` disables it. See :mod:`smarter.apps.mcpserver.protocol.ratelimit`.
+.. _mcpserver-rate-limits:
+
+Rate Limits
+~~~~~~~~~~~
+
+Each request counts against one client, its *bucket*, for all of the endpoints together:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 30 25
+
+   * - Request
+     - Bucket
+     - Requests a minute
+   * - With a valid staff api key
+     - The key
+     - ``SMARTER_APP_MCPSERVER_RATE_LIMIT_KEY``, 1200
+   * - From one of the platform's own MCPClients, for the user who is chatting
+     - The user
+     - The same
+   * - From the platform, for nobody in particular, e.g. the hourly refresh of its MCPClients' catalogs
+     - One bucket, the platform's
+     - The same
+   * - Any other, from a public address
+     - The client's IP address
+     - ``SMARTER_APP_MCPSERVER_RATE_LIMIT``, 1200
+   * - Any other, whose address can't be determined
+     - One bucket, which all of them share
+     - ``SMARTER_APP_MCPSERVER_RATE_LIMIT_UNKNOWN``, 300
+
+So a client with a credential never uses up its address's budget, and the platform's own MCPClients,
+which connect from its few egress addresses, don't share one: the platform signs their requests to
+both endpoints, and the endpoints count them against the user who is chatting. A GitHub token, which
+the public endpoint accepts, makes no bucket of its own, because Smarter can't check it without
+calling GitHub. A request to the staff-only endpoint without a credential counts against its address.
+
+Each bucket may also send at most ``SMARTER_APP_MCPSERVER_RATE_LIMIT_TOOL_CALLS`` ``tools/call``
+messages a minute, 120 by default, because a tool call costs far more than listing the tools. Each
+call in a batch counts. A client that has used them up may still list the tools and ping.
+
+A request beyond either limit is answered ``429 Too Many Requests``, with a ``Retry-After`` header,
+until the minute ends. Every response that a bucket counted carries the `RateLimit header fields
+<https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/>`__, so that a well-behaved
+client can slow down before it is refused: each limit's quota ``q`` and window ``w``, and what is
+available of it, ``a``, for the next ``w`` seconds.
+
+.. code-block:: text
+
+    RateLimit-Policy: "requests";q=1200;w=60, "tool-calls";q=120;w=60
+    RateLimit: "requests";a=1134;w=27, "tool-calls";a=118;w=27
+
+The staff-only endpoint's ``401 Unauthorized`` and ``403 Forbidden`` carry no such fields, so that
+a caller who isn't one of the platform's staff learns nothing about anyone's traffic. ``0`` turns a
+limit off. The counts are kept in Redis, so every pod shares them, under an HMAC of the address or
+key, which is never stored or logged as it is. See :mod:`smarter.apps.mcpserver.protocol.ratelimit`.
 
 To try it, list the public tools of one repository with curl:
 

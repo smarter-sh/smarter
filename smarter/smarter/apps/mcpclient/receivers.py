@@ -10,16 +10,17 @@ Django Signal Receivers for mcpclient.
 
 # pylint: disable=W0613,C0115
 
-from django.db.models.signals import post_save, pre_delete
+from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
+from smarter.apps.secret.models import Secret
 from smarter.lib import logging
 from smarter.lib.django.listview import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .caching import invalidate_cached_catalog
-from .models import MCPClient
+from .models import MCPClient, MCPToolPin
 from .signals import (
     mcpclient_called,
     mcpclient_connected,
@@ -27,6 +28,7 @@ from .signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
     mcpclient_tool_failed,
+    mcpclient_tool_pin_pending,
     mcpclient_tool_responded,
 )
 from .tasks.queue import queue_refresh_mcpclient
@@ -58,6 +60,21 @@ def mcpclient_deleted(sender, instance: MCPClient, **kwargs):
     """
     logger.info("%s", instance)
     invalidate_cached_catalog(instance)
+
+
+@receiver(post_delete, sender=MCPClient)
+def mcpclient_refresh_token_deleted(sender, instance: MCPClient, **kwargs):
+    """
+    Delete the Secret of a deleted MCPClient's OAuth refresh token, which Smarter created for it (issue #1289).
+
+    The credentials Secret stays: the manifest's author created it, and may use it elsewhere.
+
+    :param sender: The model class.
+    :param instance: The deleted MCPClient.
+    """
+    if instance.oauth_refresh_token_id is None:
+        return
+    Secret.objects.filter(pk=instance.oauth_refresh_token_id).delete()
 
 
 @receiver(mcpclient_called, dispatch_uid="mcpclient_called")
@@ -167,6 +184,27 @@ def handle_mcpclient_tool_failed(sender, mcpclient: MCPClient, tool_name: str, e
         mcpclient.name,
         tool_name,
         error,
+    )
+
+
+@receiver(mcpclient_tool_pin_pending, dispatch_uid="mcpclient_tool_pin_pending")
+def handle_mcpclient_tool_pin_pending(sender, mcpclient: MCPClient, pin: MCPToolPin, **kwargs):
+    """
+    Log a changed or new tool definition, or server instructions, that awaits the owner's approval, as a warning.
+
+    The LLM isn't offered the tool, or the instructions, until the owner approves the definition, so the owner must
+    act. The definition itself is not logged: it is the server's text, and may be long. See
+    :mod:`smarter.apps.mcpclient.pins`.
+
+    :param sender: The signal's sender.
+    :param mcpclient: The MCPClient.
+    :param pin: The pending definition.
+    """
+    logger.warning(
+        "%s: a new definition of %s awaits approval (pin %s)",
+        mcpclient.name,
+        pin.name or "the server's instructions",
+        pin.pk,
     )
 
 

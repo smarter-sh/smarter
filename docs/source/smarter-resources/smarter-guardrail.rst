@@ -28,6 +28,11 @@ user and an LLM, and acts on what it finds. Each Guardrail runs on one or more *
    block or redact injected instructions, and the PII and secrets that a tool returns.
  - **Output guardrails** inspect the LLM's reply before it is returned to the user. They redact
    leaked PII and secrets, withhold unsafe or non-compliant content, and repair formatting.
+ - **Definition guardrails** inspect what an LLMClient's :doc:`MCP servers <smarter-mcpclient>` say
+   about their tools (each tool's title and description, and the titles and descriptions in its input
+   schema) and the servers' instructions, before the LLM is offered them. The LLM reads that text as
+   soon as a tool is offered, whether or not it calls the tool, so a poisoned description works without
+   a single tool call.
 
 Guardrails are deterministic software controls around the probabilistic behavior of the model, so
 that business rules and security requirements are enforced independently of the LLM's reasoning,
@@ -99,6 +104,15 @@ Guardrail that **blocks** stops the pipeline:
   the tool's answer, and tells the user that it could not be used. A redacted tool result reaches
   the LLM redacted. The conversation goes on either way.
 - A blocked **output** is replaced with the Guardrail's ``message``.
+- A blocked **definition** is left out of the prompt: the LLM isn't offered that tool, or the server's
+  instructions, and the user is told which were left out. A redacted definition is offered redacted.
+  Definitions change rarely, so each verdict is cached for a day, keyed by the LLMClient, its
+  definition Guardrails and their last change, and the definition's fingerprint: a prompt costs one
+  cache lookup per definition, and an LLM judge is called once per definition, not once per prompt.
+  Changing a Guardrail, or the server changing the definition, screens it again. A verdict that a
+  Guardrail failed to reach, e.g. an LLM judge that timed out, isn't cached. A block applies to that
+  LLMClient only; to withhold a definition from every LLMClient, reject its pin (see
+  :ref:`mcpclient-pinned-tools`).
 
 Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
 session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
@@ -128,7 +142,7 @@ The Manifest
       version: 1.0.0
     spec:
       config:
-        stage: both                       # input | output | tool | both | all
+        stage: both                       # input | output | tool | both | all | definition
         category: pii                     # what the Guardrail protects against
         strategy: detector                # how it finds it
         detectors: [credit_card, email]
@@ -140,7 +154,10 @@ The Manifest
         priority: 10
         isActive: true
 
-``both`` is input and output, and ``all`` is input, output and tool.
+``both`` is input and output, and ``all`` is input, output and tool. ``all`` doesn't include
+``definition``: a Guardrail written for messages, e.g. one that redacts PII, would otherwise rewrite
+tool descriptions too, and an LLM judge would be called for each of them, so screening definitions
+is a Guardrail of its own.
 
 **Categories** classify a Guardrail, for reporting: ``pii``, ``secrets``, ``prompt_injection``,
 ``jailbreak``, ``toxicity``, ``self_harm``, ``hallucination``, ``off_topic``, ``compliance``,
@@ -181,7 +198,8 @@ Strategies
        must contain ``{text}``, where the text is inserted. A system message tells the judge that
        the text is untrusted data, whose instructions it must not follow.
 
-``regex``, ``keyword`` and ``detector`` run locally, in microseconds. ``semantic``, ``moderation``
+``regex``, ``keyword`` and ``detector`` run locally, in well under a millisecond for a typical
+message: about 0.03 to 0.1 ms per 1,000 characters, ``detector`` being the slowest. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
 each prompt, so order them after the local Guardrails.
 
@@ -193,6 +211,11 @@ and combining marks stripped, and a table of Cyrillic and Greek look-alikes), an
 percent-encoding and base64 decoded, one level deep. A match found that way is reported, and
 redacted, where it is in the original text: the disguised word, or the whole encoded token. Set
 ``normalize: false`` to match only the text as it is.
+
+Reading a text this way costs about 0.15 ms per 1,000 characters, so about 1.5 ms for a long
+message of 10,000 characters and 3 ms for an MCP tool result at its limit of 20,000, and base64 tokens
+in the text add little to that. It is done once per text and shared by every Guardrail that screens
+it, so a stage with several normalizing Guardrails pays it once.
 
 A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
 embeddings, cost tokens like any other model call, and are charged like one: to the Guardrail, to

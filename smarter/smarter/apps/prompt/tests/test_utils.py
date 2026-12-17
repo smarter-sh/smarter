@@ -12,7 +12,10 @@ from smarter.apps.prompt.tests.test_setup import get_test_file
 from smarter.apps.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
+    note_message,
+    pending_tool_calls,
     tool_calls_of,
+    tool_rounds_since_user,
 )
 from smarter.apps.provider.services.text_completion.utils import (
     exception_response_factory,
@@ -23,6 +26,7 @@ from smarter.apps.provider.services.text_completion.utils import (
     parse_request,
 )
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     system_message,
@@ -77,8 +81,8 @@ class TestUtils(SmarterTestBase):
         """Test get_content_for_role."""
         request_body = get_request_body(self.request)
         messages, _ = parse_request(request_body)
-        system_text = get_content_for_role(messages, "system")
-        user_text = get_content_for_role(messages, "user")
+        system_text = get_content_for_role(messages, OpenAIMessageKeys.SYSTEM_MESSAGE_KEY)
+        user_text = get_content_for_role(messages, OpenAIMessageKeys.USER_MESSAGE_KEY)
         self.assertEqual(system_text, "you always return the integer value 42.")
         self.assertEqual(user_text, "return the integer value 42.")
 
@@ -93,7 +97,7 @@ def tool_call(call_id: str) -> ChatCompletionMessageFunctionToolCallParam:
 def tool_calls_message(*call_ids: str) -> ChatCompletionAssistantMessageParam:
     """Return an assistant message that makes one tool call per id, and says nothing."""
     calls = [tool_call(call_id) for call_id in call_ids]
-    message = ChatCompletionAssistantMessageParam(role="assistant", content=None, tool_calls=calls)
+    message = assistant_message(None, tool_calls=calls)
     return message
 
 
@@ -143,3 +147,43 @@ class TestPairToolMessages(SmarterTestBase):
             tool_message("Z", tool_call_id="z"),
         ]
         self.assertEqual(pair_tool_messages(messages), messages[:2])
+
+
+class TestPendingToolCalls(SmarterTestBase):
+    """Test pending_tool_calls() and tool_rounds_since_user(), which a prompt that waits for the user's confirmation reads."""
+
+    user = user_message("Tell me about Smarter")
+    reply = assistant_message("Smarter is a platform.")
+
+    def test_unanswered_calls(self):
+        """Test that the calls of the last round that no tool message answers are pending, in order, past the notes."""
+        messages: list[SmarterThreadMessage] = [
+            self.user,
+            tool_calls_message("a", "b", "c"),
+            note_message("Tool called: a"),
+            tool_message("A", tool_call_id="a"),
+            note_message("Waiting for you to allow b."),
+        ]
+        pending = [call["id"] for call in pending_tool_calls(messages)]
+        self.assertEqual(pending, ["b", "c"])
+
+    def test_nothing_pending(self):
+        """Test that nothing is pending when every call is answered, the LLM answered, or the user wrote."""
+        answered: list[SmarterThreadMessage] = [self.user, tool_calls_message("a"), tool_message("A", tool_call_id="a")]
+        self.assertEqual(pending_tool_calls(answered), [])
+        self.assertEqual(pending_tool_calls([self.user, self.reply]), [])
+        self.assertEqual(pending_tool_calls([tool_calls_message("a"), self.user]), [])
+        self.assertEqual(pending_tool_calls([]), [])
+
+    def test_tool_rounds_since_user(self):
+        """Test that the tool rounds are counted from the last user message."""
+        messages: list[SmarterThreadMessage] = [
+            tool_calls_message("old"),
+            tool_message("OLD", tool_call_id="old"),
+            self.user,
+            tool_calls_message("a"),
+            tool_message("A", tool_call_id="a"),
+            tool_calls_message("b"),
+        ]
+        self.assertEqual(tool_rounds_since_user(messages), 2)
+        self.assertEqual(tool_rounds_since_user([self.user]), 0)

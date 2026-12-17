@@ -24,6 +24,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     tool_result_message,
 )
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message
 
 MODULE = "smarter.apps.llmclient.management.commands.verify_stackademy"
@@ -143,5 +144,11 @@ class TestVerifyStackademy(TestAccountMixin):
     def test_is_empty_tool_result(self):
         """Test that a tool message whose content is a list of parts is empty only when it has none."""
         is_empty = verify_stackademy.Command.is_empty_tool_result
-        self.assertTrue(is_empty(PromptChatApiMessage(role="tool", content=None)))
-        self.assertFalse(is_empty(PromptChatApiMessage(role="tool", content=[{"type": "text", "text": "data"}])))
+        self.assertTrue(is_empty(PromptChatApiMessage(role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content=None)))
+        self.assertFalse(
+            is_empty(
+                PromptChatApiMessage(
+                    role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content=[{"type": "text", "text": "data"}]
+                )
+            )
+        )
