@@ -1,6 +1,7 @@
 """Unit tests of OpenAICompatibleHarness's error formatting, budget refusals, MCP tools and guard clauses, on a client without its handler state."""
 
 from collections import defaultdict
+from contextlib import nullcontext
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import httpx
@@ -459,6 +460,33 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         messages = self.client.messages
         assert messages is not None
         self.assertEqual(messages[0], system_message("Use the weather server."))
+
+    def test_definition_guardrails_screen_the_mcp_toolkit(self):
+        """The toolkit gets the LLMClient's guardrail pipeline, and its Guardrails' LLM calls are charged."""
+        toolkit = self.mcp_toolkit()
+        pipeline = MagicMock()
+        pipeline.llmclient.record_locator = "llmclient-test"
+        self.client.guardrail_pipeline = pipeline
+        self.client._chat = MagicMock(spec=Prompt)
+        with (
+            patch("smarter.apps.llmclient.models.LLMClientMCPClients.mcpclients_for", return_value=[MagicMock()]),
+            patch.object(toolkits, "MCPToolkit", return_value=toolkit) as toolkit_class,
+            patch.object(self.client, "charged_guardrail_calls", return_value=nullcontext()) as charged,
+        ):
+            self.client.handle_mcp_clients()
+        self.assertIs(toolkit_class.call_args.kwargs["guardrails"], pipeline)
+        charged.assert_called_once_with("llmclient-test")
+        toolkit.load.assert_called_once_with()
+        self.assertIs(self.client.mcp_toolkit, toolkit)
+
+    def test_blocked_mcp_definitions_are_reported(self):
+        """The user is told which tools a definition Guardrail left out."""
+        toolkit = self.mcp_toolkit()
+        toolkit.withheld = {}
+        toolkit.blocked = {"weather_server": ["forecast", "instructions"]}
+        self.handle_mcp_clients(toolkit)
+        expected = "A guardrail blocked what the weather_server MCP server says about forecast, instructions"
+        self.assertTrue(any(expected in content for content in self.appended()))
 
     def test_no_mcp_clients(self):
         """Without MCP clients, or without a prompt, there's no toolkit."""

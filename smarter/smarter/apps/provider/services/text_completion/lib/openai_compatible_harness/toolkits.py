@@ -8,16 +8,17 @@ from smarter.apps.account.models import (
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
 from smarter.apps.llmtool.plugin.base import PluginBase
+from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.toolkit import MCP_INSTRUCTIONS_PREFIX, MCPToolkit
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.receivers import (
     llm_tool_presented,
 )
-from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
-    SmarterChatProviderBase,
-)
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     should_log,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.guardrails import (
+    GuardrailsMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     content_of,
@@ -37,12 +38,13 @@ base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
-class ToolkitsMixin(SmarterChatProviderBase):
+class ToolkitsMixin(GuardrailsMixin):
     """
     Add the tools of the LLMClient's plugins, MCP servers, extensions and Vectorsearches to a prompt's request.
 
     Each kind of tool is loaded into its toolkit, whose tools are offered to the LLM, and whose
-    functions answer the LLM's tool calls. See :class:`ToolCallsMixin`.
+    functions answer the LLM's tool calls. See :class:`ToolCallsMixin`. It builds on
+    :class:`~.guardrails.GuardrailsMixin`, whose definition Guardrails screen what MCP servers say about their tools.
     """
 
     mcp_toolkit: Optional[MCPToolkit] = None
@@ -137,7 +139,8 @@ class ToolkitsMixin(SmarterChatProviderBase):
         loaded into an :class:`~smarter.apps.mcpclient.toolkit.MCPToolkit`, whose tools are
         added to the request, and whose servers' instructions are added to the system prompt.
         An MCP server that cannot be reached is skipped, and reported in a Smarter message, as are
-        the tools whose changed definitions await approval (see :mod:`smarter.apps.mcpclient.pins`).
+        the tools whose changed definitions await approval (see :mod:`smarter.apps.mcpclient.pins`),
+        and those whose definitions a definition Guardrail blocked (see :mod:`smarter.apps.mcpclient.screening`).
 
         :returns: None
         :rtype: None
@@ -156,7 +159,7 @@ class ToolkitsMixin(SmarterChatProviderBase):
             "loading MCPClients: %s",
             [mcpclient.name for mcpclient in mcpclients],
         )
-        self.mcp_toolkit = MCPToolkit(mcpclients).load()
+        self.mcp_toolkit = self.load_mcp_toolkit(mcpclients)
         if self.mcp_toolkit.tools:
             if self.tools is None:
                 self.tools = []
@@ -176,6 +179,27 @@ class ToolkitsMixin(SmarterChatProviderBase):
                 f"Smarter could not use the {name} MCP server: {error}",
             )
         self.report_withheld_mcp_tools()
+
+    def load_mcp_toolkit(self, mcpclients: list[MCPClient]) -> MCPToolkit:
+        """
+        Load the MCP tools of the prompt, screened by the LLMClient's definition Guardrails, if it has any.
+
+        The Guardrails' LLM calls, e.g. an LLM judge's, are charged as the other stages' are: see
+        :meth:`~.guardrails.GuardrailsMixin.charged_guardrail_calls`.
+
+        :param mcpclients: The LLMClient's active MCPClients.
+        :returns: The loaded toolkit.
+        """
+        pipeline = self.guardrail_pipeline
+        toolkit = MCPToolkit(mcpclients, guardrails=pipeline)
+        if pipeline is None:
+            return toolkit.load()
+        llmclient_locator = ""
+        if pipeline.llmclient is not None:
+            llmclient_locator = pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
+            toolkit.load()
+        return toolkit
 
     def add_mcp_instructions(self, instructions: Optional[str]) -> None:
         """
@@ -203,10 +227,11 @@ class ToolkitsMixin(SmarterChatProviderBase):
 
     def report_withheld_mcp_tools(self) -> None:
         """
-        Tell the user which MCP tools Smarter left out because their definitions changed.
+        Tell the user which MCP tools Smarter left out because their definitions changed, or a Guardrail blocked them.
 
         Each MCP server whose changed tools, or instructions, await the MCPClient's owner's
-        approval gets one message. See :mod:`smarter.apps.mcpclient.pins`.
+        approval gets one message (see :mod:`smarter.apps.mcpclient.pins`), and each whose
+        definitions a definition Guardrail blocked gets another (see :mod:`smarter.apps.mcpclient.screening`).
         """
         if self.mcp_toolkit is None:
             return
@@ -216,6 +241,11 @@ class ToolkitsMixin(SmarterChatProviderBase):
                     f"The {name} MCP server changed what it says about {', '.join(withheld)}, so Smarter left them "
                     "out until the MCPClient's owner approves the change."
                 ),
+            )
+        for name, blocked in self.mcp_toolkit.blocked.items():
+            self.append_error(
+                f"A guardrail blocked what the {name} MCP server says about {', '.join(blocked)}, so Smarter left "
+                "them out.",
             )
 
     def handle_extensions(self) -> None:

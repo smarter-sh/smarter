@@ -185,7 +185,9 @@ only in a definition that was approved:
 - This platform's own :doc:`MCPServer </smarter-platform/system-administration/tools/mcpserver>`
   is never pinned: its tools come with Smarter, and change with each release.
 
-The MCPClient's owner reviews and decides through the REST API. Each decision is journaled.
+The MCPClient's owner reviews and decides on its page in the web console, whose *Tool
+definitions* section shows each definition that awaits a decision beside the one it would
+replace, or through the REST API. Each decision is journaled.
 
 .. code-block:: text
 
@@ -199,6 +201,15 @@ Anyone who may read the MCPClient may list its definitions; only its owner may d
 
 Set ``pinTools: false`` only for a server whose tools change often and that you trust
 completely.
+
+Pinning trusts the first catalog, and a person who approves a change can miss an instruction
+hidden in it. An LLMClient can also screen every definition it offers with
+:doc:`Guardrails <smarter-guardrail>` whose ``stage`` is ``definition``: they read each tool's
+title and description, the titles and descriptions in its input schema, and the server's
+instructions, before the LLM is offered them. A definition that one blocks is left out of that
+LLMClient's prompts, and one that one redacts is offered redacted. Guardrails belong to the
+LLMClient, not the MCPClient, so two LLMClients that share an MCP server can screen it
+differently.
 
 Example Manifests
 -----------------
@@ -337,6 +348,7 @@ Technical Reference
    mcpclient/manifest
    mcpclient/models
    mcpclient/pins
+   mcpclient/screening
    mcpclient/receivers
    mcpclient/reports
    mcpclient/serializers

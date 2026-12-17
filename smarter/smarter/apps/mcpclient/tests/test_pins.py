@@ -12,6 +12,8 @@ a definition that was approved.
 
 from unittest import TestCase
 
+from mcp import types as mcp_types
+
 from smarter.apps.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.apps.mcpclient.caching import get_cached_catalog
 from smarter.apps.mcpclient.connection import MCPToolInfo
@@ -31,6 +33,7 @@ from smarter.apps.mcpclient.pins import (
     previous_definition,
     sync_pins,
     tool_definition,
+    tool_definition_json,
 )
 from smarter.apps.mcpclient.signals import mcpclient_tool_pin_pending
 from smarter.apps.mcpserver.services import staff_endpoint_url
@@ -50,13 +53,25 @@ class TestDefinitions(TestCase):
     """Test what a pin is keyed by: a definition, and its fingerprint."""
 
     def test_tool_definition_is_what_the_llm_reads(self):
+        """A definition is the MCP SDK's Tool, stored as the protocol's JSON, without the unset keys."""
         tool = MCPToolInfo(name="echo", description=ECHO, title="Echo", input_schema={"type": "object"}, read_only=True)
         definition = tool_definition(tool)
-        self.assertEqual(
-            sorted(definition), ["description", "destructiveHint", "inputSchema", "name", "readOnlyHint", "title"]
-        )
-        self.assertEqual(definition["description"], ECHO)
+        self.assertIsInstance(definition, mcp_types.Tool)
+        data = tool_definition_json(definition)
+        expected = {
+            "name": "echo",
+            "title": "Echo",
+            "description": ECHO,
+            "inputSchema": {"type": "object"},
+            "annotations": {"readOnlyHint": True},
+        }
+        self.assertEqual(data, expected)
         self.assertEqual(instructions_definition("Be brief."), {"instructions": "Be brief."})
+
+    def test_tool_without_hints_has_no_annotations(self):
+        tool = MCPToolInfo(name="echo", description=ECHO)
+        data = tool_definition_json(tool_definition(tool))
+        self.assertEqual(data, {"name": "echo", "description": ECHO, "inputSchema": {}})
 
     def test_fingerprint_is_canonical(self):
         """The same definition has the same fingerprint whatever the order of its keys; any change changes it."""
@@ -120,7 +135,7 @@ class TestPins(MCPClientTestBase):
         self.assertTrue(view.instructions)
         self.assertEqual(view.withheld, ["echo"])
         # what the owner compares it with.
-        self.assertEqual(previous_definition(changed), tool_definition(ECHO_TOOL))
+        self.assertEqual(previous_definition(changed), tool_definition_json(tool_definition(ECHO_TOOL)))
 
         decide(changed, MCPToolPinState.APPROVED, self.admin_user)
         changed.refresh_from_db()

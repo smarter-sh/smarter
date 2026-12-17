@@ -5,7 +5,8 @@ The entry point of the guardrail service for the prompt pipeline.
 sent to the LLM (:meth:`~GuardrailPipeline.run_pre`), and on the LLM's reply before it is
 returned to the user (:meth:`~GuardrailPipeline.run_post`), and folds their outcomes into a
 single :class:`~smarter.apps.provider.services.text_completion.contracts.PipelineResult`. It runs them on
-each tool's result, too, before the result is added to the conversation (:meth:`~GuardrailPipeline.run_tool`).
+each tool's result, too, before the result is added to the conversation (:meth:`~GuardrailPipeline.run_tool`), and
+on what an MCP server says about its tools before the LLM is offered them (:meth:`~GuardrailPipeline.run_definition`).
 
 .. code-block:: python
 
@@ -25,6 +26,7 @@ each tool's result, too, before the result is added to the conversation (:meth:`
     be documented.
 """
 
+import copy
 import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Iterable, Optional
@@ -55,6 +57,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
 
 from .actions import apply_action
 from .engine import GuardrailEngine
@@ -206,6 +209,17 @@ class GuardrailPipeline:
         """
         payload = tool_message_payload(message)
         return self._run(payload=payload, stage=GuardrailStage.TOOL, request_uid=request_uid)
+
+    def run_definition(self, definition: SmarterDictType, *, request_uid: Optional[str] = None) -> PipelineResult:
+        """
+        Run the definition guardrails on what an MCP server says about a tool, or on its instructions.
+
+        :param definition: An :class:`mcp.types.Tool` as JSON (see :func:`smarter.apps.mcpclient.pins.tool_definition_json`),
+            or the server's instructions as ``{"instructions": ...}``.
+        :returns: The result. Use its :meth:`~PipelineResult.definition`, which may be redacted.
+        """
+        payload = copy.deepcopy(definition)
+        return self._run(payload=payload, stage=GuardrailStage.DEFINITION, request_uid=request_uid)
 
     def _record(self, **kwargs):
         """Record an event, unless this is a dry run."""

@@ -47,9 +47,9 @@ class GuardrailsMixin(SmarterChatProviderBase):
     """
 
     guardrail_pipeline: Optional[GuardrailPipeline] = None
-    """The MCP tools of the current prompt.
+    """The LLMClient's guardrail pipeline for the current prompt, if it has Guardrails.
 
-    See :meth:`handle_mcp_clients`.
+    See :meth:`handle_input_guardrails`.
     """
 
     def append_guardrail_message(self, stage: str, result: PipelineResult) -> None:

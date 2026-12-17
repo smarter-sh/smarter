@@ -60,6 +60,46 @@ class TestTextExtraction(SmarterTestBase):
         self.assertEqual([(s.path, s.text) for s in segments], [("content", "a tool's result")])
         self.assertEqual(extract_segments(tool_message_payload(tool_message("")), GuardrailStage.TOOL), [])
 
+    def test_definition_scans_titles_and_descriptions(self):
+        """Test that definition guardrails scan a tool's title and description, and those of its input schema."""
+        definition = {
+            "name": "search",
+            "title": "Search",
+            "description": "Search the web.",
+            "inputSchema": {
+                "type": "object",
+                "description": "The arguments.",
+                "properties": {
+                    "query": {"type": "string", "description": "What to search for."},
+                    "title": {"type": "string", "title": "A property named title"},
+                    "a.b": {"type": "string", "description": "skipped: its path would not resolve"},
+                    "options": {"anyOf": [{"description": "First."}, {"type": "null", "description": ""}]},
+                },
+            },
+        }
+        segments = extract_segments(definition, GuardrailStage.DEFINITION)
+        self.assertEqual(
+            [(s.path, s.text) for s in segments],
+            [
+                ("title", "Search"),
+                ("description", "Search the web."),
+                ("inputSchema.description", "The arguments."),
+                ("inputSchema.properties.query.description", "What to search for."),
+                ("inputSchema.properties.title.title", "A property named title"),
+                ("inputSchema.properties.options.anyOf[0].description", "First."),
+            ],
+        )
+        for segment in segments:
+            self.assertEqual(read_segment(definition, segment.path), segment.text)
+        redacted = write_segment(definition, "inputSchema.properties.query.description", "[REDACTED]")
+        self.assertEqual(redacted["inputSchema"]["properties"]["query"]["description"], "[REDACTED]")
+
+    def test_definition_scans_instructions(self):
+        segments = extract_segments({"instructions": "Be brief."}, GuardrailStage.DEFINITION)
+        self.assertEqual([(s.path, s.text) for s in segments], [("instructions", "Be brief.")])
+        self.assertEqual(extract_segments([], GuardrailStage.DEFINITION), [])
+        self.assertEqual(extract_segments({"name": "x", "inputSchema": "not a schema"}, GuardrailStage.DEFINITION), [])
+
     def test_pre_without_user_message(self):
         """Test a request without a user message."""
         system = ChatCompletionSystemMessageParam(role="system", content="x")

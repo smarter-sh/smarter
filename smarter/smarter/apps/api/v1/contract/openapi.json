@@ -3389,11 +3389,12 @@
         "properties": {
           "stage": {
             "default": "input",
-            "description": "Whether the text is the user's message (input), the LLM's reply (output) or a tool's result (tool).",
+            "description": "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool) or the description of an MCP server's tool (definition).",
             "enum": [
               "input",
               "output",
-              "tool"
+              "tool",
+              "definition"
             ],
             "title": "Stage",
             "type": "string"
@@ -3476,7 +3477,8 @@
             "enum": [
               "input",
               "output",
-              "tool"
+              "tool",
+              "definition"
             ],
             "title": "Stage",
             "type": "string"
@@ -3698,13 +3700,14 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Where it triggered: the user's message, or the LLM's reply.",
+            "description": "Where it triggered: the user's message, the LLM's reply, a tool's result or an MCP definition.",
             "enum": [
               "input",
               "output",
               "tool",
               "both",
-              "all"
+              "all",
+              "definition"
             ],
             "title": "Stage",
             "type": "string"
@@ -4047,7 +4050,8 @@
               "output",
               "tool",
               "both",
-              "all"
+              "all",
+              "definition"
             ],
             "title": "Stage",
             "type": "string"
@@ -14124,13 +14128,14 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all'].",
+            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition'].",
             "enum": [
               "input",
               "output",
               "tool",
               "both",
-              "all"
+              "all",
+              "definition"
             ],
             "title": "Stage",
             "type": "string"

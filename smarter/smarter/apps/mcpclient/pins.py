@@ -27,6 +27,7 @@ from typing import Optional
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from mcp import types as mcp_types
 
 from smarter.apps.mcpserver.services import is_platform_endpoint_url
 from smarter.lib import json, logging
@@ -40,22 +41,41 @@ from .signals import mcpclient_tool_pin_pending
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
 
-def tool_definition(tool: MCPToolInfo) -> SmarterDictType:
+def tool_definition(tool: MCPToolInfo) -> mcp_types.Tool:
     """
     Return what a server says about a tool, as the LLM reads it: its name, title, description, input schema and hints.
+
+    The definition is the MCP SDK's own :class:`mcp.types.Tool`, so a change to the protocol's shape of a tool shows
+    up here, as a type error, rather than as fingerprints that silently stop matching (ADR-031).
 
     :param tool: The tool, from the server's catalog.
     :returns: The definition.
     """
-    definition: SmarterDictType = {
-        "name": tool.name,
-        "title": tool.title,
-        "description": tool.description,
-        "inputSchema": tool.input_schema,
-        "readOnlyHint": tool.read_only,
-        "destructiveHint": tool.destructive,
-    }
+    annotations = None
+    has_hints = tool.read_only is not None or tool.destructive is not None
+    if has_hints:
+        annotations = mcp_types.ToolAnnotations(read_only_hint=tool.read_only, destructive_hint=tool.destructive)
+    definition = mcp_types.Tool(
+        name=tool.name,
+        title=tool.title,
+        description=tool.description,
+        input_schema=tool.input_schema,
+        annotations=annotations,
+    )
     return definition
+
+
+def tool_definition_json(definition: mcp_types.Tool) -> SmarterDictType:
+    """
+    Return a tool's definition as the JSON that a pin stores and fingerprints: the protocol's camelCase names, and.
+
+    no key whose value is unset.
+
+    :param definition: The definition, from :func:`tool_definition`.
+    :returns: The JSON.
+    """
+    data = definition.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return data
 
 
 def instructions_definition(instructions: str) -> SmarterDictType:
@@ -107,7 +127,7 @@ def catalog_definitions(mcpclient: MCPClient, catalog: MCPServerCatalog) -> list
     for tool in catalog.tools:
         if not is_tool_allowed(mcpclient, tool.name):
             continue
-        definition = tool_definition(tool)
+        definition = tool_definition_json(tool_definition(tool))
         definitions.append(PinnedDefinition(MCPToolPinKind.TOOL, tool.name, fingerprint(definition), definition))
     if mcpclient.include_instructions and catalog.instructions:
         definition = instructions_definition(catalog.instructions)
@@ -285,4 +305,5 @@ __all__ = [
     "previous_definition",
     "sync_pins",
     "tool_definition",
+    "tool_definition_json",
 ]

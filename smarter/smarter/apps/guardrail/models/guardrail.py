@@ -40,6 +40,7 @@ class GuardrailStage(models.TextChoices):
     TOOL = "tool", "Tool (what a tool returns)"
     BOTH = "both", "Input & Output"
     ALL = "all", "Input, Output & Tool"
+    DEFINITION = "definition", "Definition (an MCP server's tools and instructions)"
 
 
 class GuardrailCategory(models.TextChoices):
@@ -182,12 +183,18 @@ class Guardrail(MetaDataWithOwnershipModel):
         """
         Return whether the guardrail runs on a stage.
 
-        :param stage: input, output or tool.
-        :returns: True if the guardrail's stage is ``stage``, or ``all``, or ``both`` and ``stage`` is input or output.
+        ``all`` covers what the LLM reads in a conversation, not the definitions of the tools that it is offered: a
+        guardrail screens those only if its stage is ``definition``. A guardrail written for messages, e.g. one that
+        redacts PII, would otherwise rewrite tool descriptions, and an LLM judge would be called for each of them.
+
+        :param stage: input, output, tool or definition.
+        :returns: True if the guardrail's stage is ``stage``, or ``all`` and ``stage`` isn't definition, or ``both``
+            and ``stage`` is input or output.
         """
         if self.stage == stage:
             return True
-        if self.stage == GuardrailStage.ALL:
+        is_definition = stage == GuardrailStage.DEFINITION
+        if self.stage == GuardrailStage.ALL and not is_definition:
             return True
         is_message = stage in (GuardrailStage.INPUT, GuardrailStage.OUTPUT)
         if self.stage == GuardrailStage.BOTH and is_message:
