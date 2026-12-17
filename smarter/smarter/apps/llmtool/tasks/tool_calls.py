@@ -87,13 +87,15 @@ def describe_tool_call_label(label_json: Optional[str]) -> str:
     ignore_result=False,
     acks_late=False,
 )
-def run_tool_call(kind: str, call_json: str, label_json: Optional[str] = None) -> str:
+def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None) -> str:
     """
     Run one resolved LLM tool call, in the tool worker, ``smarter-worker-tools``, and return its result.
 
     :class:`~smarter.apps.llmtool.runner.runner.RemoteToolRunner` sends it, and waits for its result
-    (ADR-038). The call is rebuilt from its JSON with its kind's model, run in this process by its kind's
-    executor, and its :class:`~smarter.apps.llmtool.runner.models.ToolCallResult` returned as JSON.
+    (ADR-038). The call arrives encrypted with its queue's keys, is decrypted and rebuilt from its JSON with its
+    kind's model, run in this process by its kind's executor, and its
+    :class:`~smarter.apps.llmtool.runner.models.ToolCallResult` returned as JSON, encrypted the same way, so that
+    Redis holds neither in the clear (:mod:`smarter.apps.llmtool.runner.encryption`, issue #1293).
 
     It never retries: a tool call can change something, and must not run twice. It never raises, and logs
     neither the call, which holds credentials, nor its result; nor does Celery, in the tool worker
@@ -102,10 +104,11 @@ def run_tool_call(kind: str, call_json: str, label_json: Optional[str] = None) -
     took.
 
     :param kind: The call's ``kind``, e.g. ``mcp``.
-    :param call_json: The resolved call, as JSON.
+    :param call_token: The resolved call, as JSON, encrypted with its queue's keys.
     :param label_json: The call's :class:`~smarter.apps.llmtool.runner.models.ToolCallLabel`, as JSON, or
         None for a call that the app didn't label.
-    :returns: The result, as JSON.
+    :returns: The result, as JSON, encrypted with the queue's keys, or an empty string if it can't be encrypted,
+        which the app reports as a result it couldn't read.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.llmtool.runner import (
@@ -115,6 +118,10 @@ def run_tool_call(kind: str, call_json: str, label_json: Optional[str] = None) -
         kind_runs_in_this_worker,
         running_in_tool_worker,
     )
+    from smarter.apps.llmtool.runner.encryption import (
+        SmarterToolCallEncryptionError,
+        decrypt_for_queue,
+    )
 
     started = time.monotonic()
     # each worker without a database runs its own queue's kind of call: the tool worker every kind but an
@@ -123,7 +130,14 @@ def run_tool_call(kind: str, call_json: str, label_json: Optional[str] = None) -
     if smarter_settings.database_unavailable and not kind_runs_in_this_worker(kind):
         result = ToolCallResult(failure=f"this worker doesn't run {kind} calls")
         log_tool_call(kind, label_json, result, started)
-        return result.model_dump_json()
+        return encrypted_result(kind, result)
+    queue = arrival_queue(kind)
+    try:
+        call_json = decrypt_for_queue(queue, call_token)
+    except SmarterToolCallEncryptionError as e:
+        result = ToolCallResult(failure=f"the tool worker could not decrypt the {kind} call: {e}")
+        log_tool_call(kind, label_json, result, started)
+        return encrypted_result(kind, result)
     try:
         model = call_model_for(kind)
         call = model.model_validate_json(call_json)
@@ -132,7 +146,7 @@ def run_tool_call(kind: str, call_json: str, label_json: Optional[str] = None) -
     except Exception as e:
         result = ToolCallResult(failure=f"the tool worker could not read the {kind} call: {type(e).__name__}")
         log_tool_call(kind, label_json, result, started)
-        return result.model_dump_json()
+        return encrypted_result(kind, result)
     try:
         with running_in_tool_worker():
             result = InProcessToolRunner().run(call)
@@ -143,7 +157,52 @@ def run_tool_call(kind: str, call_json: str, label_json: Optional[str] = None) -
     except Exception as e:
         result = ToolCallResult(failure=f"the tool worker could not run the {kind} call: {type(e).__name__}")
     log_tool_call(kind, label_json, result, started)
-    return result.model_dump_json()
+    return encrypted_result(kind, result)
+
+
+def arrival_queue(kind: str) -> str:
+    """
+    Return the queue that a tool call arrived on, whose keys encrypt it and its result.
+
+    In a worker without a database, its own queue: a call of the other worker's kind, which it refuses, is
+    answered with the keys that it holds. Elsewhere, e.g. a task that runs eagerly in a test, the kind's queue,
+    which the app sent it to.
+
+    :param kind: The call's ``kind``.
+    :returns: The queue's name.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.llmtool.runner import queue_for_kind
+
+    if smarter_settings.database_unavailable:
+        return smarter_settings.tool_worker_queue
+    queue = queue_for_kind(kind)
+    return queue
+
+
+def encrypted_result(kind: str, result: "ToolCallResult") -> str:
+    """
+    Return a tool call's result as JSON, encrypted with the keys of the queue it arrived on, as the app reads it.
+
+    :param kind: The call's ``kind``.
+    :param result: The result.
+    :returns: The encrypted result, or an empty string if this worker has no key to encrypt it with, which the
+        app reports as a result that it couldn't read. Never the result in the clear: it can hold what the tool
+        returned, e.g. a customer's data.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.llmtool.runner.encryption import (
+        SmarterToolCallEncryptionError,
+        encrypt_for_queue,
+    )
+
+    queue = arrival_queue(kind)
+    try:
+        token = encrypt_for_queue(queue, result.model_dump_json())
+    except SmarterToolCallEncryptionError as e:
+        tool_worker_logger.error("the result of a %s call could not be encrypted: %s", kind, e)
+        return ""
+    return token
 
 
 def log_tool_call(kind: str, label_json: Optional[str], result: "ToolCallResult", started: float) -> None:

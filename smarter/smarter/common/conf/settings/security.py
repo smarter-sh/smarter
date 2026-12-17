@@ -138,6 +138,56 @@ def generated_fernet_encryption_key() -> SecretStr:
     return _generated_fernet_encryption_key
 
 
+def check_fernet_key(key: str, position: int, name: str) -> None:
+    """
+    Check that one key is a Fernet key: 32 bytes, in URL-safe base64.
+
+    :param key: The key.
+    :param position: Its position in the setting, from 1, for the error message.
+    :param name: The setting's name, for the error message.
+    :raises SmarterConfigurationError: If it is not a Fernet key. The message never holds the key.
+    """
+    try:
+        decoded_key = base64.urlsafe_b64decode(key)
+    except (TypeError, ValueError, binascii.Error) as e:
+        # never put the key itself in the message: it is a secret, and errors are logged.
+        raise SmarterConfigurationError(f"{name}: key {position} is not URL-safe base64.") from e
+    if len(decoded_key) != 32:
+        raise SmarterConfigurationError(f"{name}: key {position} is not 32 bytes when decoded.")
+
+
+def validated_fernet_keys(v: Optional[object], name: str) -> Optional[SecretStr]:
+    """
+    Validate a list of Fernet keys, separated by commas, as the tool-call encryption keys hold them.
+
+    The first key encrypts, and every key decrypts (:class:`cryptography.fernet.MultiFernet`), so a key is
+    rotated by putting a new one first, and removing the old one once no message encrypted with it is left.
+
+    :param v: The keys, as a string or a ``SecretStr``, or empty.
+    :param name: The setting's name, for the error message.
+    :returns: The keys, with the spaces around each one removed, or None if there are none.
+    :raises SmarterConfigurationError: If a key is not a Fernet key. The message never holds a key.
+    """
+    if v in THE_EMPTY_SET:
+        return None
+    if isinstance(v, SecretStr):
+        v = v.get_secret_value()
+    if not isinstance(v, str):
+        raise SmarterConfigurationError(f"{name} of type {type(v)} is not a string.")
+    keys = []
+    for part in v.split(","):
+        key = part.strip()
+        if key:
+            keys.append(key)
+    if not keys:
+        return None
+    for position, key in enumerate(keys, start=1):
+        check_fernet_key(key, position, name)
+    joined = ",".join(keys)
+    retval = SecretStr(joined)
+    return retval
+
+
 class SecuritySettings(BaseModel):
     """The superuser, encryption keys, trusted hosts and request throttling."""
 
@@ -257,6 +307,83 @@ class SecuritySettings(BaseModel):
             raise SmarterValueError(f"Invalid Fernet encryption key. Error: {e}") from e
 
         return v
+
+    app_llmtool_tool_call_encryption_keys: Annotated[
+        Optional[SecretStr], HeldBy(*SmarterPodCapabilities.tool_calls)
+    ] = Field(
+        None,
+        description=(
+            "The Fernet keys that encrypt the tool calls that the tool worker runs, and their results, in Redis. "
+            "Comma-separated: the first encrypts, every one decrypts."
+        ),
+        examples=["key2,key1"],
+        title="Tool Call Encryption Keys",
+    )
+    """
+    The Fernet keys that encrypt each tool call that the tool worker, ``smarter-worker-tools``, runs, and its result.
+
+    A remote tool call travels through Redis as a Celery message that holds the call's endpoint, its headers, with
+    the decrypted credential, and its arguments, and its result comes back the same way. Encrypted with these keys,
+    Redis, its backups and replicas, Celery and Flower see only ciphertext (issue #1293). They are not the
+    platform's Fernet key, which the tool worker never holds: it holds these, and nothing else but its Redis
+    password. See :mod:`smarter.apps.llmtool.runner.encryption`.
+
+    Separated by commas: the first key encrypts, and every one decrypts, so a key is rotated by putting a new one
+    first, then removing the old one once the queue holds nothing encrypted with it. smarter-infrastructure
+    generates the key once per environment, and ``make`` writes one into ``.env`` locally.
+
+    Set it with ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS``.
+
+    :type: Optional[SecretStr]
+    :default: None: the tool worker refuses to start, and a remote tool call fails, without it.
+    :raises SmarterConfigurationError: If a key is not a Fernet key.
+    """
+
+    @before_field_validator("app_llmtool_tool_call_encryption_keys")
+    def validate_app_llmtool_tool_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
+        """
+        Validate ``app_llmtool_tool_call_encryption_keys``.
+
+        :param v: The keys, separated by commas.
+        :returns: The keys, or None.
+        """
+        retval = validated_fernet_keys(v, "app_llmtool_tool_call_encryption_keys")
+        return retval
+
+    app_llmtool_extension_call_encryption_keys: Annotated[
+        Optional[SecretStr], HeldBy(*SmarterPodCapabilities.extension_calls)
+    ] = Field(
+        None,
+        description=(
+            "The Fernet keys that encrypt the Extensions' tool calls that the Extension worker runs, and their "
+            "results, in Redis. Comma-separated: the first encrypts, every one decrypts."
+        ),
+        examples=["key2,key1"],
+        title="Extension Call Encryption Keys",
+    )
+    """
+    The Fernet keys that encrypt each Extension's tool call that the Extension worker, ``smarter-worker-extensions``, runs, and its result.
+
+    The same as :attr:`app_llmtool_tool_call_encryption_keys`, for the Extensions' queue, with keys of their own, so
+    that neither restricted worker can read the other's calls (issue #1077).
+
+    Set it with ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``.
+
+    :type: Optional[SecretStr]
+    :default: None: the Extension worker refuses to start, and a remote Extension call fails, without it.
+    :raises SmarterConfigurationError: If a key is not a Fernet key.
+    """
+
+    @before_field_validator("app_llmtool_extension_call_encryption_keys")
+    def validate_app_llmtool_extension_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
+        """
+        Validate ``app_llmtool_extension_call_encryption_keys``.
+
+        :param v: The keys, separated by commas.
+        :returns: The keys, or None.
+        """
+        retval = validated_fernet_keys(v, "app_llmtool_extension_call_encryption_keys")
+        return retval
 
     platform_internal_ip_prefixes: List[str] = Field(
         ["192.168."],

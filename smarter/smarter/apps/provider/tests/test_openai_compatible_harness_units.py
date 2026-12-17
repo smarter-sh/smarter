@@ -1,6 +1,7 @@
 """Unit tests of OpenAICompatibleHarness's error formatting, budget refusals, MCP tools and guard clauses, on a client without its handler state."""
 
 from collections import defaultdict
+from contextlib import nullcontext
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import httpx
@@ -37,6 +38,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     content_text,
@@ -99,7 +101,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["The LLM provider rejected the request: bad request"])
         role = role_of(self.append_message.call_args.args[0])
-        self.assertEqual(role, "smarter_error")
+        self.assertEqual(role, OpenAIMessageKeys.SMARTER_ERROR_KEY)
 
     def test_error_response_in_debug_mode_has_details(self):
         """In debug mode, a smarter message, which the chat shows in sandbox mode only, has the details and the stack trace."""
@@ -190,6 +192,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         """Run harness() with a prompt that raises ``error``, and return the mocks of the base logger and handle_prompt_failure()."""
         with (
             patch.object(OpenAICompatibleHarness, "begin_prompt"),
+            patch.object(OpenAICompatibleHarness, "requested_decision", return_value=None),
             patch.object(OpenAICompatibleHarness, "prepare_prompt", side_effect=error),
             patch.object(OpenAICompatibleHarness, "handle_prompt_failure") as handle_prompt_failure,
             patch.object(OpenAICompatibleHarness, "finish_prompt", return_value={}),
@@ -460,6 +463,33 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         assert messages is not None
         self.assertEqual(messages[0], system_message("Use the weather server."))
 
+    def test_definition_guardrails_screen_the_mcp_toolkit(self):
+        """The toolkit gets the LLMClient's guardrail pipeline, and its Guardrails' LLM calls are charged."""
+        toolkit = self.mcp_toolkit()
+        pipeline = MagicMock()
+        pipeline.llmclient.record_locator = "llmclient-test"
+        self.client.guardrail_pipeline = pipeline
+        self.client._chat = MagicMock(spec=Prompt)
+        with (
+            patch("smarter.apps.llmclient.models.LLMClientMCPClients.mcpclients_for", return_value=[MagicMock()]),
+            patch.object(toolkits, "MCPToolkit", return_value=toolkit) as toolkit_class,
+            patch.object(self.client, "charged_guardrail_calls", return_value=nullcontext()) as charged,
+        ):
+            self.client.handle_mcp_clients()
+        self.assertIs(toolkit_class.call_args.kwargs["guardrails"], pipeline)
+        charged.assert_called_once_with("llmclient-test")
+        toolkit.load.assert_called_once_with()
+        self.assertIs(self.client.mcp_toolkit, toolkit)
+
+    def test_blocked_mcp_definitions_are_reported(self):
+        """The user is told which tools a definition Guardrail left out."""
+        toolkit = self.mcp_toolkit()
+        toolkit.withheld = {}
+        toolkit.blocked = {"weather_server": ["forecast", "instructions"]}
+        self.handle_mcp_clients(toolkit)
+        expected = "A guardrail blocked what the weather_server MCP server says about forecast, instructions"
+        self.assertTrue(any(expected in content for content in self.appended()))
+
     def test_no_mcp_clients(self):
         """Without MCP clients, or without a prompt, there's no toolkit."""
         self.handle_mcp_clients(self.mcp_toolkit(), with_mcpclients=False)
@@ -548,16 +578,16 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             marked(system_message("You are a test."), False),
             marked(note_message("Prompt configuration: ..."), False),
             marked(user_message("hello"), False),
-            marked(note_message("it failed", role="smarter_error"), True),
+            marked(note_message("it failed", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
             marked(assistant_message("hi"), True),
         ]
         result = module.provider_messages(messages)
         self.assertEqual([role_of(message) for message in result], ["system", "user", "assistant"])
-        self.assertNotIn("smarter_is_new", str(result))
+        self.assertNotIn(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, str(result))
         self.assertIn(module.MARKDOWN_SYSTEM_PROMPT, content_text(content_of(result[0])))
         # the history is unchanged
         self.assertEqual(content_text(content_of(messages[0])), "You are a test.")
-        self.assertIn("smarter_is_new", messages[2])
+        self.assertIn(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, messages[2])
 
     def test_provider_messages_pair_tool_calls(self):
         """A tool reply without its tool call is left out, as OpenAI requires."""

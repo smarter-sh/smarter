@@ -32,6 +32,11 @@ from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 
+from .encryption import (
+    SmarterToolCallEncryptionError,
+    decrypt_for_queue,
+    encrypt_for_queue,
+)
 from .models import ToolCall, ToolCallLabel, ToolCallResult
 
 # not waffle switched: the tool worker has no database to read a switch from, and some calls run in
@@ -308,12 +313,11 @@ class RemoteToolRunner(ToolRunner):
     comes back through the result backend, the broker's Redis. A worker that doesn't answer
     in time, or a task that fails, is a result with a ``failure``, as any call that couldn't be made is.
 
-    .. warning::
-
-        The task's arguments hold the call's credentials, in Redis, until the worker takes the task.
-        Smarter's Celery app sends messages with protocol 1, which has no ``argsrepr`` header, and its
-        worker logs a task's name and id, not its arguments. The tool worker runs without task events
-        (``-E``), so that they don't reach an events stream either.
+    The call, which holds its credentials, travels encrypted with its queue's keys, and so does its result
+    (:mod:`smarter.apps.llmtool.runner.encryption`, issue #1293): Redis, Celery and Flower see only ciphertext.
+    Only the call's kind and its label, which hold no secret, are readable. Smarter's Celery app also sends
+    messages with protocol 1, which has no ``argsrepr`` header, its worker logs a task's name and id, not its
+    arguments, and the tool worker runs without task events (``-E``).
     """
 
     def run(self, call: ToolCall) -> ToolCallResult:
@@ -330,9 +334,13 @@ class RemoteToolRunner(ToolRunner):
         timeout = remote_timeout(call)
         label = current_tool_call_label()
         label_json = label.model_dump_json() if label is not None else None
-        async_result = queue_run_tool_call(
-            call.kind, call.model_dump_json(), label_json, queue_for_kind(call.kind), timeout
-        )
+        queue = queue_for_kind(call.kind)
+        try:
+            call_token = encrypt_for_queue(queue, call.model_dump_json())
+        except SmarterToolCallEncryptionError as e:
+            logger.error("the %s call was not sent: %s", call.kind, e)
+            return ToolCallResult(failure=f"the tool call could not be sent: {e}")
+        async_result = queue_run_tool_call(call.kind, call_token, label_json, queue, timeout)
         try:
             # the app's request, not a task, usually waits here. A task that makes a tool call, e.g. an
             # orchestration, waits too: the tool worker is another worker, so it can't deadlock.
@@ -353,7 +361,12 @@ class RemoteToolRunner(ToolRunner):
             return ToolCallResult(failure=failure)
         finally:
             async_result.forget()
-        result = ToolCallResult.model_validate_json(payload)
+        try:
+            result_json = decrypt_for_queue(queue, payload)
+        except SmarterToolCallEncryptionError as e:
+            logger.error("the result of the %s call %s could not be read: %s", call.kind, async_result.id, e)
+            return ToolCallResult(failure=f"the tool worker's result could not be read: {e}")
+        result = ToolCallResult.model_validate_json(result_json)
         return result
 
 

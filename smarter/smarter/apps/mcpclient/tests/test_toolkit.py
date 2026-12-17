@@ -19,6 +19,7 @@ from smarter.apps.mcpclient.connection import (
 )
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.mcpclient.execution import TOOL, MCPToolCall
+from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
@@ -30,6 +31,7 @@ from smarter.apps.mcpclient.toolkit import (
     MAX_FUNCTION_NAME_LENGTH,
     MCPToolkit,
     input_schema,
+    needs_confirmation,
 )
 from smarter.lib.typing import required
 
@@ -364,3 +366,35 @@ class TestMCPToolkit(MCPClientTestBase):
         schema = input_schema(MCPToolInfo(name="t", input_schema={"$schema": "x", "properties": {"a": {}}}))
         self.assertEqual(schema, {"type": "object", "properties": {"a": {}}})
         self.assertEqual(input_schema(MCPToolInfo(name="t")), {"type": "object", "properties": {}})
+
+    def test_confirm(self):
+        """Test that, by default, a tool that the server doesn't mark read-only waits for the user's confirmation."""
+        toolkit = self.load()
+        self.assertFalse(toolkit.functions[self.function_name(toolkit, "echo")].confirm)
+        self.assertTrue(toolkit.functions[self.function_name(toolkit, "add_numbers")].confirm)
+        self.assertFalse(toolkit.functions[f"mcp{self.mcpclient.id}_read_resource"].confirm)
+
+
+class TestNeedsConfirmation(MCPClientTestBase):
+    """Test needs_confirmation(), which says which MCP tools wait for the user to allow each call."""
+
+    def test_patterns(self):
+        """Test that a tool that a requireConfirmation pattern names waits, even when the server marks it read-only."""
+        mcpclient = MCPClient(require_confirmation=["delete_*"], confirm_destructive=False)
+        read_only = MCPToolInfo(name="delete_row", read_only=True)
+        self.assertTrue(needs_confirmation(mcpclient, read_only))
+        self.assertFalse(needs_confirmation(mcpclient, MCPToolInfo(name="list_rows")))
+
+    def test_confirm_destructive(self):
+        """Test that confirmDestructive adds the tools that aren't marked read-only, or are marked destructive."""
+        mcpclient = MCPClient(require_confirmation=[], confirm_destructive=True)
+        self.assertTrue(needs_confirmation(mcpclient, MCPToolInfo(name="unmarked")))
+        self.assertFalse(needs_confirmation(mcpclient, MCPToolInfo(name="reader", read_only=True)))
+        both = MCPToolInfo(name="both", read_only=True, destructive=True)
+        self.assertTrue(needs_confirmation(mcpclient, both))
+
+    def test_no_confirmation(self):
+        """Test that, without patterns or confirmDestructive, no tool waits."""
+        mcpclient = MCPClient(require_confirmation=None, confirm_destructive=False)
+        destructive = MCPToolInfo(name="drop_table", destructive=True)
+        self.assertFalse(needs_confirmation(mcpclient, destructive))

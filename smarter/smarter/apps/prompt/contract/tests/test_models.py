@@ -5,10 +5,8 @@ from typing import get_args
 from unittest.mock import MagicMock
 
 from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
     ChatCompletionContentPartImageParam,
     ChatCompletionMessageFunctionToolCallParam,
-    ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
 from openai.types.chat.chat_completion_message_function_tool_call_param import Function
@@ -43,6 +41,7 @@ from smarter.apps.prompt.contract.models import (
 )
 from smarter.apps.prompt.progress import PromptProgressEvents
 from smarter.apps.provider.services.text_completion.lib.thread import note_message
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     system_message,
@@ -106,7 +105,7 @@ class TestChatContractModels(SmarterTestBase):
         PromptChatApiPromptRequest.model_validate(
             {
                 "session_key": SESSION_KEY,
-                "messages": [ChatCompletionAssistantMessageParam(role="assistant", content=None, tool_calls=[])],
+                "messages": [assistant_message(None, tool_calls=[])],
             }
         )
         PromptChatApiPromptResponseV1.model_validate({**ENVELOPE, "data": {"statusCode": 200, "body": "{}"}})
@@ -307,9 +306,8 @@ class TestStrictTypes(SmarterTestBase):
 
     def test_message_parts_and_tool_calls(self):
         message = PromptChatApiMessage.model_validate(
-            ChatCompletionUserMessageParam(
-                role="user",
-                content=[
+            user_message(
+                [
                     text_part("What is this?"),
                     ChatCompletionContentPartImageParam(
                         type="image_url", image_url=ImageURL(url="https://example.com/a.png", detail="low")
@@ -319,11 +317,15 @@ class TestStrictTypes(SmarterTestBase):
         )
         self.assertEqual(message.content[1].image_url.url, "https://example.com/a.png")  # type: ignore[index,union-attr]
         with self.assertRaises(ValidationError):
-            PromptChatApiMessage.model_validate({"role": "user", "content": [{"type": "video", "video": "x"}]})
+            PromptChatApiMessage.model_validate(
+                {
+                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
+                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: [{"type": "video", "video": "x"}],
+                }
+            )
         assistant = PromptChatApiMessage.model_validate(
-            ChatCompletionAssistantMessageParam(
-                role="assistant",
-                content=None,
+            assistant_message(
+                None,
                 tool_calls=[
                     ChatCompletionMessageFunctionToolCallParam(
                         id="call_1", type="function", function=Function(name="f", arguments="{}")

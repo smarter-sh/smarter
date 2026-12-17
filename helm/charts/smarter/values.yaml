@@ -86,6 +86,12 @@ env:
   # The key that encrypts the Smarter Secrets. On a cluster that smarter-infrastructure built, the chart reads it
   # from the Secret smarter-fernet-encryption-key (infrastructureSecrets, below), which supersedes this.
   SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY: "SET-ME-IN-helm/charts/smarter/values.yaml"
+  # The keys that encrypt the tool calls that the tool worker and the Extension worker run, and their results, in
+  # Redis (issue #1293): Fernet keys, separated by commas, the first of which encrypts. On a cluster that
+  # smarter-infrastructure built, the chart reads them from the Secrets smarter-tool-call-encryption-keys and
+  # smarter-extension-call-encryption-keys (infrastructureSecrets, below), which supersede these.
+  SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS: "SET-ME-IN-helm/charts/smarter/values.yaml"
+  SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_PLATFORM_INTERNAL_IP_PREFIXES: "192.168."
   SMARTER_PLATFORM_ROOT_DOMAIN: "example.com"
   # SMARTER_PLATFORM_S3_BUCKET: left out, the bucket that smarter-infrastructure creates, named after the
@@ -301,6 +307,13 @@ infrastructureSecrets:
     # which smarter-infrastructure generates once and never replaces.
     smarter-fernet-encryption-key:
       FERNET_ENCRYPTION_KEY: SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY
+    # The keys that encrypt the tool worker's and the Extension worker's tool calls in Redis, each environment's
+    # own, which smarter-infrastructure generates once. A new key is added in front of the old, which is removed
+    # once the queues hold nothing encrypted with it.
+    smarter-tool-call-encryption-keys:
+      TOOL_CALL_ENCRYPTION_KEYS: SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS
+    smarter-extension-call-encryption-keys:
+      EXTENSION_CALL_ENCRYPTION_KEYS: SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS
     # Redis's password, which the Redis subchart reads from the same Secret (redis.auth below).
     smarter-redis-password:
       REDIS_PASSWORD: SMARTER_SUBSYSTEM_REDIS_PASSWORD

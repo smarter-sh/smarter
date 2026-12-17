@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from smarter.apps.infrastructure.services.kubernetes import traefik_router_middlewares
 from smarter.apps.llmhost.const import (
     DEFAULT_CPU,
     DEFAULT_MEMORY,
@@ -376,7 +377,7 @@ def render_ingress(ctx: RenderContext) -> Optional[SmarterDictType]:
     annotations = {
         "kubernetes.io/tls-acme": "true",
         "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
-        "traefik.ingress.kubernetes.io/router.middlewares": f"{ctx.namespace}-https-redirect@kubernetescrd",
+        "traefik.ingress.kubernetes.io/router.middlewares": traefik_router_middlewares(ctx.namespace),
     }
     if ctx.cluster_issuer:
         annotations["cert-manager.io/cluster-issuer"] = ctx.cluster_issuer

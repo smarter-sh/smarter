@@ -45,6 +45,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     tool_call_id_of,
 )
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message, user_message
 from smarter.lib.typing import required
 
@@ -131,7 +132,11 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         system = content_text(content_of(messages[0]))
         self.assertTrue(system.startswith(SYSTEM_ROLE))
         self.assertIn(TEST_SERVER_INSTRUCTIONS, system)
-        smarter_messages = [content_text(content_of(message)) for message in messages if role_of(message) == "smarter"]
+        smarter_messages = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
+        ]
         self.assertTrue(any(self.mcpclient.name in message for message in smarter_messages))
 
     def test_no_mcpclients(self):
@@ -154,7 +159,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         errors = [
             content_text(content_of(message))
             for message in required(provider.messages, "provider.messages")
-            if role_of(message) == "smarter_error"
+            if role_of(message) == OpenAIMessageKeys.SMARTER_ERROR_KEY
         ]
         self.assertTrue(any("server is down" in error for error in errors))
 
@@ -231,3 +236,53 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         """Test that a tool guardrail that blocks an MCP tool's result withholds it from the LLM."""
         self.tool_guardrail("test_mcpclient_tool_block", "block")
         self.assertEqual(self.call_add_numbers(), BLOCKED_TOOL_RESULT_PLACEHOLDER)
+
+    def definition_guardrail(self, name: str, keyword: str, action: str) -> Guardrail:
+        """Create a definition guardrail on the test LLMClient that matches a keyword, deleted when the test ends."""
+        guardrail = Guardrail.objects.create(
+            name=name,
+            user_profile=self.user_profile,
+            description="A definition guardrail for unit testing.",
+            version="1.0.0",
+            stage="definition",
+            strategy="keyword",
+            config={"keywords": [keyword]},
+            action=action,
+        )
+        self.addCleanup(Guardrail.objects.filter(pk=guardrail.pk).delete)
+        self.addCleanup(GuardrailEvent.objects.filter(guardrail_id=guardrail.pk).delete)
+        LLMClientGuardrails.objects.create(llmclient=self.llmclient, guardrail=guardrail)
+        self.addCleanup(LLMClientGuardrails.objects.filter(llmclient=self.llmclient).delete)
+        return guardrail
+
+    def offered(self) -> OpenAICompatibleHarness:
+        """Run the prompt's input guardrails, then offer the LLM the MCP tools, and return the provider."""
+        provider = self.provider()
+        provider.handle_input_guardrails()
+        with mock_mcp_server():
+            provider.handle_mcp_clients()
+        return provider
+
+    def test_definition_guardrail_blocks_a_tool(self):
+        """Test that the LLM isn't offered a tool whose description a definition guardrail blocks, and the user is told."""
+        guardrail = self.definition_guardrail("test_mcpclient_definition_block", "repeat the text", "block")
+        provider = self.offered()
+        function_names = [tool["function"]["name"] for tool in required(provider.tools, "provider.tools")]
+        self.assertNotIn(f"mcp{self.mcpclient.id}_echo", function_names)
+        self.assertIn(f"mcp{self.mcpclient.id}_add_numbers", function_names)
+        messages = required(provider.messages, "provider.messages")
+        errors = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.SMARTER_ERROR_KEY
+        ]
+        self.assertTrue(any("A guardrail blocked what the" in error and "echo" in error for error in errors))
+        self.assertEqual(GuardrailEvent.objects.get(guardrail=guardrail).stage, "definition")
+
+    def test_definition_guardrail_redacts_the_instructions(self):
+        """Test that the system prompt gets the server's instructions as a definition guardrail redacted them."""
+        self.definition_guardrail("test_mcpclient_definition_redact", "add_numbers to add numbers", "redact")
+        provider = self.offered()
+        system = content_text(content_of(required(provider.messages, "provider.messages")[0]))
+        self.assertNotIn(TEST_SERVER_INSTRUCTIONS, system)
+        self.assertIn("[REDACTED]", system)

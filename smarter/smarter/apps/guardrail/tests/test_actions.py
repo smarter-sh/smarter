@@ -24,6 +24,7 @@ from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailMatch,
     PipelineDisposition,
 )
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -80,7 +81,7 @@ def run(action: str, **fields):
 def content(outcome) -> str:
     """Return the user message of an outcome's payload."""
     messages = cast(list[ChatCompletionMessageParam], outcome.payload)
-    return content_text(messages[1].get("content"))
+    return content_text(messages[1].get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
 
 
 class TestGuardrailActions(SmarterTestBase):

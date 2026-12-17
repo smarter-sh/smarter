@@ -54,6 +54,7 @@ from smarter.apps.proxy.guardrails.formats import (
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     content_texts,
     reply,
@@ -110,7 +111,7 @@ def screened_texts(result: PipelineResult, texts: list[str], stage: GuardrailSta
     """
     if stage == GuardrailStage.PRE:
         screened_message = result.messages()[0]
-        screened = content_texts(screened_message.get("content"))
+        screened = content_texts(screened_message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
     else:
         screened = reply_texts(result.completion())
     retval = []

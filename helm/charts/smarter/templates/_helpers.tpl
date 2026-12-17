@@ -286,6 +286,9 @@ needs. Then:
   other pod leaves it unset, and caches results in the platform's cache;
 - SMARTER_APP_TOOLS_WORKER_QUEUE, "queue", when it is given: the Extension worker's queue. The tool worker
   leaves it out, and its queue is the tools queue;
+- its queue's encryption keys, which encrypt its tool calls and their results in Redis (issue #1293), from
+  smarter.env: the tool worker's SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS, the Extension worker's
+  SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS, never the other's. Without them, it refuses to start;
 - AWS_EC2_METADATA_DISABLED=true: boto3, which settings start, doesn't ask the node's instance
   metadata for its IAM role. The network policy blocks it too.
 */}}
@@ -317,6 +320,10 @@ needs. Then:
 {{- $_ := set $env "SERVICE_TYPE" (ternary "worker-extensions" "worker-tools" (eq .user "extensions")) -}}
 {{- if .queue -}}
 {{- $_ := set $env "SMARTER_APP_TOOLS_WORKER_QUEUE" .queue -}}
+{{- end -}}
+{{- $keysVariable := ternary "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS" "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS" (eq .user "extensions") -}}
+{{- if hasKey $all $keysVariable -}}
+{{- $_ := set $env $keysVariable (get $all $keysVariable) -}}
 {{- end -}}
 {{- $user := .user -}}
 {{- $_ := set $env "SMARTER_SUBSYSTEM_REDIS_USERNAME" $user -}}

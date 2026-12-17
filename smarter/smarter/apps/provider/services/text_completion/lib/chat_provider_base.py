@@ -32,6 +32,7 @@ from smarter.common.helpers.llm import get_date_time_string
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
@@ -719,7 +720,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         """
         latest_user_index = -1
         for index, message in enumerate(client_message_thread):
-            if role_of(message) == "user":
+            if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY:
                 latest_user_index = index
         expected_system_roles = {
             role.strip() for role in (system_role, smarter_settings.llm_default_system_role) if role
@@ -733,10 +734,10 @@ class SmarterChatProviderBase(ChatDbMixin):
             if not text:
                 return True
             role = role_of(message)
-            if role == "system":
+            if role == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
                 # Smarter Chat and the SDKs send the system role as is, the cli maybe with the date and time.
                 return any(text.endswith(role) for role in expected_system_roles)
-            if role == "assistant":
+            if role == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
                 # the example prompts' heading is translated by Smarter Chat, so look for the prompts.
                 return bool(welcome_message and welcome_message.strip() in text) or bool(
                     example_prompts and all(prompt in text for prompt in example_prompts)
@@ -815,7 +816,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         :returns: None
         :rtype: None
         """
-        self.append_message(note_message(content, role="smarter_error"))
+        self.append_message(note_message(content, role=OpenAIMessageKeys.SMARTER_ERROR_KEY))
 
     def append_message_plugin_selected(self, plugin: str) -> None:
         """

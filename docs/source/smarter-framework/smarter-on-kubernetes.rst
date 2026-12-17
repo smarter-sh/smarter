@@ -267,8 +267,12 @@ deployment depends on. Before the first LLMClient is deployed, the cluster needs
 
 - **Traefik** as an ingress controller, with the ``traefik`` IngressClass and the ``websecure``
   entry point, exposed by a cloud load balancer.
-- A **Traefik Middleware** named ``https-redirect`` in the environment's namespace. Every LLMClient
-  Ingress refers to it as ``<namespace>-https-redirect@kubernetescrd``.
+- Three **Traefik Middlewares** in the environment's namespace: ``https-redirect``, which sends plain
+  HTTP to HTTPS, and ``ratelimit`` and ``inflightreq``, which limit the requests one client address
+  may send and keep open. Every LLMClient and LLM Host Ingress names all three, as
+  ``<namespace>-<name>@kubernetescrd``
+  (:data:`~smarter.apps.infrastructure.services.kubernetes.TRAEFIK_ROUTER_MIDDLEWARES`), and Traefik
+  drops a router whose middleware doesn't exist, so the host answers 404 until they do.
 - **cert-manager**, with a **ClusterIssuer named after the environment's API domain**, e.g.
   ``api.platform.example.com`` in production or ``alpha.api.platform.example.com`` in alpha. Every
   LLMClient Ingress names it in its ``cert-manager.io/cluster-issuer`` annotation.

@@ -25,7 +25,10 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from smarter.apps.account.models import User
 from smarter.apps.account.utils import is_platform_staff
-from smarter.apps.mcpserver.services.acting_user import verify_acting_user
+from smarter.apps.mcpserver.services.acting_user import (
+    ActingUser,
+    verify_acting_user,
+)
 from smarter.lib.drf.token_authentication import SmarterTokenAuthentication
 
 BEARER_SCHEME = "bearer"
@@ -136,6 +139,25 @@ def acting_staff_user(value: str) -> tuple[Optional[User], HTTPStatus]:
     verified = verify_acting_user(value)
     if verified is None:
         return None, HTTPStatus.UNAUTHORIZED
+    user, status = verified_staff_user(verified)
+    return user, status
+
+
+def verified_staff_user(verified: ActingUser) -> tuple[Optional[User], HTTPStatus]:
+    """
+    Return the platform staff user of an acting user whose signature was verified.
+
+    The view verifies the signature once, with
+    :func:`~smarter.apps.mcpserver.services.acting_user.verify_acting_user`, because it also
+    counts the request against the acting user's rate limit.
+
+    **Side effects:** one database query for the user, and one for their profile in the Smarter
+    account, unless the acting user is nobody in particular.
+
+    :param verified: The verified acting user.
+    :returns: The user and ``200 OK``; None and ``200 OK`` for nobody in particular; or None and
+        ``403 Forbidden`` if the user is not one of the platform's staff, or no longer exists.
+    """
     if verified.user_id is None:
         return None, HTTPStatus.OK
     user = User.objects.filter(pk=verified.user_id).first()
@@ -151,4 +173,5 @@ __all__ = [
     "api_key",
     "bearer_token",
     "staff_user",
+    "verified_staff_user",
 ]

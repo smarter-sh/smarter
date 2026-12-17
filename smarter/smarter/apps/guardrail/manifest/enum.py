@@ -21,6 +21,8 @@ class SAMGuardrailStage(SmarterEnumAbstract):
       before it is added to the conversation that the LLM reads.
     - ``both``: on input and output.
     - ``all``: on input, output and tool.
+    - ``definition``: on what an MCP server says about its tools (their descriptions, titles and input
+      schemas' descriptions) and its instructions, before the LLM is offered them.
     """
 
     INPUT = "input"
@@ -28,6 +30,7 @@ class SAMGuardrailStage(SmarterEnumAbstract):
     TOOL = "tool"
     BOTH = "both"
     ALL = "all"
+    DEFINITION = "definition"
 
 
 class SAMGuardrailCategory(SmarterEnumAbstract):
