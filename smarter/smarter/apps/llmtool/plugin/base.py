@@ -6,7 +6,7 @@ import copy
 import datetime
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from functools import cached_property
 from typing import Any, Optional, Type, TypeVar, Union
@@ -17,7 +17,6 @@ from django.db import models, transaction
 from django.db.models.query import QuerySet
 from rest_framework import serializers
 
-# smarter stuff
 from smarter.apps.account.mixins import AccountMixin
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.llmtool.manifest.enum import (
@@ -48,7 +47,14 @@ from smarter.apps.llmtool.signals import (
     plugin_selected,
     plugin_updated,
 )
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+
+# smarter stuff
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+    role_of,
+    with_content,
+)
 from smarter.common.api import SmarterApiVersions
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
@@ -65,6 +71,7 @@ from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.openai.enum import OpenAIToolCall, OpenAIToolTypes
+from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
 
@@ -1164,7 +1171,7 @@ class PluginBase(ABC, AccountMixin):
         return False
 
     def selected(
-        self, user: User, input_text: Optional[str] = None, messages: Optional[list[SmarterDictType]] = None
+        self, user: User, input_text: Optional[str] = None, messages: Optional[Sequence[SmarterThreadMessage]] = None
     ) -> bool:
         """
         Determine whether the plugin should be selected for a given user and input context.
@@ -1191,7 +1198,7 @@ class PluginBase(ABC, AccountMixin):
         :param input_text: Optional input text to check for search term matches.
         :type input_text: Optional[str]
         :param messages: Optional list of message dictionaries to check for search term matches.
-        :type messages: Optional[list[dict]]
+        :type messages: Optional[list[SmarterThreadMessage]]
         :return: True if the plugin is selected, False otherwise.
         :rtype: bool
 
@@ -1231,8 +1238,10 @@ class PluginBase(ABC, AccountMixin):
         # check the messages list
         if messages:
             for message in messages:
-                if "role" in message and str(message["role"]).lower() == "user":
-                    content = message["content"]
+                # a client may send a role in any case, e.g. USER.
+                role = str(role_of(message)).lower()
+                if role == "user":
+                    content = content_text(content_of(message))
                     for search_term in search_terms:
                         if does_refer_to(prompt=content, search_term=search_term, use_thesaurus=False):
                             self._selected = True
@@ -1262,7 +1271,7 @@ class PluginBase(ABC, AccountMixin):
 
         return False
 
-    def customize_prompt(self, messages: list[SmarterDictType]) -> list[SmarterDictType]:
+    def customize_prompt(self, messages: Sequence[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
         """
         Modify the system prompt based on the plugin object.
 
@@ -1278,20 +1287,15 @@ class PluginBase(ABC, AccountMixin):
         if not self.plugin_prompt or not self.plugin_prompt.system_role:
             raise SmarterPluginError("Plugin prompt or system role is not set.")
 
-        messages_copy = messages.copy()
+        messages_copy = list(messages)
         for i, message in enumerate(messages_copy):
-            if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
-                system_role = message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY, "")
+            if role_of(message) == "system":
+                system_role = content_text(content_of(message))
                 if self.plugin_prompt.system_role in system_role:
                     # the persisted thread keeps the system message that an earlier prompt customized.
                     break
-                custom_prompt = {
-                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: system_role
-                    + "\n\nAnd also:\n"
-                    + self.plugin_prompt.system_role,
-                }
-                messages_copy[i] = custom_prompt
+                custom_prompt = system_role + "\n\nAnd also:\n" + self.plugin_prompt.system_role
+                messages_copy[i] = with_content(message, custom_prompt)
                 break
 
         return messages_copy

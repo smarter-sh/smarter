@@ -1,5 +1,6 @@
 """Test the content-addressed storage of the journal's documents: :mod:`smarter.lib.journal.storage`."""
 
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import JsonValue
 
 from smarter.lib.journal.storage import (
@@ -16,6 +17,12 @@ from smarter.lib.journal.storage import (
     pack,
     unpack,
 )
+from smarter.lib.openai.messages import (
+    assistant_message,
+    messages_json,
+    system_message,
+    user_message,
+)
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import json_list, json_object
@@ -23,12 +30,12 @@ from smarter.lib.unittest.narrowing import json_list, json_object
 
 def conversation(turns: int) -> SmarterDictType:
     """The response of an LLMClient's prompt after a number of turns: every message so far, and the tools."""
-    messages = [{"role": "system", "content": "You are a helpful assistant. " * 40}]
+    messages: list[ChatCompletionMessageParam] = [system_message("You are a helpful assistant. " * 40)]
     for turn in range(turns):
-        messages.append({"role": "user", "content": f"question {turn}: what is {turn} times {turn}?"})
-        messages.append({"role": "assistant", "content": f"{turn} times {turn} is {turn * turn}. " * 5})
+        messages.append(user_message(f"question {turn}: what is {turn} times {turn}?"))
+        messages.append(assistant_message(f"{turn} times {turn} is {turn * turn}. " * 5))
     tools = [{"type": "function", "function": {"name": f"tool_{i}", "description": "d" * 300}} for i in range(5)]
-    return {"data": {"messages": messages, "tools": tools, "completion": {"id": f"chatcmpl-{turns}"}}}
+    return {"data": {"messages": messages_json(messages), "tools": tools, "completion": {"id": f"chatcmpl-{turns}"}}}
 
 
 class TestJournalStorage(SmarterTestBase):

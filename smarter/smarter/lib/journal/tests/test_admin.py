@@ -3,7 +3,12 @@
 from unittest.mock import MagicMock
 
 from django.test import RequestFactory
-from openai.types.chat import ChatCompletion
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionContentPartImageParam,
+    ChatCompletionUserMessageParam,
+)
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL
 from pydantic import JsonValue
 
 from smarter.apps.prompt.contract.builders import prompt_result_v2
@@ -11,6 +16,13 @@ from smarter.lib import json
 from smarter.lib.journal.admin import SAMJournalAdmin, prompt_text, response_text
 from smarter.lib.journal.enum import SmarterJournalApiResponseKeys
 from smarter.lib.journal.models import DOCUMENT_FIELDS, SAMJournal
+from smarter.lib.openai.messages import (
+    assistant_message,
+    messages_json,
+    system_message,
+    text_part,
+    user_message,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -21,18 +33,22 @@ class TestSAMJournalAdmin(SmarterTestBase):
         "path": "/api/v1/proxy/openai/chat/completions",
         "body": {
             "model": "gpt-4o-mini",
-            "messages": [
-                {"role": "system", "content": "You are helpful."},
-                {"role": "user", "content": "What's the weather?"},
-                {"role": "assistant", "content": "Where?"},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "In San Francisco?"},
-                        {"type": "image_url", "image_url": {"url": "https://example.com/sf.png"}},
-                    ],
-                },
-            ],
+            "messages": messages_json(
+                [
+                    system_message("You are helpful."),
+                    user_message("What's the weather?"),
+                    assistant_message("Where?"),
+                    ChatCompletionUserMessageParam(
+                        role="user",
+                        content=[
+                            text_part("In San Francisco?"),
+                            ChatCompletionContentPartImageParam(
+                                type="image_url", image_url=ImageURL(url="https://example.com/sf.png")
+                            ),
+                        ],
+                    ),
+                ]
+            ),
         },
     }
     response: JsonValue = {
@@ -44,7 +60,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
             {
                 "index": 0,
                 "finish_reason": "stop",
-                "message": {"role": "assistant", "content": "It's 63F right now."},
+                "message": messages_json([assistant_message("It's 63F right now.")])[0],
             }
         ],
         "api": "smarter.sh/v1",
@@ -55,7 +71,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
         self.assertEqual(prompt_text(self.request), "In San Francisco?")
 
     def test_prompt_as_a_string(self):
-        request: JsonValue = {"body": {"messages": [{"role": "user", "content": "What's the weather?"}]}}
+        request: JsonValue = {"body": {"messages": messages_json([user_message("What's the weather?")])}}
         self.assertEqual(prompt_text(request), "What's the weather?")
 
     def test_response_is_the_first_choice(self):
@@ -65,7 +81,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
         """A prompt handler's Lambda style result, as an LLMClient's handler returns it."""
         assert isinstance(self.response, dict)
         completion = {key: value for key, value in self.response.items() if key not in ("api", "metadata")}
-        completion["smarter"] = {"messages": [{"role": "user", "content": "What's the weather?"}], "tools": []}
+        completion["smarter"] = {"messages": messages_json([user_message("What's the weather?")]), "tools": []}
         return {"statusCode": 200, "body": body if body is not None else completion}
 
     def test_response_of_an_llmclient_prompt(self):
@@ -114,7 +130,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
             {},
             {"body": None},
             {"body": {"messages": "x"}},
-            {"body": {"messages": [{"role": "system", "content": "x"}]}},
+            {"body": {"messages": messages_json([system_message("x")])}},
             {"body": {"messages": [{"role": "user", "content": [{"type": "unknown"}]}]}},
         )
         for request in requests:

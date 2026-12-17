@@ -6,7 +6,7 @@ SqlPlugin and ApiPlugin subclasses, since PluginBase is abstract.
 """
 
 import copy
-from typing import Optional, Union
+from typing import Optional, Union, cast
 from unittest import mock
 
 from django.db.models.query import QuerySet
@@ -44,12 +44,21 @@ from smarter.apps.llmtool.signals import (
     plugin_selected,
     plugin_updated,
 )
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.openai.enum import OpenAIToolCall, OpenAIToolTypes
+from smarter.lib.openai.messages import (
+    assistant_message,
+    content_text,
+    system_message,
+    user_message,
+)
 from smarter.lib.typing import SmarterDictType
 
 from .base_classes import (
@@ -555,7 +564,7 @@ class TestPluginBase(PluginTestBase):
     def test_base_not_ready_customize_prompt_raises(self):
         """Test that customize_prompt raises for a plugin that is not ready."""
         with self.assertRaises(SmarterPluginError):
-            SqlPlugin().customize_prompt([{"role": "system", "content": "hi"}])
+            SqlPlugin().customize_prompt([system_message("hi")])
 
     def test_base_not_ready_selected_is_false(self):
         """Test that a plugin that is not ready is never selected."""
@@ -664,22 +673,24 @@ class TestPluginBase(PluginTestBase):
 
     def test_base_selected_by_user_message(self):
         """Test that a search term in a user message selects the plugin."""
-        messages = [
-            {"role": "system", "content": "You are a helpful assistant."},
-            {"role": "user", "content": "Tell me about the admin account."},
+        messages: list[SmarterThreadMessage] = [
+            system_message("You are a helpful assistant."),
+            user_message("Tell me about the admin account."),
         ]
         self.assertTrue(self.load_sql_plugin().selected(user=self.admin_user, messages=messages))
 
     def test_base_selected_by_user_message_role_is_case_insensitive(self):
         """Test that message roles are matched case-insensitively."""
-        messages = [{"role": "USER", "content": "Tell me about the admin account."}]
+        # a client may send any role, in any case: this one isn't one of the protocol's.
+        shouted = {"role": "USER", "content": "Tell me about the admin account."}
+        messages = [cast(SmarterThreadMessage, shouted)]
         self.assertTrue(self.load_sql_plugin().selected(user=self.admin_user, messages=messages))
 
     def test_base_not_selected_by_assistant_message(self):
         """Test that search terms in non-user messages are ignored."""
-        messages = [
-            {"role": "system", "content": "Tell me about the admin account."},
-            {"role": "assistant", "content": "Tell me about the admin account."},
+        messages: list[SmarterThreadMessage] = [
+            system_message("Tell me about the admin account."),
+            assistant_message("Tell me about the admin account."),
         ]
         self.assertFalse(self.load_sql_plugin().selected(user=self.admin_user, messages=messages))
 
@@ -709,43 +720,45 @@ class TestPluginBase(PluginTestBase):
     def test_base_customize_prompt(self):
         """Test that the plugin system role is appended to the system message."""
         plugin = self.load_sql_plugin()
-        messages = [
-            {OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY, "content": "Base role."},
-            {OpenAIMessageKeys.MESSAGE_ROLE_KEY: "user", "content": "Hello"},
+        messages: list[SmarterThreadMessage] = [
+            system_message("Base role."),
+            user_message("Hello"),
         ]
         customized = plugin.customize_prompt(messages)
-        content = customized[0][OpenAIMessageKeys.MESSAGE_CONTENT_KEY]
+        content = content_text(content_of(customized[0]))
         self.assertTrue(content.startswith("Base role.\n\nAnd also:\n"))
-        self.assertTrue(content.endswith(plugin.plugin_prompt.system_role))  # type: ignore[union-attr]
+        system_role = plugin.plugin_prompt.system_role  # type: ignore[union-attr]
+        self.assertIsNotNone(system_role)
+        self.assertTrue(content.endswith(str(system_role)))
         self.assertEqual(customized[1], messages[1])
 
     def test_base_customize_prompt_is_added_once(self):
         """Test that a system message that already has the plugin's system role is unchanged."""
         plugin = self.load_sql_plugin()
-        messages = [{OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY, "content": "Base role."}]
+        messages = [system_message("Base role.")]
         once = plugin.customize_prompt(messages)
         self.assertEqual(plugin.customize_prompt(once), once)
 
     def test_base_customize_prompt_does_not_mutate_input(self):
         """Test that customize_prompt does not modify the messages it receives."""
-        messages = [{OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY, "content": "Base role."}]
+        messages = [system_message("Base role.")]
         original = copy.deepcopy(messages)
         self.load_sql_plugin().customize_prompt(messages)
         self.assertEqual(messages, original)
 
     def test_base_customize_prompt_only_first_system_message(self):
         """Test that only the first system message is customized."""
-        messages = [
-            {OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY, "content": "First."},
-            {OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY, "content": "Second."},
+        messages: list[SmarterThreadMessage] = [
+            system_message("First."),
+            system_message("Second."),
         ]
         customized = self.load_sql_plugin().customize_prompt(messages)
-        self.assertIn("And also:", customized[0]["content"])
-        self.assertEqual(customized[1]["content"], "Second.")
+        self.assertIn("And also:", content_text(content_of(customized[0])))
+        self.assertEqual(content_text(content_of(customized[1])), "Second.")
 
     def test_base_customize_prompt_without_system_message(self):
         """Test that messages without a system message are returned unchanged."""
-        messages = [{OpenAIMessageKeys.MESSAGE_ROLE_KEY: "user", "content": "Hello"}]
+        messages = [user_message("Hello")]
         self.assertEqual(self.load_sql_plugin().customize_prompt(messages), messages)
 
     def test_base_customize_prompt_empty_messages(self):

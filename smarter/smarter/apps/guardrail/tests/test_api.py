@@ -120,6 +120,15 @@ class TestGuardrailApi(GuardrailTestBase):
             data={"text": PROMPTS["benign"], "stage": "output"},
         )
         self.assertFalse(output["triggered"])
+        tool = self.new_guardrail("test_api_tool", stage="tool")
+        data = self.request(
+            "post",
+            url(Names.evaluate_by_id, guardrail_id=tool.pk),
+            data={"text": "a forbidden result", "stage": "tool"},
+        )
+        self.assertTrue(data["triggered"])
+        self.assertEqual(data["stage"], "tool")
+        self.assertEqual(data["disposition"], "blocked")
         self.assertFalse(GuardrailEvent.objects.filter(guardrail=self.guardrail).exists())
 
     def test_evaluate_validation(self):

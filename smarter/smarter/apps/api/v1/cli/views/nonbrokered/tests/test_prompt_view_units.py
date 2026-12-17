@@ -11,12 +11,17 @@ from smarter.apps.api.v1.cli.views.nonbrokered.prompt import (
     APIV1CLIChatViewError,
     ApiV1CliPromptApiView,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+)
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json
 from smarter.lib.drf.token_authentication import (
     AUTHENTICATED_TOKEN_ATTRIBUTE,
     authenticated_api_key,
 )
+from smarter.lib.openai.messages import content_text, system_message, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 SESSION_KEY = "9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126"
@@ -68,26 +73,26 @@ class TestPromptViewUnits(SmarterTestBase):
             }
         }
         messages = self.view(data={"prompt": "hello"}, chat_config=chat_config).new_message_list_factory()
-        self.assertEqual([m["role"] for m in messages], ["system", "assistant", "user"])
-        self.assertEqual(messages[0]["content"], "You are a test.")
-        self.assertIn("    - two", messages[1]["content"])
-        self.assertIn("a test assistant", messages[1]["content"])
-        self.assertEqual(messages[2]["content"], "hello")
+        self.assertEqual([role_of(m) for m in messages], ["system", "assistant", "user"])
+        self.assertEqual(content_text(content_of(messages[0])), "You are a test.")
+        self.assertIn("    - two", content_text(content_of(messages[1])))
+        self.assertIn("a test assistant", content_text(content_of(messages[1])))
+        self.assertEqual(content_text(content_of(messages[2])), "hello")
 
     def test_messages_for_a_new_session(self):
         """A new session starts a new message list."""
         view = self.view(data={"prompt": "hello"}, params="new_session=true")
         messages = view.messages
         assert messages is not None
-        self.assertEqual([m["role"] for m in messages], ["system", "user"])
+        self.assertEqual([role_of(m) for m in messages], ["system", "user"])
         self.assertIs(view.messages, view.messages)
 
     def test_messages_from_the_request(self):
         """Messages in the request body are continued with the prompt."""
-        history = [{"role": "system", "content": "s"}]
+        history = [system_message("s")]
         view = self.view(data={"prompt": "hello", "messages": history})
         view.messages  # pylint: disable=pointless-statement
-        self.assertEqual(history[-1], {"role": "user", "content": "hello"})
+        self.assertEqual(history[-1], user_message("hello"))
 
     def test_url_llmclient(self):
         """The llmclient url comes from the prompt config."""

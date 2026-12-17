@@ -17,11 +17,15 @@ ensuring that business rules and security requirements are enforced independentl
 of the LLM's reasoning.
 
 A Smarter **Guardrail** is a manifest-declared control that inspects the text passing between a
-user and an LLM, and acts on what it finds. Each Guardrail runs on one or both **stages** of a prompt:
+user and an LLM, and acts on what it finds. Each Guardrail runs on one or more **stages** of a prompt:
 
  - **Input guardrails** inspect the user's latest message before it reaches the LLM, or the
    LLMClient's plugins, MCP clients and functions. They redact PII and secrets, and block prompt
    injection, jailbreaks, abuse and off-topic requests.
+ - **Tool guardrails** inspect what each tool returns (an MCP server's answer, an extension's or a
+   plugin's result, a web page, a vector search's passages) before the LLM reads it. That text was
+   written by someone other than the user, and may carry instructions meant for the LLM, so they
+   block or redact injected instructions, and the PII and secrets that a tool returns.
  - **Output guardrails** inspect the LLM's reply before it is returned to the user. They redact
    leaked PII and secrets, withhold unsafe or non-compliant content, and repair formatting.
 
@@ -91,6 +95,9 @@ Guardrail that **blocks** stops the pipeline:
 - A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
   as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
   in the conversation's history, so that it is not sent to the LLM on a later prompt.
+- A blocked **tool result** is withheld from the LLM, which reads instead that a guardrail blocked
+  the tool's answer, and tells the user that it could not be used. A redacted tool result reaches
+  the LLM redacted. The conversation goes on either way.
 - A blocked **output** is replaced with the Guardrail's ``message``.
 
 Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
@@ -121,7 +128,7 @@ The Manifest
       version: 1.0.0
     spec:
       config:
-        stage: both                       # input | output | both
+        stage: both                       # input | output | tool | both | all
         category: pii                     # what the Guardrail protects against
         strategy: detector                # how it finds it
         detectors: [credit_card, email]
@@ -132,6 +139,8 @@ The Manifest
         failClosed: false
         priority: 10
         isActive: true
+
+``both`` is input and output, and ``all`` is input, output and tool.
 
 **Categories** classify a Guardrail, for reporting: ``pii``, ``secrets``, ``prompt_injection``,
 ``jailbreak``, ``toxicity``, ``self_harm``, ``hallucination``, ``off_topic``, ``compliance``,
@@ -148,13 +157,13 @@ Strategies
      - Fields
      - Behavior
    * - ``regex``
-     - ``pattern``, ``flags`` (``IGNORECASE``, the default, ``MULTILINE``, ``DOTALL``)
+     - ``pattern``, ``flags`` (``IGNORECASE``, the default, ``MULTILINE``, ``DOTALL``), ``normalize``
      - Matches a regular expression. Locates its matches, so it can redact and transform.
    * - ``keyword``
-     - ``keywords``, ``caseSensitive``, ``wholeWord``
+     - ``keywords``, ``caseSensitive``, ``wholeWord``, ``normalize``
      - Matches any of a list of words or phrases, tolerant of extra whitespace. Locating.
    * - ``detector``
-     - ``detectors``
+     - ``detectors``, ``normalize``
      - Built-in, validated detectors: ``credit_card`` (Luhn), ``us_ssn``, ``email``,
        ``phone_number``, ``ip_address``, ``iban`` (mod-97), ``aws_access_key``, ``private_key``,
        ``api_key``, ``jwt`` and ``password_assignment``. Locating.
@@ -175,6 +184,15 @@ Strategies
 ``regex``, ``keyword`` and ``detector`` run locally, in microseconds. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
 each prompt, so order them after the local Guardrails.
+
+Text can be written to slip past a pattern while reading the same to an LLM: a zero-width space
+inside a word, Cyrillic letters that look Latin, fullwidth or accented letters, an HTML entity, or
+an instruction in base64. So ``regex``, ``keyword`` and ``detector`` also match each text as it
+reads with invisible characters removed, look-alike letters folded to Latin (Unicode NFKC, accents
+and combining marks stripped, and a table of Cyrillic and Greek look-alikes), and HTML entities,
+percent-encoding and base64 decoded, one level deep. A match found that way is reported, and
+redacted, where it is in the original text: the disguised word, or the whole encoded token. Set
+``normalize: false`` to match only the text as it is.
 
 A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
 embeddings, cost tokens like any other model call, and are charged like one: to the Guardrail, to

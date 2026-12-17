@@ -9,15 +9,24 @@ from cache_results import lazy_cache as cache
 from django.http import HttpRequest, JsonResponse
 from django.test import RequestFactory
 from django.views.decorators.csrf import csrf_exempt
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionUserMessageParam,
+)
 from rest_framework.request import Request
 
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V1
+from smarter.apps.prompt.contract.models import (
+    PromptChatApiMessage,
+    PromptChatApiPromptRequest,
+)
 from smarter.apps.prompt.models import Prompt, PromptHistory
 from smarter.apps.prompt.views.detailviews import PromptConfigView
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json, logging
@@ -36,6 +45,7 @@ from smarter.lib.journal.http import (
     SmarterJournaledJsonResponse,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys, SCLIResponseGet
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 from ..base import APIV1CLIViewError, CliBaseApiView
@@ -235,7 +245,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
     _chat: Optional[Prompt] = None
     _chat_config: SmarterDictType = {}
     _chat_history: Optional[PromptHistory] = None
-    _messages: Optional[list[dict[str, str]]] = None
+    _messages: Optional[list[ChatCompletionMessageParam]] = None
 
     @property
     def formatted_class_name(self) -> str:
@@ -280,7 +290,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         return self._chat_history
 
     @property
-    def messages(self) -> Optional[list[dict[str, str]]]:
+    def messages(self) -> Optional[list[ChatCompletionMessageParam]]:
         """The message list for the prompt."""
         if self._messages:
             return self._messages
@@ -297,14 +307,15 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                 else None
             )
             if messages:
-                messages.append({"role": "user", "content": self.prompt})
+                messages.append(user_message(self.prompt or ""))
+                self._messages = messages
             else:
                 # otherwise, create a new message list
                 self._messages = self.new_message_list_factory()
         logger.debug("value is set: %s", self._messages)
         return self._messages
 
-    def new_message_list_factory(self) -> list[dict[str, str]]:
+    def new_message_list_factory(self) -> list[ChatCompletionMessageParam]:
         """
         Start a new message list: the system role, a welcome message if configured, and the prompt.
 
@@ -316,16 +327,13 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         """
         logger.debug("called")
 
-        system_dict: Optional[SmarterDictType] = None
-        welcome_dict: Optional[SmarterDictType] = None
-        prompt_dict: Optional[SmarterDictType] = None
+        system_dict: Optional[ChatCompletionSystemMessageParam] = None
+        welcome_dict: Optional[ChatCompletionAssistantMessageParam] = None
+        prompt_dict: Optional[ChatCompletionUserMessageParam] = None
 
         default_system_role: str = self.chat_config.get("default_system_role", smarter_settings.llm_default_system_role)
         system_role: str = self.llmclient_config.get("default_system_role", default_system_role)
-        system_dict = {
-            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: system_role,
-        }
+        system_dict = system_message(system_role)
         welcome_message: Optional[str] = self.llmclient_config.get("app_welcome_message")
         example_prompts: Optional[list[str]] = self.llmclient_config.get("app_example_prompts")
         if example_prompts and welcome_message:
@@ -334,17 +342,11 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             bullet_points = "\n".join(bullet_lines)
             bullet_points = "Following are some example prompts:\n\n" + bullet_points + "\n\n"
             intro = f"I'm {app_assistant}, how can I assist you today?"
-            welcome_dict = {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: f"{welcome_message}. {bullet_points}{intro}",
-            }
+            welcome_dict = assistant_message(f"{welcome_message}. {bullet_points}{intro}")
 
-        prompt_dict = {
-            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: self.prompt,
-        }
+        prompt_dict = user_message(self.prompt or "")
 
-        retval = [system_dict]
+        retval: list[ChatCompletionMessageParam] = [system_dict]
         if welcome_dict:
             retval.append(welcome_dict)
         retval.append(prompt_dict)
@@ -358,7 +360,11 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
         :returns: The session key and :attr:`messages`.
         """
-        retval = {SMARTER_CHAT_SESSION_KEY_NAME: self.session_key, "messages": self.messages}
+        messages = []
+        for message in self.messages or []:
+            messages.append(PromptChatApiMessage.model_validate(message))
+        request = PromptChatApiPromptRequest(session_key=self.session_key, messages=messages)
+        retval = request.model_dump(exclude_none=True)
         logger.debug("retval: %s", retval)
         return retval
 

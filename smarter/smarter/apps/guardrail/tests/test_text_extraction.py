@@ -8,6 +8,21 @@ Test :mod:`smarter.apps.guardrail.services.text_extraction`.
     be documented.
 """
 
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionContentPartImageParam,
+    ChatCompletionMessage,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionUserMessageParam,
+)
+from openai.types.chat.chat_completion import Choice
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+
+from smarter.apps.guardrail.services.payloads import (
+    completion_payload,
+    messages_payload,
+    tool_message_payload,
+)
 from smarter.apps.guardrail.services.text_extraction import (
     extract_segments,
     latest_user_message_index,
@@ -17,9 +32,10 @@ from smarter.apps.guardrail.services.text_extraction import (
     write_segment,
 )
 from smarter.apps.provider.services.text_completion.contracts import GuardrailStage
+from smarter.lib.openai.messages import text_part, tool_message, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .base_classes import input_payload, output_payload
+from .base_classes import input_messages, output_completion
 
 
 class TestTextExtraction(SmarterTestBase):
@@ -27,42 +43,53 @@ class TestTextExtraction(SmarterTestBase):
 
     def test_pre_scans_only_the_latest_user_message(self):
         """Test that input guardrails scan the latest user message, not the system prompt nor the history."""
-        payload = input_payload(
+        messages = input_messages(
             "the new message",
-            history=[{"role": "user", "content": "an old message"}, {"role": "assistant", "content": "a reply"}],
+            history=[
+                user_message("an old message"),
+                ChatCompletionAssistantMessageParam(role="assistant", content="a reply"),
+            ],
         )
-        payload["messages"].append({"role": "smarter", "content": "an internal message"})
-        segments = extract_segments(payload, GuardrailStage.PRE)
-        self.assertEqual([(s.path, s.text) for s in segments], [("messages[3].content", "the new message")])
+        messages.append(ChatCompletionAssistantMessageParam(role="assistant", content="a later reply"))
+        segments = extract_segments(messages_payload(messages), GuardrailStage.PRE)
+        self.assertEqual([(s.path, s.text) for s in segments], [("[3].content", "the new message")])
+
+    def test_tool_scans_the_content(self):
+        """Test that tool guardrails scan a tool result's content."""
+        segments = extract_segments(tool_message_payload(tool_message("a tool's result")), GuardrailStage.TOOL)
+        self.assertEqual([(s.path, s.text) for s in segments], [("content", "a tool's result")])
+        self.assertEqual(extract_segments(tool_message_payload(tool_message("")), GuardrailStage.TOOL), [])
 
     def test_pre_without_user_message(self):
         """Test a request without a user message."""
-        self.assertEqual(extract_segments({"messages": [{"role": "system", "content": "x"}]}, GuardrailStage.PRE), [])
-        self.assertEqual(extract_segments({}, GuardrailStage.PRE), [])
+        system = ChatCompletionSystemMessageParam(role="system", content="x")
+        self.assertEqual(extract_segments(messages_payload([system]), GuardrailStage.PRE), [])
+        self.assertEqual(extract_segments([], GuardrailStage.PRE), [])
         self.assertIsNone(latest_user_message_index([]))
+
+    def test_payload_of_another_stage(self):
+        """Test that a payload of the wrong shape for its stage has nothing to scan."""
+        self.assertEqual(extract_segments({}, GuardrailStage.PRE), [])
+        self.assertEqual(extract_segments([], GuardrailStage.POST), [])
+        self.assertEqual(extract_segments([], GuardrailStage.TOOL), [])
 
     def test_pre_content_parts(self):
         """Test that the text parts of a multi-part message are scanned."""
-        payload = {
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "look at this"},
-                        {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
-                        {"type": "text", "text": "and this"},
-                    ],
-                }
-            ]
-        }
-        segments = extract_segments(payload, GuardrailStage.PRE)
-        self.assertEqual([s.path for s in segments], ["messages[0].content[0].text", "messages[0].content[2].text"])
+        image = ChatCompletionContentPartImageParam(
+            type="image_url", image_url=ImageURL(url="https://example.com/a.png")
+        )
+        message = ChatCompletionUserMessageParam(
+            role="user", content=[text_part("look at this"), image, text_part("and this")]
+        )
+        segments = extract_segments(messages_payload([message]), GuardrailStage.PRE)
+        self.assertEqual([s.path for s in segments], ["[0].content[0].text", "[0].content[2].text"])
 
     def test_post(self):
         """Test that output guardrails scan each choice's content, and refusal."""
-        payload = output_payload("a reply")
-        payload["choices"].append({"index": 1, "message": {"role": "assistant", "content": None, "refusal": "no"}})
-        segments = extract_segments(payload, GuardrailStage.POST)
+        completion = output_completion("a reply")
+        refused = ChatCompletionMessage(role="assistant", content=None, refusal="no")
+        completion.choices.append(Choice(index=1, finish_reason="stop", message=refused))
+        segments = extract_segments(completion_payload(completion), GuardrailStage.POST)
         self.assertEqual(
             [(s.path, s.text) for s in segments],
             [("choices[0].message.content", "a reply"), ("choices[1].message.refusal", "no")],
@@ -70,16 +97,16 @@ class TestTextExtraction(SmarterTestBase):
 
     def test_read_and_write(self):
         """Test that write_segment returns a changed copy, and leaves the original unchanged."""
-        payload = input_payload("secret")
-        updated = write_segment(payload, "messages[1].content", "[REDACTED]")
-        self.assertEqual(read_segment(updated, "messages[1].content"), "[REDACTED]")
-        self.assertEqual(read_segment(payload, "messages[1].content"), "secret")
-        self.assertEqual(write_segment(payload, "messages[9].content", "x"), payload)
-        self.assertIsNone(read_segment(payload, "messages[9].content"))
-        self.assertIsNone(read_segment(payload, "messages"))
+        payload = messages_payload(input_messages("secret"))
+        updated = write_segment(payload, "[1].content", "[REDACTED]")
+        self.assertEqual(read_segment(updated, "[1].content"), "[REDACTED]")
+        self.assertEqual(read_segment(payload, "[1].content"), "secret")
+        self.assertEqual(write_segment(payload, "[9].content", "x"), payload)
+        self.assertIsNone(read_segment(payload, "[9].content"))
+        self.assertIsNone(read_segment(payload, "[1]"))
 
     def test_paths(self):
         """Test tokenize and resolve_path."""
-        self.assertEqual(tokenize("messages[3].content[0].text"), ["messages", 3, "content", 0, "text"])
+        self.assertEqual(tokenize("[3].content[0].text"), [3, "content", 0, "text"])
         self.assertEqual(tokenize("choices[0].message.content"), ["choices", 0, "message", "content"])
         self.assertEqual(resolve_path({}, ""), (None, None))

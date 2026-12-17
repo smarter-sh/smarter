@@ -20,6 +20,7 @@ and the server's instructions are added to the system prompt.
         allowedTools: []             # glob patterns. Empty means all of the server's tools
         allowedResources: []         # glob patterns of resource URIs the LLM may read
         includeInstructions: true    # add the server's instructions to the system prompt
+        pinTools: true               # offer only approved definitions of the tools and instructions
         cacheTtl: 3600               # seconds to cache the server's tools and instructions
         isActive: true
         priority: 100                # lower runs first
@@ -185,6 +186,14 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     includeInstructions: bool = Field(
         default=True,
         description=f"{class_identifier}.includeInstructions[bool]: add the MCP server's instructions to the system prompt.",
+    )
+    pinTools: bool = Field(
+        default=True,
+        description=(
+            f"{class_identifier}.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a "
+            "definition that was approved. The first definitions that Smarter reads are approved on sight; a tool "
+            "whose description, schema or hints change later, or a new tool, waits for the owner's approval."
+        ),
     )
     cacheTtl: int = Field(
         default=DEFAULT_CACHE_TTL,

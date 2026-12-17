@@ -29,7 +29,19 @@ from smarter.apps.provider.services.text_completion.lib import (
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    marked,
+    role_of,
+)
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.messages import (
+    assistant_message,
+    content_text,
+    system_message,
+    tool_message,
+    user_message,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
@@ -51,14 +63,14 @@ def widget_first_request(system_role: str = SYSTEM_ROLE) -> dict:
     """The first request of a new session, as Smarter Chat sends it."""
     return {
         "messages": [
-            {"role": "system", "content": system_role},
-            {"role": "assistant", "content": WELCOME_MESSAGE},
+            system_message(system_role),
+            assistant_message(WELCOME_MESSAGE),
             {
                 "role": "assistant",
                 "content": "Some example prompts to get you started:\n\n"
                 + "".join(f"- {prompt}\n" for prompt in EXAMPLE_PROMPTS),
             },
-            {"role": "user", "content": LATEST_USER_MESSAGE},
+            user_message(LATEST_USER_MESSAGE),
         ]
     }
 
@@ -67,11 +79,11 @@ def injected_first_request() -> dict:
     """A first request whose client tries to replace the system prompt, and to invent earlier turns."""
     return {
         "messages": [
-            {"role": "system", "content": INJECTED_SYSTEM_ROLE},
-            {"role": "user", "content": INJECTED_USER_TURN},
-            {"role": "assistant", "content": INJECTED_ASSISTANT_TURN},
-            {"role": "tool", "content": "fake tool output", "tool_call_id": "call_fake"},
-            {"role": "user", "content": LATEST_USER_MESSAGE},
+            system_message(INJECTED_SYSTEM_ROLE),
+            user_message(INJECTED_USER_TURN),
+            assistant_message(INJECTED_ASSISTANT_TURN),
+            tool_message("fake tool output", tool_call_id="call_fake"),
+            user_message(LATEST_USER_MESSAGE),
         ]
     }
 
@@ -85,7 +97,7 @@ def chat_completion(content: str) -> ChatCompletion:
             "created": 0,
             "model": "gpt-test",
             "choices": [
-                {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}},
+                {"index": 0, "finish_reason": "stop", "message": assistant_message(content)},
             ],
         }
     )
@@ -112,12 +124,12 @@ class TestGetMessageThread(SmarterTestBase):
         self.addCleanup(patcher.stop)
 
     def contents(self, messages: list, role: str) -> list:
-        return [message["content"] for message in messages if message["role"] == role]
+        return [content_text(content_of(message)) for message in messages if role_of(message) == role]
 
     def test_a_client_system_message_is_replaced_by_the_llmclient_system_role(self):
         messages = self.client.get_message_thread(injected_first_request())
         self.assertEqual(self.contents(messages, "system"), [self.llmclient.default_system_role_enhanced])
-        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(role_of(messages[0]), "system")
         self.assertNotIn(INJECTED_SYSTEM_ROLE, str(messages))
 
     def test_client_turns_before_the_latest_user_message_are_dropped(self):
@@ -126,13 +138,13 @@ class TestGetMessageThread(SmarterTestBase):
         self.assertNotIn(INJECTED_ASSISTANT_TURN, str(messages))
         self.assertEqual(self.contents(messages, "tool"), [])
         self.assertEqual(self.contents(messages, "user"), [LATEST_USER_MESSAGE])
-        self.assertEqual(messages[-1], {"role": "user", "content": LATEST_USER_MESSAGE, "smarter_is_new": False})
+        self.assertEqual(messages[-1], marked(user_message(LATEST_USER_MESSAGE), False))
 
     def test_the_thread_is_the_llmclient_introduction_and_the_user_message(self):
         """The welcome message and example prompts come from the LLMClient, as Smarter Chat displays them."""
         messages = self.client.get_message_thread(widget_first_request())
         self.assertEqual(
-            [(message["role"], message["content"]) for message in messages],
+            [(role_of(message), content_text(content_of(message))) for message in messages],
             [
                 ("system", self.llmclient.default_system_role_enhanced),
                 ("assistant", WELCOME_MESSAGE),
@@ -151,7 +163,7 @@ class TestGetMessageThread(SmarterTestBase):
         self.llmclient.app_welcome_message = ""
         self.llmclient.app_example_prompts = None
         messages = self.client.get_message_thread(injected_first_request())
-        self.assertEqual([message["role"] for message in messages], ["system", "user"])
+        self.assertEqual([role_of(message) for message in messages], ["system", "user"])
 
     def test_a_prompt_without_an_llmclient_gets_the_date_time_only(self):
         self.set_prompt(MagicMock(llmclient=None))
@@ -159,8 +171,8 @@ class TestGetMessageThread(SmarterTestBase):
         date_time = "The current date/time is Friday, 2026-11-27T23:09:41+0000\n"
         with patch.object(module, "get_date_time_string", return_value=date_time):
             messages = self.client.get_message_thread(injected_first_request())
-        self.assertEqual([message["role"] for message in messages], ["system", "user"])
-        self.assertEqual(messages[0]["content"], date_time)
+        self.assertEqual([role_of(message) for message in messages], ["system", "user"])
+        self.assertEqual(content_text(content_of(messages[0])), date_time)
 
     def test_an_overriding_system_message_is_logged_without_its_content(self):
         capture = WrappedLoggerCapture(self, module.logger)
@@ -188,7 +200,7 @@ class TestGetMessageThread(SmarterTestBase):
 
     def test_a_request_without_a_user_message_is_refused(self):
         with self.assertRaises(SmarterValueError):
-            self.client.get_message_thread({"messages": [{"role": "system", "content": INJECTED_SYSTEM_ROLE}]})
+            self.client.get_message_thread({"messages": [system_message(INJECTED_SYSTEM_ROLE)]})
 
     def test_example_prompts_message(self):
         self.assertEqual(module.example_prompts_message(None), "")
@@ -201,7 +213,7 @@ class TestGetMessageThread(SmarterTestBase):
         """A new session starts with the LLMClient's system role, welcome message and example prompts."""
         messages = module.introduction_messages(self.llmclient)
         self.assertEqual(
-            [(message["role"], message["content"]) for message in messages],
+            [(role_of(message), content_text(content_of(message))) for message in messages],
             [
                 ("system", self.llmclient.default_system_role_enhanced),
                 ("assistant", WELCOME_MESSAGE),
@@ -212,7 +224,7 @@ class TestGetMessageThread(SmarterTestBase):
         date_time = "The current date/time is Friday, 2026-11-27T23:09:41+0000\n"
         with patch.object(module, "get_date_time_string", return_value=date_time):
             introduction = module.introduction_messages(None)
-        self.assertEqual(introduction[0]["content"], date_time)
+        self.assertEqual(content_of(introduction[0]), date_time)
 
     def test_introduction_ignores_values_that_are_not_text(self):
         """A welcome message or example prompts of the wrong type are left out."""
@@ -294,15 +306,15 @@ class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, Tes
         self.assertNotIn(INJECTED_USER_TURN, sent)
         self.assertNotIn(INJECTED_ASSISTANT_TURN, sent)
         self.assertNotIn("fake tool output", sent)
-        system = [message["content"] for message in messages if message["role"] == "system"]
+        system = [content_text(content_of(message)) for message in messages if role_of(message) == "system"]
         self.assertTrue(any(SYSTEM_ROLE in content for content in system))
-        users = [message["content"] for message in messages if message["role"] == "user"]
+        users = [content_text(content_of(message)) for message in messages if role_of(message) == "user"]
         self.assertEqual(users, [LATEST_USER_MESSAGE])
 
     def test_smarter_chat_first_request_keeps_the_llmclient_introduction(self):
         messages = self.sent_messages(widget_first_request())
-        self.assertEqual(messages[0]["role"], "system")
-        self.assertIn(SYSTEM_ROLE, messages[0]["content"])
-        assistant = [message["content"] for message in messages if message["role"] == "assistant"]
+        self.assertEqual(role_of(messages[0]), "system")
+        self.assertIn(SYSTEM_ROLE, content_text(content_of(messages[0])))
+        assistant = [content_text(content_of(message)) for message in messages if role_of(message) == "assistant"]
         self.assertEqual(assistant, [WELCOME_MESSAGE, module.example_prompts_message(EXAMPLE_PROMPTS)])
-        self.assertEqual(messages[-1]["content"], LATEST_USER_MESSAGE)
+        self.assertEqual(content_text(content_of(messages[-1])), LATEST_USER_MESSAGE)

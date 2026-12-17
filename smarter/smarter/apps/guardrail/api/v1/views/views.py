@@ -54,6 +54,13 @@ from smarter.lib.drf.views.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.lib.openai.messages import (
+    content_text,
+    reply,
+    reply_texts,
+    tool_message,
+    user_message,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
@@ -65,18 +72,24 @@ MAX_EVENTS = 100
 
 def evaluate(guardrail: Guardrail, text: str, stage: str) -> GuardrailApiEvaluation:
     """
-    Dry-run a guardrail on a text, as the user's message (input) or the LLM's reply (output).
+    Dry-run a guardrail on a text, as the user's message (input), the LLM's reply (output) or a tool's result (tool).
 
     :returns: Whether it triggered, the disposition, the text after its action, and its findings.
     :rtype: GuardrailApiEvaluation
     """
     pipeline = GuardrailPipeline([guardrail], record_events=False)
     if stage == GuardrailStage.INPUT:
-        result = pipeline.run_pre({"messages": [{"role": "user", "content": text}]})
-        output = result.payload["messages"][0]["content"]
+        result = pipeline.run_pre([user_message(text)])
+        screened_message = result.messages()[0]
+        output = content_text(screened_message.get("content"))
+    elif stage == GuardrailStage.TOOL:
+        result = pipeline.run_tool(tool_message(text))
+        screened_tool_message = result.tool_message()
+        output = content_text(screened_tool_message["content"])
     else:
-        result = pipeline.run_post({"choices": [{"index": 0, "message": {"role": "assistant", "content": text}}]})
-        output = result.payload["choices"][0]["message"]["content"]
+        result = pipeline.run_post(reply([text]))
+        screened_completion = result.completion()
+        output = reply_texts(screened_completion)[0]
     outcome = result.outcomes[0] if result.outcomes else None
     return GuardrailApiEvaluation(
         guardrail=guardrail.name,
@@ -156,7 +169,7 @@ class GuardrailEvaluateView(GuardrailViewBase):
     """Dry-run a Guardrail on a text."""
 
     def post(self, request: Request, *args, **kwargs):
-        """Dry-run the Guardrail on the JSON body's ``text``, as the ``stage`` ``input`` (default) or ``output``."""
+        """Dry-run the Guardrail on the JSON body's ``text``, as the ``stage`` ``input`` (default), ``output`` or ``tool``."""
         guardrail = self.get_guardrail(request, **kwargs)
         data = request.data if isinstance(request.data, dict) else {}
         text = data.get("text")
@@ -165,8 +178,8 @@ class GuardrailEvaluateView(GuardrailViewBase):
             raise ParseError("text is required.")
         if len(text) > MAX_EVALUATE_LENGTH:
             raise ParseError(f"text must be at most {MAX_EVALUATE_LENGTH} characters.")
-        if stage not in (GuardrailStage.INPUT, GuardrailStage.OUTPUT):
-            raise ParseError("stage must be input or output.")
+        if stage not in (GuardrailStage.INPUT, GuardrailStage.OUTPUT, GuardrailStage.TOOL):
+            raise ParseError("stage must be input, output or tool.")
         if not guardrail.runs_on(stage):
             raise ParseError(f"Guardrail {guardrail.name} does not run on {stage}.")
         return Response(evaluate(guardrail, text, stage).model_dump(mode="json"))

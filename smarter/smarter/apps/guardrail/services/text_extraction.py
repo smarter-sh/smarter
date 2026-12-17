@@ -1,51 +1,70 @@
 """
 Extract the text that guardrails scan from a chat completion request or response, and write guardrails' changes back.
 
-- Input guardrails scan the **latest user message**: what the user just said. They do not
-  scan the LLMClient's own system prompt, which would make e.g. a prompt injection guardrail
-  trigger on the operator's instructions, nor the earlier turns of the conversation, which
-  were scanned when they were new.
-- Output guardrails scan the reply's message content, and refusal.
+Each stage screens an openai type, as JSON, so that a change can be written back to its place:
 
-A message's content may be a string, or a list of parts, of which the ``text`` parts are
-scanned. Each segment has a path, e.g. ``messages[3].content`` or
-``messages[3].content[0].text``, so that redactions can be written back to the right place.
+- Input guardrails scan a request's messages (:data:`~openai.types.chat.ChatCompletionMessageParam`),
+  and of them the **latest user message**: what the user just said. They do not scan the
+  LLMClient's own system prompt, which would make e.g. a prompt injection guardrail trigger on
+  the operator's instructions, nor the earlier turns of the conversation, which were scanned
+  when they were new.
+- Output guardrails scan each choice's message content, and refusal, of a response
+  (:class:`~openai.types.chat.ChatCompletion`).
+- Tool guardrails scan a tool's result (:class:`~openai.types.chat.ChatCompletionToolMessageParam`),
+  before it is added to the conversation.
+
+A message's content may be a text, or a list of parts, of which the text parts are scanned.
+Each segment has a path, e.g. ``[3].content`` or ``[3].content[0].text`` in a request's
+messages, or ``choices[0].message.content`` in a response, so that redactions can be written
+back to the right place.
 """
 
 import copy
 import re
-from typing import Any, Optional, Union
+from typing import Any, Optional, TypeVar, Union, cast
+
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageParam,
+    ChatCompletionToolMessageParam,
+)
 
 from smarter.apps.provider.services.text_completion.contracts import (
+    GuardrailPayload,
     GuardrailStage,
     TextSegment,
 )
 from smarter.lib.typing import SmarterDictType
 
-USER_ROLE = "user"
+PayloadT = TypeVar("PayloadT", SmarterDictType, list[SmarterDictType])
+"""A payload: a request's messages (a list), or a chat completion, a tool message or a provider's body (a dict)."""
 
 
-def extract_segments(payload: SmarterDictType, stage: GuardrailStage) -> list[TextSegment]:
+def extract_segments(payload: GuardrailPayload, stage: GuardrailStage) -> list[TextSegment]:
     """
     Return the text segments that guardrails scan, for a payload and stage.
 
-    :param payload: A chat completion request (``messages``) for the pre stage, or response
-        (``choices``) for the post stage.
+    :param payload: A request's messages for the pre stage, a chat completion for the post stage,
+        or a tool message for the tool stage, each as JSON.
     :param stage: Which side of the model call the payload is.
     :returns: The segments, in document order. Empty or non-text fields are omitted.
     """
     if stage == GuardrailStage.PRE:
         return extract_pre_segments(payload)
+    if stage == GuardrailStage.TOOL:
+        return extract_tool_segments(payload)
     return extract_post_segments(payload)
 
 
 def content_segments(content: Any, path: str) -> list[TextSegment]:
     """
-    Return the segments of a message's content: a string, or a list of parts.
+    Return the segments of a message's content: a text, or a list of parts.
 
-    :param content: The message's ``content``: a string, a list of content parts, or anything else.
-    :param path: The path of ``content`` in the payload, e.g. ``messages[2].content``.
-    :returns: A segment for a non-empty string, or one for each non-empty ``text`` part of a list.
+    The content comes from outside, so anything that is not text, or a text part, is skipped.
+
+    :param content: The message's content: a text, a list of content parts, or anything else.
+    :param path: The path of the content in the payload, e.g. ``[2].content``.
+    :returns: A segment for a non-empty text, or one for each non-empty text part of a list.
         Empty for anything else.
     """
     if isinstance(content, str):
@@ -57,44 +76,58 @@ def content_segments(content: Any, path: str) -> list[TextSegment]:
         for i, part in enumerate(content):
             if not isinstance(part, dict):
                 continue
-            is_text_part = part.get("type") == "text" and isinstance(part.get("text"), str)
-            if is_text_part:
-                if part["text"]:
-                    segments.append(TextSegment(path=f"{path}[{i}].text", text=part["text"]))
+            if part.get("type") != "text":
+                continue
+            text = part.get("text")
+            if isinstance(text, str) and text:
+                segments.append(TextSegment(path=f"{path}[{i}].text", text=text))
     return segments
 
 
-def latest_user_message_index(messages: list[Any]) -> int | None:
+def latest_user_message_index(messages: list[ChatCompletionMessageParam]) -> int | None:
     """Return the index of the latest message whose role is user, or ``None``."""
     for i in range(len(messages) - 1, -1, -1):
         message = messages[i]
-        if isinstance(message, dict) and message.get("role") == USER_ROLE:
+        if isinstance(message, dict) and message.get("role") == "user":
             return i
     return None
 
 
-def extract_pre_segments(payload: SmarterDictType) -> list[TextSegment]:
-    """Return the segments of the latest user message of a chat completion request."""
-    messages = payload.get("messages") or []
+def extract_pre_segments(payload: GuardrailPayload) -> list[TextSegment]:
+    """Return the segments of the latest user message of a request's messages."""
+    if not isinstance(payload, list):
+        return []
+    messages = cast(list[ChatCompletionMessageParam], payload)
     index = latest_user_message_index(messages)
     if index is None:
         return []
-    return content_segments(messages[index].get("content"), f"messages[{index}].content")
+    message = messages[index]
+    return content_segments(message.get("content"), f"[{index}].content")
 
 
-def extract_post_segments(payload: SmarterDictType) -> list[TextSegment]:
-    """Return the segments of each choice's message content, and refusal, of a chat completion response."""
+def extract_post_segments(payload: GuardrailPayload) -> list[TextSegment]:
+    """Return the segments of each choice's message content, and refusal, of a chat completion."""
+    if not isinstance(payload, dict):
+        return []
+    completion = ChatCompletion.model_validate(payload)
     segments: list[TextSegment] = []
-    for i, choice in enumerate(payload.get("choices") or []):
-        message = (choice or {}).get("message") or {}
-        segments.extend(content_segments(message.get("content"), f"choices[{i}].message.content"))
-        refusal = message.get("refusal")
-        if isinstance(refusal, str) and refusal:
-            segments.append(TextSegment(path=f"choices[{i}].message.refusal", text=refusal))
+    for i, choice in enumerate(completion.choices):
+        message = choice.message
+        segments.extend(content_segments(message.content, f"choices[{i}].message.content"))
+        if message.refusal:
+            segments.append(TextSegment(path=f"choices[{i}].message.refusal", text=message.refusal))
     return segments
 
 
-def write_segment(payload: SmarterDictType, path: str, new_text: str) -> SmarterDictType:
+def extract_tool_segments(payload: GuardrailPayload) -> list[TextSegment]:
+    """Return the segments of a tool message's content."""
+    if not isinstance(payload, dict):
+        return []
+    message = cast(ChatCompletionToolMessageParam, payload)
+    return content_segments(message.get("content"), "content")
+
+
+def write_segment(payload: PayloadT, path: str, new_text: str) -> PayloadT:
     """
     Return a deep copy of the payload, with the text at ``path`` replaced.
 
@@ -107,12 +140,12 @@ def write_segment(payload: SmarterDictType, path: str, new_text: str) -> Smarter
     return updated
 
 
-def read_segment(payload: SmarterDictType, path: str) -> str | None:
+def read_segment(payload: GuardrailPayload, path: str) -> str | None:
     """
     Return the text at ``path``, or ``None`` if it does not resolve to a string.
 
-    :param payload: A chat completion request or response.
-    :param path: A ``messages[0].content``-style path.
+    :param payload: A request's messages, a chat completion or a tool message, as JSON.
+    :param path: A ``[0].content``-style path.
     :returns: The string at ``path``, or None.
     """
     node, key = resolve_path(payload, path)
@@ -127,7 +160,7 @@ def read_segment(payload: SmarterDictType, path: str) -> str | None:
 
 def resolve_path(payload: Any, path: str) -> tuple[Any, Optional[Union[str, int]]]:
     """
-    Walk a ``messages[0].content``-style path to its final container.
+    Walk a ``[0].content`` or ``choices[0].message.content``-style path to its final container.
 
     :returns: ``(container, key)``, such that ``container[key]`` is the field that ``path``
         names, or ``(None, None)`` if the path does not resolve.

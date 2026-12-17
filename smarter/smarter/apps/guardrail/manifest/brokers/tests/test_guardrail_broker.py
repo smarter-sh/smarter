@@ -86,7 +86,7 @@ class TestSmarterGuardrailBroker(TestSAMBrokerBaseClass):
         self.assertEqual(
             (g.stage, g.category, g.strategy, g.action, g.mode), ("both", "pii", "detector", "redact", "enforce")
         )
-        self.assertEqual(g.config, {"detectors": ["credit_card", "email"]})
+        self.assertEqual(g.config, {"detectors": ["credit_card", "email"], "normalize": True})
         self.assertEqual(g.replacement, "[REDACTED {label}]")
         self.assertEqual((g.severity, g.priority), (4, 10))
         self.assertEqual(sorted(g.tags_list), ["pii", "test"])

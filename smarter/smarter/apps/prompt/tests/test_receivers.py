@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.prompt import receivers
 from smarter.common.utils import mask_identifier
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.receivers import ReceiversTestMixin
 
@@ -16,15 +17,15 @@ CHAT_CONTENT_MARKER = "I was born on the marker date 31-dec-1999"
 
 def passthrough_request() -> dict:
     """Return a request, as the passthrough api sends it as a failed iteration's data."""
-    system_message = {"role": "system", "content": "You are a date calculator."}
-    user_message = {"role": "user", "content": CHAT_CONTENT_MARKER}
-    request = {"model": "gpt-test-model", "messages": [system_message, user_message]}
+    system = system_message("You are a date calculator.")
+    user = user_message(CHAT_CONTENT_MARKER)
+    request = {"model": "gpt-test-model", "messages": [system, user]}
     return request
 
 
 def provider_iteration() -> dict:
     """Return an iteration's data, as the chat providers send it: its request and the LLM's response."""
-    response_message = {"role": "assistant", "content": CHAT_CONTENT_MARKER}
+    response_message = assistant_message(CHAT_CONTENT_MARKER)
     response = {"choices": [{"message": response_message}]}
     iteration = {"request": passthrough_request(), "response": response}
     return iteration
@@ -74,7 +75,7 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
         The next prompt of the conversation reads it, and a queued task could run after that prompt arrived.
         """
         prompt = MagicMock(id=7)
-        messages = [{"role": "user", "content": "What is 2 to the 10th power?"}]
+        messages = [user_message("What is 2 to the 10th power?")]
         with patch.object(receivers, "create_prompt_history") as mock_task:
             receivers.handle_chat_response_success(
                 sender=SmarterTestBase, prompt=prompt, request=None, response={"id": "x"}, messages=messages
@@ -84,7 +85,7 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
 
     def test_save_prompt_history_queues_the_task_when_the_save_fails(self):
         """A save that fails is queued as the Celery task, which retries it, and is logged without the chat."""
-        messages = [{"role": "user", "content": CHAT_CONTENT_MARKER}]
+        messages = [user_message(CHAT_CONTENT_MARKER)]
         with (
             patch.object(receivers, "logger") as mock_logger,
             patch.object(receivers, "create_prompt_history", side_effect=RuntimeError(CHAT_CONTENT_MARKER)),

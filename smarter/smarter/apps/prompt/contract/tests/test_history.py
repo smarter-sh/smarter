@@ -24,6 +24,7 @@ from smarter.apps.prompt.contract.history import (
 )
 from smarter.apps.prompt.models import Prompt, PromptPluginUsage, PromptToolCall
 from smarter.lib import json
+from smarter.lib.openai.messages import user_message
 
 
 class TestPromptHistoryContract(OpenApiResponseMixin, TestAccountMixin):
@@ -57,7 +58,7 @@ class TestPromptHistoryContract(OpenApiResponseMixin, TestAccountMixin):
             plugin=cls.plugin,
             function_name="calculator",
             function_args="{'expression': '17 * 23'}",
-            request=[{"role": "user", "content": "17 * 23?"}],
+            request=[user_message("17 * 23?")],
             response={"result": 391},
         )
         cls.plugin_usage = PromptPluginUsage.objects.create(prompt=cls.prompt, plugin=cls.plugin, input_text="17 * 23?")
