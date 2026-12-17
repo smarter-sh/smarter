@@ -277,9 +277,27 @@ deployment depends on. Before the first LLMClient is deployed, the cluster needs
   ``api.platform.example.com`` in production or ``alpha.api.platform.example.com`` in alpha. Every
   LLMClient Ingress names it in its ``cert-manager.io/cluster-issuer`` annotation.
 - A **DNS zone** for the API domain, whose **A record points at the load balancer**. Every LLMClient's
-  A record is a copy of it.
+  A record is a copy of it, or of ``origin.<API domain>`` when a CDN fronts the API domain (see below).
 - An **identity** for the pods that can manage that DNS zone and the namespace's Ingresses. See
   :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
+
+A web application firewall may sit in front of the platform and API hosts. On AWS, the Terraform
+modules' ``edge_waf_enabled`` puts Amazon CloudFront with AWS WAF there: AWS's managed rules for common
+attacks, bad inputs, SQL injection, address reputation and bots, and a limit per address. The deployed
+LLMClients' hosts keep going straight to the load balancer, so Smarter copies their records from
+``origin.<API domain>``, which still points at it. Three settings keep the platform correct behind it:
+
+- ``SMARTER_PLATFORM_TRUSTED_PROXY_DEPTH``, 1 behind CloudFront, tells Smarter which address of
+  ``X-Forwarded-For`` is the client's, for the MCPServer's per-address limits and the probe throttles.
+  Set it before DNS points at the CDN: with one proxy, a direct request still finds its client there.
+- ``SMARTER_PLATFORM_EDGE_ORIGIN_SECRETS``, from the Secret ``smarter-edge-origin`` that the Terraform
+  modules create, is the secret that CloudFront sends in the ``X-Smarter-Edge`` header. The app then
+  refuses, with a 403, a request from the internet for the platform or API host without it, so the
+  WAF can't be skipped by sending those hosts straight to the load balancer
+  (:class:`~smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware`). Only the app's
+  pods hold it.
+- Traefik must keep CloudFront's ``X-Forwarded-For`` (``trust_cloudfront`` in the Terraform modules),
+  and its per-client limits on the two hosts count the address that CloudFront saw.
 
 The `Smarter Terraform modules <https://github.com/smarter-sh/smarter-infrastructure>`__ build this
 infrastructure on AWS. See :doc:`Production Deployment <../smarter-platform/installation/production-deployment>`.

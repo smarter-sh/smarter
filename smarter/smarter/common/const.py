@@ -182,6 +182,15 @@ class SmarterPodCapabilities:
     (ADR-038, phase 3), so the settings don't ask STS for credentials there (``Settings.uses_aws``).
     """
 
+    edge_origin = [
+        SmarterKubernetesPodKinds.API,
+    ]
+    """
+    Check that a request for the platform or api host came through the edge, CloudFront, with its secret header.
+
+    Only the app serves HTTP (issue #1301).
+    """
+
     tool_calls = [
         SmarterKubernetesPodKinds.API,
         SmarterKubernetesPodKinds.WORKER,

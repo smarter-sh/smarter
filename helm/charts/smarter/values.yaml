@@ -93,6 +93,11 @@ env:
   SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_PLATFORM_INTERNAL_IP_PREFIXES: "192.168."
+  # How many trusted proxies forward requests to the load balancer: 1 behind CloudFront, which
+  # smarter-infrastructure puts in front of the platform host with edge_waf_enabled. Smarter reads the
+  # client's address that many entries left of the rightmost in X-Forwarded-For. Set it before the
+  # platform's DNS points at CloudFront.
+  SMARTER_PLATFORM_TRUSTED_PROXY_DEPTH: "0"
   SMARTER_PLATFORM_ROOT_DOMAIN: "example.com"
   # SMARTER_PLATFORM_S3_BUCKET: left out, the bucket that smarter-infrastructure creates, named after the
   # environment's platform domain: [<environment>.][<region>.]<subdomain>.<root domain>.
@@ -314,6 +319,11 @@ infrastructureSecrets:
       TOOL_CALL_ENCRYPTION_KEYS: SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS
     smarter-extension-call-encryption-keys:
       EXTENSION_CALL_ENCRYPTION_KEYS: SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS
+    # The secret that CloudFront sends with every request it forwards to the platform and api hosts, when
+    # smarter-infrastructure puts CloudFront and AWS WAF in front of them (edge_waf_enabled, issue #1301). Without
+    # the Secret, nothing checks for it.
+    smarter-edge-origin:
+      EDGE_ORIGIN_SECRETS: SMARTER_PLATFORM_EDGE_ORIGIN_SECRETS
     # Redis's password, which the Redis subchart reads from the same Secret (redis.auth below).
     smarter-redis-password:
       REDIS_PASSWORD: SMARTER_SUBSYSTEM_REDIS_PASSWORD

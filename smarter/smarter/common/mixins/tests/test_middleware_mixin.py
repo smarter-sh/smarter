@@ -75,6 +75,36 @@ class TestSmarterMiddlewareMixin(SmarterTestBase):
             with self.subTest(meta=meta):
                 self.assertEqual(self.middleware.get_client_ip(make_request(**meta)), expected)
 
+    def test_forwarded_client_ip_without_a_proxy(self):
+        """With no proxy in front, the client's address is the rightmost public entry, not one it wrote itself."""
+        cases = [
+            ("8.8.4.4", "8.8.4.4"),
+            ("8.8.4.4, 10.0.0.1", "8.8.4.4"),
+            ("6.6.6.6, 8.8.4.4", "8.8.4.4"),
+            ("10.0.0.1", "10.0.0.1"),
+        ]
+        for forwarded_for, expected in cases:
+            with self.subTest(forwarded_for=forwarded_for):
+                self.assertEqual(self.middleware.forwarded_client_ip(forwarded_for), expected)
+
+    def test_forwarded_client_ip_behind_cloudfront(self):
+        """Behind one trusted proxy, the client is the entry it appended, whatever the client wrote before it."""
+        settings = MagicMock(platform_trusted_proxy_depth=1)
+        cases = [
+            # CloudFront appended the viewer, Traefik appended CloudFront's edge address.
+            ("8.8.4.4, 13.32.0.7", "8.8.4.4"),
+            # The client wrote an address of its own first.
+            ("6.6.6.6, 8.8.4.4, 13.32.0.7", "8.8.4.4"),
+            # A private hop of the platform's own, after them.
+            ("8.8.4.4, 13.32.0.7, 10.0.0.1", "8.8.4.4"),
+            # Straight to the load balancer: Traefik kept only the address that connected.
+            ("8.8.4.4", "8.8.4.4"),
+        ]
+        with patch(f"{MODULE}.smarter_settings", settings):
+            for forwarded_for, expected in cases:
+                with self.subTest(forwarded_for=forwarded_for):
+                    self.assertEqual(self.middleware.forwarded_client_ip(forwarded_for), expected)
+
     def test_client_ip_private(self):
         """Test that a request from only private ips has no client ip, and is logged unless it deserves amnesty."""
         settings = MagicMock(environment_is_local=False)

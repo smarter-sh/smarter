@@ -97,13 +97,11 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
         Notes
         -----
-        - In AWS CLB → Kubernetes Nginx setups, the client IP flow is:
-          Client → CLB → Nginx Ingress → Django.
-          - CLB adds ``X-Forwarded-For`` with the original client IP.
-          - Nginx may add ``X-Real-IP`` or modify ``X-Forwarded-For``.
-          - Django sees ``REMOTE_ADDR`` as the Nginx IP (not the client IP).
+        - On Kubernetes the path is client → (a CDN) → AWS Network Load Balancer → Traefik →
+          Django. The load balancer passes the client's address to Traefik with proxy protocol,
+          and Traefik writes ``X-Forwarded-For``, which :meth:`forwarded_client_ip` reads.
+        - Django sees ``REMOTE_ADDR`` as Traefik's address, not the client's.
         - If using Cloudflare, it adds the ``CF-Connecting-IP`` header.
-        - Always validate IPs to avoid trusting spoofed headers.
 
         :param request: The Django request object.
         :type request: HttpRequest
@@ -111,14 +109,9 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         :rtype: Optional[str]
         """
 
-        # First check X-Forwarded-For (most reliable for CLB)
-        # set by Nginx ingress controller and Traefik.
-        # Contains the original client IP and any proxy IPs.
         forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
         if forwarded_for:
-            # X-Forwarded-For format: "client_ip, proxy1_ip, proxy2_ip"
-            # The leftmost IP is the original client IP
-            client_ip = forwarded_for.split(",")[0].strip()
+            client_ip = self.forwarded_client_ip(forwarded_for)
             # Validate it's not a private IP (load balancer/proxy IP)
             if not self._is_private_ip(client_ip):
                 logger.debug(
@@ -171,6 +164,34 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
                 ip_headers,
             )
         return None
+
+    def forwarded_client_ip(self, forwarded_for: str) -> str:
+        """
+        Return the client's address from an ``X-Forwarded-For`` header, as Traefik passes it on.
+
+        Traefik discards the header from senders it doesn't trust, and appends the address that
+        connected to it, so only the entries that a trusted proxy wrote can be believed, counted
+        from the right. The leftmost entry is whatever the client wrote, whenever a proxy is in
+        front. Private addresses at the right end are the platform's own hops, and are skipped.
+        :attr:`~smarter.common.conf.SmarterSettings.platform_trusted_proxy_depth` says how many
+        public proxies, e.g. CloudFront, come before them: the client's address is that many
+        entries further left.
+
+        :param forwarded_for: The header's value, e.g. ``"203.0.113.9, 198.51.100.7"``.
+        :returns: The client's address. When the header has no more entries than there are proxies,
+            the request didn't come through them, and its first entry is the client's.
+        """
+        entries = []
+        for entry in forwarded_for.split(","):
+            entries.append(entry.strip())
+        while len(entries) > 1 and self._is_private_ip(entries[-1]):
+            entries.pop()
+        depth = smarter_settings.platform_trusted_proxy_depth
+        if len(entries) <= depth:
+            return entries[0]
+        position = len(entries) - 1 - depth
+        client_ip = entries[position]
+        return client_ip
 
     def _is_private_ip(self, ip):
         """Check if IP is in private/internal ranges."""
