@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.9.0](https://github.com/smarter-sh/smarter/compare/v1.8.4...v1.9.0) (2026-12-17)
+
+### Features
+
+* **guardrail:** guard tool results, pin MCP tools, type chat messages ([c38c9a5](https://github.com/smarter-sh/smarter/commit/c38c9a53d0ba46272fa5c47f148d3823a790d696)), closes [#1290](https://github.com/smarter-sh/smarter/issues/1290) [#1291](https://github.com/smarter-sh/smarter/issues/1291) [#1290](https://github.com/smarter-sh/smarter/issues/1290)
+
 ## [1.8.4](https://github.com/smarter-sh/smarter/compare/v1.8.3...v1.8.4) (2026-12-16)
 
 ### Bug Fixes
