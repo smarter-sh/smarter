@@ -25,6 +25,7 @@ from smarter.apps.proxy.services import Usage, configure_transport
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import json, logging
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.console_source import console_source
@@ -268,10 +269,10 @@ def split_messages(body: SmarterDictType) -> tuple[str, list[ChatCompletionMessa
     system_texts = []
     conversation: list[ChatCompletionMessageParam] = []
     for message in body.get("messages", []):
-        if role_of(message) == "system":
+        if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
             system_texts.append(content_text(content_of(message)))
             continue
-        if not conversation and role_of(message) != "user":
+        if not conversation and role_of(message) != OpenAIMessageKeys.USER_MESSAGE_KEY:
             continue
         conversation.append(message)
     return "\n\n".join(system_texts), conversation
@@ -311,7 +312,7 @@ def gemini_request(body: SmarterDictType) -> SmarterDictType:
         request["systemInstruction"] = {"parts": [{"text": system}]}
     contents = []
     for message in conversation:
-        role = "model" if role_of(message) == "assistant" else "user"
+        role = "model" if role_of(message) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY else "user"
         contents.append({"role": role, "parts": [{"text": content_text(content_of(message))}]})
     request["contents"] = contents
     declarations = []

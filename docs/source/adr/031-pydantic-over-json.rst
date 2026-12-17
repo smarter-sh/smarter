@@ -51,19 +51,28 @@ Any sizable JSON that code builds, returns or reads is modeled with Pydantic.
    ``choices`` is a ``Literal``, and a test fails if the two differ.
 4. **A vendor's protocol uses the vendor's own types.** When a provider publishes an SDK with types
    for its protocol, Smarter's code builds, passes and reads the protocol through those types, never
-   through dict literals, string keys, constants that name the keys, or its own copies of the shapes.
-   For the OpenAI chat protocol, which every LLM provider that Smarter calls speaks, that is the
-   ``openai`` package:
+   through dict literals, string keys or its own copies of the shapes. For the OpenAI chat protocol,
+   which every LLM provider that Smarter calls speaks, that is the ``openai`` package:
 
    - What is sent is its ``...Param`` TypedDicts (``ChatCompletionMessageParam`` and its per-role
      members, content parts, ``ChatCompletionFunctionToolParam``, ``CompletionCreateParamsNonStreaming``),
      and what comes back is its Pydantic models (``ChatCompletion``, ``Choice``,
      ``ChatCompletionMessage``).
-   - Roles, finish reasons and the like are its ``Literal`` types, written as the literal value that
-     the type checker verifies, not as a string constant of Smarter's.
-   - The common messages are built, and their text read, with the helpers in
+   - A message's keys and roles, the OpenAI protocol's and Smarter's additions to it together, are
+     named everywhere by one class, :class:`smarter.lib.openai.enum.OpenAIMessageKeys`, and never
+     spelled as strings anywhere else, in code or tests. Its OpenAI roles are read from the ``openai``
+     package's own types (each message TypedDict's ``role`` ``Literal``, and ``ChatCompletionRole``),
+     so a role that the package renames or drops fails on import. Its keys are the TypedDicts' field
+     names, which the package holds in no value; type checkers accept ``message[key]`` only for a
+     ``Final`` string they can read, so each key is spelled once, in that class, and checked on import
+     against its openai type. Smarter's own roles (``smarter``, ``smarter_error``) and keys
+     (``smarter_is_new``) are defined beside them, and no other module declares a role, a set of
+     roles, or a ``Literal`` of them.
+   - Every openai message is built, and its text read, with the helpers in
      :mod:`smarter.lib.openai.messages` (``user_message()``, ``tool_message()``, ``reply()``,
-     ``content_text()``, ...). A conversation's thread, which also holds Smarter's own messages, is
+     ``content_text()``, ...), never by calling a ``...Param`` TypedDict with a role: the roles are
+     read at runtime, so only a builder, which knows the message's type, can tell the type checker
+     which role it is. A conversation's thread, which also holds Smarter's own messages, is
      typed ``SmarterThreadMessage`` and read through the accessors in
      :mod:`smarter.apps.provider.services.text_completion.lib.thread` (``role_of()``,
      ``content_of()``, ``with_content()``, ...).
@@ -102,9 +111,13 @@ Alternatives Considered
 - **TypedDict, for Smarter's own data.** It gives type checkers the shape, but validates nothing at
   runtime, and can't produce a JSON Schema for clients. A vendor's TypedDicts are the exception of
   rule 4: the vendor owns and maintains them, and its SDK validates what it sends.
-- **Smarter's own copies of a vendor's shapes, or constants for its keys.** A copy, or a class of key
-  names such as the retired ``OpenAIMessageKeys``, looks typed but checks nothing: it drifts from the protocol
-  silently, and a deprecation in the SDK never reaches it.
+- **Smarter's own copies of a vendor's shapes.** A copy looks typed but checks nothing: it drifts
+  from the protocol silently, and a deprecation in the SDK never reaches it.
+- **String literals for a message's keys and roles, checked only by the vendor's TypedDicts.** The
+  type checker verifies a literal only where it meets a TypedDict, not in a comparison, a set, a test
+  fixture or a dict built for validation, and Smarter's own roles have no vendor type at all. Spelled
+  across hundreds of call sites, the literals became one-off strings that nothing tied together, so
+  ``OpenAIMessageKeys`` names them all, and reads from the vendor's types whatever they hold as values.
 - **Dataclasses.** Like TypedDict, without validation or schema generation, and with no support for
   extra fields where they're needed.
 - **Documenting the shapes.** The documentation drifts from the code, and nothing enforces it.

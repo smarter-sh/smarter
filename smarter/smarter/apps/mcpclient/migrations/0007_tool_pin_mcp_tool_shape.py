@@ -6,7 +6,8 @@ Pins used to store a tool as ``name``, ``title``, ``description``, ``inputSchema
 ``destructiveHint``, with unset values as null. :func:`smarter.apps.mcpclient.pins.tool_definition` now builds the
 SDK's own ``Tool``, dumped by its aliases without unset keys: the hints move into ``annotations``, and a null title
 or hint is left out. Without this migration every tool's fingerprint would change, and every pinned tool would wait
-for approval again. Each pin keeps its state, so every decision made before it stands.
+for approval again. Each pin keeps its state, so every decision made before it stands. Two old definitions that
+become the same ``Tool`` (one with a null hint, one without it) become one pin, which keeps the decision.
 
 The conversion is written out here, rather than imported from ``pins``, so that the migration stays what it was
 when it ran. A test checks that it agrees with ``pins``.
@@ -18,6 +19,7 @@ import json
 from django.db import migrations
 
 TOOL_KIND = "tool"
+PENDING_STATE = "pending"
 HINTS = ("readOnlyHint", "destructiveHint")
 
 
@@ -61,8 +63,22 @@ def forward(apps, schema_editor):
         definition = converted(pin.definition)
         if definition is pin.definition:
             continue
+        new_fingerprint = fingerprint(definition)
+        same = MCPToolPin.objects.filter(
+            mcpclient_id=pin.mcpclient_id, kind=pin.kind, name=pin.name, fingerprint=new_fingerprint
+        ).first()
+        if same is not None:
+            # two old definitions, e.g. one with a null hint and one without it, are the same Tool. The decided one
+            # is kept: an approval or a rejection stands, and only a pending pin gives way.
+            if same.state == PENDING_STATE and pin.state != PENDING_STATE:
+                same.state = pin.state
+                same.decided_by_id = pin.decided_by_id
+                same.decided_at = pin.decided_at
+                same.save(update_fields=["state", "decided_by", "decided_at"])
+            pin.delete()
+            continue
         pin.definition = definition
-        pin.fingerprint = fingerprint(definition)
+        pin.fingerprint = new_fingerprint
         pin.save(update_fields=["definition", "fingerprint"])
 
 

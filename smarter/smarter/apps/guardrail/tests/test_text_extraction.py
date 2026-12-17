@@ -9,11 +9,7 @@ Test :mod:`smarter.apps.guardrail.services.text_extraction`.
 """
 
 from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
     ChatCompletionContentPartImageParam,
-    ChatCompletionMessage,
-    ChatCompletionSystemMessageParam,
-    ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion import Choice
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
@@ -32,7 +28,14 @@ from smarter.apps.guardrail.services.text_extraction import (
     write_segment,
 )
 from smarter.apps.provider.services.text_completion.contracts import GuardrailStage
-from smarter.lib.openai.messages import text_part, tool_message, user_message
+from smarter.lib.openai.messages import (
+    assistant_message,
+    reply_message,
+    system_message,
+    text_part,
+    tool_message,
+    user_message,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .base_classes import input_messages, output_completion
@@ -47,10 +50,10 @@ class TestTextExtraction(SmarterTestBase):
             "the new message",
             history=[
                 user_message("an old message"),
-                ChatCompletionAssistantMessageParam(role="assistant", content="a reply"),
+                assistant_message("a reply"),
             ],
         )
-        messages.append(ChatCompletionAssistantMessageParam(role="assistant", content="a later reply"))
+        messages.append(assistant_message("a later reply"))
         segments = extract_segments(messages_payload(messages), GuardrailStage.PRE)
         self.assertEqual([(s.path, s.text) for s in segments], [("[3].content", "the new message")])
 
@@ -102,7 +105,7 @@ class TestTextExtraction(SmarterTestBase):
 
     def test_pre_without_user_message(self):
         """Test a request without a user message."""
-        system = ChatCompletionSystemMessageParam(role="system", content="x")
+        system = system_message("x")
         self.assertEqual(extract_segments(messages_payload([system]), GuardrailStage.PRE), [])
         self.assertEqual(extract_segments([], GuardrailStage.PRE), [])
         self.assertIsNone(latest_user_message_index([]))
@@ -118,16 +121,14 @@ class TestTextExtraction(SmarterTestBase):
         image = ChatCompletionContentPartImageParam(
             type="image_url", image_url=ImageURL(url="https://example.com/a.png")
         )
-        message = ChatCompletionUserMessageParam(
-            role="user", content=[text_part("look at this"), image, text_part("and this")]
-        )
+        message = user_message([text_part("look at this"), image, text_part("and this")])
         segments = extract_segments(messages_payload([message]), GuardrailStage.PRE)
         self.assertEqual([s.path for s in segments], ["[0].content[0].text", "[0].content[2].text"])
 
     def test_post(self):
         """Test that output guardrails scan each choice's content, and refusal."""
         completion = output_completion("a reply")
-        refused = ChatCompletionMessage(role="assistant", content=None, refusal="no")
+        refused = reply_message(refusal="no")
         completion.choices.append(Choice(index=1, finish_reason="stop", message=refused))
         segments = extract_segments(completion_payload(completion), GuardrailStage.POST)
         self.assertEqual(

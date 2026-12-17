@@ -32,7 +32,9 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiPromptResponse,
 )
 from smarter.apps.prompt.models import Prompt
-from smarter.apps.provider.services.text_completion.lib.thread import note_message
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    note_message,
+)
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django import waffle
@@ -46,6 +48,7 @@ from smarter.lib.journal.enum import (
     SmarterJournalThings,
 )
 from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
@@ -285,7 +288,11 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         failure = {
             "error": {"status": 429, "message": "Rate limit reached."},
             "response": {
-                "smarter": {"messages": [note_message("429 error: Rate limit reached.", role="smarter_error")]}
+                "smarter": {
+                    "messages": [
+                        note_message("429 error: Rate limit reached.", role=OpenAIMessageKeys.SMARTER_ERROR_KEY)
+                    ]
+                }
             },
         }
         handler = MagicMock(return_value=self.lambda_response(failure, status=429))
@@ -295,7 +302,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         assert payload.error is not None
         self.assertEqual(payload.error.description, "Rate limit reached.")
         self.assertEqual(payload.error.errorClass, "PromptChatApiLLMProviderError")
-        self.assertEqual(payload.data.messages[0].role, "smarter_error")
+        self.assertEqual(payload.data.messages[0].role, OpenAIMessageKeys.SMARTER_ERROR_KEY)
 
     def test_post_errors_share_one_envelope(self):
         response = self.post(llmclient=None)

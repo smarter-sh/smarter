@@ -31,13 +31,14 @@ body was.
 """
 
 from collections.abc import Iterable
-from typing import Union
+from typing import Union, cast
 
 from django.contrib import admin
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionContentPartParam,
     ChatCompletionMessageParam,
+    ChatCompletionUserMessageParam,
 )
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
@@ -51,6 +52,7 @@ from smarter.apps.dashboard.admin import (
 from smarter.lib import json
 from smarter.lib.journal.enum import SmarterJournalApiResponseKeys
 from smarter.lib.journal.models import DOCUMENT_FIELDS, SAMJournal
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 
 class ChatCompletionRequestBody(BaseModel):
@@ -110,8 +112,10 @@ def prompt_text(request: JsonValue) -> str:
         document = ChatCompletionRequestDocument.model_validate(request)
         messages = document.body.messages
         for message in reversed(messages):
-            if message["role"] == "user":
-                text = user_message_text(message["content"])
+            if message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.USER_MESSAGE_KEY:
+                # type checkers narrow a message by its role only when the role is a literal string.
+                user = cast(ChatCompletionUserMessageParam, message)
+                text = user_message_text(user[OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
                 return text
     except ValidationError:
         return ""

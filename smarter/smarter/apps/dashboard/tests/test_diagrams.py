@@ -60,6 +60,7 @@ from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -288,7 +289,7 @@ class TestPromptPath(DiagramTestBase):
         tried = self.post(self.proxy, {"stage": "input", "text": "a forbidden word"})
         result = GuardrailPipeline([second, first], record_events=False).run_pre(input_messages("a forbidden word"))
         latest = result.messages()[-1]
-        self.assertEqual(tried["text"], content_text(latest.get("content")))
+        self.assertEqual(tried["text"], content_text(latest.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY)))
         self.assertEqual(tried["text"], "a bye word")
         self.assertFalse(tried["isBlocked"])
 
@@ -388,7 +389,7 @@ class TestBudgetChecks(DiagramTestBase):
 
     def roles(self, diagram: SmarterDictType) -> list[str]:
         """What a prompt is checked against."""
-        return [check["role"] for check in diagram["checks"]]
+        return [check[OpenAIMessageKeys.MESSAGE_ROLE_KEY] for check in diagram["checks"]]
 
     def test_without_budgets(self):
         """Nothing stops a prompt."""
@@ -474,7 +475,7 @@ class TestBudgetChecks(DiagramTestBase):
         self.budget(plugin_meta, spent="12.00")
         diagram = self.budgets()
         self.assertEqual([tool["name"] for tool in diagram["tools"]], [plugin_meta.name])
-        self.assertEqual(diagram["tools"][0]["role"], "tool")
+        self.assertEqual(diagram["tools"][0][OpenAIMessageKeys.MESSAGE_ROLE_KEY], "tool")
         self.assertFalse(diagram["isStopped"])
 
     def test_a_budget_that_has_ended(self):

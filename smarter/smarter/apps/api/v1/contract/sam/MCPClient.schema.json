@@ -178,6 +178,12 @@
           "title": "Cachettl",
           "type": "integer"
         },
+        "confirmDestructive": {
+          "default": true,
+          "description": "MCPClient.spec.config.confirmDestructive[bool]: also ask the user before each call of a tool that the server doesn't mark read-only (readOnlyHint), or marks destructive (destructiveHint). The hints come from the server, so they can only add tools to requireConfirmation, never remove one.",
+          "title": "Confirmdestructive",
+          "type": "boolean"
+        },
         "credentials": {
           "anyOf": [
             {
@@ -235,6 +241,21 @@
           "minimum": 0,
           "title": "Priority",
           "type": "integer"
+        },
+        "requireConfirmation": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "MCPClient.spec.config.requireConfirmation[list]: glob patterns of the tool names that run only after the user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs.",
+          "title": "Requireconfirmation"
         },
         "timeout": {
           "default": 30,

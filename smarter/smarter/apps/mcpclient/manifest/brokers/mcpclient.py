@@ -80,6 +80,8 @@ CONFIG_FIELDS = {
     "allowedResources": "allowed_resources",
     "includeInstructions": "include_instructions",
     "pinTools": "pin_tools",
+    "requireConfirmation": "require_confirmation",
+    "confirmDestructive": "confirm_destructive",
     "cacheTtl": "cache_ttl",
     "isActive": "is_active",
     "priority": "priority",
@@ -247,6 +249,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         config_data["headers"] = config_data["headers"] or {}
         config_data["allowedTools"] = config_data["allowedTools"] or []
         config_data["allowedResources"] = config_data["allowedResources"] or []
+        config_data["requireConfirmation"] = config_data["requireConfirmation"] or []
         config_data["authType"] = config_data["authType"] or SAMMCPClientAuthType.NONE.value
         config_data["credentials"] = mcpclient.credential_name
         meta = SAMMCPClientMetadata(
@@ -348,6 +351,8 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
             allowedResources=[],
             includeInstructions=True,
             pinTools=True,
+            requireConfirmation=[],
+            confirmDestructive=True,
             cacheTtl=3600,
             isActive=True,
             priority=100,

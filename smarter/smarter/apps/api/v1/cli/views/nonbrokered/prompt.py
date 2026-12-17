@@ -15,6 +15,7 @@ from openai.types.chat import (
     ChatCompletionSystemMessageParam,
     ChatCompletionUserMessageParam,
 )
+from pydantic import ValidationError
 from rest_framework.request import Request
 
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
@@ -24,6 +25,7 @@ from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V1
 from smarter.apps.prompt.contract.models import (
     PromptChatApiMessage,
     PromptChatApiPromptRequest,
+    PromptChatApiToolDecision,
 )
 from smarter.apps.prompt.models import Prompt, PromptHistory
 from smarter.apps.prompt.views.detailviews import PromptConfigView
@@ -96,12 +98,35 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
             return None
         if self._prompt is None:
             self._prompt = self.data.get("prompt", None) if isinstance(self.data, dict) else None
+            if not self._prompt and self.confirmation is not None:
+                # an answer to a tool call that waits continues the paused prompt, which has its message.
+                self._prompt = ""
+                return self._prompt
             if not self._prompt:
                 raise APIV1CLIChatViewError(
                     f"Internal error. 'prompt' key is missing from the request body. self.data: {self.data}"
                 )
             logger.debug("found prompt: %s", self._prompt)
         return self._prompt
+
+    @property
+    def confirmation(self) -> Optional[PromptChatApiToolDecision]:
+        """
+        The answer to the MCP tool call that the session's last prompt paused for, from the request body, if any.
+
+        :returns: The decision, or None.
+        :raises APIV1CLIChatViewError: If the request's confirmation is not a decision.
+        """
+        value = self.data.get("confirmation") if isinstance(self.data, dict) else None
+        if value is None:
+            return None
+        try:
+            decision = PromptChatApiToolDecision.model_validate(value)
+        except ValidationError as e:
+            raise APIV1CLIChatViewError(
+                "The request's confirmation must have a toolCallId, and a decision of allow or deny."
+            ) from e
+        return decision
 
     @property
     def new_session(self) -> bool:
@@ -363,7 +388,9 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         messages = []
         for message in self.messages or []:
             messages.append(PromptChatApiMessage.model_validate(message))
-        request = PromptChatApiPromptRequest(session_key=self.session_key, messages=messages)
+        request = PromptChatApiPromptRequest(
+            session_key=self.session_key, messages=messages, confirmation=self.confirmation
+        )
         retval = request.model_dump(exclude_none=True)
         logger.debug("retval: %s", retval)
         return retval

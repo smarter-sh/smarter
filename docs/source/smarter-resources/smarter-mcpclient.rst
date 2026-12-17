@@ -122,6 +122,8 @@ The Manifest
         allowedResources: []         # glob patterns of resource URIs. Empty means none
         includeInstructions: true
         pinTools: true               # offer only approved tool definitions
+        requireConfirmation: []      # glob patterns of tools that run only after the user allows each call
+        confirmDestructive: true     # also ask before tools that aren't marked read-only
         cacheTtl: 3600               # seconds, 0 disables caching
         isActive: true
         priority: 100                # lower runs first
@@ -157,6 +159,7 @@ Security
   permissions.
 - A server's tool descriptions and instructions are pinned, so that a server can't change what
   they tell the LLM without its owner's approval (see below).
+- A tool that writes runs only after the user allows the call (see below).
 
 .. _mcpclient-pinned-tools:
 
@@ -210,6 +213,40 @@ instructions, before the LLM is offered them. A definition that one blocks is le
 LLMClient's prompts, and one that one redacts is offered redacted. Guardrails belong to the
 LLMClient, not the MCPClient, so two LLMClients that share an MCP server can screen it
 differently.
+
+.. _mcpclient-confirmation:
+
+Confirming Tool Calls
+~~~~~~~~~~~~~~~~~~~~~
+
+An LLM can call a tool for reasons that the user never gave: a misunderstanding, or an
+instruction hidden in a web page, a document or another tool's result. For a tool that only
+reads, the cost is small. For one that sends, changes or deletes something, Smarter asks the
+user first.
+
+- ``requireConfirmation`` lists glob patterns of tool names, e.g. ``create_*`` or
+  ``delete_issue``. A call of a tool that one names waits for the user, whatever the server
+  says about the tool.
+- With ``confirmDestructive: true``, the default, a call also waits when the server doesn't mark
+  the tool read-only (its ``readOnlyHint``), or marks it destructive (``destructiveHint``). The
+  hints come from the server, so they can only add a tool to those that wait, never exempt one
+  that a pattern names. Set it to ``false`` to ask only for the tools that
+  ``requireConfirmation`` names.
+
+When the LLM calls a tool that waits, Smarter answers the calls before it, then pauses the
+prompt. Smarter Chat shows the tool, its server and the arguments that the LLM chose, with
+**Allow** and **Deny** buttons:
+
+- **Allow** runs the call, and the prompt continues where it stopped. The LLM may call more
+  tools, which may wait in turn.
+- **Deny** tells the LLM that the user declined the call, which doesn't run, and the LLM answers
+  without it.
+- A new message instead of an answer declines every call that waits.
+
+Whoever can send the session's next prompt may answer, and the request that carries the answer
+is journaled with the prompt. A prompt that paused is never cached. A client of the
+:doc:`chat API </smarter-framework/smarter-chat/api-contract>` reads the call that waits from the
+result's ``confirmation``, and answers it in the next prompt's.
 
 Example Manifests
 -----------------

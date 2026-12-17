@@ -37,6 +37,7 @@ from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailStage,
     TextSegment,
 )
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType
 
 PayloadT = TypeVar("PayloadT", SmarterDictType, list[SmarterDictType])
@@ -93,7 +94,10 @@ def latest_user_message_index(messages: list[ChatCompletionMessageParam]) -> int
     """Return the index of the latest message whose role is user, or ``None``."""
     for i in range(len(messages) - 1, -1, -1):
         message = messages[i]
-        if isinstance(message, dict) and message.get("role") == "user":
+        if (
+            isinstance(message, dict)
+            and message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.USER_MESSAGE_KEY
+        ):
             return i
     return None
 
@@ -107,7 +111,7 @@ def extract_pre_segments(payload: GuardrailPayload) -> list[TextSegment]:
     if index is None:
         return []
     message = messages[index]
-    return content_segments(message.get("content"), f"[{index}].content")
+    return content_segments(message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY), f"[{index}].content")
 
 
 def extract_post_segments(payload: GuardrailPayload) -> list[TextSegment]:
@@ -129,7 +133,7 @@ def extract_tool_segments(payload: GuardrailPayload) -> list[TextSegment]:
     if not isinstance(payload, dict):
         return []
     message = cast(ChatCompletionToolMessageParam, payload)
-    return content_segments(message.get("content"), "content")
+    return content_segments(message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY), "content")
 
 
 DEFINITION_TEXT_KEYS = ("title", "description")

@@ -15,7 +15,6 @@ import yaml
 from django.contrib.auth.models import AnonymousUser
 from django.test import Client, RequestFactory, override_settings
 from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
     ChatCompletionMessageFunctionToolCallParam,
 )
 from openai.types.chat.chat_completion_message_function_tool_call_param import Function
@@ -55,6 +54,7 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.openai import model_quirks
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     content_text,
@@ -94,11 +94,12 @@ SAVED_MESSAGES = [
     marked(note_message("Prompt configuration: api_key=****ABCD"), False),
     marked(user_message("hello"), False),
     marked(
-        ChatCompletionAssistantMessageParam(role="assistant", content=None, tool_calls=[TOOL_CALL], refusal=None), True
+        assistant_message(None, tool_calls=[TOOL_CALL]),
+        True,
     ),
     tool_result_message("a result", tool_call_id="call_1", name=TOOL_CALL["function"]["name"]),
     marked(assistant_message("hi"), True),
-    marked(note_message("a failure", role="smarter_error"), True),
+    marked(note_message("a failure", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
 ]
 """A saved conversation, with Smarter's own messages and fields."""
 
@@ -176,11 +177,19 @@ class TestPromptProviderRequestView(TestAccountMixin):
         self.assertEqual(roles, ["system", "user", "assistant", "tool", "assistant"])
         self.assertTrue(content_text(content_of(body["messages"][0])).endswith(MARKDOWN_SYSTEM_PROMPT))
         self.assertEqual(
-            body["messages"][2], ChatCompletionAssistantMessageParam(role="assistant", tool_calls=[TOOL_CALL])
+            body["messages"][2],
+            assistant_message(None, tool_calls=[TOOL_CALL]),
         )
         self.assertEqual(body["messages"][4], assistant_message("hi"))
         content = json.dumps(body)
-        for smarter_content in ("smarter_is_new", "smarter_error", "api_url", "api_key", "****ABCD", "a failure"):
+        for smarter_content in (
+            OpenAIMessageKeys.SMARTER_IS_NEW_KEY,
+            "smarter_error",
+            "api_url",
+            "api_key",
+            "****ABCD",
+            "a failure",
+        ):
             self.assertNotIn(smarter_content, content)
 
     def test_by_id(self):
@@ -362,8 +371,14 @@ class TestProviderRequestOfARealPrompt(TestAccountMixin):
         """The prompt presented a tool, called it, and answered from its result, so each must be in the download."""
         new_messages = self.response["smarter"]["messages"]
         self.assertTrue(self.request["tools"])
-        self.assertTrue([m for m in new_messages if role_of(m) == "assistant" and m.get("tool_calls")])
-        self.assertTrue([m for m in new_messages if role_of(m) == "tool"])
+        self.assertTrue(
+            [
+                m
+                for m in new_messages
+                if role_of(m) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY and m.get(OpenAIMessageKeys.TOOL_CALLS_KEY)
+            ]
+        )
+        self.assertTrue([m for m in new_messages if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY])
         self.assertTrue(content_text(content_of(self.response["choices"][0]["message"])))
 
     def test_the_request_and_the_response_are_in_the_download(self):
@@ -386,22 +401,42 @@ class TestProviderRequestOfARealPrompt(TestAccountMixin):
         """Each tool call, with its arguments, is followed by its tool's result, as OpenAI requires."""
         body = self.download_after_the_prompt()
         new_messages = self.response["smarter"]["messages"]
-        tool_calls = [call for m in new_messages if role_of(m) == "assistant" for call in m.get("tool_calls") or []]
-        results = {tool_call_id_of(m): content_text(content_of(m)) for m in new_messages if role_of(m) == "tool"}
+        tool_calls = [
+            call
+            for m in new_messages
+            if role_of(m) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY
+            for call in m.get(OpenAIMessageKeys.TOOL_CALLS_KEY) or []
+        ]
+        results = {
+            tool_call_id_of(m): content_text(content_of(m))
+            for m in new_messages
+            if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY
+        }
         downloaded = body["messages"]
         for call in tool_calls:
-            calling = [i for i, m in enumerate(downloaded) if call in (m.get("tool_calls") or [])]
+            calling = [i for i, m in enumerate(downloaded) if call in (m.get(OpenAIMessageKeys.TOOL_CALLS_KEY) or [])]
             self.assertEqual(len(calling), 1, f"tool call {call['id']} is not in the download")
             index = calling[0]
-            replies = {tool_call_id_of(m): m for m in downloaded[index + 1 :] if role_of(m) == "tool"}
+            replies = {
+                tool_call_id_of(m): m
+                for m in downloaded[index + 1 :]
+                if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY
+            }
             self.assertIn(call["id"], replies, f"the result of tool call {call['id']} is not in the download")
             self.assertEqual(content_text(content_of(replies[call["id"]])), results[call["id"]])
 
     def test_the_users_prompt_and_the_final_answer(self):
         body = self.download_after_the_prompt()
         downloaded = body["messages"]
-        user_prompts = [content_text(content_of(m)) for m in self.request["messages"] if role_of(m) == "user"]
-        self.assertEqual([content_text(content_of(m)) for m in downloaded if role_of(m) == "user"], user_prompts)
+        user_prompts = [
+            content_text(content_of(m))
+            for m in self.request["messages"]
+            if role_of(m) == OpenAIMessageKeys.USER_MESSAGE_KEY
+        ]
+        self.assertEqual(
+            [content_text(content_of(m)) for m in downloaded if role_of(m) == OpenAIMessageKeys.USER_MESSAGE_KEY],
+            user_prompts,
+        )
         self.assertEqual(role_of(downloaded[-1]), "assistant")
         self.assertEqual(
             content_text(content_of(downloaded[-1])), content_text(content_of(self.response["choices"][0]["message"]))
@@ -412,7 +447,13 @@ class TestProviderRequestOfARealPrompt(TestAccountMixin):
         body = self.download_after_the_prompt()
         self.assertEqual({role_of(m) for m in body["messages"]} - {"system", "user", "assistant", "tool"}, set())
         content = json.dumps(body)
-        for smarter_content in ("smarter_is_new", '"role": "smarter"', "api_url", "api_key", self.request["api_key"]):
+        for smarter_content in (
+            OpenAIMessageKeys.SMARTER_IS_NEW_KEY,
+            "OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SMARTER_MESSAGE_KEY",
+            "api_url",
+            "api_key",
+            self.request["api_key"],
+        ):
             self.assertNotIn(smarter_content, content)
 
 

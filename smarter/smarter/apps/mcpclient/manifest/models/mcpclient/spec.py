@@ -21,6 +21,8 @@ and the server's instructions are added to the system prompt.
         allowedResources: []         # glob patterns of resource URIs the LLM may read
         includeInstructions: true    # add the server's instructions to the system prompt
         pinTools: true               # offer only approved definitions of the tools and instructions
+        requireConfirmation: []      # glob patterns of the tools that run only after the user allows each call
+        confirmDestructive: true     # also ask before each call of a tool that isn't marked read-only
         cacheTtl: 3600               # seconds to cache the server's tools and instructions
         isActive: true
         priority: 100                # lower runs first
@@ -195,6 +197,21 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
             "whose description, schema or hints change later, or a new tool, waits for the owner's approval."
         ),
     )
+    requireConfirmation: Optional[list[str]] = Field(
+        default_factory=list,
+        description=(
+            f"{class_identifier}.requireConfirmation[list]: glob patterns of the tool names that run only after the "
+            "user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs."
+        ),
+    )
+    confirmDestructive: bool = Field(
+        default=True,
+        description=(
+            f"{class_identifier}.confirmDestructive[bool]: also ask the user before each call of a tool that the "
+            "server doesn't mark read-only (readOnlyHint), or marks destructive (destructiveHint). The hints come "
+            "from the server, so they can only add tools to requireConfirmation, never remove one."
+        ),
+    )
     cacheTtl: int = Field(
         default=DEFAULT_CACHE_TTL,
         ge=0,
@@ -271,14 +288,16 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         """Validate the api key header name."""
         return validate_header_name(v or DEFAULT_API_KEY_HEADER, "apiKeyHeader")
 
-    @field_validator("allowedTools", "allowedResources")
+    @field_validator("allowedTools", "allowedResources", "requireConfirmation")
     @classmethod
     def validate_patterns(cls, v: Optional[list[str]]) -> list[str]:
         """Validate the glob patterns: non-empty strings, without duplicates."""
         patterns = []
         for pattern in v or []:
             if not isinstance(pattern, str) or not pattern.strip():
-                raise SAMValidationError("allowedTools and allowedResources must contain non-empty strings.")
+                raise SAMValidationError(
+                    "allowedTools, allowedResources and requireConfirmation must contain non-empty strings."
+                )
             if pattern.strip() not in patterns:
                 patterns.append(pattern.strip())
         return patterns

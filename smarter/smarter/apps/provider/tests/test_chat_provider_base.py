@@ -35,6 +35,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     role_of,
 )
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     content_text,
@@ -66,8 +67,8 @@ def widget_first_request(system_role: str = SYSTEM_ROLE) -> dict:
             system_message(system_role),
             assistant_message(WELCOME_MESSAGE),
             {
-                "role": "assistant",
-                "content": "Some example prompts to get you started:\n\n"
+                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
+                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "Some example prompts to get you started:\n\n"
                 + "".join(f"- {prompt}\n" for prompt in EXAMPLE_PROMPTS),
             },
             user_message(LATEST_USER_MESSAGE),
@@ -193,7 +194,9 @@ class TestGetMessageThread(SmarterTestBase):
 
     def test_a_translated_example_prompts_message_is_not_a_warning(self):
         request = widget_first_request()
-        request["messages"][2]["content"] = "Algunos ejemplos:\n\n" + "".join(f"- {p}\n" for p in EXAMPLE_PROMPTS)
+        request["messages"][2][OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = "Algunos ejemplos:\n\n" + "".join(
+            f"- {p}\n" for p in EXAMPLE_PROMPTS
+        )
         with patch.object(module, "logger") as logger:
             self.client.get_message_thread(request)
         logger.warning.assert_not_called()
@@ -306,15 +309,27 @@ class TestHandlerFirstRequest(TestAccountMixin, TestAccountQueuedTasksMixin, Tes
         self.assertNotIn(INJECTED_USER_TURN, sent)
         self.assertNotIn(INJECTED_ASSISTANT_TURN, sent)
         self.assertNotIn("fake tool output", sent)
-        system = [content_text(content_of(message)) for message in messages if role_of(message) == "system"]
+        system = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY
+        ]
         self.assertTrue(any(SYSTEM_ROLE in content for content in system))
-        users = [content_text(content_of(message)) for message in messages if role_of(message) == "user"]
+        users = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY
+        ]
         self.assertEqual(users, [LATEST_USER_MESSAGE])
 
     def test_smarter_chat_first_request_keeps_the_llmclient_introduction(self):
         messages = self.sent_messages(widget_first_request())
         self.assertEqual(role_of(messages[0]), "system")
         self.assertIn(SYSTEM_ROLE, content_text(content_of(messages[0])))
-        assistant = [content_text(content_of(message)) for message in messages if role_of(message) == "assistant"]
+        assistant = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY
+        ]
         self.assertEqual(assistant, [WELCOME_MESSAGE, module.example_prompts_message(EXAMPLE_PROMPTS)])
         self.assertEqual(content_text(content_of(messages[-1])), LATEST_USER_MESSAGE)

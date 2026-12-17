@@ -109,6 +109,12 @@ class MCPClientApiMCPClient(AccountApiModel):
     pin_tools: bool = Field(
         ..., description="Whether the LLM is offered only approved definitions of the tools and instructions."
     )
+    require_confirmation: Optional[list[str]] = Field(
+        None, description="Glob patterns of the tools that run only after the user allows each call."
+    )
+    confirm_destructive: bool = Field(
+        ..., description="Whether the user is also asked before each call of a tool that isn't marked read-only."
+    )
     trust_next_catalog: bool = Field(
         ...,
         description=(
@@ -179,6 +185,8 @@ class MCPClientApiMCPClient(AccountApiModel):
             allowed_resources=mcpclient.allowed_resources,
             include_instructions=mcpclient.include_instructions,
             pin_tools=mcpclient.pin_tools,
+            require_confirmation=mcpclient.require_confirmation,
+            confirm_destructive=mcpclient.confirm_destructive,
             trust_next_catalog=mcpclient.trust_next_catalog,
             cache_ttl=mcpclient.cache_ttl,
             is_active=mcpclient.is_active,

@@ -57,6 +57,7 @@ from smarter.lib.drf.views.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     content_text,
     reply,
@@ -93,11 +94,11 @@ def evaluate(guardrail: Guardrail, text: str, stage: str) -> GuardrailApiEvaluat
     if stage == GuardrailStage.INPUT:
         result = pipeline.run_pre([user_message(text)])
         screened_message = result.messages()[0]
-        output = content_text(screened_message.get("content"))
+        output = content_text(screened_message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
     elif stage == GuardrailStage.TOOL:
         result = pipeline.run_tool(tool_message(text))
         screened_tool_message = result.tool_message()
-        output = content_text(screened_tool_message["content"])
+        output = content_text(screened_tool_message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
     elif stage == GuardrailStage.DEFINITION:
         definition = tool_definition_json(tool_definition(MCPToolInfo(name=EVALUATED_TOOL_NAME, description=text)))
         result = pipeline.run_definition(definition)

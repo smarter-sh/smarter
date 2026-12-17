@@ -7,13 +7,13 @@ from smarter.apps.provider.services.text_completion.const import (
     OpenAIObjectTypes,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
-    CLIENT_ROLES,
     SmarterThreadMessage,
     role_of,
     tool_calls_of,
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 ####################################################################################################
 # Legacy openai validators
@@ -77,10 +77,10 @@ def validate_messages(request_body):
             raise SmarterValueError(f"invalid object type {type(message)} {message} found in messages list {messages}")
         if "role" not in message:
             raise SmarterValueError(f"dict key 'role' not found in message {json.dumps(message)}")
-        if message["role"] not in CLIENT_ROLES:
+        if message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] not in OpenAIMessageKeys.client_roles:
             raise SmarterValueError(
                 f"invalid role {message['role']} found in message {json.dumps(message)}. "
-                f"Should be one of {sorted(CLIENT_ROLES)}"
+                f"Should be one of {sorted(OpenAIMessageKeys.client_roles)}"
             )
         if "content" not in message and not is_tool_call_message(message):
             raise SmarterValueError(f"dict key 'content' not found in message {json.dumps(message)}")
@@ -98,7 +98,7 @@ def is_tool_call_message(message: dict) -> bool:
     """
     # the request's JSON, read as the thread message that it is about to become.
     thread_message = cast(SmarterThreadMessage, message)
-    if role_of(thread_message) != "assistant":
+    if role_of(thread_message) != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
         return False
     tool_calls = tool_calls_of(thread_message)
     return bool(tool_calls)

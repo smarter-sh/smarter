@@ -19,33 +19,29 @@ turns a thread into the messages that are sent to an LLM provider.
 """
 
 from collections.abc import Mapping
-from typing import Literal, Optional, TypedDict, Union, cast
+from typing import Optional, TypedDict, Union, cast
 
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionMessageParam,
     ChatCompletionMessageToolCallUnionParam,
-    ChatCompletionRole,
     ChatCompletionToolMessageParam,
 )
 from typing_extensions import Required
 
-from smarter.apps.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
-from smarter.lib.openai.messages import MessageContent
-
-SmarterNoteRole = Literal["smarter", "smarter_error"]
-"""The roles that Smarter adds to a thread: a note, and an error.
-
-Never sent to an LLM.
-"""
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import MessageContent, tool_message
 
 
 class SmarterNoteMessageParam(TypedDict, total=False):
-    """A message that Smarter adds to a thread for Smarter Chat to display, and never sends to an LLM."""
+    """
+    A message that Smarter adds to a thread for Smarter Chat to display, and never sends to an LLM.
 
-    role: Required[SmarterNoteRole]
+    Its role is one of :attr:`OpenAIMessageKeys.smarter_roles`, which :func:`note_message` checks.
+    """
+
+    role: Required[str]
     content: Required[str]
 
 
@@ -55,24 +51,22 @@ class SmarterToolMessageParam(ChatCompletionToolMessageParam, total=False):
     name: str
 
 
-ThreadRole = Union[ChatCompletionRole, SmarterNoteRole]
-"""The role of a thread's message: one of the OpenAI protocol's, or one of Smarter's own."""
-
-CLIENT_ROLES: frozenset[ThreadRole] = frozenset(("system", "user", "assistant", "tool", "smarter", "smarter_error"))
-"""The roles that a client may send in a thread: the OpenAI protocol's that Smarter supports, and its own."""
-
 SmarterThreadMessage = Union[ChatCompletionMessageParam, SmarterToolMessageParam, SmarterNoteMessageParam]
 """A message of a thread: an OpenAI message, or one of Smarter's own."""
 
 
-def note_message(content: str, role: SmarterNoteRole = "smarter") -> SmarterNoteMessageParam:
+def note_message(content: str, role: str = OpenAIMessageKeys.SMARTER_MESSAGE_KEY) -> SmarterNoteMessageParam:
     """
     Return a note, or an error, for Smarter Chat to display.
 
     :param content: The text.
-    :param role: ``smarter`` for a note, ``smarter_error`` for an error.
+    :param role: :attr:`OpenAIMessageKeys.SMARTER_MESSAGE_KEY` for a note, :attr:`OpenAIMessageKeys.SMARTER_ERROR_KEY`
+        for an error.
     :returns: The message.
+    :raises SmarterValueError: If the role is not one of Smarter's own.
     """
+    if role not in OpenAIMessageKeys.smarter_roles:
+        raise SmarterValueError(f"A note's role must be one of {sorted(OpenAIMessageKeys.smarter_roles)}, not {role}.")
     message = SmarterNoteMessageParam(role=role, content=content)
     return message
 
@@ -86,18 +80,20 @@ def tool_result_message(content: str, tool_call_id: str, name: str) -> SmarterTo
     :param name: The tool's name, which Smarter Chat displays.
     :returns: The message.
     """
-    message = SmarterToolMessageParam(role="tool", tool_call_id=tool_call_id, content=content, name=name)
+    result = tool_message(content, tool_call_id=tool_call_id)
+    message = SmarterToolMessageParam(**result, name=name)
     return message
 
 
-def role_of(message: SmarterThreadMessage) -> Optional[ThreadRole]:
+def role_of(message: SmarterThreadMessage) -> Optional[str]:
     """
     Return a message's role.
 
     :param message: The message.
-    :returns: Its role, e.g. ``user``, or None for a message without one, which a client may send.
+    :returns: Its role, one of :attr:`OpenAIMessageKeys.all_roles`, or None for a message without one, which a
+        client may send.
     """
-    role = message.get("role")
+    role = message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY)
     return role
 
 
@@ -108,7 +104,7 @@ def content_of(message: SmarterThreadMessage) -> MessageContent:
     :param message: The message.
     :returns: Its content: a text, a list of parts, or None, e.g. for an assistant message that only calls tools.
     """
-    content = cast(MessageContent, message.get("content"))
+    content = cast(MessageContent, message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
     return content
 
 
@@ -119,10 +115,10 @@ def tool_calls_of(message: SmarterThreadMessage) -> list[ChatCompletionMessageTo
     :param message: The message.
     :returns: Its tool calls, or an empty list for any other message, or an assistant message that calls none.
     """
-    if message.get("role") != "assistant":
+    if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
         return []
     assistant = cast(ChatCompletionAssistantMessageParam, message)
-    tool_calls = list(assistant.get("tool_calls") or [])
+    tool_calls = list(assistant.get(OpenAIMessageKeys.TOOL_CALLS_KEY) or [])
     return tool_calls
 
 
@@ -133,11 +129,58 @@ def tool_call_id_of(message: SmarterThreadMessage) -> Optional[str]:
     :param message: The message.
     :returns: The id, or None for any other message.
     """
-    if message.get("role") != "tool":
+    if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) != OpenAIMessageKeys.TOOL_MESSAGE_KEY:
         return None
     tool = cast(ChatCompletionToolMessageParam, message)
-    tool_call_id = tool.get("tool_call_id")
+    tool_call_id = tool.get(OpenAIMessageKeys.TOOL_CALL_ID)
     return tool_call_id
+
+
+def pending_tool_calls(messages: list[SmarterThreadMessage]) -> list[ChatCompletionMessageToolCallUnionParam]:
+    """
+    Return the tool calls of the thread's last tool round that no tool message answers yet.
+
+    A tool round waits for its answers when a tool call needs the user's confirmation: the
+    harness stops before that call, and the thread ends with the assistant message that called
+    the tools, the answers to the calls before it, and Smarter's notes. A ``user`` or another
+    ``assistant`` message after it means that the round is over.
+
+    :param messages: The thread.
+    :returns: The unanswered tool calls, in the order the LLM made them, or an empty list.
+    """
+    answered: set[str] = set()
+    for message in reversed(messages):
+        role = role_of(message)
+        if role == OpenAIMessageKeys.TOOL_MESSAGE_KEY:
+            tool_call_id = tool_call_id_of(message)
+            if tool_call_id:
+                answered.add(tool_call_id)
+            continue
+        if role in OpenAIMessageKeys.smarter_roles:
+            continue
+        tool_calls = tool_calls_of(message)
+        pending = []
+        for tool_call in tool_calls:
+            if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] not in answered:
+                pending.append(tool_call)
+        return pending
+    return []
+
+
+def tool_rounds_since_user(messages: list[SmarterThreadMessage]) -> int:
+    """
+    Return how many tool rounds the LLM began since the thread's last user message.
+
+    :param messages: The thread.
+    :returns: The number of assistant messages that call tools after the last ``user`` message.
+    """
+    rounds = 0
+    for message in reversed(messages):
+        if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY:
+            break
+        if tool_calls_of(message):
+            rounds += 1
+    return rounds
 
 
 def with_tool_calls(
@@ -155,11 +198,11 @@ def with_tool_calls(
     """
     assistant = dict(cast(ChatCompletionAssistantMessageParam, message))
     if tool_calls:
-        assistant["tool_calls"] = tool_calls
+        assistant[OpenAIMessageKeys.TOOL_CALLS_KEY] = tool_calls
     else:
-        assistant.pop("tool_calls", None)
-        if assistant.get("content") is None:
-            assistant["content"] = ""
+        assistant.pop(OpenAIMessageKeys.TOOL_CALLS_KEY, None)
+        if assistant.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) is None:
+            assistant[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = ""
     copy = cast(SmarterThreadMessage, assistant)
     return copy
 
@@ -172,7 +215,7 @@ def is_new(message: SmarterThreadMessage) -> bool:
     :returns: Its ``smarter_is_new`` field, or False if it has none.
     """
     fields = cast(Mapping[str, object], message)
-    value = bool(fields.get(_InternalKeys.SMARTER_IS_NEW))
+    value = bool(fields.get(OpenAIMessageKeys.SMARTER_IS_NEW_KEY))
     return value
 
 
@@ -184,7 +227,7 @@ def is_marked(message: SmarterThreadMessage) -> bool:
     :returns: True if the message says whether it is new.
     """
     fields = cast(Mapping[str, object], message)
-    value = _InternalKeys.SMARTER_IS_NEW in fields
+    value = OpenAIMessageKeys.SMARTER_IS_NEW_KEY in fields
     return value
 
 
@@ -197,7 +240,7 @@ def marked(message: SmarterThreadMessage, new: bool) -> SmarterThreadMessage:
     :returns: The copy.
     """
     fields = dict(cast(Mapping[str, object], message))
-    fields[_InternalKeys.SMARTER_IS_NEW] = new
+    fields[OpenAIMessageKeys.SMARTER_IS_NEW_KEY] = new
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
@@ -211,7 +254,7 @@ def with_content(message: SmarterThreadMessage, content: str) -> SmarterThreadMe
     :returns: The copy.
     """
     fields = dict(cast(Mapping[str, object], message))
-    fields["content"] = content
+    fields[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = content
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
@@ -224,25 +267,25 @@ def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
     :returns: The copy.
     """
     fields = dict(cast(Mapping[str, object], message))
-    fields.pop(_InternalKeys.SMARTER_IS_NEW, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, None)
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
 
 __all__ = [
     "SmarterNoteMessageParam",
-    "SmarterNoteRole",
     "SmarterThreadMessage",
     "SmarterToolMessageParam",
-    "ThreadRole",
     "content_of",
     "is_new",
     "marked",
     "note_message",
+    "pending_tool_calls",
     "role_of",
     "tool_call_id_of",
     "tool_calls_of",
     "tool_result_message",
+    "tool_rounds_since_user",
     "with_tool_calls",
     "with_content",
     "without_bookkeeping",

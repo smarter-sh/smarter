@@ -45,6 +45,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     tool_call_id_of,
 )
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message, user_message
 from smarter.lib.typing import required
 
@@ -131,7 +132,11 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         system = content_text(content_of(messages[0]))
         self.assertTrue(system.startswith(SYSTEM_ROLE))
         self.assertIn(TEST_SERVER_INSTRUCTIONS, system)
-        smarter_messages = [content_text(content_of(message)) for message in messages if role_of(message) == "smarter"]
+        smarter_messages = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
+        ]
         self.assertTrue(any(self.mcpclient.name in message for message in smarter_messages))
 
     def test_no_mcpclients(self):
@@ -154,7 +159,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         errors = [
             content_text(content_of(message))
             for message in required(provider.messages, "provider.messages")
-            if role_of(message) == "smarter_error"
+            if role_of(message) == OpenAIMessageKeys.SMARTER_ERROR_KEY
         ]
         self.assertTrue(any("server is down" in error for error in errors))
 
@@ -266,7 +271,11 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.assertNotIn(f"mcp{self.mcpclient.id}_echo", function_names)
         self.assertIn(f"mcp{self.mcpclient.id}_add_numbers", function_names)
         messages = required(provider.messages, "provider.messages")
-        errors = [content_text(content_of(message)) for message in messages if role_of(message) == "smarter_error"]
+        errors = [
+            content_text(content_of(message))
+            for message in messages
+            if role_of(message) == OpenAIMessageKeys.SMARTER_ERROR_KEY
+        ]
         self.assertTrue(any("A guardrail blocked what the" in error and "echo" in error for error in errors))
         self.assertEqual(GuardrailEvent.objects.get(guardrail=guardrail).stage, "definition")
 

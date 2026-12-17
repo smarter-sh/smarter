@@ -38,6 +38,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     content_text,
@@ -100,7 +101,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["The LLM provider rejected the request: bad request"])
         role = role_of(self.append_message.call_args.args[0])
-        self.assertEqual(role, "smarter_error")
+        self.assertEqual(role, OpenAIMessageKeys.SMARTER_ERROR_KEY)
 
     def test_error_response_in_debug_mode_has_details(self):
         """In debug mode, a smarter message, which the chat shows in sandbox mode only, has the details and the stack trace."""
@@ -191,6 +192,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         """Run harness() with a prompt that raises ``error``, and return the mocks of the base logger and handle_prompt_failure()."""
         with (
             patch.object(OpenAICompatibleHarness, "begin_prompt"),
+            patch.object(OpenAICompatibleHarness, "requested_decision", return_value=None),
             patch.object(OpenAICompatibleHarness, "prepare_prompt", side_effect=error),
             patch.object(OpenAICompatibleHarness, "handle_prompt_failure") as handle_prompt_failure,
             patch.object(OpenAICompatibleHarness, "finish_prompt", return_value={}),
@@ -576,16 +578,16 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             marked(system_message("You are a test."), False),
             marked(note_message("Prompt configuration: ..."), False),
             marked(user_message("hello"), False),
-            marked(note_message("it failed", role="smarter_error"), True),
+            marked(note_message("it failed", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
             marked(assistant_message("hi"), True),
         ]
         result = module.provider_messages(messages)
         self.assertEqual([role_of(message) for message in result], ["system", "user", "assistant"])
-        self.assertNotIn("smarter_is_new", str(result))
+        self.assertNotIn(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, str(result))
         self.assertIn(module.MARKDOWN_SYSTEM_PROMPT, content_text(content_of(result[0])))
         # the history is unchanged
         self.assertEqual(content_text(content_of(messages[0])), "You are a test.")
-        self.assertIn("smarter_is_new", messages[2])
+        self.assertIn(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, messages[2])
 
     def test_provider_messages_pair_tool_calls(self):
         """A tool reply without its tool call is left out, as OpenAI requires."""

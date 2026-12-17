@@ -20,6 +20,7 @@ from smarter.apps.provider.services.text_completion.utils import (
     cap_message_history,
     pair_tool_messages,
 )
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message
 
 OPENAI_ROLES = frozenset({"system", "developer", "user", "assistant", "tool", "function"})
@@ -44,7 +45,7 @@ def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[Sma
     :rtype: list[SmarterThreadMessage]
     """
     for i, message in enumerate(messages):
-        if role_of(message) == "system":
+        if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
             content = content_text(content_of(message))
             if MARKDOWN_SYSTEM_PROMPT not in content:
                 messages[i] = with_content(message, f"{content}\n\n{MARKDOWN_SYSTEM_PROMPT}".strip())

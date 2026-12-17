@@ -142,6 +142,19 @@ class MCPClient(MetaDataWithOwnershipModel):
             "or new definition waits for approval."
         ),
     )
+    require_confirmation = models.JSONField(
+        default=list,
+        blank=True,
+        null=True,
+        help_text="Glob patterns of the tools that run only after the user allows each call.",
+    )
+    confirm_destructive = models.BooleanField(
+        default=True,
+        help_text=(
+            "Also ask the user before each call of a tool that the server doesn't mark read-only, or marks "
+            "destructive."
+        ),
+    )
     trust_next_catalog = models.BooleanField(
         default=True,
         help_text=(

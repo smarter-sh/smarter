@@ -10,6 +10,7 @@ from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.toolkit import MCP_INSTRUCTIONS_PREFIX, MCPToolkit
+from smarter.apps.prompt.contract.models import PromptChatApiToolConfirmation
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.receivers import (
     llm_tool_presented,
@@ -32,6 +33,7 @@ from smarter.common.exceptions import (
 )
 from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -63,6 +65,12 @@ class ToolkitsMixin(GuardrailsMixin):
     """The Vectorsearch tools of the current prompt.
 
     See :meth:`handle_vectorsearches`.
+    """
+
+    confirmation: Optional[PromptChatApiToolConfirmation] = None
+    """The MCP tool call that the current prompt paused for, until the user allows or denies it.
+
+    See :class:`~.confirmations.ConfirmationsMixin`.
     """
 
     def tool_display_name(self, function_name: str) -> str:
@@ -213,7 +221,7 @@ class ToolkitsMixin(GuardrailsMixin):
         if not instructions or not isinstance(self.messages, list):
             return
         for i, message in enumerate(self.messages):
-            if role_of(message) != "system":
+            if role_of(message) != OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
                 continue
             content = content_text(content_of(message))
             content = content.split(MCP_INSTRUCTIONS_PREFIX, 1)[0].rstrip()

@@ -29,6 +29,7 @@ from smarter.apps.guardrail.signals import (
 from smarter.apps.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.apps.provider.services.text_completion.contracts import GuardrailStage
 from smarter.apps.provider.services.text_completion.lib.thread import content_of
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, tool_message
 
 from .base_classes import (
@@ -50,7 +51,7 @@ class TestGuardrailPipeline(GuardrailTestBase):
     def user_text(self, result) -> str:
         """Return the latest user message of a pre stage result."""
         latest = result.messages()[-1]
-        return content_text(latest.get("content"))
+        return content_text(latest.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
 
     def test_no_guardrails(self):
         """Test that a pipeline without guardrails allows everything, unchanged."""

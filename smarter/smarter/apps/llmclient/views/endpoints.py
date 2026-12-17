@@ -59,6 +59,7 @@ from smarter.lib.django.http.shortcuts import SmarterHttpResponseNotFound
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import SmarterWebHtmlView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
@@ -170,7 +171,10 @@ def example_response() -> str:
     response = PromptChatApiPromptResponse(
         api="smarter.sh/v1",
         data=PromptChatApiPromptResult(
-            status=200, messages=[PromptChatApiMessage(role="assistant", content=EXAMPLE_RESPONSE_CONTENT)]
+            status=200,
+            messages=[
+                PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content=EXAMPLE_RESPONSE_CONTENT)
+            ],
         ),
     )
     return response.model_dump_json(indent=2, exclude_none=True, include={"api": True, "data": {"status", "messages"}})
@@ -343,7 +347,9 @@ def deployment_page(llmclient: LLMClient) -> LLMClientDeploymentPage:
     deployed = bool(llmclient.deployed)
     base_url = (llmclient.url if deployed else llmclient.custom_url or llmclient.default_url).rstrip("/")
     authenticated = llmclient.is_authentication_required
-    prompt = PromptChatApiPromptRequest(messages=[PromptChatApiMessage(role="user", content=example_prompt(llmclient))])
+    prompt = PromptChatApiPromptRequest(
+        messages=[PromptChatApiMessage(role=OpenAIMessageKeys.USER_MESSAGE_KEY, content=example_prompt(llmclient))]
+    )
     manifest: Optional[str] = None
     try:
         if llmclient.updated_at is None:

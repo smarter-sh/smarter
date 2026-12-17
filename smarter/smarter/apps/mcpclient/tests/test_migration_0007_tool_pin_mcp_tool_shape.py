@@ -94,3 +94,32 @@ class TestConversion(MCPClientTestBase):
         unchanged = MCPToolPin.objects.get(pk=instructions_pin.pk)
         self.assertEqual(unchanged.fingerprint, instructions_pin.fingerprint)
         self.assertEqual(unchanged.definition, instructions)
+
+    def test_forward_merges_definitions_that_become_the_same_tool(self):
+        """Two old definitions that become the same Tool become one pin, which keeps the decision."""
+        mcpclient = self.new_mcpclient("test_mcpclient_migration_0007_merge")
+        tool = TOOLS[2]
+        with_null_hints = old_definition(tool)
+        # plain's destructiveHint is null, so a definition without it is the same Tool.
+        self.assertIsNone(with_null_hints["destructiveHint"])
+        without_hints = {key: value for key, value in with_null_hints.items() if key != "destructiveHint"}
+        for definition, state in (
+            (with_null_hints, MCPToolPinState.PENDING),
+            (without_hints, MCPToolPinState.APPROVED),
+        ):
+            MCPToolPin.objects.create(
+                mcpclient=mcpclient,
+                kind=MCPToolPinKind.TOOL,
+                name=tool.name,
+                fingerprint=fingerprint(definition),
+                definition=definition,
+                state=state,
+            )
+
+        migration.forward(apps, None)
+
+        pins = MCPToolPin.objects.filter(mcpclient=mcpclient, name=tool.name)
+        self.assertEqual(pins.count(), 1)
+        pin = pins.get()
+        self.assertEqual(pin.state, MCPToolPinState.APPROVED)
+        self.assertEqual(pin.definition, tool_definition_json(tool_definition(tool)))

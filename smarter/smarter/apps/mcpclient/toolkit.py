@@ -47,6 +47,7 @@ from .connection import (
     MCPServerConnection,
     MCPToolInfo,
     is_tool_allowed,
+    matches_any,
     truncate,
 )
 from .exceptions import (
@@ -100,6 +101,11 @@ class MCPFunction:
     tool_name: Optional[str] = None
     read_only: bool = False
     """Whether the call only reads: a resource read, or a tool that the server marks ``readOnlyHint``."""
+    confirm: bool = False
+    """Whether the user must allow each call before it runs.
+
+    See :func:`needs_confirmation`.
+    """
     cacheable: bool = False
     """Whether the call's results may be cached.
 
@@ -107,6 +113,29 @@ class MCPFunction:
     whose results depend on who is chatting, and whose every call must reach its audit trail. See
     :func:`~smarter.apps.mcpserver.services.acting_user.is_staff_endpoint_url`.
     """
+
+
+def needs_confirmation(mcpclient: MCPClient, tool: MCPToolInfo) -> bool:
+    """
+    Return whether the user must allow each call of a tool before it runs.
+
+    The MCPClient's ``require_confirmation`` patterns are the authority. With ``confirm_destructive``, the server's
+    hints add the tools that it doesn't mark read-only, or marks destructive. The hints come from the server, which
+    may be wrong or hostile, so they can only add a tool, never exempt one that a pattern names.
+
+    :param mcpclient: The MCPClient.
+    :param tool: The tool, from the server's catalog.
+    :returns: True if the call waits for the user.
+    """
+    patterns = mcpclient.require_confirmation or []
+    if matches_any(tool.name, patterns):
+        return True
+    if not mcpclient.confirm_destructive:
+        return False
+    if tool.destructive is True:
+        return True
+    is_read_only = tool.read_only is True
+    return not is_read_only
 
 
 def input_schema(tool: MCPToolInfo) -> SmarterDictType:
@@ -277,6 +306,7 @@ class MCPToolkit:
                 kind=TOOL,
                 tool_name=tool.name,
                 read_only=read_only,
+                confirm=needs_confirmation(mcpclient, tool),
                 cacheable=read_only and not acts_for_user,
             )
             label = tool.title or tool.name

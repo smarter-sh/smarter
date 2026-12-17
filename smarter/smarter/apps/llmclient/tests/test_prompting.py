@@ -28,6 +28,7 @@ from smarter.apps.provider.services.text_completion.providers import (
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, user_message
 
 LLMCLIENT = mock.Mock(id=7)
@@ -102,11 +103,13 @@ class TestPrompting(TestAccountMixin):
 
     def test_assistant_text(self):
         messages = [
-            PromptChatApiMessage(role="assistant", content="First."),
-            PromptChatApiMessage(role="tool", content="data"),
-            PromptChatApiMessage(role="assistant", content="  "),
-            PromptChatApiMessage(role="assistant", content=[{"type": "text", "text": "parts"}]),
-            PromptChatApiMessage(role="assistant", content="Last."),
+            PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="First."),
+            PromptChatApiMessage(role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content="data"),
+            PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="  "),
+            PromptChatApiMessage(
+                role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content=[{"type": "text", "text": "parts"}]
+            ),
+            PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="Last."),
         ]
         self.assertEqual(assistant_text(PromptChatApiPromptResult(status=200, messages=messages)), "Last.")
         self.assertIsNone(assistant_text(PromptChatApiPromptResult(status=200, messages=[])))

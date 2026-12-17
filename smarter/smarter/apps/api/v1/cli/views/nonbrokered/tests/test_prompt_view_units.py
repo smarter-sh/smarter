@@ -50,6 +50,17 @@ class TestPromptViewUnits(SmarterTestBase):
         with self.assertRaises(APIV1CLIChatViewError):
             _ = self.view(data={}).prompt
 
+    def test_confirmation(self):
+        """An answer to a tool call that waits is passed on to the chat api, and needs no prompt."""
+        decision = {"toolCallId": "call_1", "decision": "deny"}
+        view = self.view(data={"confirmation": decision})
+        self.assertEqual(view.prompt, "")
+        body = view.chat_request_body_factory()
+        self.assertEqual(body["confirmation"], decision)
+        self.assertNotIn("confirmation", self.view(data={"prompt": "hello"}).chat_request_body_factory())
+        with self.assertRaises(APIV1CLIChatViewError):
+            _ = self.view(data={"confirmation": {"toolCallId": "call_1", "decision": "maybe"}}).confirmation
+
     def test_config_views_have_no_prompt(self):
         self.assertIsNone(self.view(data={}, is_config=True).prompt)
 
