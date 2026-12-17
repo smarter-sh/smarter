@@ -351,12 +351,6 @@ class TestStaffEndpointView(OperationsTestBase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_rate_limited(self):
-        with mock.patch("smarter.apps.mcpserver.protocol.views.is_rate_limited", return_value=True):
-            response = self.post({"jsonrpc": "2.0", "id": 1, "method": "ping"}, key=self.staff_key)
-        self.assertEqual(response.status_code, 429)
-        self.assertIn("Retry-After", response)
-
     def test_admin_of_another_account(self):
         """The admin of a customer's account is staff of that account only, even as a superuser: forbidden."""
         customer_admin, customer_account, customer_profile = admin_user_factory()

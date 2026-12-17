@@ -426,7 +426,7 @@ class MCPServerConnection:
         """
         Return the HTTP headers to send to the MCP server: its custom headers, and its credential.
 
-        A request to the staff-only endpoint of this platform's own MCPServer also carries the signed
+        A request to one of this platform's own MCPServer endpoints also carries the signed
         acting user, the user who is chatting, from
         :func:`~smarter.apps.mcpserver.services.acting_user.acting_user_headers`. No other server gets it.
 
