@@ -381,12 +381,13 @@ reference implementations.
   matches the model's choices. See `PromptChatApiOrmModel` and its subclasses.
 - **A vendor's protocol uses the vendor's own types (ADR-031, rule 4).** Never
   write an OpenAI message, content part, tool call or completion as a dict
-  literal, read one with a string key, or name its keys with constants: build
-  and read them with the `openai` package's types (the `...Param` TypedDicts for
-  what is sent, `ChatCompletion` and its models for what comes back, its
-  `Literal`s for roles). Use the helpers in `smarter.lib.openai.messages`
-  (`user_message()`, `tool_message()`, `reply()`, `content_text()`,
-  `messages_json()` for a JSON record) and, for a conversation's thread, the
+  literal, or read one with a string key: build and read them with the
+  `openai` package's types (the `...Param` TypedDicts for what is sent,
+  `ChatCompletion` and its models for what comes back). Build every message
+  with the helpers in `smarter.lib.openai.messages` (`system_message()`,
+  `user_message()`, `assistant_message()`, `tool_message()`, `reply()`,
+  `content_text()`, `messages_json()` for a JSON record), never by calling a
+  `...Param` TypedDict with a role, and, for a conversation's thread, the
   `SmarterThreadMessage` type and accessors in
   `apps/provider/services/text_completion/lib/thread.py` (`role_of()`,
   `content_of()`, `with_content()`, `note_message()`). Tests too: a raw dict is
@@ -394,6 +395,19 @@ reference implementations.
   a field, mypy finds every use; hand-written JSON just stops working one day.
   A shape no vendor type covers is a Pydantic model with the fields the code
   reads, extra fields allowed only where providers add their own.
+- **Message keys and roles are never string literals.** Every key and role
+  of a chat message, OpenAI's and Smarter's together (`role`, `content`,
+  `tool_calls`, `user`, `assistant`, `smarter`, `smarter_error`,
+  `smarter_is_new`, ...), is named by the one class
+  `smarter.lib.openai.enum.OpenAIMessageKeys`, in code and tests alike, e.g.
+  `message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.USER_MESSAGE_KEY`,
+  and its sets (`all_openai_roles`, `smarter_roles`, `client_roles`,
+  `all_roles`) replace any list of roles. Its OpenAI roles are read from the
+  `openai` package's types, so a deprecation fails on import. Never declare
+  another class, set or `Literal` of roles or keys anywhere: an agent once
+  deleted `OpenAIMessageKeys` for literals, then re-added duplicates of it, and
+  the user had both undone. A key or role it lacks is added to it. Docstring
+  examples of JSON are the one exception.
 - **Transformations are methods** of the model, such as
   `PromptChatApiConfig.public()` and `.to_v1()`, not string-replacing helpers
   that run over dumped dicts.

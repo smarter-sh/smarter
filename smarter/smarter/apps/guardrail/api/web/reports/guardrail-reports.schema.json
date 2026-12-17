@@ -244,7 +244,8 @@
             "output",
             "tool",
             "both",
-            "all"
+            "all",
+            "definition"
           ],
           "title": "Stage",
           "type": "string"
@@ -828,7 +829,8 @@
             "output",
             "tool",
             "both",
-            "all"
+            "all",
+            "definition"
           ],
           "title": "Stage",
           "type": "string"
@@ -1100,7 +1102,8 @@
             "output",
             "tool",
             "both",
-            "all"
+            "all",
+            "definition"
           ],
           "title": "Stage",
           "type": "string"

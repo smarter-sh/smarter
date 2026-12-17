@@ -12,6 +12,9 @@ Each stage screens an openai type, as JSON, so that a change can be written back
   (:class:`~openai.types.chat.ChatCompletion`).
 - Tool guardrails scan a tool's result (:class:`~openai.types.chat.ChatCompletionToolMessageParam`),
   before it is added to the conversation.
+- Definition guardrails scan what an MCP server says about a tool (:class:`mcp.types.Tool`): its title
+  and description, and each title and description in its input schema, e.g.
+  ``inputSchema.properties.city.description``; or the server's instructions (``instructions``).
 
 A message's content may be a text, or a list of parts, of which the text parts are scanned.
 Each segment has a path, e.g. ``[3].content`` or ``[3].content[0].text`` in a request's
@@ -34,6 +37,7 @@ from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailStage,
     TextSegment,
 )
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType
 
 PayloadT = TypeVar("PayloadT", SmarterDictType, list[SmarterDictType])
@@ -53,6 +57,8 @@ def extract_segments(payload: GuardrailPayload, stage: GuardrailStage) -> list[T
         return extract_pre_segments(payload)
     if stage == GuardrailStage.TOOL:
         return extract_tool_segments(payload)
+    if stage == GuardrailStage.DEFINITION:
+        return extract_definition_segments(payload)
     return extract_post_segments(payload)
 
 
@@ -88,7 +94,10 @@ def latest_user_message_index(messages: list[ChatCompletionMessageParam]) -> int
     """Return the index of the latest message whose role is user, or ``None``."""
     for i in range(len(messages) - 1, -1, -1):
         message = messages[i]
-        if isinstance(message, dict) and message.get("role") == "user":
+        if (
+            isinstance(message, dict)
+            and message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.USER_MESSAGE_KEY
+        ):
             return i
     return None
 
@@ -102,7 +111,7 @@ def extract_pre_segments(payload: GuardrailPayload) -> list[TextSegment]:
     if index is None:
         return []
     message = messages[index]
-    return content_segments(message.get("content"), f"[{index}].content")
+    return content_segments(message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY), f"[{index}].content")
 
 
 def extract_post_segments(payload: GuardrailPayload) -> list[TextSegment]:
@@ -124,7 +133,59 @@ def extract_tool_segments(payload: GuardrailPayload) -> list[TextSegment]:
     if not isinstance(payload, dict):
         return []
     message = cast(ChatCompletionToolMessageParam, payload)
-    return content_segments(message.get("content"), "content")
+    return content_segments(message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY), "content")
+
+
+DEFINITION_TEXT_KEYS = ("title", "description")
+"""The keys of a tool definition, and of its input schema, whose text the LLM reads as prose."""
+
+
+def schema_segments(node: Any, path: str) -> list[TextSegment]:
+    """
+    Return the segments of the titles and descriptions anywhere in a JSON Schema.
+
+    A key that holds a dot or a bracket, e.g. a property named ``a.b``, would make a path that
+    doesn't resolve back to its place, so its value is skipped.
+
+    :param node: The schema, or a part of it.
+    :param path: The path of ``node`` in the payload, e.g. ``inputSchema``.
+    :returns: The segments, in document order.
+    """
+    segments: list[TextSegment] = []
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            segments.extend(schema_segments(item, f"{path}[{i}]"))
+        return segments
+    if not isinstance(node, dict):
+        return segments
+    for key, value in node.items():
+        if not isinstance(key, str):
+            continue
+        if "." in key or "[" in key or "]" in key:
+            continue
+        child_path = f"{path}.{key}"
+        is_text = key in DEFINITION_TEXT_KEYS and isinstance(value, str)
+        if is_text and value:
+            segments.append(TextSegment(path=child_path, text=value))
+            continue
+        segments.extend(schema_segments(value, child_path))
+    return segments
+
+
+def extract_definition_segments(payload: GuardrailPayload) -> list[TextSegment]:
+    """Return the segments of a tool's definition, or of a server's instructions."""
+    if not isinstance(payload, dict):
+        return []
+    segments: list[TextSegment] = []
+    instructions = payload.get("instructions")
+    if isinstance(instructions, str) and instructions:
+        segments.append(TextSegment(path="instructions", text=instructions))
+    for key in DEFINITION_TEXT_KEYS:
+        text = payload.get(key)
+        if isinstance(text, str) and text:
+            segments.append(TextSegment(path=key, text=text))
+    segments.extend(schema_segments(payload.get("inputSchema"), "inputSchema"))
+    return segments
 
 
 def write_segment(payload: PayloadT, path: str, new_text: str) -> PayloadT:
@@ -189,4 +250,11 @@ def tokenize(path: str) -> list[Union[str, int]]:
     return tokens
 
 
-__all__ = ["extract_segments", "read_segment", "resolve_path", "write_segment", "latest_user_message_index"]
+__all__ = [
+    "extract_definition_segments",
+    "extract_segments",
+    "read_segment",
+    "resolve_path",
+    "write_segment",
+    "latest_user_message_index",
+]

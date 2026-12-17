@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
 
 
-GuardrailApiStage = Literal["input", "output", "tool", "both", "all"]
+GuardrailApiStage = Literal["input", "output", "tool", "both", "all", "definition"]
 """The choices of ``Guardrail.stage``.
 
 A test fails if the two differ.
@@ -207,7 +207,10 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
     proxy: Optional[str] = Field(
         None, description="The name of the Proxy whose relayed request, or its answer, triggered it."
     )
-    stage: GuardrailApiStage = Field(..., description="Where it triggered: the user's message, or the LLM's reply.")
+    stage: GuardrailApiStage = Field(
+        ...,
+        description="Where it triggered: the user's message, the LLM's reply, a tool's result or an MCP definition.",
+    )
     category: GuardrailApiCategory
     strategy: GuardrailApiStrategy
     action: GuardrailApiAction
@@ -261,13 +264,20 @@ class GuardrailApiEvents(GuardrailApiSnakeModel):
     events: list[GuardrailApiEvent]
 
 
+GuardrailApiEvaluateStage = Literal["input", "output", "tool", "definition"]
+"""The stages that a dry run can screen a text as: each stage that a pipeline runs, but not ``both`` or ``all``."""
+
+
 class GuardrailApiEvaluateRequest(GuardrailApiSnakeModel):
     """The request body of a dry run of a Guardrail on a text."""
 
     text: str = Field(..., min_length=1, max_length=20000, description="The text.")
-    stage: Literal["input", "output", "tool"] = Field(
+    stage: GuardrailApiEvaluateStage = Field(
         "input",
-        description="Whether the text is the user's message (input), the LLM's reply (output) or a tool's result (tool).",
+        description=(
+            "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool) or "
+            "the description of an MCP server's tool (definition)."
+        ),
     )
 
 
@@ -286,7 +296,7 @@ class GuardrailApiEvaluation(AccountApiModel):
     """
 
     guardrail: str = Field(..., description="The Guardrail's name.")
-    stage: Literal["input", "output", "tool"]
+    stage: GuardrailApiEvaluateStage
     triggered: bool = Field(..., description="Whether the Guardrail triggered.")
     disposition: PipelineDisposition = Field(..., description="What would happen to the text.")
     text: str = Field(..., description="The text after the Guardrail's action, e.g. redacted.")
@@ -312,6 +322,7 @@ __all__ = [
     "GuardrailApiAction",
     "GuardrailApiCategory",
     "GuardrailApiEvaluateRequest",
+    "GuardrailApiEvaluateStage",
     "GuardrailApiEvaluation",
     "GuardrailApiEvent",
     "GuardrailApiEventDisposition",

@@ -47,6 +47,7 @@ from smarter.common.exceptions import (
 )
 from smarter.lib import json, logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message_of
 from smarter.lib.typing import SmarterDictType
 
@@ -156,7 +157,7 @@ class RequestResponseMixin(ToolkitsMixin):
             return []
         unmarked = [message for message in self.messages if not is_marked(message)]
         if unmarked:
-            logger.error("'%s' key not found in %s message(s)", _InternalKeys.SMARTER_IS_NEW, len(unmarked))
+            logger.error("'%s' key not found in %s message(s)", OpenAIMessageKeys.SMARTER_IS_NEW_KEY, len(unmarked))
             return self.messages
         new = [message for message in self.messages if is_new(message)]
         return new
@@ -515,6 +516,9 @@ class RequestResponseMixin(ToolkitsMixin):
         }
         if self.tools:
             smarter_message[_InternalKeys.TOOLS_KEY] = [tool["function"]["name"] for tool in self.tools]
+        if self.confirmation is not None:
+            # the prompt paused for the user to allow or deny a tool call.
+            smarter_message[_InternalKeys.CONFIRMATION_KEY] = self.confirmation.model_dump(mode="json")
         response[_InternalKeys.SMARTER_RESPONSE_KEY] = smarter_message
         return response
 

@@ -19,7 +19,6 @@ from types import SimpleNamespace
 from unittest import mock
 
 from openai.types.chat.chat_completion import ChatCompletion, Choice
-from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
@@ -42,8 +41,10 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     role_of,
 )
 from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     content_text,
+    reply_message,
     system_message,
     tool_message,
     user_message,
@@ -72,7 +73,11 @@ def completion(content: str) -> ChatCompletion:
         id="test",
         model="gpt-6-luna",
         choices=[
-            Choice(message=ChatCompletionMessage(role="assistant", content=content), finish_reason="stop", index=0)
+            Choice(
+                message=reply_message(content),
+                finish_reason="stop",
+                index=0,
+            )
         ],
         usage=CompletionUsage(prompt_tokens=10, completion_tokens=10, total_tokens=20),
         created=int(time.time()),
@@ -153,11 +158,17 @@ class TestGuardrailPromptIntegration(
 
     def user_message(self, provider) -> str:
         """Return the provider's latest user message."""
-        return [content_text(content_of(m)) for m in provider.messages if role_of(m) == "user"][-1]
+        return [
+            content_text(content_of(m)) for m in provider.messages if role_of(m) == OpenAIMessageKeys.USER_MESSAGE_KEY
+        ][-1]
 
     def smarter_messages(self, provider) -> list[str]:
         """Return the provider's Smarter messages."""
-        return [content_text(content_of(m)) for m in provider.messages if role_of(m) == "smarter"]
+        return [
+            content_text(content_of(m))
+            for m in provider.messages
+            if role_of(m) == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
+        ]
 
     def test_guardrails_for(self):
         """Test that LLMClientGuardrails.guardrails_for returns the active guardrails, in order of priority."""

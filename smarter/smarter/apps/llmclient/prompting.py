@@ -50,6 +50,7 @@ from smarter.common.const import SmarterEnvironments
 from smarter.common.utils import hash_factory
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 
@@ -227,7 +228,7 @@ def assistant_text(result: PromptChatApiPromptResult) -> Optional[str]:
     """
     answer = None
     for message in result.messages:
-        if message.role != "assistant":
+        if message.role != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
             continue
         if not isinstance(message.content, str):
             continue

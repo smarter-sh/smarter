@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from smarter.apps.guardrail.manifest.models.guardrail.const import DEFAULT_THRESHOLD
 from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.guardrail.services.normalization import View, views
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailMatch,
     GuardrailStage,
@@ -27,6 +28,9 @@ class StrategyContext(BaseModel):
     """
     Ambient information a strategy may need beyond the text itself.
 
+    One context lasts for one evaluation of a payload by a stage's guardrails, and keeps the
+    normalized and decoded readings of the texts they screen (:meth:`views`).
+
     :ivar stage: Which side of the model call is being evaluated.
     :ivar request_uid: A caller-supplied identifier for correlating strategy calls with a request.
     """
@@ -35,6 +39,26 @@ class StrategyContext(BaseModel):
 
     stage: GuardrailStage
     request_uid: str | None = None
+
+    _views: dict[str, list[View]] = PrivateAttr(default_factory=dict)
+
+    def views(self, text: str) -> list[View]:
+        """
+        Return a text's other readings, computed once per text for the context's whole evaluation.
+
+        Every normalizing guardrail of a stage screens the same texts, so the first one computes
+        their readings and the rest reuse them. A redaction changes a text, and its new text gets
+        readings of its own. Callers must not change the list or its views.
+
+        :param text: The text.
+        :returns: The text's readings, as :func:`~smarter.apps.guardrail.services.normalization.views` returns them.
+        """
+        cached = self._views.get(text)
+        if cached is not None:
+            return cached
+        computed = views(text)
+        self._views[text] = computed
+        return computed
 
 
 class StrategyMatch(BaseModel):

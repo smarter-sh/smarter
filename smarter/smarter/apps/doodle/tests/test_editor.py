@@ -46,6 +46,7 @@ from smarter.apps.prompt.contract.models import (
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 from .mixins import DIWALI, QUIET_DAY, DoodleTestMixin
 
@@ -90,7 +91,9 @@ with open(
 
 def answer(text: str) -> PromptChatApiPromptResult:
     """A prompt's result, whose assistant answered with a text."""
-    return PromptChatApiPromptResult(status=200, messages=[PromptChatApiMessage(role="assistant", content=text)])
+    return PromptChatApiPromptResult(
+        status=200, messages=[PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content=text)]
+    )
 
 
 def decisions(*items: dict) -> PromptChatApiPromptResult:

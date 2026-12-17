@@ -21,6 +21,7 @@ from smarter.lib.journal.context import new_journal_key
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.signals import journal_entry_failed
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import user_message
 
 from .base_classes import ProxyTestBase, get_test_text
@@ -79,7 +80,7 @@ class TestJournalDocuments(ProxyTestBase):
 
     def test_event_stream(self):
         events = cast(list, journal_event_stream(get_test_text("openai-stream.txt")))
-        self.assertEqual(events[0]["choices"][0]["delta"]["content"], "Hel")
+        self.assertEqual(events[0]["choices"][0]["delta"][OpenAIMessageKeys.MESSAGE_CONTENT_KEY], "Hel")
         self.assertEqual(events[-2]["usage"]["total_tokens"], 15)
         self.assertEqual(events[-1], "[DONE]")
 

@@ -3,7 +3,6 @@
 from unittest import TestCase
 
 from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
     ChatCompletionMessageFunctionToolCallParam,
 )
 from openai.types.chat.chat_completion_message_function_tool_call_param import Function
@@ -15,6 +14,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     content_text,
@@ -82,7 +82,7 @@ class TestRequestParsing(TestCase):
             {"messages": "not json"},
             {"messages": "{}"},
             {"messages": ["not a dict"]},
-            {"messages": [{"role": "user"}]},
+            {"messages": [{OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY}]},
         ):
             with self.subTest(request=request), self.assertRaises(SmarterValueError):
                 utils.parse_request(request)
@@ -92,8 +92,8 @@ class TestMessageHelpers(TestCase):
     """Test the helpers that read messages."""
 
     def test_content_for_role(self):
-        self.assertEqual(utils.get_content_for_role(MESSAGES, "user"), "second")
-        self.assertEqual(utils.get_content_for_role(MESSAGES, "tool"), "")
+        self.assertEqual(utils.get_content_for_role(MESSAGES, OpenAIMessageKeys.USER_MESSAGE_KEY), "second")
+        self.assertEqual(utils.get_content_for_role(MESSAGES, OpenAIMessageKeys.TOOL_MESSAGE_KEY), "")
 
 
 class TestCapMessageHistory(TestCase):
@@ -103,9 +103,8 @@ class TestCapMessageHistory(TestCase):
         system_message("s" * 10),
         assistant_message("w" * 10),
         user_message("a" * 100),
-        ChatCompletionAssistantMessageParam(
-            role="assistant",
-            content=None,
+        assistant_message(
+            None,
             tool_calls=[
                 ChatCompletionMessageFunctionToolCallParam(
                     id="call_1", type="function", function=Function(name="f", arguments="{}")
@@ -122,7 +121,8 @@ class TestCapMessageHistory(TestCase):
     def test_message_characters(self):
         self.assertEqual(utils.message_characters(user_message("abc")), 3)
         self.assertEqual(
-            utils.message_characters(ChatCompletionAssistantMessageParam(role="assistant", content=None)), 0
+            utils.message_characters(assistant_message(None)),
+            0,
         )
         self.assertGreater(utils.message_characters(self.THREAD[3]), 0)
         self.assertGreater(utils.message_characters(user_message_of_parts(["a part"])), 0)

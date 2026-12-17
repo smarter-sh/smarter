@@ -17,6 +17,14 @@ ifeq ("$(wildcard .env)","")
     $(shell cp .env.example .env)
     $(shell echo "SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
 endif
+# the keys that encrypt tool calls in Redis (issue #1293), added to a .env that lacks them: the app and the
+# tool worker share one, the app and the Extension worker the other.
+ifeq ($(shell grep -E '^SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS=.' .env | grep -v SET-ME),)
+    $(shell printf '\nSMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS=%s\n' "$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
+endif
+ifeq ($(shell grep -E '^SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS=.' .env | grep -v SET-ME),)
+    $(shell printf '\nSMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS=%s\n' "$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
+endif
 include .env
 
 # Smarter Chat, the React app of the LLMClient prompt workbench, is a package of the React

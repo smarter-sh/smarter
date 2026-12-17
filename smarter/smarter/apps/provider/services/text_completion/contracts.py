@@ -45,11 +45,14 @@ class GuardrailStage(str, Enum):
         the LLM provider.
     :cvar TOOL: A tool's result, before it is added to the conversation
         that the LLM reads.
+    :cvar DEFINITION: An MCP server's definition of a tool, or its
+        instructions, before the LLM is offered it.
     """
 
     PRE = "pre"
     POST = "post"
     TOOL = "tool"
+    DEFINITION = "definition"
 
 
 # ----------------------------------------------------------------------
@@ -215,7 +218,7 @@ class PipelineResult(BaseModel):
     :ivar payload: The (possibly redacted/transformed) payload, as JSON;
         identical to the input payload when ``disposition`` is ``ALLOWED``.
         Read it as its openai type with :meth:`messages`, :meth:`completion`
-        or :meth:`tool_message`.
+        or :meth:`tool_message`, or as an MCP definition with :meth:`definition`.
     :vartype payload: GuardrailPayload
     :ivar fallback_message: The user-facing message to show when
         ``disposition`` is ``BLOCKED``; ``None`` otherwise.
@@ -286,6 +289,20 @@ class PipelineResult(BaseModel):
             )
         message = cast(ChatCompletionToolMessageParam, self.payload)
         return message
+
+    def definition(self) -> SmarterDictType:
+        """
+        The definition of an MCP server's tool, or its instructions, as the definition guardrails left it.
+
+        :returns: The definition that :meth:`GuardrailPipeline.run_definition` screened, possibly redacted: an
+            :class:`mcp.types.Tool` as JSON, or ``{"instructions": ...}``.
+        :raises TypeError: If this is not the result of the definition stage.
+        """
+        if self.stage != GuardrailStage.DEFINITION or not isinstance(self.payload, dict):
+            raise TypeError(
+                f"PipelineResult.definition() needs the definition stage's result, not the {self.stage.value} stage's."
+            )
+        return self.payload
 
     @property
     def blocked(self) -> bool:

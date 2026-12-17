@@ -9,7 +9,7 @@ helpers build the common ones from text. See ADR-031.
 """
 
 from collections.abc import Iterable, Mapping
-from typing import Union, cast
+from typing import Optional, Union, cast
 
 from openai.types.chat import (
     ChatCompletion,
@@ -17,6 +17,8 @@ from openai.types.chat import (
     ChatCompletionContentPartParam,
     ChatCompletionContentPartTextParam,
     ChatCompletionMessage,
+    ChatCompletionMessageToolCallParam,
+    ChatCompletionMessageToolCallUnion,
     ChatCompletionSystemMessageParam,
     ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
@@ -26,6 +28,8 @@ from openai.types.chat.chat_completion_assistant_message_param import (
     ContentArrayOfContentPart,
 )
 from pydantic import JsonValue, TypeAdapter
+
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 MessageContent = Union[
     str,
@@ -55,18 +59,57 @@ def system_message(text: str) -> ChatCompletionSystemMessageParam:
     :param text: The system prompt.
     :returns: The message.
     """
-    message = ChatCompletionSystemMessageParam(role="system", content=text)
+    fields = {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: text,
+    }
+    # the role is read from the openai package at runtime, so type checkers can't see that it is the system role.
+    message = cast(ChatCompletionSystemMessageParam, fields)
     return message
 
 
-def assistant_message(text: str) -> ChatCompletionAssistantMessageParam:
+def assistant_message(
+    text: Optional[str] = None,
+    tool_calls: Optional[list[ChatCompletionMessageToolCallParam]] = None,
+) -> ChatCompletionAssistantMessageParam:
     """
-    Return an assistant message whose content is a text.
+    Return an assistant message: a text, tool calls, or both.
 
-    :param text: The assistant's text.
+    :param text: The assistant's text, or None for a message of tool calls alone, which has no content.
+    :param tool_calls: The tool calls that it asks for, if any.
     :returns: The message.
     """
-    message = ChatCompletionAssistantMessageParam(role="assistant", content=text)
+    fields: dict[str, object] = {OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY}
+    if text is not None:
+        fields[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = text
+    if tool_calls is not None:
+        fields[OpenAIMessageKeys.TOOL_CALLS_KEY] = tool_calls
+    # the role is read from the openai package at runtime, so type checkers can't see that it is the assistant role.
+    message = cast(ChatCompletionAssistantMessageParam, fields)
+    return message
+
+
+def reply_message(
+    content: Optional[str] = None,
+    tool_calls: Optional[list[ChatCompletionMessageToolCallUnion]] = None,
+    refusal: Optional[str] = None,
+) -> ChatCompletionMessage:
+    """
+    Return an LLM's reply message, as a chat completion's choice holds it.
+
+    :param content: The reply's text, or None for a reply of tool calls or a refusal.
+    :param tool_calls: The tool calls that it asks for, if any.
+    :param refusal: The model's refusal, if it refused.
+    :returns: The message.
+    """
+    # validated rather than constructed: the role is read from the openai package at runtime.
+    fields = {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
+        OpenAIMessageKeys.TOOL_CALLS_KEY: tool_calls,
+        OpenAIMessageKeys.REFUSAL_KEY: refusal,
+    }
+    message = ChatCompletionMessage.model_validate(fields)
     return message
 
 
@@ -86,14 +129,19 @@ def assistant_message_of(message: ChatCompletionMessage) -> ChatCompletionAssist
     return assistant
 
 
-def user_message(text: str) -> ChatCompletionUserMessageParam:
+def user_message(content: Union[str, list[ChatCompletionContentPartParam]]) -> ChatCompletionUserMessageParam:
     """
-    Return a user message whose content is a text.
+    Return a user message.
 
-    :param text: The user's text.
+    :param content: The user's text, or the parts of its content: texts, images, audio or files.
     :returns: The message.
     """
-    message = ChatCompletionUserMessageParam(role="user", content=text)
+    fields = {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
+    }
+    # the role is read from the openai package at runtime, so type checkers can't see that it is the user role.
+    message = cast(ChatCompletionUserMessageParam, fields)
     return message
 
 
@@ -104,8 +152,8 @@ def user_message_of_parts(texts: list[str]) -> ChatCompletionUserMessageParam:
     :param texts: The texts.
     :returns: The message.
     """
-    parts = [text_part(text) for text in texts]
-    message = ChatCompletionUserMessageParam(role="user", content=parts)
+    parts: list[ChatCompletionContentPartParam] = [text_part(text) for text in texts]
+    message = user_message(parts)
     return message
 
 
@@ -117,7 +165,13 @@ def tool_message(content: str, tool_call_id: str = "") -> ChatCompletionToolMess
     :param tool_call_id: The id of the tool call that it answers, if there is one.
     :returns: The message.
     """
-    message = ChatCompletionToolMessageParam(role="tool", tool_call_id=tool_call_id, content=content)
+    fields = {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.TOOL_MESSAGE_KEY,
+        OpenAIMessageKeys.TOOL_CALL_ID: tool_call_id,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
+    }
+    # the role is read from the openai package at runtime, so type checkers can't see that it is the tool role.
+    message = cast(ChatCompletionToolMessageParam, fields)
     return message
 
 
@@ -152,7 +206,7 @@ def reply(texts: list[str], completion_id: str = "", model: str = "") -> ChatCom
     """
     choices = []
     for index, text in enumerate(texts):
-        message = ChatCompletionMessage(role="assistant", content=text)
+        message = reply_message(text)
         choice = Choice(index=index, finish_reason="stop", message=message)
         choices.append(choice)
     completion = ChatCompletion(

@@ -10,6 +10,7 @@ from string import Template
 from typing import Optional
 
 from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.infrastructure.services.kubernetes import traefik_router_middlewares
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -58,6 +59,7 @@ def apply_ingress_manifest(domain: str, cluster_issuer: Optional[str] = None) ->
         "environment_namespace": smarter_settings.environment_namespace,
         "domain": domain,
         "service_name": API_SERVICE_NAME,
+        "router_middlewares": traefik_router_middlewares(smarter_settings.environment_namespace),
     }
     with open(INGRESS_TEMPLATE_PATH, encoding="utf-8") as ingress_template:
         manifest = Template(ingress_template.read()).substitute(ingress_values)

@@ -32,6 +32,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
 )
 from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -47,9 +48,9 @@ class GuardrailsMixin(SmarterChatProviderBase):
     """
 
     guardrail_pipeline: Optional[GuardrailPipeline] = None
-    """The MCP tools of the current prompt.
+    """The LLMClient's guardrail pipeline for the current prompt, if it has Guardrails.
 
-    See :meth:`handle_mcp_clients`.
+    See :meth:`handle_input_guardrails`.
     """
 
     def append_guardrail_message(self, stage: str, result: PipelineResult) -> None:
@@ -117,7 +118,7 @@ class GuardrailsMixin(SmarterChatProviderBase):
             messages = result.messages()
             self.messages = messages
             for message in reversed(messages):
-                if role_of(message) == "user":
+                if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY:
                     content = content_of(message)
                     if isinstance(content, str):
                         self.input_text = content
@@ -128,7 +129,7 @@ class GuardrailsMixin(SmarterChatProviderBase):
             # the blocked message is replaced in the conversation's history, so that it is
             # not sent to the LLM with the history of the conversation's later prompts.
             for i in range(len(messages) - 1, -1, -1):
-                if role_of(messages[i]) == "user":
+                if role_of(messages[i]) == OpenAIMessageKeys.USER_MESSAGE_KEY:
                     messages[i] = with_content(messages[i], BLOCKED_MESSAGE_PLACEHOLDER)
                     break
             self.input_text = BLOCKED_MESSAGE_PLACEHOLDER
@@ -152,7 +153,7 @@ class GuardrailsMixin(SmarterChatProviderBase):
             guardrail blocked it, :data:`~.const.BLOCKED_TOOL_RESULT_PLACEHOLDER`, which tells the LLM that it was
             withheld.
         """
-        content = content_text(message["content"])
+        content = content_text(message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
         pipeline = self.guardrail_pipeline
         if pipeline is None or not pipeline.guardrails_for(GuardrailStage.TOOL):
             return content
@@ -167,7 +168,7 @@ class GuardrailsMixin(SmarterChatProviderBase):
             return BLOCKED_TOOL_RESULT_PLACEHOLDER
         if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
             screened_message = result.tool_message()
-            screened = content_text(screened_message["content"])
+            screened = content_text(screened_message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
             return screened
         return content
 
