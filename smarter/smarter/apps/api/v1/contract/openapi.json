@@ -20404,6 +20404,20 @@
       "SAMSmarterAuthTokenSpecConfig": {
         "description": "Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.config.",
         "properties": {
+          "allowedNetworks": {
+            "description": "SmarterAuthToken.spec.configuration.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.",
+            "examples": [
+              [
+                "203.0.113.0/24",
+                "2001:db8::/32"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowednetworks",
+            "type": "array"
+          },
           "isActive": {
             "default": false,
             "description": "SmarterAuthToken.spec.configuration.isActive[bool]. Required. Whether the SmarterAuthToken is activated.",

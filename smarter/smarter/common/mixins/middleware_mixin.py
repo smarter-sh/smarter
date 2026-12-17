@@ -193,6 +193,27 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         client_ip = entries[position]
         return client_ip
 
+    def trusted_client_ip(self, request: HttpRequest) -> Optional[str]:
+        """
+        Return the request's client address from what the platform's own proxies wrote, for an address allowlist.
+
+        Unlike :meth:`get_client_ip`, which serves the rate limits, it reads no header that a client can set
+        itself (``X-Real-IP``, ``CF-Connecting-IP``), and it keeps private addresses, so that an allowlist may name
+        a VPN's or an office's private range: the ``X-Forwarded-For`` entry that :meth:`forwarded_client_ip`
+        chooses at the trusted proxies' depth, or else ``REMOTE_ADDR``, the address that connected.
+
+        :param request: The request.
+        :returns: The address, or None if the request has neither.
+        """
+        forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
+        if forwarded_for:
+            client_ip = self.forwarded_client_ip(forwarded_for)
+            return client_ip
+        remote_addr = request.META.get("REMOTE_ADDR")
+        if not remote_addr:
+            return None
+        return remote_addr
+
     def _is_private_ip(self, ip):
         """Check if IP is in private/internal ranges."""
         try:
@@ -249,6 +270,56 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         return False
 
 
+class ClientAddress(SmarterMiddlewareMixin):
+    """
+    Finds a request's client address, as the platform's middleware does, outside of a middleware.
+
+    :class:`SmarterMiddlewareMixin` knows which headers carry the client's address behind the platform's
+    proxies. It is a middleware, so its constructor needs a ``get_response`` callable, which is never called here.
+    """
+
+    def __init__(self):
+        """Create the helper, with a ``get_response`` that is never called."""
+        super().__init__(get_response=lambda request: None)
+
+
+_client_address: Optional[ClientAddress] = None
+"""The one :class:`ClientAddress` of the process, created on first use."""
+
+
+def client_address() -> ClientAddress:
+    """Return the process's one :class:`ClientAddress`, creating it on the first call."""
+    global _client_address  # pylint: disable=global-statement
+    if _client_address is None:
+        _client_address = ClientAddress()
+    return _client_address
+
+
+def client_ip(request: HttpRequest) -> Optional[str]:
+    """
+    Return the public IP address of a request's client, for the rate limits: :meth:`SmarterMiddlewareMixin.get_client_ip`.
+
+    :param request: The request.
+    :returns: The address, or None if it cannot be determined.
+    """
+    address = client_address().get_client_ip(request)
+    return address
+
+
+def trusted_client_ip(request: HttpRequest) -> Optional[str]:
+    """
+    Return a request's client address for an address allowlist: :meth:`SmarterMiddlewareMixin.trusted_client_ip`.
+
+    :param request: The request.
+    :returns: The address, or None if the request has none.
+    """
+    address = client_address().trusted_client_ip(request)
+    return address
+
+
 __all__ = [
+    "ClientAddress",
     "SmarterMiddlewareMixin",
+    "client_ip",
+    "trusted_client_ip",
 ]

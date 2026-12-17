@@ -29,7 +29,13 @@ from smarter.apps.mcpserver.services.acting_user import (
     ActingUser,
     verify_acting_user,
 )
-from smarter.lib.drf.token_authentication import SmarterTokenAuthentication
+from smarter.common.conf import smarter_settings
+from smarter.common.mixins.middleware_mixin import trusted_client_ip
+from smarter.common.utils.networks import address_in_networks
+from smarter.lib.drf.token_authentication import (
+    SmarterAddressRefused,
+    SmarterTokenAuthentication,
+)
 
 BEARER_SCHEME = "bearer"
 """The scheme of a GitHub token in an ``Authorization`` header: ``Bearer <token>``, compared case insensitively."""
@@ -105,18 +111,40 @@ def staff_user(request: HttpRequest) -> tuple[Optional[User], HTTPStatus]:
 
     :param request: The request.
     :returns: The user and ``200 OK``, or None and ``401 Unauthorized`` if the request has no valid,
-        active api key, or None and ``403 Forbidden`` if its user is not one of the platform's staff.
+        active api key, or None and ``403 Forbidden`` if its user is not one of the platform's staff, or the key
+        has allowed networks and the request comes from outside them.
     """
     key = api_key(request)
     if key is None:
         return None, HTTPStatus.UNAUTHORIZED
+    authentication = SmarterTokenAuthentication(client_address=trusted_client_ip(request))
     try:
-        user, _ = SmarterTokenAuthentication().authenticate_credentials(key.encode("utf-8"))
+        user, _ = authentication.authenticate_credentials(key.encode("utf-8"))
+    except SmarterAddressRefused:
+        return None, HTTPStatus.FORBIDDEN
     except AuthenticationFailed:
         return None, HTTPStatus.UNAUTHORIZED
     if not is_platform_staff(user):
         return None, HTTPStatus.FORBIDDEN
     return user, HTTPStatus.OK
+
+
+def operations_address_allowed(request: HttpRequest) -> bool:
+    """
+    Return whether a request with an api key may reach the operations endpoint from its address.
+
+    :attr:`~smarter.common.conf.settings.Settings.app_mcpserver_operations_allowed_cidrs` lists the networks, or
+    is empty for anywhere. The address is the one that the platform's proxies report
+    (:func:`~smarter.common.mixins.middleware_mixin.trusted_client_ip`).
+
+    :param request: The request.
+    :returns: True if the setting is empty, or the request's address is in one of its networks.
+    """
+    networks = smarter_settings.app_mcpserver_operations_allowed_cidrs
+    if not networks:
+        return True
+    allowed = address_in_networks(trusted_client_ip(request), networks)
+    return allowed
 
 
 def acting_staff_user(value: str) -> tuple[Optional[User], HTTPStatus]:
@@ -172,6 +200,7 @@ __all__ = [
     "acting_staff_user",
     "api_key",
     "bearer_token",
+    "operations_address_allowed",
     "staff_user",
     "verified_staff_user",
 ]

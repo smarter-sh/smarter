@@ -219,6 +219,35 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
         finally:
             clone.delete()
 
+    def test_allowed_networks(self):
+        """A key's networks are saved in their canonical form, and allow only their addresses; none allows all."""
+        self.assertTrue(self.auth_token.allows_address("13.32.0.7"))
+        self.assertTrue(self.auth_token.allows_address(None))
+        self.auth_token.allowed_networks = ["8.8.4.7/24", "2001:4860::/32"]
+        self.auth_token.save()
+        self.auth_token.refresh_from_db()
+        self.assertEqual(self.auth_token.allowed_networks, ["8.8.4.0/24", "2001:4860::/32"])
+        self.assertTrue(self.auth_token.allows_address("8.8.4.4"))
+        self.assertTrue(self.auth_token.allows_address("2001:4860:4860::8888"))
+        self.assertFalse(self.auth_token.allows_address("13.32.0.7"))
+        self.assertFalse(self.auth_token.allows_address(None))
+
+    def test_invalid_allowed_networks_are_not_saved(self):
+        """A network that isn't a CIDR range or an address is refused when the key is saved."""
+        self.auth_token.allowed_networks = ["the office"]
+        with self.assertRaises(ValueError):
+            self.auth_token.save()
+
+    def test_clone_keeps_the_allowed_networks(self):
+        """Cloning a key never widens where the clone may be used from."""
+        self.auth_token.allowed_networks = ["8.8.4.0/24"]
+        self.auth_token.save()
+        clone = self.auth_token.clone(new_name="networks_clone")
+        try:
+            self.assertEqual(clone.allowed_networks, ["8.8.4.0/24"])
+        finally:
+            clone.delete()
+
     def test_deleting_a_key_detaches_its_budgets(self):
         """A deleted key's budgets are detached from it."""
         # pylint: disable=C0415

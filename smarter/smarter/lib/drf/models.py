@@ -26,6 +26,7 @@ from smarter.common.exceptions import (
     SmarterValueError,
 )
 from smarter.common.utils import to_snake_case
+from smarter.common.utils.networks import address_in_networks, normalized_networks
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 
@@ -130,6 +131,9 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
     - ``resource_scope``: The record locator of the one resource that the key may call, e.g. a
       Proxy's, or empty for a key that may call the whole Smarter API. Token authentication refuses
       a scoped key, unless its caller allows scoped keys and then checks :meth:`allows`.
+    - ``allowed_networks``: The networks, as CIDR ranges, that the key may be used from, or empty for
+      anywhere. Token authentication refuses a request from any other address (:meth:`allows_address`),
+      so that a stolen key is useless outside them.
 
     Like any resource, a key can have budgets: requests that it authenticates are charged to its
     :attr:`record_locator`, and refused while a budget's lock forbids charges to it.
@@ -196,6 +200,28 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
             "Empty for a key that may call the whole Smarter API."
         ),
     )
+
+    allowed_networks = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that this key may be used from. "
+            "Empty for anywhere."
+        ),
+    )
+
+    def allows_address(self, address: Optional[str]) -> bool:
+        """
+        Whether the key may be used from an address.
+
+        :param address: The request's client address, or None if it isn't known.
+        :returns: True for a key without :attr:`allowed_networks`, or an address in one of them. An unknown or
+            malformed address is never in them.
+        """
+        if not self.allowed_networks:
+            return True
+        allowed = address_in_networks(address, self.allowed_networks)
+        return allowed
 
     @property
     def is_scoped(self) -> bool:
@@ -287,7 +313,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
 
         A clone is a new key: the manager creates its own token, digest and key_id, which
         MetaDataWithOwnershipModel.clone() would otherwise copy from this key. It keeps this key's
-        resource scope, so that cloning never widens what a key may call.
+        resource scope and allowed networks, so that cloning never widens what a key may call, or from where.
 
         :param new_name: The name of the new key. Defaults to this key's name, suffixed with "_clone".
         :param new_version: The version of the new key. Defaults to this key's version.
@@ -305,6 +331,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
             tags=self.tags,
             is_active=self.is_active,
             resource_scope=self.resource_scope,
+            allowed_networks=self.allowed_networks,
         )
         return clone
 
@@ -345,12 +372,16 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
 
     def save(self, *args, **kwargs):
         """
-        Save the API key, setting ``created`` if unset and converting ``name`` to snake_case.
+        Save the API key, setting ``created`` if unset, converting ``name`` to snake_case, and writing.
+
+        :attr:`allowed_networks` in their canonical form.
 
         :param args: Passed to Django's ``save()``.
         :param kwargs: Passed to Django's ``save()``.
         :raises SmarterBusinessRuleViolationError: If the key's owner doesn't administer their account.
+        :raises ValueError: If one of :attr:`allowed_networks` isn't a CIDR range or an address.
         """
+        self.allowed_networks = normalized_networks(self.allowed_networks or [])
         # the owner's profile is the account that the key acts in.
         owner_profile = None
         if self.user_profile_id:  # type: ignore[attr-defined]

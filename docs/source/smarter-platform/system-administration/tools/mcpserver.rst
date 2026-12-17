@@ -526,6 +526,14 @@ whose user is not one of the platform's staff ``403 Forbidden``, before the endp
 :mod:`smarter.apps.mcpserver.protocol.auth`. Only staff users can have api keys, but a user may stop
 being staff after their key was created.
 
+The endpoint can also be limited to the networks that the platform's staff work from, such as an
+office or a VPN, with ``SMARTER_APP_MCPSERVER_OPERATIONS_ALLOWED_CIDRS``: a comma-separated list of
+CIDR ranges, IPv4 or IPv6, e.g. ``203.0.113.0/24,2001:db8::/32``. Empty, the default, allows every
+address. A request with an api key from any other address is answered ``403 Forbidden`` before the
+key is read. Requests that the platform signed itself, for Smarter Sysadmin, come from the platform,
+not from the staff member's network, and aren't limited. The address is read as for a key's own
+:ref:`allowed networks <api-key-allowed-networks>`, which a staff member's key may also have.
+
 To connect Claude Code, create an api key for your staff user in the web console, then add the
 staff-only endpoint:
 
