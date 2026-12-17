@@ -29,7 +29,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 
 from .exceptions import GuardrailServiceError
-from .normalization import merge_matches, original_matches, views
+from .normalization import merge_matches, original_matches
 from .strategies.base import BaseGuardrailStrategy, StrategyContext, StrategyMatch
 from .strategies.detectors import MAX_MATCHES
 from .strategies.registry import get_strategy
@@ -69,7 +69,7 @@ def evaluate_segment(
         return match
     found_in: list[str] = []
     matches = list(match.matches)
-    for view in views(segment.text):
+    for view in context.views(segment.text):
         view_segment = TextSegment(path=segment.path, text=view.text)
         view_match = strategy.evaluate(segment=view_segment, guardrail=guardrail, context=context)
         if not view_match.triggered:

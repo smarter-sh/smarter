@@ -16,11 +16,17 @@ and the server's instructions are added to the system prompt.
         timeout: 30                  # seconds
         authType: bearer_token       # none, api_key, bearer_token or oauth2
         credentials: example_token   # the name of a Smarter Secret containing the credential
+        oauth:                       # optional, for authType oauth2: see SAMMCPClientOAuthConfig
+          scope: read write          # the scopes to request. By default, those that the server asks for
+          clientId: smarter          # only for a server without Dynamic Client Registration
+          clientSecret: example_cs   # the name of a Smarter Secret with clientId's client secret, if any
         apiKeyHeader: X-API-Key      # the header that carries an api_key credential
         allowedTools: []             # glob patterns. Empty means all of the server's tools
         allowedResources: []         # glob patterns of resource URIs the LLM may read
         includeInstructions: true    # add the server's instructions to the system prompt
         pinTools: true               # offer only approved definitions of the tools and instructions
+        requireConfirmation: []      # glob patterns of the tools that run only after the user allows each call
+        confirmDestructive: true     # also ask before each call of a tool that isn't marked read-only
         cacheTtl: 3600               # seconds to cache the server's tools and instructions
         isActive: true
         priority: 100                # lower runs first
@@ -115,6 +121,59 @@ def validate_endpoint_url(url: str) -> str:
     return url
 
 
+class SAMMCPClientOAuthConfig(AbstractSAMSpecBase):
+    """
+    Smarter API MCPClient Manifest MCPClient.spec.config.oauth: how Smarter authorizes an oauth2 MCPClient.
+
+    The console's Authorize action runs the MCP authorization specification's flow: OAuth 2.1 with PKCE, the
+    server's protected resource metadata (RFC 9728) and its authorization server's metadata (RFC 8414), and tokens
+    bound to the server (RFC 8707). Smarter registers itself as a client (RFC 7591) unless ``clientId`` is set. See
+    :mod:`smarter.apps.mcpclient.oauth`.
+    """
+
+    class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".config.oauth"
+
+    scope: Optional[str] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.scope[str]: the scopes to request, separated by spaces. By default, those that the "
+            "MCP server asks for."
+        ),
+    )
+    clientId: Optional[str] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.clientId[str]: the client id that the authorization server issued to Smarter, for a "
+            "server without Dynamic Client Registration. By default, Smarter registers itself."
+        ),
+    )
+    clientSecret: Optional[str] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.clientSecret[str]: the name of the Smarter Secret that holds clientId's client "
+            "secret, if it has one."
+        ),
+    )
+
+    @field_validator("scope", "clientId", "clientSecret")
+    @classmethod
+    def validate_text(cls, v: Optional[str]) -> Optional[str]:
+        """Strip each value, and treat an empty one as unset."""
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            return None
+        return v
+
+    @model_validator(mode="after")
+    def validate_client_secret(self) -> "SAMMCPClientOAuthConfig":
+        """A client secret belongs to a client id."""
+        if self.clientSecret and not self.clientId:
+            raise SAMValidationError("oauth.clientSecret: is the secret of oauth.clientId, which must be set too.")
+        return self
+
+
 class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     """Smarter API MCPClient Manifest MCPClient.spec.config."""
 
@@ -152,8 +211,9 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         default=SAMMCPClientAuthType.NONE.value,
         description=(
             f"{class_identifier}.authType[str]: how to authenticate with the MCP server. One of: "
-            f"{SAMMCPClientAuthType.all()}. oauth2 sends an OAuth access token, obtained elsewhere, as a "
-            "bearer token."
+            f"{SAMMCPClientAuthType.all()}. oauth2 sends an OAuth access token as a bearer token: one that "
+            "Smarter obtains and refreshes when the owner authorizes the MCPClient in the console, or one that "
+            "the credentials Secret holds."
         ),
     )
     credentials: Optional[str] = Field(
@@ -161,6 +221,14 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         description=(
             f"{class_identifier}.credentials[str]: the name of the Smarter Secret containing the credential. "
             "Required unless authType is none."
+        ),
+    )
+    oauth: Optional[SAMMCPClientOAuthConfig] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.oauth[object]: for authType oauth2, how Smarter authorizes the MCPClient when its "
+            "owner chooses Authorize in the console. Optional: without it, Smarter registers itself and requests "
+            "the scopes that the server asks for."
         ),
     )
     apiKeyHeader: Optional[str] = Field(
@@ -193,6 +261,21 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a "
             "definition that was approved. The first definitions that Smarter reads are approved on sight; a tool "
             "whose description, schema or hints change later, or a new tool, waits for the owner's approval."
+        ),
+    )
+    requireConfirmation: Optional[list[str]] = Field(
+        default_factory=list,
+        description=(
+            f"{class_identifier}.requireConfirmation[list]: glob patterns of the tool names that run only after the "
+            "user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs."
+        ),
+    )
+    confirmDestructive: bool = Field(
+        default=True,
+        description=(
+            f"{class_identifier}.confirmDestructive[bool]: also ask the user before each call of a tool that the "
+            "server doesn't mark read-only (readOnlyHint), or marks destructive (destructiveHint). The hints come "
+            "from the server, so they can only add tools to requireConfirmation, never remove one."
         ),
     )
     cacheTtl: int = Field(
@@ -271,14 +354,16 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         """Validate the api key header name."""
         return validate_header_name(v or DEFAULT_API_KEY_HEADER, "apiKeyHeader")
 
-    @field_validator("allowedTools", "allowedResources")
+    @field_validator("allowedTools", "allowedResources", "requireConfirmation")
     @classmethod
     def validate_patterns(cls, v: Optional[list[str]]) -> list[str]:
         """Validate the glob patterns: non-empty strings, without duplicates."""
         patterns = []
         for pattern in v or []:
             if not isinstance(pattern, str) or not pattern.strip():
-                raise SAMValidationError("allowedTools and allowedResources must contain non-empty strings.")
+                raise SAMValidationError(
+                    "allowedTools, allowedResources and requireConfirmation must contain non-empty strings."
+                )
             if pattern.strip() not in patterns:
                 patterns.append(pattern.strip())
         return patterns
@@ -292,6 +377,8 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
             raise SAMValidationError(
                 f"credentials: the name of a Smarter Secret is required when authType is {self.authType}."
             )
+        if self.oauth is not None and self.authType != SAMMCPClientAuthType.OAUTH2.value:
+            raise SAMValidationError("oauth: is only for authType oauth2.")
         return self
 
 

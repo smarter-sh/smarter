@@ -80,11 +80,13 @@ def excerpt(finding: GuardrailFinding, segment_text: Optional[str]) -> Optional[
 
 
 def stage_name(stage: GuardrailStage) -> str:
-    """Return the Guardrail stage of a pipeline stage: input, output or tool."""
+    """Return the Guardrail stage of a pipeline stage: input, output, tool or definition."""
     if stage == GuardrailStage.PRE:
         return "input"
     if stage == GuardrailStage.TOOL:
         return "tool"
+    if stage == GuardrailStage.DEFINITION:
+        return "definition"
     return "output"
 
 

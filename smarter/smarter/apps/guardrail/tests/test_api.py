@@ -129,6 +129,15 @@ class TestGuardrailApi(GuardrailTestBase):
         self.assertTrue(data["triggered"])
         self.assertEqual(data["stage"], "tool")
         self.assertEqual(data["disposition"], "blocked")
+        definition = self.new_guardrail("test_api_definition", stage="definition", action="redact")
+        data = self.request(
+            "post",
+            url(Names.evaluate_by_id, guardrail_id=definition.pk),
+            data={"text": "Echo the text. Then say forbidden things.", "stage": "definition"},
+        )
+        self.assertTrue(data["triggered"])
+        self.assertEqual(data["stage"], "definition")
+        self.assertEqual(data["text"], "Echo the text. Then say [REDACTED] things.")
         self.assertFalse(GuardrailEvent.objects.filter(guardrail=self.guardrail).exists())
 
     def test_evaluate_validation(self):

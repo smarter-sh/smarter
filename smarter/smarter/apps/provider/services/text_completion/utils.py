@@ -15,12 +15,12 @@ from smarter.lib import (  # library for interacting with JSON data https://www.
 )
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
 from .lib.thread import (
     SmarterThreadMessage,
-    ThreadRole,
     content_of,
     role_of,
     tool_call_id_of,
@@ -185,12 +185,12 @@ def parse_request(request_body: SmarterDictType) -> tuple[list[SmarterThreadMess
 
     if not input_text:
         # we need to extract the most recent prompt for the user role
-        input_text = get_content_for_role(messages, "user")
+        input_text = get_content_for_role(messages, OpenAIMessageKeys.USER_MESSAGE_KEY)
 
     return messages, input_text or ""
 
 
-def get_content_for_role(messages: Sequence[SmarterThreadMessage], role: ThreadRole) -> Optional[str]:
+def get_content_for_role(messages: Sequence[SmarterThreadMessage], role: str) -> Optional[str]:
     """
     Get the text of the most recent message for a given role.
 
@@ -230,7 +230,7 @@ def pair_tool_messages(messages: Sequence[SmarterThreadMessage]) -> list[Smarter
     i = 0
     while i < len(messages):
         message = messages[i]
-        if role_of(message) == "tool":
+        if role_of(message) == OpenAIMessageKeys.TOOL_MESSAGE_KEY:
             # an orphan: it does not follow an assistant message with tool calls.
             logger.warning("removed a tool message without a tool call: %s", tool_call_id_of(message))
             i += 1
@@ -244,7 +244,7 @@ def pair_tool_messages(messages: Sequence[SmarterThreadMessage]) -> list[Smarter
         # the tool messages that immediately follow the assistant message
         j = i + 1
         replies: list[SmarterThreadMessage] = []
-        while j < len(messages) and role_of(messages[j]) == "tool":
+        while j < len(messages) and role_of(messages[j]) == OpenAIMessageKeys.TOOL_MESSAGE_KEY:
             replies.append(messages[j])
             j += 1
         call_ids = [call["id"] for call in tool_calls]
@@ -301,7 +301,7 @@ def cap_message_history(messages: list[SmarterThreadMessage], max_characters: in
     total = sum(message_characters(message) for message in messages)
     if total <= max_characters:
         return messages
-    turn_starts = [i for i, message in enumerate(messages) if role_of(message) == "user"]
+    turn_starts = [i for i, message in enumerate(messages) if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY]
     if len(turn_starts) < 2:
         return messages
 
@@ -309,11 +309,19 @@ def cap_message_history(messages: list[SmarterThreadMessage], max_characters: in
     cut = 0
     dropped = 0
     for start in turn_starts[1:]:
-        dropped += sum(message_characters(message) for message in messages[cut:start] if role_of(message) != "system")
+        dropped += sum(
+            message_characters(message)
+            for message in messages[cut:start]
+            if role_of(message) != OpenAIMessageKeys.SYSTEM_MESSAGE_KEY
+        )
         cut = start
         if total - dropped <= max_characters:
             break
-    retval = [message for i, message in enumerate(messages) if i >= cut or role_of(message) == "system"]
+    retval = [
+        message
+        for i, message in enumerate(messages)
+        if i >= cut or role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY
+    ]
     logger.info(
         "left out %s of %s messages, %s of %s characters, to fit in %s characters",
         len(messages) - len(retval),

@@ -135,7 +135,7 @@ Unless ``SMARTER_APP_LLMCLIENT_TASKS_CREATE_INGRESS_MANIFEST`` is false, the tas
        kubernetes.io/tls-acme: "true"
        cert-manager.io/cluster-issuer: api.platform.example.com
        traefik.ingress.kubernetes.io/router.entrypoints: websecure
-       traefik.ingress.kubernetes.io/router.middlewares: smarter-platform-prod-https-redirect@kubernetescrd
+       traefik.ingress.kubernetes.io/router.middlewares: smarter-platform-prod-https-redirect@kubernetescrd,smarter-platform-prod-ratelimit@kubernetescrd,smarter-platform-prod-inflightreq@kubernetescrd
      labels:
        app.kubernetes.io/application-group: smarter
        app.kubernetes.io/name: smarter

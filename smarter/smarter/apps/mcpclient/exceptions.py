@@ -46,3 +46,12 @@ class SmarterMCPClientPermissionError(SmarterMCPClientException):
     def get_formatted_err_message(self):
         """The heading of this error's message."""
         return "Smarter MCPClient permission error"
+
+
+class SmarterMCPClientOAuthError(SmarterMCPClientConfigurationError):
+    """An oauth2 MCPClient can't be authorized, or its access token can't be refreshed (issue #1289)."""
+
+    @property
+    def get_formatted_err_message(self):
+        """The heading of this error's message."""
+        return "Smarter MCPClient OAuth error"

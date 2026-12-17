@@ -54,6 +54,7 @@ from smarter.apps.secret.tests.factories import secret_factory
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import user_message
 
 from .base_classes import (
@@ -534,7 +535,7 @@ class TestProxyForwarderJournal(ForwardingTestBase):
         read_stream(cast(StreamingHttpResponse, response))
         journaled = self.journaled()
         events = journaled["response"]["body"]
-        self.assertEqual(events[0]["choices"][0]["delta"]["content"], "Hel")
+        self.assertEqual(events[0]["choices"][0]["delta"][OpenAIMessageKeys.MESSAGE_CONTENT_KEY], "Hel")
         self.assertEqual(events[-1], "[DONE]")
         self.assertEqual(journaled["response"]["usage"]["totalTokens"], 15)
 

@@ -64,6 +64,12 @@ class TestGuardrailModels(GuardrailTestBase):
         self.assertFalse(Guardrail(stage="tool").runs_on("input"))
         everywhere = Guardrail(stage="all")
         self.assertTrue(everywhere.runs_on("input") and everywhere.runs_on("output") and everywhere.runs_on("tool"))
+        # all is what the LLM reads in a conversation, not the definitions of the tools it is offered.
+        self.assertFalse(everywhere.runs_on("definition"))
+        self.assertFalse(Guardrail(stage="both").runs_on("definition"))
+        definitions = Guardrail(stage="definition")
+        self.assertTrue(definitions.runs_on("definition"))
+        self.assertFalse(definitions.runs_on("input") or definitions.runs_on("output") or definitions.runs_on("tool"))
 
     def test_unique_name_per_user_profile(self):
         """Test that a user may not have two Guardrails with the same name."""

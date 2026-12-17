@@ -70,7 +70,7 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.openai.enum import OpenAIToolCall, OpenAIToolTypes
+from smarter.lib.openai.enum import OpenAIMessageKeys, OpenAIToolCall, OpenAIToolTypes
 from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
@@ -1240,7 +1240,7 @@ class PluginBase(ABC, AccountMixin):
             for message in messages:
                 # a client may send a role in any case, e.g. USER.
                 role = str(role_of(message)).lower()
-                if role == "user":
+                if role == OpenAIMessageKeys.USER_MESSAGE_KEY:
                     content = content_text(content_of(message))
                     for search_term in search_terms:
                         if does_refer_to(prompt=content, search_term=search_term, use_thesaurus=False):
@@ -1289,7 +1289,7 @@ class PluginBase(ABC, AccountMixin):
 
         messages_copy = list(messages)
         for i, message in enumerate(messages_copy):
-            if role_of(message) == "system":
+            if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
                 system_role = content_text(content_of(message))
                 if self.plugin_prompt.system_role in system_role:
                     # the persisted thread keeps the system message that an earlier prompt customized.

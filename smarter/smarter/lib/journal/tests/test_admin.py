@@ -6,7 +6,6 @@ from django.test import RequestFactory
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionContentPartImageParam,
-    ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
 from pydantic import JsonValue
@@ -16,6 +15,7 @@ from smarter.lib import json
 from smarter.lib.journal.admin import SAMJournalAdmin, prompt_text, response_text
 from smarter.lib.journal.enum import SmarterJournalApiResponseKeys
 from smarter.lib.journal.models import DOCUMENT_FIELDS, SAMJournal
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
     messages_json,
@@ -38,9 +38,8 @@ class TestSAMJournalAdmin(SmarterTestBase):
                     system_message("You are helpful."),
                     user_message("What's the weather?"),
                     assistant_message("Where?"),
-                    ChatCompletionUserMessageParam(
-                        role="user",
-                        content=[
+                    user_message(
+                        [
                             text_part("In San Francisco?"),
                             ChatCompletionContentPartImageParam(
                                 type="image_url", image_url=ImageURL(url="https://example.com/sf.png")
@@ -131,7 +130,16 @@ class TestSAMJournalAdmin(SmarterTestBase):
             {"body": None},
             {"body": {"messages": "x"}},
             {"body": {"messages": messages_json([system_message("x")])}},
-            {"body": {"messages": [{"role": "user", "content": [{"type": "unknown"}]}]}},
+            {
+                "body": {
+                    "messages": [
+                        {
+                            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
+                            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: [{"type": "unknown"}],
+                        }
+                    ]
+                }
+            },
         )
         for request in requests:
             self.assertEqual(prompt_text(request), "", request)

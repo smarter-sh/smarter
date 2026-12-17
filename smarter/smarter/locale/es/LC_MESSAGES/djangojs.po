@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 22:31+0000\n"
+"POT-Creation-Date: 2026-12-17 16:24+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -183,7 +183,7 @@ msgstr "Costo"
 msgid "Month"
 msgstr "Mes"
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountSummary.tsx, packages/smarter-account-reports/src/components/FailedRequests.tsx, packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-common/src/reports/controls.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx, packages/smarter-dashboard-user-menu/src/components/ChangeProfile/Component.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountSummary.tsx, packages/smarter-account-reports/src/components/FailedRequests.tsx, packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-common/src/reports/controls.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx, packages/smarter-dashboard-user-menu/src/components/ChangeProfile/Component.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
 msgid "Loading…"
 msgstr "Cargando…"
 
@@ -400,7 +400,7 @@ msgstr "Prompts"
 msgid "Manifests applied"
 msgstr "Manifiestos aplicados"
 
-#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/progress.ts
+#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
 msgid "Rejected"
 msgstr "Rechazadas"
 
@@ -8169,8 +8169,20 @@ msgid "Reply"
 msgstr "Respuesta del modelo"
 
 #. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
+msgid "Tool result"
+msgstr "Resultado de herramienta"
+
+#. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
 msgid "Prompt and reply"
 msgstr "Prompt y respuesta"
+
+#. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
+msgid "Prompt, tool results and reply"
+msgstr "Prompt, resultados de herramientas y respuesta"
+
+#. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
+msgid "MCP tool definitions"
+msgstr "Definiciones de herramientas MCP"
 
 #. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
 msgid "Regular expression"
@@ -11710,6 +11722,36 @@ msgid "Not yet connected"
 msgstr "Aún no conectado"
 
 #. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid "OAuth"
+msgstr "OAuth"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid ""
+"Authorize asks the MCP server's authorization server for an access token, "
+"which Smarter keeps in the credentials Secret and refreshes. Until then, the "
+"Secret's value is sent as it is."
+msgstr ""
+"Autorizar pide un token de acceso al servidor de autorización del servidor "
+"MCP, que Smarter guarda en el Secret de credenciales y renueva. Hasta "
+"entonces, el valor del Secret se envía tal cual."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid "Authorized at %(issuer)s"
+msgstr "Autorizado en %(issuer)s"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid "Not authorized"
+msgstr "Sin autorizar"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid "Authorize again"
+msgstr "Autorizar de nuevo"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid "Authorize"
+msgstr "Autorizar"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
 msgid "Transport"
 msgstr "Transporte"
 
@@ -11783,6 +11825,18 @@ msgstr "Incluye instrucciones"
 msgid "Whether the MCP server's instructions are added to the system prompt."
 msgstr ""
 "Si las instrucciones del servidor MCP se agregan al prompt del sistema."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid "Pins tool definitions"
+msgstr "Fija las definiciones de herramientas"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
+msgid ""
+"Whether the LLM is offered only the tool definitions that were approved. A "
+"new or changed one waits for a decision."
+msgstr ""
+"Si al LLM solo se le ofrecen las definiciones de herramientas aprobadas. Una "
+"nueva o modificada espera una decisión."
 
 #. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
 msgid "Allowed tools"
@@ -11866,6 +11920,107 @@ msgstr "El error de la última conexión fallida."
 #. Translators: used in packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx
 msgid "Whether the MCPClient is ready to serve requests."
 msgstr "Si el MCPClient está listo para atender solicitudes."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Approved"
+msgstr "Aprobada"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Approved on first sight"
+msgstr "Aprobada al verla por primera vez"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "%(user)s, %(when)s"
+msgstr "%(user)s, %(when)s"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Approved definition"
+msgstr "Definición aprobada"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "New definition"
+msgstr "Definición nueva"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "New, never approved before"
+msgstr "Nueva, nunca aprobada antes"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Approve %(name)s"
+msgstr "Aprobar %(name)s"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Approve"
+msgstr "Aprobar"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Reject %(name)s"
+msgstr "Rechazar %(name)s"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Reject"
+msgstr "Rechazar"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Decided definitions"
+msgstr "Definiciones decididas"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid ""
+"The LLM is offered a tool's approved definitions, and never a rejected one."
+msgstr ""
+"Al LLM se le ofrecen las definiciones aprobadas de una herramienta, y nunca "
+"una rechazada."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Definition"
+msgstr "Definición"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "State"
+msgstr "Estado"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Decided by"
+msgstr "Decidido por"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "None yet."
+msgstr "Ninguna todavía."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Tool definitions"
+msgstr "Definiciones de herramientas"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Pinned definitions"
+msgstr "Definiciones fijadas"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Awaiting a decision"
+msgstr "Esperando una decisión"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid ""
+"A tool definition that is new or changed after the first catalog is withheld "
+"from the LLM until it is approved."
+msgstr ""
+"Una definición de herramienta nueva o modificada después del primer catálogo "
+"no se ofrece al LLM hasta que se aprueba."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "%(count)s definition awaits a decision."
+msgid_plural "%(count)s definitions await a decision."
+msgstr[0] "%(count)s definición espera una decisión."
+msgstr[1] "%(count)s definiciones esperan una decisión."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "No definition awaits a decision."
+msgstr "Ninguna definición espera una decisión."
+
+#. Translators: used in packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx
+msgid "Decision"
+msgstr "Decisión"
 
 #. Translators: used in packages/smarter-mcpclient-list/src/components/StatusBar/Component.tsx
 msgid "Ready: MCPClient is ready to serve requests"
@@ -11971,6 +12126,10 @@ msgstr "No se pudo eliminar el MCPClient (%(status)s): %(error)s"
 #. Translators: used in packages/smarter-mcpclient-list/src/components/Toolbar/Component.tsx
 msgid "Successfully deleted mcpclient"
 msgstr "MCPClient eliminado correctamente"
+
+#. Translators: used in packages/smarter-mcpclient-list/src/lib/pins.ts
+msgid "The server's instructions"
+msgstr "Las instrucciones del servidor"
 
 #. Translators: used in packages/smarter-onboarding/src/components/Spotlight/Component.tsx
 msgid "Got it"

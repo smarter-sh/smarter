@@ -5,13 +5,16 @@ A Guardrail protects the prompts of the LLMClients that list it in their ``spec.
 It checks the user's message before it is sent to the LLM (``stage: input``), the LLM's reply
 before it is returned to the user (``stage: output``), what a tool returns before the LLM reads it
 (``stage: tool``), or several of these (``both`` is input and output, ``all`` is all three), with
-one detection ``strategy``, and takes an ``action`` when it triggers.
+one detection ``strategy``, and takes an ``action`` when it triggers. ``stage: definition`` checks
+what an LLMClient's MCP servers say about their tools (descriptions, titles, the descriptions in
+their input schemas) and the servers' instructions, before the LLM is offered them; ``all`` doesn't
+include it.
 
 .. code-block:: yaml
 
     spec:
       config:
-        stage: input               # input, output, tool, both or all
+        stage: input               # input, output, tool, both, all or definition
         category: pii              # the risk it addresses, for reporting
         strategy: detector         # regex, keyword, detector, semantic, moderation or llm_judge
         detectors:                 # the detector strategy's built-in detectors

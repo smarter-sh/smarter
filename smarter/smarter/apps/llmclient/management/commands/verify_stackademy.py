@@ -14,6 +14,7 @@ from smarter.apps.prompt.contract.models import PromptChatApiMessage
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json, logging
 from smarter.lib.django.management.base import SmarterCommand
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -129,13 +130,17 @@ class Command(SmarterCommand):
         except SmarterLLMClientPromptError as e:
             raise CommandError(str(e)) from e
 
-        tool_messages = [message for message in result.messages if message.role == "tool"]
+        tool_messages = [message for message in result.messages if message.role == OpenAIMessageKeys.TOOL_MESSAGE_KEY]
         if not tool_messages:
             raise CommandError(f"LLMClient {name} did not call its plugin to answer '{VERIFICATION_PROMPT}'.")
         empty = [message.name for message in tool_messages if self.is_empty_tool_result(message)]
         if empty:
             raise CommandError(f"LLMClient {name}'s tool calls {', '.join(map(str, empty))} returned no data.")
-        answers = [message for message in result.messages if message.role == "assistant" and message.content]
+        answers = [
+            message
+            for message in result.messages
+            if message.role == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY and message.content
+        ]
         if not answers:
             raise CommandError(f"LLMClient {name} did not answer '{VERIFICATION_PROMPT}'.")
 

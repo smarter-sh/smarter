@@ -216,6 +216,65 @@ class TestExtensionWorker(unittest.TestCase):
         self.assertIn('set $env "SMARTER_APP_TOOLS_WORKER_QUEUE" .queue', shared)
 
 
+class TestToolCallKeys(unittest.TestCase):
+    """Each restricted worker gets its own queue's tool-call keys, and never the other's (issue #1293)."""
+
+    def test_each_worker_copies_only_its_own_keys(self):
+        """Smarter.toolWorkerEnv copies the Extension worker's keys for the user extensions, else the tool worker's."""
+        helper = template("smarter.toolWorkerEnv")
+        self.assertIn(
+            '$keysVariable := ternary "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS" '
+            '"SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS" (eq .user "extensions")',
+            helper,
+        )
+        self.assertIn("set $env $keysVariable (get $all $keysVariable)", helper)
+        # the key lists of the allowlist hold neither, so neither worker gets both.
+        keys = tools_env_keys()
+        self.assertNotIn("SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS", keys)
+        self.assertNotIn("SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS", keys)
+
+    def test_the_keys_come_from_smarter_infrastructures_secrets(self):
+        """Values.yaml reads each key from its own Secret, which smarter-infrastructure generates."""
+        values = VALUES_PATH.read_text(encoding="utf-8")
+        self.assertIn(
+            "    smarter-tool-call-encryption-keys:\n"
+            "      TOOL_CALL_ENCRYPTION_KEYS: SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS\n",
+            values,
+        )
+        self.assertIn(
+            "    smarter-extension-call-encryption-keys:\n"
+            "      EXTENSION_CALL_ENCRYPTION_KEYS: SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS\n",
+            values,
+        )
+
+    def test_compose_gives_each_worker_its_own_keys(self):
+        """In docker-compose, too, each restricted worker gets its own keys from .env, and not the other's."""
+        own = {
+            "smarter-worker-tools": "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS",
+            "smarter-worker-extensions": "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS",
+        }
+        for name in ("docker-compose.yml", "docker-compose.shard.yml"):
+            text = (CHART_PATH.parent.parent.parent / name).read_text(encoding="utf-8")
+            services = text.split("\nservices:\n", 1)[1]
+            self.check_compose(name, services, own)
+
+    def check_compose(self, name: str, services: str, own: dict[str, str]) -> None:
+        """
+        Check that each restricted worker of one compose file has its own keys, and not the other's.
+
+        :param name: The compose file's name.
+        :param services: Its text after ``services:``.
+        :param own: Each restricted worker's service, and the variable of its keys.
+        """
+        for service, variable in own.items():
+            with self.subTest(compose=name, service=service):
+                block = services.split(f"\n  {service}:\n", 1)[1].split("\n\n  ", 1)[0]
+                self.assertIn(f"{variable}: ${{{variable}}}", block)
+                for other in own.values():
+                    if other != variable:
+                        self.assertNotIn(other, block)
+
+
 class TestServiceType(unittest.TestCase):
     """Every pod names its kind in SERVICE_TYPE, which smarter_settings checks, and names when READY."""
 

@@ -14,6 +14,8 @@ llm_provider_initialized = Signal()
 llm_tool_presented = Signal()
 llm_tool_requested = Signal()
 llm_tool_responded = Signal()
+llm_tool_confirmation_requested = Signal()
+llm_tool_confirmation_answered = Signal()
 
 # prompt signals
 prompt_started = Signal()

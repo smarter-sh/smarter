@@ -6,11 +6,13 @@ import time
 
 from smarter.apps.guardrail.services.normalization import (
     MAX_DECODED_VIEWS,
+    UNCHANGED_ASCII,
     View,
     decode_base64,
     decode_percent,
     decoded_views,
     fold,
+    fold_unicode,
     is_invisible,
     is_readable,
     merge_matches,
@@ -132,3 +134,11 @@ class TestNormalization(SmarterTestBase):
         view.append("ab", 0, 2)
         matches = [GuardrailMatch(start=1, end=1, text=""), GuardrailMatch(start=5, end=6, text="")]
         self.assertEqual(original_matches(view, matches, "ab"), [])
+
+    def test_ascii_skips_the_unicode_work(self):
+        """Test that fold gives the same result with and without its ASCII shortcut."""
+        for code in range(256):
+            char = chr(code)
+            self.assertEqual(fold(char), fold_unicode(char), repr(char))
+        self.assertIn("a", UNCHANGED_ASCII)
+        self.assertNotIn("ｉ", UNCHANGED_ASCII)

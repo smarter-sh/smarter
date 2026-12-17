@@ -2,7 +2,6 @@
 
 from typing import Callable, Optional, Union
 
-from openai.types.chat import ChatCompletionToolMessageParam
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     ChatCompletionMessageToolCallUnion,
@@ -72,13 +71,6 @@ class ToolCallsMixin(PromptCacheMixin):
     harness: Callable[..., SmarterChatCompletionResponseType]
     """
     The prompt's entry point, :meth:`~.client.OpenAICompatibleHarness.harness`, which this mixin's signals name as their sender.
-
-    The class that uses this mixin defines it.
-    """
-
-    handle_tool_guardrails: Callable[[str, ChatCompletionToolMessageParam], str]
-    """
-    Screen a tool's result with the LLMClient's tool guardrails: :meth:`~.guardrails.GuardrailsMixin.handle_tool_guardrails`.
 
     The class that uses this mixin defines it.
     """

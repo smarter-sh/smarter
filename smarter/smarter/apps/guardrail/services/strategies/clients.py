@@ -28,8 +28,6 @@ import openai
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionMessageParam,
-    ChatCompletionSystemMessageParam,
-    ChatCompletionUserMessageParam,
 )
 from openai.types.chat.completion_create_params import (
     CompletionCreateParamsNonStreaming,
@@ -45,6 +43,7 @@ from smarter.apps.guardrail.services.exceptions import (
 from smarter.apps.provider.egress import provider_http_client
 from smarter.lib import json, logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
+from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.openai.model_quirks import (
     DEFAULT_TEMPERATURE_ONLY_MODELS,
     rejected_parameter,
@@ -356,8 +355,8 @@ class OpenAIGuardrailClient:
         :raises GuardrailProviderError: when the API call fails, or its reply is not a valid verdict.
         """
         messages: list[ChatCompletionMessageParam] = [
-            ChatCompletionSystemMessageParam(role="system", content=JUDGE_SYSTEM_MESSAGE),
-            ChatCompletionUserMessageParam(role="user", content=prompt),
+            system_message(JUDGE_SYSTEM_MESSAGE),
+            user_message(prompt),
         ]
         kwargs = CompletionCreateParamsNonStreaming(
             model=model,

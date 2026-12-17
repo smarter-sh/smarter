@@ -18,7 +18,6 @@ from openai import APIConnectionError, APIStatusError
 from openai.types.chat import (
     ChatCompletionContentPartImageParam,
     ChatCompletionFunctionToolParam,
-    ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_content_part_image_param import ImageURL
 from openai.types.shared_params import FunctionDefinition
@@ -39,7 +38,10 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.openai.messages import text_part, user_message
+from smarter.lib.openai.messages import (
+    text_part,
+    user_message,
+)
 
 
 def should_log(level):
@@ -352,9 +354,8 @@ def verify_model_image_input(provider_model: ProviderModel, **kwargs) -> bool:
         create_chat_completion(
             provider_model,
             messages=[
-                ChatCompletionUserMessageParam(
-                    role="user",
-                    content=[
+                user_message(
+                    [
                         text_part("What is in this image?"),
                         ChatCompletionContentPartImageParam(
                             type="image_url",
