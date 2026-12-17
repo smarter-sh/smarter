@@ -33,6 +33,11 @@ user and an LLM, and acts on what it finds. Each Guardrail runs on one or more *
    schema) and the servers' instructions, before the LLM is offered them. The LLM reads that text as
    soon as a tool is offered, whether or not it calls the tool, so a poisoned description works without
    a single tool call.
+ - **Arguments guardrails** inspect the arguments that the LLM chooses for each tool call (an MCP
+   tool's, a plugin's, an extension's or one of the platform's own functions), before the call runs.
+   An instruction injected by a web page or a tool's result can tell the LLM to put the conversation,
+   a secret or someone's personal data into a call's arguments, and so send it to an outside server.
+   A read-only tool, e.g. a search, leaks data through its query as well as any tool that writes.
 
 Guardrails are deterministic software controls around the probabilistic behavior of the model, so
 that business rules and security requirements are enforced independently of the LLM's reasoning,
@@ -113,6 +118,13 @@ Guardrail that **blocks** stops the pipeline:
   Guardrail failed to reach, e.g. an LLM judge that timed out, isn't cached. A block applies to that
   LLMClient only; to withhold a definition from every LLMClient, reject its pin (see
   :ref:`mcpclient-pinned-tools`).
+- A blocked **tool call** never runs. The LLM reads, as the call's result, that a guardrail refused
+  its arguments, and carries on without it, as it does when a user declines a call. Each string in the
+  arguments is screened, at any depth, so a redacted call runs with only the matched value replaced,
+  e.g. an email address removed from a search query. The thread keeps the redacted call too. Arguments
+  are screened before a call can wait for the user's :ref:`confirmation <mcpclient-confirmation>`, so
+  the user is never asked to allow a call that a Guardrail blocks, and sees a redacted call as it will
+  be sent.
 
 Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
 session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
@@ -142,7 +154,7 @@ The Manifest
       version: 1.0.0
     spec:
       config:
-        stage: both                       # input | output | tool | both | all | definition
+        stage: both                       # input | output | tool | both | all | definition | arguments
         category: pii                     # what the Guardrail protects against
         strategy: detector                # how it finds it
         detectors: [credit_card, email]
@@ -155,9 +167,11 @@ The Manifest
         isActive: true
 
 ``both`` is input and output, and ``all`` is input, output and tool. ``all`` doesn't include
-``definition``: a Guardrail written for messages, e.g. one that redacts PII, would otherwise rewrite
-tool descriptions too, and an LLM judge would be called for each of them, so screening definitions
-is a Guardrail of its own.
+``definition`` or ``arguments``: a Guardrail written for messages, e.g. one that redacts PII, would
+otherwise start rewriting tool descriptions and tool calls without its owner choosing to, and an LLM
+judge would be called for each of them, so screening definitions and arguments are Guardrails of their
+own. To screen tool calls for PII and secrets, add a Guardrail like the one above with ``stage:
+arguments``.
 
 **Categories** classify a Guardrail, for reporting: ``pii``, ``secrets``, ``prompt_injection``,
 ``jailbreak``, ``toxicity``, ``self_harm``, ``hallucination``, ``off_topic``, ``compliance``,
@@ -201,7 +215,9 @@ Strategies
 ``regex``, ``keyword`` and ``detector`` run locally, in well under a millisecond for a typical
 message: about 0.03 to 0.1 ms per 1,000 characters, ``detector`` being the slowest. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
-each prompt, so order them after the local Guardrails.
+each prompt, so order them after the local Guardrails. On the ``arguments`` stage, an ``llm_judge``
+adds a model call to every tool call: use it sparingly there, and prefer ``detector``, ``keyword`` or
+``regex``.
 
 Text can be written to slip past a pattern while reading the same to an LLM: a zero-width space
 inside a word, Cyrillic letters that look Latin, fullwidth or accented letters, an HTML entity, or
@@ -276,6 +292,16 @@ the :doc:`example manifests repository </smarter-framework/smarter-manifests/exa
      - redact
    * - ``secrets_redaction_input``
      - input
+     - secrets
+     - detector
+     - redact
+   * - ``pii_redaction_arguments``
+     - arguments
+     - pii
+     - detector
+     - redact
+   * - ``secrets_redaction_arguments``
+     - arguments
      - secrets
      - detector
      - redact

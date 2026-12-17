@@ -15,6 +15,8 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from pydantic import SecretStr
 
+from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
+from smarter.apps.guardrail.services import GuardrailPipeline
 from smarter.apps.llmclient.models import LLMClient, LLMClientMCPClients
 from smarter.apps.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.apps.prompt.contract.builders import prompt_result_v2
@@ -34,6 +36,9 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
     DECLINED,
     declined_text,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    BLOCKED_TOOL_CALL_PLACEHOLDER,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
@@ -276,6 +281,67 @@ class TestPromptConfirmations(MCPClientTestBase):
         provider.data = {"messages": [], "confirmation": {"toolCallId": "call_add", "decision": "maybe"}}
         with self.assertRaises(SmarterValueError):
             provider.requested_decision()
+
+    def arguments_guardrail(self, provider: OpenAICompatibleHarness, action: str) -> Guardrail:
+        """Give the provider an arguments Guardrail that matches the word secret, deleted when the test ends."""
+        guardrail = Guardrail.objects.create(
+            name=f"test_confirmations_arguments_{action}",
+            user_profile=self.user_profile,
+            description="An arguments guardrail for unit testing.",
+            version="1.0.0",
+            stage="arguments",
+            strategy="keyword",
+            config={"keywords": ["secret"]},
+            action=action,
+        )
+        self.addCleanup(Guardrail.objects.filter(pk=guardrail.pk).delete)
+        self.addCleanup(GuardrailEvent.objects.filter(guardrail_id=guardrail.pk).delete)
+        provider.guardrail_pipeline = GuardrailPipeline([guardrail])
+        return guardrail
+
+    def test_a_blocked_call_never_waits(self):
+        """Test that the user is never asked to allow a call that an arguments Guardrail blocks."""
+        add = self.tool_call("call_add", "add_numbers", {"a": "the secret", "b": 3})
+        echo = self.tool_call("call_echo", "echo", {"text": "hi"})
+        provider = self.provider(self.paused_thread(add, echo))
+        self.arguments_guardrail(provider, "block")
+        with (
+            mock_mcp_server(),
+            mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"),
+            capture_signal(llm_tool_confirmation_requested) as requested,
+        ):
+            answered = provider.answer_tool_calls([add, echo])
+        self.assertTrue(answered)
+        self.assertIsNone(provider.confirmation)
+        self.assertEqual(requested, [])
+        tool_messages = self.tool_messages(provider)
+        self.assertEqual([tool_call_id_of(message) for message in tool_messages], ["call_add", "call_echo"])
+        self.assertEqual(content_text(content_of(tool_messages[0])), BLOCKED_TOOL_CALL_PLACEHOLDER)
+        self.assertEqual(content_text(content_of(tool_messages[1])), "hi")
+
+    def test_a_redacted_call_waits_with_its_redacted_arguments(self):
+        """Test that the user is asked to allow the redacted call, which the saved thread carries too."""
+        add = self.tool_call("call_add", "add_numbers", {"a": "the secret", "b": 3})
+        provider = self.provider(self.paused_thread(add))
+        self.arguments_guardrail(provider, "redact")
+        with mock_mcp_server():
+            answered = provider.answer_tool_calls([add])
+        self.assertFalse(answered)
+        confirmation = required(provider.confirmation, "provider.confirmation")
+        self.assertEqual(confirmation.arguments, {"a": "the [REDACTED]", "b": 3})
+        pending = pending_tool_calls(required(provider.messages, "provider.messages"))
+        waiting = ChatCompletionMessageToolCall.model_validate(pending[0])
+        self.assertEqual(json.loads(waiting.function.arguments), {"a": "the [REDACTED]", "b": 3})
+
+    def test_a_flagged_call_runs(self):
+        """Test that an MCP call that an arguments Guardrail flags runs, and that its event is recorded."""
+        echo = self.tool_call("call_echo", "echo", {"text": "a secret"})
+        provider = self.provider(self.paused_thread(echo))
+        guardrail = self.arguments_guardrail(provider, "flag")
+        with mock_mcp_server(), mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"):
+            self.assertTrue(provider.answer_tool_calls([echo]))
+        self.assertEqual(content_text(content_of(self.tool_messages(provider)[0])), "a secret")
+        self.assertEqual(GuardrailEvent.objects.get(guardrail=guardrail).stage, "arguments")
 
     def test_waits_for_user(self):
         """Test which functions wait: an MCP tool that requires confirmation, and nothing else."""

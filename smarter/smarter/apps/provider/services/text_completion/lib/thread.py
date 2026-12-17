@@ -25,8 +25,13 @@ from typing import Optional, Union, cast
 
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageToolCallParam,
     ChatCompletionMessageToolCallUnionParam,
     ChatCompletionToolMessageParam,
+)
+from openai.types.chat.chat_completion_message_function_tool_call import Function
+from openai.types.chat.chat_completion_message_tool_call import (
+    ChatCompletionMessageToolCall,
 )
 from smarter_types.messages import (
     SmarterErrorMessageParam,
@@ -203,6 +208,41 @@ def with_tool_calls(
     return copy
 
 
+def with_tool_call(message: SmarterThreadMessage, replacement: ChatCompletionMessageToolCall) -> SmarterThreadMessage:
+    """
+    Return a copy of an assistant message in which one tool call, the one with the replacement's id, is replaced.
+
+    E.g. a call whose arguments an arguments Guardrail redacted, so that the thread, a paused call's confirmation and
+    the call itself all carry the redacted arguments.
+
+    :param message: The assistant message.
+    :param replacement: The tool call to put in place of the call with the same id.
+    :returns: The copy, or a copy with the same calls if none has that id.
+    """
+    tool_calls: list[ChatCompletionMessageToolCallUnionParam] = []
+    for tool_call in tool_calls_of(message):
+        if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] == replacement.id:
+            replaced = cast(ChatCompletionMessageToolCallParam, replacement.model_dump(exclude_none=True))
+            tool_calls.append(replaced)
+            continue
+        tool_calls.append(tool_call)
+    copy = with_tool_calls(message, tool_calls)
+    return copy
+
+
+def with_arguments(tool_call: ChatCompletionMessageToolCall, arguments: str) -> ChatCompletionMessageToolCall:
+    """
+    Return a copy of a tool call with other arguments.
+
+    :param tool_call: The call.
+    :param arguments: The arguments, as the JSON text that the LLM writes.
+    :returns: The copy.
+    """
+    function = Function(name=tool_call.function.name, arguments=arguments)
+    copy = ChatCompletionMessageToolCall(id=tool_call.id, type=tool_call.type, function=function)
+    return copy
+
+
 def is_new(message: SmarterThreadMessage) -> bool:
     """
     Whether a message was added to the thread by the current prompt.
@@ -283,6 +323,8 @@ __all__ = [
     "tool_calls_of",
     "tool_result_message",
     "tool_rounds_since_user",
+    "with_arguments",
+    "with_tool_call",
     "with_tool_calls",
     "with_content",
     "without_bookkeeping",

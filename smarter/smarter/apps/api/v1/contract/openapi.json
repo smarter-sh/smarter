@@ -3389,12 +3389,13 @@
         "properties": {
           "stage": {
             "default": "input",
-            "description": "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool) or the description of an MCP server's tool (definition).",
+            "description": "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool), the description of an MCP server's tool (definition) or an argument of a tool call (arguments).",
             "enum": [
               "input",
               "output",
               "tool",
-              "definition"
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -3478,7 +3479,8 @@
               "input",
               "output",
               "tool",
-              "definition"
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -3700,14 +3702,15 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Where it triggered: the user's message, the LLM's reply, a tool's result or an MCP definition.",
+            "description": "Where it triggered: the user's message, the LLM's reply, a tool's result, an MCP definition or a tool call's arguments.",
             "enum": [
               "input",
               "output",
               "tool",
               "both",
               "all",
-              "definition"
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -4051,7 +4054,8 @@
               "tool",
               "both",
               "all",
-              "definition"
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -14397,14 +14401,15 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition'].",
+            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition', 'arguments'].",
             "enum": [
               "input",
               "output",
               "tool",
               "both",
               "all",
-              "definition"
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"

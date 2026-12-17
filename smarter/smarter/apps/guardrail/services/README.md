@@ -34,7 +34,10 @@ if pre.blocked:
 messages = pre.messages()  # possibly redacted
 
 completion = call_llm(messages)  # ChatCompletion
-# for each tool call: screen the tool's result before the LLM reads it
+# for each tool call: screen its arguments before it runs (or waits for the user's confirmation)
+arguments = pipeline.run_arguments(json.loads(tool_call.function.arguments))
+call_arguments = arguments.arguments()  # possibly redacted; don't run the call if arguments.blocked
+# then screen the tool's result before the LLM reads it
 tool = pipeline.run_tool(tool_message(result_text, tool_call_id=tool_call.id))
 screened = tool.tool_message()  # possibly redacted; withhold it if tool.blocked
 

@@ -350,14 +350,15 @@
           "type": "integer"
         },
         "stage": {
-          "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition'].",
+          "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition', 'arguments'].",
           "enum": [
             "input",
             "output",
             "tool",
             "both",
             "all",
-            "definition"
+            "definition",
+            "arguments"
           ],
           "title": "Stage",
           "type": "string"
