@@ -138,9 +138,62 @@ Secret's name, never its value.
 - ``none``: no authentication.
 - ``api_key``: the Secret's value is sent in the ``apiKeyHeader`` header.
 - ``bearer_token``: the Secret's value is sent as ``Authorization: Bearer <value>``.
-- ``oauth2``: an OAuth access token, sent as a bearer token. Smarter does not yet perform
-  the OAuth authorization flow, nor refresh tokens, so the token must be obtained elsewhere,
-  and stored in the Secret.
+- ``oauth2``: an OAuth access token, sent as a bearer token. Smarter gets the token itself,
+  and refreshes it (see below). Until then, the Secret's value is sent as it is, so a token
+  obtained elsewhere also works.
+
+.. _mcpclient-oauth:
+
+OAuth Authorization
+~~~~~~~~~~~~~~~~~~~
+
+Many hosted MCP servers, such as Linear's, Notion's and Atlassian's, accept only an OAuth access
+token. Smarter follows the `MCP authorization specification
+<https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization>`__ to get one.
+
+.. code-block:: yaml
+
+    spec:
+      config:
+        endpointUrl: https://mcp.linear.app/mcp
+        authType: oauth2
+        credentials: linear_mcp_access_token   # Smarter writes the access token here
+        oauth:                                 # optional
+          scope: read write                    # the scopes to ask for
+          clientId: smarter                    # a client that you registered yourself
+          clientSecret: linear_client_secret   # the name of the Secret that holds its secret
+
+1. Apply the manifest. The Secret that ``credentials`` names must belong to the MCPClient's
+   owner, because Smarter writes the token into it. If it doesn't exist yet, create it with any
+   placeholder value.
+2. Open the MCPClient in the web console, and click **Authorize** in its *Authentication*
+   section.
+3. Sign in to the MCP server's authorization server, and allow access. The browser comes back
+   to the MCPClient's page, which says where it was authorized.
+
+Behind the button, Smarter:
+
+- asks the MCP server for its protected resource metadata (RFC 9728), then the authorization
+  server's metadata (RFC 8414), and checks that the server's issuer is the one it named;
+- registers itself as a client (Dynamic Client Registration, RFC 7591), unless ``oauth.clientId``
+  names one. Without dynamic registration, the server's own documentation says how to register
+  a client, whose redirect URI is ``https://<platform>/mcpclient/oauth/callback/``;
+- sends the browser to the authorization server with a PKCE challenge (S256) and the MCP
+  server's url as the ``resource`` (RFC 8707), so the token is valid only for that server;
+- exchanges the code for an access token and a refresh token. The access token goes into the
+  ``credentials`` Secret, and the refresh token into a Secret of its own, named
+  ``<credentials>_oauth_refresh_token``.
+
+Smarter refreshes the access token a minute before it expires, once for every worker at a time.
+If the refresh fails, for example because the user revoked access, the MCPClient's status turns
+to *Connection error*, and its last error says that it must be authorized again. Tokens belong to
+the MCPClient, not to each user who prompts it, so every user of its LLMClients acts with the
+access of whoever authorized it. Changing ``endpointUrl`` forgets the authorization, and
+deleting the MCPClient deletes its refresh token. Smarter never logs a token, an authorization
+code or a PKCE verifier.
+
+A server that publishes no OAuth metadata can't be authorized by Smarter. Put an access token
+in the ``credentials`` Secret instead.
 
 Security
 ~~~~~~~~
@@ -384,6 +437,7 @@ Technical Reference
    mcpclient/execution
    mcpclient/manifest
    mcpclient/models
+   mcpclient/oauth
    mcpclient/pins
    mcpclient/screening
    mcpclient/receivers

@@ -32,6 +32,7 @@
       },
       "includeInstructions": true,
       "isActive": true,
+      "oauth": null,
       "pinTools": true,
       "priority": 100,
       "requireConfirmation": [],

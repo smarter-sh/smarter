@@ -6910,6 +6910,19 @@
             "title": "Authtype",
             "type": "string"
           },
+          "authorizeUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For an oauth2 MCPClient, the console url that authorizes it: it redirects the browser to the MCP server's authorization server, and back to the MCPClient's manifest page.",
+            "title": "Authorizeurl"
+          },
           "cacheTtl": {
             "description": "Seconds to cache the server's catalog.",
             "minimum": 0,
@@ -7077,6 +7090,10 @@
             "description": "MetaDataModel.name, in snake_case.",
             "title": "Name",
             "type": "string"
+          },
+          "oauth": {
+            "$ref": "#/components/schemas/MCPClientApiOAuth",
+            "description": "An oauth2 MCPClient's OAuth settings, and its authorization server once it is authorized."
           },
           "pinTools": {
             "description": "Whether the LLM is offered only approved definitions of the tools and instructions.",
@@ -7279,6 +7296,153 @@
           "priority"
         ],
         "title": "MCPClientApiMCPClient",
+        "type": "object"
+      },
+      "MCPClientApiOAuth": {
+        "additionalProperties": false,
+        "description": "An MCPClient's ``oauth`` field: its manifest's settings, and its authorization server once it is authorized.\n\nIt is stored as this model dumps it, and never holds a token: see :mod:`smarter.apps.mcpclient.oauth`.",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/MCPClientApiOAuthConfig"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MCPClientApiOAuthServer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "MCPClientApiOAuth",
+        "type": "object"
+      },
+      "MCPClientApiOAuthConfig": {
+        "additionalProperties": false,
+        "description": "An oauth2 MCPClient's OAuth settings, from its manifest's ``spec.config.oauth``.",
+        "properties": {
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The client id that the authorization server issued to Smarter, for a server without Dynamic Client Registration. By default, Smarter registers itself.",
+            "title": "Clientid"
+          },
+          "clientSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Smarter Secret that holds the client secret of client_id, if it has one.",
+            "title": "Clientsecret"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The scopes to request, separated by spaces. By default, those the MCP server asks for.",
+            "title": "Scope"
+          }
+        },
+        "title": "MCPClientApiOAuthConfig",
+        "type": "object"
+      },
+      "MCPClientApiOAuthServer": {
+        "additionalProperties": false,
+        "description": "What Smarter learned when an MCPClient was authorized: its authorization server, and its client there.",
+        "properties": {
+          "authorizationEndpoint": {
+            "description": "The authorization server's authorization endpoint.",
+            "title": "Authorizationendpoint",
+            "type": "string"
+          },
+          "clientId": {
+            "description": "Smarter's client id at the authorization server.",
+            "title": "Clientid",
+            "type": "string"
+          },
+          "clientSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Smarter Secret that holds the client secret, if the client has one.",
+            "title": "Clientsecret"
+          },
+          "issParameterSupported": {
+            "default": false,
+            "description": "Whether the authorization server sends iss in its redirect (RFC 9207), which is then required.",
+            "title": "Issparametersupported",
+            "type": "boolean"
+          },
+          "issuer": {
+            "description": "The authorization server's issuer.",
+            "title": "Issuer",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The resource that the tokens are bound to (RFC 8707).",
+            "title": "Resource",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The scopes that were requested.",
+            "title": "Scope"
+          },
+          "tokenEndpoint": {
+            "description": "The authorization server's token endpoint.",
+            "title": "Tokenendpoint",
+            "type": "string"
+          },
+          "tokenEndpointAuthMethod": {
+            "default": "none",
+            "description": "How Smarter authenticates at the token endpoint: none, client_secret_post or client_secret_basic.",
+            "title": "Tokenendpointauthmethod",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "issuer",
+          "authorizationEndpoint",
+          "tokenEndpoint",
+          "clientId"
+        ],
+        "title": "MCPClientApiOAuthServer",
         "type": "object"
       },
       "MCPClientApiPin": {
@@ -17716,6 +17880,52 @@
         "title": "SAMMCPClientMetadata",
         "type": "object"
       },
+      "SAMMCPClientOAuthConfig": {
+        "description": "Smarter API MCPClient Manifest MCPClient.spec.config.oauth: how Smarter authorizes an oauth2 MCPClient.\n\nThe console's Authorize action runs the MCP authorization specification's flow: OAuth 2.1 with PKCE, the\nserver's protected resource metadata (RFC 9728) and its authorization server's metadata (RFC 8414), and tokens\nbound to the server (RFC 8707). Smarter registers itself as a client (RFC 7591) unless ``clientId`` is set. See\n:mod:`smarter.apps.mcpclient.oauth`.",
+        "properties": {
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth.clientId[str]: the client id that the authorization server issued to Smarter, for a server without Dynamic Client Registration. By default, Smarter registers itself.",
+            "title": "Clientid"
+          },
+          "clientSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth.clientSecret[str]: the name of the Smarter Secret that holds clientId's client secret, if it has one.",
+            "title": "Clientsecret"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth.scope[str]: the scopes to request, separated by spaces. By default, those that the MCP server asks for.",
+            "title": "Scope"
+          }
+        },
+        "title": "SAMMCPClientOAuthConfig",
+        "type": "object"
+      },
       "SAMMCPClientSpec": {
         "description": "Smarter API MCPClient Manifest MCPClient.spec.",
         "properties": {
@@ -17778,7 +17988,7 @@
           },
           "authType": {
             "default": "none",
-            "description": "MCPClient.spec.config.authType[str]: how to authenticate with the MCP server. One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token, obtained elsewhere, as a bearer token.",
+            "description": "MCPClient.spec.config.authType[str]: how to authenticate with the MCP server. One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token as a bearer token: one that Smarter obtains and refreshes when the owner authorizes the MCPClient in the console, or one that the credentials Secret holds.",
             "enum": [
               "none",
               "api_key",
@@ -17846,6 +18056,18 @@
             "description": "MCPClient.spec.config.isActive[bool]: whether LLMClients use this MCPClient.",
             "title": "Isactive",
             "type": "boolean"
+          },
+          "oauth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMMCPClientOAuthConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth[object]: for authType oauth2, how Smarter authorizes the MCPClient when its owner chooses Authorize in the console. Optional: without it, Smarter registers itself and requests the scopes that the server asks for."
           },
           "pinTools": {
             "default": true,

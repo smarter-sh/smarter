@@ -30,9 +30,10 @@ class SAMMCPClientAuthType(SmarterEnumAbstract):
     - ``none``: no authentication.
     - ``api_key``: the credential is sent in the ``apiKeyHeader`` HTTP header.
     - ``bearer_token``: the credential is sent as ``Authorization: Bearer <credential>``.
-    - ``oauth2``: an OAuth access token, sent as ``Authorization: Bearer <token>``.
-      Smarter does not yet perform the OAuth authorization flow, nor refresh tokens,
-      so the token must be obtained elsewhere and stored in a Smarter Secret.
+    - ``oauth2``: an OAuth access token, sent as ``Authorization: Bearer <token>``. The owner
+      authorizes the MCPClient in the console, and Smarter keeps the token in the credentials
+      Secret and refreshes it (:mod:`smarter.apps.mcpclient.oauth`). Until then, the credentials
+      Secret's value is sent as it is, so a token obtained elsewhere works too.
     """
 
     NONE = "none"

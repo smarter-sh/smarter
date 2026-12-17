@@ -65,6 +65,71 @@ A test fails if the two differ.
 """
 
 
+class MCPClientApiOAuthConfig(AccountApiModel):
+    """An oauth2 MCPClient's OAuth settings, from its manifest's ``spec.config.oauth``."""
+
+    scope: Optional[str] = Field(
+        default=None,
+        description="The scopes to request, separated by spaces. By default, those the MCP server asks for.",
+    )
+    client_id: Optional[str] = Field(
+        default=None,
+        description=(
+            "The client id that the authorization server issued to Smarter, for a server without Dynamic Client "
+            "Registration. By default, Smarter registers itself."
+        ),
+    )
+    client_secret: Optional[str] = Field(
+        default=None,
+        description="The name of the Smarter Secret that holds the client secret of client_id, if it has one.",
+    )
+
+
+class MCPClientApiOAuthServer(AccountApiModel):
+    """What Smarter learned when an MCPClient was authorized: its authorization server, and its client there."""
+
+    resource: str = Field(description="The resource that the tokens are bound to (RFC 8707).")
+    issuer: str = Field(description="The authorization server's issuer.")
+    authorization_endpoint: str = Field(description="The authorization server's authorization endpoint.")
+    token_endpoint: str = Field(description="The authorization server's token endpoint.")
+    scope: Optional[str] = Field(default=None, description="The scopes that were requested.")
+    client_id: str = Field(description="Smarter's client id at the authorization server.")
+    client_secret: Optional[str] = Field(
+        default=None,
+        description="The name of the Smarter Secret that holds the client secret, if the client has one.",
+    )
+    token_endpoint_auth_method: str = Field(
+        default="none",
+        description="How Smarter authenticates at the token endpoint: none, client_secret_post or client_secret_basic.",
+    )
+    iss_parameter_supported: bool = Field(
+        default=False,
+        description="Whether the authorization server sends iss in its redirect (RFC 9207), which is then required.",
+    )
+
+
+class MCPClientApiOAuth(AccountApiModel):
+    """
+    An MCPClient's ``oauth`` field: its manifest's settings, and its authorization server once it is authorized.
+
+    It is stored as this model dumps it, and never holds a token: see :mod:`smarter.apps.mcpclient.oauth`.
+    """
+
+    config: MCPClientApiOAuthConfig = Field(default_factory=MCPClientApiOAuthConfig)
+    server: Optional[MCPClientApiOAuthServer] = None
+
+    @classmethod
+    def of(cls, mcpclient: "MCPClient") -> "MCPClientApiOAuth":
+        """
+        Return an MCPClient's OAuth settings and state.
+
+        :param mcpclient: The MCPClient.
+        :returns: Its ``oauth`` field, validated.
+        """
+        oauth = cls.model_validate(mcpclient.oauth or {})
+        return oauth
+
+
 class MCPClientApiMCPClient(AccountApiModel):
     """An MCPClient: a :class:`smarter.apps.mcpclient.models.MCPClient`.
 
@@ -132,6 +197,39 @@ class MCPClientApiMCPClient(AccountApiModel):
     tools: Optional[list[str]] = Field(None, description="The names of the tools offered, as of the last connection.")
     last_connected_at: Optional[datetime] = Field(None, description="When the platform last connected.")
     last_error: Optional[str] = Field(None, description="The error of the last failed connection.")
+    oauth: MCPClientApiOAuth = Field(
+        default_factory=MCPClientApiOAuth,
+        description="An oauth2 MCPClient's OAuth settings, and its authorization server once it is authorized.",
+    )
+    authorize_url: Optional[str] = Field(
+        None,
+        description=(
+            "For an oauth2 MCPClient, the console url that authorizes it: it redirects the browser to the MCP "
+            "server's authorization server, and back to the MCPClient's manifest page."
+        ),
+    )
+
+    @staticmethod
+    def authorize_url_of(mcpclient: "MCPClient") -> Optional[str]:
+        """
+        Return the console url that authorizes an oauth2 MCPClient, or None for any other authType.
+
+        :param mcpclient: The MCPClient.
+        :type mcpclient: smarter.apps.mcpclient.models.MCPClient
+        :returns: The url's path.
+        """
+        # pylint: disable=import-outside-toplevel
+        from django.urls import reverse
+
+        from smarter.apps.mcpclient.urls import MCPClientReverseNames
+
+        if mcpclient.auth_type != "oauth2":
+            return None
+        path = reverse(
+            f"{MCPClientReverseNames.namespace}:{MCPClientReverseNames.oauth_authorize}",
+            kwargs={"hashed_id": mcpclient.hashed_id},
+        )
+        return path
 
     @classmethod
     def from_model(cls, mcpclient: "MCPClient", user: object = None) -> "MCPClientApiMCPClient":
@@ -198,6 +296,8 @@ class MCPClientApiMCPClient(AccountApiModel):
             tools=mcpclient.tools,
             last_connected_at=mcpclient.last_connected_at,
             last_error=mcpclient.last_error,
+            oauth=MCPClientApiOAuth.of(mcpclient),
+            authorize_url=cls.authorize_url_of(mcpclient),
         )
 
 
@@ -434,6 +534,9 @@ __all__ = [
     "MCPClientApiAuthType",
     "MCPClientApiConnectionStatus",
     "MCPClientApiMCPClient",
+    "MCPClientApiOAuth",
+    "MCPClientApiOAuthConfig",
+    "MCPClientApiOAuthServer",
     "MCPClientApiPin",
     "MCPClientApiPinKind",
     "MCPClientApiPinState",

@@ -10,9 +10,10 @@ Django Signal Receivers for mcpclient.
 
 # pylint: disable=W0613,C0115
 
-from django.db.models.signals import post_save, pre_delete
+from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
+from smarter.apps.secret.models import Secret
 from smarter.lib import logging
 from smarter.lib.django.listview import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -59,6 +60,21 @@ def mcpclient_deleted(sender, instance: MCPClient, **kwargs):
     """
     logger.info("%s", instance)
     invalidate_cached_catalog(instance)
+
+
+@receiver(post_delete, sender=MCPClient)
+def mcpclient_refresh_token_deleted(sender, instance: MCPClient, **kwargs):
+    """
+    Delete the Secret of a deleted MCPClient's OAuth refresh token, which Smarter created for it (issue #1289).
+
+    The credentials Secret stays: the manifest's author created it, and may use it elsewhere.
+
+    :param sender: The model class.
+    :param instance: The deleted MCPClient.
+    """
+    if instance.oauth_refresh_token_id is None:
+        return
+    Secret.objects.filter(pk=instance.oauth_refresh_token_id).delete()
 
 
 @receiver(mcpclient_called, dispatch_uid="mcpclient_called")
