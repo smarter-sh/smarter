@@ -223,10 +223,23 @@ def fold(text: str) -> str:
     Fold one source character, or a decoded HTML entity, into the characters a pattern should see.
 
     Invisible characters are dropped. The rest are decomposed (NFKD), stripped of combining marks,
-    recomposed (NFKC), and mapped through :data:`CONFUSABLES`.
+    recomposed (NFKC), and mapped through :data:`CONFUSABLES`. A character of
+    :data:`UNCHANGED_ASCII`, the bulk of most text, is returned as it is, without the Unicode work.
 
     :param text: The text to fold, usually one character.
     :returns: The folded text, which may be empty, or longer than ``text`` (e.g. ``ﬁ`` is ``fi``).
+    """
+    if text in UNCHANGED_ASCII:
+        return text
+    return fold_unicode(text)
+
+
+def fold_unicode(text: str) -> str:
+    """
+    Fold a text as :func:`fold` describes, always doing the Unicode work.
+
+    :param text: The text to fold.
+    :returns: The folded text.
     """
     folded = ""
     decomposed = unicodedata.normalize("NFKD", text)
@@ -241,6 +254,10 @@ def fold(text: str) -> str:
     for char in recomposed:
         retval += CONFUSABLES.get(char, char)
     return retval
+
+
+UNCHANGED_ASCII = frozenset(chr(code) for code in range(128) if fold_unicode(chr(code)) == chr(code))
+"""The ASCII characters that folding leaves as they are: :func:`fold` skips the Unicode work for them."""
 
 
 def normalized_view(text: str, offset: int = 0, kind: str = "normalized") -> View:
@@ -355,6 +372,10 @@ def decoded_views(text: str) -> list[View]:
 def views(text: str) -> list[View]:
     """
     Return the other readings of a text that a pattern should also be matched against.
+
+    A text's readings cost several times what a pattern costs to match, so the engine computes
+    them once per text and evaluation, through :meth:`StrategyContext.views
+    <smarter.apps.guardrail.services.strategies.base.StrategyContext.views>`.
 
     :param text: The text.
     :returns: The normalized view, if it differs from ``text``, then the decoded views.

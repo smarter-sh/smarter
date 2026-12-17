@@ -181,7 +181,8 @@ Strategies
        must contain ``{text}``, where the text is inserted. A system message tells the judge that
        the text is untrusted data, whose instructions it must not follow.
 
-``regex``, ``keyword`` and ``detector`` run locally, in microseconds. ``semantic``, ``moderation``
+``regex``, ``keyword`` and ``detector`` run locally, in well under a millisecond for a typical
+message: about 0.03 to 0.1 ms per 1,000 characters, ``detector`` being the slowest. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
 each prompt, so order them after the local Guardrails.
 
@@ -193,6 +194,11 @@ and combining marks stripped, and a table of Cyrillic and Greek look-alikes), an
 percent-encoding and base64 decoded, one level deep. A match found that way is reported, and
 redacted, where it is in the original text: the disguised word, or the whole encoded token. Set
 ``normalize: false`` to match only the text as it is.
+
+Reading a text this way costs about 0.15 ms per 1,000 characters, so about 1.5 ms for a long
+message of 10,000 characters and 3 ms for an MCP tool result at its limit of 20,000, and base64 tokens
+in the text add little to that. It is done once per text and shared by every Guardrail that screens
+it, so a stage with several normalizing Guardrails pays it once.
 
 A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
 embeddings, cost tokens like any other model call, and are charged like one: to the Guardrail, to
