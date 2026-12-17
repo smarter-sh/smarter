@@ -5,14 +5,23 @@ from typing import Optional
 from unittest import mock
 
 from cryptography.fernet import Fernet
+from django_redis import get_redis_connection
 from pydantic import SecretStr
 
 from smarter.apps.llmtool.runner.encryption import (
+    CALL_KEY_PREFIX,
     SmarterToolCallEncryptionError,
+    SmarterToolCallKeyClaimedError,
+    call_key_name,
+    claim_call,
     decrypt_for_queue,
+    decrypt_result,
+    discard_call,
     encrypt_for_queue,
+    encrypt_result,
     key_setting_for_queue,
     keys_for_queue,
+    seal_call,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
@@ -121,6 +130,75 @@ class TestToolCallEncryption(SmarterTestBase):
         """Each queue's error names its own environment variable."""
         self.assertEqual(key_setting_for_queue(TOOLS_QUEUE), "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS")
         self.assertEqual(key_setting_for_queue(EXTENSIONS_QUEUE), "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS")
+
+
+class TestPerCallKeys(SmarterTestBase):
+    """Test that each call has a key of its own, stored in Redis for its worker to claim once (issue #1304)."""
+
+    def test_sealed_call_holds_no_plaintext(self):
+        """The sealed call, and its key as Redis stores it, hold neither the call nor the key in the clear."""
+        call = seal_call(TOOLS_QUEUE, CALL, 60)
+        self.addCleanup(discard_call, TOOLS_QUEUE, call)
+        self.assertNotIn("the-credential", call.token)
+        connection = get_redis_connection("default")
+        name = call_key_name(TOOLS_QUEUE, call.call_id)
+        self.assertTrue(name.startswith(f"{CALL_KEY_PREFIX}:{TOOLS_QUEUE}:"))
+        stored = connection.get(name)
+        assert isinstance(stored, bytes)
+        self.assertGreater(connection.ttl(name), 0)
+        self.assertLessEqual(connection.ttl(name), 60)
+        # the stored key is wrapped with the queue's keys: it opens with them, and isn't the call's key itself.
+        key = decrypt_for_queue(TOOLS_QUEUE, stored.decode("ascii"))
+        self.assertEqual(Fernet(key.encode("ascii")).decrypt(call.token.encode("ascii")).decode(), CALL)
+
+    def test_claimed_once(self):
+        """The worker claims a call's key once, which removes it: a second claim fails."""
+        call = seal_call(TOOLS_QUEUE, CALL, 60)
+        call_json, cipher = claim_call(TOOLS_QUEUE, call.call_id, call.token)
+        self.assertEqual(call_json, CALL)
+        self.assertEqual(get_redis_connection("default").exists(call_key_name(TOOLS_QUEUE, call.call_id)), 0)
+        with self.assertRaises(SmarterToolCallKeyClaimedError):
+            claim_call(TOOLS_QUEUE, call.call_id, call.token)
+        # the result is encrypted with the call's key, which the app kept.
+        token = encrypt_result(cipher, '{"value": 1}')
+        self.assertEqual(decrypt_result(call, token), '{"value": 1}')
+
+    def test_each_call_has_its_own_key(self):
+        """One call's key opens neither another call nor its result, and each queue's keys wrap only its own."""
+        first = seal_call(TOOLS_QUEUE, CALL, 60)
+        second = seal_call(TOOLS_QUEUE, CALL, 60)
+        self.addCleanup(discard_call, TOOLS_QUEUE, second)
+        self.assertNotEqual(first.call_id, second.call_id)
+        with self.assertRaises(SmarterToolCallEncryptionError):
+            claim_call(TOOLS_QUEUE, first.call_id, second.token)
+        with self.assertRaises(SmarterToolCallEncryptionError):
+            decrypt_result(second, encrypt_result(first.cipher, CALL))
+        on_extensions = seal_call(EXTENSIONS_QUEUE, CALL, 60)
+        self.addCleanup(discard_call, EXTENSIONS_QUEUE, on_extensions)
+        with self.assertRaises(SmarterToolCallKeyClaimedError):
+            claim_call(TOOLS_QUEUE, on_extensions.call_id, on_extensions.token)
+
+    def test_discarded_call_cannot_be_claimed(self):
+        """A call that the app stopped waiting for can't be claimed."""
+        call = seal_call(TOOLS_QUEUE, CALL, 60)
+        discard_call(TOOLS_QUEUE, call)
+        with self.assertRaises(SmarterToolCallKeyClaimedError):
+            claim_call(TOOLS_QUEUE, call.call_id, call.token)
+
+    def test_seal_without_the_queues_keys(self):
+        """Without its queue's keys, a call isn't sealed, and nothing is stored."""
+        with queue_keys(None, None):
+            with self.assertRaises(SmarterToolCallEncryptionError):
+                seal_call(TOOLS_QUEUE, CALL, 60)
+
+    def test_result_that_is_not_a_token(self):
+        """A result that the call's key doesn't open is a decryption failure."""
+        call = seal_call(TOOLS_QUEUE, CALL, 60)
+        self.addCleanup(discard_call, TOOLS_QUEUE, call)
+        for token in ("ü", CALL):
+            with self.subTest(token=token):
+                with self.assertRaises(SmarterToolCallEncryptionError):
+                    decrypt_result(call, token)
 
 
 class TestValidatedFernetKeys(SmarterTestBase):

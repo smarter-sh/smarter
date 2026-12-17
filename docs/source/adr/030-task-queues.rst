@@ -290,7 +290,8 @@ The security rules, proposed:
    refusal, the other worker's queue among them. docker-compose's Redis
    defines the same user, so the tests check the chart's rules for real.
 9. **What a message carries.** Infrastructure tasks take ids, never data. Only ``run_tool_call`` carries a
-   credential (ADR-038), and it is encrypted, with a key of its queue's (issue #1293). Users' content in operational messages is accepted, as it is in the database, and
+   credential (ADR-038), and it is encrypted, with a key of its own, which its worker claims once from
+   Redis, with ``GETDEL``, the one command its Redis user may run on those keys (issues #1293, #1304). Users' content in operational messages is accepted, as it is in the database, and
    Redis's volume is encrypted at rest, which MariaDB's isn't by default either (see
    :doc:`../smarter-platform/system-administration/security/application`). Messages are JSON, never pickle.
 
