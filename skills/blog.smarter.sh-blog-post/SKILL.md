@@ -218,6 +218,26 @@ The posts are written in the voice of Lawrence McDaniel, Smarter's creator.
   came to light while I was researching this post"). The user called these
   uninteresting and counterproductive, however accurate, and had every one
   removed. State the fact itself.
+- **Never name a source the user hands you.** An article, paper or vendor
+  post that the user gives as a checklist or reference is research, not
+  something to cite. Don't name its author, company or title, don't link it,
+  and don't write "the paper says". Cover its points in your own words, as
+  what the field generally expects ("MCP traffic has traits that set it apart
+  from an ordinary JSON API"). When the user suggests a phrasing, write your
+  own version of it, never theirs word for word. The user had every mention
+  of a source removed from a published post.
+- **A paragraph with more jargon than English is a figure.** When a paragraph
+  is mostly ports, CIDRs, header names, settings, flags or class names, draw
+  it as an SVG illustration instead, and leave a plain-English sentence or two
+  that points the reader to the picture ("the picture shows the three places
+  it is checked"). Keep the exact values in the figure, not in the prose. The
+  user had every jargon-dense paragraph of the MCP security article turned
+  into a figure this way.
+- **Never describe the reader to the reader.** No "I'm writing for readers who
+  know AWS, Kubernetes ...", "you already know ...", or "so the illustrations
+  are denser than usual". When the user names an expert audience, write for it
+  (denser figures, no basics explained) and say nothing about it. The user
+  called such a sentence condescending and had it deleted from a published post.
 - Use headings, not bold lines, as section labels, and blank lines around
   lists. The user's editor flags bold-as-heading (MD036) and lists without
   blank lines (MD032).
@@ -305,8 +325,11 @@ but describe what was exposed, not how to exploit an unpatched deployment.
 - `skills/blog.smarter.sh-blog-post/scripts/check-colons.py ~/desktop/blog-<slug>.md`
   passes (two colons or fewer in the prose), and each one left is there for
   emphasis.
-- Save the post to `~/desktop/blog-<slug>.md`, unless the user names another
-  place. Never save it inside the repository or only in your scratchpad.
+- Save the draft to `~/desktop/blog-<slug>.md` only when the user will publish
+  it themselves. When you publish it (`blog.smarter.sh-publish`), keep the
+  draft in your scratchpad. Never save it inside the repository. Once the post
+  is published, the post on the blog is the only copy: make every later
+  change to the live post, never to a Markdown file.
 - In your reply, list what to review before publishing: estimates and how
   they were made, anything said in the user's voice that they didn't tell you,
   the date, and the question of disclosure.

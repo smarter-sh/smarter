@@ -31,7 +31,6 @@ from smarter.apps.guardrail.models import GuardrailStage as StoredStage
 from smarter.apps.guardrail.services import GuardrailPipeline, GuardrailStage
 from smarter.apps.guardrail.services.charges import charge_guardrail_usage
 from smarter.apps.guardrail.services.strategies.clients import metered_usage
-from smarter.apps.guardrail.services.text_extraction import read_segment
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.contracts import PipelineResult
@@ -39,7 +38,7 @@ from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.lib.manifest.broker import SAMDependents
 from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.manifest.record_locator import console_url
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.messages import content_text, reply, reply_texts, user_message
 
 PromptTarget = Union[LLMClient, Proxy]
 """What a prompt is sent to."""
@@ -54,9 +53,6 @@ NOT_TOOLS = frozenset(
     }
 )
 """The kinds that an LLMClient refers to, but that its model can't use to answer."""
-
-INPUT_PATH = "messages[0].content"
-OUTPUT_PATH = "choices[0].message.content"
 
 
 def target_kind(target: PromptTarget) -> Literal["LLMClient", "Proxy"]:
@@ -232,17 +228,23 @@ def prompt_path(request: HttpRequest, target: PromptTarget) -> PromptPath:
 ###############################################################################
 # Trying a text
 ###############################################################################
-def payload_of(text: str, stage: GuardrailStage) -> SmarterDictType:
+def screen_text(pipeline: GuardrailPipeline, text: str, stage: GuardrailStage) -> tuple[PipelineResult, str]:
     """
-    Return the payload of a text, as the pipeline reads it.
+    Run a pipeline on a text, as the user's message or as the LLM's reply.
 
+    :param pipeline: The pipeline.
     :param text: The text.
-    :param stage: Whether it is a message, or a reply.
-    :returns: A request, or a response.
+    :param stage: Whether it is a message (pre), or a reply (post).
+    :returns: The pipeline's result, and the text as the pipeline left it.
     """
     if stage == GuardrailStage.PRE:
-        return {"messages": [{"role": "user", "content": text}]}
-    return {"choices": [{"index": 0, "message": {"role": "assistant", "content": text}}]}
+        result = pipeline.run_pre([user_message(text)])
+        screened_message = result.messages()[0]
+        screened = content_text(screened_message.get("content"))
+        return result, screened
+    result = pipeline.run_post(reply([text]))
+    screened = reply_texts(result.completion())[0]
+    return result, screened
 
 
 def tried_check(guardrail: Guardrail, result: PipelineResult) -> TriedCheck:
@@ -279,13 +281,11 @@ def run_checks(guardrails: list[Guardrail], tried: TriedText, readable: set[int]
     """
     is_input = tried.stage == "input"
     stage = GuardrailStage.PRE if is_input else GuardrailStage.POST
-    path = INPUT_PATH if is_input else OUTPUT_PATH
     text = tried.text
     checks: list[TriedCheck] = []
     for guardrail in guardrails:
         pipeline = GuardrailPipeline([guardrail], record_events=False)
-        payload = payload_of(text, stage)
-        result = pipeline.run_pre(payload) if is_input else pipeline.run_post(payload)
+        result, text_after = screen_text(pipeline, text, stage)
         check = tried_check(guardrail, result)
         if guardrail.pk in readable:
             check.name = guardrail.name
@@ -294,8 +294,7 @@ def run_checks(guardrails: list[Guardrail], tried: TriedText, readable: set[int]
         checks.append(check)
         if result.blocked:
             return TryResult(stage=tried.stage, checks=checks, is_blocked=True, text=result.fallback_message or "")
-        text_after = read_segment(result.payload, path)
-        if text_after is not None and text_after != text:
+        if text_after != text:
             check.text = text_after
             text = text_after
     return TryResult(stage=tried.stage, checks=checks, is_blocked=False, text=text)

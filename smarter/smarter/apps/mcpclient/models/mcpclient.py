@@ -135,6 +135,20 @@ class MCPClient(MetaDataWithOwnershipModel):
         default=True,
         help_text="Add the MCP server's instructions to the system prompt.",
     )
+    pin_tools = models.BooleanField(
+        default=True,
+        help_text=(
+            "Offer the LLM a tool, and the server's instructions, only in a definition that was approved. A changed "
+            "or new definition waits for approval."
+        ),
+    )
+    trust_next_catalog = models.BooleanField(
+        default=True,
+        help_text=(
+            "Approve the definitions of the next catalog that Smarter reads from the server: true for a new "
+            "MCPClient, and after its connection settings change."
+        ),
+    )
     cache_ttl = models.PositiveIntegerField(
         default=DEFAULT_CACHE_TTL,
         help_text="Seconds to cache the MCP server's tools, instructions and capabilities. 0 disables caching.",
@@ -232,15 +246,25 @@ class MCPClient(MetaDataWithOwnershipModel):
         so they are reset until the refresh that ``post_save`` queues connects to the new one.
         Otherwise the console showed the old server's tools, and none of them were in a new
         ``allowed_tools``.
+
+        Whoever changes the connection settings chooses the server, or the tools, anew, so the
+        definitions of the next catalog are approved on sight (``trust_next_catalog``), as a new
+        MCPClient's are. See :mod:`smarter.apps.mcpclient.pins`.
         """
         if self._connection_changed():
             self.status = MCPConnectionStatus.UNCONFIGURED
             self.tools = []
+            self.trust_next_catalog = True
             for field in self.DISCOVERED_FIELDS:
                 setattr(self, field, None)
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:
-                kwargs["update_fields"] = set(update_fields) | {"status", "tools", *self.DISCOVERED_FIELDS}
+                kwargs["update_fields"] = set(update_fields) | {
+                    "status",
+                    "tools",
+                    "trust_next_catalog",
+                    *self.DISCOVERED_FIELDS,
+                }
         super().save(*args, **kwargs)
 
     @property

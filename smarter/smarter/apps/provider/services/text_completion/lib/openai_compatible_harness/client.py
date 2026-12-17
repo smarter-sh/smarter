@@ -30,7 +30,6 @@ from smarter.apps.prompt.signals import (
     prompt_started,
 )
 from smarter.apps.provider.egress import configure_openai_module
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.budgets import (
     prompt_budget_resources,
 )
@@ -74,6 +73,7 @@ from smarter.common.exceptions import (
 from smarter.lib import logging
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType, required
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -224,7 +224,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         # original form and order.
         self.messages = self.db_message_history  # type: ignore[assignment]
         if self.messages:
-            self.append_message(role=OpenAIMessageKeys.USER_MESSAGE_KEY, content=self.input_text)
+            self.append_message(user_message(self.input_text))
         else:
             # new thread with no history, so we initialize it with the
             # llmclient's system role and introduction, and the client's
@@ -425,7 +425,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         :returns: The response.
         """
         created_time = int(time.time())
-        message = ChatCompletionMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content=content)
+        message = ChatCompletionMessage(role="assistant", content=content)
         choice = Choice(message=message, finish_reason=finish_reason, index=0)
         usage = CompletionUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
         completion = ChatCompletion(
@@ -586,7 +586,6 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         .. seealso::
 
             :class:`_InternalKeys`
-            :class:`OpenAIMessageKeys`
             :class:`PluginBase`
             :class:`ChatCompletion`
             :class:`ChatCompletionMessageToolCall`

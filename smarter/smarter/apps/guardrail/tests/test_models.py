@@ -59,6 +59,11 @@ class TestGuardrailModels(GuardrailTestBase):
         self.assertEqual(g.effective_replacement, "")
         self.assertEqual(g.effective_message, "No.")
         self.assertFalse(g.runs_on("input"))
+        self.assertFalse(Guardrail(stage="both").runs_on("tool"))
+        self.assertTrue(Guardrail(stage="tool").runs_on("tool"))
+        self.assertFalse(Guardrail(stage="tool").runs_on("input"))
+        everywhere = Guardrail(stage="all")
+        self.assertTrue(everywhere.runs_on("input") and everywhere.runs_on("output") and everywhere.runs_on("tool"))
 
     def test_unique_name_per_user_profile(self):
         """Test that a user may not have two Guardrails with the same name."""

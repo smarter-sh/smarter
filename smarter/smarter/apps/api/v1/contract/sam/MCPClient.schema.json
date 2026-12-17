@@ -223,6 +223,12 @@
           "title": "Isactive",
           "type": "boolean"
         },
+        "pinTools": {
+          "default": true,
+          "description": "MCPClient.spec.config.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a definition that was approved. The first definitions that Smarter reads are approved on sight; a tool whose description, schema or hints change later, or a new tool, waits for the owner's approval.",
+          "title": "Pintools",
+          "type": "boolean"
+        },
         "priority": {
           "default": 100,
           "description": "MCPClient.spec.config.priority[int]: the order in which an LLMClient's MCPClients are offered to the LLM. Lower runs first.",

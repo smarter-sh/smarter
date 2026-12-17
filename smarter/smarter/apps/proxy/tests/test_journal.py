@@ -21,10 +21,11 @@ from smarter.lib.journal.context import new_journal_key
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
 from smarter.lib.journal.signals import journal_entry_failed
+from smarter.lib.openai.messages import user_message
 
 from .base_classes import ProxyTestBase, get_test_text
 
-CHAT_BODY = json.dumps({"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}).encode()
+CHAT_BODY = json.dumps({"model": "gpt-6-luna", "messages": [user_message("Hi")]}).encode()
 RESPONSE = {"status": 200, "elapsed": 0.5, "usage": None, "body": {"id": "chatcmpl-1"}}
 
 

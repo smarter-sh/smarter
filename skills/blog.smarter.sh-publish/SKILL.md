@@ -200,7 +200,21 @@ administrative posts in category 4, and never add 4 to an article. Leave the
 publication date to WordPress (now) unless the user asks for another date.
 Then pass `--date`, put the same date in the Markdown's date line, and make the
 post true as of that date: don't cite commits, releases or posts from after
-it. Keep the Markdown source at `~/desktop/blog-<slug>.md`.
+it. Write the draft Markdown in your scratchpad, never on the user's Desktop.
+
+**Once a post is published, the post on the blog is the only source.** Never
+keep, recreate or write to a Markdown copy of a published post. To change it,
+read its block markup, edit that, and save it back to the post:
+
+```bash
+./wp.py get <id> --raw <scratchpad>/<id>.html     # the live block markup
+# edit <scratchpad>/<id>.html, then
+python3 -c 'import sys; from wp import Blog; Blog().request("POST", "posts/" + sys.argv[1], {"content": open(sys.argv[2]).read()})' <id> <scratchpad>/<id>.html
+./wp.py clear-cache
+```
+
+The user was furious when an agent recreated a deleted Markdown file on their
+Desktop to edit a published article.
 
 Post cards show no excerpt. That is snippet 6, "Post cards: hide excerpts", a
 front-end PHP snippet that prints `.entry-card .entry-excerpt { display: none; }`
@@ -302,6 +316,6 @@ which bypasses the cache and shows you a page that visitors don't get.
   forces a new lookup. Check for an `<iframe` on the public page.
 - `.env` is git-ignored. Make sure it stays that way (`git check-ignore .env`),
   and never add the credentials to a skill, a script or a commit.
-- A post on the blog is not the source. If the user edits a post in WordPress
-  and you republish the Markdown with `--id`, their edit is lost. First compare
-  with `wp.py get <id> --raw`.
+- Never republish a published post from Markdown with `--id`. The user may
+  have edited it in WordPress, and their edit would be lost. Edit the live
+  block markup instead (see Conventions).

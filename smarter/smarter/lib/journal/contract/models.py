@@ -88,6 +88,8 @@ SAMJournalApiCommand = Literal[
     "resources",
     "documents",
     "passthrough",
+    "approve",
+    "reject",
 ]
 """A journal entry's ``command``: the choices of ``SAMJournal.command``.
 

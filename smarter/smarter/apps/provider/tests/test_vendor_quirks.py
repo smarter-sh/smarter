@@ -32,12 +32,14 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     completions,
     model_warnings,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import content_of
 from smarter.apps.provider.tests.vendor_profiles import (
     PROFILES,
     accepts_tools,
     simulate,
 )
 from smarter.lib.openai import model_quirks
+from smarter.lib.openai.messages import assistant_message, content_text, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -66,7 +68,7 @@ def completion(model: str) -> ChatCompletion:
             "object": "chat.completion",
             "created": 0,
             "model": model,
-            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "hi"}}],
+            "choices": [{"index": 0, "finish_reason": "stop", "message": assistant_message("hi")}],
         }
     )
 
@@ -143,7 +145,7 @@ class TestVendorQuirks(SmarterTestBase):
         """A request body as the handler builds it."""
         body = {
             "model": model,
-            "messages": [{"role": "user", "content": "hi"}],
+            "messages": [user_message("hi")],
             "temperature": temperature,
             "max_completion_tokens": 64,
         }
@@ -254,7 +256,7 @@ class TestVendorQuirks(SmarterTestBase):
                 vendor = FakeVendor()
                 self.send(vendor, model, CUSTOM_TEMPERATURE, tools=True)
                 self.assertNotIn("tools", vendor.requests[-1])
-                warnings = [call.kwargs["content"] for call in self.append_message.call_args_list]
+                warnings = [content_text(content_of(call.args[0])) for call in self.append_message.call_args_list]
                 self.assertEqual(len(warnings), 1)
                 self.assertIn("defaultModel:", warnings[0])
 

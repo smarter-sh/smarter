@@ -33,6 +33,7 @@
       "message": null,
       "mode": "enforce",
       "model": null,
+      "normalize": true,
       "pattern": null,
       "priority": 10,
       "provider": null,

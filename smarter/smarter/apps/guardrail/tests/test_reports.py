@@ -39,7 +39,7 @@ from smarter.apps.guardrail.tasks import EVENT_RETENTION_DAYS
 from smarter.apps.guardrail.tests.base_classes import (
     FakeGuardrailClient,
     fake_client,
-    input_payload,
+    input_messages,
 )
 from smarter.apps.guardrail.tests.event_fixtures import PROMPT, GuardrailEventsTestBase
 from smarter.apps.llmclient.models import LLMClient
@@ -147,7 +147,7 @@ class TestGuardrailReports(GuardrailEventsTestBase):
     def error(self, guardrail: Guardrail) -> None:
         """Run a guardrail whose LLM provider is unavailable on one of the LLMClient's prompts."""
         with fake_client(FakeGuardrailClient(fail=True)):
-            GuardrailPipeline([guardrail], llmclient=self.llmclient).run_pre(input_payload(PROMPT))
+            GuardrailPipeline([guardrail], llmclient=self.llmclient).run_pre(input_messages(PROMPT))
 
     def test_summary(self):
         """Every guardrail has a row, its counts add up, and the totals are the rows'."""

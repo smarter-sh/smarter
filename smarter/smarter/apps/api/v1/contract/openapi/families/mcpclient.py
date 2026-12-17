@@ -1,4 +1,4 @@
-"""The MCPClients' REST reads, their reconnection, and the call of a tool, under ``/api/v1/mcpclients/``."""
+"""The MCPClients' REST reads, their reconnection, the call of a tool, and their pinned tool definitions, under ``/api/v1/mcpclients/``."""
 
 from smarter_types import SAMKinds
 
@@ -8,19 +8,24 @@ from smarter.apps.api.v1.contract.models import (
     OpenApiParameter,
     OpenApiPathItem,
     OpenApiRequestBody,
+    OpenApiResponse,
     RestApiErrorResponse,
 )
 from smarter.apps.api.v1.contract.openapi.builders import (
     READ_PERMISSION,
     ApiFamily,
+    envelope,
     id_or_hashed_id,
     json_response,
     path_string,
+    ref,
     rest_read,
 )
 from smarter.apps.mcpclient.const import namespace
 from smarter.apps.mcpclient.contract.models import (
     MCPClientApiMCPClient,
+    MCPClientApiPin,
+    MCPClientApiPins,
     MCPClientApiStatus,
     MCPClientApiToolResult,
     MCPClientApiTools,
@@ -30,7 +35,7 @@ MCPCLIENTS = ApiFamily(
     name=namespace,
     resource=SAMKinds.MCP_CLIENT.value,
     urlconf="smarter.apps.mcpclient.api.v1.urls",
-    description="The {plural}' REST reads, their reconnection, and tool calls.",
+    description="The {plural}' REST reads, their reconnection, tool calls, and the approval of changed tool definitions.",
 )
 """The MCPClients' family."""
 
@@ -107,6 +112,65 @@ def mcpclient_paths() -> dict[str, OpenApiPathItem]:
             ),
         },
     )
+    pins = OpenApiOperation(
+        operationId=family.operation_id("pins"),
+        summary=f"{family.a_capitalized}'s pinned tool definitions",
+        description=f"The definitions of the {resource}'s tools, and of its server's instructions, that Smarter has "
+        "read, newest first, each approved, pending or rejected, with the approved definition that a pending one would "
+        f"replace. The LLM is offered only approved definitions. {READ_PERMISSION}",
+        tags=[family.tag],
+        parameters=[
+            mcpclient_id,
+            OpenApiParameter(
+                name="state",
+                in_="query",
+                description="Only the pins in this state.",
+                schema_={"type": "string", "enum": ["approved", "pending", "rejected"]},
+            ),
+        ],
+        responses={
+            "200": json_response("The pins.", MCPClientApiPins.__name__),
+            "default": json_response(
+                f"An error, e.g. 400 for an unknown state, or 404 for {family.a} that the user may not read.",
+                RestApiErrorResponse.__name__,
+            ),
+        },
+    )
+    decision = OpenApiOperation(
+        operationId=family.operation_id("pin_decision"),
+        summary=f"Approve or reject a definition of {family.a}'s tool",
+        description=f"Approve a definition, so that the LLM is offered the tool, or the instructions, in it, or reject "
+        f"it. Only the {resource}'s owner may decide, and the decision is journaled, with the command approve or "
+        "reject.",
+        tags=[family.tag],
+        parameters=[
+            mcpclient_id,
+            OpenApiParameter(
+                name="pin_id", in_="path", required=True, description="The pin's id.", schema_={"type": "integer"}
+            ),
+            OpenApiParameter(
+                name="decision",
+                in_="path",
+                required=True,
+                description="approve or reject.",
+                schema_={"type": "string", "enum": ["approve", "reject"]},
+            ),
+        ],
+        responses={
+            "200": OpenApiResponse(
+                description="The pin, with its decision.",
+                content={
+                    "application/json": OpenApiMediaType(
+                        schema_=envelope(ref(MCPClientApiPin.__name__), "The pin, journaled.")
+                    )
+                },
+            ),
+            "default": json_response(
+                f"An error, e.g. 404 for a pin, or {family.a}, that the user does not own.",
+                RestApiErrorResponse.__name__,
+            ),
+        },
+    )
     return {
         family.path(): OpenApiPathItem(
             get=rest_read(
@@ -136,6 +200,8 @@ def mcpclient_paths() -> dict[str, OpenApiPathItem]:
         family.path("{id}/tools/"): OpenApiPathItem(get=tools),
         family.path("{id}/refresh/"): OpenApiPathItem(post=refresh),
         family.path("{id}/tools/{tool_name}/"): OpenApiPathItem(post=tool_call),
+        family.path("{id}/pins/"): OpenApiPathItem(get=pins),
+        family.path("{id}/pins/{pin_id}/{decision}/"): OpenApiPathItem(post=decision),
     }
 
 

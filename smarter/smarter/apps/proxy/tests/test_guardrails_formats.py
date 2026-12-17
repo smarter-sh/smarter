@@ -13,6 +13,7 @@ from smarter.apps.proxy.guardrails.formats import (
     text_parts,
     vendor_error,
 )
+from smarter.lib.openai.messages import system_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -82,7 +83,7 @@ class TestSegments(SmarterTestBase):
     def test_request_without_user_message(self):
         """A request whose conversation has no user message, or isn't one, has no segments."""
         cases: dict[ApiFamily, SmarterDictType] = {
-            ApiFamily.OPENAI_CHAT: {"messages": [{"role": "system", "content": "Hi"}]},
+            ApiFamily.OPENAI_CHAT: {"messages": [system_message("Hi")]},
             ApiFamily.ANTHROPIC_MESSAGES: {"messages": "not a list"},
             ApiFamily.OPENAI_RESPONSES: {"input": [{"type": "function_call_output", "output": "42"}]},
             ApiFamily.OPENAI_COMPLETIONS: {"prompt": 42},

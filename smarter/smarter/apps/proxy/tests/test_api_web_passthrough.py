@@ -10,9 +10,14 @@ import httpx
 from django.conf import settings
 from django.test import Client, RequestFactory
 from django.urls import reverse
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import JsonValue
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+)
 from smarter.apps.proxy.api.web.passthrough import FORWARDED_HEADERS, forwarded_headers
 from smarter.apps.proxy.api.web.urls import ProxyApiWebReverseNames as Names
 from smarter.apps.proxy.models import Proxy
@@ -20,12 +25,13 @@ from smarter.apps.proxy.services import Usage, configure_transport
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import json, logging
+from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.console_source import console_source
 
 from .base_classes import API_KEY, BASE_URL, ProxyTestBase
 
-CHAT = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}
+CHAT = {"model": "gpt-6-luna", "messages": [user_message("Hi")]}
 PROXY_NAME = "test_web_passthrough_proxy"
 CSRF_MODULE = "smarter.lib.django.middleware.csrf"
 
@@ -257,15 +263,15 @@ def gemini_schema(schema: JsonValue) -> JsonValue:
     return copy
 
 
-def split_messages(body: SmarterDictType) -> tuple[str, list[SmarterDictType]]:
+def split_messages(body: SmarterDictType) -> tuple[str, list[ChatCompletionMessageParam]]:
     """The template's system prompt, and its conversation, starting with the user, as Anthropic and Gemini want it."""
     system_texts = []
-    conversation: list[SmarterDictType] = []
+    conversation: list[ChatCompletionMessageParam] = []
     for message in body.get("messages", []):
-        if message["role"] == "system":
-            system_texts.append(message["content"])
+        if role_of(message) == "system":
+            system_texts.append(content_text(content_of(message)))
             continue
-        if not conversation and message["role"] != "user":
+        if not conversation and role_of(message) != "user":
             continue
         conversation.append(message)
     return "\n\n".join(system_texts), conversation
@@ -283,7 +289,7 @@ def anthropic_request(body: SmarterDictType, model: str) -> SmarterDictType:
         request["system"] = system
     messages = []
     for message in conversation:
-        messages.append({"role": message["role"], "content": message["content"]})
+        messages.append({"role": role_of(message), "content": content_text(content_of(message))})
     request["messages"] = messages
     tools = []
     for tool in body.get("tools") or []:
@@ -305,8 +311,8 @@ def gemini_request(body: SmarterDictType) -> SmarterDictType:
         request["systemInstruction"] = {"parts": [{"text": system}]}
     contents = []
     for message in conversation:
-        role = "model" if message["role"] == "assistant" else "user"
-        contents.append({"role": role, "parts": [{"text": message["content"]}]})
+        role = "model" if role_of(message) == "assistant" else "user"
+        contents.append({"role": role, "parts": [{"text": content_text(content_of(message))}]})
     request["contents"] = contents
     declarations = []
     for tool in body.get("tools") or []:

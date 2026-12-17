@@ -379,9 +379,21 @@ reference implementations.
   not from a DRF serializer's `ReturnDict`. A foreign key is the related row's
   id. A field with `choices` is a `Literal`, plus a test that the `Literal`
   matches the model's choices. See `PromptChatApiOrmModel` and its subclasses.
-- **Third-party shapes** (OpenAI messages, completions, tool calls) are modeled
-  with the fields that the code reads. Allow extra fields only where providers
-  add their own, and say so in the docstring.
+- **A vendor's protocol uses the vendor's own types (ADR-031, rule 4).** Never
+  write an OpenAI message, content part, tool call or completion as a dict
+  literal, read one with a string key, or name its keys with constants: build
+  and read them with the `openai` package's types (the `...Param` TypedDicts for
+  what is sent, `ChatCompletion` and its models for what comes back, its
+  `Literal`s for roles). Use the helpers in `smarter.lib.openai.messages`
+  (`user_message()`, `tool_message()`, `reply()`, `content_text()`,
+  `messages_json()` for a JSON record) and, for a conversation's thread, the
+  `SmarterThreadMessage` type and accessors in
+  `apps/provider/services/text_completion/lib/thread.py` (`role_of()`,
+  `content_of()`, `with_content()`, `note_message()`). Tests too: a raw dict is
+  only for deliberately invalid input, with a comment. When the SDK deprecates
+  a field, mypy finds every use; hand-written JSON just stops working one day.
+  A shape no vendor type covers is a Pydantic model with the fields the code
+  reads, extra fields allowed only where providers add their own.
 - **Transformations are methods** of the model, such as
   `PromptChatApiConfig.public()` and `.to_v1()`, not string-replacing helpers
   that run over dumped dicts.

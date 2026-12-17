@@ -2,20 +2,33 @@
 
 import os
 
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageFunctionToolCallParam,
+)
+from openai.types.chat.chat_completion_message_function_tool_call_param import Function
+
 from smarter.apps.prompt.tests.test_setup import get_test_file
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+    tool_calls_of,
+)
 from smarter.apps.provider.services.text_completion.utils import (
     exception_response_factory,
     get_content_for_role,
-    get_message_history,
-    get_messages_for_role,
     get_request_body,
     http_response_factory,
     pair_tool_messages,
     parse_request,
 )
 from smarter.lib import json
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.messages import (
+    assistant_message,
+    system_message,
+    tool_message,
+    user_message,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import json_object
 
@@ -64,80 +77,69 @@ class TestUtils(SmarterTestBase):
         """Test get_content_for_role."""
         request_body = get_request_body(self.request)
         messages, _ = parse_request(request_body)
-        system_message = get_content_for_role(messages, OpenAIMessageKeys.SYSTEM_MESSAGE_KEY)
-        user_message = get_content_for_role(messages, OpenAIMessageKeys.USER_MESSAGE_KEY)
-        self.assertEqual(system_message, "you always return the integer value 42.")
-        self.assertEqual(user_message, "return the integer value 42.")
-
-    def test_get_message_history(self):
-        """Test get_message_history."""
-        request_body = get_request_body(self.request)
-        messages, _ = parse_request(request_body)
-        message_history = get_message_history(messages)
-        self.assertIsInstance(message_history, list)
-        self.assertEqual(len(message_history), 1)
-        self.assertEqual(message_history[0]["role"], "user")
-        self.assertEqual(message_history[0]["content"], "return the integer value 42.")
-
-    def test_get_messages_for_role(self):
-        """Test get_messages_for_role."""
-        request_body = get_request_body(self.request)
-        messages, _ = parse_request(request_body)
-        message_history = get_message_history(messages)
-        self.assertIsInstance(message_history, list)
-        user_messages = get_messages_for_role(message_history, OpenAIMessageKeys.USER_MESSAGE_KEY)
-        self.assertEqual(len(user_messages), 1)
-        self.assertEqual(user_messages[0], "return the integer value 42.")
+        system_text = get_content_for_role(messages, "system")
+        user_text = get_content_for_role(messages, "user")
+        self.assertEqual(system_text, "you always return the integer value 42.")
+        self.assertEqual(user_text, "return the integer value 42.")
 
 
-def tool_call(call_id: str) -> SmarterDictType:
+def tool_call(call_id: str) -> ChatCompletionMessageFunctionToolCallParam:
     """Return an assistant tool call."""
-    return {"id": call_id, "type": "function", "function": {"name": "example_tool", "arguments": "{}"}}
+    function = Function(name="example_tool", arguments="{}")
+    call = ChatCompletionMessageFunctionToolCallParam(id=call_id, type="function", function=function)
+    return call
+
+
+def tool_calls_message(*call_ids: str) -> ChatCompletionAssistantMessageParam:
+    """Return an assistant message that makes one tool call per id, and says nothing."""
+    calls = [tool_call(call_id) for call_id in call_ids]
+    message = ChatCompletionAssistantMessageParam(role="assistant", content=None, tool_calls=calls)
+    return message
 
 
 class TestPairToolMessages(SmarterTestBase):
     """Test that pair_tool_messages() pairs every tool call with its tool reply, as OpenAI requires."""
 
-    system = {"role": "system", "content": "You are helpful."}
-    user = {"role": "user", "content": "Tell me about Smarter"}
-    reply = {"role": "assistant", "content": "Smarter is a platform."}
+    system = system_message("You are helpful.")
+    user = user_message("Tell me about Smarter")
+    reply = assistant_message("Smarter is a platform.")
 
     def test_paired_thread_is_unchanged(self):
         """Test that a thread whose tool calls are all answered is returned unchanged."""
-        messages: list[SmarterDictType] = [
+        messages: list[SmarterThreadMessage] = [
             self.system,
             self.user,
-            {"role": "assistant", "content": None, "tool_calls": [tool_call("a"), tool_call("b")]},
-            {"role": "tool", "tool_call_id": "a", "content": "A"},
-            {"role": "tool", "tool_call_id": "b", "content": "B"},
+            tool_calls_message("a", "b"),
+            tool_message("A", tool_call_id="a"),
+            tool_message("B", tool_call_id="b"),
             self.reply,
         ]
         self.assertEqual(pair_tool_messages(messages), messages)
 
     def test_orphan_tool_message_is_removed(self):
         """Test that a tool reply without its assistant tool call, as the chat window sends it, is removed."""
-        messages = [self.system, self.user, {"role": "tool", "tool_call_id": "a", "content": "A"}, self.reply]
+        messages: list[SmarterThreadMessage] = [self.system, self.user, tool_message("A", tool_call_id="a"), self.reply]
         self.assertEqual(pair_tool_messages(messages), [self.system, self.user, self.reply])
 
     def test_unanswered_tool_call_is_removed(self):
         """Test that a tool call without a reply is removed, and that the assistant message stays valid."""
-        partly: SmarterDictType = {"role": "assistant", "content": None, "tool_calls": [tool_call("a"), tool_call("b")]}
-        answer = {"role": "tool", "tool_call_id": "a", "content": "A"}
+        partly = tool_calls_message("a", "b")
+        answer = tool_message("A", tool_call_id="a")
         retval = pair_tool_messages([self.user, partly, answer])
-        self.assertEqual([call["id"] for call in retval[1]["tool_calls"]], ["a"])
+        self.assertEqual([call["id"] for call in tool_calls_of(retval[1])], ["a"])
         self.assertEqual(retval[2], answer)
-        self.assertEqual(len(partly["tool_calls"]), 2, "the caller's message must not be modified")
+        self.assertEqual(len(tool_calls_of(partly)), 2, "the caller's message must not be modified")
 
-        unanswered = {"role": "assistant", "content": None, "tool_calls": [tool_call("a")]}
+        unanswered = tool_calls_message("a")
         retval = pair_tool_messages([self.user, unanswered, self.user])
         self.assertNotIn("tool_calls", retval[1])
-        self.assertEqual(retval[1]["content"], "")
+        self.assertEqual(content_of(retval[1]), "")
 
     def test_reply_to_another_call_is_removed(self):
         """Test that a tool reply that answers no tool call of the preceding assistant message is removed."""
-        messages: list[SmarterDictType] = [
-            {"role": "assistant", "content": None, "tool_calls": [tool_call("a")]},
-            {"role": "tool", "tool_call_id": "a", "content": "A"},
-            {"role": "tool", "tool_call_id": "z", "content": "Z"},
+        messages: list[SmarterThreadMessage] = [
+            tool_calls_message("a"),
+            tool_message("A", tool_call_id="a"),
+            tool_message("Z", tool_call_id="z"),
         ]
         self.assertEqual(pair_tool_messages(messages), messages[:2])

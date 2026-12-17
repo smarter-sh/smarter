@@ -17,12 +17,17 @@ class SAMGuardrailStage(SmarterEnumAbstract):
 
     - ``input``: on the user's message, before it is sent to the LLM.
     - ``output``: on the LLM's reply, before it is returned to the user.
-    - ``both``: on both.
+    - ``tool``: on what a tool returns (an MCP server, an extension, a plugin, a vector search),
+      before it is added to the conversation that the LLM reads.
+    - ``both``: on input and output.
+    - ``all``: on input, output and tool.
     """
 
     INPUT = "input"
     OUTPUT = "output"
+    TOOL = "tool"
     BOTH = "both"
+    ALL = "all"
 
 
 class SAMGuardrailCategory(SmarterEnumAbstract):

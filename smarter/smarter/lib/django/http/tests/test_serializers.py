@@ -16,6 +16,7 @@ from smarter.lib.django.http.serializers import (
     redact_body,
     serialize_body,
 )
+from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -133,8 +134,8 @@ class TestSerializeBody(SmarterTestBase):
             "model": "gpt-4o-mini",
             "max_tokens": 256,
             "messages": [
-                {"role": "system", "content": "You are helpful."},
-                {"role": "user", "content": "What's the weather in San Francisco?"},
+                system_message("You are helpful."),
+                user_message("What's the weather in San Francisco?"),
             ],
         }
         request = self.request(json.dumps(body).encode("utf-8"))

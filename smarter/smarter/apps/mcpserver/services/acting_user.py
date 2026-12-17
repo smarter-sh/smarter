@@ -165,6 +165,31 @@ def is_staff_endpoint_url(url: Optional[str]) -> bool:
     return candidate_path == expected_path
 
 
+def is_platform_endpoint_url(url: Optional[str]) -> bool:
+    """
+    Return whether a url is one of this platform's own MCPServer endpoints, whose tools come with Smarter itself.
+
+    The scheme, host and port must match :func:`staff_endpoint_url`'s, and the path must be under the same parent,
+    e.g. ``/api/v1/mcp/``.
+
+    :param url: An MCPClient's endpoint url.
+    :returns: True if the url is one of this platform's MCPServer endpoints.
+    """
+    if not url:
+        return False
+    candidate = urlparse(url)
+    expected = urlparse(staff_endpoint_url())
+    if candidate.scheme.lower() != expected.scheme.lower():
+        return False
+    if candidate.netloc.lower() != expected.netloc.lower():
+        return False
+    staff_path = expected.path.rstrip("/")
+    parent_path = staff_path.rsplit("/", 1)[0]
+    expected_parent = parent_path + "/"
+    is_under_parent = candidate.path.startswith(expected_parent)
+    return is_under_parent
+
+
 def sign_acting_user(user: Optional[User]) -> str:
     """
     Return the signed value of :data:`ACTING_USER_HEADER` for a user.
