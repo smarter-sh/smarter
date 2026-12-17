@@ -3389,10 +3389,11 @@
         "properties": {
           "stage": {
             "default": "input",
-            "description": "Whether the text is the user's message (input) or the LLM's reply (output).",
+            "description": "Whether the text is the user's message (input), the LLM's reply (output) or a tool's result (tool).",
             "enum": [
               "input",
-              "output"
+              "output",
+              "tool"
             ],
             "title": "Stage",
             "type": "string"
@@ -3474,7 +3475,8 @@
           "stage": {
             "enum": [
               "input",
-              "output"
+              "output",
+              "tool"
             ],
             "title": "Stage",
             "type": "string"
@@ -3700,7 +3702,9 @@
             "enum": [
               "input",
               "output",
-              "both"
+              "tool",
+              "both",
+              "all"
             ],
             "title": "Stage",
             "type": "string"
@@ -4041,7 +4045,9 @@
             "enum": [
               "input",
               "output",
-              "both"
+              "tool",
+              "both",
+              "all"
             ],
             "title": "Stage",
             "type": "string"
@@ -7063,6 +7069,11 @@
             "title": "Name",
             "type": "string"
           },
+          "pinTools": {
+            "description": "Whether the LLM is offered only approved definitions of the tools and instructions.",
+            "title": "Pintools",
+            "type": "boolean"
+          },
           "priority": {
             "description": "The order of an LLMClient's MCPClients. Lower runs first.",
             "minimum": 0,
@@ -7185,6 +7196,11 @@
             "description": "The MCP transport.",
             "title": "Transport"
           },
+          "trustNextCatalog": {
+            "description": "Whether the definitions of the next catalog read from the server are approved on sight: true for a new MCPClient, and after its connection settings change.",
+            "title": "Trustnextcatalog",
+            "type": "boolean"
+          },
           "updatedAt": {
             "anyOf": [
               {
@@ -7229,12 +7245,167 @@
           "authType",
           "apiKeyHeader",
           "includeInstructions",
+          "pinTools",
+          "trustNextCatalog",
           "cacheTtl",
           "isActive",
           "status",
           "priority"
         ],
         "title": "MCPClientApiMCPClient",
+        "type": "object"
+      },
+      "MCPClientApiPin": {
+        "additionalProperties": false,
+        "description": "One definition of an MCP server's tool, or of its instructions, and whether the LLM may be offered it.",
+        "properties": {
+          "createdAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When Smarter first read the definition.",
+            "title": "Createdat"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it was approved or rejected.",
+            "title": "Decidedat"
+          },
+          "decidedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The username of who approved or rejected it, or null if it was approved on first sight.",
+            "title": "Decidedby"
+          },
+          "definition": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "What the server said, as the LLM would read it.",
+            "title": "Definition",
+            "type": "object"
+          },
+          "fingerprint": {
+            "description": "The SHA-256 of the definition's canonical JSON.",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "id": {
+            "description": "The pin's id, which approve and reject take.",
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "What the definition is of: a tool, or the instructions.",
+            "enum": [
+              "tool",
+              "instructions"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "The tool's name, as the server reports it. Empty for instructions.",
+            "title": "Name",
+            "type": "string"
+          },
+          "previousDefinition": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The newest other approved definition of the same tool or instructions, to compare with.",
+            "title": "Previousdefinition"
+          },
+          "state": {
+            "description": "approved, pending (awaits a decision) or rejected.",
+            "enum": [
+              "approved",
+              "pending",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "fingerprint",
+          "definition",
+          "state"
+        ],
+        "title": "MCPClientApiPin",
+        "type": "object"
+      },
+      "MCPClientApiPins": {
+        "additionalProperties": false,
+        "description": "An MCPClient's pinned definitions: the approved ones, and those that await a decision or were rejected.",
+        "properties": {
+          "name": {
+            "description": "The MCPClient's name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "pending": {
+            "description": "How many definitions await a decision.",
+            "minimum": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "pinTools": {
+            "description": "Whether the LLM is offered only approved definitions. If false, nothing is pinned.",
+            "title": "Pintools",
+            "type": "boolean"
+          },
+          "pins": {
+            "description": "The pins, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/MCPClientApiPin"
+            },
+            "title": "Pins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "pinTools",
+          "pending",
+          "pins"
+        ],
+        "title": "MCPClientApiPins",
         "type": "object"
       },
       "MCPClientApiStatus": {
@@ -13877,6 +14048,12 @@
             "description": "Guardrail.spec.config.model[str]: the model of the semantic, moderation and llm_judge strategies.",
             "title": "Model"
           },
+          "normalize": {
+            "default": true,
+            "description": "Guardrail.spec.config.normalize[bool]: whether the regex, keyword and detector strategies also match the text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded. Defaults to true.",
+            "title": "Normalize",
+            "type": "boolean"
+          },
           "pattern": {
             "anyOf": [
               {
@@ -13947,11 +14124,13 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'both'].",
+            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all'].",
             "enum": [
               "input",
               "output",
-              "both"
+              "tool",
+              "both",
+              "all"
             ],
             "title": "Stage",
             "type": "string"
@@ -14201,7 +14380,9 @@
               "whoami",
               "resources",
               "documents",
-              "passthrough"
+              "passthrough",
+              "approve",
+              "reject"
             ],
             "title": "Command",
             "type": "string"
@@ -14322,7 +14503,9 @@
               "whoami",
               "resources",
               "documents",
-              "passthrough"
+              "passthrough",
+              "approve",
+              "reject"
             ],
             "title": "Command",
             "type": "string"
@@ -17546,6 +17729,12 @@
             "default": true,
             "description": "MCPClient.spec.config.isActive[bool]: whether LLMClients use this MCPClient.",
             "title": "Isactive",
+            "type": "boolean"
+          },
+          "pinTools": {
+            "default": true,
+            "description": "MCPClient.spec.config.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a definition that was approved. The first definitions that Smarter reads are approved on sight; a tool whose description, schema or hints change later, or a new tool, waits for the owner's approval.",
+            "title": "Pintools",
             "type": "boolean"
           },
           "priority": {
@@ -27295,6 +27484,148 @@
         ]
       }
     },
+    "/mcpclients/{id}/pins/": {
+      "get": {
+        "description": "The definitions of the MCPClient's tools, and of its server's instructions, that Smarter has read, newest first, each approved, pending or rejected, with the approved definition that a pending one would replace. The LLM is offered only approved definitions. Requires an api key. The response includes only what the user may read: their account's resources, and the platform's built-in ones.",
+        "operationId": "mcpclient_pins",
+        "parameters": [
+          {
+            "description": "The MCPClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the pins in this state.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "approved",
+                "pending",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPClientApiPins"
+                }
+              }
+            },
+            "description": "The pins."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an unknown state, or 404 for an MCPClient that the user may not read."
+          }
+        },
+        "summary": "An MCPClient's pinned tool definitions",
+        "tags": [
+          "mcpclients"
+        ]
+      }
+    },
+    "/mcpclients/{id}/pins/{pin_id}/{decision}/": {
+      "post": {
+        "description": "Approve a definition, so that the LLM is offered the tool, or the instructions, in it, or reject it. Only the MCPClient's owner may decide, and the decision is journaled, with the command approve or reject.",
+        "operationId": "mcpclient_pin_decision",
+        "parameters": [
+          {
+            "description": "The MCPClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The pin's id.",
+            "in": "path",
+            "name": "pin_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "approve or reject.",
+            "in": "path",
+            "name": "decision",
+            "required": true,
+            "schema": {
+              "enum": [
+                "approve",
+                "reject"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SAMJournalApiEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/MCPClientApiPin"
+                        },
+                        "message": {
+                          "description": "A human-readable summary of the result.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ],
+                  "description": "The pin, journaled."
+                }
+              }
+            },
+            "description": "The pin, with its decision."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a pin, or an MCPClient, that the user does not own."
+          }
+        },
+        "summary": "Approve or reject a definition of an MCPClient's tool",
+        "tags": [
+          "mcpclients"
+        ]
+      }
+    },
     "/mcpclients/{id}/refresh/": {
       "post": {
         "description": "Reconnect to the MCPClient's server, refresh its catalog, and return its connection status. Only the MCPClient's owner may reconnect it.",
@@ -29053,7 +29384,7 @@
       "name": "secrets"
     },
     {
-      "description": "The MCPClients' REST reads, their reconnection, and tool calls.",
+      "description": "The MCPClients' REST reads, their reconnection, tool calls, and the approval of changed tool definitions.",
       "name": "mcpclients"
     },
     {

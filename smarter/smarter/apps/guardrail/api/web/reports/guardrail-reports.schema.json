@@ -242,7 +242,9 @@
           "enum": [
             "input",
             "output",
-            "both"
+            "tool",
+            "both",
+            "all"
           ],
           "title": "Stage",
           "type": "string"
@@ -824,7 +826,9 @@
           "enum": [
             "input",
             "output",
-            "both"
+            "tool",
+            "both",
+            "all"
           ],
           "title": "Stage",
           "type": "string"
@@ -1094,7 +1098,9 @@
           "enum": [
             "input",
             "output",
-            "both"
+            "tool",
+            "both",
+            "all"
           ],
           "title": "Stage",
           "type": "string"

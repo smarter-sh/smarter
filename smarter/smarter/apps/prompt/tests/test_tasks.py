@@ -30,9 +30,11 @@ from smarter.apps.prompt.tasks.history import (
     create_prompt_tool_call_history,
     purge_prompt_history,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import content_of
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.django.models import TimestampedModel
+from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.typing import SmarterDictType
 
 MISSING_ID = 999999999
@@ -70,13 +72,13 @@ class TestPromptTasks(TestAccountMixin):
         super().tearDownClass()
 
     def test_create_prompt_history(self):
-        create_prompt_history(self.prompt.id, {"q": 1}, {"a": 2}, [{"role": "user", "content": "hi"}])
+        create_prompt_history(self.prompt.id, {"q": 1}, {"a": 2}, [user_message("hi")])
         history = PromptHistory.objects.filter(prompt=self.prompt).latest("id")
         self.addCleanup(history.delete)
         self.assertEqual(history.request, {"q": 1})
         self.assertEqual(history.response, {"a": 2})
         assert history.messages is not None
-        self.assertEqual(history.messages[0]["content"], "hi")
+        self.assertEqual(content_text(content_of(history.messages[0])), "hi")
 
     def test_create_prompt_history_unknown_prompt(self):
         before = PromptHistory.objects.count()

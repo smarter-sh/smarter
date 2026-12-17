@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 from smarter.apps.llmclient import receivers
 from smarter.apps.llmclient.tasks import queue
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
@@ -142,7 +143,7 @@ class TestLLMClientReceivers(TestLLMClientQueuedTasksMixin):
     def test_chat_requests_log_no_prompt_or_session_key(self):
         """Test that a chat request's prompt is logged at DEBUG only, and its session key only masked."""
         session_key = "77846410f51045319bd666642e325c05a7d28696407aadcfb0704827c686ad34"
-        request_data = {"session_key": session_key, "messages": [{"role": "user", "content": "a private question"}]}
+        request_data = {"session_key": session_key, "messages": [user_message("a private question")]}
         with patch.object(receivers, "logger") as logger:
             receivers.handle_pre_create_llmclient_request(sender=None, llmclient_id=1, request_data=request_data)
             receivers.handle_post_create_llmclient_request(sender=None, llmclient_id=1, request_data=request_data)

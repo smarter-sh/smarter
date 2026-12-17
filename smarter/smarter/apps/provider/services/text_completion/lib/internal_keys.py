@@ -24,6 +24,8 @@ class _InternalKeys:
     SMARTER_EXTENSION_KEY = SMARTER_SYSTEM_KEY_PREFIX + "extension"
     SMARTER_VECTORSEARCH_KEY = SMARTER_SYSTEM_KEY_PREFIX + "vectorsearch"
     SMARTER_IS_NEW = SMARTER_SYSTEM_KEY_PREFIX + "is_new"
+    SMARTER_RESPONSE_KEY = "smarter"
+    """A chat completion's Smarter section: the conversation's new messages, plugins and tools."""
 
 
 __all__ = ["_InternalKeys"]

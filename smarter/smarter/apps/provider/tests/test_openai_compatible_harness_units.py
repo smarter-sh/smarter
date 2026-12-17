@@ -1,7 +1,6 @@
 """Unit tests of OpenAICompatibleHarness's error formatting, budget refusals, MCP tools and guard clauses, on a client without its handler state."""
 
 from collections import defaultdict
-from typing import cast
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import httpx
@@ -28,10 +27,23 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     tool_calls,
     toolkits,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+    marked,
+    note_message,
+    role_of,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.messages import (
+    assistant_message,
+    content_text,
+    system_message,
+    tool_message,
+    user_message,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 PLUGIN_PREFIX = smarter_settings.function_calling_identifier_prefix
@@ -46,7 +58,7 @@ def chat_completion(content: str) -> ChatCompletion:
             "created": 0,
             "model": "gpt-test",
             "choices": [
-                {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}},
+                {"index": 0, "finish_reason": "stop", "message": assistant_message(content)},
             ],
         }
     )
@@ -59,7 +71,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         super().setUp()
         self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         self.client._base_url = "https://api.example.com/v1/"
-        self.client._messages = [{"role": "system", "content": "You are a test."}]
+        self.client._messages = [system_message("You are a test.")]
         self.client.mcp_toolkit = None
         self.client.tools = None
         # the handler sets available_functions to None until it has functions, though it is annotated as a dict.
@@ -72,7 +84,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
     def appended(self) -> list[str]:
         contents = []
         for call in self.append_message.call_args_list:
-            content = call.kwargs.get("content")
+            content = content_text(content_of(call.args[0]))
             assert isinstance(content, str), content
             contents.append(content)
         return contents
@@ -86,7 +98,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         with patch.object(request_response, "smarter_settings", MagicMock(debug_mode=False)):
             self.client.append_openai_error_response(response, e=ValueError("bad"))
         self.assertEqual(self.appended(), ["The LLM provider rejected the request: bad request"])
-        role = self.append_message.call_args.kwargs["role"]
+        role = role_of(self.append_message.call_args.args[0])
         self.assertEqual(role, "smarter_error")
 
     def test_error_response_in_debug_mode_has_details(self):
@@ -99,7 +111,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         self.assertIn("raised the following ValueError exception", details)
         self.assertIn('"message": "bad request"', details)
         self.assertIn("Python Stack trace", details)
-        role = self.append_message.call_args.kwargs["role"]
+        role = role_of(self.append_message.call_args.args[0])
         self.assertEqual(role, "smarter")
 
     def test_error_response_with_an_object_without_a_message(self):
@@ -396,7 +408,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         self.assertIn("mcp_weather", self.client.available_functions)
         messages = self.client.messages
         assert messages is not None
-        self.assertEqual(messages[0]["content"], "You are a test.\n\nUse the weather server.")
+        self.assertEqual(content_text(content_of(messages[0])), "You are a test.\n\nUse the weather server.")
         appended = self.appended()
         self.assertTrue(any("weather_server" in content for content in appended))
         self.assertTrue(any("down_server" in content for content in appended))
@@ -409,42 +421,44 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             self.handle_mcp_clients(toolkit)
         messages = self.client.messages
         assert messages is not None
-        self.assertEqual(messages[0]["content"], f"You are a test.\n\n{toolkit.system_prompt.return_value}")
+        self.assertEqual(
+            content_text(content_of(messages[0])), f"You are a test.\n\n{toolkit.system_prompt.return_value}"
+        )
 
     def test_mcp_instructions_replace_a_system_prompt_of_only_instructions(self):
         """A system message that holds only earlier instructions is replaced by the current ones."""
         toolkit = self.mcp_toolkit()
         toolkit.system_prompt.return_value = f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: new.'
         self.client._messages = [
-            {"role": "system", "content": f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'},
-            {"role": "user", "content": "hi"},
+            system_message(f'{toolkits.MCP_INSTRUCTIONS_PREFIX}weather" MCP server: old.'),
+            user_message("hi"),
         ]
         self.handle_mcp_clients(toolkit)
         messages = self.client.messages
         assert messages is not None
-        self.assertEqual(messages[0]["content"], toolkit.system_prompt.return_value)
+        self.assertEqual(content_text(content_of(messages[0])), toolkit.system_prompt.return_value)
 
     def test_long_history_is_capped_in_the_request(self):
         """The request leaves out the oldest turns of a long thread; the history keeps them."""
         self.client.iteration = 1
         self.client._messages = [
-            {"role": "system", "content": "You are a test."},
-            {"role": "user", "content": "x" * module.MAX_HISTORY_CHARACTERS},
-            {"role": "assistant", "content": "old answer"},
-            {"role": "user", "content": "latest"},
+            system_message("You are a test."),
+            user_message("x" * module.MAX_HISTORY_CHARACTERS),
+            assistant_message("old answer"),
+            user_message("latest"),
         ]
         messages = self.client.openai_messages
-        self.assertEqual([m["role"] for m in messages], ["system", "user"])
-        self.assertEqual(messages[1]["content"], "latest")
+        self.assertEqual([role_of(m) for m in messages], ["system", "user"])
+        self.assertEqual(content_text(content_of(messages[1])), "latest")
         self.assertEqual(len(self.client._messages), 4)
 
     def test_mcp_instructions_without_a_system_prompt(self):
         """Without a system message, the instructions become one."""
-        self.client._messages = [{"role": "user", "content": "hi"}]
+        self.client._messages = [user_message("hi")]
         self.handle_mcp_clients(self.mcp_toolkit())
         messages = self.client.messages
         assert messages is not None
-        self.assertEqual(messages[0], {"role": "system", "content": "Use the weather server."})
+        self.assertEqual(messages[0], system_message("Use the weather server."))
 
     def test_no_mcp_clients(self):
         """Without MCP clients, or without a prompt, there's no toolkit."""
@@ -461,7 +475,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         """New_messages is empty without messages, and falls back to every message when the flag is missing."""
         self.client._messages = None
         self.assertEqual(self.client.new_messages, [])
-        self.client._messages = [{"role": "user", "content": "hi"}]
+        self.client._messages = [user_message("hi")]
         self.assertEqual(self.client.new_messages, self.client._messages)
 
     def test_process_tool_call_errors(self):
@@ -507,53 +521,52 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
     def test_markdown_instructions_are_added_to_the_system_prompt(self):
         """The request's system prompt says that responses may use Markdown, without changing the history."""
         self.client.iteration = 1
-        history: list[SmarterDictType] = [
-            {"role": "system", "content": "You are a test.", "smarter_is_new": False},
-            {"role": "user", "content": "hello", "smarter_is_new": True},
+        history: list[SmarterThreadMessage] = [
+            marked(system_message("You are a test."), False),
+            marked(user_message("hello"), True),
         ]
-        # the messages hold flags as well as text, though _messages is annotated as list[dict[str, str]].
-        self.client._messages = cast(list[dict[str, str]], history)
+        self.client._messages = history
         messages = self.client.openai_messages
-        self.assertEqual(messages[0]["content"], f"You are a test.\n\n{module.MARKDOWN_SYSTEM_PROMPT}")
-        self.assertEqual(messages[1], {"role": "user", "content": "hello"})
-        self.assertEqual(history[0]["content"], "You are a test.")
+        self.assertEqual(content_text(content_of(messages[0])), f"You are a test.\n\n{module.MARKDOWN_SYSTEM_PROMPT}")
+        self.assertEqual(messages[1], user_message("hello"))
+        self.assertEqual(content_of(history[0]), "You are a test.")
 
     def test_markdown_instructions_without_a_system_prompt(self):
         """A thread without a system prompt gets one, with the Markdown instructions."""
-        messages = OpenAICompatibleHarness.add_markdown_system_prompt([{"role": "user", "content": "hello"}])
-        self.assertEqual(messages[0], {"role": "system", "content": module.MARKDOWN_SYSTEM_PROMPT})
+        messages = OpenAICompatibleHarness.add_markdown_system_prompt([user_message("hello")])
+        self.assertEqual(messages[0], system_message(module.MARKDOWN_SYSTEM_PROMPT))
         self.assertEqual(len(messages), 2)
 
     def test_markdown_instructions_are_added_once(self):
         """A system prompt that already has the Markdown instructions is unchanged."""
-        messages = [{"role": "system", "content": module.MARKDOWN_SYSTEM_PROMPT}]
+        messages: list[SmarterThreadMessage] = [system_message(module.MARKDOWN_SYSTEM_PROMPT)]
         self.assertEqual(OpenAICompatibleHarness.add_markdown_system_prompt(messages), messages)
 
     def test_provider_messages_leave_out_smarter_content(self):
         """Smarter's own messages and fields are never sent to the LLM provider."""
         messages = [
-            {"role": "system", "content": "You are a test.", "smarter_is_new": False},
-            {"role": "smarter", "content": "Prompt configuration: ...", "smarter_is_new": False},
-            {"role": "user", "content": "hello", "smarter_is_new": False},
-            {"role": "smarter_error", "content": "it failed", "smarter_is_new": True},
-            {"role": "assistant", "content": "hi", "smarter_is_new": True},
+            marked(system_message("You are a test."), False),
+            marked(note_message("Prompt configuration: ..."), False),
+            marked(user_message("hello"), False),
+            marked(note_message("it failed", role="smarter_error"), True),
+            marked(assistant_message("hi"), True),
         ]
         result = module.provider_messages(messages)
-        self.assertEqual([message["role"] for message in result], ["system", "user", "assistant"])
+        self.assertEqual([role_of(message) for message in result], ["system", "user", "assistant"])
         self.assertNotIn("smarter_is_new", str(result))
-        self.assertIn(module.MARKDOWN_SYSTEM_PROMPT, result[0]["content"])
+        self.assertIn(module.MARKDOWN_SYSTEM_PROMPT, content_text(content_of(result[0])))
         # the history is unchanged
-        self.assertEqual(messages[0]["content"], "You are a test.")
+        self.assertEqual(content_text(content_of(messages[0])), "You are a test.")
         self.assertIn("smarter_is_new", messages[2])
 
     def test_provider_messages_pair_tool_calls(self):
         """A tool reply without its tool call is left out, as OpenAI requires."""
-        messages = [
-            {"role": "user", "content": "hello"},
-            {"role": "tool", "content": "orphan", "tool_call_id": "call_1"},
+        messages: list[SmarterThreadMessage] = [
+            user_message("hello"),
+            tool_message("orphan", tool_call_id="call_1"),
         ]
         result = module.provider_messages(messages)
-        self.assertEqual([message["role"] for message in result], ["system", "user"])
+        self.assertEqual([role_of(message) for message in result], ["system", "user"])
 
     def test_messages_must_be_a_list(self):
         """The request messages need a message list."""
@@ -734,7 +747,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         self.assertEqual(
             serialized["smarter_extension"], {"id": 3, "slug": "calculator", "version": "1.0.0", "tool": "calculator"}
         )
-        self.assertEqual(self.append_message.call_args.kwargs["content"], json.dumps({"result": 2}))
+        self.assertEqual(content_text(content_of(self.append_message.call_args.args[0])), json.dumps({"result": 2}))
 
     def test_extension_tool_call_is_charged_to_its_extension(self):
         """An extension tool's call is charged to its Extension, as an MCPClient's is, for its usage reports."""
@@ -750,7 +763,7 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         function = MagicMock()
         self.process("calculator", function=function, refusal="over budget")
         function.assert_not_called()
-        self.assertEqual(self.append_message.call_args.kwargs["content"], "over budget")
+        self.assertEqual(content_text(content_of(self.append_message.call_args.args[0])), "over budget")
 
     def test_tool_signals_carry_the_tool_display_name(self):
         """The tool signals of a tool call carry its display name, for progress messages."""
@@ -903,8 +916,8 @@ class TestChatProviderBaseUnits(SmarterTestBase):
             with self.subTest(expected=expected):
                 patch.stopall()
                 self.patch_properties(prompt=prompt)
-                messages = self.client.get_message_thread({"messages": [{"role": "user", "content": "hi"}]})
-                system_role = messages[0]["content"]
-                self.assertEqual(messages[0]["role"], "system")
+                messages = self.client.get_message_thread({"messages": [user_message("hi")]})
+                system_role = content_text(content_of(messages[0]))
+                self.assertEqual(role_of(messages[0]), "system")
                 self.assertEqual(system_role.count("The current date/time is"), 1)
                 self.assertTrue(system_role.endswith(expected))

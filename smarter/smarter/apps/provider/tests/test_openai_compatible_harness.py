@@ -33,8 +33,13 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     completions as module,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+)
 from smarter.lib import json
 from smarter.lib.openai import model_quirks
+from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.openai.model_quirks import REASONING_EFFORT_NONE
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -108,7 +113,7 @@ class TestCreateFirstCompletion(SmarterTestBase):
 
     def kwargs(self, model: str, tools: bool = True) -> SmarterDictType:
         self.client.model = model
-        kwargs = {"model": model, "messages": [{"role": "user", "content": "hi"}]}
+        kwargs = {"model": model, "messages": [user_message("hi")]}
         if tools:
             kwargs["tools"] = TOOLS
         return kwargs
@@ -194,7 +199,7 @@ class TestCreateFirstCompletion(SmarterTestBase):
         self.assertNotIn(UNKNOWN_MODEL, module.TOOLS_REQUIRE_NO_REASONING_MODELS)
         self.assertIn(UNKNOWN_MODEL, module.TOOLS_UNSUPPORTED_MODELS)
         self.append_message.assert_called_once()
-        notice = self.append_message.call_args.kwargs["content"]
+        notice = content_text(content_of(self.append_message.call_args.args[0]))
         self.assertIn(UNKNOWN_MODEL, notice)
         self.assertIn("get_current_weather", notice)
 
@@ -302,7 +307,7 @@ class TestCreateCompletion(SmarterTestBase):
 
     def kwargs(self, model: str, reasoning_effort: bool = False) -> SmarterDictType:
         self.client.model = model
-        kwargs = {"model": model, "messages": [{"role": "user", "content": "hi"}], "temperature": 0.2}
+        kwargs = {"model": model, "messages": [user_message("hi")], "temperature": 0.2}
         if reasoning_effort:
             kwargs["reasoning_effort"] = REASONING_EFFORT_NONE
         return kwargs
@@ -426,7 +431,7 @@ class TestHandlerProviderErrors(TestAccountMixin, TestAccountQueuedTasksMixin, T
         """Test that a 404 from OpenAI is returned as a 404, with OpenAI's message, for the LLMClient's model."""
         data = {
             "session_key": self.prompt.session_key,
-            "messages": [{"role": "user", "content": "Hello"}],
+            "messages": [user_message("Hello")],
         }
         with patch(CREATE_PATCH, side_effect=model_not_found("gpt-nonexistent-9000")) as create:
             response = self.provider().harness(self.user_profile, self.prompt, data)
@@ -450,7 +455,7 @@ class TestHandlePluginSelected(SmarterTestBase):
         client.model = "llmclient-model"
         client.temperature = 0.3
         client.max_completion_tokens = 1000
-        client.messages = [{"role": "user", "content": "hi"}]
+        client.messages = [user_message("hi")]
         client.tools = None
         client.available_functions = {}
         plugin = MagicMock()
@@ -537,10 +542,10 @@ class TestModelWarnings(SmarterTestBase):
 
     def kwargs(self, model: str) -> SmarterDictType:
         self.client.model = model
-        return {"model": model, "messages": [{"role": "user", "content": "hi"}], "temperature": 0.2}
+        return {"model": model, "messages": [user_message("hi")], "temperature": 0.2}
 
     def warnings(self) -> list[str]:
-        return [call.kwargs["content"] for call in self.append_message.call_args_list]
+        return [content_text(content_of(call.args[0])) for call in self.append_message.call_args_list]
 
     def test_known_model_warns_about_the_llmclients_temperature(self):
         with patch(CREATE_PATCH):
@@ -550,7 +555,7 @@ class TestModelWarnings(SmarterTestBase):
         self.assertIn("defaultTemperature: 0.2", warnings[0])
         self.assertIn("defaultTemperature: 1.0", warnings[0])
         self.assertIn("defaultReasoningEffort: none", warnings[0])
-        role = self.append_message.call_args.kwargs["role"]
+        role = role_of(self.append_message.call_args.args[0])
         self.assertEqual(role, "smarter")
 
     def test_rejected_temperature_warns(self):

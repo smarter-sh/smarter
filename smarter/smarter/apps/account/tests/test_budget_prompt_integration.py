@@ -29,6 +29,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 )
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
+from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 SYSTEM_ROLE = "You are a helpful assistant."
@@ -127,7 +128,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
     def data(self) -> SmarterDictType:
         return {
             "session_key": self.prompt.session_key,
-            "messages": [{"role": "system", "content": SYSTEM_ROLE}, {"role": "user", "content": "Hello"}],
+            "messages": [system_message(SYSTEM_ROLE), user_message("Hello")],
         }
 
     def test_exceeded_llmclient_budget_is_answered_in_the_chat(self):

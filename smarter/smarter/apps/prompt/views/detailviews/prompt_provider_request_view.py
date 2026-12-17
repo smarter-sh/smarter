@@ -9,6 +9,7 @@ provider's ``v1/chat/completions`` api, or pasted into the Prompt Passthrough pa
 from typing import Optional, Union
 
 from django.http import HttpRequest
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import ValidationError
 
 from smarter.apps.llmclient.models import LLMClient
@@ -60,7 +61,9 @@ messages of its first iteration only, which :func:`provider_request_messages` re
 """
 
 
-def provider_request_messages(history: Optional[PromptHistory], llmclient: LLMClient) -> list[SmarterDictType]:
+def provider_request_messages(
+    history: Optional[PromptHistory], llmclient: LLMClient
+) -> list[ChatCompletionMessageParam]:
     """
     Return the conversation's messages, as they are sent to the LLM provider.
 
@@ -70,7 +73,7 @@ def provider_request_messages(history: Optional[PromptHistory], llmclient: LLMCl
     :type llmclient: LLMClient
     :returns: The messages, without Smarter's own. See
         :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`.
-    :rtype: list[SmarterDictType]
+    :rtype: list[ChatCompletionMessageParam]
     """
     messages = None
     if history is not None:

@@ -1,20 +1,31 @@
 """Pydantic contracts for the Guardrail service.
 
-These model the two shapes the Harness hands us — the OpenAI-style
-pre-completion request and post-completion response — plus the result
-types the pipeline hands back to the Harness. Keeping these as Pydantic
-models (rather than raw ``dict`` objects) gives us validation at the
-boundary and typed access everywhere downstream, consistent with the
-rest of the SAM stack.
+The pipeline screens the openai package's own types: a chat completion request's messages
+(:data:`~openai.types.chat.ChatCompletionMessageParam`), a response
+(:class:`~openai.types.chat.ChatCompletion`), and a tool's result
+(:class:`~openai.types.chat.ChatCompletionToolMessageParam`). These are the result types that
+the pipeline hands back, which return those same types.
 """
 
 from __future__ import annotations
 
 from enum import Enum
+from typing import Union, cast
 
+from openai.types.chat import ChatCompletion, ChatCompletionToolMessageParam
 from pydantic import BaseModel, ConfigDict, Field
 
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+)
 from smarter.lib.typing import SmarterDictType
+
+GuardrailPayload = Union[SmarterDictType, list[SmarterDictType]]
+"""
+What the pipeline scans and changes: a request's messages (a list), a response, or a tool message,.
+
+each as the JSON of its openai type, so that a redaction can be written back to its place.
+"""
 
 
 # ----------------------------------------------------------------------
@@ -32,223 +43,13 @@ class GuardrailStage(str, Enum):
         provider.
     :cvar POST: The post-completion response, after it comes back from
         the LLM provider.
+    :cvar TOOL: A tool's result, before it is added to the conversation
+        that the LLM reads.
     """
 
     PRE = "pre"
     POST = "post"
-
-
-# ----------------------------------------------------------------------
-# Inbound payload shapes (OpenAI chat.completions wire format)
-# ----------------------------------------------------------------------
-class ChatMessage(BaseModel):
-    """A single entry in a pre-completion request's ``messages`` list.
-
-    :ivar role: The message role, e.g. ``"user"``, ``"system"``, or
-        ``"assistant"``.
-    :vartype role: str
-    :ivar content: The message text, or ``None`` if the message carries
-        no plain-text content (e.g. a tool-call-only message).
-    :vartype content: str or None
-    :ivar name: Optional name qualifying the role, per the OpenAI
-        chat-completions schema.
-    :vartype name: str or None
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    role: str
-    content: str | None = None
-    name: str | None = None
-
-
-class FunctionParameter(BaseModel):
-    """JSON Schema describing a callable function's parameters.
-
-    :ivar type: The JSON Schema type, typically ``"object"``.
-    :vartype type: str or None
-    :ivar properties: The JSON Schema ``properties`` mapping for the
-        function's parameters.
-    :vartype properties: SmarterDictType
-    :ivar required: Names of parameters that are required.
-    :vartype required: list[str]
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    type: str | None = None
-    properties: SmarterDictType = Field(default_factory=dict)
-    required: list[str] = Field(default_factory=list)
-
-
-class FunctionSpec(BaseModel):
-    """A single entry in a pre-completion request's ``functions`` list.
-
-    :ivar name: The function's name, as the model would reference it in
-        a function call.
-    :vartype name: str
-    :ivar description: A natural-language description of what the
-        function does.
-    :vartype description: str or None
-    :ivar parameters: The function's parameter schema.
-    :vartype parameters: FunctionParameter or None
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    name: str
-    description: str | None = None
-    parameters: FunctionParameter | None = None
-
-
-class PreCompletionPayload(BaseModel):
-    """The request body the Harness is about to send to the LLM provider.
-
-    :ivar model: The model identifier the Harness intends to call, e.g.
-        ``"gpt-6-luna"``.
-    :vartype model: str
-    :ivar temperature: The sampling temperature for the request, if set.
-    :vartype temperature: float or None
-    :ivar max_tokens: The maximum completion length, if set.
-    :vartype max_tokens: int or None
-    :ivar messages: The conversation history being sent to the model.
-    :vartype messages: list[ChatMessage]
-    :ivar functions: Callable functions made available to the model for
-        this request.
-    :vartype functions: list[FunctionSpec]
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    model: str
-    temperature: float | None = None
-    max_tokens: int | None = None
-    messages: list[ChatMessage] = Field(default_factory=list)
-    functions: list[FunctionSpec] = Field(default_factory=list)
-
-
-class UsageDetails(BaseModel):
-    """Fine-grained token accounting for a single usage category.
-
-    :ivar audio_tokens: Tokens attributable to audio content.
-    :vartype audio_tokens: int
-    :ivar cached_tokens: Tokens served from a prompt cache.
-    :vartype cached_tokens: int
-    :ivar accepted_prediction_tokens: Predicted-output tokens that were
-        accepted.
-    :vartype accepted_prediction_tokens: int
-    :ivar reasoning_tokens: Tokens spent on internal reasoning.
-    :vartype reasoning_tokens: int
-    :ivar rejected_prediction_tokens: Predicted-output tokens that were
-        rejected.
-    :vartype rejected_prediction_tokens: int
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    audio_tokens: int = 0
-    cached_tokens: int = 0
-    accepted_prediction_tokens: int = 0
-    reasoning_tokens: int = 0
-    rejected_prediction_tokens: int = 0
-
-
-class Usage(BaseModel):
-    """Token usage for a post-completion response.
-
-    :ivar completion_tokens: Tokens generated in the completion.
-    :vartype completion_tokens: int
-    :ivar prompt_tokens: Tokens consumed by the prompt.
-    :vartype prompt_tokens: int
-    :ivar total_tokens: ``prompt_tokens + completion_tokens``.
-    :vartype total_tokens: int
-    :ivar completion_tokens_details: Breakdown of ``completion_tokens``.
-    :vartype completion_tokens_details: UsageDetails or None
-    :ivar prompt_tokens_details: Breakdown of ``prompt_tokens``.
-    :vartype prompt_tokens_details: UsageDetails or None
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    completion_tokens: int = 0
-    prompt_tokens: int = 0
-    total_tokens: int = 0
-    completion_tokens_details: UsageDetails | None = None
-    prompt_tokens_details: UsageDetails | None = None
-
-
-class ChoiceMessage(BaseModel):
-    """The message body of a single post-completion choice.
-
-    :ivar role: The message role, typically ``"assistant"``.
-    :vartype role: str
-    :ivar content: The completion text, or ``None`` if the model
-        produced no plain-text content (e.g. a tool-call-only response).
-    :vartype content: str or None
-    :ivar refusal: A refusal message, if the model declined to answer.
-    :vartype refusal: str or None
-    :ivar function_call: A legacy single function call, if the model
-        invoked one.
-    :vartype function_call: SmarterDictType or None
-    :ivar tool_calls: One or more tool calls, if the model invoked any.
-    :vartype tool_calls: list[SmarterDictType] or None
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    role: str
-    content: str | None = None
-    refusal: str | None = None
-    function_call: SmarterDictType | None = None
-    tool_calls: list[SmarterDictType] | None = None
-
-
-class Choice(BaseModel):
-    """A single completion choice within a post-completion response.
-
-    :ivar index: The choice's position in the ``choices`` list.
-    :vartype index: int
-    :ivar finish_reason: Why the model stopped generating, e.g.
-        ``"stop"`` or ``"length"``.
-    :vartype finish_reason: str or None
-    :ivar message: The generated message for this choice.
-    :vartype message: ChoiceMessage
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    index: int
-    finish_reason: str | None = None
-    message: ChoiceMessage
-
-
-class PostCompletionPayload(BaseModel):
-    """The response body the Harness got back from the LLM provider.
-
-    :ivar id: The provider-assigned completion ID.
-    :vartype id: str or None
-    :ivar model: The model that actually served the request.
-    :vartype model: str or None
-    :ivar choices: The generated completion choices.
-    :vartype choices: list[Choice]
-    :ivar usage: Token usage for the request.
-    :vartype usage: Usage or None
-    :ivar api: The API identifier that produced this response, per the
-        SAM wire format (e.g. ``"smarter.sh/v1"``).
-    :vartype api: str or None
-    :ivar metadata: Provider- or platform-specific metadata attached to
-        the response.
-    :vartype metadata: SmarterDictType
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    id: str | None = None
-    model: str | None = None
-    choices: list[Choice] = Field(default_factory=list)
-    usage: Usage | None = None
-    api: str | None = None
-    metadata: SmarterDictType = Field(default_factory=dict)
+    TOOL = "tool"
 
 
 # ----------------------------------------------------------------------
@@ -257,7 +58,8 @@ class PostCompletionPayload(BaseModel):
 class TextSegment(BaseModel):
     """A single scannable string pulled out of a pre/post payload.
 
-    :ivar path: A JSONPath-like breadcrumb, e.g. ``"messages[0].content"``,
+    :ivar path: A JSONPath-like breadcrumb, e.g. ``"[0].content"`` in a request's messages, or
+        ``"choices[0].message.content"`` in a response,
         used by ``REDACT``/``TRANSFORM`` actions to know where to write
         results back, and by findings to report where a match occurred.
     :vartype path: str
@@ -410,10 +212,11 @@ class PipelineResult(BaseModel):
     :ivar disposition: The overall verdict across every guardrail
         evaluated for this call.
     :vartype disposition: PipelineDisposition
-    :ivar payload: The (possibly redacted/transformed) payload the
-        Harness should use going forward; identical to the input
-        payload when ``disposition`` is ``ALLOWED``.
-    :vartype payload: SmarterDictType
+    :ivar payload: The (possibly redacted/transformed) payload, as JSON;
+        identical to the input payload when ``disposition`` is ``ALLOWED``.
+        Read it as its openai type with :meth:`messages`, :meth:`completion`
+        or :meth:`tool_message`.
+    :vartype payload: GuardrailPayload
     :ivar fallback_message: The user-facing message to show when
         ``disposition`` is ``BLOCKED``; ``None`` otherwise.
     :vartype fallback_message: str or None
@@ -435,12 +238,54 @@ class PipelineResult(BaseModel):
 
     stage: GuardrailStage
     disposition: PipelineDisposition
-    payload: SmarterDictType
+    payload: GuardrailPayload
     fallback_message: str | None = None
     outcomes: list[GuardrailOutcome] = Field(default_factory=list)
     guardrails_evaluated: int = 0
     total_duration_ms: float | None = None
     request_uid: str | None = None
+
+    def messages(self) -> list[SmarterThreadMessage]:
+        """
+        The request's messages, as the input guardrails left them.
+
+        :returns: The messages that :meth:`GuardrailPipeline.run_pre` screened, possibly redacted.
+        :raises TypeError: If this is not the result of the pre stage.
+        """
+        if self.stage != GuardrailStage.PRE or not isinstance(self.payload, list):
+            raise TypeError(
+                f"PipelineResult.messages() needs the pre stage's result, not the {self.stage.value} stage's."
+            )
+        messages = cast(list[SmarterThreadMessage], self.payload)
+        return messages
+
+    def completion(self) -> ChatCompletion:
+        """
+        The response, as the output guardrails left it.
+
+        :returns: The chat completion that :meth:`GuardrailPipeline.run_post` screened, possibly redacted.
+        :raises TypeError: If this is not the result of the post stage.
+        """
+        if self.stage != GuardrailStage.POST:
+            raise TypeError(
+                f"PipelineResult.completion() needs the post stage's result, not the {self.stage.value} stage's."
+            )
+        completion = ChatCompletion.model_validate(self.payload)
+        return completion
+
+    def tool_message(self) -> ChatCompletionToolMessageParam:
+        """
+        The tool message, as the tool guardrails left it.
+
+        :returns: The message that :meth:`GuardrailPipeline.run_tool` screened, possibly redacted.
+        :raises TypeError: If this is not the result of the tool stage.
+        """
+        if self.stage != GuardrailStage.TOOL or not isinstance(self.payload, dict):
+            raise TypeError(
+                f"PipelineResult.tool_message() needs the tool stage's result, not the {self.stage.value} stage's."
+            )
+        message = cast(ChatCompletionToolMessageParam, self.payload)
+        return message
 
     @property
     def blocked(self) -> bool:
@@ -470,15 +315,7 @@ class PipelineResult(BaseModel):
 
 __all__ = [
     "GuardrailStage",
-    "ChatMessage",
-    "FunctionParameter",
-    "FunctionSpec",
-    "PreCompletionPayload",
-    "UsageDetails",
-    "Usage",
-    "ChoiceMessage",
-    "Choice",
-    "PostCompletionPayload",
+    "GuardrailPayload",
     "TextSegment",
     "GuardrailMatch",
     "GuardrailFinding",

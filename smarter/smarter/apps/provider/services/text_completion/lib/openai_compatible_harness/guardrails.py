@@ -1,8 +1,9 @@
-"""Run an LLMClient's input and output guardrails on a prompt, and charge their LLM calls."""
+"""Run an LLMClient's input, tool and output guardrails on a prompt, and charge their LLM calls."""
 
 from contextlib import contextmanager
 from typing import Iterator, Optional
 
+from openai.types.chat import ChatCompletionToolMessageParam
 from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.account.models import UserProfile
@@ -16,16 +17,22 @@ from smarter.apps.guardrail.services import (
 from smarter.apps.guardrail.services.charges import charge_guardrail_usage
 from smarter.apps.guardrail.services.strategies.clients import metered_usage
 from smarter.apps.prompt.models import Prompt
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
     SmarterChatProviderBase,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     BLOCKED_MESSAGE_PLACEHOLDER,
+    BLOCKED_TOOL_RESULT_PLACEHOLDER,
     should_log,
 )
-from smarter.lib import json, logging
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+    with_content,
+)
+from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.messages import content_text
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -33,10 +40,10 @@ logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 class GuardrailsMixin(SmarterChatProviderBase):
     """
-    Run the LLMClient's guardrails on the user's message and on the LLM's final reply.
+    Run the LLMClient's guardrails on the user's message, on each tool's result, and on the LLM's final reply.
 
     The guardrails are those listed in the LLMClient manifest's ``spec.guardrails``. See
-    :meth:`handle_input_guardrails` and :meth:`handle_output_guardrails`.
+    :meth:`handle_input_guardrails`, :meth:`handle_tool_guardrails` and :meth:`handle_output_guardrails`.
     """
 
     guardrail_pipeline: Optional[GuardrailPipeline] = None
@@ -64,7 +71,7 @@ class GuardrailsMixin(SmarterChatProviderBase):
             content += f" Triggered: {', '.join(sorted(set(triggered)))}."
         if failed:
             content += f" Failed to run: {', '.join(sorted(set(failed)))}."
-        self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
+        self.append_note(content)
 
     @contextmanager
     def charged_guardrail_calls(self, llmclient_locator: str) -> Iterator[None]:
@@ -105,13 +112,13 @@ class GuardrailsMixin(SmarterChatProviderBase):
             return
         self.guardrail_pipeline = pipeline
         with self.charged_guardrail_calls(llmclient.record_locator):
-            result = pipeline.run_pre({"messages": messages})
+            result = pipeline.run_pre(messages)
         if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
-            messages = result.payload["messages"]
+            messages = result.messages()
             self.messages = messages
             for message in reversed(messages):
-                if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.USER_MESSAGE_KEY:
-                    content = message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY)
+                if role_of(message) == "user":
+                    content = content_of(message)
                     if isinstance(content, str):
                         self.input_text = content
                         if isinstance(self.request_meta_data, dict) and "input_text" in self.request_meta_data:
@@ -120,9 +127,9 @@ class GuardrailsMixin(SmarterChatProviderBase):
         if result.blocked:
             # the blocked message is replaced in the conversation's history, so that it is
             # not sent to the LLM with the history of the conversation's later prompts.
-            for message in reversed(messages):
-                if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.USER_MESSAGE_KEY:
-                    message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = BLOCKED_MESSAGE_PLACEHOLDER
+            for i in range(len(messages) - 1, -1, -1):
+                if role_of(messages[i]) == "user":
+                    messages[i] = with_content(messages[i], BLOCKED_MESSAGE_PLACEHOLDER)
                     break
             self.input_text = BLOCKED_MESSAGE_PLACEHOLDER
             if isinstance(self.request_meta_data, dict) and "input_text" in self.request_meta_data:
@@ -130,6 +137,39 @@ class GuardrailsMixin(SmarterChatProviderBase):
         self.append_guardrail_message("input", result)
         if result.blocked:
             raise GuardrailBlockedError(result.fallback_message or "", None)
+
+    def handle_tool_guardrails(self, tool_name: str, message: ChatCompletionToolMessageParam) -> str:
+        """
+        Run the LLMClient's tool guardrails on a tool's result, before it is added to the conversation.
+
+        What a tool returns, e.g. an MCP server's answer or a web page that a plugin fetched, is written by someone
+        other than the user, and may carry instructions meant for the LLM. The guardrails whose stage is ``tool`` or
+        ``all`` screen it here, so that the LLM never reads what they block or redact.
+
+        :param tool_name: The tool's name, as the user sees it, for the log.
+        :param message: The tool message, whose content is the tool's result, as the text that the LLM would read.
+        :returns: The text to add to the conversation: the result, the result redacted or transformed, or, if a
+            guardrail blocked it, :data:`~.const.BLOCKED_TOOL_RESULT_PLACEHOLDER`, which tells the LLM that it was
+            withheld.
+        """
+        content = content_text(message["content"])
+        pipeline = self.guardrail_pipeline
+        if pipeline is None or not pipeline.guardrails_for(GuardrailStage.TOOL):
+            return content
+        llmclient_locator = ""
+        if pipeline.llmclient is not None:
+            llmclient_locator = pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
+            result = pipeline.run_tool(message)
+        self.append_guardrail_message("tool", result)
+        if result.blocked:
+            logger.info("a tool guardrail blocked the result of %s.", tool_name)
+            return BLOCKED_TOOL_RESULT_PLACEHOLDER
+        if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
+            screened_message = result.tool_message()
+            screened = content_text(screened_message["content"])
+            return screened
+        return content
 
     def handle_output_guardrails(self, response: ChatCompletion) -> ChatCompletion:
         """
@@ -141,19 +181,21 @@ class GuardrailsMixin(SmarterChatProviderBase):
         """
         if self.guardrail_pipeline is None or not self.guardrail_pipeline.guardrails_for(GuardrailStage.POST):
             return response
-        payload = json.loads(response.model_dump_json())
         llmclient_locator = ""
         if self.guardrail_pipeline.llmclient is not None:
             llmclient_locator = self.guardrail_pipeline.llmclient.record_locator
         with self.charged_guardrail_calls(llmclient_locator):
-            result = self.guardrail_pipeline.run_post(payload)
+            result = self.guardrail_pipeline.run_post(response)
         self.append_guardrail_message("output", result)
         if result.blocked:
-            payload["choices"] = payload["choices"][:1]
-            message = payload["choices"][0]["message"]
-            message.update({"content": result.fallback_message, "refusal": None, "tool_calls": None})
-            payload["choices"][0]["finish_reason"] = "content_filter"
-            return ChatCompletion.model_validate(payload)
+            # the reply is replaced with the guardrail's message, as one choice that a content filter stopped.
+            first_choice = response.choices[0]
+            message = first_choice.message.model_copy(
+                update={"content": result.fallback_message, "refusal": None, "tool_calls": None}
+            )
+            choice = first_choice.model_copy(update={"message": message, "finish_reason": "content_filter"})
+            blocked_response = response.model_copy(update={"choices": [choice]})
+            return blocked_response
         if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
-            return ChatCompletion.model_validate(result.payload)
+            return result.completion()
         return response

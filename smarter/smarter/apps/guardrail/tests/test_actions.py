@@ -8,23 +8,29 @@ Test :mod:`smarter.apps.guardrail.services.actions`.
     be documented.
 """
 
+from typing import cast
+
+from openai.types.chat import ChatCompletionMessageParam
+
 from smarter.apps.guardrail.manifest.models.guardrail.const import (
     DEFAULT_MESSAGE,
     DEFAULT_REPLACEMENT,
 )
 from smarter.apps.guardrail.models import Guardrail, GuardrailDisposition
 from smarter.apps.guardrail.services.actions import apply_action, replace_matches
+from smarter.apps.guardrail.services.payloads import messages_payload
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailFinding,
     GuardrailMatch,
     PipelineDisposition,
 )
+from smarter.lib.openai.messages import content_text
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .base_classes import input_payload
+from .base_classes import input_messages
 
 TEXT = "call 555-0101 or 555-0202 now"
-PATH = "messages[1].content"
+PATH = "[1].content"
 
 
 def finding(matches=None, action="redact") -> GuardrailFinding:
@@ -65,13 +71,16 @@ def guardrail(action: str, **fields) -> Guardrail:
 def run(action: str, **fields):
     """Apply an action to TEXT."""
     return apply_action(
-        payload=input_payload(TEXT), finding=finding(action=action), guardrail=guardrail(action, **fields)
+        payload=messages_payload(input_messages(TEXT)),
+        finding=finding(action=action),
+        guardrail=guardrail(action, **fields),
     )
 
 
 def content(outcome) -> str:
     """Return the user message of an outcome's payload."""
-    return outcome.payload["messages"][1]["content"]
+    messages = cast(list[ChatCompletionMessageParam], outcome.payload)
+    return content_text(messages[1].get("content"))
 
 
 class TestGuardrailActions(SmarterTestBase):
@@ -103,7 +112,9 @@ class TestGuardrailActions(SmarterTestBase):
 
     def test_redact_without_matches_flags(self):
         """Test that redact without matches, e.g. from a scored strategy, flags instead."""
-        outcome = apply_action(payload=input_payload(TEXT), finding=finding(matches=[]), guardrail=guardrail("redact"))
+        outcome = apply_action(
+            payload=messages_payload(input_messages(TEXT)), finding=finding(matches=[]), guardrail=guardrail("redact")
+        )
         self.assertEqual(outcome.disposition, PipelineDisposition.FLAGGED)
         self.assertEqual(content(outcome), TEXT)
 
