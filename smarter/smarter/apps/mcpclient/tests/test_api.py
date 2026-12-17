@@ -19,15 +19,24 @@ from smarter.apps.account.tests.factories import admin_user_factory
 from smarter.apps.mcpclient.api.v1.urls import MCPClientApiV1ReverseViews as Names
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
-from smarter.apps.mcpclient.models import MCPClient, MCPConnectionStatus
+from smarter.apps.mcpclient.models import (
+    MCPClient,
+    MCPConnectionStatus,
+    MCPToolPin,
+    MCPToolPinState,
+)
+from smarter.apps.mcpclient.pins import sync_pins
 from smarter.lib import json
+from smarter.lib.journal.models import SAMJournal
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list
 
 from .base_classes import (
     MCPCLIENT_NAME,
+    POISONED,
     TEST_SERVER_NAME,
     MCPClientTestBase,
+    catalog,
     mock_mcp_server,
 )
 
@@ -189,3 +198,95 @@ class TestMCPClientApi(MCPClientTestBase):
                 data={"text": "hi"},
                 status=HTTPStatus.NOT_FOUND,
             )
+
+    # -------------------------------------------------------------------------
+    # pins
+    # -------------------------------------------------------------------------
+    def pinned_mcpclient(self, name: str) -> tuple[MCPClient, MCPToolPin]:
+        """Return a throwaway MCPClient whose echo tool changed, and the pin of its changed definition."""
+        mcpclient = self.new_mcpclient(f"test_mcpclient_api_pins_{name}")
+        sync_pins(mcpclient, catalog())
+        sync_pins(mcpclient, catalog(echo=POISONED))
+        pending = MCPToolPin.objects.get(mcpclient=mcpclient, name="echo", state=MCPToolPinState.PENDING)
+        self.addCleanup(SAMJournal.objects.filter(user=self.admin_user, command__in=["approve", "reject"]).delete)
+        return mcpclient, pending
+
+    def test_pins(self):
+        """Test that the pins are listed newest first, with each pending one's previous definition to compare with."""
+        mcpclient, pending = self.pinned_mcpclient("list")
+        data = self.get(url(Names.pins_by_hashed_id, hashed_id=mcpclient.hashed_id))
+        self.assertEqual(data["name"], mcpclient.name)
+        self.assertTrue(data["pinTools"])
+        self.assertEqual(data["pending"], 1)
+        self.assertEqual(len(data["pins"]), 4)
+        newest = data["pins"][0]
+        self.assertEqual(newest["id"], pending.pk)
+        self.assertEqual(newest["state"], "pending")
+        self.assertEqual(newest["definition"]["description"], POISONED)
+        self.assertNotEqual(newest["previousDefinition"]["description"], POISONED)
+
+    def test_pins_of_one_state(self):
+        """Test ?state=, and that pending still counts every pending definition."""
+        mcpclient, _ = self.pinned_mcpclient("state")
+        path = url(Names.pins_by_id, mcpclient_id=mcpclient.pk)
+        approved = self.get(path + "?state=approved")
+        self.assertEqual({pin["state"] for pin in approved["pins"]}, {"approved"})
+        self.assertEqual(len(approved["pins"]), 3)
+        self.assertEqual(approved["pending"], 1)
+        self.get(path + "?state=maybe", status=HTTPStatus.BAD_REQUEST)
+
+    def test_approve(self):
+        """Test that the owner approves a pin, which is journaled, and that the LLM is then offered the tool."""
+        mcpclient, pending = self.pinned_mcpclient("approve")
+        data = self.post(
+            url(Names.pin_decision_by_id, mcpclient_id=mcpclient.pk, pin_id=pending.pk, decision="approve")
+        )
+        self.assertEqual(data["data"]["state"], "approved")
+        self.assertEqual(data["data"]["decidedBy"], self.admin_user.username)
+        self.assertIn("echo", data["message"])
+        self.assertEqual(data["metadata"]["command"], "approve")
+        pending.refresh_from_db()
+        self.assertEqual(pending.state, MCPToolPinState.APPROVED)
+
+    def test_reject(self):
+        mcpclient, pending = self.pinned_mcpclient("reject")
+        data = self.post(
+            url(
+                Names.pin_decision_by_hashed_id,
+                hashed_id=mcpclient.hashed_id,
+                pin_id=pending.pk,
+                decision="reject",
+            )
+        )
+        self.assertEqual(data["data"]["state"], "rejected")
+        self.assertEqual(data["metadata"]["command"], "reject")
+
+    def test_pin_decision_not_found(self):
+        """Test that an unknown decision, an unknown pin, and another MCPClient's pin are not found."""
+        mcpclient, pending = self.pinned_mcpclient("not_found")
+        other, _ = self.pinned_mcpclient("not_found_other")
+        cases = [
+            (mcpclient.pk, pending.pk, "maybe"),
+            (mcpclient.pk, 0, "approve"),
+            (other.pk, pending.pk, "approve"),
+        ]
+        for mcpclient_id, pin_id, decision in cases:
+            with self.subTest(mcpclient_id=mcpclient_id, pin_id=pin_id, decision=decision):
+                path = url(Names.pin_decision_by_id, mcpclient_id=mcpclient_id, pin_id=pin_id, decision=decision)
+                self.post(path, status=HTTPStatus.NOT_FOUND)
+        pending.refresh_from_db()
+        self.assertEqual(pending.state, MCPToolPinState.PENDING)
+
+    def test_pin_decision_requires_ownership(self):
+        """Test that a user who may read the MCPClient, but doesn't own it, can list its pins but not decide."""
+        mcpclient, pending = self.pinned_mcpclient("ownership")
+        self.client.force_login(self.non_admin_user)
+        self.get(url(Names.pins_by_id, mcpclient_id=mcpclient.pk))
+        path = url(Names.pin_decision_by_id, mcpclient_id=mcpclient.pk, pin_id=pending.pk, decision="approve")
+        self.post(path, status=HTTPStatus.NOT_FOUND)
+        pending.refresh_from_db()
+        self.assertEqual(pending.state, MCPToolPinState.PENDING)
+
+    def test_pins_of_another_account(self):
+        self.client.force_login(self.non_admin_user)
+        self.get(url(Names.pins_by_id, mcpclient_id=self.other_mcpclient.pk), status=HTTPStatus.NOT_FOUND)

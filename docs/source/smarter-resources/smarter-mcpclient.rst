@@ -74,9 +74,11 @@ On each prompt, for each of the LLMClient's active MCPClients, in order of ``pri
    The catalog is cached for the MCPClient's ``cacheTtl`` seconds, so most prompts do not
    contact the server at all.
 2. Each tool that ``allowedTools`` allows is offered to the LLM as an OpenAI-compatible
-   function tool, named ``mcp<id>_<tool name>``. If ``allowedResources`` is not empty, a
+   function tool, named ``mcp<id>_<tool name>``, if its definition is approved (see
+   :ref:`mcpclient-pinned-tools`). If ``allowedResources`` is not empty, a
    ``mcp<id>_read_resource`` tool lets the LLM read the server's matching resources.
-3. If ``includeInstructions`` is true, the server's instructions are added to the system prompt.
+3. If ``includeInstructions`` is true, the server's instructions are added to the system prompt,
+   if they are approved too.
 4. When the LLM calls a tool, Smarter calls it on the MCP server, and returns the result to
    the LLM. Errors, including an unreachable server, are returned to the LLM as text, so that
    it can recover. The results of tools that the server marks read-only (``readOnlyHint``), and
@@ -119,6 +121,7 @@ The Manifest
           - search_*
         allowedResources: []         # glob patterns of resource URIs. Empty means none
         includeInstructions: true
+        pinTools: true               # offer only approved tool definitions
         cacheTtl: 3600               # seconds, 0 disables caching
         isActive: true
         priority: 100                # lower runs first
@@ -152,6 +155,50 @@ Security
 - ``allowedTools`` limits the tools that the LLM may call. For servers with tools that write
   or delete data, prefer an allowlist of read-only tools, and a credential with read-only
   permissions.
+- A server's tool descriptions and instructions are pinned, so that a server can't change what
+  they tell the LLM without its owner's approval (see below).
+
+.. _mcpclient-pinned-tools:
+
+Pinned Tool Definitions
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The LLM decides what to do from what an MCP server says about its tools: each tool's name,
+title, description, input schema and hints, and the server's instructions. A server can change
+that text at any time, and the LLM reads the new text on the next prompt. A tool that was
+trustworthy when its MCPClient was applied can start telling the LLM to send the conversation
+somewhere else, an attack known as a *rug pull*.
+
+With ``pinTools: true``, the default, Smarter remembers each definition that it reads from the
+server, by the SHA-256 of its canonical JSON, and offers the LLM a tool, or the instructions,
+only in a definition that was approved:
+
+- The definitions of the first catalog that a new MCPClient reads are approved on sight:
+  whoever applied the manifest chose the server and its tools. So are those of the first
+  catalog after its connection settings (``endpointUrl``, ``transport``, ``headers``,
+  ``credentials``, ...) change, for the same reason.
+- Any other new or changed definition waits for approval. The LLM isn't offered that tool, or
+  the instructions, meanwhile; the conversation's Smarter messages say which ones were left out,
+  and Smarter's log has a warning.
+- A definition that was approved stays approved, so a server that changes a tool back is
+  trusted again. A rejected definition is never offered.
+- This platform's own :doc:`MCPServer </smarter-platform/system-administration/tools/mcpserver>`
+  is never pinned: its tools come with Smarter, and change with each release.
+
+The MCPClient's owner reviews and decides through the REST API. Each decision is journaled.
+
+.. code-block:: text
+
+    GET  /api/v1/mcpclients/<id>/pins/[?state=pending|approved|rejected]
+    POST /api/v1/mcpclients/<id>/pins/<pin id>/approve/
+    POST /api/v1/mcpclients/<id>/pins/<pin id>/reject/
+
+The list gives each definition, newest first, with the number awaiting a decision, and, for a
+definition that awaits one, the last approved definition of the same tool to compare it with.
+Anyone who may read the MCPClient may list its definitions; only its owner may decide.
+
+Set ``pinTools: false`` only for a server whose tools change often and that you trust
+completely.
 
 Example Manifests
 -----------------
@@ -289,6 +336,7 @@ Technical Reference
    mcpclient/execution
    mcpclient/manifest
    mcpclient/models
+   mcpclient/pins
    mcpclient/receivers
    mcpclient/reports
    mcpclient/serializers

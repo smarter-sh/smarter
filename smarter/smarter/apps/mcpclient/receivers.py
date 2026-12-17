@@ -19,7 +19,7 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .caching import invalidate_cached_catalog
-from .models import MCPClient
+from .models import MCPClient, MCPToolPin
 from .signals import (
     mcpclient_called,
     mcpclient_connected,
@@ -27,6 +27,7 @@ from .signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
     mcpclient_tool_failed,
+    mcpclient_tool_pin_pending,
     mcpclient_tool_responded,
 )
 from .tasks.queue import queue_refresh_mcpclient
@@ -167,6 +168,27 @@ def handle_mcpclient_tool_failed(sender, mcpclient: MCPClient, tool_name: str, e
         mcpclient.name,
         tool_name,
         error,
+    )
+
+
+@receiver(mcpclient_tool_pin_pending, dispatch_uid="mcpclient_tool_pin_pending")
+def handle_mcpclient_tool_pin_pending(sender, mcpclient: MCPClient, pin: MCPToolPin, **kwargs):
+    """
+    Log a changed or new tool definition, or server instructions, that awaits the owner's approval, as a warning.
+
+    The LLM isn't offered the tool, or the instructions, until the owner approves the definition, so the owner must
+    act. The definition itself is not logged: it is the server's text, and may be long. See
+    :mod:`smarter.apps.mcpclient.pins`.
+
+    :param sender: The signal's sender.
+    :param mcpclient: The MCPClient.
+    :param pin: The pending definition.
+    """
+    logger.warning(
+        "%s: a new definition of %s awaits approval (pin %s)",
+        mcpclient.name,
+        pin.name or "the server's instructions",
+        pin.pk,
     )
 
 

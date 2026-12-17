@@ -383,7 +383,7 @@ class MCPClientApiPins(AccountApiModel):
     pin_tools: bool = Field(
         ..., description="Whether the LLM is offered only approved definitions. If false, nothing is pinned."
     )
-    pending: int = Field(..., ge=0, description="How many definitions await a decision.")
+    pending: int = Field(..., ge=0, description="How many of the MCPClient's definitions await a decision.")
     pins: list[MCPClientApiPin] = Field(..., description="The pins, newest first.")
 
     @classmethod
@@ -393,16 +393,17 @@ class MCPClientApiPins(AccountApiModel):
 
         :param mcpclient: The row.
         :type mcpclient: smarter.apps.mcpclient.models.MCPClient
-        :param pins: Its pins, newest first.
+        :param pins: Its pins, newest first: all of them, or those of one state.
         :type pins: list[smarter.apps.mcpclient.models.MCPToolPin]
         :returns: The model.
         :rtype: MCPClientApiPins
         """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.mcpclient.models import MCPToolPin, MCPToolPinState
+
         models = [MCPClientApiPin.from_model(pin) for pin in pins]
-        pending = 0
-        for model in models:
-            if model.state == "pending":
-                pending += 1
+        # all of the MCPClient's pending definitions, also when pins is only those of another state.
+        pending = MCPToolPin.objects.filter(mcpclient=mcpclient, state=MCPToolPinState.PENDING).count()
         return cls(name=mcpclient.name, pin_tools=mcpclient.pin_tools, pending=pending, pins=models)
 
 

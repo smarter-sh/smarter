@@ -7380,7 +7380,7 @@
             "type": "string"
           },
           "pending": {
-            "description": "How many definitions await a decision.",
+            "description": "How many of the MCPClient's definitions await a decision.",
             "minimum": 0,
             "title": "Pending",
             "type": "integer"

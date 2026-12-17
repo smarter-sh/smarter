@@ -178,12 +178,6 @@ def sync_pins(
     for pin in created:
         if pin.state != MCPToolPinState.PENDING:
             continue
-        logger.info(
-            "MCPClient %s: a new definition of %s awaits approval (pin %s).",
-            mcpclient.name,
-            pin.name or "the server's instructions",
-            pin.pk,
-        )
         mcpclient_tool_pin_pending.send(sender=sync_pins, mcpclient=mcpclient, pin=pin)
     return created
 
