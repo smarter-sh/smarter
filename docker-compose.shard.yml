@@ -153,6 +153,8 @@ services:
       # @cache_results' own cache (cache-results reads it), as the Helm chart's smarter.toolWorkerEnv sets it:
       # the cache's database, as the same user, under the keys that its ACL rule ~tools_cache:* allows.
       CACHE_RESULTS_CACHE: '{"BACKEND": "django_redis.cache.RedisCache", "LOCATION": "redis://tools:smarter-tools@smarter-redis:6379/1", "KEY_PREFIX": "tools_cache", "OPTIONS": {"SOCKET_CONNECT_TIMEOUT": 2, "SOCKET_TIMEOUT": 5}}'
+      # the key that decrypts its tool calls and encrypts their results (issue #1293), from .env.
+      SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS: ${SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS}
 
   # the Extension worker (issue #1077): it runs Extensions' tool calls, which the app sends to its own queue,
   # each in a process of its own (--max-tasks-per-child=1), as the Redis user extensions, which can't read
@@ -175,6 +177,8 @@ services:
       # @cache_results' own cache, as for the tool worker, under the keys that ~extensions_cache:* allows.
       CACHE_RESULTS_CACHE: '{"BACKEND": "django_redis.cache.RedisCache", "LOCATION": "redis://extensions:smarter-extensions@smarter-redis:6379/1", "KEY_PREFIX": "extensions_cache", "OPTIONS": {"SOCKET_CONNECT_TIMEOUT": 2, "SOCKET_TIMEOUT": 5}}'
       SMARTER_APP_TOOLS_WORKER_QUEUE: extensions_celery_task_queue
+      # the key of the Extensions queue's calls (issue #1293), from .env; never the tool worker's.
+      SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS: ${SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS}
 
   smarter-worker-infrastructure:
     mem_limit: 2g

@@ -48,7 +48,7 @@ def queue_create_plugin_selector_history(
 
 
 def queue_run_tool_call(
-    kind: str, call_json: str, label_json: Optional[str], queue_name: str, expires: float
+    kind: str, call_token: str, label_json: Optional[str], queue_name: str, expires: float
 ) -> AsyncResult:
     """
     Send :func:`~smarter.apps.llmtool.tasks.tool_calls.run_tool_call` to the worker that runs a kind of tool call.
@@ -58,13 +58,14 @@ def queue_run_tool_call(
     same request, so it can't wait for a commit that comes after it.
 
     :param kind: The call's ``kind``, e.g. ``http``.
-    :param call_json: The call, as JSON.
+    :param call_token: The call, as JSON, encrypted with the queue's keys
+        (:func:`~smarter.apps.llmtool.runner.encryption.encrypt_for_queue`).
     :param label_json: What the call is for, as JSON, or None.
     :param queue_name: The queue of the worker that runs the kind of call: the tool worker's, or the Extensions'.
     :param expires: Seconds after which a worker drops the call rather than run it, since nobody waits for it then.
     :returns: The task's result, which the caller waits for.
     """
-    async_result = run_tool_call.apply_async(args=(kind, call_json, label_json), queue=queue_name, expires=expires)
+    async_result = run_tool_call.apply_async(args=(kind, call_token, label_json), queue=queue_name, expires=expires)
     return async_result
 
 

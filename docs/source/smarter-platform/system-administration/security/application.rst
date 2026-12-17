@@ -155,6 +155,10 @@ Data Protection
   ``SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``. Only the encrypted value is in the database, and in its
   backups. Keep the key: without it, a restored database's Secrets can't be read (see
   :doc:`../operations/backup-and-restore`).
+- **Tool calls** that the tool workers run carry the credentials they need, so they are encrypted with
+  Fernet while they wait in Redis, and so are their results. The tools queue and the Extensions queue
+  each have their own key, and each worker holds only its own. See
+  :doc:`/smarter-framework/smarter-on-kubernetes/tool-worker`.
 - **API keys** are stored as a digest. The key itself is shown once, when it is created, and may be
   given an expiry. See :doc:`../accounts-and-access/api-keys`.
 - **Backups** go to a private S3 bucket that blocks public access, refuses unencrypted connections,

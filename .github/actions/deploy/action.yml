@@ -480,6 +480,28 @@ runs:
         eks-namespace: ${{ env.NAMESPACE }}
         eks-secret-name: smarter-fernet-encryption-key
 
+    # extract the keys that encrypt the tool worker's and the Extension worker's tool calls in Redis
+    # (issue #1293), which smarter-infrastructure generates once per environment. The deployment stops
+    # here if a Secret doesn't exist: without its key, the worker refuses to start.
+    #
+    # example:
+    # TOOL_CALL_ENCRYPTION_KEYS: URL-safe base64 32-byte keys, separated by commas
+    - name: Configure the tool call encryption keys from Kubernetes secret
+      id: get-tool-call-encryption-keys
+      uses: ./.github/actions/k8s-get-secret
+      with:
+        eks-namespace: ${{ env.NAMESPACE }}
+        eks-secret-name: smarter-tool-call-encryption-keys
+
+    # example:
+    # EXTENSION_CALL_ENCRYPTION_KEYS: URL-safe base64 32-byte keys, separated by commas
+    - name: Configure the Extension call encryption keys from Kubernetes secret
+      id: get-extension-call-encryption-keys
+      uses: ./.github/actions/k8s-get-secret
+      with:
+        eks-namespace: ${{ env.NAMESPACE }}
+        eks-secret-name: smarter-extension-call-encryption-keys
+
     - name: Create AWS S3 Bucket name
       id: create-s3-bucket-name
       shell: bash
@@ -522,6 +544,8 @@ runs:
             "SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY": ${{ inputs.extension-registry-public-key && format('"{0}"', inputs.extension-registry-public-key) || 'null' }},
             "SMARTER_DOCKER_IMAGE": ${{ env.SMARTER_DOCKER_IMAGE && format('"{0}"', env.SMARTER_DOCKER_IMAGE) || 'null' }},
             "SMARTER_PLATFORM_ADMIN_PASSWORD": ${{ env.SMARTER_ADMIN_PASSWORD && format('"{0}"', env.SMARTER_ADMIN_PASSWORD) || 'null' }},
+            "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS": $(jq -Rn --arg v "${{ env.EXTENSION_CALL_ENCRYPTION_KEYS }}" '$v'),
+            "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS": $(jq -Rn --arg v "${{ env.TOOL_CALL_ENCRYPTION_KEYS }}" '$v'),
             "SMARTER_PLATFORM_ADMIN_USERNAME": ${{ env.SMARTER_ADMIN_USERNAME && format('"{0}"', env.SMARTER_ADMIN_USERNAME) || 'null' }},
             "SMARTER_PLATFORM_BRANDING_ADDRESS1": ${{ inputs.smarter-branding-address1 && format('"{0}"', inputs.smarter-branding-address1) || 'null' }},
             "SMARTER_PLATFORM_BRANDING_ADDRESS2": ${{ inputs.smarter-branding-address2 && format('"{0}"', inputs.smarter-branding-address2) || 'null' }},

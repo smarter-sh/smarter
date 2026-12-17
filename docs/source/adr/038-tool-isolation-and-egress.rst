@@ -61,8 +61,8 @@ Three parts, each useful by itself.
      steal except the one call's credentials, which the call was going to send to that host anyway.
    - The settings enforce it. In a worker without a database, the tool worker and the Extension worker,
      ``Settings.check_restricted_worker_credentials()`` refuses to start if the environment gives it any
-     credential but its own Redis user's password. A credential is any ``SecretStr`` setting, so a new
-     one is covered without being listed, and the one exception is marked on its field
+     credential but its own Redis user's password and its own queue's tool-call keys. A credential is any ``SecretStr`` setting, so a new
+     one is covered without being listed, and the exceptions are marked on their fields
      (:mod:`smarter.common.conf.credentials`). A deployment that passed the worker the platform's whole
      environment would fail at once, rather than run with every key in reach. docker-compose gives both
      workers only the settings that the Helm chart does, never ``.env``, so local development is isolated
@@ -91,7 +91,8 @@ Three parts, each useful by itself.
                                          groups, the Kubernetes Role (ingresses, certificates,
                                          Secrets)
    ``smarter-beat``                      database, Redis
-   ``smarter-worker-tools``              Redis only; each call brings its own credentials
+   ``smarter-worker-tools``              Redis and its queue's tool-call keys; each call brings
+                                         its own credentials
    Jobs (init, migrate)                  database (administrator), and what
                                          ``initialize_platform`` uses
    ===================================== =========================================================
@@ -365,10 +366,16 @@ Phase 2, the tool worker (smarter, Helm chart)
    port, DNS, and the internet on 443, 80 and 3306, but no private or link-local address: not the app,
    the other pods, the EKS api or the instance metadata service.
 
-   What remains: the call's arguments, with its credentials, sit in Redis until the worker takes the
-   task, as they did in the app's memory. Redis is reachable only from the namespace's pods. Encrypting
-   the arguments to a key that only the tool worker holds would close that, at the cost of a key to
-   manage. MariaDB's port stays open to the worker for SQL plugins whose connection is the platform's
+   The call's arguments, with its credentials, wait in Redis until the worker takes the task. So the
+   app encrypts each call, and the worker encrypts its result, with a Fernet key of the queue's
+   (issue #1293). The tools queue and the Extensions queue each have their own key,
+   ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS`` and ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``.
+   The app and the platform's workers hold both. Each restricted worker holds only its own, and refuses to
+   start without it. A copy of Redis's data, or a pod that can read Redis but holds neither key, sees
+   only the task's name, the kind of call and its label. Neither key protects data at rest: a call
+   lives in Redis for seconds, so a new key fails only the calls in flight, and the setting takes the
+   new key and the old one, separated by a comma, for a rotation without even that.
+   smarter-infrastructure generates both keys, once per installation. MariaDB's port stays open to the worker for SQL plugins whose connection is the platform's
    own MariaDB, such as Stackademy's; the worker has no credential for it but the call's. Code running
    in the tool worker, an Extension's included, held the broker's and the cache's Redis url, so it could
    reach the cache, the sessions and the other workers' queues. The tool worker is now Redis's ``tools``
@@ -376,8 +383,9 @@ Phase 2, the tool worker (smarter, Helm chart)
    still read the other calls waiting on its own queue. Extensions' calls, the third-party code, run apart,
    in the Extension worker, ``smarter-worker-extensions`` (#1077): on their own queue, each call in a
    process of its own (``--max-tasks-per-child=1``), and as the Redis user ``extensions``, which can't read
-   the tools queue. An Extension can still read the other Extensions' calls waiting on its own queue, and
-   any tool call's result.
+   the tools queue. An Extension can still read the other Extensions' calls waiting on its own queue, since
+   its worker holds that queue's key. It can't read a tool call's result, which is encrypted with the
+   tools queue's key.
 
 Phase 3, credentials by workload (Helm chart, smarter-infrastructure)
    A ServiceAccount, IAM role and Secret per workload, from the phase 0 table. The Kubernetes Role

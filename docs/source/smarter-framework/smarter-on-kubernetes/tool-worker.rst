@@ -39,8 +39,9 @@ apart, in the Extension worker, ``smarter-worker-extensions`` (issue #1077):
 Otherwise it is the tool worker: the same image, no database, its own Secret (``smarter-env-extensions``),
 the ServiceAccount ``smarter-tools`` without a token or an IAM role, and pods in the application-group
 ``smarter-tools``, so that the same network policies apply. The chart deploys it with the tool worker,
-sized by ``workerTools.extensions``. Two things remain within its reach: the other Extensions' calls
-waiting on its own queue, and the results of every tool call, which Celery reads before it writes.
+sized by ``workerTools.extensions``. One thing remains within its reach: the other Extensions' calls
+waiting on its own queue, which it holds the key to. It can read the results of tool calls too, but
+they are encrypted with the tools queue's key, which it doesn't have.
 
 What the Chart Deploys
 ----------------------
@@ -55,12 +56,14 @@ What the Chart Deploys
   ``SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE``. It runs without task events (no ``-E``), which would
   copy each call's arguments to Celery's events stream, and without the init container that waits for
   the database;
-- its Secret, ``smarter-env-tools``, with only its own Redis user's credentials, settings that aren't
-  secret, ``SMARTER_DATABASE_UNAVAILABLE=true`` and ``AWS_EC2_METADATA_DISABLED=true``. The template
-  ``smarter.toolsEnv`` in ``_helpers.tpl`` lists them. The worker refuses to start if its environment gives
-  it any other credential, e.g. a provider's API key or the Fernet key: every ``SecretStr`` setting but
-  its own Redis password (``Settings.check_restricted_worker_credentials()``, and
-  :mod:`smarter.common.conf.credentials`). The error names the settings, never their values;
+- its Secret, ``smarter-env-tools``, with only its own Redis user's credentials, its queue's tool-call
+  keys, settings that aren't secret, ``SMARTER_DATABASE_UNAVAILABLE=true`` and
+  ``AWS_EC2_METADATA_DISABLED=true``. The template ``smarter.toolWorkerEnv`` in ``_helpers.tpl`` lists
+  them. The worker refuses to start if its environment gives it any other credential, e.g. a provider's
+  API key, the Fernet key or the other worker's tool-call keys: every ``SecretStr`` setting but its own
+  Redis password and its own keys (``Settings.check_restricted_worker_credentials()``, and
+  :mod:`smarter.common.conf.credentials`). It refuses to start without its keys, too. The error names the
+  settings, never their values;
 - its Redis user, ``tools`` (``redis.master.preExecCmds``), described below;
 - its ServiceAccount, ``smarter-tools``, which has no IAM role and no Kubernetes permissions, and whose
   token isn't mounted.
@@ -119,11 +122,12 @@ Turning It On
 -------------
 
 1. Apply smarter-infrastructure's network policies for ``smarter-tools`` in the environment, and its
-   Secrets ``smarter-redis-password`` and ``smarter-redis-users`` (with its keys ``tools`` and
-   ``extensions``). Without the policies, the namespace's
+   Secrets ``smarter-redis-password``, ``smarter-redis-users`` (with its keys ``tools`` and
+   ``extensions``), ``smarter-tool-call-encryption-keys`` and ``smarter-extension-call-encryption-keys``.
+   Without the policies, the namespace's
    default-deny policy keeps the tool worker from reaching Redis: it starts, but takes no task, and every
    tool call fails after its timeout. Without ``smarter-redis-users``, the tool worker has no Redis
-   password, and refuses to start.
+   password, and refuses to start. Without its encryption keys' Secret, it refuses to start too.
 2. Set ``workerTools.enabled: true`` in the environment's values, and deploy. smarter-sh's own deploy
    action, ``.github/actions/deploy``, sets it from its input ``tool-worker-enabled``, ``true`` by default.
 3. Watch a tool call: its ``run_tool_call`` task appears in ``smarter-worker-tools``' log, and the
@@ -156,9 +160,15 @@ What Changes for Tool Calls
   arguments and result. A call made outside a chat, e.g. by an orchestration, is ``unlabeled``. When
   the tool worker doesn't answer, the app logs a warning with the same label.
 - **Credentials in Redis.** A call's arguments, with its credentials, wait in Redis until the tool
-  worker takes the task, and its result waits until the app reads it, then is deleted. Only the
-  namespace's pods can reach Redis. The tool worker's own user may read its queue, so code in one of its
-  processes can read the other calls waiting there; issue #1077 isolates Extensions' calls from them.
+  worker takes the task. Its result waits until the app reads it, then is deleted. Both are encrypted
+  (issue #1293). The app encrypts each call with a Fernet key of its queue's, and the worker encrypts
+  the result with the same key. In Redis, a message shows only the task's name, the kind of call and
+  its label. The tools queue and the Extensions queue have different keys, so neither worker can read
+  the other's calls or results. Each worker can still read the other calls waiting on its own queue,
+  since it holds that queue's key; issue #1077 keeps Extensions' calls off the tools queue.
+- **Rotating a key.** A call lives in Redis for seconds, so a new key fails only the calls in flight
+  while the pods restart. To lose none, put the new key first in the setting, then a comma and the
+  old key: the first key encrypts, and every key decrypts. Remove the old key at the next deploy.
 
 Local Development
 -----------------
@@ -167,5 +177,6 @@ Local Development
 ``tools`` user, which docker-compose's Redis defines with the chart's rules. Like a deployment, neither
 loads ``.env``: each gets only the non-secret settings that the chart gives it, from ``.env`` when it sets
 them and otherwise each setting's own default (``x-restricted-worker-environment`` in both compose files),
-and its own Redis user, so they are isolated from your credentials locally too. It takes calls only
+its own Redis user, and its own tool-call keys, which ``make`` adds to ``.env`` when they are missing.
+So they are isolated from your credentials locally too. It takes calls only
 when ``.env`` sets ``SMARTER_APP_LLMTOOL_TOOL_RUNNER=remote``; the tests use the in-process runner.
