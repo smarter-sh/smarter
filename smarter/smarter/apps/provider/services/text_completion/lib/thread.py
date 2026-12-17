@@ -2,14 +2,16 @@
 The messages of a conversation's thread, as the harness keeps, saves and displays them.
 
 A thread is mostly the OpenAI protocol's own messages, typed with the openai package's
-``...MessageParam`` TypedDicts, never with JSON written by hand. Smarter adds three things, each
-typed here:
+``...MessageParam`` TypedDicts, never with JSON written by hand. Smarter adds three things. The
+first two are typed in :mod:`smarter_types.messages`, which the platform shares with the Smarter
+Python SDK, and are re-exported here:
 
 - two roles of its own, ``smarter`` (a note about what the backend did) and ``smarter_error``
   (a failed prompt's error), which Smarter Chat displays and which are never sent to an LLM:
-  :class:`SmarterNoteMessageParam`.
+  :class:`~smarter_types.messages.SmarterNoteMessageParam` and
+  :class:`~smarter_types.messages.SmarterErrorMessageParam`, built by :func:`note_message`.
 - the ``name`` of a tool message, the tool that Smarter Chat displays:
-  :class:`SmarterToolMessageParam`.
+  :class:`~smarter_types.messages.SmarterToolMessageParam`.
 - a bookkeeping field on every message, ``smarter_is_new``, which says whether the message was
   added by the current prompt. Only this module reads or writes it: :func:`is_new`, :func:`marked`
   and :func:`without_bookkeeping`.
@@ -19,56 +21,50 @@ turns a thread into the messages that are sent to an LLM provider.
 """
 
 from collections.abc import Mapping
-from typing import Optional, TypedDict, Union, cast
+from typing import Optional, Union, cast
 
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
-    ChatCompletionMessageParam,
     ChatCompletionMessageToolCallUnionParam,
     ChatCompletionToolMessageParam,
 )
-from typing_extensions import Required
+from smarter_types.messages import (
+    SmarterErrorMessageParam,
+    SmarterNoteMessageParam,
+    SmarterThreadMessage,
+    SmarterToolMessageParam,
+)
 
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import MessageContent, tool_message
 
 
-class SmarterNoteMessageParam(TypedDict, total=False):
-    """
-    A message that Smarter adds to a thread for Smarter Chat to display, and never sends to an LLM.
-
-    Its role is one of :attr:`OpenAIMessageKeys.smarter_roles`, which :func:`note_message` checks.
-    """
-
-    role: Required[str]
-    content: Required[str]
-
-
-class SmarterToolMessageParam(ChatCompletionToolMessageParam, total=False):
-    """A tool message, with the name of the tool, which Smarter Chat displays."""
-
-    name: str
-
-
-SmarterThreadMessage = Union[ChatCompletionMessageParam, SmarterToolMessageParam, SmarterNoteMessageParam]
-"""A message of a thread: an OpenAI message, or one of Smarter's own."""
-
-
-def note_message(content: str, role: str = OpenAIMessageKeys.SMARTER_MESSAGE_KEY) -> SmarterNoteMessageParam:
+def note_message(
+    content: str, role: str = OpenAIMessageKeys.SMARTER_MESSAGE_KEY
+) -> Union[SmarterNoteMessageParam, SmarterErrorMessageParam]:
     """
     Return a note, or an error, for Smarter Chat to display.
 
     :param content: The text.
     :param role: :attr:`OpenAIMessageKeys.SMARTER_MESSAGE_KEY` for a note, :attr:`OpenAIMessageKeys.SMARTER_ERROR_KEY`
         for an error.
-    :returns: The message.
+    :returns: The message: a :class:`~smarter_types.messages.SmarterNoteMessageParam`, or a
+        :class:`~smarter_types.messages.SmarterErrorMessageParam` for an error.
     :raises SmarterValueError: If the role is not one of Smarter's own.
     """
     if role not in OpenAIMessageKeys.smarter_roles:
         raise SmarterValueError(f"A note's role must be one of {sorted(OpenAIMessageKeys.smarter_roles)}, not {role}.")
-    message = SmarterNoteMessageParam(role=role, content=content)
-    return message
+    fields = {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: role,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
+    }
+    # the roles are read from smarter_types at runtime, so type checkers can't see which one this is.
+    if role == OpenAIMessageKeys.SMARTER_ERROR_KEY:
+        error = cast(SmarterErrorMessageParam, fields)
+        return error
+    note = cast(SmarterNoteMessageParam, fields)
+    return note
 
 
 def tool_result_message(content: str, tool_call_id: str, name: str) -> SmarterToolMessageParam:
@@ -273,6 +269,7 @@ def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
 
 
 __all__ = [
+    "SmarterErrorMessageParam",
     "SmarterNoteMessageParam",
     "SmarterThreadMessage",
     "SmarterToolMessageParam",

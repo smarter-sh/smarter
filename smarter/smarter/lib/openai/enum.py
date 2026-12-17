@@ -36,6 +36,7 @@ from openai.types.chat import (
     ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
 )
+from smarter_types.messages import SMARTER_ERROR_ROLE, SMARTER_NOTE_ROLE, SMARTER_ROLES
 
 from smarter.common.enum import SmarterEnumAbstract
 
@@ -65,7 +66,9 @@ class OpenAIMessageKeys:
     ``ChatCompletionUserMessageParam``'s ``role``), and :attr:`all_openai_roles` from its
     ``ChatCompletionRole``, so a role that openai renames or drops fails on import, not in a request.
     Type checkers see each of them as any ``ChatCompletionRole``, so an openai message is built only by
-    the builders of :mod:`smarter.lib.openai.messages`, which know which one it is.
+    the builders of :mod:`smarter.lib.openai.messages`, which know which one it is. Smarter's own roles
+    are read the same way, from the message types of :mod:`smarter_types.messages`, which the platform
+    shares with the Smarter Python SDK.
 
     The keys are the field names of openai's TypedDicts, which no type of the package holds as a
     value, and type checkers accept ``message[key]`` only for a ``Final`` string that they can read.
@@ -95,10 +98,11 @@ class OpenAIMessageKeys:
     Smarter never sends one.
     """
 
-    # Smarter's own roles, which Smarter Chat displays, and which are never sent to an LLM.
-    SMARTER_MESSAGE_KEY: Final = "smarter"
+    # Smarter's own roles, which Smarter Chat displays, and which are never sent to an LLM. They are read
+    # from smarter_types, which declares each one as the Literal of its message type's role.
+    SMARTER_MESSAGE_KEY: Final = SMARTER_NOTE_ROLE
     """A note about what the backend did, which Smarter Chat displays in sandbox mode."""
-    SMARTER_ERROR_KEY: Final = "smarter_error"
+    SMARTER_ERROR_KEY: Final = SMARTER_ERROR_ROLE
     """A failed prompt's error, which Smarter Chat displays."""
 
     # Smarter's own key, which is never sent to an LLM, nor to a client.
@@ -108,7 +112,7 @@ class OpenAIMessageKeys:
     all_openai_roles: Final = frozenset(get_args(ChatCompletionRole))
     """Every role of the OpenAI protocol, as the openai package defines them in ``ChatCompletionRole``."""
 
-    smarter_roles: Final = frozenset((SMARTER_MESSAGE_KEY, SMARTER_ERROR_KEY))
+    smarter_roles: Final = SMARTER_ROLES
     """Smarter's own roles, which are never sent to an LLM."""
 
     client_roles: Final = frozenset(

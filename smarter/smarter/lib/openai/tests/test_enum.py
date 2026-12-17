@@ -3,6 +3,7 @@
 from typing import get_args
 
 from openai.types.chat import ChatCompletionRole
+from smarter_types.messages import SMARTER_ERROR_ROLE, SMARTER_NOTE_ROLE, SMARTER_ROLES
 
 from smarter.lib.openai.enum import _OPENAI_ROLE_CONSTANTS, OpenAIMessageKeys
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -22,6 +23,12 @@ class TestOpenAIMessageKeys(SmarterTestBase):
         self.assertEqual(
             OpenAIMessageKeys.all_roles, OpenAIMessageKeys.all_openai_roles | OpenAIMessageKeys.smarter_roles
         )
+
+    def test_smarter_roles_come_from_smarter_types(self):
+        """Smarter's own roles are smarter-types', which the Smarter Python SDK shares."""
+        self.assertEqual(OpenAIMessageKeys.SMARTER_MESSAGE_KEY, SMARTER_NOTE_ROLE)
+        self.assertEqual(OpenAIMessageKeys.SMARTER_ERROR_KEY, SMARTER_ERROR_ROLE)
+        self.assertEqual(OpenAIMessageKeys.smarter_roles, SMARTER_ROLES)
 
     def test_client_roles(self):
         """A client may send the roles that Smarter supports, and Smarter's own, but not developer or function."""

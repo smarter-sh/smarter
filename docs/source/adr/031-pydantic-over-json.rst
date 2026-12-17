@@ -65,9 +65,10 @@ Any sizable JSON that code builds, returns or reads is modeled with Pydantic.
      so a role that the package renames or drops fails on import. Its keys are the TypedDicts' field
      names, which the package holds in no value; type checkers accept ``message[key]`` only for a
      ``Final`` string they can read, so each key is spelled once, in that class, and checked on import
-     against its openai type. Smarter's own roles (``smarter``, ``smarter_error``) and keys
-     (``smarter_is_new``) are defined beside them, and no other module declares a role, a set of
-     roles, or a ``Literal`` of them.
+     against its openai type. Smarter's own roles (``smarter``, ``smarter_error``) are read the same
+     way, from the message types of :mod:`smarter_types.messages`, and its own key
+     (``smarter_is_new``) is defined beside them. No other module declares a role, a set of roles,
+     or a ``Literal`` of them.
    - Every openai message is built, and its text read, with the helpers in
      :mod:`smarter.lib.openai.messages` (``user_message()``, ``tool_message()``, ``reply()``,
      ``content_text()``, ...), never by calling a ``...Param`` TypedDict with a role: the roles are
@@ -77,7 +78,9 @@ Any sizable JSON that code builds, returns or reads is modeled with Pydantic.
      :mod:`smarter.apps.provider.services.text_completion.lib.thread` (``role_of()``,
      ``content_of()``, ``with_content()``, ...).
    - Where Smarter extends the protocol (its ``smarter`` and ``smarter_error`` messages, a tool
-     message's ``name``), the extension is a TypedDict that builds on the vendor's, in one module.
+     message's ``name``), the extension is a TypedDict that builds on the vendor's, in one module,
+     :mod:`smarter_types.messages`. The platform and the Smarter Python SDK both import it from the
+     ``smarter-types`` package, and the platform re-exports it from its thread module.
    - Data that arrives as raw JSON, such as a client's request, is validated into these types where it
      enters (``ChatCompletion.model_validate()``), and data that is stored as JSON, such as a journal
      record, leaves them through one function (``messages_json()``), not through hand-built dicts.
