@@ -24,9 +24,14 @@ text and on each view (see :mod:`smarter.apps.guardrail.services.engine`).
   entity) it came from.
 - A *decoded* view is one base64 token or percent-encoded run of the original, decoded and then
   normalized. Its characters all map to the whole token, so a redaction replaces the token.
+- A *nested* view decodes again what a decoder produced, e.g. base64 of percent-encoded text, up to
+  :data:`MAX_DECODE_DEPTH` levels. Its characters also map to the whole outer token. Real text is
+  rarely encoded even once, so text encoded twice is a signal in itself: the ``nested_encoding``
+  detector reports it (:func:`nested_encoding_matches`).
 
 The work is bounded: at most :data:`MAX_DECODED_VIEWS` decoded views per text, of tokens at most
-:data:`MAX_TOKEN_LENGTH` characters long, decoded one level deep. :data:`CONFUSABLES` is a table
+:data:`MAX_TOKEN_LENGTH` characters long, at most :data:`MAX_DECODE_DEPTH` levels deep, and at most
+:data:`DECODE_BUDGET_FACTOR` times the text's length in decoded characters, all levels together. :data:`CONFUSABLES` is a table
 of the common look-alikes, not the whole of
 `UTS #39 <https://unicode.org/reports/tr39/>`__'s confusables data.
 """
@@ -39,6 +44,7 @@ import unicodedata
 import urllib.parse
 from dataclasses import dataclass, field
 
+from smarter.apps.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.provider.services.text_completion.contracts import GuardrailMatch
 
 MAX_DECODED_VIEWS = 16
@@ -46,6 +52,19 @@ MAX_DECODED_VIEWS = 16
 
 MAX_TOKEN_LENGTH = 20000
 """The longest base64 token or percent-encoded run that is decoded, in characters."""
+
+MAX_DECODE_DEPTH = 3
+"""How many times an encoded token is decoded: the token, what it decodes to, and what that decodes to."""
+
+DECODE_BUDGET_FACTOR = 2
+"""The most characters decoded from one text, all levels together, as a multiple of the text's length.
+
+A crafted text can't make a prompt expensive: base64 shrinks by a quarter at each level, so real nested
+encodings stay well within it.
+"""
+
+NESTED_DEPTH = 2
+"""The depth from which a decoded view counts as nested: text that was encoded twice or more."""
 
 MIN_BASE64_LENGTH = 16
 """The shortest run of base64 characters that is decoded.
@@ -150,6 +169,9 @@ CONFUSABLES = {
 }
 """Cyrillic and Greek letters, and the Latin letters that they look like."""
 
+NESTED_ENCODING_LABEL = SAMGuardrailDetector.NESTED_ENCODING.value
+"""The label of a match of :func:`nested_encoding_matches`: the ``nested_encoding`` detector's name."""
+
 HTML_ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 """An HTML character reference: decimal, hexadecimal or named."""
 
@@ -171,13 +193,17 @@ class View:
     :ivar chars: The characters of the view. :attr:`text` joins them.
     :ivar starts: For each character of ``text``, the index in the original text where its source starts.
     :ivar ends: For each character of ``text``, the index in the original text after its source ends.
-    :ivar kind: What the view is, for a finding's rationale: ``normalized``, ``base64`` or ``percent-encoded``.
+    :ivar kind: What the view is, for a finding's rationale: ``normalized``, ``base64``, ``percent-encoded``, or
+        a nested one such as ``base64 in percent-encoded``.
+    :ivar depth: How many times the text was decoded to read it: 0 for the normalized view, 1 for a token decoded
+        once, 2 or more for a nested view.
     """
 
     chars: list[str] = field(default_factory=list)
     starts: list[int] = field(default_factory=list)
     ends: list[int] = field(default_factory=list)
     kind: str = "normalized"
+    depth: int = 0
 
     @property
     def text(self) -> str:
@@ -334,15 +360,41 @@ def decode_percent(run: str) -> str | None:
     return decoded
 
 
-def decoded_views(text: str) -> list[View]:
+@dataclass
+class DecodeBudget:
     """
-    Return a view of each base64 token, and each percent-encoded run, of a text that decodes to readable text.
+    What is left of a text's budget of decoded views and characters.
+
+    :ivar characters: How many more characters may be decoded.
+    :ivar views: How many more decoded views may be made.
+    """
+
+    characters: int
+    views: int
+
+    def spend(self, decoded: str) -> bool:
+        """
+        Spend the budget on a decoded text, if it fits.
+
+        :param decoded: The decoded text.
+        :returns: True if it fit and was spent, False if the budget is used up.
+        """
+        if self.views <= 0:
+            return False
+        if len(decoded) > self.characters:
+            return False
+        self.characters -= len(decoded)
+        self.views -= 1
+        return True
+
+
+def encoded_candidates(text: str) -> list[tuple[re.Match, str]]:
+    """
+    Return the runs of a text that may be encoded: base64 tokens, and words that hold a percent-encoded byte.
 
     :param text: The text.
-    :returns: At most :data:`MAX_DECODED_VIEWS` views, each normalized, every character of which maps to its whole
-        token in ``text``.
+    :returns: Each run, with its kind, ``base64`` or ``percent-encoded``.
     """
-    views: list[View] = []
     candidates: list[tuple[re.Match, str]] = []
     for token in BASE64_TOKEN.finditer(text):
         candidates.append((token, "base64"))
@@ -350,23 +402,98 @@ def decoded_views(text: str) -> list[View]:
         for word in WORD.finditer(text):
             if PERCENT_BYTE.search(word.group(0)):
                 candidates.append((word, "percent-encoded"))
-    for candidate, kind in candidates:
-        if len(views) >= MAX_DECODED_VIEWS:
-            break
-        encoded = candidate.group(0)
-        if len(encoded) > MAX_TOKEN_LENGTH:
+    return candidates
+
+
+def decode_candidate(encoded: str, kind: str) -> str | None:
+    """
+    Decode a run that :func:`encoded_candidates` found.
+
+    :param encoded: The run.
+    :param kind: Its kind.
+    :returns: The decoded text, or None if it is too long, or doesn't decode to readable text.
+    """
+    if len(encoded) > MAX_TOKEN_LENGTH:
+        return None
+    if kind == "base64":
+        decoded = decode_base64(encoded)
+    else:
+        decoded = decode_percent(encoded)
+    return decoded
+
+
+def decode_nested(  # pylint: disable=too-many-arguments
+    decoded: str, kind: str, start: int, end: int, depth: int, budget: DecodeBudget, views: list[View]
+) -> None:
+    """
+    Add a view of a decoded text, then of each encoded run inside it, up to :data:`MAX_DECODE_DEPTH` levels.
+
+    :param decoded: The decoded text, which the budget has paid for.
+    :param kind: What it was decoded from, e.g. ``base64``, or ``percent-encoded in base64`` for a nested one.
+    :param start: Where the outermost token starts in the original text.
+    :param end: Where it ends.
+    :param depth: How many times the text was decoded to read ``decoded``.
+    :param budget: What is left of the text's budget, which this spends.
+    :param views: The views so far, to which this appends.
+    """
+    folded = normalized_view(decoded, kind=kind)
+    view = View(kind=kind, depth=depth)
+    view.append(folded.text, start, end)
+    views.append(view)
+    if depth >= MAX_DECODE_DEPTH:
+        return
+    for candidate, inner_kind in encoded_candidates(decoded):
+        inner = decode_candidate(candidate.group(0), inner_kind)
+        if inner is None:
             continue
-        if kind == "base64":
-            decoded = decode_base64(encoded)
-        else:
-            decoded = decode_percent(encoded)
+        if not budget.spend(inner):
+            return
+        nested_kind = f"{inner_kind} in {kind}"
+        decode_nested(inner, nested_kind, start, end, depth + 1, budget, views)
+
+
+def decoded_views(text: str) -> list[View]:
+    """
+    Return a view of each base64 token, and each percent-encoded run, of a text that decodes to readable text.
+
+    What a token decodes to is decoded again, up to :data:`MAX_DECODE_DEPTH` levels, within the text's budget of
+    :data:`MAX_DECODED_VIEWS` views and :data:`DECODE_BUDGET_FACTOR` times its length in decoded characters. A
+    level that decodes to nothing more stops there.
+
+    :param text: The text.
+    :returns: The views, each normalized, every character of which maps to its outermost token in ``text``.
+    """
+    views: list[View] = []
+    budget = DecodeBudget(characters=DECODE_BUDGET_FACTOR * len(text), views=MAX_DECODED_VIEWS)
+    for candidate, kind in encoded_candidates(text):
+        decoded = decode_candidate(candidate.group(0), kind)
         if decoded is None:
             continue
-        folded = normalized_view(decoded, kind=kind)
-        view = View(kind=kind)
-        view.append(folded.text, candidate.start(), candidate.end())
-        views.append(view)
+        if not budget.spend(decoded):
+            break
+        decode_nested(decoded, kind, candidate.start(), candidate.end(), 1, budget, views)
     return views
+
+
+def nested_encoding_matches(text: str, text_views: list[View]) -> list[GuardrailMatch]:
+    """
+    Return the tokens of a text that were encoded more than once, e.g. base64 of base64.
+
+    Real text is rarely encoded even once, so a token encoded twice is a signal in itself, whatever it decodes to.
+
+    :param text: The text.
+    :param text_views: The text's views, as :func:`views` returns them.
+    :returns: One match per token, labeled ``nested_encoding``, in order.
+    """
+    spans: set[tuple[int, int]] = set()
+    for view in text_views:
+        if view.depth < NESTED_DEPTH or not view.starts:
+            continue
+        spans.add((view.starts[0], view.ends[0]))
+    matches = []
+    for start, end in sorted(spans):
+        matches.append(GuardrailMatch(start=start, end=end, text=text[start:end], label=NESTED_ENCODING_LABEL))
+    return matches
 
 
 def views(text: str) -> list[View]:
@@ -434,6 +561,7 @@ __all__ = [
     "views",
     "normalized_view",
     "decoded_views",
+    "nested_encoding_matches",
     "original_matches",
     "merge_matches",
     "fold",

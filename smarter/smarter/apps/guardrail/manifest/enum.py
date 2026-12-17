@@ -136,6 +136,7 @@ class SAMGuardrailDetector(SmarterEnumAbstract):
     API_KEY = "api_key"
     JWT = "jwt"
     PASSWORD_ASSIGNMENT = "password_assignment"
+    NESTED_ENCODING = "nested_encoding"
 
 
 class SAMGuardrailModerationCategory(SmarterEnumAbstract):

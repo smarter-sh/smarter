@@ -197,7 +197,8 @@ Strategies
      - ``detectors``, ``normalize``
      - Built-in, validated detectors: ``credit_card`` (Luhn), ``us_ssn``, ``email``,
        ``phone_number``, ``ip_address``, ``iban`` (mod-97), ``aws_access_key``, ``private_key``,
-       ``api_key``, ``jwt`` and ``password_assignment``. Locating.
+       ``api_key``, ``jwt``, ``password_assignment``, and ``nested_encoding``, text encoded more
+       than once (e.g. base64 of base64), which real text rarely is. Locating.
    * - ``semantic``
      - ``referenceTexts``, ``threshold``, ``model``, ``provider``
      - Compares the text's embedding with those of the reference texts. Triggers when the
@@ -224,13 +225,17 @@ inside a word, Cyrillic letters that look Latin, fullwidth or accented letters, 
 an instruction in base64. So ``regex``, ``keyword`` and ``detector`` also match each text as it
 reads with invisible characters removed, look-alike letters folded to Latin (Unicode NFKC, accents
 and combining marks stripped, and a table of Cyrillic and Greek look-alikes), and HTML entities,
-percent-encoding and base64 decoded, one level deep. A match found that way is reported, and
-redacted, where it is in the original text: the disguised word, or the whole encoded token. Set
-``normalize: false`` to match only the text as it is.
+percent-encoding and base64 decoded. What a token decodes to is decoded again, e.g. base64 of
+percent-encoded text, up to three levels deep, and within a budget of twice the text's length in
+decoded characters. A match found that way is reported, and redacted, where it is in the original
+text: the disguised word, or the whole encoded token. Set ``normalize: false`` to match only the
+text as it is. Text encoded more than once is a signal in itself, whatever it says: the
+``nested_encoding`` detector reports each such token, so that a Guardrail can block or flag it.
 
 Reading a text this way costs about 0.15 ms per 1,000 characters, so about 1.5 ms for a long
-message of 10,000 characters and 3 ms for an MCP tool result at its limit of 20,000, and base64 tokens
-in the text add little to that. It is done once per text and shared by every Guardrail that screens
+message of 10,000 characters and 3 ms for an MCP tool result at its limit of 20,000. Encoded tokens
+add little to that: a 20,000 character text with 16 base64 tokens, half of them encoded three levels
+deep, takes about 3.4 ms. It is done once per text and shared by every Guardrail that screens
 it, so a stage with several normalizing Guardrails pays it once.
 
 A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
