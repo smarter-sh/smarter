@@ -33,10 +33,12 @@ from smarter.apps.orchestrator.tasks.queue import queue_execute_orchestration_ru
 from smarter.apps.orchestrator.tests.base_classes import (
     TestOrchestratorQueuedTasksMixin,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import content_of
 from smarter.apps.provider.services.text_completion.providers import (
     smarter_compatible_client,
 )
 from smarter.lib import json
+from smarter.lib.openai.messages import assistant_message, content_text
 
 ROLE = OrchestratorHarness.Role
 
@@ -45,8 +47,8 @@ def lambda_response(text: str, status: int = HTTPStatus.OK.value) -> dict:
     """A prompt's result, as the provider's handler returns it, whose assistant answered ``text``."""
     body = {
         "id": "chatcmpl-1",
-        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
-        "smarter": {"messages": [{"role": "assistant", "content": text}]},
+        "choices": [{"index": 0, "finish_reason": "stop", "message": assistant_message(text)}],
+        "smarter": {"messages": [assistant_message(text)]},
     }
     return {"isBase64Encoded": False, "statusCode": status, "headers": {}, "body": json.dumps(body)}
 
@@ -249,7 +251,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
         self.assertEqual([step.harness.llmclient.name for step in steps], expected)
         self.assertTrue(all(step.status == OrchestrationStep.StepStatus.SUCCEEDED for step in steps))
 
-        messages = [data["messages"][0]["content"] for _, _, data in handler.calls]
+        messages = [content_text(content_of(data["messages"][0])) for _, _, data in handler.calls]
         self.assertIn("Objective: Prepare the board pack.", messages[0])
         self.assertIn("Write as first.", messages[0])
         self.assertIn(f"{self.llmclients['first'].name} answered:\nthe answer of", messages[1])
@@ -266,7 +268,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
         handler = self.use(FakeHandler(fail_for=self.llmclients["first"].name))
         run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.SUCCEEDED, run.error_message)
-        messages = [data["messages"][0]["content"] for _, _, data in handler.calls]
+        messages = [content_text(content_of(data["messages"][0])) for _, _, data in handler.calls]
         self.assertNotIn("answered", messages[1])
         self.assertIn(f"{self.llmclients['first'].name} could not answer", messages[2])
         statuses = list(OrchestrationStep.objects.filter(run=run).order_by("sequence").values_list("status", flat=True))
@@ -358,7 +360,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
         run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.SUCCEEDED, run.error_message)
         self.assertEqual(handler.names(), [router, second, self.llmclients["summary"].name])
-        router_message = handler.calls[0][2]["messages"][0]["content"]
+        router_message = content_text(content_of(handler.calls[0][2]["messages"][0]))
         self.assertIn(f"- {self.llmclients['first'].name}:", router_message)
         self.assertNotIn(f"- {router}:", router_message)
 
@@ -387,7 +389,7 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
         run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.SUCCEEDED, run.error_message)
         self.assertEqual(handler.names(), [planner, first, planner, planner, self.llmclients["summary"].name])
-        messages = [data["messages"][0]["content"] for _, _, data in handler.calls]
+        messages = [content_text(content_of(data["messages"][0])) for _, _, data in handler.calls]
         self.assertIn("What is the headcount?", messages[1])
         self.assertIn(f"{first} answered:\nthe answer of {first}", messages[2])
         self.assertIn("named no assistant", messages[3])

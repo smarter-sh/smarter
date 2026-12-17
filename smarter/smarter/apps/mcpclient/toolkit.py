@@ -15,7 +15,9 @@ completion needs:
   and resource reads are cached for the MCPClient's ``cacheTtl``.
 
 An MCP server that cannot be reached is skipped, and reported in :attr:`MCPToolkit.errors`,
-so that one unavailable server does not fail the prompt.
+so that one unavailable server does not fail the prompt. A tool, or a server's instructions,
+whose definition changed and awaits approval is left out, and reported in
+:attr:`MCPToolkit.withheld`. See :mod:`smarter.apps.mcpclient.pins`.
 
 .. note::
 
@@ -49,6 +51,7 @@ from .exceptions import (
 )
 from .execution import READ_RESOURCE, TOOL, MCPOperation, result_text, run_mcp_call
 from .models import MCPClient
+from .pins import approved_view
 from .signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
@@ -127,6 +130,7 @@ class MCPToolkit:
         self.instructions: dict[str, str] = {}
         self.errors: dict[str, str] = {}
         self.connected: list[MCPClient] = []
+        self.withheld: dict[str, list[str]] = {}
 
     def function_name(self, mcpclient: MCPClient, name: str) -> str:
         """
@@ -183,8 +187,13 @@ class MCPToolkit:
                 continue
             self.connected.append(mcpclient)
             acts_for_user = is_staff_endpoint_url(mcpclient.endpoint_url)
+            view = approved_view(mcpclient, catalog)
+            if view.withheld:
+                self.withheld[mcpclient.name] = view.withheld
             for tool in catalog.tools:
                 if not is_tool_allowed(mcpclient, tool.name):
+                    continue
+                if tool.name not in view.tool_names:
                     continue
                 read_only = tool.read_only is True
                 function = MCPFunction(
@@ -217,7 +226,7 @@ class MCPToolkit:
                     "required": ["uri"],
                 }
                 self.add_function(function, description, parameters)
-            if mcpclient.include_instructions and catalog.instructions:
+            if mcpclient.include_instructions and catalog.instructions and view.instructions:
                 self.instructions[mcpclient.name] = truncate(catalog.instructions.strip(), MAX_INSTRUCTIONS_CHARACTERS)
         return self
 

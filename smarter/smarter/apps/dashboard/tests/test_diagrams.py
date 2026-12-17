@@ -47,7 +47,7 @@ from smarter.apps.guardrail.tests.base_classes import (
     FakeGuardrailClient,
     GuardrailTestBase,
     fake_client,
-    input_payload,
+    input_messages,
 )
 from smarter.apps.llmclient.models import LLMClient, LLMClientGuardrails
 from smarter.apps.llmclient.models import LLMClientPlugin as PluginLink
@@ -60,6 +60,7 @@ from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.apps.secret.models import Secret
 from smarter.apps.secret.tests.factories import secret_factory
 from smarter.lib import json
+from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -285,8 +286,9 @@ class TestPromptPath(DiagramTestBase):
         )
         self.use(first, second)
         tried = self.post(self.proxy, {"stage": "input", "text": "a forbidden word"})
-        result = GuardrailPipeline([second, first], record_events=False).run_pre(input_payload("a forbidden word"))
-        self.assertEqual(tried["text"], result.payload["messages"][-1]["content"])
+        result = GuardrailPipeline([second, first], record_events=False).run_pre(input_messages("a forbidden word"))
+        latest = result.messages()[-1]
+        self.assertEqual(tried["text"], content_text(latest.get("content")))
         self.assertEqual(tried["text"], "a bye word")
         self.assertFalse(tried["isBlocked"])
 

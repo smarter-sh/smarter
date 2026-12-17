@@ -33,6 +33,7 @@ from smarter.apps.proxy.guardrails.formats import (
 from smarter.apps.proxy.models import Proxy, ProxyGuardrails
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 
 from .base_classes import (
@@ -206,7 +207,7 @@ class TestProxyGuardrailScreen(ProxyTestBase):
     def test_unchanged_request_is_sent_as_it_is(self):
         """A request that no guardrail changes is sent byte for byte."""
         self.link(self.input_redact)
-        body = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}
+        body = {"model": "gpt-6-luna", "messages": [user_message("Hi")]}
         raw = json.dumps(body, indent=2).encode()
         url = reverse(f"{Names.namespace}:{Names.passthrough}", kwargs={"name": PROXY_NAME, "path": "chat/completions"})
         response = self.client.post(url, data=raw, content_type="application/json", HTTP_X_API_KEY=self.key)

@@ -54,6 +54,7 @@ from smarter.apps.secret.tests.factories import secret_factory
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.openai.messages import user_message
 
 from .base_classes import (
     API_KEY,
@@ -66,7 +67,7 @@ from .base_classes import (
     sse_response,
 )
 
-CHAT_BODY = json.dumps({"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}).encode()
+CHAT_BODY = json.dumps({"model": "gpt-6-luna", "messages": [user_message("Hi")]}).encode()
 CALLER_HEADERS = {
     "Authorization": "Bearer smarter-key-of-the-caller",
     "Content-Type": "application/json",

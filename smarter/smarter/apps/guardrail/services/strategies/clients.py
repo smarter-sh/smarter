@@ -25,6 +25,16 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional, Protocol
 
 import openai
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionUserMessageParam,
+)
+from openai.types.chat.completion_create_params import (
+    CompletionCreateParamsNonStreaming,
+)
+from openai.types.shared_params import ResponseFormatJSONObject
 
 from smarter.apps.guardrail.manifest.models.guardrail.const import DEFAULT_PROVIDER
 from smarter.apps.guardrail.models import Guardrail
@@ -39,7 +49,6 @@ from smarter.lib.openai.model_quirks import (
     DEFAULT_TEMPERATURE_ONLY_MODELS,
     rejected_parameter,
 )
-from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
@@ -346,14 +355,15 @@ class OpenAIGuardrailClient:
         :returns: The judge's verdict.
         :raises GuardrailProviderError: when the API call fails, or its reply is not a valid verdict.
         """
-        kwargs: SmarterDictType = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": JUDGE_SYSTEM_MESSAGE},
-                {"role": "user", "content": prompt},
-            ],
-            "response_format": {"type": "json_object"},
-        }
+        messages: list[ChatCompletionMessageParam] = [
+            ChatCompletionSystemMessageParam(role="system", content=JUDGE_SYSTEM_MESSAGE),
+            ChatCompletionUserMessageParam(role="user", content=prompt),
+        ]
+        kwargs = CompletionCreateParamsNonStreaming(
+            model=model,
+            messages=messages,
+            response_format=ResponseFormatJSONObject(type="json_object"),
+        )
         # a reasoning model accepts only its default temperature, as the chat providers learn too.
         if model not in DEFAULT_TEMPERATURE_ONLY_MODELS:
             kwargs["temperature"] = temperature
@@ -364,7 +374,7 @@ class OpenAIGuardrailClient:
         record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
         return parse_verdict(response.choices[0].message.content)
 
-    def create_judge_completion(self, kwargs: dict):
+    def create_judge_completion(self, kwargs: CompletionCreateParamsNonStreaming) -> ChatCompletion:
         """
         Send the judge's chat completion, without its temperature if the model rejects it.
 

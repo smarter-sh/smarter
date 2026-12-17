@@ -25,12 +25,12 @@ from smarter.apps.prompt.signals import (
     prompt_started,
 )
 from smarter.apps.prompt.tasks.history import create_prompt_history
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.providers import (
     smarter_compatible_client,
 )
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib.django.shortcuts import reverse
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 
 from ..tests.test_setup import get_test_file, get_test_file_path
 
@@ -200,22 +200,10 @@ class TestOpenaiFunctionCalling(TestAccountMixin):
 
         def list_factory(content: str) -> list:
             return [
-                {
-                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "You are a helpful llmclient.",
-                },
-                {
-                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "what is web development?",
-                },
-                {
-                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "blah blah answer answer.",
-                },
-                {
-                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
-                },
+                system_message("You are a helpful llmclient."),
+                user_message("what is web development?"),
+                assistant_message("blah blah answer answer."),
+                user_message(content),
             ]
 
         def false_assertion(content: str):

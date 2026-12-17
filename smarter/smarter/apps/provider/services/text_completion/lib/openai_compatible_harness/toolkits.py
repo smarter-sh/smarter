@@ -13,12 +13,16 @@ from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.receivers import (
     llm_tool_presented,
 )
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
     SmarterChatProviderBase,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     should_log,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+    with_content,
 )
 from smarter.apps.vectorsearch.toolkit import VectorsearchToolkit
 from smarter.common.conf import smarter_settings
@@ -27,6 +31,7 @@ from smarter.common.exceptions import (
 )
 from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.messages import content_text, system_message
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -131,7 +136,8 @@ class ToolkitsMixin(SmarterChatProviderBase):
         The LLMClient's active MCPClients, listed in its manifest's ``spec.mcpClients``, are
         loaded into an :class:`~smarter.apps.mcpclient.toolkit.MCPToolkit`, whose tools are
         added to the request, and whose servers' instructions are added to the system prompt.
-        An MCP server that cannot be reached is skipped, and reported in a Smarter message.
+        An MCP server that cannot be reached is skipped, and reported in a Smarter message, as are
+        the tools whose changed definitions await approval (see :mod:`smarter.apps.mcpclient.pins`).
 
         :returns: None
         :rtype: None
@@ -159,39 +165,57 @@ class ToolkitsMixin(SmarterChatProviderBase):
             self.tools.extend(self.mcp_toolkit.tools)
             for function_name in self.mcp_toolkit.functions:
                 self.available_functions[function_name] = self.mcp_toolkit.call
-        instructions = self.mcp_toolkit.system_prompt()
-        if instructions and isinstance(self.messages, list):
-            for i, message in enumerate(self.messages):
-                if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
-                    content = message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) or ""
-                    # the persisted thread keeps the system message that an earlier prompt
-                    # extended, so its instructions are replaced, never added again.
-                    content = content.split(MCP_INSTRUCTIONS_PREFIX, 1)[0].rstrip()
-                    self.messages[i] = {
-                        **message,
-                        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: (
-                            f"{content}\n\n{instructions}" if content else instructions
-                        ),
-                    }
-                    break
-            else:
-                self.messages.insert(
-                    0,
-                    {
-                        OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: instructions,
-                    },
-                )
+        self.add_mcp_instructions(self.mcp_toolkit.system_prompt())
         if self.mcp_toolkit.connected:
             names = ", ".join(mcpclient.name for mcpclient in self.mcp_toolkit.connected)
-            self.append_message(
-                role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY,
-                content=f"Smarter added the tools of these MCP servers: {names}",
+            self.append_note(
+                f"Smarter added the tools of these MCP servers: {names}",
             )
         for name, error in self.mcp_toolkit.errors.items():
-            self.append_message(
-                role=OpenAIMessageKeys.SMARTER_ERROR_KEY,
-                content=f"Smarter could not use the {name} MCP server: {error}",
+            self.append_error(
+                f"Smarter could not use the {name} MCP server: {error}",
+            )
+        self.report_withheld_mcp_tools()
+
+    def add_mcp_instructions(self, instructions: Optional[str]) -> None:
+        """
+        Add the MCP servers' instructions to the system prompt, or start the thread with them.
+
+        The persisted thread keeps the system message that an earlier prompt extended, so its
+        instructions are replaced, never added again.
+
+        :param instructions: The MCP servers' instructions, if they have any.
+        """
+        if not instructions or not isinstance(self.messages, list):
+            return
+        for i, message in enumerate(self.messages):
+            if role_of(message) != "system":
+                continue
+            content = content_text(content_of(message))
+            content = content.split(MCP_INSTRUCTIONS_PREFIX, 1)[0].rstrip()
+            if content:
+                content = f"{content}\n\n{instructions}"
+            else:
+                content = instructions
+            self.messages[i] = with_content(message, content)
+            return
+        self.messages.insert(0, system_message(instructions))
+
+    def report_withheld_mcp_tools(self) -> None:
+        """
+        Tell the user which MCP tools Smarter left out because their definitions changed.
+
+        Each MCP server whose changed tools, or instructions, await the MCPClient's owner's
+        approval gets one message. See :mod:`smarter.apps.mcpclient.pins`.
+        """
+        if self.mcp_toolkit is None:
+            return
+        for name, withheld in self.mcp_toolkit.withheld.items():
+            self.append_error(
+                (
+                    f"The {name} MCP server changed what it says about {', '.join(withheld)}, so Smarter left them "
+                    "out until the MCPClient's owner approves the change."
+                ),
             )
 
     def handle_extensions(self) -> None:
@@ -237,14 +261,12 @@ class ToolkitsMixin(SmarterChatProviderBase):
             llm_tool_presented.send(sender=self.handle_extensions, tool=tool, plugin=None)
         if self.extension_toolkit.loaded:
             names = ", ".join(extension.slug for extension in self.extension_toolkit.loaded)
-            self.append_message(
-                role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY,
-                content=f"Smarter added the tools of these extensions: {names}",
+            self.append_note(
+                f"Smarter added the tools of these extensions: {names}",
             )
         for slug, error in self.extension_toolkit.errors.items():
-            self.append_message(
-                role=OpenAIMessageKeys.SMARTER_ERROR_KEY,
-                content=f"Smarter could not use the {slug} extension: {error}",
+            self.append_error(
+                f"Smarter could not use the {slug} extension: {error}",
             )
 
     def handle_vectorsearches(self) -> None:
@@ -283,7 +305,6 @@ class ToolkitsMixin(SmarterChatProviderBase):
             self.available_functions[tool["function"]["name"]] = self.vectorsearch_toolkit.call
             llm_tool_presented.send(sender=self.handle_vectorsearches, tool=tool, plugin=None)
         names = ", ".join(vectorsearch.name for vectorsearch in vectorsearches)
-        self.append_message(
-            role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY,
-            content=f"Smarter added a search tool for these vectorsearches: {names}",
+        self.append_note(
+            f"Smarter added a search tool for these vectorsearches: {names}",
         )

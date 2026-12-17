@@ -6,6 +6,7 @@ import re
 import traceback
 from typing import Callable, Optional
 
+from openai.types.chat import ChatCompletionMessageParam
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_message import ChatCompletionMessage
 
@@ -16,7 +17,6 @@ from smarter.apps.prompt.signals import (
     chat_request,
     chat_response,
 )
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -34,6 +34,11 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    is_marked,
+    is_new,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
     SmarterConfigurationError,
@@ -42,6 +47,7 @@ from smarter.common.exceptions import (
 )
 from smarter.lib import json, logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.messages import assistant_message_of
 from smarter.lib.typing import SmarterDictType
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -64,7 +70,7 @@ class RequestResponseMixin(ToolkitsMixin):
     """
 
     @property
-    def openai_messages(self) -> list[SmarterDictType]:
+    def openai_messages(self) -> list[ChatCompletionMessageParam]:
         """
         Return a sanitized list of messages compatible with OpenAI's prompt completion API.
 
@@ -73,8 +79,8 @@ class RequestResponseMixin(ToolkitsMixin):
         only valid OpenAI message fields are included. This is essential for avoiding API errors
         related to unexpected or extraneous fields.
 
-        :returns: A list of dictionaries representing prompt messages, formatted for OpenAI's API.
-        :rtype: list[SmarterDictType]
+        :returns: The messages, as OpenAI's API takes them.
+        :rtype: list[ChatCompletionMessageParam]
 
         :raises SmarterValueError: If the internal message list is not a list.
 
@@ -114,46 +120,46 @@ class RequestResponseMixin(ToolkitsMixin):
         .. seealso::
 
             - https://developers.openai.com/api/reference/overview/prompt/create
-            - :class:`OpenAIMessageKeys`
         """
         if not isinstance(self.messages, list):
             raise SmarterValueError(f"{self.formatted_class_name}: messages must be a list, got {type(self.messages)}")
         return provider_messages(self.messages)
 
     @staticmethod
-    def add_markdown_system_prompt(messages: list[SmarterDictType]) -> list[SmarterDictType]:
+    def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
         """
         Tell the LLM that its responses may use Markdown.
 
         See :func:`add_markdown_system_prompt`.
 
         :param messages: The request's messages.
-        :type messages: list[SmarterDictType]
+        :type messages: list[SmarterThreadMessage]
 
         :returns: The request's messages, with the Markdown instructions.
-        :rtype: list[SmarterDictType]
+        :rtype: list[SmarterThreadMessage]
         """
         return add_markdown_system_prompt(messages)
 
     @property
-    def new_messages(self) -> list[SmarterDictType]:
+    def new_messages(self) -> list[SmarterThreadMessage]:
         """
         Return a list of messages that are marked as new.
 
         This property filters the internal message list to return only those messages
-        that have the 'smarter_is_new' flag set to True.
+        that have the 'smarter_is_new' flag set to True. A thread in which a message has no flag
+        can't say which are new, so every message is returned, and the error is logged.
 
         :returns: A list of new messages.
-        :rtype: list[SmarterDictType]
+        :rtype: list[SmarterThreadMessage]
         """
         if self.messages is None:
             return []
-
-        try:
-            return [message for message in self.messages if message[_InternalKeys.SMARTER_IS_NEW]]
-        except KeyError:
-            logger.error("KeyError: '%s' key not found in a message", _InternalKeys.SMARTER_IS_NEW)
-        return self.messages
+        unmarked = [message for message in self.messages if not is_marked(message)]
+        if unmarked:
+            logger.error("'%s' key not found in %s message(s)", _InternalKeys.SMARTER_IS_NEW, len(unmarked))
+            return self.messages
+        new = [message for message in self.messages if is_new(message)]
+        return new
 
     def prep_first_request(self):
         """
@@ -192,7 +198,7 @@ class RequestResponseMixin(ToolkitsMixin):
             content = content + f", reasoning_effort={reasoning_effort}"
         if self.tools:
             content = content + f", tool_choice={tool_choice}."
-        self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
+        self.append_note(content)
 
         if self.tools:
             # this is necessary because of this 400 response in cases where
@@ -241,7 +247,7 @@ class RequestResponseMixin(ToolkitsMixin):
                 display_name = self.tool_display_name(tool_name) if tool_name else tool_name
                 content = f"Tool presented: {display_name}({inputs_text}) - {tool_description} "
                 content = content + f"\n\nTool definition:\n--------------------\n{json.dumps(tool, indent=4)}"
-                self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
+                self.append_note(content)
 
         # send a prompt completion request signal. this triggers a variety of db records to be created
         # asynchronously in the background via Celery tasks.
@@ -295,12 +301,11 @@ class RequestResponseMixin(ToolkitsMixin):
         """
         logger.debug("called.")
         response_message = response.choices[0].message
-        message_json = json.loads(response_message.model_dump_json())
         if not isinstance(response_message, ChatCompletionMessage):
             raise SmarterConfigurationError(
                 f"{self.formatted_class_name}: response_message is not of the expected type ChatCompletionMessage. Received response of type {type(response_message)}. Response: {response.model_dump_json()}"
             )
-        self.append_message(role=response_message.role, content=response_message.content, message=message_json)  # type: ignore[call-arg]
+        self.append_message(assistant_message_of(response_message))
 
     def append_openai_error_response(self, response: ChatCompletion, e: Optional[Exception] = None) -> None:
         """
@@ -374,11 +379,11 @@ class RequestResponseMixin(ToolkitsMixin):
         # The chat displays smarter_error messages in production mode too, so this one is only
         # the error. The stack trace is in the server's log, and in a debug_mode platform's
         # smarter message, which the chat displays in sandbox mode only.
-        self.append_message(role=OpenAIMessageKeys.SMARTER_ERROR_KEY, content=content)
+        self.append_error(content)
         if smarter_settings.debug_mode:
             stack_trace = traceback.format_exc()
             details = details + f"\n\nPython Stack trace:\n--------------------\n{stack_trace}"
-            self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=details)
+            self.append_note(details)
 
     @staticmethod
     def provider_error_text(error_object: SmarterDictType) -> Optional[str]:
@@ -441,9 +446,8 @@ class RequestResponseMixin(ToolkitsMixin):
             )
         resource_locators = [self.provider_record_locator(), self.prompt.llmclient.record_locator]
         self._create_charge_by_type(resource_locators, ChargeTypes.PROMPT_COMPLETION.value)
-        self.append_message(
-            role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY,
-            content=f"{self.provider_name} prompt charges: {self.prompt_tokens} prompt tokens, {self.completion_tokens} completion tokens = {self.total_tokens} total tokens charged.",
+        self.append_note(
+            f"{self.provider_name} prompt charges: {self.prompt_tokens} prompt tokens, {self.completion_tokens} completion tokens = {self.total_tokens} total tokens charged.",
         )
 
         if self.iteration == 1:
@@ -511,7 +515,7 @@ class RequestResponseMixin(ToolkitsMixin):
         }
         if self.tools:
             smarter_message[_InternalKeys.TOOLS_KEY] = [tool["function"]["name"] for tool in self.tools]
-        response[OpenAIMessageKeys.SMARTER_MESSAGE_KEY] = smarter_message
+        response[_InternalKeys.SMARTER_RESPONSE_KEY] = smarter_message
         return response
 
     def request_meta_data_factory(self):

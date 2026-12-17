@@ -15,6 +15,7 @@ from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.parsing import parse_manifest
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 from ..base import OrchestratorApiBaseViewSet
@@ -45,13 +46,10 @@ class TestOrchestratorApiBaseViewSet(TestAccountMixin):
         json_data = {
             "session_key": "6f3bdd1981e0cac2de5fdc7afc2fb4e565826473a124153220e9f6bf49bca67b",
             "messages": [
-                {"role": "system", "content": "You are a helpful assistant."},
-                {
-                    "role": "assistant",
-                    "content": "Welcome to Smarter!. Following are some example prompts: blah blah blah",
-                },
+                system_message("You are a helpful assistant."),
+                assistant_message("Welcome to Smarter!. Following are some example prompts: blah blah blah"),
                 {"role": "smarter", "content": 'Tool call: function_calling_plugin_0002({"inquiry_type":"about"})'},
-                {"role": "user", "content": "Hello, World!"},
+                user_message("Hello, World!"),
             ],
         }
         body = json.dumps(json_data).encode("utf-8")

@@ -1,21 +1,35 @@
 """The messages of a conversation, as they are sent to the LLM provider."""
 
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
-from smarter.apps.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
+from collections.abc import Sequence
+from typing import cast
+
+from openai.types.chat import ChatCompletionMessageParam
+
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     MARKDOWN_SYSTEM_PROMPT,
     MAX_HISTORY_CHARACTERS,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+    role_of,
+    with_content,
+    without_bookkeeping,
 )
 from smarter.apps.provider.services.text_completion.utils import (
     cap_message_history,
     pair_tool_messages,
 )
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.messages import content_text, system_message
+
+OPENAI_ROLES = frozenset({"system", "developer", "user", "assistant", "tool", "function"})
+"""The roles of the OpenAI protocol's messages, :data:`~openai.types.chat.ChatCompletionRole`.
+
+Smarter's own aren't sent.
+"""
 
 
-def add_markdown_system_prompt(messages: list[SmarterDictType]) -> list[SmarterDictType]:
+def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
     Tell the LLM that its responses may use Markdown.
 
@@ -24,30 +38,21 @@ def add_markdown_system_prompt(messages: list[SmarterDictType]) -> list[SmarterD
     is unchanged.
 
     :param messages: The request's messages.
-    :type messages: list[SmarterDictType]
+    :type messages: list[SmarterThreadMessage]
 
     :returns: The request's messages, with the Markdown instructions.
-    :rtype: list[SmarterDictType]
+    :rtype: list[SmarterThreadMessage]
     """
     for i, message in enumerate(messages):
-        if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
-            content = message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) or ""
+        if role_of(message) == "system":
+            content = content_text(content_of(message))
             if MARKDOWN_SYSTEM_PROMPT not in content:
-                messages[i] = {
-                    **message,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: f"{content}\n\n{MARKDOWN_SYSTEM_PROMPT}".strip(),
-                }
+                messages[i] = with_content(message, f"{content}\n\n{MARKDOWN_SYSTEM_PROMPT}".strip())
             return messages
-    return [
-        {
-            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: MARKDOWN_SYSTEM_PROMPT,
-        },
-        *messages,
-    ]
+    return [system_message(MARKDOWN_SYSTEM_PROMPT), *messages]
 
 
-def provider_messages(messages: list[SmarterDictType]) -> list[SmarterDictType]:
+def provider_messages(messages: Sequence[SmarterThreadMessage]) -> list[ChatCompletionMessageParam]:
     """
     Return a conversation's messages as they are sent to the LLM provider.
 
@@ -56,7 +61,7 @@ def provider_messages(messages: list[SmarterDictType]) -> list[SmarterDictType]:
     removes them, for every request that Smarter sends, and for the request that the workbench
     downloads (see :class:`~smarter.apps.prompt.views.detailviews.prompt_provider_request_view.PromptProviderRequestView`):
 
-    - only the messages whose role is in :attr:`OpenAIMessageKeys.all` are kept, so the ``smarter``
+    - only the messages whose role is one of the OpenAI protocol's are kept, so the ``smarter``
       and ``smarter_error`` messages are left out.
     - the ``smarter_is_new`` field is removed.
     - :data:`MARKDOWN_SYSTEM_PROMPT` is added to the system prompt.
@@ -66,21 +71,20 @@ def provider_messages(messages: list[SmarterDictType]) -> list[SmarterDictType]:
     The messages are copies, so the conversation's history is unchanged.
 
     :param messages: The conversation's messages, as they are saved in its history.
-    :type messages: list[SmarterDictType]
+    :type messages: Sequence[SmarterThreadMessage]
     :returns: The request's messages.
-    :rtype: list[SmarterDictType]
+    :rtype: list[ChatCompletionMessageParam]
     """
-    retval = []
+    retval: list[SmarterThreadMessage] = []
     for message in messages:
-        role = message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY)
-        if role not in OpenAIMessageKeys.all:
+        if role_of(message) not in OPENAI_ROLES:
             continue
-        message_copy = message.copy()
-        message_copy.pop(_InternalKeys.SMARTER_IS_NEW, None)
-        retval.append(message_copy)
+        retval.append(without_bookkeeping(message))
     retval = add_markdown_system_prompt(retval)
     retval = cap_message_history(retval, MAX_HISTORY_CHARACTERS)
     # the thread may come from the client, which keeps the tool replies but not the
     # assistant's tool_calls, and OpenAI refuses a tool reply without its tool call.
     retval = pair_tool_messages(retval)
-    return retval
+    # only the OpenAI protocol's roles are left.
+    openai_messages = cast(list[ChatCompletionMessageParam], retval)
+    return openai_messages

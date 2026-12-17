@@ -16,7 +16,7 @@ from smarter.apps.guardrail import receivers, signals
 from smarter.apps.guardrail.services import GuardrailPipeline
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
-from .base_classes import GuardrailTestBase, input_payload
+from .base_classes import GuardrailTestBase, input_messages
 
 SIGNALS = ("guardrail_called", "guardrail_triggered", "guardrail_blocked", "guardrail_escalated", "guardrail_failed")
 
@@ -46,7 +46,7 @@ class TestGuardrailReceivers(GuardrailTestBase):
         """Test that a block, and an escalation, are logged, without the text that triggered them."""
         block = self.new_guardrail("test_receivers_block", priority=2, message="Blocked.")
         escalate = self.new_guardrail("test_receivers_escalate", action="escalate", priority=1, severity=5)
-        GuardrailPipeline([block, escalate]).run_pre(input_payload("a forbidden secret"))
+        GuardrailPipeline([block, escalate]).run_pre(input_messages("a forbidden secret"))
         logged = self.capture.text()
         self.assertIn("escalated the input to human review, severity 5", logged)
         self.assertIn("blocked the input: Blocked.", logged)
