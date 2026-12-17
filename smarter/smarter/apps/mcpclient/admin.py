@@ -18,6 +18,7 @@ from smarter.lib import logging
 
 from .models import (
     MCPClient,
+    MCPToolPin,
 )
 
 logger = logging.getSmarterLogger(__name__)
@@ -45,6 +46,7 @@ class MCPClientAdmin(SmarterCustomerModelAdmin):
         "tools",
         "last_connected_at",
         "last_error",
+        "trust_next_catalog",
     )
     list_display = [
         "name",
@@ -71,4 +73,51 @@ class MCPClientAdmin(SmarterCustomerModelAdmin):
         return qs.filter(id__in=MCPClient.objects.with_ownership_permission_for(user=user).values("id"))
 
 
+class MCPToolPinAdmin(SmarterCustomerModelAdmin):
+    """
+    MCPToolPin model admin: the pinned definitions of MCP servers' tools, read only.
+
+    Smarter records them when it reads a server's catalog, and an MCPClient's owner approves or
+    rejects them with the MCPClient api, which journals the decision. Visibility follows the
+    MCPClient's ownership.
+    """
+
+    model = MCPToolPin
+
+    readonly_fields = (
+        "mcpclient",
+        "kind",
+        "name",
+        "fingerprint",
+        "definition",
+        "state",
+        "decided_by",
+        "decided_at",
+        "created_at",
+        "updated_at",
+    )
+    list_display = ["mcpclient", "kind", "name", "state", "decided_by", "decided_at", "created_at"]
+    list_filter = ["kind", "state"]
+    search_fields = ["name", "mcpclient__name", "fingerprint"]
+    ordering = ["-created_at"]
+
+    def has_add_permission(self, request, obj=None):
+        """Pins are recorded by Smarter, never added by hand."""
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        """Pins are decided with the MCPClient api, which journals the decision."""
+        return False
+
+    def get_queryset(self, request):
+        """Visibility is determined by the MCPClient's ownership and role."""
+        user = get_resolved_user(request.user)  # type: ignore
+        qs = super().get_queryset(request)
+        if not isinstance(user, User):
+            return qs.none()
+        owned = MCPClient.objects.with_ownership_permission_for(user=user).values("id")
+        return qs.filter(mcpclient_id__in=owned)
+
+
 smarter_restricted_admin_site.register(MCPClient, MCPClientAdmin)
+smarter_restricted_admin_site.register(MCPToolPin, MCPToolPinAdmin)

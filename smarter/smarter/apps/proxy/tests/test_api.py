@@ -15,6 +15,7 @@ from smarter.apps.proxy.api.v1.urls import ProxyApiV1ReverseViews as Names
 from smarter.apps.proxy.models import Proxy
 from smarter.apps.proxy.services import PROXY_RESPONSE_HEADER, Usage
 from smarter.lib import json
+from smarter.lib.openai.messages import user_message
 
 from .base_classes import (
     API_KEY,
@@ -25,7 +26,7 @@ from .base_classes import (
     sse_response,
 )
 
-CHAT = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}
+CHAT = {"model": "gpt-6-luna", "messages": [user_message("Hi")]}
 
 
 def url(name: str, path: str = "") -> str:

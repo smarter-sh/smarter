@@ -14,6 +14,7 @@ from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib.mixins import ChatDbMixin
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.messages import user_message
 
 MODULE = "smarter.apps.provider.services.text_completion.lib.mixins"
 
@@ -109,7 +110,7 @@ class TestChatDbMixin(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQ
 
     def test_message_history(self):
         """The message history comes from the newest prompt history record, and is cached."""
-        messages = [{"role": "user", "content": "hello"}]
+        messages = [user_message("hello")]
         history = PromptHistory.objects.create(prompt=self.prompt, request={}, response={}, messages=messages)
         self.addCleanup(history.delete)
         mixin = self.mixin(prompt=self.prompt)

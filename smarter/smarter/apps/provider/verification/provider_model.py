@@ -15,6 +15,13 @@ from typing import Callable, Optional
 
 import openai
 from openai import APIConnectionError, APIStatusError
+from openai.types.chat import (
+    ChatCompletionContentPartImageParam,
+    ChatCompletionFunctionToolParam,
+    ChatCompletionUserMessageParam,
+)
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.shared_params import FunctionDefinition
 
 from smarter.apps.account.models import ChargeTypes
 from smarter.apps.account.tasks.queue import queue_create_charge
@@ -32,6 +39,7 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.messages import text_part, user_message
 
 
 def should_log(level):
@@ -240,7 +248,7 @@ def verify_model_streaming(provider_model: ProviderModel, **kwargs) -> bool:
         configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
         response = create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "Hello"}],
+            messages=[user_message("Hello")],
             stream=True,
             max_completion_tokens=10,
         )
@@ -271,20 +279,21 @@ def verify_model_tools(provider_model: ProviderModel, **kwargs) -> bool:
         configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
         create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "What is the weather in Boston?"}],
+            messages=[user_message("What is the weather in Boston?")],
             tools=[
-                {
-                    "type": "function",
-                    "function": {
-                        "name": "get_weather",
-                        "description": "Get the weather in a given city",
-                        "parameters": {
+                ChatCompletionFunctionToolParam(
+                    type="function",
+                    function=FunctionDefinition(
+                        name="get_weather",
+                        description="Get the weather in a given city",
+                        # a JSON Schema: its keys are JSON Schema's, not the OpenAI protocol's.
+                        parameters={
                             "type": "object",
                             "properties": {"city": {"type": "string"}},
                             "required": ["city"],
                         },
-                    },
-                }
+                    ),
+                )
             ],
             max_completion_tokens=10,
         )
@@ -312,7 +321,7 @@ def verify_model_text_input(provider_model: ProviderModel, **kwargs) -> bool:
         configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
         create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "Hello"}],
+            messages=[user_message("Hello")],
             max_completion_tokens=5,
         )
         success = True
@@ -343,16 +352,16 @@ def verify_model_image_input(provider_model: ProviderModel, **kwargs) -> bool:
         create_chat_completion(
             provider_model,
             messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "What is in this image?"},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/png;base64,{dummy_image_b64}"},
-                        },
+                ChatCompletionUserMessageParam(
+                    role="user",
+                    content=[
+                        text_part("What is in this image?"),
+                        ChatCompletionContentPartImageParam(
+                            type="image_url",
+                            image_url=ImageURL(url=f"data:image/png;base64,{dummy_image_b64}"),
+                        ),
                     ],
-                }
+                )
             ],
             max_completion_tokens=5,
         )
@@ -570,7 +579,7 @@ def verify_model_translation(provider_model: ProviderModel, **kwargs) -> bool:
 
         response = create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "Translate this to Spanish: Hello"}],
+            messages=[user_message("Translate this to Spanish: Hello")],
             max_completion_tokens=VERIFICATION_MAX_COMPLETION_TOKENS,
         )
         content = completion_text(response).lower()
@@ -613,7 +622,7 @@ def verify_model_summarization(provider_model: ProviderModel, **kwargs) -> bool:
         )
         response = create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": f"Summarize this into 10 words or less: {long_text}"}],
+            messages=[user_message(f"Summarize this into 10 words or less: {long_text}")],
             max_completion_tokens=VERIFICATION_MAX_COMPLETION_TOKENS,
         )
         summary = completion_text(response)

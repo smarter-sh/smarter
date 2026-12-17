@@ -37,7 +37,9 @@ class GuardrailStage(models.TextChoices):
 
     INPUT = "input", "Input (the user's message)"
     OUTPUT = "output", "Output (the LLM's reply)"
+    TOOL = "tool", "Tool (what a tool returns)"
     BOTH = "both", "Input & Output"
+    ALL = "all", "Input, Output & Tool"
 
 
 class GuardrailCategory(models.TextChoices):
@@ -177,8 +179,20 @@ class Guardrail(MetaDataWithOwnershipModel):
         return self.message or DEFAULT_MESSAGE
 
     def runs_on(self, stage: str) -> bool:
-        """Return whether the guardrail runs on ``stage``, input or output."""
-        return self.stage in (stage, GuardrailStage.BOTH)
+        """
+        Return whether the guardrail runs on a stage.
+
+        :param stage: input, output or tool.
+        :returns: True if the guardrail's stage is ``stage``, or ``all``, or ``both`` and ``stage`` is input or output.
+        """
+        if self.stage == stage:
+            return True
+        if self.stage == GuardrailStage.ALL:
+            return True
+        is_message = stage in (GuardrailStage.INPUT, GuardrailStage.OUTPUT)
+        if self.stage == GuardrailStage.BOTH and is_message:
+            return True
+        return False
 
 
 class GuardrailEvent(TimestampedModel):

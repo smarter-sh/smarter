@@ -5,12 +5,9 @@
 import base64
 import sys  # libraries for error management
 import traceback  # libraries for error management
-from typing import Optional, Union
+from collections.abc import Sequence
+from typing import Optional, Union, cast
 
-from smarter.apps.provider.services.text_completion.const import (
-    LANGCHAIN_MESSAGE_HISTORY_ROLES,
-)
-from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import (  # library for interacting with JSON data https://www.json.org/json-en.html
     json,
@@ -18,9 +15,18 @@ from smarter.lib import (  # library for interacting with JSON data https://www.
 )
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
-from .const import OpenAIMessageKeys
+from .lib.thread import (
+    SmarterThreadMessage,
+    ThreadRole,
+    content_of,
+    role_of,
+    tool_call_id_of,
+    tool_calls_of,
+    with_tool_calls,
+)
 from .validators import (
     validate_endpoint,
     validate_max_completion_tokens,
@@ -144,126 +150,65 @@ def get_request_body(data) -> SmarterDictType:
     # an assistant message that only calls tools may omit its content. The rest of the
     # pipeline reads every message's content, so it is null, as OpenAI returns it.
     for message in request_body["messages"]:
-        message.setdefault(OpenAIMessageKeys.MESSAGE_CONTENT_KEY, None)
+        message.setdefault("content", None)
     return request_body
 
 
-def parse_request(request_body: SmarterDictType):
-    """Parse the request body and return the endpoint, model, messages, and input_text."""
-    messages: Optional[list[SmarterDictType]] = request_body.get("messages")
-    input_text: Optional[str] = request_body.get("input_text")
-    prompt_history: Optional[list[SmarterDictType]] = request_body.get("prompt_history")
+def parse_request(request_body: SmarterDictType) -> tuple[list[SmarterThreadMessage], str]:
+    """
+    Return a request body's messages, and the text of its latest user message.
 
-    if not messages and not input_text:
+    :param request_body: The request body, which :func:`get_request_body` validated.
+    :returns: The messages, and the input text: the body's ``input_text``, or else the latest user message's content.
+    :raises SmarterValueError: If the body has no messages, or a message is not a dict with a role and a content.
+    """
+    raw_messages = request_body.get("messages")
+    input_text: Optional[str] = request_body.get("input_text")
+
+    if not raw_messages and not input_text:
         raise SmarterValueError("A value for either messages or input_text is required")
-    if messages is not None and not isinstance(messages, list):
+    if raw_messages is not None and not isinstance(raw_messages, list):
         try:
-            messages = json.loads(messages)
+            raw_messages = json.loads(raw_messages)
         except json.JSONDecodeError as exc:
             raise SmarterValueError(f"Invalid JSON messages: {exc}") from exc
 
-    if not isinstance(messages, list):
+    if not isinstance(raw_messages, list):
         raise SmarterValueError("Messages must be a list")
-    for message in messages:
+    for message in raw_messages:
         if not isinstance(message, dict):
             raise SmarterValueError("Each message must be a dictionary")
         if "role" not in message or "content" not in message:
             raise SmarterValueError("Each message must contain 'role' and 'content' keys")
+    # validated above: each message has a role and a content, as a thread's messages do.
+    messages = cast(list[SmarterThreadMessage], raw_messages)
 
-    if prompt_history and input_text:
-        # memory-enabled request assumed to be destined for langchain_passthrough
-        # we'll need to rebuild the messages list from the prompt_history
-        messages = []
-        for prompt in prompt_history:
-            messages.append({"role": prompt["sender"], "content": prompt["message"]})
-        messages.append({"role": "user", "content": input_text})
-
-    if isinstance(messages, list) and not input_text:
+    if not input_text:
         # we need to extract the most recent prompt for the user role
         input_text = get_content_for_role(messages, "user")
 
-    return messages, input_text
+    return messages, input_text or ""
 
 
-def get_content_for_role(messages: list, role: str) -> str:
+def get_content_for_role(messages: Sequence[SmarterThreadMessage], role: ThreadRole) -> Optional[str]:
     """
-    Get the content of the most recent message for a given role.
+    Get the text of the most recent message for a given role.
 
-    :param messages: The messages list; each message must have a ``role`` key.
+    :param messages: The messages.
     :param role: The role to look for, e.g. ``user``.
-    :returns: The ``content`` of the last message with that role (None if that message has no
-        content), or an empty string if no message has that role.
+    :returns: The text of the last message with that role (None if that message has no content),
+        or an empty string if no message has that role.
     """
-    retval = [d.get("content") for d in messages if d["role"] == role]
-    try:
-        return retval[-1]
-    except IndexError:
-        return ""
+    for message in reversed(messages):
+        if role_of(message) == role:
+            content = content_of(message)
+            if content is None:
+                return None
+            return content_text(content)
+    return ""
 
 
-def get_message_history(messages: list) -> list:
-    """Get the text content from the messages list for a given role."""
-    message_history = [
-        {"role": d["role"], "content": d.get("content")}
-        for d in messages
-        if d["role"] in LANGCHAIN_MESSAGE_HISTORY_ROLES
-    ]
-    return message_history
-
-
-def get_messages_for_role(messages: list, role: str) -> list:
-    """
-    Get the content of every message for a given role.
-
-    :param messages: The messages list; each message must have a ``role`` key.
-    :param role: The role to look for, e.g. ``user``.
-    :returns: The ``content`` of each message with that role, in order; None for a message
-        without content.
-    """
-    retval = [d.get("content") for d in messages if d["role"] == role]
-    return retval
-
-
-def ensure_system_role_present(
-    messages: list[SmarterDictType], default_system_role: str = smarter_settings.llm_default_system_role  # type: ignore
-) -> list:
-    """
-    Ensure that a system role is present in the messages list.
-
-    If no message has the ``system`` role, a system message with ``default_system_role`` as its
-    content is inserted at the front of the list, in place.
-
-    :param messages: The messages list; each message must have ``role`` and ``content`` keys.
-    :param default_system_role: The content of the system message to insert when none is present.
-    :returns: The same list, with a system message.
-    :raises SmarterValueError: If ``messages`` is not a list of dicts with ``role`` and
-        ``content`` keys, or ``default_system_role`` is not a string.
-    """
-    if not isinstance(messages, list):
-        raise SmarterValueError("Messages must be a list")
-    if not all(isinstance(d, dict) for d in messages):
-        raise SmarterValueError("Each message must be a dictionary")
-    if not all(
-        OpenAIMessageKeys.MESSAGE_ROLE_KEY in d and OpenAIMessageKeys.MESSAGE_CONTENT_KEY in d for d in messages
-    ):
-        raise SmarterValueError("Each message must contain 'role' and 'content' keys")
-    if not isinstance(default_system_role, str):
-        raise SmarterValueError("Default system role must be a string")
-
-    if not any(d[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY for d in messages):
-        # expected for the first prompt of a session, whose messages have no system role yet.
-        logger.debug("adding the default system role")
-        messages.insert(
-            0,
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: default_system_role,
-            },
-        )
-    return messages
-
-
-def pair_tool_messages(messages: list[SmarterDictType]) -> list[SmarterDictType]:
+def pair_tool_messages(messages: Sequence[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
     Return the messages with every tool call paired with its tool reply, as OpenAI requires.
 
@@ -281,18 +226,16 @@ def pair_tool_messages(messages: list[SmarterDictType]) -> list[SmarterDictType]
     :param messages: The message thread.
     :return: The message thread, in which every tool call is paired with its reply.
     """
-    role_key, tool_calls_key = OpenAIMessageKeys.MESSAGE_ROLE_KEY, "tool_calls"
-    retval: list[SmarterDictType] = []
+    retval: list[SmarterThreadMessage] = []
     i = 0
     while i < len(messages):
         message = messages[i]
-        role = message.get(role_key)
-        if role == OpenAIMessageKeys.TOOL_MESSAGE_KEY:
+        if role_of(message) == "tool":
             # an orphan: it does not follow an assistant message with tool calls.
-            logger.warning("removed a tool message without a tool call: %s", message.get("tool_call_id"))
+            logger.warning("removed a tool message without a tool call: %s", tool_call_id_of(message))
             i += 1
             continue
-        tool_calls = message.get(tool_calls_key) if role == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY else None
+        tool_calls = tool_calls_of(message)
         if not tool_calls:
             retval.append(message)
             i += 1
@@ -300,50 +243,47 @@ def pair_tool_messages(messages: list[SmarterDictType]) -> list[SmarterDictType]
 
         # the tool messages that immediately follow the assistant message
         j = i + 1
-        replies: list[SmarterDictType] = []
-        while j < len(messages) and messages[j].get(role_key) == OpenAIMessageKeys.TOOL_MESSAGE_KEY:
+        replies: list[SmarterThreadMessage] = []
+        while j < len(messages) and role_of(messages[j]) == "tool":
             replies.append(messages[j])
             j += 1
-        call_ids = [call.get("id") for call in tool_calls if isinstance(call, dict)]
-        replies = [reply for reply in replies if reply.get("tool_call_id") in call_ids]
-        answered = {reply.get("tool_call_id") for reply in replies}
-        paired_calls = [call for call in tool_calls if isinstance(call, dict) and call.get("id") in answered]
+        call_ids = [call["id"] for call in tool_calls]
+        answering = []
+        for reply in replies:
+            if tool_call_id_of(reply) in call_ids:
+                answering.append(reply)
+        answered = {tool_call_id_of(reply) for reply in answering}
+        paired_calls = [call for call in tool_calls if call["id"] in answered]
         if len(paired_calls) != len(tool_calls):
             logger.warning("removed %s tool calls without a tool message", len(tool_calls) - len(paired_calls))
-            message = dict(message)
-            if paired_calls:
-                message[tool_calls_key] = paired_calls
-            else:
-                del message[tool_calls_key]
-                if message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) is None:
-                    message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = ""
+            message = with_tool_calls(message, paired_calls)
         retval.append(message)
-        retval.extend(replies)
+        retval.extend(answering)
         i = j
     return retval
 
 
-def message_characters(message: SmarterDictType) -> int:
+def message_characters(message: SmarterThreadMessage) -> int:
     """
     Return the size of a message, in characters: its content and its tool calls.
 
     :param message: A message of a thread.
     :return: The number of characters.
     """
-    content = message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY)
+    content = content_of(message)
     if isinstance(content, str):
         size = len(content)
     elif content:
-        size = len(json.dumps(content))
+        size = len(json.dumps(list(content)))
     else:
         size = 0
-    tool_calls = message.get("tool_calls")
+    tool_calls = tool_calls_of(message)
     if tool_calls:
         size += len(json.dumps(tool_calls))
     return size
 
 
-def cap_message_history(messages: list[SmarterDictType], max_characters: int) -> list[SmarterDictType]:
+def cap_message_history(messages: list[SmarterThreadMessage], max_characters: int) -> list[SmarterThreadMessage]:
     """
     Return the messages without the oldest turns of the conversation, so that they fit in ``max_characters``.
 
@@ -358,13 +298,10 @@ def cap_message_history(messages: list[SmarterDictType], max_characters: int) ->
     :param max_characters: The most characters of content and tool calls to keep. See :func:`message_characters`.
     :return: The message thread, without its oldest turns if it was too long.
     """
-    role_key = OpenAIMessageKeys.MESSAGE_ROLE_KEY
     total = sum(message_characters(message) for message in messages)
     if total <= max_characters:
         return messages
-    turn_starts = [
-        i for i, message in enumerate(messages) if message.get(role_key) == OpenAIMessageKeys.USER_MESSAGE_KEY
-    ]
+    turn_starts = [i for i, message in enumerate(messages) if role_of(message) == "user"]
     if len(turn_starts) < 2:
         return messages
 
@@ -372,19 +309,11 @@ def cap_message_history(messages: list[SmarterDictType], max_characters: int) ->
     cut = 0
     dropped = 0
     for start in turn_starts[1:]:
-        dropped += sum(
-            message_characters(message)
-            for message in messages[cut:start]
-            if message.get(role_key) != OpenAIMessageKeys.SYSTEM_MESSAGE_KEY
-        )
+        dropped += sum(message_characters(message) for message in messages[cut:start] if role_of(message) != "system")
         cut = start
         if total - dropped <= max_characters:
             break
-    retval = [
-        message
-        for i, message in enumerate(messages)
-        if i >= cut or message.get(role_key) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY
-    ]
+    retval = [message for i, message in enumerate(messages) if i >= cut or role_of(message) == "system"]
     logger.info(
         "left out %s of %s messages, %s of %s characters, to fit in %s characters",
         len(messages) - len(retval),

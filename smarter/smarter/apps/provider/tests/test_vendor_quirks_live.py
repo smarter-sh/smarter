@@ -35,6 +35,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 )
 from smarter.apps.provider.tests.vendor_profiles import simulate
 from smarter.apps.secret.models import Secret
+from smarter.lib.openai.messages import user_message
 from smarter.lib.openai.model_quirks import rejected_parameter
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -114,7 +115,7 @@ class TestVendorQuirksLive(SmarterTestBase):
             for shape, parameters in SHAPES.items():
                 request = {
                     "model": model,
-                    "messages": [{"role": "user", "content": "hi"}],
+                    "messages": [user_message("hi")],
                     "max_completion_tokens": MAX_COMPLETION_TOKENS,
                     **parameters,
                 }
@@ -145,7 +146,7 @@ class TestVendorQuirksLive(SmarterTestBase):
                     provider.model_warnings = set()
                     request = {
                         "model": model,
-                        "messages": [{"role": "user", "content": "hi"}],
+                        "messages": [user_message("hi")],
                         "temperature": 0.2,
                         "max_completion_tokens": MAX_COMPLETION_TOKENS,
                     }

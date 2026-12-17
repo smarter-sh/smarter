@@ -1,8 +1,9 @@
 # Guardrail Services
 
 The runtime of Smarter guardrails. The prompt pipeline uses this package to run
-an LLMClient's guardrails on the user's message before it reaches the LLM, and
-on the LLM's reply before it reaches the user.
+an LLMClient's guardrails on the user's message before it reaches the LLM, on
+each tool's result before the LLM reads it, and on the LLM's reply before it
+reaches the user.
 
 The Django app around this package declares guardrails. Its manifest, broker,
 `Guardrail` model and admin describe what a guardrail is. This package decides
@@ -19,22 +20,32 @@ implements it.
 
 ```python
 from smarter.apps.guardrail.services import GuardrailPipeline
+from smarter.apps.guardrail.services.payloads import tool_message
 
 pipeline = GuardrailPipeline.for_llmclient(llmclient, session_key=session_key)
 
-pre = pipeline.run_pre({"messages": messages})
+pre = pipeline.run_pre(messages)  # list[ChatCompletionMessageParam]
 if pre.blocked:
     return pre.fallback_message  # never send a blocked message to the LLM
-messages = pre.payload["messages"]  # possibly redacted
+messages = pre.messages()  # possibly redacted
 
-response = call_llm(messages)
+completion = call_llm(messages)  # ChatCompletion
+# for each tool call: screen the tool's result before the LLM reads it
+tool = pipeline.run_tool(tool_message(result_text, tool_call_id=tool_call.id))
+screened = tool.tool_message()  # possibly redacted; withhold it if tool.blocked
 
-post = pipeline.run_post(response)  # the chat completion, as a dict
-reply = post.fallback_message if post.blocked else post.payload
+post = pipeline.run_post(completion)
+reply = post.fallback_message if post.blocked else post.completion()
+```
+
+The pipeline takes and returns the openai package's own types, never JSON written by hand:
+a request's messages (`ChatCompletionMessageParam`), a response (`ChatCompletion`) and a tool's
+result (`ChatCompletionToolMessageParam`). Code that has only a text, such as a dry run, builds
+them with `services/payloads.py`.
 ```
 
 In the platform, this is done by `handle_input_guardrails()` and
-`handle_output_guardrails()` of `OpenAICompatibleHarness`, in
+`handle_tool_guardrails()` and `handle_output_guardrails()` of `OpenAICompatibleHarness`, in
 `lib/openai_compatible_harness/guardrails.py` of
 `smarter/apps/provider/services/text_completion/`.
 On a block, `handle_input_guardrails()` raises `GuardrailBlockedError`. The chat
@@ -87,8 +98,15 @@ GuardrailPipeline.run_pre / run_post
   - Input: the **latest user message** only, not the system prompt or earlier
     turns.
   - Output: each choice's `content` and `refusal`.
+  - Tool: a tool's result, `{"content": ...}`.
   - Each segment has a path, e.g. `messages[3].content[0].text`, which
     `write_segment()` uses to write a redaction back to the right place.
+- **`normalization.py`**: the other readings of a text that the `regex`,
+  `keyword` and `detector` strategies also match, unless a guardrail's
+  `normalize` is false: invisible characters removed, look-alike letters
+  folded, HTML entities, percent-encoding and base64 decoded. Each reading maps
+  its characters back to the original, so a match is redacted where it is.
+  `engine.evaluate_segment()` uses it.
 - **`actions.py`**: `apply_action()` turns a finding into an `ActionOutcome`:
   the payload, possibly changed; the pipeline and event dispositions; and, for
   a block, the message. `replace_matches()` does redaction, including the

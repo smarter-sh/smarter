@@ -20,19 +20,32 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from pydantic import SecretStr
 
-from smarter.apps.llmclient.models import LLMClient, LLMClientMCPClients
+from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
+from smarter.apps.llmclient.models import (
+    LLMClient,
+    LLMClientGuardrails,
+    LLMClientMCPClients,
+)
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.models import Provider
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
 )
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    BLOCKED_TOOL_RESULT_PLACEHOLDER,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+    tool_call_id_of,
+)
 from smarter.lib import json
+from smarter.lib.openai.messages import content_text, system_message, user_message
 from smarter.lib.typing import required
 
 from .base_classes import TEST_SERVER_INSTRUCTIONS, MCPClientTestBase, mock_mcp_server
@@ -91,14 +104,8 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         )
         provider.prompt = self.prompt
         provider.messages = [
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: SYSTEM_ROLE,
-            },
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "Add 2 and 3.",
-            },
+            system_message(SYSTEM_ROLE),
+            user_message("Add 2 and 3."),
         ]
         return provider
 
@@ -121,14 +128,10 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.assertNotIn(f"mcp{self.mcpclient.id}_secret_admin_tool", function_names)
         self.assertIn(f"mcp{self.mcpclient.id}_echo", provider.available_functions)
         messages = required(provider.messages, "provider.messages")
-        system = messages[0][OpenAIMessageKeys.MESSAGE_CONTENT_KEY]
+        system = content_text(content_of(messages[0]))
         self.assertTrue(system.startswith(SYSTEM_ROLE))
         self.assertIn(TEST_SERVER_INSTRUCTIONS, system)
-        smarter_messages = [
-            message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY]
-            for message in messages
-            if message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
-        ]
+        smarter_messages = [content_text(content_of(message)) for message in messages if role_of(message) == "smarter"]
         self.assertTrue(any(self.mcpclient.name in message for message in smarter_messages))
 
     def test_no_mcpclients(self):
@@ -138,9 +141,7 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         provider.handle_mcp_clients()
         self.assertIsNone(provider.mcp_toolkit)
         self.assertIsNone(provider.tools)
-        self.assertEqual(
-            required(provider.messages, "provider.messages")[0][OpenAIMessageKeys.MESSAGE_CONTENT_KEY], SYSTEM_ROLE
-        )
+        self.assertEqual(content_text(content_of(required(provider.messages, "provider.messages")[0])), SYSTEM_ROLE)
 
     def test_unreachable_server(self):
         """Test that an unreachable MCP server is skipped, and reported in a Smarter error message."""
@@ -151,9 +152,9 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
             provider.handle_mcp_clients()
         self.assertFalse(provider.tools)
         errors = [
-            message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY]
+            content_text(content_of(message))
             for message in required(provider.messages, "provider.messages")
-            if message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.SMARTER_ERROR_KEY
+            if role_of(message) == "smarter_error"
         ]
         self.assertTrue(any("server is down" in error for error in errors))
 
@@ -171,9 +172,9 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
             with mock.patch.object(OpenAICompatibleHarness, "handle_tool_called") as handle_tool_called:
                 provider.process_tool_call(tool_call)
         tool_message = required(provider.messages, "provider.messages")[-1]
-        self.assertEqual(tool_message[OpenAIMessageKeys.MESSAGE_ROLE_KEY], OpenAIMessageKeys.TOOL_MESSAGE_KEY)
-        self.assertEqual(tool_message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY], "5")
-        self.assertEqual(tool_message[OpenAIMessageKeys.TOOL_CALL_ID], "call_1")
+        self.assertEqual(role_of(tool_message), "tool")
+        self.assertEqual(content_text(content_of(tool_message)), "5")
+        self.assertEqual(tool_call_id_of(tool_message), "call_1")
         serialized = provider.serialized_tool_calls[0]
         self.assertEqual(serialized[_InternalKeys.SMARTER_MCPCLIENT_KEY]["name"], self.mcpclient.name)
         self.assertEqual(serialized[_InternalKeys.SMARTER_MCPCLIENT_KEY]["tool"], "add_numbers")
@@ -181,3 +182,52 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.assertEqual(
             handle_tool_called.call_args.kwargs["extra_resource_locators"], [self.mcpclient.record_locator]
         )
+
+    def tool_guardrail(self, name: str, action: str) -> Guardrail:
+        """Create a tool guardrail on the test LLMClient that matches the number 5, deleted when the test ends."""
+        guardrail = Guardrail.objects.create(
+            name=name,
+            user_profile=self.user_profile,
+            description="A tool guardrail for unit testing.",
+            version="1.0.0",
+            stage="tool",
+            strategy="regex",
+            pattern=r"\b5\b",
+            config={"flags": []},
+            action=action,
+            replacement="[FIVE]",
+        )
+        self.addCleanup(Guardrail.objects.filter(pk=guardrail.pk).delete)
+        self.addCleanup(GuardrailEvent.objects.filter(guardrail_id=guardrail.pk).delete)
+        LLMClientGuardrails.objects.create(llmclient=self.llmclient, guardrail=guardrail)
+        self.addCleanup(LLMClientGuardrails.objects.filter(llmclient=self.llmclient).delete)
+        return guardrail
+
+    def call_add_numbers(self) -> str:
+        """Run the prompt's guardrails, then the LLM's call of add_numbers(2, 3), and return the tool message's content."""
+        provider = self.provider()
+        provider.handle_input_guardrails()
+        with mock_mcp_server():
+            provider.handle_mcp_clients()
+            provider.serialized_tool_calls = []
+            tool_call = ChatCompletionMessageToolCall(
+                id="call_1",
+                type="function",
+                function=Function(name=f"mcp{self.mcpclient.id}_add_numbers", arguments=json.dumps({"a": 2, "b": 3})),
+            )
+            with mock.patch.object(OpenAICompatibleHarness, "handle_tool_called"):
+                provider.process_tool_call(tool_call)
+        tool_message = required(provider.messages, "provider.messages")[-1]
+        self.assertEqual(role_of(tool_message), "tool")
+        return content_text(content_of(tool_message))
+
+    def test_tool_guardrail_redacts_the_result(self):
+        """Test that a tool guardrail redacts an MCP tool's result before the LLM reads it."""
+        guardrail = self.tool_guardrail("test_mcpclient_tool_redact", "redact")
+        self.assertEqual(self.call_add_numbers(), "[FIVE]")
+        self.assertEqual(GuardrailEvent.objects.get(guardrail=guardrail).stage, "tool")
+
+    def test_tool_guardrail_blocks_the_result(self):
+        """Test that a tool guardrail that blocks an MCP tool's result withholds it from the LLM."""
+        self.tool_guardrail("test_mcpclient_tool_block", "block")
+        self.assertEqual(self.call_add_numbers(), BLOCKED_TOOL_RESULT_PLACEHOLDER)

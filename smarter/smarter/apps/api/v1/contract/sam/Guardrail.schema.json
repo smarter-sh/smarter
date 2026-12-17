@@ -274,6 +274,12 @@
           "description": "Guardrail.spec.config.model[str]: the model of the semantic, moderation and llm_judge strategies.",
           "title": "Model"
         },
+        "normalize": {
+          "default": true,
+          "description": "Guardrail.spec.config.normalize[bool]: whether the regex, keyword and detector strategies also match the text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded. Defaults to true.",
+          "title": "Normalize",
+          "type": "boolean"
+        },
         "pattern": {
           "anyOf": [
             {
@@ -344,11 +350,13 @@
           "type": "integer"
         },
         "stage": {
-          "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'both'].",
+          "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all'].",
           "enum": [
             "input",
             "output",
-            "both"
+            "tool",
+            "both",
+            "all"
           ],
           "title": "Stage",
           "type": "string"

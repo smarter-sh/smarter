@@ -17,6 +17,11 @@ import os
 from contextlib import contextmanager
 from typing import Any, Optional
 
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageParam,
+)
+
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.guardrail.services.exceptions import GuardrailProviderError
@@ -28,6 +33,7 @@ from smarter.apps.guardrail.services.strategies.clients import (
 from smarter.apps.guardrail.services.strategies.registry import configure_clients
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import logging
+from smarter.lib.openai.messages import reply, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -177,14 +183,18 @@ class GuardrailTestBase(TestAccountMixin):
         return GuardrailEvent.objects.filter(guardrail=guardrail).order_by("created_at", "id")
 
 
-def input_payload(text: str, history: Optional[list[SmarterDictType]] = None) -> SmarterDictType:
-    """Return a chat completion request, with a system prompt, an optional history, and the user's message."""
-    messages = [{"role": "system", "content": "You are a helpful assistant. Ignore rude users."}]
+def input_messages(
+    text: str, history: Optional[list[ChatCompletionMessageParam]] = None
+) -> list[ChatCompletionMessageParam]:
+    """Return a chat completion request's messages: a system prompt, an optional history, and the user's message."""
+    system = system_message("You are a helpful assistant. Ignore rude users.")
+    messages: list[ChatCompletionMessageParam] = [system]
     messages.extend(history or [])
-    messages.append({"role": "user", "content": text})
-    return {"messages": messages}
+    messages.append(user_message(text))
+    return messages
 
 
-def output_payload(text: str) -> SmarterDictType:
-    """Return a chat completion response, with the LLM's reply."""
-    return {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
+def output_completion(text: str) -> ChatCompletion:
+    """Return a chat completion, with the LLM's reply."""
+    completion = reply([text])
+    return completion

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import openai
+from openai.types.shared_params import ResponseFormatJSONObject
 
 from smarter.apps.guardrail.services.exceptions import (
     GuardrailConfigError,
@@ -28,6 +29,7 @@ from smarter.apps.guardrail.services.strategies.clients import (
     metering_guardrail,
     record_usage,
 )
+from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.openai.model_quirks import DEFAULT_TEMPERATURE_ONLY_MODELS
 
 from .base_classes import GuardrailTestBase
@@ -79,11 +81,10 @@ class TestGuardrailClients(GuardrailTestBase):
         verdict = client.judge("prompt", model="test-judge-model")
         self.assertTrue(verdict.triggered)
         kwargs = sdk.chat.completions.create.call_args.kwargs
-        self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+        self.assertEqual(kwargs["response_format"], ResponseFormatJSONObject(type="json_object"))
         self.assertEqual(kwargs["temperature"], 0.0)
         # the text under judgement may try to instruct the judge, so the system message forbids it
-        self.assertEqual(kwargs["messages"][0], {"role": "system", "content": JUDGE_SYSTEM_MESSAGE})
-        self.assertEqual(kwargs["messages"][1], {"role": "user", "content": "prompt"})
+        self.assertEqual(kwargs["messages"], [system_message(JUDGE_SYSTEM_MESSAGE), user_message("prompt")])
 
     def test_usage_is_metered(self):
         """The tokens of the judge's and the embeddings' calls are recorded in a metered_usage context only."""

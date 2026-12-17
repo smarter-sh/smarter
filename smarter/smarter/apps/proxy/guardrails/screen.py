@@ -25,15 +25,14 @@ so that the forwarder charges them like the relayed request.
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
+from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
+
 from smarter.apps.guardrail.services import GuardrailPipeline, GuardrailStage
 from smarter.apps.guardrail.services.strategies.clients import (
     GuardrailUsage,
     metered_usage,
 )
-from smarter.apps.guardrail.services.text_extraction import (
-    read_segment,
-    write_segment,
-)
+from smarter.apps.guardrail.services.text_extraction import write_segment
 from smarter.apps.provider.services.text_completion.contracts import (
     PipelineResult,
     TextSegment,
@@ -55,6 +54,12 @@ from smarter.apps.proxy.guardrails.formats import (
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.messages import (
+    content_texts,
+    reply,
+    reply_texts,
+    user_message_of_parts,
+)
 from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
@@ -70,60 +75,50 @@ DEFAULT_BLOCKED_MESSAGE = "A guardrail blocked this content."
 """The error's message, for a guardrail that has none."""
 
 
-def canonical_request(texts: list[str]) -> SmarterDictType:
+def canonical_request(texts: list[str]) -> list[ChatCompletionMessageParam]:
     """
-    A chat completion request, for the guardrail pipeline, whose latest user message has one text part per text.
+    A chat completion request's messages, for the guardrail pipeline: one user message with one text part per text.
 
     :param texts: The texts.
-    :returns: The request.
+    :returns: The messages.
     """
-    parts = [{"type": "text", "text": text} for text in texts]
-    request = {"messages": [{"role": "user", "content": parts}]}
-    return request
+    message = user_message_of_parts(texts)
+    messages: list[ChatCompletionMessageParam] = [message]
+    return messages
 
 
-def canonical_request_path(index: int) -> str:
-    """The path of a text in :func:`canonical_request`'s request."""
-    return f"messages[0].content[{index}].text"
-
-
-def canonical_response(texts: list[str]) -> SmarterDictType:
+def canonical_response(texts: list[str]) -> ChatCompletion:
     """
-    A chat completion response, for the guardrail pipeline, whose one choice has one text part per text.
+    A chat completion, for the guardrail pipeline, with one choice per text.
 
     :param texts: The texts.
-    :returns: The response.
+    :returns: The chat completion.
     """
-    parts = [{"type": "text", "text": text} for text in texts]
-    message = {"role": "assistant", "content": parts}
-    response = {"choices": [{"index": 0, "message": message}]}
-    return response
-
-
-def canonical_response_path(index: int) -> str:
-    """The path of a text in :func:`canonical_response`'s response."""
-    return f"choices[0].message.content[{index}].text"
+    completion = reply(texts)
+    return completion
 
 
 def screened_texts(result: PipelineResult, texts: list[str], stage: GuardrailStage) -> list[str]:
     """
     The texts, as the pipeline left them, e.g. redacted.
 
-    :param result: The pipeline's result.
+    :param result: The pipeline's result, of :func:`canonical_request`'s messages or :func:`canonical_response`'s
+        chat completion.
     :param texts: The texts, as they were.
-    :param stage: The pipeline's stage, whose canonical paths the texts are at.
+    :param stage: The pipeline's stage.
     :returns: Each text, as the pipeline left it.
     """
+    if stage == GuardrailStage.PRE:
+        screened_message = result.messages()[0]
+        screened = content_texts(screened_message.get("content"))
+    else:
+        screened = reply_texts(result.completion())
     retval = []
     for i, text in enumerate(texts):
-        if stage == GuardrailStage.PRE:
-            path = canonical_request_path(i)
+        if i < len(screened):
+            retval.append(screened[i])
         else:
-            path = canonical_response_path(i)
-        screened = read_segment(result.payload, path)
-        if screened is None:
-            screened = text
-        retval.append(screened)
+            retval.append(text)
     return retval
 
 
