@@ -353,38 +353,45 @@ jobs:
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
           AI_SUGGESTIONS: ${{ steps.validate_ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # --edit-last --create-if-none keeps one comment per pull request: the
-        # first failure creates it, and each later failing push edits it, so
-        # the author isn't buried under a new comment for every attempt.
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
+          COMMENT_MARKER: "<!-- smarter:commitlint-status -->"
+        shell: bash
         run: |
-          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+          # Other workflows post as the same bot. Match our marker on the first line.
+          comments="repos/$GH_REPO/issues/$PR_NUMBER/comments"
+          comment_id=$(gh api --paginate "$comments?per_page=100" |
+            jq -sr '[.[][] | select(.user.login == "github-actions[bot]" and
+              (.body | split("\n")[0]) == env.COMMENT_MARKER)] | last | .id // empty')
+
+          if [ "$LINT_OUTCOME" = failure ]; then
+            body="@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
 
           See which commit failed, and why: $RUN_URL
 
           To fix your newest commit's message: git commit --amend
           To fix an older commit's message: git rebase -i
-          Then update this pull request: git push --force-with-lease
+          Then update this pull request: git push --force-with-lease"
+
+            if [ -n "$AI_SUGGESTIONS" ]; then
+              body="$body
 
           An AI suggests these messages (check them before you use them):
           $AI_SUGGESTIONS"
-      # ----- UNCOMMENT TO HERE -----
-      #------------------------------------------------------------------------
+            fi
+          elif [ -n "$comment_id" ]; then
+            body="Resolved: every commit message in this pull request now follows the Conventional Commits format. Passing run: $RUN_URL"
+          else
+            exit 0
+          fi
 
-      # When the check passes after an earlier failure, update that same
-      # comment, so the pull request no longer shows an out-of-date warning.
-      # Without --create-if-none, gh exits with an error when the workflow has
-      # never commented, which is the normal case for a pull request that
-      # passed first time; "|| echo" turns that into a quiet note in the log.
-      - name: Mark the comment as resolved
-        if: ${{ success() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh pr comment "$PR_NUMBER" --edit-last --body "Resolved: every commit message in this pull request now follows the Conventional Commits format. Passing run: $RUN_URL" || echo "No earlier Commitlint comment to update."
+          body="$COMMENT_MARKER
+          $body"
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$GH_REPO/issues/comments/$comment_id" -f body="$body" --silent
+          else
+            gh api --method POST "$comments" -f body="$body" --silent
+          fi
+      # ----- UNCOMMENT TO HERE -----
 
       #------------------------------------------------------------------------
       # TODO 5 (optional): notify someone by name.
