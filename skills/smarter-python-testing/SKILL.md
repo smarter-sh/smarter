@@ -20,10 +20,20 @@ It builds the image from your working tree, then runs the tests in shards,
 each in a Docker stack of its own (see [Sharded runs](#sharded-runs)). The
 whole suite runs in as many shards as Docker has room for; `LABELS` runs in one.
 
-- **Verify every change with the whole suite.** No threshold, no exceptions:
-  not for a one-line fix, not for a rename, not for "just the apps I
-  touched". `LABELS` is for iterating on one test module, never for
-  verifying.
+- **Verify every change with the whole suite.** No threshold: not for a
+  one-line fix, not for a rename, not for "just the apps I touched". `LABELS`
+  is for iterating on one test module, never for verifying. There is one
+  exception, below.
+- **Exception: a migration that only changes help text.** When the whole
+  change is one new migration whose operations are `AlterField`s that differ
+  from the field's previous definition only in `help_text` or `verbose_name`
+  (Django keeps both in Python and never writes them to the database), verify
+  it with its app's tests and the migration guards instead:
+  `make docker-test LABELS="smarter.apps.<app> smarter.lib.tests.test_migrations"`,
+  plus `makemigrations --check` in the container. The user approved this on
+  2026-12-17, after a help-text migration for mcpclient's `oauth` field got a
+  nine-minute full run that couldn't have failed. Anything else in the change
+  (a model edit, a default, `choices`, another file) means the whole suite.
 - **Never `docker exec smarter-api ... manage.py test`.** It runs on one core,
   against the dev container's stale copy of the code (it has no bind mount),
   with Celery Beat changing the rows of running tests. The user has called
@@ -174,7 +184,8 @@ class names its views differently, add a small adapter class (see
   real. Provider-side errors are logged at ERROR and skipped, not failed. Read
   the skip reasons. A provider's `base_url` is its SDK's root (the client
   appends `chat/completions`), not an endpoint url, and provider rows change
-  only after `manage.py initialize_providers`, which reads the keys from `.env`.
+  only after `manage.py initialize_providers`, which finds each key in its Smarter
+  Secret (`initialize_bootstrap_secrets` creates those from `bootstrap-secrets/`).
 - **`PluginController(manifest=...)` prefers an existing `PluginMeta`** over the
   manifest, and doesn't update it. To apply a manifest to an existing plugin,
   instantiate `PLUGIN_MAP[kind](manifest=..., user_profile=...)`.

@@ -24,6 +24,12 @@ reaches and deletes the rest, once they haven't been used for seven days. A writ
 old blob refreshes its ``last_used_at`` first, so a blob is never deleted while an entry is being
 written with it. ``manage.py prune_journal_blobs [--dry-run] [--grace-days N]`` runs the same by hand.
 
+Entries themselves are kept for ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default. Celery Beat runs
+``prune_journal_entries`` daily, which deletes the older entries, and the token charges that carry their keys, since
+the usage reports of Providers and Proxies join a request's entry to its charges by that key
+(:func:`~smarter.lib.journal.context.journal_context`). The blobs that only they reached are then deleted by
+``prune_journal_blobs``, as above.
+
 Journal Technical References
 -----------------------------
 

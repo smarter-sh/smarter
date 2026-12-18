@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.core.management.base import CommandError
 
-from smarter.apps.account.models import AccountContact, UserProfile
+from smarter.apps.account.models import Account, AccountContact, UserProfile
 
 from .base import CommandTestBase
 
@@ -100,11 +100,72 @@ class TestCreateUser(CommandTestBase):
         self.assertFalse(User.objects.filter(username=self.username).exists())
         self.assertFalse(UserProfile.objects.filter(user__username=self.username).exists())
 
+    def test_superuser(self):
+        """Test that --superuser makes a superuser, who is staff too, and that a re-run without it changes neither."""
+        self.create(superuser=True)
+        user = User.objects.get(username=self.username)
+        self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(UserProfile.objects.get(user=user, account=self.account).is_account_admin)
+        self.create(admin=True)
+        user.refresh_from_db()
+        self.assertTrue(user.is_superuser)
+
+    def test_keep_existing_creates_a_new_user(self):
+        self.create(keep_existing=True)
+        self.assertTrue(UserProfile.objects.filter(user__username=self.username, account=self.account).exists())
+
+    def test_keep_existing_adds_the_same_person_to_the_account(self):
+        """Test that an existing user joins a second account, and that nothing else about them changes."""
+        self.create(password="first", language="es", admin=True)
+        before = User.objects.get(username=self.username)
+        second_account = Account.objects.create(company_name=self.unique("test_second"))
+        self.addCleanup(second_account.delete)
+        options = {
+            "account_number": second_account.account_number,
+            "email": self.email.upper(),
+            "first_name": "Changed",
+            "password": "second",
+            "language": "fr",
+            "keep_existing": True,
+        }
+        self.create(**options)
+        after = User.objects.get(username=self.username)
+        for field in ("email", "first_name", "last_name", "password", "is_staff", "is_superuser"):
+            self.assertEqual(getattr(after, field), getattr(before, field), field)
+        profile = UserProfile.objects.get(user=after, account=second_account)
+        self.assertEqual(profile.language, "es")
+        self.assertFalse(profile.is_account_admin)
+        contact = AccountContact.objects.get(account=second_account, email=self.email)
+        self.assertEqual(contact.first_name, "Test")
+        # a second run finds them in the account, and leaves them alone.
+        self.assertIn("already belongs to account", self.create(**options))
+
+    def test_keep_existing_refuses_another_user(self):
+        """Test that neither another user's username nor their email address is taken over."""
+        self.create()
+        with self.assertRaisesRegex(CommandError, "The username belongs to another user"):
+            self.create(keep_existing=True, email=f"other_{self.email}")
+        with self.assertRaisesRegex(CommandError, "The email address belongs to another user"):
+            self.create(keep_existing=True, username=f"{self.username}_other")
+        # a user who appears between the check and the creation isn't changed either.
+        with patch(f"{MODULE}.matching_user", return_value=None):
+            with self.assertRaisesRegex(CommandError, "already exists"):
+                self.create(keep_existing=True, email=f"other_{self.email}")
+        self.assertEqual(User.objects.get(username=self.username).email, self.email)
+
+    def test_keep_existing_refuses_an_inactive_user(self):
+        self.create()
+        User.objects.filter(username=self.username).update(is_active=False)
+        with self.assertRaisesRegex(CommandError, "is inactive"):
+            self.create(keep_existing=True)
+        self.assertFalse(User.objects.get(username=self.username).is_active)
+
     def test_language(self):
         """Test that the language is the user's preference, and the new account contact is welcomed in it."""
         with patch.object(AccountContact, "send_welcome_email") as send:
             self.create(language="es")
-        send.assert_called_once_with(language="es")
+        send.assert_called_once_with(language="es", password_emailed=False)
         self.assertTrue(AccountContact.objects.get(account=self.account, email=self.email).welcomed)
         self.assertEqual(UserProfile.objects.get(user__username=self.username).language, "es")
 
@@ -117,6 +178,34 @@ class TestCreateUser(CommandTestBase):
         # without --language, the preference is kept.
         self.create()
         self.assertEqual(UserProfile.objects.get(user__username=self.username).language, "fr")
+
+    def test_send_password_email_overrides_the_switch(self):
+        """Test that the option decides, whatever the switch says, and that the welcome email agrees with it."""
+        separate_email = "You should receive your password in a separate text-only email."
+        for send, switch in ((True, False), (False, True)):
+            with self.subTest(send=send):
+                User.objects.filter(username=self.username).delete()
+                AccountContact.objects.filter(account=self.account, email=self.email).delete()
+                self.infrastructure.reset_mock()
+                with (
+                    patch(f"{MODULE}.waffle.switch_is_active", return_value=switch),
+                    patch("smarter.apps.account.models.account_contact.infrastructure") as welcome,
+                ):
+                    self.create(password="secret", send_password_email=send)
+                self.assertEqual(self.infrastructure.email.send_email.called, send)
+                welcome.email.send_email.assert_called_once()
+                body = welcome.email.send_email.call_args.kwargs["body"]
+                self.assertEqual(separate_email in body, send)
+                # the profile uses the contact that was welcomed.
+                contact = AccountContact.objects.get(account=self.account, email=self.email)
+                self.assertEqual((contact.first_name, contact.last_name), ("Test", "User"))
+
+    def test_existing_user_is_not_emailed_a_password(self):
+        """Test that an existing user isn't emailed a password, even when asked to."""
+        self.create()
+        self.create(password="another", send_password_email=True)
+        self.create(keep_existing=True, send_password_email=True)
+        self.infrastructure.email.send_email.assert_not_called()
 
     def test_password_email_language(self):
         """Test that the password email is written in the given language, and in English by default."""

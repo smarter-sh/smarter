@@ -202,6 +202,15 @@ class TestMCPClientManifest(SmarterTestBase):
         self.assertInvalid(authType="none", credentials="a_secret")
         self.assertInvalid(authType="basic", credentials="a_secret")
 
+    def test_oauth(self):
+        """Spec.config.oauth is only for oauth2, its values are stripped, and a client secret needs a client id."""
+        config = self.config(authType="oauth2", credentials="a_secret", oauth={"scope": " read ", "clientId": ""})
+        assert config.oauth is not None
+        self.assertEqual(config.oauth.scope, "read")
+        self.assertIsNone(config.oauth.clientId)
+        self.assertInvalid(authType="bearer_token", credentials="a_secret", oauth={"scope": "read"})
+        self.assertInvalid(authType="oauth2", credentials="a_secret", oauth={"clientSecret": "cs"})
+
     def test_api_key_header(self):
         """Test that the api key header must be a valid, unreserved header name."""
         config = self.config(authType="api_key", credentials="a_secret", apiKeyHeader="CONTEXT7_API_KEY")

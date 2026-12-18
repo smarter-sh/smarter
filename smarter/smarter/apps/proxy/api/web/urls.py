@@ -1,8 +1,13 @@
 """
 URL configuration for the Proxy app's endpoints in the web console's api.
 
-These are mounted at ``/api/web/proxy/``, and the Proxy list page's React app calls
-them. See :mod:`smarter.apps.api.web` and :mod:`smarter.apps.proxy.views.listview.api`.
+These are mounted at ``/api/web/proxy/``. The Proxy list page's React app calls the list, clone, delete and
+rename endpoints (see :mod:`smarter.apps.proxy.views.listview.api`), and the Prompt Passthrough page calls
+the list too, and ``passthrough/<name>/<path>`` (see :mod:`smarter.apps.proxy.api.web.passthrough`). A
+Proxy's report tabs call the reports under ``reports/``, from :mod:`smarter.apps.proxy.api.web.reports.urls`, and its
+Details tab sets its custom domain with ``custom-domain/<proxy id>/`` (see
+:mod:`smarter.apps.proxy.api.web.custom_domain`). See
+:mod:`smarter.apps.api.web`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
 console page reverses their urls and passes them to the page's React app, in the attributes of
@@ -10,9 +15,12 @@ its root element, and the app calls them with the browser's Django session and C
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
-from django.urls import path, re_path
+from django.urls import include, path, re_path
 
 from smarter.apps.api.web.const import path_namespace
+from smarter.apps.proxy.api.web.custom_domain import ProxyCustomDomainView
+from smarter.apps.proxy.api.web.passthrough import ProxyWebPassthroughView
+from smarter.apps.proxy.api.web.reports import urls as reports_web_urls
 from smarter.apps.proxy.const import namespace
 from smarter.apps.proxy.views.listview.api import (
     ProxyListApiCloneView,
@@ -21,6 +29,7 @@ from smarter.apps.proxy.views.listview.api import (
     ProxyListApiView,
 )
 from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace as reports_namespace
 
 app_name = namespace
 
@@ -45,6 +54,9 @@ class ProxyApiWebReverseNames:
     clone = to_snake_case(ProxyListApiCloneView.__name__)
     delete = to_snake_case(ProxyListApiDeleteView.__name__)
     rename = to_snake_case(ProxyListApiRenameView.__name__)
+    passthrough = to_snake_case(ProxyWebPassthroughView.__name__)
+    passthrough_root = to_snake_case(ProxyWebPassthroughView.__name__) + "_root"
+    custom_domain = to_snake_case(ProxyCustomDomainView.__name__)
 
 
 urlpatterns = [
@@ -68,5 +80,21 @@ urlpatterns = [
         "rename/<int:proxy_id>/<str:new_name>/",
         ProxyListApiRenameView.as_view(),
         name=ProxyApiWebReverseNames.rename,
+    ),
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
+    path(
+        "custom-domain/<int:proxy_id>/",
+        ProxyCustomDomainView.as_view(),
+        name=ProxyApiWebReverseNames.custom_domain,
+    ),
+    path(
+        "passthrough/<str:name>/",
+        ProxyWebPassthroughView.as_view(),
+        name=ProxyApiWebReverseNames.passthrough_root,
+    ),
+    path(
+        "passthrough/<str:name>/<path:path>",
+        ProxyWebPassthroughView.as_view(),
+        name=ProxyApiWebReverseNames.passthrough,
     ),
 ]

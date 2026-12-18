@@ -83,6 +83,11 @@ It starts from .Values.env, then:
 {{- end -}}
 {{- $environment := get $env "SMARTER_ENVIRONMENT" | default "prod" -}}
 {{- $subdomain := get $env "SMARTER_PLATFORM_SUBDOMAIN" | default "platform" -}}
+{{- /* a regional installation's region, in front of the subdomain: ca-central-1.console */ -}}
+{{- $regionSubdomain := get $env "SMARTER_PLATFORM_REGION_SUBDOMAIN" | default "" -}}
+{{- if $regionSubdomain -}}
+{{- $subdomain = printf "%s.%s" $regionSubdomain $subdomain -}}
+{{- end -}}
 {{- $rootDomain := get $env "SMARTER_PLATFORM_ROOT_DOMAIN" | default "example.com" -}}
 {{- $prefix := ternary "" (printf "%s." $environment) (eq $environment "prod") -}}
 {{- $redis := printf "%s-master.%s.svc.cluster.local:6379" .Values.redis.fullnameOverride .Release.Namespace -}}
@@ -161,15 +166,17 @@ nothing else; a key that a kind reads and that is missing here is a pod that can
 - job-backup: the dump container's keys (the database's administrator and backup accounts' passwords,
   AWS's key pair), and what its email container's manage.py email_job_log reads: the bucket and the region,
   where a log too large to email is saved; SMTP; the Slack bot token; and the admin's address. Not the
-  database's own password, nor branding: nothing there reads them.
+  database's own user or password, nor branding: nothing there reads them. Its Django never connects to the
+  database: for SERVICE_TYPE=job-backup, every waffle switch is off without a query
+  (smarter_settings.connects_to_platform_database, issue #1169).
 - job-migrate: the database's host, port, name, user and password, for manage.py migrate.
 - beat: the database, which its pod's wait-for-database init container checks, and the queues of its
   schedule (smarter.workers.celerybeat).
 
 Every kind that runs Django (job-backup's email container, job-migrate, beat) also gets what Django's prod
 settings need to start: Redis's password; the environment, the root domain, the subdomain and the shared
-resource identifier, which name Redis's host, <identifier>-redis-master.<namespace>, and the platform's
-domains; logging; and every DJANGO_* key, each of which overrides the Django setting it names, the broker's
+resource identifier, which name Redis's host, <identifier>-redis-master.<namespace>, and the subdomain's
+region, which with them names the platform's domains; logging; and every DJANGO_* key, each of which overrides the Django setting it names, the broker's
 url and the caches' among them (smarter.settings.utils.overrides). "DJANGO_*" in a list stands for them.
 
   {{- $keys := get (include "smarter.podKeys" . | fromYaml) "bastion" }}
@@ -187,6 +194,7 @@ job-backup:
   - AWS_SECRET_ACCESS_KEY
   - AWS_REGION
   - SMARTER_PLATFORM_S3_BUCKET
+  - SMARTER_SUBSYSTEM_EMAIL_BACKEND
   - SMARTER_SUBSYSTEM_SMTP_HOST
   - SMARTER_SUBSYSTEM_SMTP_PORT
   - SMARTER_SUBSYSTEM_SMTP_USE_SSL
@@ -201,6 +209,7 @@ job-backup:
   - SMARTER_ENVIRONMENT
   - SMARTER_PLATFORM_ROOT_DOMAIN
   - SMARTER_PLATFORM_SUBDOMAIN
+  - SMARTER_PLATFORM_REGION_SUBDOMAIN
   - SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER
   - SMARTER_LOG_LEVEL
   - SMARTER_DEBUG_MODE
@@ -216,6 +225,7 @@ job-migrate:
   - SMARTER_ENVIRONMENT
   - SMARTER_PLATFORM_ROOT_DOMAIN
   - SMARTER_PLATFORM_SUBDOMAIN
+  - SMARTER_PLATFORM_REGION_SUBDOMAIN
   - SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER
   - SMARTER_LOG_LEVEL
   - SMARTER_DEBUG_MODE
@@ -233,6 +243,7 @@ beat:
   - SMARTER_ENVIRONMENT
   - SMARTER_PLATFORM_ROOT_DOMAIN
   - SMARTER_PLATFORM_SUBDOMAIN
+  - SMARTER_PLATFORM_REGION_SUBDOMAIN
   - SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER
   - SMARTER_LOG_LEVEL
   - SMARTER_DEBUG_MODE
@@ -276,6 +287,9 @@ needs. Then:
   other pod leaves it unset, and caches results in the platform's cache;
 - SMARTER_APP_TOOLS_WORKER_QUEUE, "queue", when it is given: the Extension worker's queue. The tool worker
   leaves it out, and its queue is the tools queue;
+- its queue's encryption keys, which encrypt its tool calls and their results in Redis (issue #1293), from
+  smarter.env: the tool worker's SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS, the Extension worker's
+  SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS, never the other's. Without them, it refuses to start;
 - AWS_EC2_METADATA_DISABLED=true: boto3, which settings start, doesn't ask the node's instance
   metadata for its IAM role. The network policy blocks it too.
 */}}
@@ -294,6 +308,7 @@ needs. Then:
   "SMARTER_PLATFORM_ROOT_DOMAIN"
   "SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER"
   "SMARTER_PLATFORM_SUBDOMAIN"
+  "SMARTER_PLATFORM_REGION_SUBDOMAIN"
 -}}
 {{- range $key := $keys -}}
 {{- if hasKey $all $key -}}
@@ -306,6 +321,10 @@ needs. Then:
 {{- $_ := set $env "SERVICE_TYPE" (ternary "worker-extensions" "worker-tools" (eq .user "extensions")) -}}
 {{- if .queue -}}
 {{- $_ := set $env "SMARTER_APP_TOOLS_WORKER_QUEUE" .queue -}}
+{{- end -}}
+{{- $keysVariable := ternary "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS" "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS" (eq .user "extensions") -}}
+{{- if hasKey $all $keysVariable -}}
+{{- $_ := set $env $keysVariable (get $all $keysVariable) -}}
 {{- end -}}
 {{- $user := .user -}}
 {{- $_ := set $env "SMARTER_SUBSYSTEM_REDIS_USERNAME" $user -}}
@@ -405,7 +424,8 @@ The replicas of each of the platform's scalable Deployments, global.replicaCount
 worker, the tool worker, the Extension worker and the egress proxy each start with this many pods, and
 their autoscalers (hpa-api.yaml, hpa-worker.yaml, scaledobject-workers.yaml) never go below it. 1, the
 default, is the lite deployment, for long idle periods at the lowest cost; 3 is the production one.
-Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount.
+Beat (exactly one scheduler) and the infrastructure worker keep their own replicaCount, and the egress
+proxy never runs fewer than egressProxy.minReplicas (smarter.egressProxy.replicaCount).
 
   replicas: {{ include "smarter.replicaCount" . }}
 */}}
@@ -422,6 +442,19 @@ two api pods with one of each worker.
 */}}
 {{- define "smarter.api.replicaCount" -}}
 {{- .Values.api.replicaCount | default (include "smarter.replicaCount" .) | int -}}
+{{- end }}
+
+{{/*
+The replicas of the egress proxy: global.replicaCount, but never fewer than egressProxy.minReplicas (2).
+Every request of the app, the workers and the Jobs goes through it, AWS's included, so a single proxy
+that shares a node with an app pod takes the app's AWS with it when that node goes, and the app pod
+that comes back can start before the proxy listens (issue #1149). Its pods are small.
+
+  replicas: {{ include "smarter.egressProxy.replicaCount" . }}
+*/}}
+{{- define "smarter.egressProxy.replicaCount" -}}
+{{- $minimum := .Values.egressProxy.minReplicas | default 2 | int -}}
+{{- max (include "smarter.replicaCount" . | int) $minimum -}}
 {{- end }}
 
 {{/*

@@ -41,12 +41,8 @@ from smarter.apps.llmhost.contract.models import (
 )
 from smarter.apps.llmhost.models import LLMHost
 from smarter.apps.llmhost.serializers import LLMHostSerializer
-from smarter.apps.llmhost.services import (
-    LLMHostClusterError,
-    LLMHostDiscoveryError,
-    LLMHostService,
-    LLMHostServiceError,
-)
+from smarter.apps.llmhost.services import LLMHostService, LLMHostServiceError
+from smarter.apps.llmhost.services.exceptions import LLMHOST_UNAVAILABLE_ERRORS
 from smarter.apps.llmhost.tasks import queue_delete, queue_destroy, queue_launch
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -80,7 +76,7 @@ def service_error(e: LLMHostServiceError) -> Response:
     :returns: The response, whose detail is the error's message.
     """
     status = HTTPStatus.BAD_REQUEST
-    if isinstance(e, (LLMHostClusterError, LLMHostDiscoveryError)):
+    if isinstance(e, LLMHOST_UNAVAILABLE_ERRORS):
         status = HTTPStatus.SERVICE_UNAVAILABLE
     return error(str(e), status)
 

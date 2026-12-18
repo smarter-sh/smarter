@@ -1,9 +1,10 @@
 """
 The email service: the platform's outgoing email.
 
-Email does not depend on a cloud: Smarter sends it with SMTP, to any SMTP server, e.g. AWS
-Simple Email Service's. So :class:`EmailService` is implemented by :class:`SMTPEmailService`,
-for every cloud provider, and an email API, e.g. a cloud's, would be another implementation.
+Email does not depend on a cloud: by default Smarter sends it with SMTP, to any SMTP server,
+with :class:`SMTPEmailService`. On AWS, ``smarter_settings.subsystem_email_backend`` ``ses``
+sends it with Simple Email Service's HTTPS api instead, with the pod's IAM role and no password
+(:class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`, issue #1085).
 
 The platform uses it through :data:`smarter.apps.infrastructure.services.infrastructure`
 ``.email``. Tests replace it with :func:`configure_email`, e.g. with
@@ -35,6 +36,9 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Callable, Iterable, List, Optional, Union
 
+from smarter.apps.infrastructure.const import InfrastructureServiceNames
+from smarter.apps.infrastructure.exceptions import EmailServiceError
+from smarter.apps.infrastructure.signals import email_failed, email_sent
 from smarter.common.conf import smarter_settings
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.utils import mask_email
@@ -43,9 +47,6 @@ from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest import running_unit_tests
 
-from ..const import InfrastructureServiceNames
-from ..exceptions import EmailServiceError
-from ..signals import email_failed, email_sent
 from .base import InfrastructureService
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
@@ -437,18 +438,35 @@ def configure_email(factory: Optional[Callable[[], EmailService]]) -> None:
     """
     Set the factory of the email service that :func:`get_email` returns.
 
-    :param factory: Returns the service, or None to restore the default, :class:`SMTPEmailService`.
+    :param factory: Returns the service, or None to restore the default, :func:`default_email_service`.
     """
     global _email_factory, _email  # pylint: disable=global-statement
     _email_factory = factory
     _email = None
 
 
+def default_email_service() -> EmailService:
+    """
+    The email service of ``smarter_settings.subsystem_email_backend``.
+
+    ``ses`` is :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`, SES's HTTPS api
+    with the pod's IAM role, and ``smtp`` :class:`SMTPEmailService`.
+
+    :returns: The service.
+    """
+    if smarter_settings.subsystem_email_backend == "ses":
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.infrastructure.providers.aws.email import SESEmailService
+
+        return SESEmailService()
+    return SMTPEmailService()
+
+
 def get_email() -> EmailService:
     """Return the email service, which is created once."""
     global _email  # pylint: disable=global-statement
     if _email is None:
-        _email = _email_factory() if _email_factory is not None else SMTPEmailService()
+        _email = _email_factory() if _email_factory is not None else default_email_service()
     return _email
 
 
@@ -459,6 +477,7 @@ __all__ = [
     "SMTPEmailService",
     "SentEmail",
     "configure_email",
+    "default_email_service",
     "get_email",
     "masked_recipients",
 ]

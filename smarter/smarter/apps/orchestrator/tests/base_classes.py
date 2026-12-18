@@ -2,14 +2,56 @@
 Base classes for the orchestrator app's tests.
 
 :class:`TestOrchestratorQueuedTasksMixin` keeps every orchestrator task from reaching a worker, for a whole test class.
+:class:`FakeEmbedder` embeds texts for a ``semantic_router`` without an LLM provider.
 """
 
+from typing import Optional
 from unittest.mock import MagicMock
 
 from smarter.apps.orchestrator.tasks import queue
+from smarter.apps.provider.services.semantic import ProviderEmbedder, SemanticError
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueuedTasksPatcher, queued_calls
+
+
+class FakeEmbedder(ProviderEmbedder):
+    """
+    A :class:`~smarter.apps.provider.services.semantic.ProviderEmbedder` that calls no LLM provider.
+
+    A text's embedding is its topic: ``[1, 0, 0]`` if it starts with ``billing``, ``[0, 1, 0]`` if it starts with
+    ``support``, and otherwise ``[0, 0, 1]``. Each text costs 5 tokens.
+
+    :param fail_after: The number of calls after which a call fails, or None.
+    """
+
+    # pylint: disable=super-init-not-called
+    def __init__(self, fail_after: Optional[int] = None):
+        self.provider_name = "openai"
+        self.locator = "provider-test-fake-embedder"
+        self.prompt_tokens = 0
+        self.total_tokens = 0
+        self.fail_after = fail_after
+        self.calls = 0
+        self.texts: list[str] = []
+
+    def embed(self, texts: list[str], model: str) -> list[list[float]]:
+        """Return each text's topic, and record the texts."""
+        if self.fail_after is not None and self.calls >= self.fail_after:
+            raise SemanticError("The fake embeddings call failed.")
+        self.calls += 1
+        self.texts.extend(texts)
+        self.prompt_tokens += 5 * len(texts)
+        self.total_tokens += 5 * len(texts)
+        vectors = []
+        for text in texts:
+            vector = [0.0, 0.0, 1.0]
+            if text.startswith("billing"):
+                vector = [1.0, 0.0, 0.0]
+            elif text.startswith("support"):
+                vector = [0.0, 1.0, 0.0]
+            vectors.append(vector)
+        return vectors
 
 
 class TestOrchestratorQueuedTasksMixin(SmarterTestBase):
@@ -62,4 +104,4 @@ class TestOrchestratorQueuedTasksMixin(SmarterTestBase):
         return calls
 
 
-__all__ = ["TestOrchestratorQueuedTasksMixin"]
+__all__ = ["FakeEmbedder", "TestOrchestratorQueuedTasksMixin"]

@@ -160,7 +160,7 @@ def unsubscribe_url(email: str) -> str:
     return SmarterValidator.urlify(url, environment=smarter_settings.environment)
 
 
-def contact_email_context(first_name: str, email: str) -> SmarterDictType:
+def contact_email_context(first_name: str, email: str, password_emailed: Optional[bool] = None) -> SmarterDictType:
     """
     Return the context of a :class:`ContactEmail`'s template.
 
@@ -169,9 +169,11 @@ def contact_email_context(first_name: str, email: str) -> SmarterDictType:
 
     :param first_name: The recipient's first name, or an empty string.
     :param email: The recipient's email address.
+    :param password_emailed: Whether the recipient is emailed their password separately. Defaults to the platform's
+        switch.
     :returns: The context.
     """
-    context = welcome_email_context(first_name=first_name)
+    context = welcome_email_context(first_name=first_name, password_emailed=password_emailed)
     context["unsubscribe_url"] = unsubscribe_url(email)
     return context
 
@@ -183,6 +185,7 @@ def send_contact_email(
     first_name: str = "",
     language: Optional[str] = None,
     quiet: bool = False,
+    password_emailed: Optional[bool] = None,
 ) -> bool:
     """
     Send a :class:`ContactEmail` to an email address, unless the address unsubscribed.
@@ -197,6 +200,8 @@ def send_contact_email(
     :param first_name: The recipient's first name, for the greeting. Empty for a generic greeting.
     :param language: A language code of ``settings.LANGUAGES``. Defaults to ``settings.LANGUAGE_CODE``.
     :param quiet: True to only log what would have been sent, e.g. for a test contact.
+    :param password_emailed: Whether the recipient is emailed their password separately. Defaults to the platform's
+        switch.
     :returns: True if the email was sent.
     :raises SmarterValueError: If the language is not one of ``settings.LANGUAGES``.
     """
@@ -213,7 +218,7 @@ def send_contact_email(
         )
         return False
     with translation.override(language):
-        context = contact_email_context(first_name=first_name, email=email)
+        context = contact_email_context(first_name=first_name, email=email, password_emailed=password_emailed)
         body = render_to_string(contact_email.template_name, context)
         subject = str(contact_email.subject)
     logger.debug("Sending the %s %s email to %s", language, contact_email.name, email)
@@ -371,7 +376,7 @@ class AccountContact(TimestampedModel):
         language = self.account.user_profiles.filter(user__email=self.email).values_list("language", flat=True).first()
         return language or settings.LANGUAGE_CODE
 
-    def send_welcome_email(self, language: Optional[str] = None) -> bool:
+    def send_welcome_email(self, language: Optional[str] = None, password_emailed: Optional[bool] = None) -> bool:
         """
         Send a personalized welcome email to this account contact.
 
@@ -382,6 +387,8 @@ class AccountContact(TimestampedModel):
 
         :param language: String or None. A language code of ``settings.LANGUAGES``, e.g. ``es`` or
             ``pt-br``. Defaults to :meth:`preferred_language`.
+        :param password_emailed: Boolean or None. Whether the contact is emailed their password separately,
+            which the email then says. Defaults to the ``enable_new_user_password_email`` switch.
         :returns: True if the email was sent.
         :raises SmarterValueError: If the language is not one of ``settings.LANGUAGES``.
 
@@ -405,6 +412,7 @@ class AccountContact(TimestampedModel):
             first_name=self.first_name,
             language=language or self.preferred_language(),
             quiet=self.is_test,
+            password_emailed=password_emailed,
         )
         if sent:
             self.welcomed_at = timezone.now()
@@ -649,7 +657,7 @@ class AccountContact(TimestampedModel):
                 account,
             )
 
-    def save(self, *args, language: Optional[str] = None, **kwargs):
+    def save(self, *args, language: Optional[str] = None, password_emailed: Optional[bool] = None, **kwargs):
         """
         Save the AccountContact instance, enforcing primary contact uniqueness and sending a welcome email if needed.
 
@@ -660,6 +668,8 @@ class AccountContact(TimestampedModel):
         :param args: Positional arguments passed to the parent save method.
         :param language: String or None. The language of the welcome email, if one is sent. Defaults to
             :meth:`preferred_language`. See :meth:`send_welcome_email`.
+        :param password_emailed: Boolean or None. What the welcome email says of a separate password email. See
+            :meth:`send_welcome_email`.
         :param kwargs: Keyword arguments passed to the parent save method.
 
         .. attention::
@@ -692,7 +702,7 @@ class AccountContact(TimestampedModel):
 
         super().save(*args, **kwargs)
         if not self.welcomed:
-            self.send_welcome_email(language=language)
+            self.send_welcome_email(language=language, password_emailed=password_emailed)
             self.welcomed = True
             self.save()
 

@@ -102,7 +102,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 6 (30 min)
      - **Operations.** Logs, events, upgrades, backups and managed clusters
-       (:doc:`/smarter-framework/smarter-on-kubernetes/operations`).
+       (:doc:`/smarter-platform/system-administration/operations/operating-at-scale`).
    * - 2
      - Live session 2 (90 min)
      - Capstone presentations (about 5 minutes each, with 2 minutes of questions).

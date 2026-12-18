@@ -33,6 +33,8 @@ class SmarterAuthTokenSerializer(MetaDataWithOwnershipModelSerializer):
     # replace a declared field with another kind.
     id = serializers.CharField(read_only=True)  # type: ignore[assignment]
     manifest_url = serializers.CharField(read_only=True)
+    # knox's expiry, by the name that the API key manager's contract gives it.
+    expires_at = serializers.DateTimeField(source="expiry", read_only=True, allow_null=True)
 
     # pylint: disable=missing-class-docstring
     class Meta(MetaDataWithOwnershipModelSerializer.Meta):
@@ -54,10 +56,13 @@ class SmarterAuthTokenSerializer(MetaDataWithOwnershipModelSerializer):
             "ready",
             "is_active",
             "last_used_at",
+            "expires_at",
+            "resource_scope",
         ]
         read_only_fields = getattr(MetaDataWithOwnershipModelSerializer.Meta, "read_only_fields", []) + [
             "key_id",
             "hashed_id",
             "last_used_at",
             "ready",
+            "resource_scope",
         ]

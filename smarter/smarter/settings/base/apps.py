@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "smarter.apps.account",
     "smarter.apps.api",
     "smarter.apps.connection",
+    "smarter.apps.customdomain",
     "smarter.apps.dashboard",
     "smarter.apps.docs",
     "smarter.apps.doodle",
@@ -61,6 +62,11 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # notes when the request started, for its journal entry's duration. It is first, so that the time
+    # includes the rest of the middleware.
+    # -------------------------------
+    "smarter.lib.journal.middleware.SmarterRequestTimerMiddleware",
+    #
     # this is a diagnostic middleware used for local development and testing.
     # It enforces the return type of all middleware in the request chain.
     # It should be placed at the beginning of the chain to catch any issues
@@ -70,6 +76,13 @@ MIDDLEWARE = [
     #
     "django_hosts.middleware.HostsRequestMiddleware",
     #
+    # routes a request for a Proxy's custom host, e.g. https://openai.llm.example.com/, to the Proxy's
+    # passthrough: django-hosts gives a host that it doesn't know the console's urlconf. It is right
+    # after django-hosts, which sets the urlconf, and before the security middleware, which accepts
+    # the host because this middleware found its Proxy.
+    # -------------------------------
+    "smarter.apps.proxy.middleware.SmarterProxyCustomHostMiddleware",
+    #
     # replaces django.middleware.security.SecurityMiddleware: rejects, with a 400, a request for a
     # host that Smarter doesn't serve (smarter_settings.allowed_hosts, or a deployed llmclient's
     # domain), and sets Django's security headers. It is first, as Django recommends, so that a
@@ -77,6 +90,13 @@ MIDDLEWARE = [
     # profile middleware query the database. It doesn't need request.user.
     # -------------------------------
     "smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware",
+    #
+    # refuses, with a 403, a request from the internet for the platform or api host that didn't come
+    # through CloudFront, when CloudFront and AWS WAF front them (platform_edge_origin_secrets, issue
+    # #1301), so that the WAF can't be skipped by sending those hosts straight to the load balancer. It
+    # is right after the host check, and before anything that queries the database or records the request.
+    # -------------------------------
+    "smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware",
     #
     # replaces corsheaders.middleware.CorsMiddleware. It handles cors, for the platform and for
     # deployed llmclients. It is near the top so that every response, including the errors that
@@ -86,11 +106,12 @@ MIDDLEWARE = [
     # -------------------------------
     "smarter.lib.django.middleware.cors.SmarterCorsMiddleware",
     #
-    # serves static files, compressed, and answers them here, so that a static file request skips
-    # every middleware below it. It is after SmarterCorsMiddleware, so that static files keep
-    # their CORS headers.
+    # replaces whitenoise.middleware.WhiteNoiseMiddleware. It serves static files, compressed, and
+    # answers them here, so that a static file request skips every middleware below it. It is after
+    # SmarterCorsMiddleware, so that static files keep their CORS headers. Under ASGI, it streams
+    # them, and every other FileResponse from below it, rather than have Django read each file whole.
     # -------------------------------
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "smarter.lib.django.middleware.static_files.SmarterWhiteNoiseMiddleware",
     #
     "django.contrib.sessions.middleware.SessionMiddleware",
     #

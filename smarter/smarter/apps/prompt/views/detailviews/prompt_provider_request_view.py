@@ -9,6 +9,7 @@ provider's ``v1/chat/completions`` api, or pasted into the Prompt Passthrough pa
 from typing import Optional, Union
 
 from django.http import HttpRequest
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import ValidationError
 
 from smarter.apps.llmclient.models import LLMClient
@@ -31,7 +32,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     provider_messages,
 )
 from smarter.apps.provider.services.text_completion.providers import (
-    openai_compatible_client,
+    smarter_compatible_client,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
@@ -60,7 +61,9 @@ messages of its first iteration only, which :func:`provider_request_messages` re
 """
 
 
-def provider_request_messages(history: Optional[PromptHistory], llmclient: LLMClient) -> list[SmarterDictType]:
+def provider_request_messages(
+    history: Optional[PromptHistory], llmclient: LLMClient
+) -> list[ChatCompletionMessageParam]:
     """
     Return the conversation's messages, as they are sent to the LLM provider.
 
@@ -70,7 +73,7 @@ def provider_request_messages(history: Optional[PromptHistory], llmclient: LLMCl
     :type llmclient: LLMClient
     :returns: The messages, without Smarter's own. See
         :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`.
-    :rtype: list[SmarterDictType]
+    :rtype: list[ChatCompletionMessageParam]
     """
     messages = None
     if history is not None:
@@ -103,7 +106,7 @@ def llmclient_request_settings(llmclient: LLMClient) -> SmarterDictType:
             owner = llmclient.user_profile.user
             if llmclient.provider is None:
                 raise SmarterValueError(f"LLMClient {llmclient.name} has no provider.")
-            provider = openai_compatible_client.get_client_orm_by_provider_name_and_user(llmclient.provider, owner)
+            provider = smarter_compatible_client.get_client_orm_by_provider_name_and_user(llmclient.provider, owner)
             model = provider.default_model
         except SmarterValueError as e:
             logger.warning(

@@ -105,8 +105,8 @@ class TestLogQuery(InfrastructureTestBase):
     def test_last(self):
         query = LogQuery.last(timedelta(hours=1))
         self.assertAlmostEqual((query.end - query.start).total_seconds(), 3600, delta=1)
-        capped = LogQuery.last(timedelta(days=30))
-        self.assertLessEqual(capped.end - capped.start, LOG_RETENTION)
+        capped = LogQuery.last(timedelta(days=365))
+        self.assertEqual(capped.end - capped.start, LOG_RETENTION)
 
     def test_naive_times_are_utc(self):
         query = LogQuery(start=(NOW - timedelta(hours=1)).replace(tzinfo=None), end=NOW.replace(tzinfo=None))
@@ -157,7 +157,7 @@ class TestLogQuery(InfrastructureTestBase):
         with self.assertRaises(ValidationError):
             LogQuery(start=NOW, end=NOW - hour)
         with self.assertRaises(ValidationError):
-            LogQuery(start=NOW - timedelta(days=4), end=NOW)
+            LogQuery(start=NOW - LOG_RETENTION - timedelta(days=1), end=NOW)
         self.assertIsNone(LogQuery.last(hour, pattern=None).pattern)
 
 

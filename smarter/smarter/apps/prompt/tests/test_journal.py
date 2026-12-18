@@ -18,6 +18,10 @@ from smarter.apps.prompt.journal import (
     resolve_chat_history,
 )
 from smarter.apps.prompt.models import Prompt, PromptHistory
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    marked,
+    note_message,
+)
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.journal.models import SAMJournal
@@ -30,12 +34,14 @@ from smarter.lib.journal.sources import (
 )
 from smarter.lib.journal.tasks.entries import create_journal_entry
 from smarter.lib.journal.tasks.queue import queue_journal_entry
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 
 MESSAGES = [
-    {"role": "system", "content": "journal thread marker. " * 100, "smarter_is_new": False},
-    {"role": "user", "content": "hello", "smarter_is_new": False},
-    {"role": "assistant", "content": "hi there", "annotations": [], "smarter_is_new": True},
-    {"role": "smarter_error", "content": "a failure", "smarter_is_new": True},
+    marked(system_message("journal thread marker. " * 100), False),
+    marked(user_message("hello"), False),
+    marked(assistant_message("hi there"), True),
+    marked(note_message("a failure", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
 ]
 """A saved conversation, with Smarter's own messages and fields."""
 

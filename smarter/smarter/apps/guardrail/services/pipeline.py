@@ -4,18 +4,21 @@ The entry point of the guardrail service for the prompt pipeline.
 :class:`GuardrailPipeline` runs an LLMClient's guardrails on the user's message before it is
 sent to the LLM (:meth:`~GuardrailPipeline.run_pre`), and on the LLM's reply before it is
 returned to the user (:meth:`~GuardrailPipeline.run_post`), and folds their outcomes into a
-single :class:`~smarter.apps.provider.services.text_completion.contracts.PipelineResult`.
+single :class:`~smarter.apps.provider.services.text_completion.contracts.PipelineResult`. It runs them on
+each tool's result, too, before the result is added to the conversation (:meth:`~GuardrailPipeline.run_tool`), and
+on what an MCP server says about its tools before the LLM is offered them (:meth:`~GuardrailPipeline.run_definition`),
+and on the arguments of each tool call before it runs (:meth:`~GuardrailPipeline.run_arguments`).
 
 .. code-block:: python
 
     pipeline = GuardrailPipeline.for_llmclient(llmclient, session_key=session_key)
-    pre = pipeline.run_pre({"messages": messages})
+    pre = pipeline.run_pre(messages)  # list[ChatCompletionMessageParam]
     if pre.blocked:
-        return pre.message
-    messages = pre.payload["messages"]  # possibly redacted
-    response = call_llm(messages)
-    post = pipeline.run_post(response)
-    reply = post.message if post.blocked else post.payload
+        return pre.fallback_message
+    messages = pre.messages()  # possibly redacted
+    completion = call_llm(messages)  # ChatCompletion
+    post = pipeline.run_post(completion)
+    reply = post.fallback_message if post.blocked else post.completion()
 
 .. note::
 
@@ -24,8 +27,13 @@ single :class:`~smarter.apps.provider.services.text_completion.contracts.Pipelin
     be documented.
 """
 
+import copy
 import time
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Iterable, Optional
+from uuid import UUID
+
+from openai.types.chat import ChatCompletion, ChatCompletionToolMessageParam
 
 from smarter.apps.guardrail.models import (
     Guardrail,
@@ -40,9 +48,13 @@ from smarter.apps.guardrail.signals import (
 )
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailOutcome,
+    GuardrailPayload,
     GuardrailStage,
     PipelineDisposition,
     PipelineResult,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
@@ -51,11 +63,15 @@ from smarter.lib.typing import SmarterDictType
 from .actions import apply_action
 from .engine import GuardrailEngine
 from .events import record_event, stage_name
+from .payloads import completion_payload, messages_payload, tool_message_payload
 from .strategies.base import StrategyContext
+from .strategies.clients import metering_guardrail
 from .text_extraction import read_segment
 
 if TYPE_CHECKING:
+    from smarter.apps.account.models import Account
     from smarter.apps.llmclient.models import LLMClient
+    from smarter.apps.proxy.models import Proxy
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
@@ -102,8 +118,12 @@ class GuardrailPipeline:
     :param llmclient: The LLMClient of the prompt, for the events.
     :param session_key: The session key of the prompt, for the events.
     :param record_events: Whether to record events. False for dry runs.
+    :param proxy: The Proxy that relays the request, for the events.
+    :param account: The account of the Proxy's caller, for the events.
+    :param key_id: The key_id of the Smarter API key that sent the Proxy's request, for the events.
     """
 
+    # pylint: disable=too-many-arguments
     def __init__(
         self,
         guardrails: Iterable[Guardrail],
@@ -111,11 +131,17 @@ class GuardrailPipeline:
         llmclient: Optional["LLMClient"] = None,
         session_key: Optional[str] = None,
         record_events: bool = True,
+        proxy: Optional["Proxy"] = None,
+        account: Optional["Account"] = None,
+        key_id: Optional[UUID] = None,
     ):
         self.guardrails = sorted((g for g in guardrails if g.is_active), key=lambda g: (g.priority, g.pk or 0))
         self.llmclient = llmclient
         self.session_key = session_key
         self.record_events = record_events
+        self.proxy = proxy
+        self.account = account
+        self.key_id = key_id
         self._engine = GuardrailEngine()
 
     @classmethod
@@ -132,36 +158,95 @@ class GuardrailPipeline:
 
         return cls(LLMClientGuardrails.guardrails_for(llmclient), llmclient=llmclient, session_key=session_key)
 
+    @classmethod
+    def for_proxy(
+        cls, proxy: "Proxy", account: Optional["Account"] = None, key_id: Optional[UUID] = None
+    ) -> "GuardrailPipeline":
+        """
+        Return a pipeline for the guardrails of a Proxy, as listed in its manifest's ``spec.guardrails``.
+
+        :param proxy: The Proxy, whose guardrails the pipeline runs and records events for.
+        :param account: The account of the caller whose request the Proxy relays, for the events.
+        :param key_id: The key_id of the caller's Smarter API key, or None, for the events.
+        :returns: The pipeline.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.proxy.models import ProxyGuardrails
+
+        guardrails = ProxyGuardrails.guardrails_for(proxy)
+        pipeline = cls(guardrails, proxy=proxy, account=account, key_id=key_id)
+        return pipeline
+
     def guardrails_for(self, stage: GuardrailStage) -> list[Guardrail]:
         """Return the pipeline's guardrails that run on a stage."""
         return [g for g in self.guardrails if g.runs_on(stage_name(stage))]
 
-    def run_pre(self, request_json: SmarterDictType, *, request_uid: Optional[str] = None) -> PipelineResult:
+    def run_pre(self, messages: Sequence[SmarterThreadMessage], *, request_uid: Optional[str] = None) -> PipelineResult:
         """
         Run the input guardrails on the latest user message of a chat completion request.
 
-        :param request_json: The request, with its ``messages``.
-        :returns: The result. Use its ``payload``, which may be redacted, as the request.
+        :param messages: The request's messages, or a conversation's thread.
+        :returns: The result. Use its :meth:`~PipelineResult.messages`, which may be redacted, as the request's.
         """
-        return self._run(payload=request_json, stage=GuardrailStage.PRE, request_uid=request_uid)
+        payload = messages_payload(messages)
+        return self._run(payload=payload, stage=GuardrailStage.PRE, request_uid=request_uid)
 
-    def run_post(self, response_json: SmarterDictType, *, request_uid: Optional[str] = None) -> PipelineResult:
+    def run_post(self, completion: ChatCompletion, *, request_uid: Optional[str] = None) -> PipelineResult:
         """
-        Run the output guardrails on the reply of a chat completion response.
+        Run the output guardrails on the reply of a chat completion.
 
-        :param response_json: The response, with its ``choices``.
-        :returns: The result. Use its ``payload``, which may be redacted, as the response.
+        :param completion: The response.
+        :returns: The result. Use its :meth:`~PipelineResult.completion`, which may be redacted, as the response.
         """
-        return self._run(payload=response_json, stage=GuardrailStage.POST, request_uid=request_uid)
+        payload = completion_payload(completion)
+        return self._run(payload=payload, stage=GuardrailStage.POST, request_uid=request_uid)
+
+    def run_tool(self, message: ChatCompletionToolMessageParam, *, request_uid: Optional[str] = None) -> PipelineResult:
+        """
+        Run the tool guardrails on a tool's result, before it is added to the conversation.
+
+        :param message: The tool message, whose content is the tool's result, as the LLM would read it.
+        :returns: The result. Use its :meth:`~PipelineResult.tool_message`, which may be redacted.
+        """
+        payload = tool_message_payload(message)
+        return self._run(payload=payload, stage=GuardrailStage.TOOL, request_uid=request_uid)
+
+    def run_definition(self, definition: SmarterDictType, *, request_uid: Optional[str] = None) -> PipelineResult:
+        """
+        Run the definition guardrails on what an MCP server says about a tool, or on its instructions.
+
+        :param definition: An :class:`mcp.types.Tool` as JSON (see :func:`smarter.apps.mcpclient.pins.tool_definition_json`),
+            or the server's instructions as ``{"instructions": ...}``.
+        :returns: The result. Use its :meth:`~PipelineResult.definition`, which may be redacted.
+        """
+        payload = copy.deepcopy(definition)
+        return self._run(payload=payload, stage=GuardrailStage.DEFINITION, request_uid=request_uid)
+
+    def run_arguments(self, arguments: SmarterDictType, *, request_uid: Optional[str] = None) -> PipelineResult:
+        """
+        Run the arguments guardrails on the arguments that the LLM chose for a tool call, before it runs.
+
+        :param arguments: The call's arguments, as JSON.
+        :returns: The result. Use its :meth:`~PipelineResult.arguments`, which may be redacted.
+        """
+        payload = copy.deepcopy(arguments)
+        return self._run(payload=payload, stage=GuardrailStage.ARGUMENTS, request_uid=request_uid)
 
     def _record(self, **kwargs):
         """Record an event, unless this is a dry run."""
         if not self.record_events:
             return None
-        return record_event(llmclient=self.llmclient, session_key=self.session_key, **kwargs)
+        return record_event(
+            llmclient=self.llmclient,
+            session_key=self.session_key,
+            proxy=self.proxy,
+            account=self.account,
+            key_id=self.key_id,
+            **kwargs,
+        )
 
     # pylint: disable=too-many-locals
-    def _run(self, *, payload: SmarterDictType, stage: GuardrailStage, request_uid: Optional[str]) -> PipelineResult:
+    def _run(self, *, payload: GuardrailPayload, stage: GuardrailStage, request_uid: Optional[str]) -> PipelineResult:
         start = time.monotonic()
         context = StrategyContext(stage=stage, request_uid=request_uid)
         stage_value = stage_name(stage)
@@ -172,7 +257,9 @@ class GuardrailPipeline:
         halted = False
 
         for guardrail in self.guardrails_for(stage):
-            outcome = self._engine.evaluate(guardrail, working, stage, context)
+            # its LLM provider calls are charged to it: see smarter.apps.guardrail.services.charges.
+            with metering_guardrail(guardrail.record_locator):
+                outcome = self._engine.evaluate(guardrail, working, stage, context)
             outcomes.append(outcome)
 
             if outcome.error:

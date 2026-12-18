@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional, Type
 
 from django.forms.models import model_to_dict
-from rest_framework import serializers
 
 from smarter.apps.account.manifest.enum import (
     SAMSecretMetadataKeys,
@@ -22,6 +21,7 @@ from smarter.apps.secret.manifest.models.secret.spec import (
 from smarter.apps.secret.manifest.models.secret.status import SAMSecretStatus
 from smarter.apps.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.secret.models import Secret
+from smarter.apps.secret.serializers import SecretSerializer
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.utils.decorators import camel_case
@@ -63,16 +63,6 @@ def should_log(level):
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 MAX_RESULTS = 1000
-
-
-class SecretSerializer(serializers.ModelSerializer):
-    """Secret serializer for Smarter api."""
-
-    # pylint: disable=missing-class-docstring
-    class Meta:
-        model = Secret
-        fields = "__all__"
-        read_only_fields = ("user_profile", "last_accessed", "created_at", "modified_at")
 
 
 class SAMSecretBrokerError(SAMBrokerError):

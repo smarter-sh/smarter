@@ -3,6 +3,8 @@
 import os
 from datetime import timedelta
 
+from celery.schedules import crontab
+
 from smarter.common.conf import smarter_settings
 
 # Set the default Django settings module for the 'celery' program, and then instantiate the Celery
@@ -10,6 +12,9 @@ from smarter.common.conf import smarter_settings
 # the module of the environment that smarter_settings name (SMARTER_ENVIRONMENT), as manage.py, asgi.py and
 # wsgi.py choose it, so that beat needs no DJANGO_SETTINGS_MODULE of its own. One that is set still wins.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "smarter.settings." + smarter_settings.environment)
+
+# after the Celery app, which configures Django: the dashboard's constants use its translation functions.
+from smarter.apps.dashboard.const import SLACK_ACTIVITY_REFRESH_INTERVAL  # noqa: E402
 
 # pylint: disable=wrong-import-position,unused-import
 from smarter.lib.celery_conf import APP as app  # noqa: E402
@@ -61,6 +66,11 @@ app.conf.beat_schedule = {
     "plan-doodles": {
         "task": "smarter.apps.doodle.tasks.plan_doodles",
         "schedule": timedelta(hours=6),
+        "options": OPERATIONAL,
+    },
+    "prune-journal-entries": {
+        "task": "smarter.lib.journal.tasks.prune_journal_entries",
+        "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
     "prune-journal-blobs": {
@@ -118,9 +128,21 @@ app.conf.beat_schedule = {
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
+    "send-proxy-month-end-reports": {
+        "task": "smarter.apps.proxy.tasks.send_month_end_reports",
+        # the 1st of each month, UTC, once the last day's requests are recorded.
+        "schedule": crontab(minute=0, hour=6, day_of_month=1),
+        "options": OPERATIONAL,
+    },
     "index-smarter-project": {
         "task": "smarter.apps.mcpserver.tasks.index_repositories",
         "schedule": timedelta(hours=1),
+        "options": OPERATIONAL,
+    },
+    # the worker holds the Slack bot token, and the app reads what it caches (ADR-038).
+    "refresh-slack-activity": {
+        "task": "smarter.apps.dashboard.tasks.refresh_slack_activity",
+        "schedule": timedelta(seconds=SLACK_ACTIVITY_REFRESH_INTERVAL),
         "options": OPERATIONAL,
     },
 }

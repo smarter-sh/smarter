@@ -97,10 +97,12 @@ subjects:
 {{- $nodesRule := dict "apiGroups" (list "") "resources" (list "nodes") "verbs" (list "get" "list") }}
 {{- $volumesRule := dict "apiGroups" (list "") "resources" (list "persistentvolumes") "verbs" (list "get" "list") }}
 {{- $nodeMetricsRule := dict "apiGroups" (list "metrics.k8s.io") "resources" (list "nodes") "verbs" (list "get" "list") }}
+{{- /* each custom domain's cert-manager ClusterIssuer, which customdomain's verification creates (smarter.apps.customdomain.cluster_issuer) */}}
+{{- $clusterIssuersRule := dict "apiGroups" (list "cert-manager.io") "resources" (list "clusterissuers") "verbs" (list "get" "list" "watch" "create" "update" "patch" "delete") }}
 {{- $clusterRoles := dict
   "api" (list $namespaceRule $nodesRule $nodeMetricsRule)
   "worker" (list $namespaceRule)
-  "worker-infrastructure" (list $namespaceRule $nodesRule $volumesRule)
+  "worker-infrastructure" (list $namespaceRule $nodesRule $volumesRule $clusterIssuersRule)
 }}
 {{- if .Values.databaseInit.enabled }}
 {{- $_ := set $clusterRoles "job-init" (list $namespaceRule $nodesRule $volumesRule) }}

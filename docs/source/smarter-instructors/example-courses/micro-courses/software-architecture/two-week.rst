@@ -353,7 +353,7 @@ Recommended Texts
 - **Reference:** John Ousterhout, *A Philosophy of Software Design* (2nd edition, Yaknyam Press,
   2021).
 - **Smarter documentation:** :doc:`/adr`, :doc:`/smarter-framework/smarter-broker-model`,
-  :doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/cloud-infrastructure`
+  :doc:`/smarter-framework/guides/12-factor-app`, :doc:`/smarter-platform/installation/production-deployment`
   and :doc:`/smarter-framework/smarter-on-kubernetes`.
 
 Further Study

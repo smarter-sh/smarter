@@ -2,7 +2,7 @@
 Tests of global.replicaCount, which sizes the platform's scalable Deployments, and api.replicaCount, which sizes the api alone.
 
 The api, the Celery worker, the tool worker, the Extension worker and the egress proxy start with
-global.replicaCount pods, and their autoscalers, the api's and the worker's HorizontalPodAutoscalers or
+global.replicaCount pods, the egress proxy never fewer than egressProxy.minReplicas (2, issue #1149), and their autoscalers, the api's and the worker's HorizontalPodAutoscalers or
 the workers' KEDA ScaledObjects, never scale them below it. 1, the default, is the lite deployment; 3 is
 the production one. Beat and the infrastructure worker keep one replica. These tests render the chart at
 1 and at 3, and check every Deployment and autoscaler, the api's rolling update at 1, and that the deploy
@@ -26,7 +26,6 @@ from chart_render import (
 )
 
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
-WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
 
 SCALED = (
     f"{APP_NAME}-api",
@@ -36,6 +35,9 @@ SCALED = (
     f"{APP_NAME}-egress-proxy",
 )
 """The Deployments that global.replicaCount sizes."""
+
+PROXY = f"{APP_NAME}-egress-proxy"
+"""The egress proxy, which runs at least egressProxy.minReplicas pods."""
 
 SINGLE = (f"{APP_NAME}-beat", f"{APP_NAME}-worker-infrastructure")
 """The Deployments that keep one replica, whatever global.replicaCount is."""
@@ -76,10 +78,16 @@ class TestLite(unittest.TestCase):
         cls.deployments = workloads(cls.documents)
 
     def test_one_replica_of_each(self):
-        """Every scalable Deployment, and Beat and the infrastructure worker, run one pod."""
+        """Every scalable Deployment but the egress proxy, and Beat and the infrastructure worker, run one pod."""
         for name in SCALED + SINGLE:
+            if name == PROXY:
+                continue
             with self.subTest(deployment=name):
                 self.assertEqual(replicas(self.deployments[name]), 1)
+
+    def test_two_egress_proxies(self):
+        """The egress proxy runs egressProxy.minReplicas, 2, pods: one would be a single point of failure (#1149)."""
+        self.assertEqual(replicas(self.deployments[PROXY]), 2)
 
     def test_autoscalers_from_one(self):
         """The api's and the worker's HorizontalPodAutoscalers scale from one pod."""
@@ -146,9 +154,9 @@ class TestApiAlone(unittest.TestCase):
         self.assertEqual(field(autoscalers[f"{APP_NAME}-api"], "minReplicas"), 2)
 
     def test_the_others_keep_global_replica_count(self):
-        """The workers and the egress proxy, and the worker's autoscaler, keep global.replicaCount, 1."""
+        """The workers, and the worker's autoscaler, keep global.replicaCount, 1."""
         for name in SCALED:
-            if name == f"{APP_NAME}-api":
+            if name in (f"{APP_NAME}-api", PROXY):
                 continue
             with self.subTest(deployment=name):
                 self.assertEqual(replicas(self.deployments[name]), 1)
@@ -205,19 +213,13 @@ class TestProductionWithKeda(unittest.TestCase):
 
 
 class TestDeployAction(unittest.TestCase):
-    """The deploy workflow sets the replicas, and the deploy action passes them to the chart."""
+    """The deploy action passes the replicas, which each environment's settings in smarter-deploy set, to the chart."""
 
     def test_the_action_sets_global_replica_count(self):
         """The action's replica-count input, 1 unless given, becomes global.replicaCount."""
         text = ACTION_PATH.read_text(encoding="utf-8")
         self.assertRegex(text, r'\n  replica-count:\n    description: "[^"]+"\n    required: false\n    default: "1"\n')
         self.assertIn("--set global.replicaCount=${{ inputs.replica-count }}", text)
-
-    def test_the_workflow_passes_its_replica_count(self):
-        """Deploy.yml's REPLICA_COUNT reaches the action."""
-        text = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertRegex(text, r'\n  REPLICA_COUNT: "\d+"\n')
-        self.assertIn("replica-count: ${{ env.REPLICA_COUNT }}", text)
 
     def test_the_action_sets_api_replica_count(self):
         """The action's api-replica-count input, or replica-count when it is empty, becomes api.replicaCount."""
@@ -226,12 +228,6 @@ class TestDeployAction(unittest.TestCase):
             text, r'\n  api-replica-count:\n    description: "[^"]+"\n    required: false\n    default: ""\n'
         )
         self.assertIn("--set api.replicaCount=${{ inputs.api-replica-count || inputs.replica-count }}", text)
-
-    def test_the_workflow_passes_its_api_replica_count(self):
-        """Deploy.yml's API_REPLICA_COUNT reaches the action."""
-        text = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertRegex(text, r'\n  API_REPLICA_COUNT: "\d*"\n')
-        self.assertIn("api-replica-count: ${{ env.API_REPLICA_COUNT }}", text)
 
 
 if __name__ == "__main__":

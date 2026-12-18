@@ -8,6 +8,7 @@ from django.http import HttpRequest
 
 from smarter.apps.account.models import Account
 from smarter.apps.account.utils import account_number_from_url
+from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.provider.models import Provider
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
@@ -18,7 +19,6 @@ from smarter.lib.typing import SmarterDictType
 
 from .llmclient import LLMClient
 from .llmclient_api_key import LLMClientAPIKey
-from .llmclient_custom_domain import LLMClientCustomDomain
 from .llmclient_plugin import LLMClientPlugin
 from .llmclient_requests import LLMClientRequests
 
@@ -118,7 +118,7 @@ class LLMClientHelper(SmarterRequestMixin):
         self._llmclient_id: Optional[int] = kwargs.get("llmclient_id")
         self._name: Optional[str] = kwargs.get("name")
 
-        self._llmclient_custom_domain: Optional[LLMClientCustomDomain] = kwargs.get("llmclient_custom_domain")
+        self._llmclient_custom_domain: Optional[CustomDomain] = kwargs.get("llmclient_custom_domain")
         self._llmclient_requests: Optional[LLMClientRequests] = kwargs.get("llmclient_requests")
 
         # initializations that depend on the superclass
@@ -417,10 +417,8 @@ class LLMClientHelper(SmarterRequestMixin):
         :rtype: SmarterDictType
         """
         # pylint: disable=C0415
-        from smarter.apps.llmclient.serializers import (
-            LLMClientCustomDomainSerializer,
-            LLMClientSerializer,
-        )
+        from smarter.apps.customdomain.serializers import CustomDomainSerializer
+        from smarter.apps.llmclient.serializers import LLMClientSerializer
 
         return self.sorted_dict(
             {
@@ -430,9 +428,7 @@ class LLMClientHelper(SmarterRequestMixin):
                 "llmclient_id": self.llmclient_id,
                 "llmclient_name": self.llmclient_name,
                 "llmclient_custom_domain": (
-                    LLMClientCustomDomainSerializer(self.llmclient_custom_domain)
-                    if self.llmclient_custom_domain
-                    else None
+                    CustomDomainSerializer(self.llmclient_custom_domain) if self.llmclient_custom_domain else None
                 ),
                 "environment_api_domain": smarter_settings.environment_api_domain,
                 "is_custom_domain": self.is_custom_domain,
@@ -612,17 +608,17 @@ class LLMClientHelper(SmarterRequestMixin):
         return self.llmclient_custom_domain is not None
 
     @property
-    def llmclient_custom_domain(self) -> Optional[LLMClientCustomDomain]:
+    def llmclient_custom_domain(self) -> Optional[CustomDomain]:
         """
-        Returns a lazy instance of the LLMClientCustomDomain.
+        Returns a lazy instance of the CustomDomain.
 
         Examples
         --------
         - ``https://hr.smarter.sh/llm-client/``
-          returns ``LLMClientCustomDomain(domain_name='smarter.sh')``
+          returns ``CustomDomain(domain_name='smarter.sh')``
 
-        :returns: The LLMClientCustomDomain instance, or ``None`` if not found.
-        :rtype: Optional[LLMClientCustomDomain]
+        :returns: The CustomDomain instance, or ``None`` if not found.
+        :rtype: Optional[CustomDomain]
         """
         if self._llmclient_custom_domain:
             return self._llmclient_custom_domain
@@ -634,8 +630,8 @@ class LLMClientHelper(SmarterRequestMixin):
             return None
 
         try:
-            self._llmclient_custom_domain = LLMClientCustomDomain.objects.get(id=custom_domain.id)
-        except LLMClientCustomDomain.DoesNotExist:
+            self._llmclient_custom_domain = CustomDomain.objects.get(id=custom_domain.id)
+        except CustomDomain.DoesNotExist:
             pass
 
         return self._llmclient_custom_domain

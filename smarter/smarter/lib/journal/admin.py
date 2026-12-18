@@ -17,14 +17,13 @@ without reading the documents, which are stored compressed (see :mod:`smarter.li
 and read only when one entry is opened.
 
 An entry's page also shows what was asked and what was answered, for the entries of a chat
-completion, e.g. a request to ``/api/v1/prompts/passthrough/<provider>/``, or a prompt sent to a
-deployed LLMClient:
+completion, e.g. a prompt sent to a deployed LLMClient:
 
 - **Prompt**: the last ``user`` message in the request body's ``messages``, validated as the OpenAI
   SDK's :class:`~openai.types.chat.ChatCompletionMessageParam`.
 - **Response text**: the first choice's message of the response's chat completion, validated as the
-  OpenAI SDK's :class:`~openai.types.chat.ChatCompletion`. A passthrough prompt journals the completion
-  itself, and a prompt to an LLMClient journals it inside its chat contract's ``data``
+  OpenAI SDK's :class:`~openai.types.chat.ChatCompletion`. An entry may hold the completion itself, and
+  a prompt to an LLMClient journals it inside its chat contract's ``data``
   (see :func:`completion_document`).
 
 Both are empty for any other entry, and for the entries that were journaled before the request's
@@ -32,13 +31,14 @@ body was.
 """
 
 from collections.abc import Iterable
-from typing import Union
+from typing import Union, cast
 
 from django.contrib import admin
 from openai.types.chat import (
     ChatCompletion,
     ChatCompletionContentPartParam,
     ChatCompletionMessageParam,
+    ChatCompletionUserMessageParam,
 )
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
@@ -52,6 +52,7 @@ from smarter.apps.dashboard.admin import (
 from smarter.lib import json
 from smarter.lib.journal.enum import SmarterJournalApiResponseKeys
 from smarter.lib.journal.models import DOCUMENT_FIELDS, SAMJournal
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 
 class ChatCompletionRequestBody(BaseModel):
@@ -111,8 +112,10 @@ def prompt_text(request: JsonValue) -> str:
         document = ChatCompletionRequestDocument.model_validate(request)
         messages = document.body.messages
         for message in reversed(messages):
-            if message["role"] == "user":
-                text = user_message_text(message["content"])
+            if message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.USER_MESSAGE_KEY:
+                # type checkers narrow a message by its role only when the role is a literal string.
+                user = cast(ChatCompletionUserMessageParam, message)
+                text = user_message_text(user[OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
                 return text
     except ValidationError:
         return ""
@@ -125,8 +128,7 @@ def completion_document(response: JsonValue) -> JsonValue:
 
     Smarter journals a chat completion in one of three envelopes:
 
-    - a passthrough prompt, ``/api/v1/prompts/passthrough/<provider>/``: the completion itself, with
-      Smarter's ``api`` and ``metadata`` beside its fields.
+    - the completion itself, possibly with Smarter's ``api`` and ``metadata`` beside its fields.
     - a prompt to an LLMClient, chat contract version 2: ``{"data": {"completion": {...}, ...}}``.
     - a prompt to an LLMClient, chat contract version 1: ``{"data": {"statusCode": ..., "body": ...}}``,
       whose body is the completion, as a dict or a JSON string, or, if the LLM provider failed,
@@ -183,8 +185,8 @@ class SAMJournalAdmin(SmarterStaffOnlyModelAdmin):
     read from its documents.
     """
 
-    readonly_fields = ("created_at", "prompt", "reply", "request", "response")
-    list_display = ("created_at", "user", "thing", "command", "status_code")
+    readonly_fields = ("created_at", "duration_ms", "prompt", "reply", "request", "response")
+    list_display = ("created_at", "user", "thing", "command", "status_code", "duration_ms")
     raw_id_fields = ("user",)
     search_fields = ("key", "user__username", "user__email", "thing", "command")
     ordering = ("-created_at",)

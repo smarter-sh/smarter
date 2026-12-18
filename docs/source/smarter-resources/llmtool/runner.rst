@@ -45,6 +45,12 @@ Smarter Secret. These go through it:
   its checks of each image's url, and every website's robots.txt, with
   :mod:`smarter.apps.llmtool.runner.http`. Its ``fetch_with_runner()`` takes the place of
   ``safe_http.fetch()``, so each of them changed by one line;
+- a custom Provider's API, the same ``http`` kind, with its request's bytes in ``content``:
+  :class:`~smarter.apps.provider.egress.ProviderTransport`, the httpx transport of the OpenAI SDK's,
+  LangChain's and the Proxy passthrough's clients, sends every request whose host isn't a built-in
+  Provider's or an LLMHost's through ``fetch_with_runner()``, with the Provider's api key in its headers,
+  and accepts any status, so the SDK reads the provider's own errors. A Provider's website, terms and docs
+  pages, which its checks fetch, go the same way;
 - the WebsearchPlugin's fetch of a page, with ``WebFetchToolCall`` and ``execute_webfetch_call()`` in
   :mod:`smarter.apps.llmtool.plugin.websearch_fetch`. ``fetch``'s ``redirect_policy`` is a function,
   which can't travel with a call, so the call carries what it decides on, the domain policy and

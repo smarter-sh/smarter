@@ -1271,8 +1271,9 @@ class SAMUserBroker(AbstractBroker[User, User]):
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
         from smarter.apps.connection.models import ApiConnection, SqlConnection
+        from smarter.apps.customdomain.models import CustomDomain
         from smarter.apps.guardrail.models import Guardrail
-        from smarter.apps.llmclient.models import LLMClient, LLMClientCustomDomain
+        from smarter.apps.llmclient.models import LLMClient
         from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
         from smarter.apps.llmtool.models import PluginMeta
         from smarter.apps.mcpclient.models import MCPClient
@@ -1289,7 +1290,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
             for kind, model in (
                 (SAMKinds.API_CONNECTION, ApiConnection),
                 (SAMKinds.SQL_CONNECTION, SqlConnection),
-                (SAMKinds.CUSTOM_DOMAIN, LLMClientCustomDomain),
+                (SAMKinds.CUSTOM_DOMAIN, CustomDomain),
                 (SAMKinds.GUARDRAIL, Guardrail),
                 (SAMKinds.LLM_CLIENT, LLMClient),
                 (SAMKinds.LLM_HOST, LLMHost),
@@ -1462,10 +1463,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
-        :returns: A `SmarterJournaledJsonResponse` containing log data.
+        :returns: A `SmarterJournaledJsonResponse` whose logs are empty: a User keeps none.
         """
-        command = SmarterJournalCliCommands(self.logs.__name__)
         logger.debug("called")
-
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        return self.json_response_logs()

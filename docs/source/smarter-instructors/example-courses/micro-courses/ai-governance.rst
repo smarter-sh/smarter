@@ -62,7 +62,8 @@ Each course plan lists every manifest and file that it uses under *Smarter in th
 :doc:`/smarter-resources/smarter-prompt`, :doc:`/smarter-platform/system-administration/costs-and-auditing/cost-accounting`,
 :doc:`/smarter-platform/system-administration/costs-and-auditing/smarter-journal`, :doc:`/smarter-platform/system-administration/security`, `Django and httpx: An
 LLM Proxy That Keeps Provider API Keys Away From Callers
-<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__, `Smarter's Ownership Model: One
+<https://blog.smarter.sh/2026/03/07/smarter-llm-proxy-api-keys/>`__,
+`Getting Started With Smarter Proxy Service <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__, `Smarter's Ownership Model: One
 Base Class for Owning, Sharing and Tracking AI Resources
 <https://blog.smarter.sh/2026/07/18/smarter-metadata-with-ownership/>`__, `How Smarter's
 Kubernetes-Style Annotations Trace Every Resource to Its GitHub Commit

@@ -13,6 +13,9 @@ Translated where it is shown.
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 
+TASK_NAME_PREFIX = "smarter.apps.proxy.tasks"
+"""The prefix of the Celery name of each of the app's tasks, e.g. ``smarter.apps.proxy.tasks.deploy_custom_host``."""
+
 DEFAULT_AUTH_HEADER = "Authorization"
 DEFAULT_AUTH_SCHEME = "Bearer"
 DEFAULT_TIMEOUT = 120

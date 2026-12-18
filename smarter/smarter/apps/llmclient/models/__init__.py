@@ -2,8 +2,6 @@
 
 from .llmclient import LLMClient, validate_provider
 from .llmclient_api_key import LLMClientAPIKey
-from .llmclient_custom_domain import LLMClientCustomDomain
-from .llmclient_custom_domain_dns import LLMClientCustomDomainDNS
 from .llmclient_extension import LLMClientExtensions
 from .llmclient_guardrail import LLMClientGuardrails
 from .llmclient_helper import LLMClientHelper
@@ -19,8 +17,6 @@ from .utils import (
 
 __all__ = [
     "LLMClientAPIKey",
-    "LLMClientCustomDomain",
-    "LLMClientCustomDomainDNS",
     "LLMClientExtensions",
     "LLMClientPlugin",
     "LLMClientRequests",

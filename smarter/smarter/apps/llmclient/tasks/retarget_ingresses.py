@@ -21,6 +21,7 @@ Safety
 
 from typing import Optional
 
+from smarter.apps.customdomain.cluster_issuer import cluster_issuer_name
 from smarter.apps.infrastructure.services import infrastructure
 from smarter.apps.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
@@ -35,18 +36,21 @@ logger = logging.getSmarterLogger(
 )
 
 
-def deployed_hosts() -> list[str]:
+def deployed_hosts() -> dict[str, Optional[str]]:
     """
     The hosts that deployed LLMClients' ingresses serve: each one's default host, and its custom host, if any.
 
-    :returns: The hosts, each once, in a stable order.
+    :returns: The ClusterIssuer of each host, in a stable order: None for a default host, whose issuer is the
+        platform's, and the custom domain's for a custom host.
     """
-    hosts: list[str] = []
+    hosts: dict[str, Optional[str]] = {}
     for llmclient in LLMClient.objects.filter(deployed=True).select_related("user_profile__account", "custom_domain"):
-        candidates = [llmclient.default_host, llmclient.custom_host]
-        for host in candidates:
-            if host and host not in hosts:
-                hosts.append(host)
+        default_host = llmclient.default_host
+        if default_host and default_host not in hosts:
+            hosts[default_host] = None
+        custom_host = llmclient.custom_host
+        if custom_host and custom_host not in hosts and llmclient.custom_domain:
+            hosts[custom_host] = cluster_issuer_name(llmclient.custom_domain.domain_name)
     return hosts
 
 
@@ -86,14 +90,14 @@ def retarget_llmclient_ingresses(dry_run: bool = False) -> list[str]:
 
     namespace = smarter_settings.environment_namespace
     retargeted: list[str] = []
-    for host in deployed_hosts():
+    for host, cluster_issuer in deployed_hosts().items():
         ingress = infrastructure.kubernetes.get_resource("ingress", host, namespace)
         if ingress is None:
             continue
         if backend_service_name(ingress) != LEGACY_API_SERVICE_NAME:
             continue
         if not dry_run:
-            apply_ingress_manifest(host)
+            apply_ingress_manifest(host, cluster_issuer=cluster_issuer)
         retargeted.append(host)
         logger.info("%s the ingress of %s", "would retarget" if dry_run else "retargeted", host)
     logger.info("%d ingresses %s.", len(retargeted), "would be retargeted" if dry_run else "retargeted")

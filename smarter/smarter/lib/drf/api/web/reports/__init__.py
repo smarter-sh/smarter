@@ -1,0 +1,8 @@
+"""
+The web console's api of the usage reports of a Smarter API key: a summary, a usage report and a history.
+
+- :mod:`~smarter.lib.drf.api.web.reports.views`: the views, subclasses of :mod:`smarter.lib.reports.engine.views`.
+- :mod:`~smarter.lib.drf.api.web.reports.urls`: their urls, under ``/api/web/authtoken/reports/``.
+
+Their JSON is :mod:`smarter.lib.reports.engine.contract`.
+"""

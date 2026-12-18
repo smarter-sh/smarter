@@ -49,8 +49,15 @@ Accounts form a tree, and each account decides separately who may read its resou
    descends from ``X.share_scope``. The Smarter account's ``share_scope`` is itself, so every account still
    reads it, and ``with_read_permission_for()`` no longer names it. A model's ``restrict_readable()`` still
    applies last, e.g. to the LLMClients that only the platform's staff may use.
-4. **Read only, and downward only.** The tree grants read permission and nothing else: who may manage a
-   resource doesn't change. A parent can't read its children's resources because it is their parent;
+
+   **An account may refuse.** ``Account.use_shared_resources`` is true by default. When it is false, the account and
+   all of its descendants read only the accounts within that subtree that share with them, and the root. The
+   nearest such ancestor decides, because its subtree is the smallest. "Upstream" therefore means everything outside
+   the subtree, a sibling such as an IT department included, since that is where most sharing comes from. The root
+   can't be refused: it owns the platform's Providers, without which an account can do nothing. The setting
+   limits what a profile in the account reads, not what a person reads through a profile elsewhere.
+4. **Read only, and downward only.** The tree grants read permission on resources and nothing else: who may
+   manage a resource doesn't change. A parent can't read its children's resources because it is their parent;
    a person who needs to, such as a chief financial officer, holds a profile in each account. The tree is
    inheritance; profiles are membership.
 5. **Name resolution, nearest first, in the owner's tree only.** Where one resource names another (a plugin
@@ -71,20 +78,28 @@ Accounts form a tree, and each account decides separately who may read its resou
    - Setting ``share_scope`` requires management permission in the account itself, because it publishes the
      account's own resources.
    - A ``share_scope`` of the root, which publishes to every account on the platform, requires a superuser.
+   - An account's record is changed only from above. Staff can't change their own account. Staff who belong to an
+     account and to one of its ancestors may change it, except its ``parent`` and whether it is active, which a
+     superuser changes.
+   - ``use_shared_resources`` may be changed by the staff of any ancestor, whether or not they belong to the account.
+     It is the one right that the tree itself grants, and it is over a limit on the account, not over its resources.
+     An account that could lift the limit itself would have none.
+   - The root doesn't count as an ancestor here, or its staff could change every account on the platform. Superusers
+     do that.
 
-   Today only a superuser may apply an ``Account`` manifest, so these hold on that path. Any path that lets
-   others change the tree, such as a web console page, must enforce them.
+   Only a superuser may apply an ``Account`` manifest, or change an account in the Django admin site. The web
+   console's Account page enforces these rules for staff.
 
 7. **Caching.** The read rule runs on nearly every request, and the tree changes a few times a year. For each
    account, ``smarter.apps.account.utils.hierarchy.readable_account_ids()`` computes the ids of the accounts it may
    read, nearest first, and caches them with ``@cache_results`` (:doc:`ADR-018 <018-caching>`) for an hour.
-   ``Account.save()`` and ``Account.delete()`` invalidate every account's entry when ``parent`` or
-   ``share_scope`` changes, so the hour only bounds a direct database edit that bypasses them. The read rule
+   ``Account.save()`` and ``Account.delete()`` invalidate every account's entry when ``parent``,
+   ``share_scope`` or ``use_shared_resources`` changes, so the hour only bounds a direct database edit that bypasses them. The read rule
    is then a single ``user_profile__account_id__in`` filter on the cached list, and name resolution orders by
    the same list. Each app's own per-user caches of resource lists, such as a user's shared resources in the
    web console, keep their usual timeout, and catch up with a change to the tree within it.
-8. **Manifests.** The ``Account`` manifest gains ``parent`` and ``shareScope``, each an account number, so an
-   organization's tree is declared and versioned like any other resource. The ``User`` manifest gains
+8. **Manifests.** The ``Account`` manifest gains ``parent`` and ``shareScope``, each an account number, and
+   ``useSharedResources``, a boolean, so an organization's tree is declared and versioned like any other resource. The ``User`` manifest gains
    ``spec.accounts``, a list of the accounts that the user belongs to, each with ``isAccountAdmin``, so that its
    people and their roles are declared the same way. Apply adds the memberships that are missing and updates the
    others, but never removes one: deleting a profile deletes every resource that it owns. A superuser may list any
@@ -177,8 +192,11 @@ Alternatives Considered
   The tree is small and rarely changes, so caching each account's readable accounts is simpler, and adds no
   dependency.
 - **Let the tree grant management permission** to a parent's staff. Convenient for an organization's
-  administrators, but it turns every reorganization into a change of who may edit what. It can be decided
-  separately, later.
+  administrators, but it turns every reorganization into a change of who may edit what. Only
+  ``use_shared_resources`` is an exception, because it makes sense only when it is set from above.
+- **Detach the shared resources** that an account uses when ``use_shared_resources`` is turned off. It would change
+  other people's LLMClients, and turning the setting on again wouldn't undo it. What is already attached keeps
+  working, except what is looked up by name for each prompt, and the console lists both before saving.
 
 Consequences
 ------------

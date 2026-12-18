@@ -75,11 +75,11 @@ On Kubernetes, set ``bootstrapSecrets.anthropic_api_key`` in the Helm chart's va
 
    Never commit the Anthropic API key or any secret directly to source control.
 
-Then restart Smarter so the environment variable is loaded. For local Docker-based deployments, use ``docker compose restart``.
+Then create the Smarter Secret from the file, while Smarter is running:
 
 .. code-block:: bash
 
-   docker compose restart
+   docker exec smarter-api python manage.py initialize_platform
 
 Step 3: Create Claude provider manifests
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -202,7 +202,7 @@ It is intentionally similar to Kubernetes manifests so the workflow is familiar 
 Key runtime behavior
 ~~~~~~~~~~~~~~~~~~~~~
 
-- Smarter reads the Anthropic API key from ``.env``.
+- Smarter reads the Anthropic API key from its Smarter Secret, ``anthropic_api_key``.
 - The provider manifest declares which Anthropic model to use.
 - Smarter performs a verification request during registration.
 - After verification, the provider appears as available in the console and CLI.

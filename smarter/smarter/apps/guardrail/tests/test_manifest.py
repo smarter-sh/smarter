@@ -80,10 +80,16 @@ class TestGuardrailManifest(SmarterTestBase):
         self.assertFalse(config.failClosed)
         self.assertTrue(config.isActive)
         self.assertEqual(config.flags, ["IGNORECASE"])
+        self.assertTrue(config.normalize)
+        self.assertFalse(self.config(normalize=False).normalize)
 
     def test_enums(self):
         """Test that the enumerated fields are validated, case insensitively."""
         self.assertEqual(self.config(stage="OUTPUT").stage, "output")
+        self.assertEqual(self.config(stage="tool").stage, "tool")
+        self.assertEqual(self.config(stage="All").stage, "all")
+        self.assertEqual(self.config(stage="definition").stage, "definition")
+        self.assertEqual(self.config(stage="arguments").stage, "arguments")
         self.assertEqual(self.config(action="Flag").action, "flag")
         for field in ("stage", "category", "strategy", "action", "mode"):
             with self.subTest(field=field):

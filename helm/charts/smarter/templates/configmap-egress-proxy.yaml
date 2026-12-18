@@ -11,7 +11,8 @@
 # - acl.yaml: the default rule, whose action is egressProxy.action (report: allow every
 #   host, and log the unlisted ones with enforce_would_deny; enforce: refuse them), and
 #   whose allowed_domains are egressProxy.allowedDomains, with the AWS endpoints of
-#   env.AWS_REGION and the account manager's api, api.am.<root domain>.
+#   env.AWS_REGION, the account manager's api, api.am.<root domain>, and the platform's CDN,
+#   cdn.<root domain>.
 #
 # Private, link-local and metadata addresses are refused by Smokescreen itself, whatever the
 # action. The pods send the cluster's services around the proxy (smarter.egressProxyNoProxy).
@@ -22,6 +23,7 @@
 {{- $domains := concat (.Values.egressProxy.allowedDomains | default list) $aws }}
 {{- with .Values.env.SMARTER_PLATFORM_ROOT_DOMAIN }}
 {{- $domains = append $domains (printf "api.am.%s" .) }}
+{{- $domains = append $domains (printf "cdn.%s" .) }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap

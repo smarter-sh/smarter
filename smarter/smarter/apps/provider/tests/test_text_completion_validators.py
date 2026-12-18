@@ -4,8 +4,14 @@ from unittest import TestCase
 
 from smarter.apps.provider.services.text_completion import validators
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
-MESSAGES = [{"role": "user", "content": "hi"}]
+MESSAGES = [
+    {
+        OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
+        OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "hi",
+    }
+]
 
 
 class TestValidators(TestCase):
@@ -43,7 +49,7 @@ class TestValidators(TestCase):
             {"messages": ["x"]},
             {"messages": [{"content": "hi"}]},
             {"messages": [{"role": "nobody", "content": "hi"}]},
-            {"messages": [{"role": "user"}]},
+            {"messages": [{OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY}]},
         ):
             with self.subTest(request=request), self.assertRaises(SmarterValueError):
                 validators.validate_messages(request)
@@ -52,17 +58,34 @@ class TestValidators(TestCase):
         """Test that an assistant message that calls tools may omit its content, or set it to null."""
         tool_calls = [{"id": "call_1", "type": "function", "function": {"name": "f", "arguments": "{}"}}]
         for message in (
-            {"role": "assistant", "tool_calls": tool_calls},
-            {"role": "assistant", "content": None, "tool_calls": tool_calls},
+            {
+                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
+                OpenAIMessageKeys.TOOL_CALLS_KEY: tool_calls,
+            },
+            {
+                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
+                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: None,
+                OpenAIMessageKeys.TOOL_CALLS_KEY: tool_calls,
+            },
         ):
             with self.subTest(message=message):
                 validators.validate_messages({"messages": [*MESSAGES, message]})
-        for invalid in (
-            {"role": "assistant"},
-            {"role": "assistant", "tool_calls": []},
-            {"role": "user", "tool_calls": tool_calls},
-            {"role": "tool", "tool_call_id": "call_1"},
-        ):
+        invalid_messages: list[dict[str, object]] = [
+            {OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY},
+            {
+                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
+                OpenAIMessageKeys.TOOL_CALLS_KEY: [],
+            },
+            {
+                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
+                OpenAIMessageKeys.TOOL_CALLS_KEY: tool_calls,
+            },
+            {
+                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.TOOL_MESSAGE_KEY,
+                OpenAIMessageKeys.TOOL_CALL_ID: "call_1",
+            },
+        ]
+        for invalid in invalid_messages:
             with self.subTest(message=invalid), self.assertRaises(SmarterValueError):
                 validators.validate_messages({"messages": [invalid]})
 

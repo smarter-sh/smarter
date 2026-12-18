@@ -18,16 +18,21 @@ from pydantic import SecretStr
 from smarter.apps.llmclient.models import LLMClient, LLMClientVectorsearches
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.models import Provider
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+)
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorsearch.toolkit import function_name_for
 from smarter.apps.vectorstore.tests.base_classes import VectorstoreTestBase
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import content_text, system_message, user_message
 
 from .test_extension_prompt_integration import (
     CREATE_PATCH,
@@ -99,7 +104,7 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase):
         """Return the request body of a prompt."""
         return {
             "session_key": self.prompt.session_key,
-            "messages": [{"role": "system", "content": SYSTEM_ROLE}, {"role": "user", "content": text}],
+            "messages": [system_message(SYSTEM_ROLE), user_message(text)],
         }
 
     def test_search_tool_call(self):
@@ -119,8 +124,8 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase):
         self.assertEqual(tool["function"]["description"], "Searches the student handbook.")
 
         second_request = create.call_args_list[1].kwargs["messages"]
-        tool_messages = [m for m in second_request if m.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == "tool"]
-        self.assertIn("Refunds are available within 30 days", tool_messages[0][OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
+        tool_messages = [m for m in second_request if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY]
+        self.assertIn("Refunds are available within 30 days", content_text(content_of(tool_messages[0])))
 
         serialized = provider.serialized_tool_calls[0]  # type: ignore[index]
         self.assertEqual(
@@ -137,7 +142,7 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase):
         provider_messages = provider.messages
         assert provider_messages is not None
         smarter_messages = [
-            m.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) for m in provider_messages if m.get("role") == "smarter"
+            content_of(m) for m in provider_messages if role_of(m) == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
         ]
         self.assertTrue(
             any(f"search tool for these vectorsearches: {self.vectorsearch.name}" in str(m) for m in smarter_messages)

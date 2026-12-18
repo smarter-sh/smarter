@@ -4,6 +4,12 @@ from datetime import datetime, timezone
 from typing import get_args
 from unittest.mock import MagicMock
 
+from openai.types.chat import (
+    ChatCompletionContentPartImageParam,
+    ChatCompletionMessageFunctionToolCallParam,
+)
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.chat.chat_completion_message_function_tool_call_param import Function
 from pydantic import ValidationError
 
 from smarter.apps.llmtool.models import PluginMeta
@@ -34,6 +40,14 @@ from smarter.apps.prompt.contract.models import (
     legacy_key_names,
 )
 from smarter.apps.prompt.progress import PromptProgressEvents
+from smarter.apps.provider.services.text_completion.lib.thread import note_message
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    assistant_message,
+    system_message,
+    text_part,
+    user_message,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import json_object
 
@@ -60,7 +74,7 @@ class TestChatContractModels(SmarterTestBase):
                     **COMMON,
                     "contract": 2,
                     "llmclient": {**LLMCLIENT, "url_llmclient": "https://x/prompt/", "anything": "else"},
-                    "history": {"chat_history": [{"role": "system", "content": "hi"}]},
+                    "history": {"chat_history": [system_message("hi")]},
                 },
             }
         )
@@ -89,12 +103,13 @@ class TestChatContractModels(SmarterTestBase):
 
     def test_prompt_shapes(self):
         PromptChatApiPromptRequest.model_validate(
-            {"session_key": SESSION_KEY, "messages": [{"role": "assistant", "content": None, "tool_calls": []}]}
+            {
+                "session_key": SESSION_KEY,
+                "messages": [assistant_message(None, tool_calls=[])],
+            }
         )
         PromptChatApiPromptResponseV1.model_validate({**ENVELOPE, "data": {"statusCode": 200, "body": "{}"}})
-        PromptChatApiCompletionV1.model_validate(
-            {"id": "x", "smarter": {"messages": [{"role": "smarter", "content": "s"}]}}
-        )
+        PromptChatApiCompletionV1.model_validate({"id": "x", "smarter": {"messages": [note_message("s")]}})
         PromptChatApiFailureV1.model_validate(
             {"error": {"status": 401, "message": "no"}, "response": {"smarter": {"messages": []}}}
         )
@@ -104,7 +119,7 @@ class TestChatContractModels(SmarterTestBase):
         PromptChatApiProgressEvent.model_validate({"type": "tool_requested", "message": "Calling tool x", "tool": "x"})
         response = {
             **ENVELOPE,
-            "data": {"contract": 2, "status": 200, "messages": [{"role": "assistant", "content": "hi"}]},
+            "data": {"contract": 2, "status": 200, "messages": [assistant_message("hi")]},
         }
         result = PromptChatApiProgressResult.model_validate({"status": 200, "response": response})
         self.assertIsInstance(result.response, PromptChatApiPromptResponse)
@@ -136,12 +151,12 @@ def complete_config() -> PromptChatApiConfig:
                 "total_tools": 3,
             },
             "history": {
-                "chat_history": [{"role": "user", "content": "hi"}],
+                "chat_history": [user_message("hi")],
                 "llmclient_request_history": [
                     {
                         "id": 1,
                         "llmclient": 1,
-                        "request": {"session_key": SESSION_KEY, "messages": [{"role": "system", "content": "secret"}]},
+                        "request": {"session_key": SESSION_KEY, "messages": [system_message("secret")]},
                     }
                 ],
                 "prompt_tool_call_history": [
@@ -176,7 +191,7 @@ class TestChatConfigTransformations(SmarterTestBase):
         self.assertNotIn("default_temperature", data["llmclient"])
         self.assertEqual(data["llmclient"]["total_tools"], 3)
         self.assertEqual(data["llmclient"]["url_llmclient"], complete_config().llmclient.url_llmclient)
-        self.assertEqual(data["history"], {"chat_history": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(data["history"], {"chat_history": [user_message("hi")]})
         self.assertEqual(data["meta_data"], {"ready": True, "is_deployed": True})
         self.assertEqual(data["plugins"], {"meta_data": {"total_plugins": 2, "plugins_returned": 2}, "plugins": []})
         self.assertEqual(data["extensions"]["extensions"], [])
@@ -291,23 +306,32 @@ class TestStrictTypes(SmarterTestBase):
 
     def test_message_parts_and_tool_calls(self):
         message = PromptChatApiMessage.model_validate(
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": "What is this?"},
-                    {"type": "image_url", "image_url": {"url": "https://example.com/a.png", "detail": "low"}},
+            user_message(
+                [
+                    text_part("What is this?"),
+                    ChatCompletionContentPartImageParam(
+                        type="image_url", image_url=ImageURL(url="https://example.com/a.png", detail="low")
+                    ),
                 ],
-            }
+            )
         )
         self.assertEqual(message.content[1].image_url.url, "https://example.com/a.png")  # type: ignore[index,union-attr]
         with self.assertRaises(ValidationError):
-            PromptChatApiMessage.model_validate({"role": "user", "content": [{"type": "video", "video": "x"}]})
+            PromptChatApiMessage.model_validate(
+                {
+                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
+                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: [{"type": "video", "video": "x"}],
+                }
+            )
         assistant = PromptChatApiMessage.model_validate(
-            {
-                "role": "assistant",
-                "content": None,
-                "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "f", "arguments": "{}"}}],
-            }
+            assistant_message(
+                None,
+                tool_calls=[
+                    ChatCompletionMessageFunctionToolCallParam(
+                        id="call_1", type="function", function=Function(name="f", arguments="{}")
+                    )
+                ],
+            )
         )
         self.assertEqual(assistant.tool_calls[0].function.name, "f")  # type: ignore[index]
 
@@ -337,7 +361,7 @@ class TestStrictTypes(SmarterTestBase):
             updated_at=now,
             plugin_selector_id=3,
             search_term="ai",
-            messages=[{"role": "user", "content": "ai?"}],
+            messages=[user_message("ai?")],
             session_key=SESSION_KEY,
         )
         self.assertEqual(PromptChatApiPluginSelection.from_model(selection).messages[0].content, "ai?")  # type: ignore[index]
@@ -348,7 +372,7 @@ class TestStrictTypes(SmarterTestBase):
             llmclient_id=4,
             session_key=SESSION_KEY,
             is_aggregation=False,
-            request={"session_key": SESSION_KEY, "messages": [{"role": "user", "content": "hi"}]},
+            request={"session_key": SESSION_KEY, "messages": [user_message("hi")]},
         )
         self.assertEqual(PromptChatApiLLMClientRequest.from_model(request).request.messages[0].content, "hi")  # type: ignore[union-attr]
 
@@ -356,7 +380,7 @@ class TestStrictTypes(SmarterTestBase):
         completion = PromptChatApiCompletion.model_validate(
             {
                 "id": "x",
-                "choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": ""}}],
+                "choices": [{"index": 0, "finish_reason": "length", "message": assistant_message("")}],
                 "usage": {"completion_tokens": 9, "completion_tokens_details": {"reasoning_tokens": 9}},
                 "metadata": {"tool_calls": [{"smarter_plugin": {"user_profile": {"email": "owner@example.com"}}}]},
             }

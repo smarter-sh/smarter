@@ -1,7 +1,7 @@
 """Test SmarterTokenAuthentication class."""
 
 import time
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from django.test import RequestFactory
 from django.utils import timezone
@@ -9,10 +9,15 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.common.conf.settings import Settings
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.drf.token_authentication import (
+    AUTHENTICATED_TOKEN_ATTRIBUTE,
+    SmarterAddressRefused,
+    SmarterScopedKeyRefused,
     SmarterTokenAuthentication,
     SmarterTokenAuthenticationError,
+    authenticated_api_key,
 )
 
 
@@ -128,3 +133,152 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
     def test_smarter_token_authentication_error_message(self):
         err = SmarterTokenAuthenticationError()
         self.assertEqual(err.get_formatted_err_message, "Smarter Token Authentication error")
+
+    def test_scoped_key_is_refused(self):
+        """A key scoped to one resource doesn't authenticate the rest of the api."""
+        self.smarter_auth_token.resource_scope = "proxy-abcd"
+        self.smarter_auth_token.save()
+        with self.assertRaises(SmarterScopedKeyRefused):
+            self.auth.authenticate_credentials(self.token_key.encode())
+
+    def test_scoped_key_authenticates_where_allowed(self):
+        """An authentication that allows scoped keys authenticates one, and leaves the scope to its caller."""
+
+        class ScopedAuthentication(SmarterTokenAuthentication):
+            allow_scoped = True
+
+        self.smarter_auth_token.resource_scope = "proxy-abcd"
+        self.smarter_auth_token.save()
+        user, api_key = ScopedAuthentication().authenticate_credentials(self.token_key.encode())
+        self.assertEqual(user, self.admin_user)
+        self.assertTrue(api_key.allows("proxy-abcd"))
+        self.assertFalse(api_key.allows("proxy-efgh"))
+
+    def test_remembered_scoped_key_is_refused(self):
+        """A scoped key remembered on the request is still refused where scoped keys don't authenticate."""
+        self.smarter_auth_token.resource_scope = "proxy-abcd"
+        self.smarter_auth_token.save()
+        request = RequestFactory().get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=f"Token {self.token_key}")
+        token = self.token_key.encode()
+        SmarterTokenAuthentication.remember(request, token, self.admin_user, self.smarter_auth_token)
+        with self.assertRaises(SmarterScopedKeyRefused):
+            SmarterTokenAuthentication.authenticate_for_request(request, token)
+        with self.assertRaises(SmarterScopedKeyRefused):
+            self.auth.authenticate(Request(request))
+
+    def test_authenticated_api_key(self):
+        """The key that authenticated a request, from DRF's request.auth or the remembered authentication."""
+        self.assertIsNone(authenticated_api_key(None))
+        request = RequestFactory().get("/api/v1/cli/whoami/")
+        self.assertIsNone(authenticated_api_key(request))
+        setattr(request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", self.admin_user, self.smarter_auth_token))
+        self.assertEqual(authenticated_api_key(request), self.smarter_auth_token)
+        drf_request = Request(RequestFactory().get("/api/v1/cli/whoami/"))
+        drf_request.auth = self.smarter_auth_token
+        self.assertEqual(authenticated_api_key(drf_request), self.smarter_auth_token)
+
+
+CLIENT = "8.8.4.4"
+"""A public client address.
+
+Python counts the documentation ranges, e.g. 203.0.113.0/24, as private.
+"""
+
+OTHER_CLIENT = "13.32.0.7"
+"""Another public address, outside the key's networks."""
+
+
+class TestAllowedNetworks(TestAccountMixin):
+    """Test that a key with allowed networks authenticates only from them (issue #1303)."""
+
+    smarter_auth_token: SmarterAuthToken
+
+    def setUp(self):
+        super().setUp()
+        self.smarter_auth_token, self.token_key = SmarterAuthToken.objects.create(
+            user_profile=self.user_profile,
+            name=f"{self.name}_networks",
+            user=self.admin_user,
+            allowed_networks=["8.8.4.0/24", "2001:4860::/32"],
+        )  # type: ignore
+
+    def tearDown(self):
+        self.smarter_auth_token.delete()
+        super().tearDown()
+
+    def authenticate(self, client_address):
+        """Authenticate the key as a caller with the request's address does."""
+        authentication = SmarterTokenAuthentication(client_address=client_address)
+        retval = authentication.authenticate_credentials(self.token_key.encode())
+        return retval
+
+    def test_allowed(self):
+        """An address in one of the key's networks authenticates, IPv4, IPv6 and IPv4 written as IPv6."""
+        for address in (CLIENT, "2001:4860:4860::8888", f"::ffff:{CLIENT}"):
+            with self.subTest(address=address):
+                user, _ = self.authenticate(address)
+                self.assertEqual(user, self.admin_user)
+
+    def test_refused_before_use_is_recorded(self):
+        """An address outside them, or an unknown one, is refused with 403, before the key's last use is written."""
+        for address in (OTHER_CLIENT, "2001:db8::1", None, "not-an-address"):
+            with self.subTest(address=address):
+                with self.assertRaises(SmarterAddressRefused) as refused:
+                    self.authenticate(address)
+                self.assertEqual(refused.exception.status_code, 403)
+        self.smarter_auth_token.refresh_from_db()
+        self.assertIsNone(self.smarter_auth_token.last_used_at)
+
+    def test_a_key_without_networks_authenticates_from_anywhere(self):
+        """An empty list, the default, allows every address, and an unknown one."""
+        self.smarter_auth_token.allowed_networks = []
+        self.smarter_auth_token.save()
+        for address in (OTHER_CLIENT, None):
+            with self.subTest(address=address):
+                user, _ = self.authenticate(address)
+                self.assertEqual(user, self.admin_user)
+
+    def test_request_address_without_a_proxy(self):
+        """Without a trusted proxy, the address is Traefik's last public X-Forwarded-For entry, or REMOTE_ADDR."""
+        factory = RequestFactory()
+        header = f"Token {self.token_key}"
+        allowed = factory.get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=header, REMOTE_ADDR=CLIENT)
+        user, _ = SmarterTokenAuthentication().authenticate(Request(allowed))  # type: ignore[misc]
+        self.assertEqual(user, self.admin_user)
+        # a client that writes an allowed address first, and comes from another, is refused.
+        forged = factory.get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=header)
+        forged.META["HTTP_X_FORWARDED_FOR"] = f"{CLIENT}, {OTHER_CLIENT}, 10.0.0.5"
+        with self.assertRaises(SmarterAddressRefused):
+            SmarterTokenAuthentication().authenticate(Request(forged))
+        # nor does X-Real-IP, which a client can write too, count.
+        real_ip = factory.get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=header, REMOTE_ADDR="10.0.0.5")
+        real_ip.META["HTTP_X_REAL_IP"] = CLIENT
+        with self.assertRaises(SmarterAddressRefused):
+            SmarterTokenAuthentication().authenticate(Request(real_ip))
+
+    def test_request_address_behind_a_trusted_proxy(self):
+        """Behind CloudFront, the address is the entry that CloudFront wrote, not what the client wrote before it."""
+        factory = RequestFactory()
+        header = f"Token {self.token_key}"
+        cloudfront = "13.32.0.9"
+        with patch.object(
+            Settings, "platform_trusted_proxy_depth", new_callable=PropertyMock, return_value=1, create=True
+        ):
+            allowed = factory.get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=header)
+            allowed.META["HTTP_X_FORWARDED_FOR"] = f"{OTHER_CLIENT}, {CLIENT}, {cloudfront}, 10.0.0.5"
+            user, _ = SmarterTokenAuthentication.authenticate_for_request(Request(allowed), self.token_key.encode())
+            self.assertEqual(user, self.admin_user)
+            forged = factory.get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=header)
+            forged.META["HTTP_X_FORWARDED_FOR"] = f"{CLIENT}, {OTHER_CLIENT}, {cloudfront}, 10.0.0.5"
+            with self.assertRaises(SmarterAddressRefused):
+                SmarterTokenAuthentication.authenticate_for_request(Request(forged), self.token_key.encode())
+
+    def test_refusal_is_logged_without_the_address(self):
+        """The warning names the key, never the address, which is personal data."""
+        with patch("smarter.lib.drf.token_authentication.logger") as logger:
+            with self.assertRaises(SmarterAddressRefused):
+                self.authenticate(OTHER_CLIENT)
+        template, *args = logger.warning.call_args.args
+        line = template % tuple(args)
+        self.assertIn(str(self.smarter_auth_token.key_id), line)
+        self.assertNotIn(OTHER_CLIENT, line)

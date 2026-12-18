@@ -170,6 +170,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
     is_superuser = user is not None and user.is_superuser
     return ConsoleFlags(
         connection=smarter_settings.app_connection_enable,
+        customdomain=smarter_settings.app_customdomain_enable,
         guardrail=smarter_settings.app_guardrail_enable,
         llmclient=smarter_settings.app_llmclient_enable,
         llmhost=smarter_settings.app_llmhost_enable,
@@ -183,7 +184,7 @@ def flags(user: Optional[User]) -> ConsoleFlags:
         vectorstore=smarter_settings.app_vectorstore_enable,
         manifest_drop_zone=smarter_settings.app_dashboard_manifest_dropzone_enable,
         terminal=terminal_enabled() and is_superuser,
-        passthrough=smarter_settings.app_dashboard_passthrough_prompt_enable,
+        passthrough=smarter_settings.app_proxy_enable,
         server_logs=server_logs_enabled(),
         did_you_know=switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_DID_YOU_KNOW),
         react_debug_mode=switch_is_active(SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
@@ -274,9 +275,15 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
     :returns: The links.
     """
     links = sidebar_context()["sidebar"]
-    prompt_passthrough = links["prompt_passthrough"] if console_flags.passthrough else None
+    prompt_passthrough = links.get("prompt_passthrough") if console_flags.passthrough else None
     terminal = links.get("terminal") if console_flags.terminal else None
     infrastructure_resources = links["infrastructure_resources"] if user.is_superuser else None
+    account = None
+    users = None
+    if user.is_staff or user.is_superuser:
+        # .get(), since the links that the previous release cached don't have them.
+        account = links.get("account")
+        users = links.get("users")
     admin = links["admin"] if user.is_staff else None
     return ConsoleSidebar(
         dashboard=links["dashboard"],
@@ -290,6 +297,8 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         workbench=links["workbench"],
         orchestrators=links.get("orchestrators"),
         api_keys=links["api_keys"],
+        cli_activity=links["cli_activity"],
+        reports=links["reports"],
         custom_domains=links.get("custom_domains"),
         extensions=links.get("extensions"),
         plugins=links.get("plugins"),
@@ -304,6 +313,8 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         openapi=links["openapi"],
         json_schemas=links["json_schemas"],
         infrastructure_resources=infrastructure_resources,
+        account=account,
+        users=users,
         admin=admin,
     )
 

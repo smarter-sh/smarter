@@ -15,7 +15,7 @@ The broker implements the ``smarter`` CLI commands for LLMHosts:
 """
 
 import datetime
-from typing import List, Optional, Type
+from typing import List, NoReturn, Optional, Type
 
 from django.db import transaction
 from django.http import HttpRequest
@@ -45,7 +45,10 @@ from smarter.apps.llmhost.services.compute import (
     resolve_compute,
 )
 from smarter.apps.llmhost.services.engines import get_engine
-from smarter.apps.llmhost.services.exceptions import LLMHostComputeError
+from smarter.apps.llmhost.services.exceptions import (
+    LLMHOST_UNAVAILABLE_ERRORS,
+    LLMHostComputeError,
+)
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -505,6 +508,8 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
             self.cache_invalidations()
             queue_delete(llmhost, service=self.service)
             self._llmhost = None
+        except LLMHostServiceError as e:
+            self.raise_service_error(e, "delete", command)
         except Exception as e:
             raise SAMLLMHostBrokerError(
                 f"Failed to delete {self.kind} {self.name}: {e}", thing=self.kind, command=command
@@ -530,9 +535,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         try:
             observation = queue_launch(llmhost, service=self.service)
         except LLMHostServiceError as e:
-            raise SAMLLMHostBrokerError(
-                f"Failed to deploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
+            self.raise_service_error(e, "deploy", command)
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=observation.to_dict())
 
@@ -553,9 +556,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         try:
             queue_destroy(llmhost, service=self.service)
         except LLMHostServiceError as e:
-            raise SAMLLMHostBrokerError(
-                f"Failed to undeploy {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
+            self.raise_service_error(e, "undeploy", command)
         self.cache_invalidations()
         return self.json_response_ok(
             command=command, data={"status": llmhost.status, "message": llmhost.status_message}
@@ -570,10 +571,34 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         try:
             logs = self.service.logs(llmhost)
         except LLMHostServiceError as e:
-            raise SAMLLMHostBrokerError(
-                f"Failed to get the logs of {self.kind} {self.name}: {e}", thing=self.kind, command=command
-            ) from e
-        return self.json_response_ok(command=command, data={"logs": logs})
+            self.raise_service_error(e, "get the logs of", command)
+        return self.json_response_logs(logs)
+
+    def raise_service_error(self, e: LLMHostServiceError, action: str, command: SmarterJournalCliCommands) -> NoReturn:
+        """
+        Raise the broker error for an error of the LLMHost service layer, so that the cli answers as the REST api does.
+
+        Call it in the ``except`` block that caught the service's error.
+        :func:`smarter.apps.api.v1.cli.views.base.http_status_for_exception` maps the broker error to the
+        response's status:
+
+        - An error in :data:`~smarter.apps.llmhost.services.exceptions.LLMHOST_UNAVAILABLE_ERRORS`, e.g. the
+          Kubernetes cluster is unavailable: a dependency that is down, so a 503, which a client may retry later.
+        - Any other service error, e.g. an invalid spec or a budget that refuses: the request's, so a 400. It
+          is raised without a cause, which the mapping reads as the client's error. The service's error is
+          still its context, in the traceback, and its message is in the broker error's.
+
+        :param e: The service layer's error.
+        :param action: What failed, e.g. ``deploy`` or ``get the logs of``.
+        :param command: The cli command.
+        :raises SAMBrokerNotReadyError: if a dependency is unavailable.
+        :raises SAMLLMHostBrokerError: otherwise.
+        """
+        message = f"Failed to {action} {self.kind} {self.name}: {e}"
+        if isinstance(e, LLMHOST_UNAVAILABLE_ERRORS):
+            raise SAMBrokerNotReadyError(message, thing=self.kind, command=command) from e
+        # pylint: disable=raise-missing-from
+        raise SAMLLMHostBrokerError(message, thing=self.kind, command=command)
 
 
 __all__ = ["SAMLLMHostBroker", "SAMLLMHostBrokerError", "spec_to_django_orm"]

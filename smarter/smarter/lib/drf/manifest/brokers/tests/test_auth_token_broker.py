@@ -262,21 +262,20 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertTrue(is_valid_response)
         is_valid_response = self.validate_apply(response)
         self.assertTrue(is_valid_response)
+        # the manifest's networks are saved in their canonical form.
+        smarter_auth_token = required(self.broker.smarter_auth_token, "smarter_auth_token")
+        self.assertEqual(smarter_auth_token.allowed_networks, ["8.8.4.0/24", "2001:4860::/32"])
 
-        logger.warning("skipping tag tests")
-        # self.broker.manifest.metadata.tags is a list of strings.
-        # verify that smarter_auth_token.tags (TaggableManager) contains the same tags.
-        # manifest_tags = set(self.broker.manifest.metadata.tags or [])
-        # django_orm_tags = None
-        # if isinstance(self.broker.smarter_auth_token.tags, (list, TaggableManager, _TaggableManager)):
-        #     django_orm_tags = (
-        #         set(self.broker.smarter_auth_token.tags_list) if self.broker.smarter_auth_token.tags else set()
-        #     )
-        # elif isinstance(self.broker.smarter_auth_token.tags, set):
-        #     django_orm_tags = self.broker.smarter_auth_token.tags
-        # else:
-        #     self.fail(f"smarter_auth_token.tags is of unexpected type: {type(self.broker.smarter_auth_token.tags)}")
-        # self.assertEqual(manifest_tags, django_orm_tags)
+        # the key has a digest, its primary key: an empty one would be shared by every key that a manifest creates.
+        self.assertEqual(len(smarter_auth_token.digest), 128)
+
+        # the manifest's tags are saved the first time it is applied, and again when they change.
+        manifest_tags = required(self.broker.manifest, "manifest").metadata.tags or []
+        self.assertTrue(manifest_tags)
+        self.assertEqual(smarter_auth_token.tags_list, sorted(manifest_tags))
+        smarter_auth_token.tags.set(["another-tag"])
+        self.broker.apply(self.request, **self.kwargs)
+        self.assertEqual(smarter_auth_token.tags_list, sorted(manifest_tags))
 
         # self.broker.manifest.metadata.annotations is a map of keys to string values.
         # verify that smarter_auth_token.annotations holds the same annotations.
@@ -324,6 +323,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
         logger.info("Describe response: %s", response.content.decode())
+        self.assertIn("2001:4860::/32", response.content.decode())
 
     def test_delete(self):
         """Stub: test delete method."""
@@ -570,6 +570,13 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                         self.broker.apply(self.request, **self.kwargs)
                     with self.assertRaises(SAMSmarterAuthTokenBrokerError):
                         self.broker.delete(self.request, **self.kwargs)
+
+    def test_allowed_networks_are_validated(self):
+        """A manifest whose allowedNetworks holds anything but CIDR ranges or addresses is invalid."""
+        with self.assertRaises(ValidationError):
+            SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin", allowedNetworks=["the office"])
+        config = SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin")
+        self.assertEqual(config.allowedNetworks, [])
 
     def test_apply_needs_a_manifest(self):
         kwargs = self.kwargs

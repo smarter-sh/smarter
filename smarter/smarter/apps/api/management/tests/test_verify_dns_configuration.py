@@ -130,6 +130,21 @@ class TestVerifyDnsConfiguration(CommandTestBase):
         root_zone = required(provider.dns.get_zone("example.com"), "zone")
         self.assertEqual(required(provider.dns.get_record(root_zone.id, "example.com", "A"), "record").values, cdn)
 
+    def test_new_zones_copy_the_origin_record_behind_a_cdn(self):
+        """When CloudFront fronts the platform domain, new zones copy its origin record, the load balancer's (#1301)."""
+        cdn = ["198.51.100.1"]
+        provider = InMemoryProvider()
+        provider.dns.add_zone("example.com", a_record=cdn)
+        platform_zone = provider.dns.add_zone("platform.example.com", a_record=cdn)
+        provider.dns.get_or_create_record(platform_zone.id, "origin.platform.example.com", "A", values=LOAD_BALANCER)
+        self.use(provider)
+        self.dns = provider.dns
+        self.run_in(SmarterEnvironments.ALPHA)
+        self.assert_delegated("api.platform.example.com", "platform.example.com")
+        self.assertEqual(
+            required(provider.dns.get_record(platform_zone.id, "platform.example.com", "A"), "record").values, cdn
+        )
+
     def test_a_record_pointing_elsewhere_is_reported_not_verified(self):
         """
         Test that a child zone whose A record points elsewhere, e.g. at a CDN, is reported, rather than verified.

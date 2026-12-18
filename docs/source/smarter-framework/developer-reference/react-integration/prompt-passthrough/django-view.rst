@@ -1,7 +1,7 @@
 Django View
 ===================
 
-.. automodule:: smarter.apps.dashboard.views.passthrough.view
+.. automodule:: smarter.apps.proxy.views.passthrough
    :members:
    :undoc-members:
    :show-inheritance:

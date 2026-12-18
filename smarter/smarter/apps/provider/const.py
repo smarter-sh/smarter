@@ -35,6 +35,58 @@ The key's only source is that Secret (issue #1099): the init Job creates it from
 ``initialize_providers`` gives it to the Provider. No service reads the key from its environment.
 """
 
+ADMIN_API_KEY_SECRET_SUFFIX = "_admin_api_key"
+"""
+The end of the name of the Secret that holds a Provider's admin API key, which reads the provider's own billing.
+
+The Secret is ``<provider name>_admin_api_key``, e.g. ``openai_admin_api_key`` or ``anthropic_admin_api_key``, owned
+by the Provider's owner, as the built-in Providers' API key Secrets are. An admin key is not the key that prompts are
+sent with: OpenAI and Anthropic serve their organization's costs and usage only to an admin key, which in turn can't
+call a model. See :mod:`smarter.apps.provider.billing`.
+"""
+
+BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES = {
+    "anthropic": f"anthropic{ADMIN_API_KEY_SECRET_SUFFIX}",
+    "openai": f"openai{ADMIN_API_KEY_SECRET_SUFFIX}",
+}
+"""
+The admin API key Secret of each built-in Provider whose billing Smarter can read.
+
+Like the API keys, they are bootstrap secrets: ``manage.py initialize_bootstrap_secrets`` creates them from the
+platform's bootstrap-secrets files, owned by the Smarter admin, who owns the built-in Providers.
+"""
+
+BUILTIN_PROVIDER_HOSTS = frozenset(
+    {
+        "api.anthropic.com",
+        "api.cohere.ai",
+        "api.cohere.com",
+        "api.fireworks.ai",
+        "api.llama.com",
+        "api.meta.ai",
+        "api.mistral.ai",
+        "api.openai.com",
+        "api.together.ai",
+        "api.together.xyz",
+        "generativelanguage.googleapis.com",
+    }
+)
+"""
+The hosts of the built-in Providers' APIs, which the app calls itself.
+
+Any other Provider's ``base_url`` is a host that a manifest author chose, so a request to it goes through the
+tool worker instead (ADR-038, decision 1): see :mod:`smarter.apps.provider.egress`. These hosts are also the
+"LLM providers" in the Helm chart's ``egressProxy.allowedDomains``, the hosts the app's pods may reach. Tests
+keep the three lists in step: this one, the ``base_url`` of each Provider that ``initialize_providers``
+creates, and the chart's.
+"""
+
+DEFAULT_EMBEDDING_PROVIDER = "openai"
+"""The built-in Provider that embeds texts, unless a manifest names another."""
+
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+"""The embedding model that compares texts by meaning, unless a manifest names another."""
+
 TASK_NAME_PREFIX = "smarter.apps.provider.tasks"
 """
 The start of every provider task's Celery name, e.g. ``smarter.apps.provider.tasks.verify_provider``.

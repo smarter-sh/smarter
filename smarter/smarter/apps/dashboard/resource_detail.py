@@ -15,11 +15,9 @@ Each row of a list has the url of its detail, its ``detail_url``, which
 :class:`smarter.apps.account.serializers.MetaDataWithOwnershipModelSerializer` adds.
 """
 
-import functools
 from typing import Optional
 
 import yaml
-from django.apps import apps
 from django.db import models
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -28,10 +26,11 @@ from smarter.apps.account.models import UserProfile
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.lib import json, logging
 from smarter.lib.django.listview import ListviewPageRequest
-from smarter.lib.manifest.broker import AbstractBroker
+from smarter.lib.manifest.broker import AbstractBroker, SAMDependents
 from smarter.lib.manifest.models import SAMDependencyTreeNode
 from smarter.lib.manifest.record_locator import (
     console_url,
+    models_by_record_locator_prefix,
     parse_record_locator,
     record_locator_prefix,
 )
@@ -103,31 +102,12 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
     )
 
 
-@functools.cache
-def models_by_record_locator_prefix() -> dict[str, type[models.Model]]:
-    """
-    Return each Django model that has record locators, by the prefix of its record locators.
-
-    A model has record locators when it has ``get_object_by_locator()``, as every
-    :class:`~smarter.lib.django.models.timestamped_model.TimestampedModel` has. The installed models don't
-    change while the process runs, so the map is computed once per process.
-
-    :returns: The models, e.g. ``{"guardrail": Guardrail, ...}``.
-    :rtype: dict[str, type[models.Model]]
-    """
-    return {
-        record_locator_prefix(model): model
-        for model in apps.get_models()
-        if callable(getattr(model, "get_object_by_locator", None))
-    }
-
-
 KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "apiconnection": "ApiConnection",
     "budget": "Budget",
+    "customdomain": "CustomDomain",
     "guardrail": "Guardrail",
     "llmclient": "LLMClient",
-    "llmclientcustomdomain": "CustomDomain",
     "llmhost": "LLMHost",
     "llmhostcompute": "LLMHostCompute",
     "mcpclient": "MCPClient",
@@ -429,6 +409,43 @@ def manifest_yaml(kind: str, instance: models.Model, reader=None) -> tuple[Optio
     return manifest_to_yaml(data), ""
 
 
+def row_kind(kind: Optional[str], row: models.Model) -> str:
+    """
+    Return the SAM kind of a row of a broker's ``dependents()`` or ``references()``.
+
+    :param kind: The kind that the broker gives with the rows, or None if each row has its own, as a plugin's does.
+    :type kind: Optional[str]
+    :param row: The row.
+    :type row: models.Model
+    :returns: The kind, e.g. ``SqlPlugin``.
+    :rtype: str
+    """
+    if kind:
+        return kind
+    own_kind = row.kind  # type: ignore[attr-defined]
+    return str(getattr(own_kind, "value", own_kind))
+
+
+def nodes_of_rows(broker: AbstractBroker, groups: SAMDependents) -> list[SAMDependencyTreeNode]:
+    """
+    Return a node for each row of a broker's ``dependents()`` or ``references()``, without its own children.
+
+    :param broker: A broker of the reader's request, so that what they may not read is locked.
+    :type broker: AbstractBroker
+    :param groups: The kinds and rows.
+    :type groups: SAMDependents
+    :returns: A node for each row, once.
+    :rtype: list[SAMDependencyTreeNode]
+    """
+    nodes: list[SAMDependencyTreeNode] = []
+    for kind, rows in groups:
+        unique = {row.pk: row for row in rows}
+        for row in unique.values():
+            node = broker.dependency_tree_node(row_kind(kind, row), row, ancestors=frozenset(), recursive=False)
+            nodes.append(node)
+    return nodes
+
+
 def resource_detail(request, kind: Optional[str], record_locator: str) -> Optional[ResourceDetail]:
     """
     Return the detail of a resource that the request's user may read.
@@ -469,18 +486,7 @@ def resource_detail(request, kind: Optional[str], record_locator: str) -> Option
         return None
     record_locator = getattr(instance, "record_locator", record_locator)
     tree = broker.dependency_tree_node(kind, instance, ancestors=frozenset())
-    dependents: list[SAMDependencyTreeNode] = []
-    for dependent_kind, rows in broker_class.dependents(instance):
-        unique = {row.pk: row for row in rows}
-        dependents += [
-            broker.dependency_tree_node(
-                dependent_kind or str(getattr(row.kind, "value", row.kind)),  # type: ignore[attr-defined]
-                row,
-                ancestors=frozenset(),
-                recursive=False,
-            )
-            for row in unique.values()
-        ]
+    dependents = nodes_of_rows(broker, broker_class.dependents(instance))
     manifest, manifest_error = manifest_yaml(kind, instance, reader=request.user)
     return ResourceDetail(
         kind=kind,

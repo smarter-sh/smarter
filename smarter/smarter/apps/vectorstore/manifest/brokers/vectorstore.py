@@ -780,7 +780,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         command = SmarterJournalCliCommands(self.logs.__name__)
         vectorstore = self.owned_vectorstore(command)
         logs = VectorstoreService(vectorstore).backend.logs() if vectorstore.is_self_hosted else None
-        return self.json_response_ok(command=command, data={"logs": logs or ""})
+        return self.json_response_logs(logs or "")
 
 
 __all__ = ["SAMVectorstoreBroker", "SAMVectorstoreBrokerError"]

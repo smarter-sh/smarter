@@ -2,6 +2,7 @@
 
 from typing import Optional
 
+from smarter.apps.infrastructure.services.kubernetes import traefik_router_middlewares
 from smarter.apps.llmhost.const import MODELS_MOUNT_PATH, SHM_MOUNT_PATH
 from smarter.apps.llmhost.manifest.models.llmhost.spec import SAMLLMHostSpec
 from smarter.apps.llmhost.services.renderer import (
@@ -185,11 +186,13 @@ class TestRenderer(SmarterTestBase):
         self.assertEqual(service["spec"]["selector"], {"smarter.sh/llmhost": BASE_NAME})
 
     def test_ingress(self):
-        """Test the Ingress: the hostname, TLS with cert-manager, and the Service backend."""
+        """Test the Ingress: the hostname, TLS with cert-manager, the Traefik middlewares, and the Service backend."""
         ingress = self.render()["Ingress"]
         self.assertEqual(ingress["spec"]["rules"][0]["host"], "llm.example.com")
         self.assertEqual(ingress["spec"]["tls"][0]["secretName"], f"{BASE_NAME}-tls")
         self.assertEqual(ingress["metadata"]["annotations"]["cert-manager.io/cluster-issuer"], "api.example.com")
+        middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
+        self.assertEqual(middlewares, traefik_router_middlewares("smarter-platform-test"))
         backend = ingress["spec"]["rules"][0]["http"]["paths"][0]["backend"]["service"]
         self.assertEqual(backend, {"name": BASE_NAME, "port": {"number": 80}})
         self.assertNotIn("Ingress", self.render(context(network={"ingress": False})))

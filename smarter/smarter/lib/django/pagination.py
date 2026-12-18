@@ -30,7 +30,7 @@ from typing import Any, Mapping, Optional, Sequence
 
 from django.core.exceptions import FieldDoesNotExist
 from django.core.paginator import Page, Paginator
-from django.db.models import F, JSONField, Model, Q, QuerySet
+from django.db.models import F, Model, Q, QuerySet
 from django.http import HttpRequest
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -223,8 +223,7 @@ def tag_condition(model: type[Model], tag: str) -> Optional[Q]:
     """
     The condition that a resource of ``model`` has the tag ``tag``, or None if the model has no tags.
 
-    Most resources' tags are a django-taggit relation, whose tag names are matched exactly. A few,
-    e.g. SmarterAuthToken's, are a JSON list of strings, which must contain the tag.
+    The tags are a django-taggit relation, whose tag names are matched exactly.
 
     :param model: The resources' model.
     :param tag: The tag, e.g. ``production``.
@@ -237,8 +236,6 @@ def tag_condition(model: type[Model], tag: str) -> Optional[Q]:
         return None
     if field.is_relation:
         return Q(tags__name=tag)
-    if isinstance(field, JSONField):
-        return Q(tags__contains=[tag])
     return None
 
 
@@ -311,13 +308,17 @@ def has_field(model: type[Model], lookup: str) -> bool:
 
 def sortable_fields(queryset: QuerySet, sort_fields: Mapping[str, str] = DEFAULT_SORT_FIELDS) -> dict[str, str]:
     """
-    The columns of ``sort_fields`` that the queryset's model can be sorted by.
+    The columns of ``sort_fields`` that the queryset can be sorted by.
 
     :param queryset: The resources to sort.
     :param sort_fields: The columns that the list may be sorted by, and the fields that sort them.
-    :returns: Those of ``sort_fields`` whose field the model has.
+    :returns: Those of ``sort_fields`` whose field the model has, or the queryset annotates.
     """
-    return {column: lookup for column, lookup in sort_fields.items() if has_field(queryset.model, lookup)}
+    retval: dict[str, str] = {}
+    for column, lookup in sort_fields.items():
+        if lookup in queryset.query.annotations or has_field(queryset.model, lookup):
+            retval[column] = lookup
+    return retval
 
 
 def sort_queryset(

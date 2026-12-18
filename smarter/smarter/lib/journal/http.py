@@ -8,6 +8,7 @@ saved as a :class:`~smarter.lib.journal.models.SAMJournal` entry by a Celery wor
 (:func:`smarter.lib.journal.tasks.entries.create_journal_entry`).
 """
 
+import time
 from collections.abc import Sequence
 from http import HTTPStatus
 from json import JSONEncoder
@@ -19,7 +20,7 @@ from pydantic import JsonValue
 
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.mixins import SmarterHelperMixin
-from smarter.common.utils import hash_factory, is_authenticated_request
+from smarter.common.utils import is_authenticated_request
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.serializers import (
@@ -27,9 +28,16 @@ from smarter.lib.django.http.serializers import (
     HttpAuthenticatedRequestSerializer,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import authenticated_api_key
 from smarter.lib.json import SmarterJSONEncoder
 from smarter.lib.typing import SmarterDictType
 
+from .context import (
+    current_journal_key,
+    current_journal_started,
+    current_resource_locator,
+    new_journal_key,
+)
 from .contract.models import (
     SAMJournalApiEnvelope,
     SAMJournalApiErrorBody,
@@ -37,6 +45,7 @@ from .contract.models import (
     SAMJournalApiMetadata,
 )
 from .enum import SmarterJournalCliCommands, SmarterJournalThings
+from .middleware import request_started
 from .signals import journal_entry_failed
 from .sources import SAMJournalSource
 from .tasks.entries import SAMJournalEntryRecord
@@ -61,6 +70,50 @@ def journal_user_id(request: HttpRequest) -> Optional[int]:
         return None
     user_id: Optional[int] = request.user.pk
     return user_id
+
+
+def journal_duration_ms(request: HttpRequest) -> Optional[int]:
+    """
+    Return how long a request has taken so far, for ``SAMJournal.duration_ms``.
+
+    :param request: The request.
+    :returns: The milliseconds since the request started, or, for a request that Smarter made for itself, since its
+        :func:`~smarter.lib.journal.context.journal_context` was opened. None if neither is known.
+    """
+    started = request_started(request)
+    if started is None:
+        started = current_journal_started()
+    if started is None:
+        return None
+    elapsed = time.monotonic() - started
+    duration_ms = round(elapsed * 1000)
+    return duration_ms
+
+
+def warn_if_unlinked_prompt(
+    thing: Optional[Union[SmarterJournalThings, str]], command: Optional[Union[SmarterJournalCliCommands, str]]
+) -> None:
+    """
+    Warn when an LLMClient's prompt is journaled outside a :func:`~smarter.lib.journal.context.journal_context`.
+
+    Its entry then gets a key of its own, which none of the prompt's charges carry: the charges are aggregated and
+    deleted, and no usage report can say who made the prompt. Every LLMClient prompt should open a context before it
+    calls the LLM (see :class:`~smarter.apps.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`).
+
+    :param thing: The entry's thing.
+    :param command: The entry's command.
+    """
+    if current_journal_key() is not None:
+        return
+    if journal_field(thing) != str(SmarterJournalThings.LLM_CLIENT):
+        return
+    if journal_field(command) != str(SmarterJournalCliCommands.PROMPT):
+        return
+    logger.warning(
+        "an LLMClient prompt was journaled outside a journal context: its charges can't be linked to its entry, "
+        "so the usage reports can't attribute them. resource_locator=%s",
+        current_resource_locator() or "(none)",
+    )
 
 
 def journal_field(value: Optional[Union[SmarterJournalThings, SmarterJournalCliCommands, str]]) -> str:
@@ -128,7 +181,8 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
     - :doc:`/smarter-framework/developer-reference/smarter-journal/model` for the database model used
       to store journal entries.
     - :class:`django.http.JsonResponse` for inherited response behavior.
-    - :func:`smarter.common.utils.hash_factory` for key generation.
+    - :mod:`smarter.lib.journal.context`: the key of a request that opened a journal context, which its
+      charges carry, and the resource it was sent to.
     - :mod:`smarter.lib.django.http.serializers` for request serialization.
     - :class:`smarter.lib.journal.contract.models.SAMJournalApiEnvelope`, the contract of the ``api``
       and ``metadata`` keys.
@@ -207,7 +261,9 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         """
         Queue the response's journal entry, to be saved by a Celery worker.
 
-        The entry's key is chosen now, so that the response can return it. If the entry can be neither
+        The entry's key is the current :func:`~smarter.lib.journal.context.journal_context`'s, which the request's
+        charges carry too, or a new one outside a context. Either way it is chosen before the entry is queued, so
+        that the response can return it. If the entry can be neither
         queued nor saved, ``journal_entry_failed`` is sent, whose receiver logs the gap in the journal,
         and the response is returned without a key.
 
@@ -226,13 +282,20 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         # pylint: disable=broad-exception-caught
         try:
             response_data = json.to_jsonable(data)
+            warn_if_unlinked_prompt(thing, command)
+            key = current_journal_key() or new_journal_key()
+            api_key = authenticated_api_key(request)
+            api_key_locator = api_key.record_locator if api_key is not None else ""
             record = SAMJournalEntryRecord(
-                key=hash_factory(length=64),
+                key=key,
+                resource_locator=current_resource_locator(),
+                api_key_locator=api_key_locator,
                 created_at=timezone.now(),
                 user_id=user_id,
                 thing=journal_field(thing),
                 command=journal_field(command),
                 status_code=status,
+                duration_ms=journal_duration_ms(request),
                 request=json.to_jsonable(request_data),
                 response=response_data,
             )

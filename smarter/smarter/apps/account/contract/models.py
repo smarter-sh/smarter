@@ -139,6 +139,9 @@ class AccountApiAccountDetail(AccountApiModel):
     language: Optional[str] = Field(None, description="Account.language, e.g. EN.")
     timezone: Optional[str] = Field(None, description="Account.timezone, e.g. America/Denver.")
     currency: Optional[str] = Field(None, description="Account.currency, e.g. USD.")
+    use_shared_resources: bool = Field(
+        ..., description="Account.use_shared_resources: whether it may use what other accounts share."
+    )
     is_active: bool = Field(..., description="Account.is_active.")
 
     @classmethod
@@ -174,6 +177,7 @@ class AccountApiAccountDetail(AccountApiModel):
             language=account.language,
             timezone=account.timezone,
             currency=account.currency,
+            use_shared_resources=account.use_shared_resources,
             is_active=account.is_active,
         )
 

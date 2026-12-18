@@ -278,9 +278,19 @@ class SmarterTestRunner(DiscoverRunner):
         """
         Set up Django's test environment, and say which opt-in tests are skipped.
 
+        Django's adds ``testserver`` to ``ALLOWED_HOSTS``, as a plain list, which drops the hosts of the verified
+        custom domains: they are put back, with
+        :class:`~smarter.apps.customdomain.allowed_hosts.SmarterAllowedHosts`, as in production.
+
         :param kwargs: Passed to Django's ``setup_test_environment()``.
         """
+        # pylint: disable=import-outside-toplevel
+        from django.conf import settings
+
+        from smarter.apps.customdomain.allowed_hosts import SmarterAllowedHosts
+
         super().setup_test_environment(**kwargs)
+        settings.ALLOWED_HOSTS = SmarterAllowedHosts(settings.ALLOWED_HOSTS)
         if self.verbosity <= 0:
             return
         for tag in self.skipped_tags:

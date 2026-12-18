@@ -67,6 +67,7 @@ from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.const import PROJECT_ROOT
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list, json_object
 
@@ -124,6 +125,10 @@ class TestOpenApiDocument(ApiV1CliTestBase):
         with open(OPENAPI_PATH, encoding="utf-8") as file:
             committed = file.read()
         self.assertEqual(committed, openapi_json(), f"openapi.json is out of date. {REGENERATE}")
+
+    def test_document_is_built_once(self):
+        """The generated document is cached for the process, so every contract test reads the same one."""
+        self.assertIs(openapi_document(), openapi_document())
 
     def test_document_is_a_valid_model(self):
         document = OpenApiDocument.model_validate(committed_document())
@@ -462,7 +467,18 @@ class TestOpenApiResponses(
         self.assertValid("CliApiApplyResponse", self.post("apply/", self.manifest))
         self.assertValid("CliApiGetResponse", self.post("get/Guardrail/"))
         self.assertValid("CliApiManifestResponse", self.post(f"describe/Guardrail/?name={self.name}"))
+        # a Guardrail keeps no logs: its empty data is a valid logs response.
+        self.assertValidResponse("/cli/logs/{kind}/", "post", self.post(f"logs/Guardrail/?name={self.name}"))
         self.assertValid("CliApiMessageResponse", self.post(f"delete/Guardrail/?name={self.name}"))
+
+    def test_logs_response_types_the_logs(self):
+        """The logs response's data has the logs, as text, that an LLMHost or a Vectorstore returns (#1162)."""
+        document = openapi_document().model_dump(mode="json", by_alias=True, exclude_none=True)
+        operation = document["paths"]["/cli/logs/{kind}/"]["post"]
+        schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        self.assertEqual(schema, {"$ref": "#/components/schemas/CliApiLogsResponse"})
+        logs_schema = document["components"]["schemas"]["CliApiLogs"]
+        self.assertEqual(logs_schema["properties"]["logs"]["type"], "string")
 
     def test_validate(self):
         self.assertValid("CliApiValidateResponse", self.post("validate/", self.manifest))
@@ -555,7 +571,7 @@ class TestOpenApiResponses(
         self.assertValid("PromptChatApiConfigResponse", config)
         session_key = config["data"]["session_key"]
 
-        messages = [{"role": "user", "content": "Say hello in two words."}]
+        messages = [user_message("Say hello in two words.")]
         status, response = self.chat_post(
             f"llm-clients/{llmclient.hashed_id}/prompt/", {"session_key": session_key, "messages": messages}
         )

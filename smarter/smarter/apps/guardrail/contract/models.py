@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
 
 
-GuardrailApiStage = Literal["input", "output", "both"]
+GuardrailApiStage = Literal["input", "output", "tool", "both", "all", "definition", "arguments"]
 """The choices of ``Guardrail.stage``.
 
 A test fails if the two differ.
@@ -204,7 +204,16 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
     guardrail_name: str = Field(..., description="The Guardrail's name, kept if it is deleted.")
     llmclient: Optional[str] = Field(None, description="The name of the LLMClient whose prompt triggered it.")
     session_key: Optional[str] = Field(None, description="The chat session.")
-    stage: GuardrailApiStage = Field(..., description="Where it triggered: the user's message, or the LLM's reply.")
+    proxy: Optional[str] = Field(
+        None, description="The name of the Proxy whose relayed request, or its answer, triggered it."
+    )
+    stage: GuardrailApiStage = Field(
+        ...,
+        description=(
+            "Where it triggered: the user's message, the LLM's reply, a tool's result, an MCP definition or a tool "
+            "call's arguments."
+        ),
+    )
     category: GuardrailApiCategory
     strategy: GuardrailApiStrategy
     action: GuardrailApiAction
@@ -222,7 +231,7 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
         """
         The contract's model of a Guardrail's event.
 
-        :param event: The row, whose ``llmclient`` should be fetched with it.
+        :param event: The row, whose ``llmclient`` and ``proxy`` should be fetched with it.
         :type event: smarter.apps.guardrail.models.GuardrailEvent
         :returns: The model.
         :rtype: GuardrailApiEvent
@@ -235,6 +244,7 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
             guardrail_name=event.guardrail_name,
             llmclient=event.llmclient.name if event.llmclient else None,
             session_key=event.session_key,
+            proxy=event.proxy.name if event.proxy else None,
             stage=event.stage,  # type: ignore[arg-type]
             category=event.category,  # type: ignore[arg-type]
             strategy=event.strategy,  # type: ignore[arg-type]
@@ -257,12 +267,20 @@ class GuardrailApiEvents(GuardrailApiSnakeModel):
     events: list[GuardrailApiEvent]
 
 
+GuardrailApiEvaluateStage = Literal["input", "output", "tool", "definition", "arguments"]
+"""The stages that a dry run can screen a text as: each stage that a pipeline runs, but not ``both`` or ``all``."""
+
+
 class GuardrailApiEvaluateRequest(GuardrailApiSnakeModel):
     """The request body of a dry run of a Guardrail on a text."""
 
     text: str = Field(..., min_length=1, max_length=20000, description="The text.")
-    stage: Literal["input", "output"] = Field(
-        "input", description="Whether the text is the user's message (input) or the LLM's reply (output)."
+    stage: GuardrailApiEvaluateStage = Field(
+        "input",
+        description=(
+            "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool), "
+            "the description of an MCP server's tool (definition) or an argument of a tool call (arguments)."
+        ),
     )
 
 
@@ -281,7 +299,7 @@ class GuardrailApiEvaluation(AccountApiModel):
     """
 
     guardrail: str = Field(..., description="The Guardrail's name.")
-    stage: Literal["input", "output"]
+    stage: GuardrailApiEvaluateStage
     triggered: bool = Field(..., description="Whether the Guardrail triggered.")
     disposition: PipelineDisposition = Field(..., description="What would happen to the text.")
     text: str = Field(..., description="The text after the Guardrail's action, e.g. redacted.")
@@ -307,6 +325,7 @@ __all__ = [
     "GuardrailApiAction",
     "GuardrailApiCategory",
     "GuardrailApiEvaluateRequest",
+    "GuardrailApiEvaluateStage",
     "GuardrailApiEvaluation",
     "GuardrailApiEvent",
     "GuardrailApiEventDisposition",

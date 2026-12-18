@@ -14,7 +14,11 @@ from pydantic_core import ValidationError as PydanticValidationError
 from smarter.common.conf import Settings
 from smarter.common.conf.settings import security
 from smarter.common.conf.util import validate_throttle_rate
-from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
+from smarter.common.const import (
+    SmarterEnvironments,
+    SmarterKubernetesPodKinds,
+    SmarterPodCapabilities,
+)
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.environment import as_restricted_worker
@@ -147,6 +151,68 @@ class TestSettingsValidators(SmarterTestBase):
         self.assertEqual(len(fernet_key.get_secret_value()), 44)
         self.assertEqual(caught, [])
 
+    def test_beat_generates_its_keys_quietly(self):
+        """Celery Beat is never given the keys (ADR-038), so it generates both without a warning (issue #1237)."""
+        environ = {
+            security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.BEAT,
+            security.DATABASE_UNAVAILABLE_VARIABLE: "false",
+        }
+        with (
+            patch.dict(os.environ, environ),
+            patch.object(security, "_generated_django_secret_key", None),
+            patch.object(security, "_generated_fernet_encryption_key", None),
+            warnings.catch_warnings(record=True) as caught,
+        ):
+            warnings.simplefilter("always")
+            secret_key = security.generated_django_secret_key()
+            fernet_key = security.generated_fernet_encryption_key()
+        self.assertTrue(secret_key.get_secret_value())
+        self.assertEqual(len(fernet_key.get_secret_value()), 44)
+        self.assertEqual(caught, [])
+
+    def test_the_api_warns_about_its_missing_keys(self):
+        """The api is given both keys, so it warns when either is missing."""
+        environ = {
+            security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.API,
+            security.DATABASE_UNAVAILABLE_VARIABLE: "false",
+        }
+        with (
+            patch.dict(os.environ, environ),
+            patch.object(security, "_generated_django_secret_key", None),
+            patch.object(security, "_generated_fernet_encryption_key", None),
+        ):
+            with self.assertWarns(UserWarning):
+                security.generated_django_secret_key()
+            with self.assertWarns(UserWarning):
+                security.generated_fernet_encryption_key()
+
+    def test_pod_kind(self):
+        """The kind of pod is SERVICE_TYPE, trimmed and in lower case, or None when it is unset or empty."""
+        with patch.dict(os.environ, {security.SERVICE_TYPE_VARIABLE: " Beat "}):
+            self.assertEqual(security.pod_kind(), SmarterKubernetesPodKinds.BEAT)
+        with patch.dict(os.environ, {security.SERVICE_TYPE_VARIABLE: ""}):
+            self.assertIsNone(security.pod_kind())
+            os.environ.pop(security.SERVICE_TYPE_VARIABLE)
+            self.assertIsNone(security.pod_kind())
+
+    def test_is_given_key(self):
+        """A kind that holds the key, or of no known kind, is given it; any other kind, and the tool worker, aren't."""
+        holders = SmarterPodCapabilities.signing
+        no_tool_worker = {security.DATABASE_UNAVAILABLE_VARIABLE: "false"}
+        with patch.dict(os.environ, {**no_tool_worker, security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.API}):
+            self.assertTrue(security.is_given_key(holders))
+        with patch.dict(os.environ, {**no_tool_worker, security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.BEAT}):
+            self.assertFalse(security.is_given_key(holders))
+        with patch.dict(os.environ, {**no_tool_worker, security.SERVICE_TYPE_VARIABLE: ""}):
+            os.environ.pop(security.SERVICE_TYPE_VARIABLE)
+            self.assertTrue(security.is_given_key(holders))
+        tool_worker = {
+            security.DATABASE_UNAVAILABLE_VARIABLE: "true",
+            security.SERVICE_TYPE_VARIABLE: SmarterKubernetesPodKinds.API,
+        }
+        with patch.dict(os.environ, tool_worker):
+            self.assertFalse(security.is_given_key(holders))
+
     def test_is_tool_worker(self):
         """The tool worker is recognized by SMARTER_DATABASE_UNAVAILABLE, which the Helm chart sets for it only."""
         with patch.dict(os.environ, {security.DATABASE_UNAVAILABLE_VARIABLE: "true"}):
@@ -205,6 +271,7 @@ class TestSettingsValidators(SmarterTestBase):
         """A worker without a database is the tool worker, unless its queue is the Extensions queue (issue #1077)."""
         with as_restricted_worker():
             tool_worker = make_settings(database_unavailable=True, app_tools_worker_queue="")
+        with as_restricted_worker(SmarterKubernetesPodKinds.WORKER_EXTENSIONS):
             extension_worker = make_settings(
                 database_unavailable=True, app_tools_worker_queue=" extensions_celery_task_queue "
             )
@@ -294,6 +361,14 @@ class TestDerivedDefaults(SmarterTestBase):
         prod = make_settings(environment=SmarterEnvironments.PROD, subsystem_sql_password="")
         self.assertIsNone(prod.subsystem_sql_password)
 
+    def test_no_database_password_in_the_tool_worker(self):
+        """A worker without a database never learns the local database's default password."""
+        with as_restricted_worker(), patch.dict(os.environ, {"SMARTER_DATABASE_UNAVAILABLE": "true"}):
+            worker = make_settings(
+                environment=SmarterEnvironments.LOCAL, service_type="worker-tools", subsystem_sql_password=""
+            )
+        self.assertIsNone(worker.subsystem_sql_password)
+
     def test_log_level(self):
         """A level's name or its number; derived from debug_mode unless it is set."""
         self.assertEqual(make_settings(log_level="warning").log_level, 30)
@@ -319,6 +394,80 @@ class TestDerivedDefaults(SmarterTestBase):
         defaults = make_settings().field_defaults()
         self.assertEqual(defaults["platform_root_domain"], "example.com")
         self.assertEqual(defaults["django_secret_key"], "<generated_django_secret_key()>")
+
+
+class TestRegionalInstallation(SmarterTestBase):
+    """A regional installation's region is in every host name, and not in its namespace."""
+
+    def make_regional_settings(self, **kwargs) -> Settings:
+        """Return the settings of the ca-central-1 multi-tenant installation."""
+        return make_settings(
+            environment=SmarterEnvironments.PROD,
+            platform_root_domain="smarter.sh",
+            platform_subdomain="console",
+            platform_region_subdomain="ca-central-1",
+            **kwargs,
+        )
+
+    def test_domains(self):
+        settings = self.make_regional_settings()
+        self.assertEqual(settings.platform_host_subdomain, "ca-central-1.console")
+        self.assertEqual(settings.root_platform_domain, "ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_platform_domain, "ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.root_api_domain, "api.ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_api_domain, "api.ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_cdn_domain, "cdn.ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_platform_url, "https://ca-central-1.console.smarter.sh/")
+
+    def test_alpha_domains(self):
+        settings = make_settings(
+            environment=SmarterEnvironments.ALPHA,
+            platform_root_domain="smarter.sh",
+            platform_subdomain="console",
+            platform_region_subdomain="us-east-2",
+        )
+        self.assertEqual(settings.environment_platform_domain, "alpha.us-east-2.console.smarter.sh")
+        self.assertEqual(settings.environment_api_domain, "alpha.api.us-east-2.console.smarter.sh")
+
+    def test_bucket_and_namespace(self):
+        """The bucket, like smarter-infrastructure's, is named after the domain; the namespace isn't."""
+        settings = self.make_regional_settings()
+        self.assertEqual(settings.aws_s3_bucket_name, "ca-central-1.console.smarter.sh")
+        self.assertEqual(settings.environment_namespace, "smarter-console-prod")
+
+    def test_allowed_hosts(self):
+        settings = self.make_regional_settings()
+        self.assertIn("ca-central-1.console.smarter.sh", settings.allowed_hosts)
+        self.assertIn(".api.ca-central-1.console.smarter.sh", settings.allowed_hosts)
+        self.assertIn("ca-central-1.console.smarter.sh", settings.all_domains)
+
+    def test_from_email(self):
+        """Without SMTP_FROM_EMAIL, which the test stacks' .env may set, the region is in the sender's domain."""
+        names = ("SUBSYSTEM_SMTP_FROM_EMAIL", "SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL")
+        with patch.dict(os.environ, {name: "" for name in names}):
+            for name in names:
+                os.environ.pop(name)
+            settings = self.make_regional_settings()
+        self.assertEqual(settings.subsystem_smtp_from_email, "no-reply@ca-central-1.console.smarter.sh")
+
+    def test_no_region(self):
+        """Without a region, the platform is where it always was."""
+        settings = make_settings(
+            environment=SmarterEnvironments.PROD,
+            platform_root_domain="smarter.sh",
+            platform_subdomain="ubc",
+            platform_region_subdomain="",
+        )
+        self.assertIsNone(settings.platform_region_subdomain)
+        self.assertEqual(settings.platform_host_subdomain, "ubc")
+        self.assertEqual(settings.root_platform_domain, "ubc.smarter.sh")
+        self.assertEqual(settings.root_api_domain, "api.ubc.smarter.sh")
+
+    def test_invalid_region(self):
+        for bad in ("US-East-2", "us_east_2", "-us-east-2", "us.east-2", 2):
+            with self.subTest(bad=bad):
+                with self.assertRaises(CONFIG_ERRORS):
+                    make_settings(platform_region_subdomain=bad)
 
 
 class TestDomainsAndSchema(SmarterTestBase):
@@ -418,13 +567,14 @@ class TestServiceType(SmarterTestBase):
 
     def test_restricted_kinds_match_the_settings(self):
         """The restricted workers are the pods without a database, and only the Extension worker takes its queue."""
-        with as_restricted_worker():
-            tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
+        with as_restricted_worker(SmarterKubernetesPodKinds.WORKER_EXTENSIONS):
             extension_worker = make_settings(
                 service_type="worker-extensions",
                 database_unavailable=True,
                 app_tools_worker_queue="extensions_celery_task_queue",
             )
+        with as_restricted_worker():
+            tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
             with self.assertRaises(CONFIG_ERRORS):
                 make_settings(service_type="api", database_unavailable=True)
             with self.assertRaises(CONFIG_ERRORS):
@@ -439,7 +589,9 @@ class TestServiceType(SmarterTestBase):
         with as_restricted_worker():
             tool_worker = make_settings(service_type="worker-tools", database_unavailable=True)
         self.assertEqual(tool_worker.pod_description(), "for the tool worker")
-        self.assertEqual(tool_worker.readiness_checks(), ["it holds no credential but its own Redis password"])
+        self.assertEqual(
+            tool_worker.readiness_checks(), ["it holds no credential but its own Redis password and tool-call keys"]
+        )
         api = make_settings(service_type="api", environment=SmarterEnvironments.PROD)
         self.assertEqual(api.pod_description(), "for the api server")
         self.assertEqual(api.readiness_checks(), ["the root domain", "AWS credentials"])

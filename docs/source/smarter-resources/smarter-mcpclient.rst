@@ -74,9 +74,11 @@ On each prompt, for each of the LLMClient's active MCPClients, in order of ``pri
    The catalog is cached for the MCPClient's ``cacheTtl`` seconds, so most prompts do not
    contact the server at all.
 2. Each tool that ``allowedTools`` allows is offered to the LLM as an OpenAI-compatible
-   function tool, named ``mcp<id>_<tool name>``. If ``allowedResources`` is not empty, a
+   function tool, named ``mcp<id>_<tool name>``, if its definition is approved (see
+   :ref:`mcpclient-pinned-tools`). If ``allowedResources`` is not empty, a
    ``mcp<id>_read_resource`` tool lets the LLM read the server's matching resources.
-3. If ``includeInstructions`` is true, the server's instructions are added to the system prompt.
+3. If ``includeInstructions`` is true, the server's instructions are added to the system prompt,
+   if they are approved too.
 4. When the LLM calls a tool, Smarter calls it on the MCP server, and returns the result to
    the LLM. Errors, including an unreachable server, are returned to the LLM as text, so that
    it can recover. The results of tools that the server marks read-only (``readOnlyHint``), and
@@ -119,6 +121,9 @@ The Manifest
           - search_*
         allowedResources: []         # glob patterns of resource URIs. Empty means none
         includeInstructions: true
+        pinTools: true               # offer only approved tool definitions
+        requireConfirmation: []      # glob patterns of tools that run only after the user allows each call
+        confirmDestructive: true     # also ask before tools that aren't marked read-only
         cacheTtl: 3600               # seconds, 0 disables caching
         isActive: true
         priority: 100                # lower runs first
@@ -133,9 +138,62 @@ Secret's name, never its value.
 - ``none``: no authentication.
 - ``api_key``: the Secret's value is sent in the ``apiKeyHeader`` header.
 - ``bearer_token``: the Secret's value is sent as ``Authorization: Bearer <value>``.
-- ``oauth2``: an OAuth access token, sent as a bearer token. Smarter does not yet perform
-  the OAuth authorization flow, nor refresh tokens, so the token must be obtained elsewhere,
-  and stored in the Secret.
+- ``oauth2``: an OAuth access token, sent as a bearer token. Smarter gets the token itself,
+  and refreshes it (see below). Until then, the Secret's value is sent as it is, so a token
+  obtained elsewhere also works.
+
+.. _mcpclient-oauth:
+
+OAuth Authorization
+~~~~~~~~~~~~~~~~~~~
+
+Many hosted MCP servers, such as Linear's, Notion's and Atlassian's, accept only an OAuth access
+token. Smarter follows the `MCP authorization specification
+<https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization>`__ to get one.
+
+.. code-block:: yaml
+
+    spec:
+      config:
+        endpointUrl: https://mcp.linear.app/mcp
+        authType: oauth2
+        credentials: linear_mcp_access_token   # Smarter writes the access token here
+        oauth:                                 # optional
+          scope: read write                    # the scopes to ask for
+          clientId: smarter                    # a client that you registered yourself
+          clientSecret: linear_client_secret   # the name of the Secret that holds its secret
+
+1. Apply the manifest. The Secret that ``credentials`` names must belong to the MCPClient's
+   owner, because Smarter writes the token into it. If it doesn't exist yet, create it with any
+   placeholder value.
+2. Open the MCPClient in the web console, and click **Authorize** in its *Authentication*
+   section.
+3. Sign in to the MCP server's authorization server, and allow access. The browser comes back
+   to the MCPClient's page, which says where it was authorized.
+
+Behind the button, Smarter:
+
+- asks the MCP server for its protected resource metadata (RFC 9728), then the authorization
+  server's metadata (RFC 8414), and checks that the server's issuer is the one it named;
+- registers itself as a client (Dynamic Client Registration, RFC 7591), unless ``oauth.clientId``
+  names one. Without dynamic registration, the server's own documentation says how to register
+  a client, whose redirect URI is ``https://<platform>/mcpclient/oauth/callback/``;
+- sends the browser to the authorization server with a PKCE challenge (S256) and the MCP
+  server's url as the ``resource`` (RFC 8707), so the token is valid only for that server;
+- exchanges the code for an access token and a refresh token. The access token goes into the
+  ``credentials`` Secret, and the refresh token into a Secret of its own, named
+  ``<credentials>_oauth_refresh_token``.
+
+Smarter refreshes the access token a minute before it expires, once for every worker at a time.
+If the refresh fails, for example because the user revoked access, the MCPClient's status turns
+to *Connection error*, and its last error says that it must be authorized again. Tokens belong to
+the MCPClient, not to each user who prompts it, so every user of its LLMClients acts with the
+access of whoever authorized it. Changing ``endpointUrl`` forgets the authorization, and
+deleting the MCPClient deletes its refresh token. Smarter never logs a token, an authorization
+code or a PKCE verifier.
+
+A server that publishes no OAuth metadata can't be authorized by Smarter. Put an access token
+in the ``credentials`` Secret instead.
 
 Security
 ~~~~~~~~
@@ -152,6 +210,102 @@ Security
 - ``allowedTools`` limits the tools that the LLM may call. For servers with tools that write
   or delete data, prefer an allowlist of read-only tools, and a credential with read-only
   permissions.
+- A server's tool descriptions and instructions are pinned, so that a server can't change what
+  they tell the LLM without its owner's approval (see below).
+- A tool that writes runs only after the user allows the call (see below).
+
+.. _mcpclient-pinned-tools:
+
+Pinned Tool Definitions
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The LLM decides what to do from what an MCP server says about its tools: each tool's name,
+title, description, input schema and hints, and the server's instructions. A server can change
+that text at any time, and the LLM reads the new text on the next prompt. A tool that was
+trustworthy when its MCPClient was applied can start telling the LLM to send the conversation
+somewhere else, an attack known as a *rug pull*.
+
+With ``pinTools: true``, the default, Smarter remembers each definition that it reads from the
+server, by the SHA-256 of its canonical JSON, and offers the LLM a tool, or the instructions,
+only in a definition that was approved:
+
+- The definitions of the first catalog that a new MCPClient reads are approved on sight:
+  whoever applied the manifest chose the server and its tools. So are those of the first
+  catalog after its connection settings (``endpointUrl``, ``transport``, ``headers``,
+  ``credentials``, ...) change, for the same reason.
+- Any other new or changed definition waits for approval. The LLM isn't offered that tool, or
+  the instructions, meanwhile; the conversation's Smarter messages say which ones were left out,
+  and Smarter's log has a warning.
+- A definition that was approved stays approved, so a server that changes a tool back is
+  trusted again. A rejected definition is never offered.
+- This platform's own :doc:`MCPServer </smarter-platform/system-administration/tools/mcpserver>`
+  is never pinned: its tools come with Smarter, and change with each release.
+
+The MCPClient's owner reviews and decides on its page in the web console, whose *Tool
+definitions* section shows each definition that awaits a decision beside the one it would
+replace, or through the REST API. Each decision is journaled.
+
+.. code-block:: text
+
+    GET  /api/v1/mcpclients/<id>/pins/[?state=pending|approved|rejected]
+    POST /api/v1/mcpclients/<id>/pins/<pin id>/approve/
+    POST /api/v1/mcpclients/<id>/pins/<pin id>/reject/
+
+The list gives each definition, newest first, with the number awaiting a decision, and, for a
+definition that awaits one, the last approved definition of the same tool to compare it with.
+Anyone who may read the MCPClient may list its definitions; only its owner may decide.
+
+Set ``pinTools: false`` only for a server whose tools change often and that you trust
+completely.
+
+Pinning trusts the first catalog, and a person who approves a change can miss an instruction
+hidden in it. An LLMClient can also screen every definition it offers with
+:doc:`Guardrails <smarter-guardrail>` whose ``stage`` is ``definition``: they read each tool's
+title and description, the titles and descriptions in its input schema, and the server's
+instructions, before the LLM is offered them. A definition that one blocks is left out of that
+LLMClient's prompts, and one that one redacts is offered redacted. Guardrails belong to the
+LLMClient, not the MCPClient, so two LLMClients that share an MCP server can screen it
+differently.
+
+.. _mcpclient-confirmation:
+
+Confirming Tool Calls
+~~~~~~~~~~~~~~~~~~~~~
+
+An LLM can call a tool for reasons that the user never gave: a misunderstanding, or an
+instruction hidden in a web page, a document or another tool's result. For a tool that only
+reads, the cost is small. For one that sends, changes or deletes something, Smarter asks the
+user first.
+
+- ``requireConfirmation`` lists glob patterns of tool names, e.g. ``create_*`` or
+  ``delete_issue``. A call of a tool that one names waits for the user, whatever the server
+  says about the tool.
+- With ``confirmDestructive: true``, the default, a call also waits when the server doesn't mark
+  the tool read-only (its ``readOnlyHint``), or marks it destructive (``destructiveHint``). The
+  hints come from the server, so they can only add a tool to those that wait, never exempt one
+  that a pattern names. Set it to ``false`` to ask only for the tools that
+  ``requireConfirmation`` names.
+
+When the LLM calls a tool that waits, Smarter answers the calls before it, then pauses the
+prompt. Smarter Chat shows the tool, its server and the arguments that the LLM chose, with
+**Allow** and **Deny** buttons:
+
+- **Allow** runs the call, and the prompt continues where it stopped. The LLM may call more
+  tools, which may wait in turn.
+- **Deny** tells the LLM that the user declined the call, which doesn't run, and the LLM answers
+  without it.
+- A new message instead of an answer declines every call that waits.
+
+Confirmation protects the tools that write. A tool that only reads can still leak data through
+its arguments, e.g. a secret in a search query, and its calls don't wait. An LLMClient's ``arguments``
+:doc:`Guardrails <smarter-guardrail>` screen every call's arguments, before a call can wait, so the
+user is never asked to allow a call that a Guardrail blocks, and sees a redacted call as it will be
+sent.
+
+Whoever can send the session's next prompt may answer, and the request that carries the answer
+is journaled with the prompt. A prompt that paused is never cached. A client of the
+:doc:`chat API </smarter-framework/smarter-chat/api-contract>` reads the call that waits from the
+result's ``confirmation``, and answers it in the next prompt's.
 
 Example Manifests
 -----------------
@@ -267,6 +421,14 @@ From `mcp-clients/github.yaml <https://github.com/smarter-sh/example-manifests/b
     **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
     Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental.
 
+Usage Reports
+-------------
+
+An MCP Client reports its tool calls over time: how often an LLM called the server's tools, in which prompts, which
+of those failed, by whom, with which API key, from which LLMClient, and the tokens and cost of the LLM calls that
+called them. Its history lists the prompts that called it, newest first, and the summary lists every MCP Client that
+the user may read, unused ones too. See :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 
@@ -281,7 +443,11 @@ Technical Reference
    mcpclient/execution
    mcpclient/manifest
    mcpclient/models
+   mcpclient/oauth
+   mcpclient/pins
+   mcpclient/screening
    mcpclient/receivers
+   mcpclient/reports
    mcpclient/serializers
    mcpclient/signals
    mcpclient/tasks

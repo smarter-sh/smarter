@@ -11,6 +11,8 @@ from smarter.common.utils import to_snake_case
 from .const import namespace
 from .views.views import (
     MCPClientListView,
+    MCPClientPinDecisionView,
+    MCPClientPinsView,
     MCPClientRefreshView,
     MCPClientToolCallView,
     MCPClientToolsView,
@@ -47,11 +49,15 @@ class MCPClientApiV1ReverseViews:
     tools_by_hashed_id = to_snake_case(MCPClientToolsView.__name__) + BY_HASHED_ID
     refresh_by_hashed_id = to_snake_case(MCPClientRefreshView.__name__) + BY_HASHED_ID
     tool_call_by_hashed_id = to_snake_case(MCPClientToolCallView.__name__) + BY_HASHED_ID
+    pins_by_hashed_id = to_snake_case(MCPClientPinsView.__name__) + BY_HASHED_ID
+    pin_decision_by_hashed_id = to_snake_case(MCPClientPinDecisionView.__name__) + BY_HASHED_ID
 
     mcpclient_by_id = to_snake_case(MCPClientView.__name__) + BY_ID
     tools_by_id = to_snake_case(MCPClientToolsView.__name__) + BY_ID
     refresh_by_id = to_snake_case(MCPClientRefreshView.__name__) + BY_ID
     tool_call_by_id = to_snake_case(MCPClientToolCallView.__name__) + BY_ID
+    pins_by_id = to_snake_case(MCPClientPinsView.__name__) + BY_ID
+    pin_decision_by_id = to_snake_case(MCPClientPinDecisionView.__name__) + BY_ID
 
 
 urlpatterns = [
@@ -65,6 +71,12 @@ urlpatterns = [
         MCPClientToolCallView.as_view(),
         name=MCPClientApiV1ReverseViews.tool_call_by_id,
     ),
+    path("<int:mcpclient_id>/pins/", MCPClientPinsView.as_view(), name=MCPClientApiV1ReverseViews.pins_by_id),
+    path(
+        "<int:mcpclient_id>/pins/<int:pin_id>/<str:decision>/",
+        MCPClientPinDecisionView.as_view(),
+        name=MCPClientApiV1ReverseViews.pin_decision_by_id,
+    ),
     # by hashed_id
     path("<str:hashed_id>/", MCPClientView.as_view(), name=MCPClientApiV1ReverseViews.mcpclient_by_hashed_id),
     path("<str:hashed_id>/tools/", MCPClientToolsView.as_view(), name=MCPClientApiV1ReverseViews.tools_by_hashed_id),
@@ -77,5 +89,11 @@ urlpatterns = [
         "<str:hashed_id>/tools/<str:tool_name>/",
         MCPClientToolCallView.as_view(),
         name=MCPClientApiV1ReverseViews.tool_call_by_hashed_id,
+    ),
+    path("<str:hashed_id>/pins/", MCPClientPinsView.as_view(), name=MCPClientApiV1ReverseViews.pins_by_hashed_id),
+    path(
+        "<str:hashed_id>/pins/<int:pin_id>/<str:decision>/",
+        MCPClientPinDecisionView.as_view(),
+        name=MCPClientApiV1ReverseViews.pin_decision_by_hashed_id,
     ),
 ]

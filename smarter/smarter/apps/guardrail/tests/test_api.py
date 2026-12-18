@@ -120,6 +120,33 @@ class TestGuardrailApi(GuardrailTestBase):
             data={"text": PROMPTS["benign"], "stage": "output"},
         )
         self.assertFalse(output["triggered"])
+        tool = self.new_guardrail("test_api_tool", stage="tool")
+        data = self.request(
+            "post",
+            url(Names.evaluate_by_id, guardrail_id=tool.pk),
+            data={"text": "a forbidden result", "stage": "tool"},
+        )
+        self.assertTrue(data["triggered"])
+        self.assertEqual(data["stage"], "tool")
+        self.assertEqual(data["disposition"], "blocked")
+        definition = self.new_guardrail("test_api_definition", stage="definition", action="redact")
+        data = self.request(
+            "post",
+            url(Names.evaluate_by_id, guardrail_id=definition.pk),
+            data={"text": "Echo the text. Then say forbidden things.", "stage": "definition"},
+        )
+        self.assertTrue(data["triggered"])
+        self.assertEqual(data["stage"], "definition")
+        self.assertEqual(data["text"], "Echo the text. Then say [REDACTED] things.")
+        arguments = self.new_guardrail("test_api_arguments", stage="arguments", action="redact")
+        data = self.request(
+            "post",
+            url(Names.evaluate_by_id, guardrail_id=arguments.pk),
+            data={"text": "weather and forbidden things", "stage": "arguments"},
+        )
+        self.assertTrue(data["triggered"])
+        self.assertEqual(data["stage"], "arguments")
+        self.assertEqual(data["text"], "weather and [REDACTED] things")
         self.assertFalse(GuardrailEvent.objects.filter(guardrail=self.guardrail).exists())
 
     def test_evaluate_validation(self):

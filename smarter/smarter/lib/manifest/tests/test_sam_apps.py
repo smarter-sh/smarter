@@ -72,7 +72,7 @@ class TestSamApps(SmarterTestBase):
     def test_sam_app_of_kind(self):
         """Test that the lookup by kind ignores case, and that a core or unknown kind has no app."""
         self.assertEqual(sam_app_of_kind("SqlPlugin").app_label, "llmtool")  # type: ignore[union-attr]
-        self.assertEqual(sam_app_of_kind("customdomain").app_label, "llmclient")  # type: ignore[union-attr]
+        self.assertEqual(sam_app_of_kind("customdomain").app_label, "customdomain")  # type: ignore[union-attr]
         self.assertIsNone(sam_app_of_kind(SAMKinds.ACCOUNT.value))
         self.assertIsNone(sam_app_of_kind("NoSuchKind"))
 

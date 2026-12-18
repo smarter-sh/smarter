@@ -268,7 +268,7 @@ class CacheSettings(BaseModel):
         )
 
     subsystem_cache_listview_expiration: int = Field(
-        60 * 60,
+        24 * 60 * 60,
         gt=0,
         description="The cache expiration time in seconds for the pages of the web console's list views.",
         title="List View Cache Expiration",
@@ -279,10 +279,11 @@ class CacheSettings(BaseModel):
     Each list api caches the pages that it returns, per user. Saving or deleting a resource
     makes its list's cached pages stale at once (see :mod:`smarter.lib.django.listview`), so this
     expiration only bounds how long a change made without Django's signals, such as a
-    ``QuerySet.update()``, can go unnoticed.
+    ``QuerySet.update()``, can go unnoticed. A day, by default: an unchanged list stays cached
+    across a working day, and a change shows at once.
 
     :type: int
-    :default: ``60 * 60``
+    :default: ``24 * 60 * 60``
     :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 

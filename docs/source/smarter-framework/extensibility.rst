@@ -59,7 +59,7 @@ Plugins, Extensions and MCP Servers Compared
      - MCP servers
    * - What it is
      - A SAM manifest that configures a built-in tool pattern
-     - A Python package with its own tools, settings, documentation and lifecycle
+     - A Python package with its own tools, settings and documentation
      - An MCPClient: a SAM manifest that connects to a remote MCP server
    * - Written by
      - Prompt engineers, in YAML
@@ -99,7 +99,8 @@ Plugins, Extensions and MCP Servers Compared
      - Manifests, in source control or the API
    * - Trust
      - Runs inside Smarter's own, reviewed tool patterns
-     - Runs arbitrary code with full access to the platform: install only what you trust
+     - Runs in a sandbox, without the platform's credentials, but sees the LLM's arguments and its own
+       settings: install only what you trust
      - Runs on the remote server, which sees the LLM's arguments: connect only to servers you trust
 
 Choose a Plugin when one of the built-in patterns does the job: it takes minutes, needs no

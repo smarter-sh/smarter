@@ -196,3 +196,74 @@ class TestSmarterAuthTokenModels(SmarterTestBase):
     def test_str_returns_identifier(self):
         self.assertIsInstance(str(self.auth_token), str)
         self.assertTrue(str(self.auth_token).startswith(self.auth_token.name))
+
+    def test_unscoped_key_allows_everything(self):
+        """A key without a resource scope may call any resource."""
+        self.assertFalse(self.auth_token.is_scoped)
+        self.assertTrue(self.auth_token.allows("proxy-abcd"))
+
+    def test_scoped_key_allows_its_resource_only(self):
+        """A key with a resource scope may call only that resource."""
+        self.auth_token.resource_scope = "proxy-abcd"
+        self.assertTrue(self.auth_token.is_scoped)
+        self.assertTrue(self.auth_token.allows("proxy-abcd"))
+        self.assertFalse(self.auth_token.allows("proxy-efgh"))
+
+    def test_clone_keeps_the_resource_scope(self):
+        """Cloning a scoped key never widens what the clone may call."""
+        self.auth_token.resource_scope = "proxy-abcd"
+        self.auth_token.save()
+        clone = self.auth_token.clone(new_name="scoped_clone")
+        try:
+            self.assertEqual(clone.resource_scope, "proxy-abcd")
+        finally:
+            clone.delete()
+
+    def test_allowed_networks(self):
+        """A key's networks are saved in their canonical form, and allow only their addresses; none allows all."""
+        self.assertTrue(self.auth_token.allows_address("13.32.0.7"))
+        self.assertTrue(self.auth_token.allows_address(None))
+        self.auth_token.allowed_networks = ["8.8.4.7/24", "2001:4860::/32"]
+        self.auth_token.save()
+        self.auth_token.refresh_from_db()
+        self.assertEqual(self.auth_token.allowed_networks, ["8.8.4.0/24", "2001:4860::/32"])
+        self.assertTrue(self.auth_token.allows_address("8.8.4.4"))
+        self.assertTrue(self.auth_token.allows_address("2001:4860:4860::8888"))
+        self.assertFalse(self.auth_token.allows_address("13.32.0.7"))
+        self.assertFalse(self.auth_token.allows_address(None))
+
+    def test_invalid_allowed_networks_are_not_saved(self):
+        """A network that isn't a CIDR range or an address is refused when the key is saved."""
+        self.auth_token.allowed_networks = ["the office"]
+        with self.assertRaises(ValueError):
+            self.auth_token.save()
+
+    def test_clone_keeps_the_allowed_networks(self):
+        """Cloning a key never widens where the clone may be used from."""
+        self.auth_token.allowed_networks = ["8.8.4.0/24"]
+        self.auth_token.save()
+        clone = self.auth_token.clone(new_name="networks_clone")
+        try:
+            self.assertEqual(clone.allowed_networks, ["8.8.4.0/24"])
+        finally:
+            clone.delete()
+
+    def test_deleting_a_key_detaches_its_budgets(self):
+        """A deleted key's budgets are detached from it."""
+        # pylint: disable=C0415
+        from smarter.apps.account.models import Budget, ResourceConstraint
+
+        api_key, _ = SmarterAuthToken.objects.create(  # type: ignore
+            user=self.admin_user,
+            user_profile=self.user_profile,
+            name=f"key_with_budget_{self.hash_suffix}",
+        )
+        budget = Budget.objects.create(name=f"key_budget_{self.hash_suffix}")
+        try:
+            budget.attach(api_key)
+            locator = api_key.record_locator
+            self.assertTrue(ResourceConstraint.objects.filter(resource_locator=locator).exists())
+            api_key.delete()
+            self.assertFalse(ResourceConstraint.objects.filter(resource_locator=locator).exists())
+        finally:
+            budget.delete()

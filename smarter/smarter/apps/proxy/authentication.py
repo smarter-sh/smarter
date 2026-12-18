@@ -14,6 +14,10 @@ Smarter API key in place of the provider's. Each SDK sends its API key in its ow
         base_url="https://platform.smarter.sh/api/v1/proxy/openai/",
         api_key="<your Smarter API key>",
     )
+
+A key may be scoped to one Proxy (its ``resource_scope`` is the Proxy's record locator): such a
+key authenticates here, and nowhere else in the Smarter API, and the passthrough refuses it for
+any other Proxy.
 """
 
 from typing import Optional
@@ -23,6 +27,7 @@ from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
+from smarter.common.mixins.middleware_mixin import trusted_client_ip
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
@@ -55,12 +60,20 @@ def get_api_key(request: Request) -> Optional[str]:
     return None
 
 
+class SmarterProxyTokenAuthentication(SmarterTokenAuthentication):
+    """Smarter's token authentication, which also accepts a key scoped to one resource: the passthrough checks it."""
+
+    allow_scoped = True
+
+
 class SmarterProxyAuthentication(BaseAuthentication):
     """
     Authenticate a Proxy's caller by a Smarter API key, in any of the headers that LLM SDKs use.
 
     The key is verified by :class:`~smarter.lib.drf.token_authentication.SmarterTokenAuthentication`,
-    as for the rest of the Smarter API: it must exist, and be active.
+    as for the rest of the Smarter API: it must exist, be active, and not have expired. A key scoped
+    to one resource also authenticates here (see :class:`SmarterProxyTokenAuthentication`): the
+    passthrough refuses it for any Proxy but its own.
     """
 
     def authenticate(self, request: Request) -> Optional[tuple[User, SmarterAuthToken]]:
@@ -75,11 +88,13 @@ class SmarterProxyAuthentication(BaseAuthentication):
         api_key = get_api_key(request)
         if not api_key:
             return None
-        return SmarterTokenAuthentication().authenticate_credentials(api_key.encode("utf-8"))
+        authentication = SmarterProxyTokenAuthentication(client_address=trusted_client_ip(request))
+        retval = authentication.authenticate_credentials(api_key.encode("utf-8"))
+        return retval
 
     def authenticate_header(self, request: Request) -> str:
         """The WWW-Authenticate header of a 401 response, so that DRF returns 401 rather than 403."""
         return 'Bearer realm="smarter-proxy"'
 
 
-__all__ = ["SmarterProxyAuthentication", "get_api_key"]
+__all__ = ["SmarterProxyAuthentication", "SmarterProxyTokenAuthentication", "get_api_key"]

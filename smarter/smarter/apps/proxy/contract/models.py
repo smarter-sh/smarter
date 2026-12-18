@@ -26,6 +26,13 @@ class ProxyApiProxy(AccountApiModel):
     description: str | None = Field(None, description="MetaDataModel.description.")
     provider: str = Field(..., description="The name of its Provider.")
     url: str = Field(..., description="The Proxy's url: send the provider's requests here, with a Smarter api key.")
+    custom_url: str | None = Field(
+        None,
+        description=(
+            "The Proxy's url on its custom domain, e.g. https://openai.llm.example.com/, which works as the url does. "
+            "None if it has no verified custom domain."
+        ),
+    )
     upstream_url: str = Field(..., description="The provider's api, to which the Proxy forwards.")
     allowed_paths: list[str] = Field(..., description="Glob patterns of the paths that it forwards. Empty means all.")
     is_active: bool = Field(..., description="Whether it forwards requests.")
@@ -47,6 +54,7 @@ class ProxyApiProxy(AccountApiModel):
             description=proxy.description,
             provider=proxy.provider.name,
             url=request.build_absolute_uri(proxy.url),
+            custom_url=proxy.custom_url,
             upstream_url=proxy.upstream_base_url,
             allowed_paths=proxy.allowed_paths or [],
             is_active=proxy.is_active,

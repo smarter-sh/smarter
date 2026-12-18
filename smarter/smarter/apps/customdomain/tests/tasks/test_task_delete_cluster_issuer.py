@@ -1,0 +1,71 @@
+"""
+Test :mod:`smarter.apps.customdomain.tasks.delete_cluster_issuer`, and the receiver that queues it.
+
+The task is called directly, which runs it synchronously, in this process. The ClusterIssuer's deletion is
+mocked: nothing reaches a cluster.
+"""
+
+from unittest.mock import MagicMock, patch
+
+from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.customdomain.models import CustomDomain
+from smarter.apps.customdomain.tasks.delete_cluster_issuer import delete_cluster_issuer
+from smarter.apps.customdomain.tests.base_classes import (
+    TestCustomDomainQueuedTasksMixin,
+)
+
+MODULE = "smarter.apps.customdomain.tasks.delete_cluster_issuer"
+
+
+class TestDeleteClusterIssuer(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
+    """Test that deleting a custom domain deletes its ClusterIssuer, which nothing else deletes."""
+
+    is_taskable: MagicMock
+    delete_cluster_issuer_of: MagicMock
+
+    def setUp(self):
+        super().setUp()
+        self.domain_name = f"test-issuer-{self.hash_suffix}.example.com".lower()
+        for target, value in (
+            ("is_taskable", MagicMock(return_value=True)),
+            ("delete_cluster_issuer_of", MagicMock(return_value=True)),
+        ):
+            patcher = patch(f"{MODULE}.{target}", value)
+            setattr(self, target, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    # -------------------------------------------------------------------------
+    # the task
+    # -------------------------------------------------------------------------
+    def test_delete(self):
+        self.assertTrue(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_called_once_with(self.domain_name)
+
+    def test_not_taskable(self):
+        self.is_taskable.return_value = False
+        self.assertFalse(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_not_called()
+
+    def test_platform_without_issuers(self):
+        with patch(f"{MODULE}.smarter_settings", MagicMock(app_customdomain_tasks_create_cluster_issuer=False)):
+            self.assertFalse(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_not_called()
+
+    # -------------------------------------------------------------------------
+    # what queues it
+    # -------------------------------------------------------------------------
+    def create_custom_domain(self, hosted_zone_id: str) -> CustomDomain:
+        custom_domain = CustomDomain.objects.create(
+            user_profile=self.user_profile, domain_name=self.domain_name, aws_hosted_zone_id=hosted_zone_id
+        )
+        self.addCleanup(CustomDomain.objects.filter(pk=custom_domain.pk).delete)
+        return custom_domain
+
+    def test_deleting_a_registered_domain_queues_it(self):
+        self.create_custom_domain("ZISSUER").delete()
+        self.assertEqual(self.customdomain_calls("delete_cluster_issuer"), [{"domain_name": self.domain_name}])
+
+    def test_deleting_an_unregistered_domain_does_not(self):
+        """A domain without a DNS zone was never delegated, so it has no issuer."""
+        self.create_custom_domain("").delete()
+        self.assertEqual(self.customdomain_calls("delete_cluster_issuer"), [])

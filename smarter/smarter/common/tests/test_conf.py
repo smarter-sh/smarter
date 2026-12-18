@@ -10,6 +10,9 @@ from pydantic import SecretStr
 # our stuff
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
+from smarter.common.conf.settings.branding import BrandingSettings
+from smarter.common.conf.settings.llm import LLMSettings
+from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.runner import INFRASTRUCTURE
@@ -95,6 +98,21 @@ class TestSettings(SmarterTestBase):
     def test_branding_corporate_name(self):
         self.assertIsNotNone(smarter_settings.platform_branding_corporate_name)
 
+    def test_branding_timezone_is_an_iana_timezone(self):
+        """Test that an IANA timezone is accepted, and an empty one is the default."""
+        branding = BrandingSettings.model_validate({"platform_branding_timezone": "America/Los_Angeles"})
+        self.assertEqual(branding.platform_branding_timezone, "America/Los_Angeles")
+        branding = BrandingSettings.model_validate({"platform_branding_timezone": ""})
+        self.assertEqual(branding.platform_branding_timezone, "America/Denver")
+
+    def test_branding_timezone_that_is_not_an_iana_timezone(self):
+        """Test that a timezone that zoneinfo doesn't know fails when the settings load, not later as a 400."""
+        for timezone in ("America/San_Francisco", "Pacific Time", "../etc/passwd"):
+            with self.subTest(timezone=timezone):
+                with self.assertRaises(SmarterConfigurationError) as raised:
+                    BrandingSettings.model_validate({"platform_branding_timezone": timezone})
+                self.assertIn("is not an IANA timezone", str(raised.exception))
+
     def test_branding_support_phone_number(self):
         self.assertIsNotNone(smarter_settings.platform_branding_support_phone_number)
 
@@ -169,6 +187,26 @@ class TestSettings(SmarterTestBase):
     def test_mcpserver_rate_limit(self):
         self.assertIsInstance(smarter_settings.app_mcpserver_rate_limit, int)
         self.assertGreaterEqual(smarter_settings.app_mcpserver_rate_limit, 0)
+
+    def test_mcpserver_operations_allowed_cidrs(self):
+        """The operations endpoint's networks: empty by default, comma-separated or a list, and validated."""
+        self.assertEqual(LLMSettings.model_validate({}).app_mcpserver_operations_allowed_cidrs, [])
+        settings = LLMSettings.model_validate(
+            {"app_mcpserver_operations_allowed_cidrs": " 10.8.0.7/16, 2001:DB8::/32 "}
+        )
+        self.assertEqual(settings.app_mcpserver_operations_allowed_cidrs, ["10.8.0.0/16", "2001:db8::/32"])
+        settings = LLMSettings.model_validate({"app_mcpserver_operations_allowed_cidrs": ["10.8.0.0/16"]})
+        self.assertEqual(settings.app_mcpserver_operations_allowed_cidrs, ["10.8.0.0/16"])
+        self.assertEqual(
+            LLMSettings.model_validate(
+                {"app_mcpserver_operations_allowed_cidrs": ""}
+            ).app_mcpserver_operations_allowed_cidrs,
+            [],
+        )
+        for value in ("the office", 42):
+            with self.subTest(value=value):
+                with self.assertRaises(SmarterConfigurationError):
+                    LLMSettings.model_validate({"app_mcpserver_operations_allowed_cidrs": value})
 
     def test_debug_mode(self):
         self.assertIsNotNone(smarter_settings.debug_mode)

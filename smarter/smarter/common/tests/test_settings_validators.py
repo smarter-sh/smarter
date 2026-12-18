@@ -8,6 +8,7 @@ exception, e.g. a TypeError or an AttributeError, is a bug in the validator.
 """
 
 import inspect
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Optional
@@ -15,9 +16,12 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import botocore.loaders
 from botocore.exceptions import (
+    ConnectTimeoutError,
     EndpointConnectionError,
     NoCredentialsError,
     ProfileNotFound,
+    ProxyConnectionError,
+    ReadTimeoutError,
 )
 from pydantic import SecretStr
 
@@ -26,6 +30,8 @@ from smarter.common.conf.const import DEFAULT_MISSING_VALUE
 from smarter.common.conf.settings import Settings
 from smarter.common.conf.settings.aws import (
     AWS_REGIONS,
+    AWS_UNREACHABLE_RETRY_DELAYS,
+    SmarterAwsUnreachableError,
     aws_credentials_description,
     aws_credentials_work,
 )
@@ -176,6 +182,16 @@ class TestSettingsValidators(SmarterTestBase):
         # a field that is required has no default, but most do.
         self.assertLess(len(failures), len(field_validators()), failures)
 
+    def test_email_backend(self):
+        """Test that the email backend is smtp or ses, in any case, defaults to smtp, and rejects anything else."""
+        validator = Settings.validate_subsystem_email_backend
+        self.assertEqual(call(validator, " SES ", {}), "ses")
+        self.assertEqual(call(validator, "smtp", {}), "smtp")
+        self.assertEqual(call(validator, "", {}), "smtp")
+        for value in ("sendgrid", 25):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
     def test_database_read_timeout(self):
         """Test that the database read timeout parses seconds, defaults to no timeout, and rejects text."""
         validator = Settings.parse_database_read_timeout
@@ -204,6 +220,30 @@ class TestSettingsValidators(SmarterTestBase):
         for value in ("forever", "0", "-1"):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
+
+    def test_platform_journal_retention_months(self):
+        """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
+        validator = Settings.parse_platform_journal_retention_months
+        self.assertEqual(call(validator, "6", {}), 6)
+        self.assertEqual(call(validator, 24, {}), 24)
+        self.assertEqual(call(validator, "1", {}), 1)
+        self.assertEqual(call(validator, "", {}), 12)
+        self.assertEqual(call(validator, None, {}), 12)
+        for value in ("a year", "0", "-1"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_platform_journal_retention_months_from_the_environment(self):
+        """Test that SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS sets the journal's retention, and 12 without it."""
+        environment = dict(os.environ)
+        environment["SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS"] = "3"
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 3)
+        environment.pop("SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS")
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 12)
 
     def test_sql_port(self):
         """Test that the database port parses an environment variable's string, defaults, and rejects non-ports."""
@@ -264,6 +304,23 @@ class TestSettingsMethods(SmarterTestBase):
         ):
             self.assertFalse(settings.ready())
         self.assertEqual(mock_print.call_count, 2)
+
+    def test_email_is_configured(self):
+        """Test that ses needs a From address and a region, and smtp what smtp_is_configured says."""
+        cases = (
+            ({"subsystem_email_backend": "ses", "subsystem_smtp_from_email": "smarter@example.com"}, True),
+            ({"subsystem_email_backend": "ses", "subsystem_smtp_from_email": None}, False),
+            ({"subsystem_email_backend": "smtp", "subsystem_smtp_host": None}, False),
+        )
+        for update, expected in cases:
+            settings = smarter_settings.model_copy(update={"aws_region": "ca-central-1", **update})
+            # model_copy copies the cached properties' values too.
+            cached_values = vars(settings)
+            for name in ("email_is_configured", "smtp_is_configured"):
+                if name in cached_values:
+                    delattr(settings, name)
+            with self.subTest(**update):
+                self.assertEqual(settings.email_is_configured, expected)
 
     def test_ready_needs_neither_smtp_nor_a_root_domain_locally(self):
         """Test that SMTP is never needed, and the default root domain is fine in the local environment."""
@@ -547,14 +604,125 @@ class TestAwsCredentialsWork(SmarterTestBase):
         session.client.assert_not_called()
 
     def test_rejected_credentials(self):
-        errors = [NoCredentialsError(), ProfileNotFound(profile="smarter"), EndpointConnectionError(endpoint_url="x")]
+        """Rejected credentials are answered at once, without asking again."""
+        errors = [NoCredentialsError(), ProfileNotFound(profile="smarter")]
         for error in errors:
             with self.subTest(error=type(error).__name__):
                 session = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
-                with patch(f"{self.MODULE}.boto3.Session", return_value=session):
+                with (
+                    patch(f"{self.MODULE}.boto3.Session", return_value=session),
+                    patch(f"{self.MODULE}.time.sleep") as sleep,
+                ):
                     with self.assertLogs(self.MODULE, level="WARNING") as captured:
                         self.assertFalse(aws_credentials_work())
                 self.assertIn("the AWS profile default", captured.records[0].getMessage())
+                sleep.assert_not_called()
+                session.client.return_value.get_caller_identity.assert_called_once_with()
+
+    def test_missing_credentials_never_retry(self):
+        """No credentials is an answer, not a network error: no second attempt."""
+        session = self.fake_session(credentials=None)
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session) as make_session,
+            patch(f"{self.MODULE}.time.sleep") as sleep,
+            self.assertLogs(self.MODULE, level="WARNING"),
+        ):
+            self.assertFalse(aws_credentials_work())
+        self.assertEqual(make_session.call_count, 1)
+        sleep.assert_not_called()
+
+    def test_unreachable_proxy_is_retried(self):
+        """Issue #1149: STS through an egress proxy that doesn't listen yet, then does, answers True."""
+        proxy_error = ProxyConnectionError(proxy_url="http://proxy:4750", error="connection refused")
+        failing = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"), sts_error=proxy_error)
+        working = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"))
+        with (
+            patch(f"{self.MODULE}.boto3.Session", side_effect=[failing, working]) as make_session,
+            patch(f"{self.MODULE}.time.sleep") as sleep,
+            patch(f"{self.MODULE}.is_first_worker", return_value=True),
+            self.assertLogs(self.MODULE, level="INFO") as captured,
+        ):
+            self.assertTrue(aws_credentials_work())
+        self.assertEqual(make_session.call_count, 2)
+        sleep.assert_called_once_with(AWS_UNREACHABLE_RETRY_DELAYS[0])
+        messages = [record.getMessage() for record in captured.records]
+        self.assertIn("ProxyConnectionError", messages[0])
+        self.assertIn("attempt 1 of", messages[0])
+        self.assertNotIn("proxy:4750", messages[0])
+        self.assertIn("AWS is configured", messages[-1])
+
+    def test_network_errors_are_retried(self):
+        """Every kind of network error is retried, EndpointConnectionError included, which is no rejection."""
+        errors = [
+            EndpointConnectionError(endpoint_url="https://sts.amazonaws.com"),
+            ConnectTimeoutError(endpoint_url="https://sts.amazonaws.com"),
+            ReadTimeoutError(endpoint_url="https://sts.amazonaws.com"),
+        ]
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                failing = self.fake_session(credentials=Mock(method="shared-credentials-file"), sts_error=error)
+                working = self.fake_session(credentials=Mock(method="shared-credentials-file"))
+                with (
+                    patch(f"{self.MODULE}.boto3.Session", side_effect=[failing, working]),
+                    patch(f"{self.MODULE}.time.sleep") as sleep,
+                    patch(f"{self.MODULE}.logger"),
+                ):
+                    self.assertTrue(aws_credentials_work())
+                sleep.assert_called_once_with(AWS_UNREACHABLE_RETRY_DELAYS[0])
+
+    def test_unreachable_after_every_attempt_raises(self):
+        """AWS that stays unreachable raises, after one attempt per delay and one more."""
+        error = ProxyConnectionError(proxy_url="http://proxy:4750", error="connection refused")
+        session = self.fake_session(credentials=Mock(method="assume-role-with-web-identity"), sts_error=error)
+        with (
+            patch(f"{self.MODULE}.boto3.Session", return_value=session) as make_session,
+            patch(f"{self.MODULE}.time.sleep") as sleep,
+            patch(f"{self.MODULE}.logger"),
+        ):
+            with self.assertRaises(SmarterAwsUnreachableError) as raised:
+                aws_credentials_work()
+        attempts = len(AWS_UNREACHABLE_RETRY_DELAYS) + 1
+        self.assertEqual(make_session.call_count, attempts)
+        delays = [call.args[0] for call in sleep.call_args_list]
+        self.assertEqual(delays, list(AWS_UNREACHABLE_RETRY_DELAYS))
+        self.assertIn("ProxyConnectionError", str(raised.exception))
+        self.assertNotIn("proxy:4750", str(raised.exception))
+
+    def test_unreachable_aws_stops_a_deployed_pod(self):
+        """A deployed pod that uses AWS doesn't start without it, so that Kubernetes restarts it."""
+        unreachable = SmarterAwsUnreachableError("unreachable")
+        for kind in ("api", "worker", "worker-infrastructure", "job-init"):
+            with (
+                self.subTest(kind=kind),
+                patch(f"{self.MODULE}.aws_credentials_work", side_effect=unreachable),
+                patch.object(Settings, "environment_is_local", new_callable=PropertyMock, return_value=False),
+            ):
+                with self.assertRaises(SmarterAwsUnreachableError):
+                    Settings(service_type=kind)
+
+    def test_unreachable_aws_is_not_configured_elsewhere(self):
+        """Locally, or in a process of no known kind, unreachable AWS is not configured, and the settings start."""
+        unreachable = SmarterAwsUnreachableError("unreachable")
+        cases = [
+            ("local api", True, "api"),
+            ("deployed, no kind", False, ""),
+        ]
+        for label, is_local, kind in cases:
+            with (
+                self.subTest(case=label),
+                patch(f"{self.MODULE}.aws_credentials_work", side_effect=unreachable),
+                patch.object(Settings, "environment_is_local", new_callable=PropertyMock, return_value=is_local),
+                patch("builtins.print"),
+                self.assertLogs(self.MODULE, level="WARNING"),
+            ):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.aws_is_configured)
+
+    def test_pods_without_aws_never_find_it_fatal(self):
+        """Celery Beat has no AWS by design: unreachable AWS is never fatal there."""
+        with patch.object(Settings, "environment_is_local", new_callable=PropertyMock, return_value=False):
+            settings = Settings(service_type="beat")
+            self.assertFalse(settings.aws_unreachable_is_fatal())
 
     def test_missing_profile_is_reported_not_raised(self):
         """AWS_PROFILE without ~/.aws makes boto3.Session() raise: the settings must still start."""
@@ -635,6 +803,23 @@ class TestAwsCredentialsWork(SmarterTestBase):
             with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
                 settings = Settings(service_type=kind)
                 self.assertFalse(settings.sends_email)
+
+    def test_pods_that_connect_to_the_platform_database(self):
+        """The kinds in SmarterKubernetesPodKinds.platform_database_users, and a process of no known kind, connect to it."""
+        for kind in ("api", "worker", "worker-infrastructure", "beat", "job-init", "job-migrate", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.connects_to_platform_database)
+
+    def test_pods_that_do_not_connect_to_the_platform_database(self):
+        """The backup Job and the bastion hold no credentials for the platform's database user (#1169)."""
+        for kind in ("job-backup", "bastion"):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.connects_to_platform_database)
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.connects_to_platform_database)
 
     def test_restricted_workers_send_no_email(self):
         """The restricted workers send no email (ADR-038)."""

@@ -17,13 +17,21 @@ ifeq ("$(wildcard .env)","")
     $(shell cp .env.example .env)
     $(shell echo "SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
 endif
+# the keys that encrypt tool calls in Redis (issue #1293), added to a .env that lacks them: the app and the
+# tool worker share one, the app and the Extension worker the other.
+ifeq ($(shell grep -E '^SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS=.' .env | grep -v SET-ME),)
+    $(shell printf '\nSMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS=%s\n' "$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
+endif
+ifeq ($(shell grep -E '^SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS=.' .env | grep -v SET-ME),)
+    $(shell printf '\nSMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS=%s\n' "$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
+endif
 include .env
 
 # Smarter Chat, the React app of the LLMClient prompt workbench, is a package of the React
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract resource-diagrams-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -408,6 +416,17 @@ PIP_AUDIT_IGNORE += PYSEC-2026-217
 #   only OIDC backend, LinkedinOpenIdConnect, is off by default, and replaces the base class's
 #   validate_claims(), nonce check included. Held below 6 by in/constraints.in.
 PIP_AUDIT_IGNORE += CVE-2026-115910
+#   orjson 3.13.0: key substitution by hash collision in loads() (4403), heap overflows in
+#   dumps() of compact lists and nested arrays (4404, 4406), and a use-after-free in loads() of
+#   a released memoryview (4405). Unlike the others above, these DO reach Smarter: Pinecone's
+#   client serializes every vectorstore request body, user documents' text and metadata, with
+#   orjson.dumps, and langsmith and langgraph-sdk use it too. Smarter itself never imports it.
+#   Ignored only because no fixed release exists (every version since 3.10.6 is affected).
+#   Remove these four lines, and bump orjson in the lockfiles, as soon as orjson ships a fix.
+PIP_AUDIT_IGNORE += PYSEC-2026-4403
+PIP_AUDIT_IGNORE += PYSEC-2026-4404
+PIP_AUDIT_IGNORE += PYSEC-2026-4405
+PIP_AUDIT_IGNORE += PYSEC-2026-4406
 python-audit: ## Fail when a Python lockfile pins a release with a known vulnerability
 	pip install --quiet "pip-audit==$(PIP_AUDIT_VERSION)"
 	set -e; for lockfile in $(PIP_AUDIT_LOCKFILES); do \
@@ -488,6 +507,66 @@ llmtool-list-contract: ## Regenerate the LLMTool list Extensions tab contract sc
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_extension_list_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(LLMTOOL_LIST_CONTRACT_SCHEMA) smarter/$(LLMTOOL_LIST_CONTRACT_SCHEMA)
 
+# Regenerate the web console's API key manager api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it into @smarter/common with its make contracts.
+API_KEYS_CONTRACT_SCHEMA := smarter/lib/drf/api/web/api-keys.schema.json
+api-keys-contract: ## Regenerate the API key manager api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_api_keys_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(API_KEYS_CONTRACT_SCHEMA) smarter/$(API_KEYS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's Proxy usage api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it into @smarter/proxy-list with its make contracts.
+PROXY_USAGE_CONTRACT_SCHEMA := smarter/apps/proxy/api/web/reports/proxy-usage.schema.json
+proxy-usage-contract: ## Regenerate the Proxy usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_proxy_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(PROXY_USAGE_CONTRACT_SCHEMA) smarter/$(PROXY_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's Provider usage api contract from its Pydantic models, in the smarter-api
+# container. smarter-console copies it with its make contracts.
+PROVIDER_USAGE_CONTRACT_SCHEMA := smarter/apps/provider/api/web/reports/provider-usage.schema.json
+provider-usage-contract: ## Regenerate the Provider usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_provider_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA) smarter/$(PROVIDER_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's account reports api contract (the user list, a user's detail, the account summary
+# and an account's detail) from its Pydantic models, in the smarter-api container. smarter-console copies it with its
+# make contracts.
+ACCOUNT_REPORTS_CONTRACT_SCHEMA := smarter/apps/account/api/web/reports/account-reports.schema.json
+account-reports-contract: ## Regenerate the account reports api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_account_reports_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(ACCOUNT_REPORTS_CONTRACT_SCHEMA) smarter/$(ACCOUNT_REPORTS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's guardrail reports api contract (the Reports page's summary, detail and events of
+# guardrails) from its Pydantic models, in the smarter-api container. smarter-console copies it with its
+# make contracts.
+GUARDRAIL_REPORTS_CONTRACT_SCHEMA := smarter/apps/guardrail/api/web/reports/guardrail-reports.schema.json
+guardrail-reports-contract: ## Regenerate the guardrail reports api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_guardrail_reports_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(GUARDRAIL_REPORTS_CONTRACT_SCHEMA) smarter/$(GUARDRAIL_REPORTS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's LLMHost reports api contract (the Reports page's LLMHosts report) from its Pydantic
+# models, in the smarter-api container. smarter-console copies it with its make contracts.
+LLMHOST_REPORTS_CONTRACT_SCHEMA := smarter/apps/llmhost/api/web/reports/llmhost-reports.schema.json
+llmhost-reports-contract: ## Regenerate the LLMHost reports api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_llmhost_reports_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(LLMHOST_REPORTS_CONTRACT_SCHEMA) smarter/$(LLMHOST_REPORTS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's resource usage api contract (the usage reports of LLMClients, API keys,
+# CustomDomains, Extensions, LLM tools, MCPClients, Vectorsearches and Vectorstores) from its Pydantic models, in the smarter-api
+# container. smarter-console copies it with its make contracts.
+RESOURCE_USAGE_CONTRACT_SCHEMA := smarter/lib/reports/engine/resource-usage.schema.json
+resource-usage-contract: ## Regenerate the resource usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_resource_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(RESOURCE_USAGE_CONTRACT_SCHEMA) smarter/$(RESOURCE_USAGE_CONTRACT_SCHEMA)
+
+# Regenerate the web console's cli usage api contract (the usage reports of the Smarter cli's commands) from its
+# Pydantic models, in the smarter-api container. smarter-console copies it with its make contracts.
+CLI_USAGE_CONTRACT_SCHEMA := smarter/apps/api/web/cli/reports/cli-usage.schema.json
+
+cli-usage-contract: ## Regenerate the cli usage api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_cli_usage_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(CLI_USAGE_CONTRACT_SCHEMA) smarter/$(CLI_USAGE_CONTRACT_SCHEMA)
+
 # Regenerate the LLMClient deployment page's contract from its Pydantic models, in the smarter-api
 # container. smarter-console copies it into @smarter/llmclient-deployment with its make contracts.
 LLMCLIENT_DEPLOYMENT_CONTRACT_SCHEMA := smarter/apps/llmclient/views/llmclient-deployment.schema.json
@@ -502,6 +581,13 @@ LLMCLIENT_ARCHITECTURE_CONTRACT_SCHEMA := smarter/apps/prompt/views/detailviews/
 llmclient-architecture-contract: ## Regenerate the workbench Architecture tab contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_llmclient_architecture_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(LLMCLIENT_ARCHITECTURE_CONTRACT_SCHEMA) smarter/$(LLMCLIENT_ARCHITECTURE_CONTRACT_SCHEMA)
+
+# Regenerate the contract of the web console's diagrams of a resource from its Pydantic models, in the
+# smarter-api container. smarter-console copies it into @smarter/common with its make contracts.
+RESOURCE_DIAGRAMS_CONTRACT_SCHEMA := smarter/apps/dashboard/diagrams/resource-diagrams.schema.json
+resource-diagrams-contract: ## Regenerate the resource diagrams contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_resource_diagrams_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(RESOURCE_DIAGRAMS_CONTRACT_SCHEMA) smarter/$(RESOURCE_DIAGRAMS_CONTRACT_SCHEMA)
 
 # Regenerate the web console session's contract, GET /api/web/session/, from its Pydantic models, in the
 # smarter-api container. smarter-console copies it into @smarter/console with its make contracts.

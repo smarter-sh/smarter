@@ -96,7 +96,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 5
      - 45
      - **Lecture 3: Infrastructure.** Fixed and variable costs of running an AI platform. The
-       baseline cost of a Kubernetes cluster (about $350 USD a month for Smarter), the marginal
+       baseline cost of a Kubernetes cluster (about $450 USD a month for Smarter), the marginal
        cost per user, and economies of scale. Self-hosting a model versus paying per token.
    * - 6
      - 45

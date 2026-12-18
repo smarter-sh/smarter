@@ -50,6 +50,7 @@ class TestSAMProxySpec(unittest.TestCase):
         self.assertIsNone(model.baseUrl)
         self.assertEqual((model.auth.header, model.auth.scheme), ("Authorization", "Bearer"))
         self.assertEqual((model.headers, model.allowedPaths, model.timeout, model.isActive), ({}, [], 120, True))
+        self.assertTrue(model.journalBodies)
 
     def test_unknown_field(self):
         """Test that unknown fields are refused, to catch typos."""

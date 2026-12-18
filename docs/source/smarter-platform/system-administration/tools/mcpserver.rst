@@ -52,11 +52,61 @@ Every endpoint is stateless: it answers every POST with ``application/json``, is
 platform's pods can answer any request. It speaks the ``initialize`` handshake of protocol versions
 2024-11-05 through 2025-11-25, and accepts batches of up to 20 messages.
 
-Each client IP address may send at most ``SMARTER_APP_MCPSERVER_RATE_LIMIT`` requests a minute, to all
-of the endpoints together, 1200 by default, and is answered ``429 Too Many Requests``, with a
-``Retry-After`` header, beyond that. The platform's own MCPClients count too: they connect from the
-platform's egress addresses, and each tool call is about three requests, so a busy platform may need
-a higher limit. ``0`` disables it. See :mod:`smarter.apps.mcpserver.protocol.ratelimit`.
+.. _mcpserver-rate-limits:
+
+Rate Limits
+~~~~~~~~~~~
+
+Each request counts against one client, its *bucket*, for all of the endpoints together:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 30 25
+
+   * - Request
+     - Bucket
+     - Requests a minute
+   * - With a valid staff api key
+     - The key
+     - ``SMARTER_APP_MCPSERVER_RATE_LIMIT_KEY``, 1200
+   * - From one of the platform's own MCPClients, for the user who is chatting
+     - The user
+     - The same
+   * - From the platform, for nobody in particular, e.g. the hourly refresh of its MCPClients' catalogs
+     - One bucket, the platform's
+     - The same
+   * - Any other, from a public address
+     - The client's IP address
+     - ``SMARTER_APP_MCPSERVER_RATE_LIMIT``, 1200
+   * - Any other, whose address can't be determined
+     - One bucket, which all of them share
+     - ``SMARTER_APP_MCPSERVER_RATE_LIMIT_UNKNOWN``, 300
+
+So a client with a credential never uses up its address's budget, and the platform's own MCPClients,
+which connect from its few egress addresses, don't share one: the platform signs their requests to
+both endpoints, and the endpoints count them against the user who is chatting. A GitHub token, which
+the public endpoint accepts, makes no bucket of its own, because Smarter can't check it without
+calling GitHub. A request to the staff-only endpoint without a credential counts against its address.
+
+Each bucket may also send at most ``SMARTER_APP_MCPSERVER_RATE_LIMIT_TOOL_CALLS`` ``tools/call``
+messages a minute, 120 by default, because a tool call costs far more than listing the tools. Each
+call in a batch counts. A client that has used them up may still list the tools and ping.
+
+A request beyond either limit is answered ``429 Too Many Requests``, with a ``Retry-After`` header,
+until the minute ends. Every response that a bucket counted carries the `RateLimit header fields
+<https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/>`__, so that a well-behaved
+client can slow down before it is refused: each limit's quota ``q`` and window ``w``, and what is
+available of it, ``a``, for the next ``w`` seconds.
+
+.. code-block:: text
+
+    RateLimit-Policy: "requests";q=1200;w=60, "tool-calls";q=120;w=60
+    RateLimit: "requests";a=1134;w=27, "tool-calls";a=118;w=27
+
+The staff-only endpoint's ``401 Unauthorized`` and ``403 Forbidden`` carry no such fields, so that
+a caller who isn't one of the platform's staff learns nothing about anyone's traffic. ``0`` turns a
+limit off. The counts are kept in Redis, so every pod shares them, under an HMAC of the address or
+key, which is never stored or logged as it is. See :mod:`smarter.apps.mcpserver.protocol.ratelimit`.
 
 To try it, list the public tools of one repository with curl:
 
@@ -368,7 +418,7 @@ Staff-Only Tools
 The staff-only tools give the platform's staff, and the AI agents they work with, such as Claude
 Code, what they need to answer help desk questions like "my login isn't working", "why is Smarter
 slow right now?", "my prompt says there was a system error" or "is there something wrong with EKS
-right now?": the platform's health now, its pod logs, for the last 72 hours, and the state of one
+right now?": the platform's health now, its pod logs, for the last six months, and the state of one
 user's account.
 
 Their data is not public, so the staff-only endpoint, ``/api/v1/mcp/smarter-operations/``, serves
@@ -452,7 +502,7 @@ The components are ``smarter`` (the web app and api), ``smarter-worker`` and
 ``smarter-worker-infrastructure`` (the Celery workers), ``smarter-beat`` (the scheduler) and
 ``mariadb``. The logs come from Loki, which the Helm chart runs in the platform's namespace, and
 Grafana Alloy redacts email addresses, IP addresses, tokens, api keys and passwords before a line is
-stored. See :doc:`../../../smarter-framework/smarter-on-kubernetes/operations`. A failed sign-in is logged
+stored. See :doc:`/smarter-platform/system-administration/operations/operating-at-scale`. A failed sign-in is logged
 with a keyed hash of the email address, not the address: see
 :py:mod:`smarter.apps.account.auth.login_audit`.
 
@@ -475,6 +525,14 @@ A request without a valid, active key or signed header is answered ``401 Unautho
 whose user is not one of the platform's staff ``403 Forbidden``, before the endpoint reads it. See
 :mod:`smarter.apps.mcpserver.protocol.auth`. Only staff users can have api keys, but a user may stop
 being staff after their key was created.
+
+The endpoint can also be limited to the networks that the platform's staff work from, such as an
+office or a VPN, with ``SMARTER_APP_MCPSERVER_OPERATIONS_ALLOWED_CIDRS``: a comma-separated list of
+CIDR ranges, IPv4 or IPv6, e.g. ``203.0.113.0/24,2001:db8::/32``. Empty, the default, allows every
+address. A request with an api key from any other address is answered ``403 Forbidden`` before the
+key is read. Requests that the platform signed itself, for Smarter Sysadmin, come from the platform,
+not from the staff member's network, and aren't limited. The address is read as for a key's own
+:ref:`allowed networks <api-key-allowed-networks>`, which a staff member's key may also have.
 
 To connect Claude Code, create an api key for your staff user in the web console, then add the
 staff-only endpoint:

@@ -92,6 +92,28 @@ class TestSwitchIsActive(SmarterTestBase):
 IS_ACTIVE = "smarter.lib.django.waffle.is_active"
 
 
+class TestPodsWithoutThePlatformDatabase(SmarterTestBase):
+    """A pod that doesn't connect to the platform's database reads no switch from it (issue #1169)."""
+
+    def setUp(self):
+        super().setUp()
+        clear_switch_cache()
+        self.addCleanup(clear_switch_cache)
+
+    def test_every_switch_is_off_without_a_connection(self):
+        """The backup Job's email container has no credentials for the database: every login would be refused."""
+        settings = MagicMock(connects_to_platform_database=False)
+        with (
+            patch("smarter.common.conf.smarter_settings", settings),
+            patch(f"{IS_ACTIVE}.is_database_ready") as database_ready,
+        ):
+            for switch in SmarterWaffleSwitches().all:
+                self.assertFalse(switch_is_active(switch))
+        database_ready.assert_not_called()
+        for switch in SmarterWaffleSwitches().all:
+            self.assertIsNone(cached_switch_state(switch))
+
+
 class TestMissingSwitch(SmarterTestBase):
     """
     A switch that is checked before it exists is created with its Smarter default, rather than with.

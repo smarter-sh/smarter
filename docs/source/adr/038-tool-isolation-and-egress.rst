@@ -6,7 +6,8 @@ Status
 Accepted. Phases 1 and 2 are implemented, and smarter-sh's deploy runs the tool worker. Phase 0's
 inventory of the code is done; its inventory of live traffic waits for phase 4's proxy. Phase 3 is in
 progress (issue #1084): each credential says which kinds of pod hold it, and pods report the ones they
-hold but don't use. Phase 4 is in progress (issue #1085): the chart deploys the proxy in report mode.
+hold but don't use. Phase 4 is in progress (issue #1085): the chart deploys the proxy in report mode,
+and decision 1 is implemented: a custom Provider's endpoint is called through the tool worker.
 
 Context
 -------
@@ -60,8 +61,8 @@ Three parts, each useful by itself.
      steal except the one call's credentials, which the call was going to send to that host anyway.
    - The settings enforce it. In a worker without a database, the tool worker and the Extension worker,
      ``Settings.check_restricted_worker_credentials()`` refuses to start if the environment gives it any
-     credential but its own Redis user's password. A credential is any ``SecretStr`` setting, so a new
-     one is covered without being listed, and the one exception is marked on its field
+     credential but its own Redis user's password and its own queue's tool-call keys. A credential is any ``SecretStr`` setting, so a new
+     one is covered without being listed, and the exceptions are marked on their fields
      (:mod:`smarter.common.conf.credentials`). A deployment that passed the worker the platform's whole
      environment would fail at once, rather than run with every key in reach. docker-compose gives both
      workers only the settings that the Helm chart does, never ``.env``, so local development is isolated
@@ -90,7 +91,8 @@ Three parts, each useful by itself.
                                          groups, the Kubernetes Role (ingresses, certificates,
                                          Secrets)
    ``smarter-beat``                      database, Redis
-   ``smarter-worker-tools``              Redis only; each call brings its own credentials
+   ``smarter-worker-tools``              Redis and its queue's tool-call keys; each call brings
+                                         its own credentials
    Jobs (init, migrate)                  database (administrator), and what
                                          ``initialize_platform`` uses
    ===================================== =========================================================
@@ -239,10 +241,10 @@ Phase 0, inventory
 
    .. image:: ../_static/adr-038/egress.svg
       :alt: For each process, the services in the cluster it reaches, the fixed hosts on the internet,
-            which seed phase 4's allowlist, and the hosts that a manifest author chooses. The app still reaches
-            custom LLM endpoints outside the tool worker, and the default worker the providers' and LLM
-            prices' pages; MCPClient catalogs and vectorstores go through it (#1081). The tool worker reaches
-            every host a tool call chooses.
+            which seed phase 4's allowlist, and the hosts that a manifest author chooses. Custom Providers'
+            endpoints and pages (#1085), MCPClient catalogs and vectorstores (#1081) go through the tool
+            worker; the default worker still reaches the LLM prices' pages. The tool worker reaches every
+            host a tool call chooses.
 
    **Which hosts each process contacts.** The fixed hosts, the seed of phase 4's allowlist:
 
@@ -274,9 +276,18 @@ Phase 0, inventory
      cluster's private network. Every operation of a managed database now goes through the runner, as
      the ``vectorstore`` kind (#1081), with the vectors embedded in the app, and the executor refuses a
      private address; the tool worker's network policy opens Qdrant Cloud's port, 6333.
-   - **An LLMClient's or LLMHost's custom endpoint**, as part 3 says.
-   - **A provider's website, terms and docs urls** (``provider.verification``), and an LLM price's
-     ``source_url`` (``llm_price_checker``): the worker.
+   - **A custom Provider's endpoint**, as part 3 says. An LLMClient has no endpoint of its own: it
+     names a Provider, whose ``base_url`` a superuser may set to any host, and a Proxy, which any account
+     may apply, may name a base url of its own. The app, and the
+     worker that verifies models, called it with the OpenAI SDK, LangChain and httpx, for chats,
+     guardrails, embeddings, model checks and Proxies. Every one of those clients now uses
+     ``smarter.apps.provider.egress.ProviderTransport``, which calls a built-in Provider's host
+     (``BUILTIN_PROVIDER_HOSTS``) or an LLMHost's from the process, and sends any other host through the
+     runner, as an ``http`` call that carries the request's bytes and the Provider's key (#1085). An
+     LLMHost's endpoint is in the cluster, which the tool worker can't reach; the platform created it.
+     A response through the tool worker comes back whole, so a Proxy's stream arrives as one chunk.
+   - **A provider's website, terms and docs urls** (``provider.verification``): the worker, now through
+     the runner (#1085). An LLM price's ``source_url`` (``llm_price_checker``): still the worker.
    - ``PluginDataApi.execute_request()`` still calls ``requests.get()`` itself, outside the runner.
      Nothing calls it, or the ``test()`` and ``sanitized_return_data()`` that wrap it, so they can be
      deleted. ``smarter.apps.api.utils.apply_manifest()``, which posts a manifest to the platform's
@@ -313,8 +324,8 @@ Phase 1, the boundary (smarter)
    failure to connect is a ``failure``, and a query the database rejects is ``is_error``, so the app can
    still tell them apart. The SSH tunnel, which was broken, now works, and pins the SSH server's host key
    to ``sshKnownHosts`` instead of writing an unknown key to the database mid-connection, which a worker
-   couldn't do. Extensions are the ``extension`` kind: ``ExtensionToolCall`` carries the validated
-   arguments, the settings with their secrets decrypted, the Extension's switches, read from waffle in
+   couldn't do. Extensions are the ``extension`` kind: ``ExtensionToolCall`` carries the LLM's
+   arguments, which the Extension's own model checks where the tool runs, the settings with their secrets decrypted, the Extension's switches, read from waffle in
    the app, and who called, as plain identifiers (``ExtensionCaller``: account number, user id,
    LLMClient name), which replace the ``account``, ``user_profile`` and ``llmclient`` database objects
    that an Extension's context used to hold. ``execute_extension_call()`` runs the tool in its thread,
@@ -355,19 +366,43 @@ Phase 2, the tool worker (smarter, Helm chart)
    port, DNS, and the internet on 443, 80 and 3306, but no private or link-local address: not the app,
    the other pods, the EKS api or the instance metadata service.
 
-   What remains: the call's arguments, with its credentials, sit in Redis until the worker takes the
-   task, as they did in the app's memory. Redis is reachable only from the namespace's pods. Encrypting
-   the arguments to a key that only the tool worker holds would close that, at the cost of a key to
-   manage. MariaDB's port stays open to the worker for SQL plugins whose connection is the platform's
+   The call's arguments, with its credentials, wait in Redis until the worker takes the task. So the
+   app encrypts each call with a Fernet key of its own, and stores that key in Redis, encrypted with a
+   Fernet key of the queue's, for as long as the app waits (issues #1293, #1304). The task carries only
+   the encrypted call and its id. The worker claims the call's key with ``GETDEL``, which removes it,
+   and encrypts the call's result with it, so that only the app, which kept the key, reads the result.
+   The tools queue and the Extensions queue each have their own key,
+   ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS`` and ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``.
+   The app and the platform's workers hold both. Each restricted worker holds only its own, and refuses to
+   start without it. A copy of Redis's data, or a pod that can read Redis but holds neither key, sees
+   only the task's name, the kind of call and its label. Neither key protects data at rest: a call
+   lives in Redis for seconds, so a new key fails only the calls in flight, and the setting takes the
+   new key and the old one, separated by a comma, for a rotation without even that.
+   smarter-infrastructure generates both keys, once per installation. MariaDB's port stays open to the worker for SQL plugins whose connection is the platform's
    own MariaDB, such as Stackademy's; the worker has no credential for it but the call's. Code running
    in the tool worker, an Extension's included, held the broker's and the cache's Redis url, so it could
    reach the cache, the sessions and the other workers' queues. The tool worker is now Redis's ``tools``
-   user, which reaches only its own queue, its results and a few cache keys (ADR-030, rule 8). It can
-   still read the other calls waiting on its own queue. Extensions' calls, the third-party code, run apart,
-   in the Extension worker, ``smarter-worker-extensions`` (#1077): on their own queue, each call in a
-   process of its own (``--max-tasks-per-child=1``), and as the Redis user ``extensions``, which can't read
-   the tools queue. An Extension can still read the other Extensions' calls waiting on its own queue, and
-   any tool call's result.
+   user, which reaches only its own queue, its results and a few cache keys (ADR-030, rule 8).
+   Extensions' calls, the third-party code, run apart, in the Extension worker,
+   ``smarter-worker-extensions`` (#1077): on their own queue, each call in a process of its own
+   (``--max-tasks-per-child=1``), and as the Redis user ``extensions``, which can't read the tools queue.
+
+   A worker holds its queue's key, so code that takes it over could once read every call waiting on that
+   queue. Now each call waiting there is sealed with a key of its own, which the worker's Redis user may
+   only claim: its ACL grants ``GETDEL`` on ``tool_call_key:<its queue>:*`` and no other command on those
+   keys, and it can't list keys. Code that claims another call's key reads that call, but the call then
+   fails in its worker, which finds the key gone, and the worker and the app both log a WARNING with
+   the call's id. Stealing a call therefore breaks it rather than reading it quietly. An Extension lives
+   for its own call alone, so it would have to guess another call's id, a random UUID, while that call
+   waits. What remains is that race, which a stolen call always shows in the log.
+
+   Running the calls in the worker was not enough, because the app still imported each Extension to read its
+   tools' definitions, and ran its lifecycle hooks, with every credential in reach. The app no longer does
+   either. The ``extension_inspection`` kind has the Extension worker import the code and return the
+   definitions, which the app checks and saves with the installed version, and the hooks are gone. An
+   Extension's manifests, which are applied as the platform's administrator, may create only plugins,
+   connections and Secrets, refer only to those that it ships, and never change another resource. Where
+   there is no worker, only Official Extensions run, in the app.
 
 Phase 3, credentials by workload (Helm chart, smarter-infrastructure)
    A ServiceAccount, IAM role and Secret per workload, from the phase 0 table. The Kubernetes Role
@@ -454,17 +489,31 @@ Phase 4, the egress proxy (Helm chart, smarter-infrastructure)
    action, so ``NO_PROXY`` sends the cluster's services, its api and the metadata service around it.
    :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy` describes it.
 
-   Stage 2's allowlists are per workload, and Smokescreen tells its clients apart only by their TLS
-   client certificates. Either the pods present one, or each kind of pod gets a proxy of its own. The
-   week of stage 1's log decides how much the lists differ, and so which.
+   The way around the proxy closes with ``close_direct_egress`` in smarter-infrastructure, which removes
+   the internet rules from the platform's pods' network policy. It doesn't depend on stage 2. A
+   SqlConnection's connection test runs in the tool worker, like its queries, so that nothing in the app
+   connects to an outside database.
+
+   Stage 2 enforces one allowlist, which every proxied pod shares. Decided after nine days of stage 1's
+   log (17,796 decisions, December 2026): every host that the platform needs is on the list, so
+   enforcing it now stops a stolen credential's way out to any other host. The lists do differ:
+   ``smarter-worker-infrastructure`` contacts only AWS's endpoints, while the app also calls the LLM
+   providers. An allowlist per workload would therefore narrow it further, but Smokescreen tells its
+   clients apart only by their TLS client certificates, so either the pods present one, or each kind of
+   pod gets a proxy of its own. That is a later step, and enforcing doesn't wait for it.
 
 Decisions for the maintainers
 -----------------------------
 1. Custom LLM endpoints: through the tool worker, or added to the allowlist when a manifest is applied.
    Decided: through the tool worker. An LLMClient's or LLMHost's custom endpoint is a host that a manifest
    author chooses, like every other one that #1081 moved behind the runner, so the app's allowlist stays
-   fixed: the built-in providers only.
+   fixed: the built-in providers only. Implemented (#1085): a Provider's ``base_url`` is the endpoint, and
+   ``smarter.apps.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
+   in-cluster endpoint stays in the app.
 2. Email: SES's HTTPS api, closing 587, or 587 to SES only. Decided: SES's HTTPS api, through the proxy,
-   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes.
+   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes. Implemented (#1085):
+   ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses``, which the Helm chart sets, sends with
+   :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`; SMTP stays the default
+   off AWS.
 3. Whether phase 2 ships before phase 3. Decided: it did, because the tool worker contains extensions,
    the larger risk, and doesn't depend on the credential split.

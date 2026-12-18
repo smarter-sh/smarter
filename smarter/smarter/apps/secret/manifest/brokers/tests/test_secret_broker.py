@@ -205,6 +205,40 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         is_valid_response = self.validate_get(response)
         self.assertTrue(is_valid_response)
 
+    def test_get_never_returns_the_secret_value(self):
+        """Test that get() returns neither the secret's value nor its ciphertext, in its items or its titles (#1159)."""
+        secret = secret_factory(
+            user_profile=self.user_profile,
+            name=f"get_secret_{self.hash_suffix}",
+            description="a secret that get() lists",
+            value="a-value-get-must-not-return",
+        )
+        self.addCleanup(factory_secret_teardown, secret)
+
+        kwargs = {"name": secret.name}
+        response = self.broker.get(self.request, **kwargs)
+        self.assertTrue(self.validate_get(response))
+
+        response_json = json.loads(response.content.decode("utf-8"))
+        data = response_json["data"]["data"]
+        items = data["items"]
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual(item["name"], secret.name)
+        self.assertNotIn("encryptedValue", item)
+        self.assertNotIn("value", item)
+
+        title_names = []
+        for title in data["titles"]:
+            title_names.append(title["name"])
+        self.assertIn("name", title_names)
+        self.assertNotIn("encryptedValue", title_names)
+
+        response_text = response.content.decode("utf-8")
+        self.assertNotIn("a-value-get-must-not-return", response_text)
+        encrypted_value = bytes(secret.encrypted_value).decode("utf-8")
+        self.assertNotIn(encrypted_value, response_text)
+
     def test_apply(self):
         """
         Test apply method.

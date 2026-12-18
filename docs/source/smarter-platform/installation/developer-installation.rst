@@ -1,5 +1,3 @@
-:orphan:
-
 Developer Installation Guide
 ============================
 
@@ -79,8 +77,8 @@ Clone the repository, then initialize it:
    make init    # up to 20 minutes
 
 Any ``make`` command creates the ``.env`` file the first time it runs, if there isn't one (see
-`The .env File`_). Add your LLM provider API keys to it before ``make init``, so that the platform
-stores them as it initializes.
+`The .env File`_). Write your LLM provider API keys into the ``bootstrap-secrets/`` folder, as that
+section describes, before ``make init``, so that the platform stores them as it initializes.
 
 ``make init`` runs these steps, each of which is also a ``make`` command of its own:
 

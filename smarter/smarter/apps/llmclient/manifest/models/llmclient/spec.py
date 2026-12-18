@@ -243,8 +243,9 @@ class SAMLLMClientSpec(AbstractSAMSpecBase):
     )
     plugins: Optional[List[str]] = Field(
         None,
-        description=f"{class_identifier}.searchTerms[list]. Optional. The Plugins to add to the "
-        f"{MANIFEST_KIND}. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
+        description=f"{class_identifier}.plugins[list]. Optional. The names of existing plugins (Plugin, ApiPlugin, "
+        f"SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the {MANIFEST_KIND} offers the LLM. "
+        "Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
     )
     extensions: Optional[List[str]] = Field(
         None,

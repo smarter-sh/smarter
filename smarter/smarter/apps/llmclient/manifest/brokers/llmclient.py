@@ -1454,7 +1454,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         # where they are used.
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
-        from smarter.apps.llmclient.models import LLMClientCustomDomain
+        from smarter.apps.customdomain.models import CustomDomain
         from smarter.apps.provider.manifest.brokers.provider import SAMProviderBroker
 
         def linked(link_model, field: str):
@@ -1473,7 +1473,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             # custom_domain_id is the column of the custom_domain foreign key, which Django adds at runtime.
             (
                 SAMKinds.CUSTOM_DOMAIN.value,
-                rows_with_pk(LLMClientCustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
+                rows_with_pk(CustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
             ),
             (SAMKinds.AUTH_TOKEN.value, SmarterAuthToken.objects.filter(pk__in=linked(LLMClientAPIKey, "api_key_id"))),
         ]
@@ -1599,13 +1599,14 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an empty logs response: LLMClient logs are not implemented.
+        LLMClient logs are not implemented, which the api answers with a 501.
+
+        An empty successful response would read as "no logs yet", so a client could not tell the two apart.
 
         :param request: The HTTP request.
         :param args: Positional arguments (unused).
         :param kwargs: Keyword arguments (unused).
-        :returns: A successful response whose data is an empty dict.
+        :raises SAMBrokerNotImplementedError: always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
-        data: SmarterDictType = {}
-        return self.json_response_ok(command=command, data=data)
+        raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

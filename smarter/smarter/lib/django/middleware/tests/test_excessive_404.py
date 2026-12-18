@@ -111,10 +111,24 @@ class TestSmarterBlockExcessive404Middleware(SmarterTestBase):
     def test_log_sampling(self):
         middleware = SmarterBlockExcessive404Middleware(lambda request: HttpResponseNotFound())
         with patch(f"{MODULE}.logger") as logger:
-            middleware.log_404_event(self.request(), self.ip, blocked_count=1)
+            middleware.log_404_event(self.request(), blocked_count=1)
             logger.debug.assert_not_called()
-            middleware.log_404_event(self.request(), self.ip, blocked_count=middleware.LOG_SAMPLE_RATE)
+            middleware.log_404_event(self.request(), blocked_count=middleware.LOG_SAMPLE_RATE)
             logger.debug.assert_called_once()
+
+    def test_log_names_the_path_not_the_client_ip(self):
+        """Neither the 403's warning nor the sampled 404 names the client's ip, which is personal data (issue #1309)."""
+        middleware = SmarterBlockExcessive404Middleware(lambda request: HttpResponseNotFound())
+        with patch(f"{MODULE}.logger") as logger:
+            middleware(self.request("/first-probe/"))
+            cache.set(self.key, SmarterBlockExcessive404Middleware.THROTTLE_LIMIT, timeout=60)
+            blocked = http_response(middleware(self.request("/one-probe-too-many/")))
+        self.assertEqual(blocked.status_code, HTTPStatus.FORBIDDEN)
+        logger.debug.assert_called_once()
+        logger.warning.assert_called_once()
+        self.assertIn("/first-probe/", logger.debug.call_args.args)
+        self.assertIn("/one-probe-too-many/", logger.warning.call_args.args)
+        self.assertNotIn(self.ip, str(logger.mock_calls))
 
     def test_async(self):
         async def get_response(request):

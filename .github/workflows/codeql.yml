@@ -42,7 +42,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-      security-events: write
+      security-events: write # uploads the CodeQL results to code scanning
     strategy:
       fail-fast: false
       matrix:

@@ -3,12 +3,14 @@
 
 import copy
 import os
+from http import HTTPStatus
 from typing import List
 
 from django.http import HttpRequest
 from pydantic_core import ValidationError
 from taggit.managers import TaggableManager, _TaggableManager
 
+from smarter.apps.api.v1.cli.views.base import http_status_for_exception
 from smarter.apps.llmtool.manifest.brokers.sql_plugin import SAMSqlPluginBroker
 from smarter.apps.llmtool.manifest.models.common import Parameter, TestValue
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
@@ -26,6 +28,7 @@ from smarter.apps.llmtool.plugin.sql import SqlPlugin
 from smarter.apps.llmtool.signals import plugin_updated
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
+    SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
 )
 from smarter.lib.manifest.parsing import parse_manifest
@@ -297,6 +300,28 @@ class TestSmarterSqlPluginBroker(PluginBrokerEdgeCasesMixin, TestSmarterPluginBr
         self.assertEqual(manifest.spec.prompt.systemRole, plugin_prompt.system_role)
         self.assertEqual(manifest.spec.prompt.model, plugin_prompt.model)
         self.assertEqual(manifest.spec.prompt.temperature, plugin_prompt.temperature)
+
+    def test_apply_missing_connection_is_not_found(self):
+        """
+        Test that a spec.connection that doesn't exist is the manifest's mistake: 404, and nothing is written.
+
+        Apply() used to answer it with 500, "This is a bug" (#1187).
+        """
+        manifest = self.broker.manifest
+        assert manifest is not None
+        data = manifest.model_dump()
+        name = "sql_test_missing_connection"
+        data["metadata"]["name"] = name
+        data["spec"]["connection"] = "no_such_connection"
+        self.addCleanup(PluginMeta.objects.filter(user_profile=self.user_profile, name=name).delete)
+        broker = self.SAMBrokerClass(self.request, SAMSqlPlugin(**data))
+        with self.assertRaises(SAMBrokerNotFoundError) as context:
+            broker.apply(self.request, **self.kwargs)
+        self.assertIn("spec.connection: SqlConnection no_such_connection not found", str(context.exception))
+        status = http_status_for_exception(context.exception)
+        self.assertEqual(status, HTTPStatus.NOT_FOUND)
+        plugin_exists = PluginMeta.objects.filter(user_profile=self.user_profile, name=name).exists()
+        self.assertFalse(plugin_exists)
 
     def test_apply_updates_the_prompt_and_selector_of_an_existing_plugin(self):
         """

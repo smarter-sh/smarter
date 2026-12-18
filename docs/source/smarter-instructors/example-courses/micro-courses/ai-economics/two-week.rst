@@ -81,7 +81,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        shows safety checks as a cost too.
    * - 1
      - Lecture 3 (30 min)
-     - **Infrastructure.** Fixed and variable costs, the baseline cost of a cluster (about $350
+     - **Infrastructure.** Fixed and variable costs, the baseline cost of a cluster (about $450
        USD a month for Smarter), marginal cost per user, and self-hosting versus paying per token.
    * - 1
      - Live session 1 (90 min)

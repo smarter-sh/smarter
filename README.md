@@ -2,7 +2,7 @@
 
 ![Build Status](https://github.com/smarter-sh/smarter/actions/workflows/build.yml/badge.svg?branch=main)
 ![Test Status](https://github.com/smarter-sh/smarter/actions/workflows/test.yml/badge.svg?branch=main)
-![Deploy Status](https://github.com/smarter-sh/smarter/actions/workflows/deploy.yml/badge.svg?branch=main)
+![Deploy Status](https://github.com/smarter-sh/smarter-deploy/actions/workflows/deploy.yml/badge.svg?branch=main)
 [![Python coverage](https://img.shields.io/codecov/c/github/smarter-sh/smarter/main?flag=python&label=Python%20coverage&logo=codecov)](https://codecov.io/gh/smarter-sh/smarter?flags%5B0%5D=python)
 [![Web console coverage](https://img.shields.io/codecov/c/github/smarter-sh/smarter-console/main?flag=react&label=web%20console%20coverage&logo=codecov)](https://codecov.io/gh/smarter-sh/smarter-console)
 [![Latest Release](https://img.shields.io/github/v/release/smarter-sh/smarter?label=release)](https://github.com/smarter-sh/smarter/releases)
@@ -13,21 +13,87 @@
 [![License: GNU AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Slack](https://img.shields.io/badge/Slack-The%20Smarter%20Project-4A154B?logo=slack&logoColor=white)](https://join.slack.com/t/thesmarterproject/shared_invite/zt-4f0t6v46q-e2c5Of4hS4fBr_XwfQARCw)<br>
 
-Smarter is used as an instructional tool at [University of British Columbia](https://www.ubc.ca/)
-for teaching AI.
+**Take control of the AI already running in your organization.**
 
-The Smarter Project is an open source, cloud-native
-[platform](https://docs.smarter.sh/smarter-platform.html) and
-[developer framework](https://docs.smarter.sh/smarter-framework.html)
-for building sophisticated AI applications **without writing a single line of
-Python**. An application that searches the web, queries your databases, calls
-your APIs, uses the tools of any MCP server, and defends itself against prompt
-injection and data leaks is described in one short YAML file, and deployed with
-one command:
+Smarter is a free, open source platform that you run on your own
+infrastructure. Start with the
+[Smarter Proxy](https://docs.smarter.sh/smarter-resources/smarter-proxy.html):
+it puts OpenAI, Anthropic, Google Gemini and other providers behind one
+checkpoint, with budgets that stop spending, guardrails on every prompt and
+answer, and an audit trail. Your applications keep working as they are. Each one
+changes only its base URL and its API key:
+
+```python
+client = OpenAI(
+    base_url="https://<your Smarter platform>/api/v1/proxy/openai/",
+    api_key=os.environ["SMARTER_API_KEY"],
+)
+```
+
+Then, on the same platform and under the same controls, your team can:
+
+- **Build new AI applications without writing code.** An application that
+  searches the web, queries your databases, calls your APIs and uses any MCP
+  server is described in one short YAML file, and deployed with one command:
+  `smarter apply -f my-ai-application.yaml`
+- **Teach AI.** Smarter comes with
+  [23 free, ready-to-teach courses](https://docs.smarter.sh/smarter-instructors/example-courses/index.html)
+  for corporate training, universities and bootcamps. It is used to teach AI at
+  the [University of British Columbia](https://www.ubc.ca/).
+
+## Quickstart
+
+This setup uses Docker and takes around 20 minutes for first time installations.
+
+1. Verify project requirements:
+
+   - [Windows](./setup/windows/), [macOS](./setup/macos/), [Linux](./setup/ubuntu/)
+     operating system
+   - 20Gib disk storage capacity
+   - 4Gib system memory
+   - [Python 3.14](https://www.python.org/)
+   - [Docker](https://www.docker.com/products/docker-desktop/),
+   - [Docker Compose](https://docs.docker.com/compose/install/).
+
+2. Have an LLM provider's API key ready, e.g. from
+   [OpenAI](https://platform.openai.com/api-keys). The platform runs without one,
+   but the Smarter Proxy and the built-in LLMClients need it to reach the provider.
+   Provider keys are not `.env` variables: each is a file in the gitignored
+   `bootstrap-secrets/` folder, named after its Smarter Secret, such as
+   `openai_api_key` or `anthropic_api_key`. Section 3 of
+   [.env.example](./.env.example) lists every name.
+
+3. Initialize, build and run the application locally.
 
 ```console
-smarter apply -f my-ai-application.yaml
+git clone https://github.com/smarter-sh/smarter
+cd smarter
+make help           # scaffolds a .env file in the root of the repo, with the one
+                    # required value, an encryption key
+
+mkdir -p bootstrap-secrets
+printf %s 'sk-...' > bootstrap-secrets/openai_api_key
+
+make init           # pulls Docker containers, creates a Python virtual environment,
+                    # installs all packages, creates and initializes a
+                    # local MySql database, stores your API keys as Smarter Secrets,
+                    # preloads example AI resources
+make run            # runs all docker containers and starts a
+                    # local web server http://localhost:9357/
 ```
+
+4. Login at http://localhost:9357/login/ with user `admin@example.com` and
+   password `smarter`.
+
+See these onboarding videos:
+
+- [Smarter Developer Onboarding: the Development Environment](https://youtu.be/POjSx6mpTq8),
+  eight minutes from cloning this repository to a running development environment
+- [Smarter Developer Onboarding I](https://youtu.be/-hZEO9sMm1s)
+- [Smarter Developer Onboarding II](https://www.youtube.com/watch?v=G2RSCzxxupE)
+- [Smarter Developer Workflow Tutorial](https://youtu.be/XolFLX1u9Kg)
+
+## See It in Action
 
 ![Smarter Manifest](https://cdn.smarter.sh/docs/smarter-framework/smarter-manifest.png)
 ![Smarter Web Console](https://cdn.smarter.sh/github.com/smarter-sh/react/dashboard-screenshot.png)
@@ -38,6 +104,11 @@ New to Smarter? Watch this five-minute video.
 
 ## Why Smarter?
 
+- **One checkpoint for all your AI.** The
+  [Smarter Proxy](https://docs.smarter.sh/smarter-resources/smarter-proxy.html)
+  holds your providers' API keys, so that your applications don't have to. It
+  enforces budgets, screens prompts and answers, and records every request,
+  whichever provider it goes to.
 - **No code. Just a manifest.** A [Smarter Manifest (SAM)](https://docs.smarter.sh/smarter-framework/smarter-manifests.html)
   declares **what** an application is, rather than programming **how** it
   works. Prompt engineers, business analysts, and product managers can build,
@@ -80,9 +151,9 @@ New to Smarter? Watch this five-minute video.
   [Troubleshooting](https://docs.smarter.sh/smarter-platform/trouble-shooting.html) |
   [Tutorial](https://docs.smarter.sh/learn/)
 - **Platform**
-  - A proxy server that gives secure, governed, auditable access to AI
-    providers and resources, without exposing secrets or the underlying vendor
-    accounts.
+  - [Smarter Proxy](https://docs.smarter.sh/smarter-resources/smarter-proxy.html):
+    secure, governed, auditable access to AI providers, without exposing their
+    API keys or the underlying vendor accounts.
   - Build every AI resource with declarative YAML manifests, with no Python
     programming, much as you would with [Kubernetes](https://kubernetes.io/).
   - Manage resources with the
@@ -116,6 +187,12 @@ New to Smarter? Watch this five-minute video.
   - Multi-agent workflows with Orchestrator.
   - A prompt engineering workbench for testing applications before you deploy
     them.
+- **Teaching**
+  - [Instructor Guide](https://docs.smarter.sh/smarter-instructor.html) for
+    trainers, teachers, and the people who run a training program.
+  - [Free Course Catalog](https://docs.smarter.sh/smarter-instructors/example-courses/index.html),
+    from prompt engineering for non-programmers to Kubernetes for platform
+    engineers.
 - **Developer framework**
   - For when you do want to write code: built on Django, Django REST Framework,
     and Pydantic, and the same framework that Smarter itself is built on.
@@ -125,88 +202,6 @@ New to Smarter? Watch this five-minute video.
   - [Python SDK](https://pypi.org/project/smarter-api/),
     [NPM packages](https://www.npmjs.com/package/@smarter.sh/ui-chat), and a
     [VS Code extension](https://marketplace.visualstudio.com/items?itemName=querium.smarter-manifest).
-
-## Quickstart
-
-This setup uses Docker and takes around 20 minutes for first time installations.
-
-1. Verify project requirements:
-
-   - [Windows](./setup/windows/), [macOS](./setup/macos/), [Linux](./setup/ubuntu/)
-     operating system
-   - 20Gib disk storage capacity
-   - 4Gib system memory
-   - [Python 3.14](https://www.python.org/)
-   - [Docker](https://www.docker.com/products/docker-desktop/),
-   - [Docker Compose](https://docs.docker.com/compose/install/).
-
-2. Optionally, add your credentials to [.env](./.env.example) in the root of
-   this repo. None are needed to run the platform locally: `make` creates `.env`
-   with the one required value, an encryption key. Add an LLM provider's API key
-   so that the built-in LLMClients can answer prompts: keys aren't `.env` variables,
-   but files in the gitignored `bootstrap-secrets/` folder, named after their Smarter
-   Secret, e.g. `printf %s 'sk-...' > bootstrap-secrets/openai_api_key`. A feature
-   whose setting is missing logs what to set when it is used.
-
-3. Initialize, build and run the application locally.
-
-```console
-git clone https://github.com/smarter-sh/smarter
-make help           # scaffolds a .env file in the root of the repo
-                    # Optionally, add your API keys to .env.
-make init           # pulls Docker containers, creates a Python virtual environment,
-                    # installs all packages, creates and initializes a
-                    # local MySql database, preloads example AI resources
-make run            # runs all docker containers and starts a
-                    # local web server http://localhost:9357/
-```
-
-4. Login at http://localhost:9357/login/ with user `admin@example.com` and
-   password `smarter`.
-
-See these onboarding videos:
-
-- [Smarter Developer Onboarding: the Development Environment](https://youtu.be/POjSx6mpTq8),
-  eight minutes from cloning this repository to a running development environment
-- [Smarter Developer Onboarding I](https://youtu.be/-hZEO9sMm1s)
-- [Smarter Developer Onboarding II](https://www.youtube.com/watch?v=G2RSCzxxupE)
-- [Smarter Developer Workflow Tutorial](https://youtu.be/XolFLX1u9Kg)
-
-## Key Features
-
-**Smarter** implements a yaml manifest-based approach to managing AI resources
-that is inspired by the [Kubernetes](https://kubernetes.io/) project.
-
-It provides a unified, declarative way to define, configure, and orchestrate
-the disparate resources that are required for creating and managing AI resources
-that integrate to other enterprise resources like REST API's and Sql databases.
-And it gives prompt engineering teams an intuitive workbench approach to
-designing, prototyping, testing, deploying and managing powerful AI resources
-for common corporate use cases including agentic workflows, customer facing chat
-solutions, and more. It includes a
-[React-based chat UI](https://github.com/smarter-sh/smarter-console/tree/main/packages/smarter.sh-chat), published to npm as `@smarter.sh/ui-chat`, that is
-compatible with a wide variety of front end ecosystems including NPM, Wordpress,
-Squarespace, Drupal, Office 365, Sharepoint, .Net, Netsuite, salesforce.com, and
-SAP. There is a
-[Golang command-line interface](https://github.com/smarter-sh/smarter-cli),
-and a [PyPi package](https://github.com/smarter-sh/smarter-python) for
-integrating the API functions into your own Python projects. It is developed to
-support prompt engineering teams working in large organizations. Accordingly,
-**Smarter** provides common enterprise features such as credentials management,
-team workgroup management, role-based security, accounting cost codes, and
-logging and audit capabilities.
-
-**Smarter** provides seamless integration and interoperation between LLMs from
-DeepSeek, Google AI, Meta AI and OpenAI. It is LLM provider-agnostic, and
-provides seamless integrations to a continuously evolving list of value added
-services for security management, prompt content moderation, audit, cost
-accounting, and workflow management. **Smarter** is cloud native and runs on
-Kubernetes, on-site in your data center or in the cloud.
-
-**Smarter** is cost effective when running at scale. It is extensible and
-architected on the philosophy of a compact core that does not require
-customization nor forking. It is horizontally scalable. It is natively
-multi-tenant, and can be installed alongside your existing systems.
 
 ## Helm Chart
 
