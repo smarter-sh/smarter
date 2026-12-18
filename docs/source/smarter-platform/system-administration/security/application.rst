@@ -73,7 +73,8 @@ than Django's. The full chain is ``MIDDLEWARE`` in
 - **Host validation and security headers.** ``SmarterSecurityMiddleware`` replaces Django's
   ``SecurityMiddleware``. It is first in the chain, and rejects with a 400 any request for a host
   that Smarter doesn't serve (the platform's own hosts, or a deployed LLMClient's domain) before
-  anything queries the database. See
+  anything queries the database. A client that sends 25 such requests gets a 403 for its next ones for
+  10 minutes; its requests to the hosts that Smarter does serve are answered as usual. See
   `security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/middleware/security.py>`__.
 - **Edge origin.** When a web application firewall, CloudFront with AWS WAF, fronts the platform and
   API hosts, ``SmarterEdgeOriginMiddleware`` refuses, with a 403, a request from the internet for

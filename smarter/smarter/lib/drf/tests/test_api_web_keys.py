@@ -138,10 +138,10 @@ class TestApiKeyManagerApi(TestAccountMixin):
             annotations={"acme.com/cost-center": "4410"},
             expiresOn=last_day.isoformat(),
         )
-        self.assertEqual(created.api_key.tags, ["team-data", "notebook"])
+        self.assertEqual(created.api_key.tags, ["notebook", "team-data"])
         self.assertEqual(created.api_key.annotations, {"acme.com/cost-center": "4410"})
         api_key = SmarterAuthToken.objects.get(key_id=created.api_key.key_id)
-        self.assertEqual(api_key.tags, ["team-data", "notebook"])
+        self.assertEqual(api_key.tags_list, ["notebook", "team-data"])
         self.assertEqual(api_key.annotations, {"acme.com/cost-center": "4410"})
         expiry = api_key.expiry.astimezone(dt_timezone.utc)
         self.assertEqual(expiry.date(), last_day + timedelta(days=1))

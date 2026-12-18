@@ -8,7 +8,7 @@ Proposed
 Context
 -------
 The Orchestrator kind (``smarter.apps.orchestrator``) declares a multi-agent workflow: a strategy (sequential,
-parallel, supervisor, router, voting or debate), a bound on iterations, and harnesses, each an LLMClient with a
+parallel, supervisor, router, semantic router, voting or debate), a bound on iterations, and harnesses, each an LLMClient with a
 role (planner, executor, critic, router, summarizer or tool caller) and an execution order. Its manifest applies,
 and its models record what a workflow did: an ``OrchestrationRun`` per attempt at an objective, and an
 ``OrchestrationStep`` per LLMClient call, which points at that call's ``Prompt``.
@@ -68,6 +68,13 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
    - ``router``: the first active ``router`` harness receives the objective and a roster of the others, each
      LLMClient's name and description, and answers with JSON that names one, ``{"harness": "<name>"}``, which
      then answers the objective. A choice that names no harness fails the run;
+   - ``semantic_router`` (issue #1180): no LLM chooses. Each harness's ``config`` has its route: ``utterances``,
+     example prompts, an optional ``threshold``, and ``fallback``. The objective's embedding is compared with the
+     utterances', which are cached, and the harness with the highest similarity that reaches its own threshold
+     answers, or else the fallback. Without either, the run fails. The route is in the existing, free-form
+     ``config`` rather than in a kind of its own, until other resources need to share routes. The embeddings call
+     is checked against the budgets, charged, and journaled as the Orchestrator's, with every route's score, but
+     it isn't a step: it calls no LLMClient;
    - ``supervisor``: the first active ``planner`` receives the objective and the roster, and answers with JSON,
      either ``{"next": "<name>", "message": "<question>"}``, to ask a harness, or ``{"done": true, "result":
      "<answer>"}``. Each answer, or failure, goes back to it, and an answer that is neither is sent back too,
@@ -84,8 +91,8 @@ Smarter runs Orchestrators, one step at a time, by calling each harness LLMClien
    ``charge_authorization()`` checks the Orchestrator, the harness LLMClient and the runner's profile, so a
    budget that has run out stops the run at the next step. A step that fails fails a ``sequential`` run; in a
    ``parallel`` run it is recorded, and the summarizer is told which harness failed; in a ``supervisor`` run the
-   planner is told. A failed router, planner or summarizer, or the chosen harness of a ``router`` run, fails the
-   run. A run that fails keeps its
+   planner is told. A failed router, planner or summarizer, or the chosen harness of a ``router`` or
+   ``semantic_router`` run, fails the run. A run that fails keeps its
    completed steps.
 
 9. **Contracts.** The run's request and response are Pydantic models (ADR-031), in the api's OpenAPI document.

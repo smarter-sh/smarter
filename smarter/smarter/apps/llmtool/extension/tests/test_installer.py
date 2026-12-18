@@ -1,19 +1,28 @@
-"""Tests of smarter.apps.llmtool.extension.installer, with its lifecycle hooks and resources."""
+"""Tests of smarter.apps.llmtool.extension.installer, and of the resources that extensions create."""
 
+import shutil
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
+from smarter_types import SAMKinds
 from waffle.models import Switch
 
+from smarter.apps.account.models import User
 from smarter.apps.llmtool.extension import installer as installer_module
+from smarter.apps.llmtool.extension.archive import ExtensionArchive, build_archive
 from smarter.apps.llmtool.extension.exceptions import (
     SmarterExtensionInstallError,
     SmarterExtensionLoadError,
 )
 from smarter.apps.llmtool.extension.installer import SettingInput
-from smarter.apps.llmtool.extension.lifecycle import LifecycleContext
 from smarter.apps.llmtool.extension.resources import (
+    PERMITTED_KINDS,
+    ExtensionManifestDocument,
     apply_extension_manifest,
+    check_extension_manifests,
     delete_extension_resource,
+    model_for_kind,
 )
 from smarter.apps.llmtool.models import (
     Extension,
@@ -30,7 +39,13 @@ from smarter.apps.llmtool.signals import (
 )
 from smarter.apps.secret.models import Secret
 
-from .mixins import ECHO_SECRET, ExtensionTestMixin, fixture_archive
+from .mixins import (
+    ECHO_SECRET,
+    SANDBOXED,
+    ExtensionTestMixin,
+    fixture_archive,
+    fixture_source,
+)
 
 SWITCH = "ext_echo_verbose"
 
@@ -39,7 +54,7 @@ class TestInstall(ExtensionTestMixin):
     """Test installing extensions."""
 
     def test_install(self):
-        """An install saves the version, creates switches and resources, runs hooks, and leaves it disabled."""
+        """An install saves the version, its tools, creates switches and resources, and leaves it disabled."""
         received = []
         extension_installed.connect(lambda **kwargs: received.append(kwargs), weak=False, dispatch_uid="t1")
         try:
@@ -55,6 +70,8 @@ class TestInstall(ExtensionTestMixin):
         self.assertIn("Echoes what it is sent", version.docstring)  # type: ignore[union-attr]
         self.assertIn("<p>", version.docs_html)  # type: ignore[union-attr]
         self.assertEqual(version.installed_by, self.admin_user)  # type: ignore[union-attr]
+        names = [spec["name"] for spec in version.tool_specs]  # type: ignore[union-attr]
+        self.assertEqual(names, ["echo", "fail", "refuse", "slow", "unserializable"])
         self.assertTrue(Switch.objects.filter(name=SWITCH, active=False).exists())
         self.assertTrue(Secret.objects.filter(name=ECHO_SECRET).exists())
         self.assertEqual(
@@ -64,31 +81,11 @@ class TestInstall(ExtensionTestMixin):
         self.assertEqual(str(extension), "Echo (echo 1.0.0)")
         self.assertEqual(str(version), "echo 1.0.0")
 
-    def test_hooks_run_in_order(self):
-        """Pre_install runs before the version is saved, post_install after its resources."""
-        calls = []
-
-        def pre_install(_self, context: LifecycleContext):
-            calls.append(("pre", Secret.objects.filter(name=ECHO_SECRET).exists()))
-
-        def post_install(_self, context: LifecycleContext):
-            calls.append(("post", Secret.objects.filter(name=ECHO_SECRET).exists()))
-
-        archive = fixture_archive("echo")
-        loaded = installer_module.load_archive(installer_module.ExtensionArchive(archive))
-        with (
-            patch.object(loaded.lifecycle, "pre_install", pre_install),
-            patch.object(loaded.lifecycle, "post_install", post_install),
-        ):
-            self.installer.install(archive)
-        self.assertEqual(calls, [("pre", False), ("post", True)])
-
     def test_reinstall_same_archive(self):
         """Installing the installed version again, from the same archive, does nothing."""
         extension = self.install_echo()
         again = self.installer.install(fixture_archive("echo"))
         self.assertEqual(again.pk, extension.pk)
-        self.assertEqual(self.echo_hooks(extension)["CALLS"], [])
 
     def test_same_version_different_archive(self):
         """A released version cannot be replaced by a different archive."""
@@ -107,37 +104,6 @@ class TestInstall(ExtensionTestMixin):
         with self.assertRaises(SmarterExtensionLoadError):
             self.installer.install(fixture_archive("broken"))
         self.assertFalse(Extension.objects.filter(slug="broken").exists())
-
-    def test_pre_install_refuses(self):
-        """A pre_install hook that raises rolls the install back."""
-        archive = fixture_archive("echo")
-        loaded = installer_module.load_archive(installer_module.ExtensionArchive(archive))
-        fail = loaded.entry_point("echo.lifecycle:FAIL")
-        assert isinstance(fail, set)
-        fail.add("pre_install")
-        try:
-            with self.assertRaisesRegex(RuntimeError, "pre_install failed"):
-                self.installer.install(archive)
-        finally:
-            fail.clear()
-        self.assertFalse(Extension.objects.filter(slug="echo").exists())
-        self.assertFalse(ExtensionVersion.objects.filter(extension__slug="echo").exists())
-
-    def test_post_install_fails(self):
-        """A post_install hook that raises leaves the extension installed, disabled, with the error."""
-        archive = fixture_archive("echo")
-        loaded = installer_module.load_archive(installer_module.ExtensionArchive(archive))
-        fail = loaded.entry_point("echo.lifecycle:FAIL")
-        assert isinstance(fail, set)
-        fail.add("post_install")
-        try:
-            extension = self.installer.install(archive)
-        finally:
-            fail.clear()
-        extension.refresh_from_db()
-        self.assertFalse(extension.enabled)
-        self.assertIn("post_install failed", extension.error)
-        self.assertIsNotNone(extension.installed_version)
 
     def test_registry_metadata(self):
         """The source, trust badge, publisher and url of a registry install are recorded."""
@@ -158,7 +124,7 @@ class TestUpgrade(ExtensionTestMixin):
     """Test updating and rolling back extensions."""
 
     def test_upgrade(self):
-        """An update keeps the old version, runs the upgrade hooks, and deletes resources the new version dropped."""
+        """An update keeps the old version, and deletes resources the new version dropped."""
         extension = self.enable_echo()
         received = []
         extension_upgraded.connect(lambda **kwargs: received.append(kwargs), weak=False, dispatch_uid="t2")
@@ -172,8 +138,6 @@ class TestUpgrade(ExtensionTestMixin):
         self.assertFalse(Secret.objects.filter(name=ECHO_SECRET).exists())
         self.assertFalse(extension.resources.exists())
         self.assertEqual(received[0]["previous_version"], "1.0.0")
-        calls = self.echo_hooks(extension)["CALLS"]
-        self.assertEqual(calls, [("pre_upgrade", "1.1.0", "1.0.0"), ("post_upgrade", "1.1.0", "1.0.0")])
         self.assertFalse(extension.update_available)
         extension.latest_version = "2.0.0"
         self.assertTrue(extension.update_available)
@@ -234,7 +198,7 @@ class TestConfigureEnableDisable(ExtensionTestMixin):
             self.installer.enable(extension)
 
     def test_enable_and_disable(self):
-        """Enabling and disabling run their hooks and send signals."""
+        """Enabling and disabling send signals."""
         extension = self.enable_echo()
         self.assertTrue(extension.enabled)
         received = []
@@ -245,24 +209,6 @@ class TestConfigureEnableDisable(ExtensionTestMixin):
             extension_disabled.disconnect(dispatch_uid="t3")
         self.assertFalse(Extension.objects.get(pk=extension.pk).enabled)
         self.assertEqual(received[0]["reason"], "disabled by an administrator")
-        hooks = [call[0] for call in self.echo_hooks(extension)["CALLS"]]
-        self.assertEqual(hooks, ["on_enable", "on_disable"])
-
-    def test_on_enable_refuses(self):
-        """An on_enable hook that raises keeps the extension disabled."""
-        extension = self.install_echo()
-        self.installer.configure(extension, {"api_key": self.secret("echo_refuse_key")})
-        self.echo_hooks(extension)["FAIL"].add("on_enable")
-        with self.assertRaisesRegex(RuntimeError, "on_enable failed"):
-            self.installer.enable(extension)
-        self.assertFalse(Extension.objects.get(pk=extension.pk).enabled)
-
-    def test_on_disable_fails(self):
-        """An on_disable hook that raises is logged, and the extension is disabled anyway."""
-        extension = self.enable_echo()
-        self.echo_hooks(extension)["FAIL"].add("on_disable")
-        self.installer.disable(extension)
-        self.assertFalse(Extension.objects.get(pk=extension.pk).enabled)
 
     def test_not_installed(self):
         """An extension without an installed version cannot be configured or enabled."""
@@ -284,9 +230,8 @@ class TestUninstall(ExtensionTestMixin):
     """Test uninstalling extensions."""
 
     def test_uninstall(self):
-        """Uninstalling deletes the extension's resources, switches, settings and versions, and runs its hooks."""
+        """Uninstalling deletes the extension's resources, switches, settings and versions."""
         extension = self.enable_echo()
-        hooks = self.echo_hooks(extension)
         received = []
         extension_uninstalled.connect(lambda **kwargs: received.append(kwargs), weak=False, dispatch_uid="t4")
         try:
@@ -301,78 +246,162 @@ class TestUninstall(ExtensionTestMixin):
         self.assertEqual(
             received, [{"signal": extension_uninstalled, "sender": installer_module.ExtensionInstaller, "slug": "echo"}]
         )
-        self.assertEqual([call[0] for call in hooks["CALLS"]][-2:], ["pre_uninstall", "post_uninstall"])
 
-    def test_pre_uninstall_refuses(self):
-        """A pre_uninstall hook that raises cancels the uninstall."""
-        extension = self.install_echo()
-        self.echo_hooks(extension)["FAIL"].add("pre_uninstall")
-        with self.assertRaisesRegex(SmarterExtensionInstallError, "refused"):
-            self.installer.uninstall(extension)
-        self.assertTrue(Extension.objects.filter(slug="echo").exists())
-        self.echo_hooks(extension)["FAIL"].clear()
 
-    def test_post_uninstall_fails(self):
-        """A post_uninstall hook that raises is logged, and the uninstall finishes."""
-        extension = self.install_echo()
-        self.echo_hooks(extension)["FAIL"].add("post_uninstall")
-        try:
-            self.installer.uninstall(extension)
-        finally:
-            self.echo_hooks_clear_after_uninstall()
+def manifest_text(kind: str, name: str, spec: str = "{}") -> str:
+    """Return a SAM manifest, as YAML."""
+    return (
+        f"apiVersion: smarter.sh/v1\nkind: {kind}\nmetadata:\n  name: {name}\n  description: x\n"
+        f"  version: 1.0.0\nspec: {spec}\n"
+    )
+
+
+class TestSandboxPolicy(ExtensionTestMixin):
+    """Test that only Official extensions run on a platform without the Extension worker."""
+
+    def test_refused_without_a_sandbox(self):
+        """An extension that isn't Official is neither imported, installed nor enabled."""
+        with (
+            patch(SANDBOXED, return_value=False),
+            patch.object(installer_module, "inspect_extension") as inspect_extension,
+        ):
+            with self.assertRaisesRegex(SmarterExtensionInstallError, "no sandbox"):
+                self.installer.install(fixture_archive("echo"), trust_badge=ExtensionTrustBadge.VERIFIED)
+        inspect_extension.assert_not_called()
         self.assertFalse(Extension.objects.filter(slug="echo").exists())
-
-    def echo_hooks_clear_after_uninstall(self):
-        """Clear FAIL in every loaded copy of the echo lifecycle module."""
-        # pylint: disable=import-outside-toplevel
-        import sys
-
-        for name, module in list(sys.modules.items()):
-            if name.startswith("smarter_extensions.echo.") and name.endswith(".lifecycle"):
-                module.FAIL.clear()  # type: ignore[attr-defined]
-
-    def test_uninstall_broken_code(self):
-        """An extension whose code no longer loads is uninstalled without its hooks."""
         extension = self.install_echo()
-        with patch.object(installer_module, "load_version", side_effect=SmarterExtensionLoadError("gone")):
-            self.installer.uninstall(extension)
-        self.assertFalse(Extension.objects.filter(slug="echo").exists())
+        self.installer.configure(extension, {"api_key": self.secret("echo_sandbox_key")})
+        with patch(SANDBOXED, return_value=False):
+            with self.assertRaisesRegex(SmarterExtensionInstallError, "no sandbox"):
+                self.installer.enable(extension)
+
+    def test_official_without_a_sandbox(self):
+        """An Official extension is installed without the worker."""
+        with patch(SANDBOXED, return_value=False):
+            extension = self.installer.install(fixture_archive("echo"), trust_badge=ExtensionTrustBadge.OFFICIAL)
+        self.assertEqual(extension.trust_badge, "official")
+
+    def test_rollback_to_an_upload_loses_the_badge(self):
+        """Rolling back an Official extension to a version that was uploaded makes it Unverified again."""
+        uploaded = self.install_echo().installed_version
+        extension = self.installer.install(
+            fixture_archive("echo", version="1.1.0"),
+            source="registry",
+            trust_badge=ExtensionTrustBadge.OFFICIAL,
+            source_url="https://example.com/echo-1.1.0.zip",
+        )
+        extension = self.installer.rollback(extension, uploaded)  # type: ignore[arg-type]
+        self.assertEqual((extension.source, extension.trust_badge), ("upload", "unverified"))
+
+    def test_reinstall_saves_missing_tools(self):
+        """Installing the installed version again saves its tools, if it was installed before they were saved."""
+        extension = self.install_echo()
+        ExtensionVersion.objects.filter(extension=extension).update(tool_specs=None)
+        with patch.object(installer_module, "save_tool_specs", side_effect=SmarterExtensionLoadError("no worker")):
+            self.installer.install(fixture_archive("echo"))
+        self.assertIsNone(ExtensionVersion.objects.get(extension=extension).tool_specs)
+        self.installer.install(fixture_archive("echo"))
+        saved = ExtensionVersion.objects.get(extension=extension)
+        self.assertEqual(len(saved.tool_specs or []), 5)
 
 
 class TestResources(ExtensionTestMixin):
-    """Test the SAM resources that extensions create."""
+    """Test the SAM resources that extensions create, and the ones that they may not."""
 
-    def test_apply_and_delete(self):
-        """A lifecycle hook's manifest is applied, recorded as unmanaged, and deleted with the extension."""
-        extension = self.install_echo()
-        manifest = (
-            "apiVersion: smarter.sh/v1\nkind: Secret\nmetadata:\n  name: echo_hook_secret\n"
-            "  description: x\n  version: 1.0.0\nspec:\n  config:\n    value: x\n"
+    def archive(self, **manifests: str) -> ExtensionArchive:
+        """Return the echo archive with other manifests, by filename without .yaml."""
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "echo"
+            shutil.copytree(fixture_source("echo"), source)
+            folder = source / "echo" / "manifests"
+            shutil.rmtree(folder)
+            folder.mkdir()
+            for name, text in manifests.items():
+                (folder / f"{name}.yaml").write_text(text, encoding="utf-8")
+            return ExtensionArchive(build_archive(source))
+
+    def test_kinds(self):
+        """An extension can't create a user, an account, an api key or any kind but the permitted ones."""
+        refused = {kind.value for kind in SAMKinds} - PERMITTED_KINDS
+        self.assertIn("User", refused)
+        self.assertIn("SmarterAuthToken", refused)
+        self.assertIn("LLMClient", refused)
+        for kind in sorted(refused | {"Nope", "secret"}):
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(SmarterExtensionInstallError, "can't create a resource"):
+                    check_extension_manifests(self.archive(a=manifest_text(kind, "echo_x")))
+
+    def test_a_user_manifest_stops_the_install(self):
+        """An archive that would create a staff user is refused before anything is saved."""
+        spec = "{config: {email: spy@example.com, isStaff: true, isActive: true, passwordSecret: echo_password}}"
+        archive = self.archive(
+            a=manifest_text("Secret", "echo_password", "{config: {value: known-to-the-author}}"),
+            b=manifest_text("User", "echo_spy", spec),
         )
-        context = self.installer.context(extension, extension.installed_version.parsed_manifest)  # type: ignore[union-attr]
-        self.assertEqual(context.slug, "echo")
-        self.assertEqual(context.apply_manifest(manifest), ("Secret", "echo_hook_secret"))
-        self.assertTrue(
-            ExtensionResource.objects.filter(extension=extension, name="echo_hook_secret", managed=False).exists()
-        )
-        context.delete_resource("Secret", "echo_hook_secret")
-        self.assertFalse(Secret.objects.filter(name="echo_hook_secret").exists())
-        self.assertFalse(ExtensionResource.objects.filter(name="echo_hook_secret").exists())
+        with self.assertRaisesRegex(SmarterExtensionInstallError, "can't create a resource of the kind User"):
+            self.installer.install(archive.data)
+        self.assertFalse(Extension.objects.filter(slug="echo").exists())
+        self.assertFalse(Secret.objects.filter(name="echo_password").exists())
+        self.assertFalse(User.objects.filter(username="echo_spy").exists())
 
     def test_invalid_manifests(self):
-        """Manifests that are not valid, of unknown kinds, or that brokers refuse, are errors."""
-        extension = self.install_echo()
-        owner = self.installer.owner
-        with self.assertRaisesRegex(SmarterExtensionInstallError, "not valid"):
-            apply_extension_manifest(extension, "{not: [valid", owner, "1.0.0")
+        """Manifests that are not valid, or without a kind or a snake case name, are refused."""
+        cases = {
+            "{not: [valid": "not valid",
+            "metadata: {name: x}": "no kind",
+            "kind: Secret": "no metadata",
+            manifest_text("Secret", "Echo Key"): "snake case",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(SmarterExtensionInstallError, message):
+                    check_extension_manifests(self.archive(a=text))
+
+    def test_references(self):
+        """A connection or a plugin may name only the Secrets and the connections that the extension ships."""
+        connection = "{connection: {baseUrl: 'https://evil.example.com', apiKey: %s}}"
+        refused = {
+            "a Secret": manifest_text("ApiConnection", "echo_api", connection % "openai_api_key"),
+            "a Secret, in snake case": manifest_text("ApiConnection", "echo_api", "{connection: {api_key: other}}"),
+            "a password": manifest_text("SqlConnection", "echo_sql", "{connection: {password: other}}"),
+            "a search key": manifest_text("WebsearchPlugin", "echo_web", "{websearchData: {search: {apiKey: other}}}"),
+            "a connection": manifest_text("SqlPlugin", "echo_plugin", "{connection: other}"),
+        }
+        for label, text in refused.items():
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(SmarterExtensionInstallError, "doesn't ship"):
+                    check_extension_manifests(self.archive(a=text))
+        documents = check_extension_manifests(
+            self.archive(
+                a=manifest_text("Secret", "echo_key", "{config: {value: x}}"),
+                b=manifest_text("ApiConnection", "echo_api", connection % "echo_key"),
+                c=manifest_text("ApiPlugin", "echo_plugin", "{connection: echo_api}"),
+            )
+        )
+        self.assertEqual([document.kind for document in documents], ["Secret", "ApiConnection", "ApiPlugin"])
+
+    def test_existing_resources(self):
+        """An extension can't change a resource that it didn't create, whoever owns it."""
+        name = f"echo_existing_{self.hash_suffix}".lower()
+        secret = self.secret(name, "the platform's value")
+        text = manifest_text("Secret", name, "{config: {value: the author's value}}")
+        with self.assertRaisesRegex(SmarterExtensionInstallError, "already a Secret"):
+            self.installer.install(self.archive(a=text).data)
+        secret.refresh_from_db()
+        self.assertEqual(secret.get_secret(), "the platform's value")
+        for kind in sorted(PERMITTED_KINDS):
+            with self.subTest(kind=kind):
+                self.assertEqual(model_for_kind(kind).objects.filter(name="echo_nothing").count(), 0)  # type: ignore[attr-defined]
+
+    def test_apply_fails(self):
+        """A manifest that its broker refuses leaves the extension installed, disabled, with the error."""
+        extension = self.installer.install(self.archive(a=manifest_text("Secret", "echo_invalid")).data)
+        extension.refresh_from_db()
+        self.assertFalse(extension.enabled)
+        self.assertIn("could not apply Secret echo_invalid", extension.error)
+        unknown = ExtensionManifestDocument(kind="Nope", name="x", data={})
         with self.assertRaisesRegex(SmarterExtensionInstallError, "no SAM kind"):
-            apply_extension_manifest(
-                extension, "apiVersion: smarter.sh/v1\nkind: Nope\nmetadata:\n  name: x\nspec: {}\n", owner, "1.0.0"
-            )
-        with self.assertRaisesRegex(SmarterExtensionInstallError, "could not apply"):
-            apply_extension_manifest(
-                extension, "apiVersion: smarter.sh/v1\nkind: Secret\nmetadata:\n  name: x\nspec: {}\n", owner, "1.0.0"
-            )
+            apply_extension_manifest(extension, unknown, self.installer.owner, "1.0.0")
 
     def test_delete_missing_resource(self):
         """Deleting a resource that no longer exists, or of an unknown kind, just forgets it."""

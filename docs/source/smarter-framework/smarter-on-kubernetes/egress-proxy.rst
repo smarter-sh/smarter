@@ -125,9 +125,23 @@ Turning It On
    action, ``.github/actions/deploy``, sets it from its input ``egress-proxy-enabled``, ``false`` by
    default, which the deploy workflow sets from ``EGRESS_PROXY_ENABLED`` in its ``env``, ``true``.
 3. Watch its log: a chat's prompt appears as a ``CANONICAL-PROXY-DECISION`` for its LLM provider's host.
+4. Close the way around it: set ``close_direct_egress = true`` in the environment's ``terragrunt.hcl`` in
+   smarter-infrastructure, and apply it. Until then, ``HTTPS_PROXY`` is only a setting, which a
+   compromised dependency can ignore. It needs the tool worker (``workerTools.enabled``), which then
+   makes every connection to a SqlConnection's database, its connection test included, and the ``ses``
+   email backend.
+5. Enforce the allowlist. First check the last week of its log: no line with ``enforce_would_deny: true``
+   should name a host that the platform needs. Then set ``egressProxy.action: enforce`` and deploy. The
+   deploy action sets it from its input ``egress-proxy-action``, ``report`` by default, which
+   smarter-deploy sets from ``EGRESS_PROXY_ACTION`` in the installation's file. Enforce after step 4, not
+   before it: until the way around the proxy is closed, a refusal stops only the code that chooses to use
+   the proxy.
 
-To turn it off, set ``egressProxy.enabled: false`` and deploy: the pods reach the internet directly
-again.
+If enforcing refuses a host that the platform needs, its log has a line for it with ``allow: false``. Set
+the action back to ``report`` and deploy, then add the host to ``egressProxy.allowedDomains``.
+
+To turn the proxy off, first set ``close_direct_egress = false`` and apply it, or every outbound request fails.
+Then set ``egressProxy.enabled: false`` and deploy: the pods reach the internet directly again.
 
 Local Development
 -----------------

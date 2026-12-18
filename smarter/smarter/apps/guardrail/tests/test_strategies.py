@@ -26,9 +26,6 @@ from smarter.apps.guardrail.services.strategies.registry import (
     get_client,
     get_strategy,
 )
-from smarter.apps.guardrail.services.strategies.semantic_strategy import (
-    cosine_similarity,
-)
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailStage,
     TextSegment,
@@ -160,13 +157,14 @@ class TestGuardrailStrategies(SmarterTestBase):
         with fake_client(), self.assertRaises(GuardrailConfigError):
             evaluate(guardrail("semantic"), "text")
 
-    def test_cosine_similarity(self):
-        """Test cosine_similarity."""
-        self.assertAlmostEqual(cosine_similarity([1, 0], [1, 0]), 1.0)
-        self.assertAlmostEqual(cosine_similarity([1, 0], [0, 1]), 0.0)
-        self.assertEqual(cosine_similarity([0, 0], [1, 0]), 0.0)
-        with self.assertRaises(GuardrailProviderError):
-            cosine_similarity([1, 0], [1, 0, 0])
+    def test_semantic_other_dimensions(self):
+        """Test that a segment's embedding whose dimensions differ from the reference texts' raises."""
+        g = guardrail("semantic", threshold=0.9, referenceTexts=["a reference text with two dimensions"])
+        with fake_client():
+            evaluate(g, "this is fine")
+            with mock.patch.object(FakeGuardrailClient, "embed", return_value=[[1.0, 0.0, 0.0]]):
+                with self.assertRaisesRegex(GuardrailProviderError, "different dimensions"):
+                    evaluate(g, "this is fine")
 
     # -------------------------------------------------------------------------
     # moderation

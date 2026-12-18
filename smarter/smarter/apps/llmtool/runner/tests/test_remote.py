@@ -2,6 +2,7 @@
 
 import base64
 import logging
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -15,11 +16,15 @@ from django_redis import get_redis_connection
 from redis import Redis
 
 from smarter.apps.llmtool.extension.loader import archive_cache_key
-from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
+from smarter.apps.llmtool.extension.tests.mixins import (
+    ExtensionTestMixin,
+    fixture_archive,
+)
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.plugin.tests.base_classes import FakeWebHost, mock_web_host
 from smarter.apps.llmtool.runner import (
     EXTENSION_KIND,
+    EXTENSION_KINDS,
     TOOL_CALL_MODELS,
     TOOL_EXECUTORS,
     InProcessToolRunner,
@@ -196,9 +201,10 @@ class TestRemoteToolRunner(SmarterTestBase):
 
     def test_each_kind_has_its_queue(self):
         """Extensions' calls go to the Extensions queue, every other kind to the tools queue (issue #1077)."""
-        self.assertEqual(queue_for_kind(EXTENSION_KIND), smarter_settings.app_extensions_tasks_celery_task_queue)
+        for kind in EXTENSION_KINDS:
+            self.assertEqual(queue_for_kind(kind), smarter_settings.app_extensions_tasks_celery_task_queue)
         for kind in TOOL_EXECUTORS:
-            if kind == EXTENSION_KIND:
+            if kind in EXTENSION_KINDS:
                 continue
             with self.subTest(kind=kind):
                 self.assertEqual(queue_for_kind(kind), smarter_settings.app_tools_tasks_celery_task_queue)
@@ -749,3 +755,30 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
             result = json_object(toolkit.call("ext_echo_echo", {"text": "from the tool worker"}))
         self.assertEqual(result.get("echo"), "hello from the tool worker", result)
         self.assertIsNotNone(lazy_cache.get(archive_cache_key(version.sha256)))
+
+    def test_a_hostile_extension_finds_nothing(self):
+        """
+        An Extension that looks for credentials when it is imported, and when its tool runs, finds none, and the app.
+
+        never imports it.
+
+        The spy fixture reports what it could reach: the service it ran in, whether the database answered, and the
+        names of the environment variables that look like credentials.
+        """
+        permitted = {
+            # the worker's own Redis user, which reaches only its queue, and its queue's keys.
+            "SMARTER_SUBSYSTEM_REDIS_PASSWORD",
+            "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS",
+        }
+        with remote_runner():
+            extension = self.installer.install(fixture_archive("spy"))
+            self.installer.enable(extension)
+            toolkit = ExtensionToolkit([extension], account=self.account, user_profile=self.user_profile).load()
+            called = toolkit.call("ext_spy_spy", {})
+        self.assertEqual(toolkit.errors, {})
+        for report_json in (toolkit.tools[0]["function"]["description"], called):
+            report = json_object(json.loads(str(report_json)))
+            self.assertEqual(report["service"], "worker-extensions")
+            self.assertFalse(report["database"])
+            self.assertEqual(set(report["credentials"]) - permitted, set())  # type: ignore[arg-type]
+        self.assertEqual([name for name in sys.modules if name.startswith("smarter_extensions.spy")], [])

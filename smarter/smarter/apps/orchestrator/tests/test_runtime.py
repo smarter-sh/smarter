@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.models.budget import SmarterBudgetExceededError
+from smarter.apps.account.tests.base_classes import TestAccountQueuedTasksMixin
 from smarter.apps.account.tests.factories import mortal_user_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient import prompting
@@ -31,8 +32,10 @@ from smarter.apps.orchestrator.signals import (
 )
 from smarter.apps.orchestrator.tasks.queue import queue_execute_orchestration_run
 from smarter.apps.orchestrator.tests.base_classes import (
+    FakeEmbedder,
     TestOrchestratorQueuedTasksMixin,
 )
+from smarter.apps.provider.services.semantic import ProviderEmbedder
 from smarter.apps.provider.services.text_completion.lib.thread import content_of
 from smarter.apps.provider.services.text_completion.providers import (
     smarter_compatible_client,
@@ -76,7 +79,7 @@ class FakeHandler:
         return [prompt.llmclient.name for _, prompt, _ in self.calls]
 
 
-class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixin):
+class TestOrchestrationRuntime(TestAccountMixin, TestAccountQueuedTasksMixin, TestOrchestratorQueuedTasksMixin):
     """Test that runs start only when they may, and that their steps run in order, as their LLMClients' owners."""
 
     orchestrator: Orchestrator
@@ -408,6 +411,57 @@ class TestOrchestrationRuntime(TestAccountMixin, TestOrchestratorQueuedTasksMixi
         run = self.executed(self.new_run())
         self.assertEqual(run.status, OrchestrationRunStatus.MAX_ITERATIONS_EXCEEDED)
         self.assertEqual(run.iteration_count, 3)
+
+    # -------------------------------------------------------------------------
+    # semantic router
+    # -------------------------------------------------------------------------
+    def use_routes(self, **configs: dict) -> None:
+        """Run the semantic_router strategy, with each named harness's config, until the end of the test."""
+        Orchestrator.objects.filter(pk=self.orchestrator.pk).update(strategy=OrchestrationStrategy.SEMANTIC_ROUTER)
+        self.orchestrator.refresh_from_db()
+        for name, config in configs.items():
+            harnesses = OrchestratorHarness.objects.filter(
+                orchestrator=self.orchestrator, llmclient=self.llmclients[name]
+            )
+            harnesses.update(config=config)
+            self.addCleanup(harnesses.update, config={"instructions": f"Write as {name}."})
+        patcher = patch.object(ProviderEmbedder, "for_user", side_effect=lambda *args: FakeEmbedder())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_semantic_router_run(self):
+        """The assistant whose example prompts match answers, with its instructions; the summarizer answers last."""
+        self.use_routes(
+            first={"utterances": ["billing: an example"]},
+            second={"utterances": ["support: an example"], "instructions": "Be kind."},
+        )
+        runtime.check_may_run(self.orchestrator, self.admin_user)
+        handler = self.use(FakeHandler())
+        run = self.executed(self.new_run("support: it crashes"))
+        self.assertEqual(run.status, OrchestrationRunStatus.SUCCEEDED, run.error_message)
+        self.assertEqual(handler.names(), [self.llmclients["second"].name, self.llmclients["summary"].name])
+        message = content_text(content_of(handler.calls[0][2]["messages"][0]))
+        self.assertIn("Objective: support: it crashes", message)
+        self.assertIn("Be kind.", message)
+
+    def test_semantic_router_without_a_match(self):
+        """An objective that matches no route goes to the fallback, or fails the run if there is none."""
+        self.use_routes(first={"utterances": ["billing: an example"]}, second={"fallback": True})
+        handler = self.use(FakeHandler())
+        run = self.executed(self.new_run("something else"))
+        self.assertEqual(run.status, OrchestrationRunStatus.SUCCEEDED, run.error_message)
+        self.assertEqual(handler.names()[0], self.llmclients["second"].name)
+        self.use_routes(second={"utterances": ["support: an example"]})
+        run = self.executed(self.new_run("something else"))
+        self.assertEqual(run.status, OrchestrationRunStatus.FAILED)
+        self.assertIn("No route matches", run.error_message or "")
+        self.assertEqual(OrchestrationStep.objects.filter(run=run).count(), 0)
+
+    def test_semantic_router_needs_routes(self):
+        """A semantic router whose harnesses have no routes may not run."""
+        self.use_routes()
+        with self.assertRaisesRegex(runtime.OrchestrationRefusedError, "config.utterances"):
+            runtime.check_may_run(self.orchestrator, self.admin_user)
 
     def test_coordinator_is_required(self):
         """A supervisor without a planner, or a router without a router, may not run."""
