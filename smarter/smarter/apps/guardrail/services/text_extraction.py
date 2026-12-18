@@ -59,6 +59,8 @@ def extract_segments(payload: GuardrailPayload, stage: GuardrailStage) -> list[T
         return extract_tool_segments(payload)
     if stage == GuardrailStage.DEFINITION:
         return extract_definition_segments(payload)
+    if stage == GuardrailStage.ARGUMENTS:
+        return extract_arguments_segments(payload)
     return extract_post_segments(payload)
 
 
@@ -144,8 +146,7 @@ def schema_segments(node: Any, path: str) -> list[TextSegment]:
     """
     Return the segments of the titles and descriptions anywhere in a JSON Schema.
 
-    A key that holds a dot or a bracket, e.g. a property named ``a.b``, would make a path that
-    doesn't resolve back to its place, so its value is skipped.
+    A key that :func:`is_path_key` refuses, e.g. a property named ``a.b``, is skipped.
 
     :param node: The schema, or a part of it.
     :param path: The path of ``node`` in the payload, e.g. ``inputSchema``.
@@ -159,9 +160,7 @@ def schema_segments(node: Any, path: str) -> list[TextSegment]:
     if not isinstance(node, dict):
         return segments
     for key, value in node.items():
-        if not isinstance(key, str):
-            continue
-        if "." in key or "[" in key or "]" in key:
+        if not is_path_key(key):
             continue
         child_path = f"{path}.{key}"
         is_text = key in DEFINITION_TEXT_KEYS and isinstance(value, str)
@@ -185,6 +184,61 @@ def extract_definition_segments(payload: GuardrailPayload) -> list[TextSegment]:
         if isinstance(text, str) and text:
             segments.append(TextSegment(path=key, text=text))
     segments.extend(schema_segments(payload.get("inputSchema"), "inputSchema"))
+    return segments
+
+
+def is_path_key(key: Any) -> bool:
+    """
+    Whether a JSON object's key can be part of a segment's path.
+
+    A key that holds a dot or a bracket, e.g. a property named ``a.b``, would make a path that doesn't resolve
+    back to its place, so a redaction couldn't be written back.
+
+    :param key: The key.
+    :returns: True for a string without a dot or a bracket.
+    """
+    if not isinstance(key, str):
+        return False
+    has_separator = "." in key or "[" in key or "]" in key
+    return not has_separator
+
+
+def value_segments(node: Any, path: str) -> list[TextSegment]:
+    """
+    Return a segment for each non-empty string anywhere in a JSON value.
+
+    :param node: The value, or a part of it.
+    :param path: The path of ``node`` in the payload, or an empty string for the payload itself.
+    :returns: The segments, in document order. A value under a key that :func:`is_path_key` refuses is skipped.
+    """
+    segments: list[TextSegment] = []
+    if isinstance(node, str):
+        if node and path:
+            segments.append(TextSegment(path=path, text=node))
+        return segments
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            segments.extend(value_segments(item, f"{path}[{i}]"))
+        return segments
+    if not isinstance(node, dict):
+        return segments
+    for key, value in node.items():
+        if not is_path_key(key):
+            continue
+        child_path = f"{path}.{key}" if path else key
+        segments.extend(value_segments(value, child_path))
+    return segments
+
+
+def extract_arguments_segments(payload: GuardrailPayload) -> list[TextSegment]:
+    """
+    Return the segments of a tool call's arguments: each string value, at any depth, e.g. ``filters[0].city``.
+
+    Numbers and booleans aren't text, and aren't scanned.
+    """
+    if not isinstance(payload, dict):
+        return []
+    segments = value_segments(payload, "")
     return segments
 
 
@@ -251,6 +305,7 @@ def tokenize(path: str) -> list[Union[str, int]]:
 
 
 __all__ = [
+    "extract_arguments_segments",
     "extract_definition_segments",
     "extract_segments",
     "read_segment",

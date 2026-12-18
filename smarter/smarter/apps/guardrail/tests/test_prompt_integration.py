@@ -2,6 +2,7 @@
 Test that an LLMClient's guardrails protect its prompts.
 
 This tests :meth:`OpenAICompatibleHarness.handle_input_guardrails`,
+:meth:`OpenAICompatibleHarness.handle_arguments_guardrails` and the screening of each tool call before it runs,
 :meth:`OpenAICompatibleHarness.handle_tool_guardrails`,
 :meth:`OpenAICompatibleHarness.handle_output_guardrails`, and, with a mocked LLM, the handler's
 response to a blocked message.
@@ -19,6 +20,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from openai.types.chat.chat_completion import ChatCompletion, Choice
+from openai.types.chat.chat_completion_message_tool_call import (
+    ChatCompletionMessageToolCall,
+    Function,
+)
 from openai.types.completion_usage import CompletionUsage
 from pydantic import SecretStr
 
@@ -34,21 +39,28 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     OpenAICompatibleHarness,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    BLOCKED_TOOL_CALL_PLACEHOLDER,
     BLOCKED_TOOL_RESULT_PLACEHOLDER,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     content_of,
     role_of,
+    tool_call_id_of,
+    tool_calls_of,
 )
+from smarter.common.conf import smarter_settings
+from smarter.lib import json
 from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
+    assistant_message_of,
     content_text,
     reply_message,
     system_message,
     tool_message,
     user_message,
 )
+from smarter.lib.typing import required
 
 from .base_classes import (
     FakeGuardrailClient,
@@ -275,6 +287,113 @@ class TestGuardrailPromptIntegration(
         self.assertEqual(
             provider.handle_tool_guardrails("fetch", tool_message("a forbidden result")), "a forbidden result"
         )
+
+    def arguments_guardrail(self, name: str, action: str) -> Guardrail:
+        """Add an arguments Guardrail that finds email addresses to the LLMClient."""
+        guardrail = self.new_guardrail(
+            name,
+            stage="arguments",
+            category="pii",
+            strategy="detector",
+            config={"detectors": ["email"]},
+            action=action,
+        )
+        LLMClientGuardrails.objects.create(llmclient=self.llmclient, guardrail=guardrail)
+        return guardrail
+
+    def tool_call(self, call_id: str, function_name: str, arguments: dict) -> ChatCompletionMessageToolCall:
+        """Return a tool call that the LLM made."""
+        function = Function(name=function_name, arguments=json.dumps(arguments))
+        call = ChatCompletionMessageToolCall(id=call_id, type="function", function=function)
+        return call
+
+    def calling(self, *tool_calls: ChatCompletionMessageToolCall) -> OpenAICompatibleHarness:
+        """Return a chat provider whose thread ends with the LLM's request for the tool calls given."""
+        provider = self.provider(PROMPTS["benign"])
+        provider.handle_input_guardrails()
+        required(provider.messages, "provider.messages").append(
+            assistant_message_of(reply_message(tool_calls=list(tool_calls)))
+        )
+        provider.serialized_tool_calls = []
+        return provider
+
+    def test_arguments_redacted(self):
+        """Test that an arguments guardrail redacts a tool call's arguments, and says so in a Smarter message."""
+        self.arguments_guardrail("test_prompt_arguments_redact", "redact")
+        provider = self.provider(PROMPTS["benign"])
+        provider.handle_input_guardrails()
+        arguments = {"query": "orders of jane.doe@example.com", "limit": 5}
+        screened = provider.handle_arguments_guardrails("search", arguments)
+        self.assertEqual(screened, {"query": "orders of [REDACTED]", "limit": 5})
+        self.assertTrue(any("arguments guardrails: redacted" in m for m in self.smarter_messages(provider)))
+
+    def test_arguments_blocked(self):
+        guardrail = self.arguments_guardrail("test_prompt_arguments_block", "block")
+        provider = self.provider(PROMPTS["benign"])
+        provider.handle_input_guardrails()
+        self.assertIsNone(provider.handle_arguments_guardrails("search", {"query": "jane.doe@example.com"}))
+        self.assertEqual(self.events(guardrail).get().stage, "arguments")
+
+    def test_arguments_without_arguments_guardrails(self):
+        """Test that the LLMClient's both and tool guardrails leave a tool call's arguments alone."""
+        provider = self.provider(PROMPTS["benign"])
+        provider.handle_input_guardrails()
+        arguments = {"query": "jane.doe@example.com and forbidden things"}
+        self.assertIs(provider.handle_arguments_guardrails("search", arguments), arguments)
+
+    def test_a_plugin_call_runs_with_redacted_arguments(self):
+        """Test that a plugin's call runs with the redacted arguments, and that the thread carries them too."""
+        self.arguments_guardrail("test_prompt_arguments_plugin", "redact")
+        call = self.tool_call(
+            "call_plugin",
+            f"{smarter_settings.function_calling_identifier_prefix}_0000000016",
+            {"q": "jane.doe@example.com"},
+        )
+        provider = self.calling(call)
+        provider.prompt_cacheable = True
+        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process:
+            self.assertTrue(provider.answer_tool_calls([call]))
+        ran = process.call_args.args[0]
+        self.assertEqual(ran.id, "call_plugin")
+        self.assertEqual(json.loads(ran.function.arguments), {"q": "[REDACTED]"})
+        thread_calls = []
+        for message in required(provider.messages, "provider.messages"):
+            for tool_call in tool_calls_of(message):
+                thread_calls.append(ChatCompletionMessageToolCall.model_validate(tool_call))
+        self.assertEqual([c.id for c in thread_calls], ["call_plugin"])
+        self.assertEqual(json.loads(thread_calls[0].function.arguments), {"q": "[REDACTED]"})
+        self.assertFalse(provider.prompt_cacheable)
+
+    def test_an_extension_call_is_refused(self):
+        """Test that a blocked Extension call never runs, and that the LLM is told so in its tool message."""
+        self.arguments_guardrail("test_prompt_arguments_extension", "block")
+        blocked = self.tool_call("call_blocked", "ext_weather_forecast", {"city": "jane.doe@example.com"})
+        allowed = self.tool_call("call_allowed", "ext_weather_forecast", {"city": "Vancouver"})
+        provider = self.calling(blocked, allowed)
+        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process:
+            self.assertTrue(provider.answer_tool_calls([blocked, allowed]))
+        self.assertEqual([c.args[0].id for c in process.call_args_list], ["call_allowed"])
+        messages = required(provider.messages, "provider.messages")
+        tool_messages = [m for m in messages if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY]
+        self.assertEqual([tool_call_id_of(m) for m in tool_messages], ["call_blocked"])
+        self.assertEqual(content_text(content_of(tool_messages[0])), BLOCKED_TOOL_CALL_PLACEHOLDER)
+
+    def test_a_flagged_call_runs_unchanged(self):
+        guardrail = self.arguments_guardrail("test_prompt_arguments_flag", "flag")
+        call = self.tool_call("call_flag", "ext_weather_forecast", {"city": "jane.doe@example.com"})
+        provider = self.calling(call)
+        with mock.patch.object(OpenAICompatibleHarness, "process_tool_call") as process:
+            provider.answer_tool_calls([call])
+        self.assertIs(process.call_args.args[0], call)
+        self.assertEqual(self.events(guardrail).get().disposition, "flagged")
+
+    def test_arguments_that_are_not_an_object_are_left_alone(self):
+        self.arguments_guardrail("test_prompt_arguments_not_object", "block")
+        provider = self.calling()
+        for arguments in ("not json", "[1, 2]"):
+            function = Function(name="ext_weather_forecast", arguments=arguments)
+            call = ChatCompletionMessageToolCall(id="call_x", type="function", function=function)
+            self.assertIs(provider.screen_tool_call(call), call)
 
     def test_handler_blocked_does_not_call_the_llm(self):
         """Test that the handler answers a blocked message with the guardrail's message, without calling the LLM."""

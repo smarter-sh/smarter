@@ -262,6 +262,9 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertTrue(is_valid_response)
         is_valid_response = self.validate_apply(response)
         self.assertTrue(is_valid_response)
+        # the manifest's networks are saved in their canonical form.
+        smarter_auth_token = required(self.broker.smarter_auth_token, "smarter_auth_token")
+        self.assertEqual(smarter_auth_token.allowed_networks, ["8.8.4.0/24", "2001:4860::/32"])
 
         logger.warning("skipping tag tests")
         # self.broker.manifest.metadata.tags is a list of strings.
@@ -324,6 +327,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
         logger.info("Describe response: %s", response.content.decode())
+        self.assertIn("2001:4860::/32", response.content.decode())
 
     def test_delete(self):
         """Stub: test delete method."""
@@ -570,6 +574,13 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                         self.broker.apply(self.request, **self.kwargs)
                     with self.assertRaises(SAMSmarterAuthTokenBrokerError):
                         self.broker.delete(self.request, **self.kwargs)
+
+    def test_allowed_networks_are_validated(self):
+        """A manifest whose allowedNetworks holds anything but CIDR ranges or addresses is invalid."""
+        with self.assertRaises(ValidationError):
+            SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin", allowedNetworks=["the office"])
+        config = SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin")
+        self.assertEqual(config.allowedNetworks, [])
 
     def test_apply_needs_a_manifest(self):
         kwargs = self.kwargs

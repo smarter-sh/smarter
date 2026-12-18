@@ -1,6 +1,7 @@
 """Knox TokenAuthentication subclass that checks if the token is active."""
 
 from hmac import compare_digest
+from http import HTTPStatus
 from typing import Optional, Union
 
 from django.contrib.auth.models import AnonymousUser
@@ -16,6 +17,7 @@ from rest_framework.request import Request
 from smarter.apps.account.models import User
 from smarter.common.exceptions import SmarterException
 from smarter.common.mixins import SmarterHelperMixin
+from smarter.common.mixins.middleware_mixin import trusted_client_ip
 from smarter.common.utils import mask_string
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -73,6 +75,17 @@ class SmarterScopedKeyRefused(AuthenticationFailed):
     default_detail = "This API key may only call the resource it was issued for."
 
 
+class SmarterAddressRefused(AuthenticationFailed):
+    """
+    A key with allowed networks was used from an address outside them, or from an unknown address.
+
+    It answers 403: the key is valid, but not from here.
+    """
+
+    status_code = HTTPStatus.FORBIDDEN
+    default_detail = "This API key may not be used from this address."
+
+
 # pylint: disable=W0223
 class SmarterAnonymousUser(AnonymousUser):
     """AnonymousUser subclass for SmarterTokenAuthenticationMiddleware logging purposes."""
@@ -99,6 +112,14 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
 
     model = SmarterAuthToken
 
+    client_address: Optional[str] = None
+    """
+    The request's client address, for a key's allowed networks (:meth:`check_address`), or None if there is no request.
+
+    :meth:`authenticate` and :meth:`authenticate_for_request` set it from the request. A caller that calls
+    :meth:`authenticate_credentials` itself passes it to the constructor.
+    """
+
     allow_scoped: bool = False
     """
     Whether a key with a resource scope authenticates.
@@ -113,14 +134,18 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         class_name = f"{__name__}.{SmarterTokenAuthentication.__name__}"
         return self.formatted_text(class_name)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, client_address: Optional[str] = None, **kwargs):
         """
         Initialize the authentication backend.
 
         :param args: Passed to knox's ``TokenAuthentication``.
+        :param client_address: The request's client address, from
+            :func:`~smarter.common.mixins.middleware_mixin.trusted_client_ip`, for a caller that calls
+            :meth:`authenticate_credentials` itself.
         :param kwargs: Passed to knox's ``TokenAuthentication``.
         """
         super().__init__(*args, **kwargs)
+        self.client_address = client_address
         logger.debug(
             "called args: %s, kwargs: %s",
             args,
@@ -180,7 +205,10 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
         :raises AuthenticationFailed: As :meth:`authenticate_credentials` does.
         """
-        authentication = cls()
+        client_address = None
+        if request is not None:
+            client_address = trusted_client_ip(getattr(request, "_request", request))
+        authentication = cls(client_address=client_address)
         remembered = cls.remembered(request, token)
         if remembered is not None:
             authentication.check_scope(*remembered)
@@ -200,6 +228,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         :returns: The user and api key, or None if the request has no token header.
         :raises AuthenticationFailed: If the header is malformed, or the token fails.
         """
+        self.client_address = trusted_client_ip(getattr(request, "_request", request))
         header_parts = get_authorization_header(request).split()
         token = None
         if len(header_parts) == 2:
@@ -244,12 +273,39 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         )
         raise error
 
+    def check_address(self, user: User, smarter_auth_token: SmarterAuthToken) -> None:
+        """
+        Refuse a key with allowed networks from an address outside them, or from an unknown one.
+
+        :param user: The key's user.
+        :param smarter_auth_token: The key.
+        :raises SmarterAddressRefused: If the key has allowed networks and :attr:`client_address` isn't in them.
+        """
+        if smarter_auth_token.allows_address(self.client_address):
+            return
+        error = SmarterAddressRefused()
+        smarter_token_authentication_failure.send(
+            sender=self.__class__,
+            user=user,
+            token=mask_string(str(smarter_auth_token.key_id)),
+            error=error,
+        )
+        # the address is personal data, so it isn't logged: the key's id says which allowlist to check.
+        logger.warning(
+            "refused key %s of user_id=%s: the request's address is outside its allowed networks",
+            smarter_auth_token.key_id,
+            user.pk,
+        )
+        raise error
+
     def authenticate_credentials(self, token: bytes) -> tuple[User, SmarterAuthToken]:
         """
-        Authenticate a token as knox does, then check that the token is active, and unscoped.
+        Authenticate a token as knox does, then check that the token is active, unscoped, and used from its networks.
 
         A key with a :attr:`~smarter.lib.drf.models.SmarterAuthToken.resource_scope` may call only
         that resource, so it is refused here, unless :attr:`allow_scoped` (see :meth:`check_scope`).
+        A key with :attr:`~smarter.lib.drf.models.SmarterAuthToken.allowed_networks` is refused from any
+        other address, before its use is recorded (see :meth:`check_address`).
         Knox refuses an expired key.
 
         Sends the token authentication request signal, and the success or failure signal. On
@@ -263,6 +319,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
         :returns: A tuple of the authenticated user and their :class:`SmarterAuthToken`.
         :raises AuthenticationFailed: If the token is not bytes, if knox can't authenticate it, if
             the token is not active, or if it is scoped and :attr:`allow_scoped` is False.
+        :raises SmarterAddressRefused: If the key has allowed networks and :attr:`client_address` isn't in them.
         """
         logger.debug("called with token: %s", mask_string(token))
         if not isinstance(token, bytes):
@@ -309,6 +366,7 @@ class SmarterTokenAuthentication(TokenAuthentication, SmarterHelperMixin):
             raise error
 
         self.check_scope(user, smarter_auth_token)
+        self.check_address(user, smarter_auth_token)
 
         # update the last used time for the token, at most once per LAST_USED_RESOLUTION, since
         # every request is authenticated. A queryset update, rather than save(), so that

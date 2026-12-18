@@ -296,6 +296,12 @@ prompt. Smarter Chat shows the tool, its server and the arguments that the LLM c
   without it.
 - A new message instead of an answer declines every call that waits.
 
+Confirmation protects the tools that write. A tool that only reads can still leak data through
+its arguments, e.g. a secret in a search query, and its calls don't wait. An LLMClient's ``arguments``
+:doc:`Guardrails <smarter-guardrail>` screen every call's arguments, before a call can wait, so the
+user is never asked to allow a call that a Guardrail blocks, and sees a redacted call as it will be
+sent.
+
 Whoever can send the session's next prompt may answer, and the request that carries the answer
 is journaled with the prompt. A prompt that paused is never cached. A client of the
 :doc:`chat API </smarter-framework/smarter-chat/api-contract>` reads the call that waits from the

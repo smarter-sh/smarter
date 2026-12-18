@@ -35,6 +35,7 @@ from smarter.apps.infrastructure.services.kubernetes import (
     KubectlKubernetesService,
     in_cluster_server,
 )
+from smarter.apps.llmtool.runner.encryption import call_key_name
 from smarter.common.conf import smarter_settings
 from smarter.common.helpers.processes import is_first_worker
 from smarter.common.helpers.startup_banner import mask_url
@@ -94,6 +95,9 @@ A session's key in Redis's database 2, which the tool worker must not read.
 Django's cache session backend keys each session by its cookie's value, so a session's key name is a
 sign-in. No session has this one: the probe only asks whether the tool worker may look.
 """
+
+CALL_KEY_PROBE = "startup-probe"
+"""The id of a tool call whose key the startup check tries to read, which no call has."""
 
 
 # ------------------------------------------------------------------------------
@@ -444,7 +448,9 @@ def tool_worker_redis_probes(broker: Redis, cache: Redis, sessions: Redis) -> li
     that no pattern of its ACL names, can't be written either. They cover what code in the tool worker
     could otherwise do with Redis's url: push a task to another worker's queue, rebind its own queue,
     plant a message among the other workers' unacknowledged ones, edit RedBeat's schedule, read the cache
-    and the sessions, and list the keys or the channels, whose names include sessions' keys.
+    and the sessions, read a tool call's key without claiming it, which would leave the call to run unnoticed,
+    or the other worker's call keys (issue #1304), and list the keys or the channels, whose names include
+    sessions' keys.
 
     :param broker: A client of the broker's database, 0.
     :param cache: A client of the cache's database, 1.
@@ -471,6 +477,11 @@ def tool_worker_redis_probes(broker: Redis, cache: Redis, sessions: Redis) -> li
         ("read RedBeat's schedule", lambda: broker.exists("redbeat::schedule")),
         ("read the cache", lambda: cache.exists(cache_key)),
         ("read the sessions", lambda: sessions.exists(SESSION_KEY_PROBE)),
+        (
+            "read a tool call's key without claiming it",
+            lambda: cache.exists(call_key_name(own_queue, CALL_KEY_PROBE)),
+        ),
+        (f"read the call keys of {other_name}", lambda: cache.exists(call_key_name(other_queue, CALL_KEY_PROBE))),
         ("list the keys", lambda: broker.scan(0, count=1)),
         ("list the pub/sub channels", broker.pubsub_channels),
     ]

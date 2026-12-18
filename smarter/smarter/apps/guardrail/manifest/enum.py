@@ -23,6 +23,7 @@ class SAMGuardrailStage(SmarterEnumAbstract):
     - ``all``: on input, output and tool.
     - ``definition``: on what an MCP server says about its tools (their descriptions, titles and input
       schemas' descriptions) and its instructions, before the LLM is offered them.
+    - ``arguments``: on the arguments that the LLM chooses for a tool call, before the call runs.
     """
 
     INPUT = "input"
@@ -31,6 +32,7 @@ class SAMGuardrailStage(SmarterEnumAbstract):
     BOTH = "both"
     ALL = "all"
     DEFINITION = "definition"
+    ARGUMENTS = "arguments"
 
 
 class SAMGuardrailCategory(SmarterEnumAbstract):
@@ -134,6 +136,7 @@ class SAMGuardrailDetector(SmarterEnumAbstract):
     API_KEY = "api_key"
     JWT = "jwt"
     PASSWORD_ASSIGNMENT = "password_assignment"
+    NESTED_ENCODING = "nested_encoding"
 
 
 class SAMGuardrailModerationCategory(SmarterEnumAbstract):

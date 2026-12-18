@@ -49,7 +49,7 @@ itself, ignoring private addresses, which are the platform's own proxies.
 import time
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final, Optional, get_args, get_type_hints
+from typing import Final, get_args, get_type_hints
 
 import mcp_types
 from cache_results import lazy_cache
@@ -59,7 +59,7 @@ from pydantic import JsonValue
 
 from smarter.apps.mcpserver.services.acting_user import ActingUser
 from smarter.common.conf import smarter_settings
-from smarter.common.mixins import SmarterMiddlewareMixin
+from smarter.common.mixins.middleware_mixin import client_ip
 
 WINDOW_SECONDS = 60
 """The length of a rate limit window, in seconds."""
@@ -279,40 +279,6 @@ class RateLimitState:
         if self.requests.is_over:
             return "rate limit exceeded: too many requests. Try again later."
         return "rate limit exceeded: too many tool calls. Try again later."
-
-
-class ClientAddress(SmarterMiddlewareMixin):
-    """
-    Finds a request's client address, as the platform's middleware does, outside of a middleware.
-
-    :class:`~smarter.common.mixins.SmarterMiddlewareMixin` knows which headers carry the
-    client's address behind the platform's proxies, in
-    :meth:`~smarter.common.mixins.SmarterMiddlewareMixin.get_client_ip`. It is a middleware, so
-    its constructor needs a ``get_response`` callable, which is never called here.
-    """
-
-    def __init__(self):
-        """Create the helper, with a ``get_response`` that is never called."""
-        super().__init__(get_response=lambda request: None)
-
-
-_client_address: Optional[ClientAddress] = None
-"""The one :class:`ClientAddress` of the process, created on the first call of :func:`client_ip`."""
-
-
-def client_ip(request: HttpRequest) -> Optional[str]:
-    """
-    Return the public IP address of a request's client.
-
-    The :class:`ClientAddress` helper is created on the first call, and reused.
-
-    :param request: The request.
-    :returns: The address, or None if it cannot be determined.
-    """
-    global _client_address  # pylint: disable=global-statement
-    if _client_address is None:
-        _client_address = ClientAddress()
-    return _client_address.get_client_ip(request)
 
 
 def address_bucket(request: HttpRequest) -> Bucket:

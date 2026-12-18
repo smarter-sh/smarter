@@ -216,6 +216,31 @@ class TestApiKeyManagerApi(TestAccountMixin):
         response = self.client.patch(url, data=json.dumps({"isActive": True}), content_type="application/json")
         self.assertEqual(ApiKeyItem.model_validate(response.json()).status, "active")
 
+    def test_issue_and_change_allowed_networks(self):
+        """A key is issued with networks, in their canonical form, which are changed, cleared, and checked."""
+        created = self.create(name="mgr_networks", allowedNetworks=["8.8.4.7/24", "2001:4860::/32"])
+        self.assertEqual(created.api_key.allowed_networks, ["8.8.4.0/24", "2001:4860::/32"])
+        url = web_url(WebNames.key, key_id=created.api_key.key_id)
+        body = json.dumps({"allowedNetworks": ["13.32.0.0/16"]})
+        item = ApiKeyItem.model_validate(self.client.patch(url, data=body, content_type="application/json").json())
+        self.assertEqual(item.allowed_networks, ["13.32.0.0/16"])
+        self.assertEqual(item.status, "active")
+        body = json.dumps({"allowedNetworks": [], "isActive": False})
+        item = ApiKeyItem.model_validate(self.client.patch(url, data=body, content_type="application/json").json())
+        self.assertEqual(item.allowed_networks, [])
+        self.assertEqual(item.status, "revoked")
+        refused: tuple[SmarterDictType, ...] = ({"allowedNetworks": ["the office"]}, {})
+        for refused_body in refused:
+            with self.subTest(body=refused_body):
+                response = self.client.patch(url, data=json.dumps(refused_body), content_type="application/json")
+                self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        response = self.client.post(
+            web_url(WebNames.keys),
+            data=json.dumps({"name": "mgr_bad_networks", "allowedNetworks": ["999.1.1.1/8"]}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+
     def test_attach_and_detach_a_budget(self):
         """A budget is attached to a key, and detached."""
         created = self.create(name="mgr_budgeted")

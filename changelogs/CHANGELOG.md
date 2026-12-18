@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.11.0](https://github.com/smarter-sh/smarter/compare/v1.10.0...v1.11.0) (2026-12-18)
+
+### Features
+
+* **guardrail:** screen tool call arguments before the calls run ([fd9c071](https://github.com/smarter-sh/smarter/commit/fd9c071d0b9da619d1bae21d79d825c00ab23d42)), closes [#1302](https://github.com/smarter-sh/smarter/issues/1302)
+
+### Bug Fixes
+
+* **drf:** limit api keys and operations endpoint to allowed networks ([ffc1e81](https://github.com/smarter-sh/smarter/commit/ffc1e81376968454e2770f1317fc12d560697ee9)), closes [#1303](https://github.com/smarter-sh/smarter/issues/1303) [#1301](https://github.com/smarter-sh/smarter/issues/1301) [#1289](https://github.com/smarter-sh/smarter/issues/1289) [#1303](https://github.com/smarter-sh/smarter/issues/1303)
+* **guardrail:** decode nested encodings and report them ([ed8d729](https://github.com/smarter-sh/smarter/commit/ed8d729852797a90b5da672005718c8d0a9fb64f)), closes [#1305](https://github.com/smarter-sh/smarter/issues/1305)
+* **infrastructure:** send email with SES's HTTPS api, by a setting ([9e8abc0](https://github.com/smarter-sh/smarter/commit/9e8abc05911bbd744221758cdf5769ccdfdad36b)), closes [#1085](https://github.com/smarter-sh/smarter/issues/1085)
+* **llmtool:** seal each tool call with its own key, claimed once ([153633c](https://github.com/smarter-sh/smarter/commit/153633cf57eaaa28b8fe6b8351195d0eee46f7ed)), closes [#1293](https://github.com/smarter-sh/smarter/issues/1293) [#1304](https://github.com/smarter-sh/smarter/issues/1304)
+* **mcpclient:** add the migration for the oauth field's help text ([cdf835e](https://github.com/smarter-sh/smarter/commit/cdf835e1b3ab699bb677535af1e1bf1b7e851c1f))
+* **prompt:** log a refused GET of an LLMClient's config at INFO ([66cf1a1](https://github.com/smarter-sh/smarter/commit/66cf1a1574080c0cd3efe2b3cd5908b62b5eda40)), closes [#1299](https://github.com/smarter-sh/smarter/issues/1299) [#1275](https://github.com/smarter-sh/smarter/issues/1275)
+* **provider:** log a model that can't chat at WARNING, not as 3 ERRORs ([2dec5d4](https://github.com/smarter-sh/smarter/commit/2dec5d453920349f9bf2a7690529f551c7dadba2)), closes [#1299](https://github.com/smarter-sh/smarter/issues/1299)
+* **provider:** log a summary of provider errors, never their text ([7e29c1d](https://github.com/smarter-sh/smarter/commit/7e29c1d143c819c24ad33ea611078833c89eb76a)), closes [#1298](https://github.com/smarter-sh/smarter/issues/1298)
+* **security:** refuse requests that skip the edge WAF, read the client ([f0fd2a3](https://github.com/smarter-sh/smarter/commit/f0fd2a3d30546e96305117eb5937f12cf1791289)), closes [#1301](https://github.com/smarter-sh/smarter/issues/1301) [#1301](https://github.com/smarter-sh/smarter/issues/1301)
+
 ## [1.10.0](https://github.com/smarter-sh/smarter/compare/v1.9.0...v1.10.0) (2026-12-17)
 
 ### Features

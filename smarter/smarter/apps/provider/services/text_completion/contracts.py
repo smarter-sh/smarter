@@ -47,12 +47,15 @@ class GuardrailStage(str, Enum):
         that the LLM reads.
     :cvar DEFINITION: An MCP server's definition of a tool, or its
         instructions, before the LLM is offered it.
+    :cvar ARGUMENTS: The arguments that the LLM chose for a tool call,
+        before the call runs.
     """
 
     PRE = "pre"
     POST = "post"
     TOOL = "tool"
     DEFINITION = "definition"
+    ARGUMENTS = "arguments"
 
 
 # ----------------------------------------------------------------------
@@ -218,7 +221,8 @@ class PipelineResult(BaseModel):
     :ivar payload: The (possibly redacted/transformed) payload, as JSON;
         identical to the input payload when ``disposition`` is ``ALLOWED``.
         Read it as its openai type with :meth:`messages`, :meth:`completion`
-        or :meth:`tool_message`, or as an MCP definition with :meth:`definition`.
+        or :meth:`tool_message`, as an MCP definition with :meth:`definition`, or as a tool call's
+        arguments with :meth:`arguments`.
     :vartype payload: GuardrailPayload
     :ivar fallback_message: The user-facing message to show when
         ``disposition`` is ``BLOCKED``; ``None`` otherwise.
@@ -301,6 +305,19 @@ class PipelineResult(BaseModel):
         if self.stage != GuardrailStage.DEFINITION or not isinstance(self.payload, dict):
             raise TypeError(
                 f"PipelineResult.definition() needs the definition stage's result, not the {self.stage.value} stage's."
+            )
+        return self.payload
+
+    def arguments(self) -> SmarterDictType:
+        """
+        A tool call's arguments, as the arguments guardrails left them.
+
+        :returns: The arguments that :meth:`GuardrailPipeline.run_arguments` screened, possibly redacted.
+        :raises TypeError: If this is not the result of the arguments stage.
+        """
+        if self.stage != GuardrailStage.ARGUMENTS or not isinstance(self.payload, dict):
+            raise TypeError(
+                f"PipelineResult.arguments() needs the arguments stage's result, not the {self.stage.value} stage's."
             )
         return self.payload
 

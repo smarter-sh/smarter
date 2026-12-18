@@ -16,7 +16,9 @@ It is rolled out in two stages (issue #1085):
    fixed hosts that a reading of the code found, and finds what the reading missed, e.g. a host built at
    run time or a library's own calls. The pods' network policies are unchanged.
 2. **Enforce.** The proxy refuses the hosts that its allowlist doesn't list, and the pods' network
-   policies allow the proxy, MariaDB, Redis, Loki and DNS, and nothing else.
+   policies allow the proxy, MariaDB, Redis, Loki and DNS, and nothing else. Email doesn't need port
+   587 then: the chart's ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses`` sends it with SES's HTTPS api, through
+   the proxy, with the pods' IAM roles (:doc:`/smarter-framework/technologies/smtp`).
 
 The tool worker, the Extension worker and the bastion don't use it. The tool worker reaches the hosts
 that tool calls choose, under network policies of its own (:doc:`tool-worker`), and the bastion is an

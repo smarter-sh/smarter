@@ -97,6 +97,7 @@ class TestGuardrailEvents(GuardrailTestBase):
         self.assertEqual(stage_name(GuardrailStage.POST), "output")
         self.assertEqual(stage_name(GuardrailStage.TOOL), "tool")
         self.assertEqual(stage_name(GuardrailStage.DEFINITION), "definition")
+        self.assertEqual(stage_name(GuardrailStage.ARGUMENTS), "arguments")
 
     def test_deleted_guardrail_keeps_events(self):
         """Test that deleting a guardrail keeps its events, with its name."""

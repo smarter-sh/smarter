@@ -91,6 +91,13 @@ MIDDLEWARE = [
     # -------------------------------
     "smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware",
     #
+    # refuses, with a 403, a request from the internet for the platform or api host that didn't come
+    # through CloudFront, when CloudFront and AWS WAF front them (platform_edge_origin_secrets, issue
+    # #1301), so that the WAF can't be skipped by sending those hosts straight to the load balancer. It
+    # is right after the host check, and before anything that queries the database or records the request.
+    # -------------------------------
+    "smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware",
+    #
     # replaces corsheaders.middleware.CorsMiddleware. It handles cors, for the platform and for
     # deployed llmclients. It is near the top so that every response, including the errors that
     # later middleware returns, e.g. a 401 for an invalid api key or a 500, gets its CORS headers.
