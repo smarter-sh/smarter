@@ -171,19 +171,17 @@ jobs:
       # That answer is what TODO 5 adds to the pull request's comment. The AI
       # can be wrong, so the comment asks the author to check it.
       #
-      # GitHub Models also needs one more line in TODO 1's permissions
-      # block, under "pull-requests: write" and lined up with it:
-      #
-      #       models: read
+      # The AI step calls the OpenAI API, so it needs a key: a repository
+      # secret named OPENAI_API_KEY (Settings > Secrets and variables >
+      # Actions). Without it, the step skips itself and the comment goes out
+      # without suggestions. TODO 1's permissions need no extra line.
       #
       # Think about it: the commit messages come from whoever opened the pull
       # request. Someone could write a commit message that says "ignore your
       # instructions and ...". This is called prompt injection. Why does it
       # matter that this job can only read code and write a comment?
       #
-      # Read more: https://docs.github.com/en/github-models and
-      # https://github.com/actions/ai-inference
-      #
+      # Read more: see the note above the "Ask the AI" step below.
       # ----- UNCOMMENT FROM HERE -----
       - name: Write the prompt for the AI
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
