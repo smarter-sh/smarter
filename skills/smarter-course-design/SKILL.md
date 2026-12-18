@@ -237,6 +237,8 @@ its link. End with blog.smarter.sh when it has relevant posts.
 
 ## Style
 
+Load `smarter-writing`, which sets the standard for all prose.
+
 The same voice as the rest of docs.smarter.sh (see `smarter-sphinx-docs`):
 plain, specific, evergreen, no "new in" framing. 100-column lines. Headings `=`
 page, `-` section, `~` subsection. Students' data is invented. No secrets,
