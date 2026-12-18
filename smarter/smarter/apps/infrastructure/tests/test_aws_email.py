@@ -15,6 +15,7 @@ from smarter.apps.infrastructure.providers.aws.email import (
 )
 from smarter.apps.infrastructure.providers.memory import InMemoryProvider
 from smarter.apps.infrastructure.services import EmailAttachment
+from smarter.apps.infrastructure.signals import email_failed
 
 from .test_aws import AWSTestBase
 from .test_email import MODULE as SERVICES_MODULE
@@ -75,17 +76,22 @@ class TestSESEmailService(AWSTestBase):
         self.assertEqual(self.client.send_raw_email.call_args.kwargs["Destinations"], ["a@example.com"])
 
     def test_refused(self):
-        """SES's refusal fails the email, and only its error code is logged: its message can quote addresses."""
+        """
+        SES's refusal fails the email, and only its error code is reported: its message can quote addresses.
+
+        The email_failed signal's error is what the receiver logs.
+        """
         error = ClientError(
             {"Error": {"Code": "MessageRejected", "Message": "Email address is not verified: a@example.com"}},
             "SendRawEmail",
         )
         self.client.send_raw_email.side_effect = error
-        with patch(f"{SERVICES_MODULE}.logger") as logger:
-            self.assertFalse(self.email.send_email("Hello", "Hi", "a@example.com"))
-        logged = str(logger.mock_calls)
-        self.assertIn("MessageRejected", logged)
-        self.assertNotIn("a@example.com", logged)
+        events = self.capture(email_failed)
+        self.assertFalse(self.email.send_email("Hello", "Hi", "a@example.com"))
+        self.assertEqual(len(events), 1)
+        reported = events[0][1]["error"]
+        self.assertRegex(reported, "SES refused the email: MessageRejected$")
+        self.assertNotIn("a@example.com", reported)
 
     def test_unreachable(self):
         self.client.send_raw_email.side_effect = EndpointConnectionError(endpoint_url="https://email.example")
