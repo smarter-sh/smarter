@@ -10,7 +10,7 @@ hard-coding the control flow for each multi-model workflow, the Orchestrator
 lets an Account administrator declare which LLMClients participate, what role
 each one plays, and which coordination strategy governs their interaction —
 sequential hand-offs, parallel fan-out, a supervisor delegating to workers, a
-router dispatching by intent, or a voting/debate pattern for consensus. This
+router that an LLM or an objective's meaning decides, or a voting/debate pattern for consensus. This
 allows prompts and engineering loops to treat a multi-agent workflow as a
 single managed resource, while Smarter remains responsible for sequencing,
 authorization, auditing, and execution management. By separating orchestration
@@ -64,6 +64,49 @@ departments, each of which stays in its department's account:
             config:
               instructions: Write the board pack's one page from these answers.
 
+Routing by Meaning
+------------------
+
+The ``semantic_router`` strategy sends each objective to the one LLMClient that it is about, without asking an LLM to
+choose. You give each harness a few example prompts, its ``utterances``, and Smarter compares the objective with them
+by meaning, with embeddings. Choosing takes one short embeddings call, so it is much faster and cheaper than the
+``router`` strategy, and the same objective always goes to the same LLMClient. Use ``router`` when the choice needs
+reasoning that examples can't show.
+
+.. code-block:: yaml
+
+    spec:
+      config:
+        strategy: semantic_router
+        harnesses:
+          - llmClientName: billing_assistant
+            config:
+              utterances:
+                - Why was I charged twice this month?
+                - How do I update my credit card?
+                - I need a refund for my last invoice.
+          - llmClientName: technical_assistant
+            config:
+              threshold: 0.4
+              utterances:
+                - The app crashes when I open it.
+                - I can't log in to my account.
+          - llmClientName: general_assistant
+            config:
+              fallback: true
+
+- ``utterances``: up to 50 prompts that the LLMClient should answer. Write them as your users would, and make them
+  differ from each other.
+- ``threshold``: how similar, from 0 to 1, an objective must be to one of them. The default, 0.3, suits most routes:
+  a request on the same subject in other words usually scores 0.35 or more, and an unrelated one less than 0.25.
+  Raise it if a route takes objectives that it shouldn't.
+- ``fallback``: ``true`` for the one harness that answers the objectives that match no route. Without one, the run of
+  such an objective fails, and its error gives the highest similarity.
+
+Every active harness but the ``summarizer`` needs ``utterances`` or ``fallback``. The embeddings come from the
+``openai`` Provider. Their tokens are charged to the Orchestrator, its owner and the owner's account, and the
+Smarter Journal keeps each choice, with every route's score.
+
 Running an Orchestrator
 -----------------------
 
@@ -75,7 +118,8 @@ one, and answers ``202`` with the run, ``pending``. The platform executes it in 
 - **Strategies.** ``sequential`` calls every active harness but the summarizer, in ``executionOrder``, and gives each
   the objective and every answer before it. ``parallel`` gives each only the objective. In ``router``, a harness
   with the role ``router`` reads the objective and the other harnesses' names and descriptions, and chooses the
-  one that answers. In ``supervisor``, a harness with the role ``planner`` asks the others questions, one at a time,
+  one that answers. In ``semantic_router``, the harness whose example prompts mean most nearly what the objective
+  does answers (see `Routing by Meaning`_). In ``supervisor``, a harness with the role ``planner`` asks the others questions, one at a time,
   and reads each answer, until it gives the result. Router and planner reply in JSON, which Smarter asks them for,
   so give their LLMClients no tools of their own, or they may answer the objective themselves. After any strategy,
   a ``summarizer`` harness, if there is one, answers last, from every answer. A harness's ``config.instructions``
@@ -114,6 +158,7 @@ Technical Reference
    orchestrator/manifest
    orchestrator/models
    orchestrator/runtime
+   orchestrator/semantic_router
    orchestrator/serializers
    orchestrator/signals
    orchestrator/tasks

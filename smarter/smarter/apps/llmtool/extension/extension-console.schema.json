@@ -94,7 +94,7 @@
     },
     "ConfigureRequest": {
       "additionalProperties": false,
-      "description": "A request to change some of an extension's settings. Settings that are left out don't change.",
+      "description": "A request to change some of an extension's settings.\n\nSettings that are left out don't change.",
       "properties": {
         "secrets": {
           "additionalProperties": {
@@ -196,7 +196,7 @@
         },
         "error": {
           "default": "",
-          "description": "The last error from loading the extension or running its lifecycle hooks.",
+          "description": "The last error from installing the extension.",
           "title": "Error",
           "type": "string"
         },
@@ -632,7 +632,7 @@
         },
         "error": {
           "default": "",
-          "description": "The last error from loading the extension or running its lifecycle hooks.",
+          "description": "The last error from installing the extension.",
           "title": "Error",
           "type": "string"
         },

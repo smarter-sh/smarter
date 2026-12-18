@@ -432,6 +432,16 @@ class TestDeployAction(unittest.TestCase):
         assert match is not None
         self.assertIn('default: "false"', match.group(0))
 
+    def test_action_sets_the_action(self):
+        """EgressProxy.action follows egress-proxy-action: report by default, and unless it is exactly enforce."""
+        action = ACTION_PATH.read_text(encoding="utf-8")
+        expression = "inputs.egress-proxy-action == 'enforce' && 'enforce' || 'report'"
+        self.assertIn(f"--set egressProxy.action=${{{{ {expression} }}}}", action)
+        match = re.search(r"\n  egress-proxy-action:\n(?:    .*\n)+", action)
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertIn('default: "report"', match.group(0))
+
 
 if __name__ == "__main__":
     unittest.main()

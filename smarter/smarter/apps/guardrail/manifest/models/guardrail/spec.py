@@ -35,14 +35,14 @@ Each strategy has its own fields:
 - ``regex``: ``pattern``, and optional ``flags`` and ``normalize``.
 - ``keyword``: ``keywords``, and optional ``caseSensitive``, ``wholeWord`` and ``normalize``.
 - ``detector``: ``detectors``, and optional ``normalize``.
-
-``normalize``, true by default, also matches the text as it reads with invisible characters
-removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded, so that
-text written to slip past the pattern doesn't.
 - ``semantic``: ``referenceTexts``, and optional ``threshold``, ``model`` and ``provider``.
 - ``moderation``: optional ``categories``, ``threshold``, ``model`` and ``provider``.
 - ``llm_judge``: ``judgePrompt``, with a ``{text}`` placeholder, and optional ``threshold``,
   ``model`` and ``provider``.
+
+``normalize``, true by default, also matches the text as it reads with invisible characters
+removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded, so that
+text written to slip past the pattern doesn't.
 
 .. note::
 

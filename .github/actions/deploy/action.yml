@@ -229,6 +229,10 @@ inputs:
     description: "Deploy the egress proxy, Smokescreen (the chart's egressProxy.enabled, ADR-038, phase 4), and send the app's, the workers', Beat's and the Jobs' HTTP and HTTPS requests through it, which logs every host they contact. It needs smarter-infrastructure's network policies for the application-group smarter-egress, or nothing reaches it, and every outbound request fails. false: the pods reach the internet directly"
     required: false
     default: "false"
+  egress-proxy-action:
+    description: "What the egress proxy does with a host that its allowlist, the chart's egressProxy.allowedDomains, doesn't name (the chart's egressProxy.action, ADR-038, phase 4). report: allow it, and log it. enforce: refuse it"
+    required: false
+    default: "report"
   tool-worker-enabled:
     description: "Deploy the tool worker, smarter-worker-tools (the chart's workerTools.enabled, ADR-038), and send every LLM tool call to it, rather than run tool calls in the app's pods, where the platform's credentials are. It needs smarter-infrastructure's network policies for the application-group smarter-tools, or it can't reach Redis. false: the app runs tool calls itself"
     required: false
@@ -729,6 +733,7 @@ runs:
           --set serviceAccount.createClusterRole=false \
           --set workerTools.enabled=${{ inputs.tool-worker-enabled == 'true' }} \
           --set egressProxy.enabled=${{ inputs.egress-proxy-enabled == 'true' }} \
+          --set egressProxy.action=${{ inputs.egress-proxy-action == 'enforce' && 'enforce' || 'report' }} \
           --set keda.enabled=${{ inputs.keda-enabled == 'true' }} \
           --set global.replicaCount=${{ inputs.replica-count }} \
           --set api.replicaCount=${{ inputs.api-replica-count || inputs.replica-count }} \

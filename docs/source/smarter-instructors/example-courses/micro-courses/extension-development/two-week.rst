@@ -105,8 +105,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 4 (30 min)
      - **Settings, secrets and the lifecycle.** Typed settings and ``SecretStr``
-       (``settings.py``), switches and SAM resources (``resources.py``), and the eight lifecycle
-       hooks (``lifecycle.py``). :doc:`/smarter-framework/extensions/lifecycle`.
+       (``settings.py``), switches and SAM resources (``resources.py``), and how the sandbox lists
+       an Extension's tools (``inspection.py``). :doc:`/smarter-framework/extensions/lifecycle`.
    * - 2
      - Lecture 5 (30 min)
      - **Testing.** ``call_tool()`` and ``tool_context()`` in ``testing.py``, mocking services,

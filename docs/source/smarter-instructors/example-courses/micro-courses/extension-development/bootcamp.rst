@@ -132,8 +132,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - 45
      - **Lecture 5: Settings, secrets and the lifecycle.** Typed settings and ``SecretStr`` in
        ``settings.py``; waffle switches and SAM manifests that an Extension creates and its
-       uninstall removes (``resources.py``); the eight lifecycle hooks and what happens when one
-       raises (``lifecycle.py``); the installer as the one place where state changes.
+       uninstall removes, and which manifests are refused and why (``resources.py``); how the sandbox
+       lists an Extension's tools, so that the app never imports its code (``inspection.py``); the
+       installer as the one place where state changes.
        :doc:`/smarter-framework/extensions/lifecycle`.
    * - 9
      - 45

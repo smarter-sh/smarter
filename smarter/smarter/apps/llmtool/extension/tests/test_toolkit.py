@@ -21,7 +21,7 @@ from smarter.apps.llmtool.signals import (
 )
 from smarter.lib.unittest.narrowing import json_object
 
-from .mixins import ExtensionTestMixin
+from .mixins import SANDBOXED, ExtensionTestMixin
 
 
 class TestExtensionToolkit(ExtensionTestMixin):
@@ -124,6 +124,7 @@ class TestExtensionToolkit(ExtensionTestMixin):
                 ("ext_echo_echo", "{not json"): "not valid JSON",
                 ("ext_echo_echo", "{}"): "Invalid arguments: text",
                 ("ext_echo_echo", '{"text": ""}'): "Invalid arguments",
+                ("ext_echo_echo", "[]"): "Invalid arguments: text",
                 ("ext_echo_fail", None): "RuntimeError: this tool always fails",
                 ("ext_echo_refuse", ""): "I refuse",
                 ("ext_echo_slow", None): "did not finish within 2 seconds",
@@ -136,7 +137,7 @@ class TestExtensionToolkit(ExtensionTestMixin):
                     self.assertIn(message, result["error"])
         finally:
             extension_tool_failed.disconnect(dispatch_uid="tf")
-        self.assertEqual(len(failures), 7)
+        self.assertEqual(len(failures), 8)
 
     # =========================================================================
     # the tool runner
@@ -254,9 +255,19 @@ class TestExtensionToolkit(ExtensionTestMixin):
         self.extension.accounts.add(self.account)
         self.assertEqual(len(ExtensionToolkit([self.extension], account=self.account).load().tools), 5)
 
-        with patch.object(toolkit_module, "load_version", side_effect=SmarterExtensionLoadError("cannot import")):
+        with patch.object(toolkit_module, "tool_specs_for", side_effect=SmarterExtensionLoadError("cannot import")):
             toolkit = ExtensionToolkit([self.extension], account=self.account).load()
         self.assertEqual(toolkit.errors, {"echo": "cannot import"})
+
+    def test_skipped_without_a_sandbox(self):
+        """Without the Extension worker, only an Official extension's tools are offered."""
+        with patch(SANDBOXED, return_value=False):
+            toolkit = ExtensionToolkit([self.extension], account=self.account).load()
+            self.assertEqual(toolkit.tools, [])
+            self.assertIn("no sandbox", toolkit.errors["echo"])
+            self.extension.trust_badge = "official"
+            toolkit = ExtensionToolkit([self.extension], account=self.account).load()
+        self.assertEqual(len(toolkit.tools), 5)
 
     def test_function_name(self):
         """Function names are at most 64 characters, and unique."""

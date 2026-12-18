@@ -19,6 +19,7 @@ class OrchestrationStrategy(str, Enum):
     PARALLEL = "parallel"
     SUPERVISOR = "supervisor"
     ROUTER = "router"
+    SEMANTIC_ROUTER = "semantic_router"
     VOTING = "voting"
     DEBATE = "debate"
 

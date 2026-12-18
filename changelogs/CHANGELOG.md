@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.11.1](https://github.com/smarter-sh/smarter/compare/v1.11.0...v1.11.1) (2026-12-18)
+
+### Bug Fixes
+
+* **console:** install smarter-console 1.10.4, translate its messages ([94e7d99](https://github.com/smarter-sh/smarter/commit/94e7d99c44a26ba17c3582a9ba332e461450ed45)), closes [#1303](https://github.com/smarter-sh/smarter/issues/1303) [#1302](https://github.com/smarter-sh/smarter/issues/1302) [#1180](https://github.com/smarter-sh/smarter/issues/1180)
+* **egress:** let a deployment enforce the egress proxy's allowlist ([361404c](https://github.com/smarter-sh/smarter/commit/361404ca8f0c8125d8cd958e890c9bdc13504875)), closes [#1085](https://github.com/smarter-sh/smarter/issues/1085)
+* **extensions:** never import an extension's code in the app ([d9079cd](https://github.com/smarter-sh/smarter/commit/d9079cd1e9abf23f0000e33158b035ee7d00ec8b))
+* **orchestrator:** route by meaning, and give api keys real tags ([623ecad](https://github.com/smarter-sh/smarter/commit/623ecad7faf47f02cc3238d3049f987fd618ddec)), closes [#442](https://github.com/smarter-sh/smarter/issues/442)
+* **security:** block probes for dumps, archives and credential files ([762d290](https://github.com/smarter-sh/smarter/commit/762d2906bba175c073e01c861f2b3e017a018dd5)), closes [#1307](https://github.com/smarter-sh/smarter/issues/1307)
+* **security:** throttle requests for hosts that smarter doesn't serve ([bba755a](https://github.com/smarter-sh/smarter/commit/bba755a28fb23e03bf5253136270a13efd23e647)), closes [#1311](https://github.com/smarter-sh/smarter/issues/1311) [#1309](https://github.com/smarter-sh/smarter/issues/1309) [#1280](https://github.com/smarter-sh/smarter/issues/1280)
+
 ## [1.11.0](https://github.com/smarter-sh/smarter/compare/v1.10.0...v1.11.0) (2026-12-18)
 
 ### Features

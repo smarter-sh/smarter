@@ -41,8 +41,8 @@ built-in tool patterns, with no code at all, so students learn when *not* to wri
 **What the course covers.** How LLMs call tools, and the three ways to give a Smarter LLMClient
 tools: Plugins, Extensions and MCP servers; the anatomy of an Extension and its
 ``pyproject.toml``; the tool protocol, with Pydantic arguments and results; designing results and
-error messages for an LLM to read; settings, secrets, waffle switches, SAM resources and lifecycle
-hooks; testing tools without the platform; how the platform loads code at run time; packaging,
+error messages for an LLM to read; settings, secrets, waffle switches and SAM resources;
+testing tools without the platform; how the platform loads code at run time; packaging,
 versioning and releasing with CI; the signed registry, trust badges and the security of running
 other people's code; and operating Extensions in the web console.
 

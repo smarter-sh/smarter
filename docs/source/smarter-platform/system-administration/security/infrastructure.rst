@@ -91,9 +91,12 @@ the platform's namespace:
 - **MariaDB** accepts connections on 3306, and **Redis** on 6379, only from the application's pods
   and the tool workers.
 - **Egress from the application's pods** only to MariaDB, Redis and Loki in the namespace, the egress
-  proxy on 4750, DNS in ``kube-system``, and to the internet on HTTPS (443), HTTP (80, for API
-  plugins), SMTP (587, to SES) and MySQL (3306, for SQL plugins' remote databases).
-- **The bastion pod** may also reach the internet on 80 and 443, for package updates.
+  proxy on 4750, DNS in ``kube-system``, and the Kubernetes api in the VPC. They reach the internet
+  only through the egress proxy where smarter-infrastructure's ``close_direct_egress`` is ``true``.
+  Where it is ``false``, the default, they may also connect directly to any address on HTTPS (443),
+  HTTP (80), SMTP (587) and MySQL (3306).
+- **The bastion pod** may also reach the internet on 80 and 443, for package updates, and the
+  **Slack bot** its public addresses on 443. Neither uses the egress proxy.
 - **The tool workers** (application-group ``smarter-tools``: ``smarter-worker-tools`` and
   ``smarter-worker-extensions``) may reach Redis, MariaDB's port, DNS, and the internet's public
   addresses on 443, 80, 3306 and 6333 (Qdrant Cloud), but no private or link-local address. Nothing
@@ -106,7 +109,7 @@ the platform's namespace:
    :alt: In the platform's namespace, default-deny-all blocks all traffic. Traefik may reach the application's pods
          on port 8000 only. The application's pods (smarter-api, the Celery workers, beat, the Jobs and the bastion)
          may reach each other, MariaDB on 3306, Redis on 6379, Loki on 3100 and 9095, the egress proxy on 4750,
-         DNS in kube-system, and the internet on 443, 80, 587 and 3306. The egress proxy, off until it is
+         DNS in kube-system, and, unless close_direct_egress is true, the internet on 443, 80, 587 and 3306. The egress proxy, off until it is
          enabled, may reach DNS and the internet's public addresses on 443 and 80. The tool workers may reach
          Redis, MariaDB's port, DNS and the internet's public addresses on 443, 80, 3306 and 6333, and nothing
          may connect to them. A pod in another namespace, or without the chart's labels, can reach nothing.
@@ -118,9 +121,9 @@ so keep them on any pod that you add. The policies are created for the namespace
 smarter-infrastructure's ``stack.hcl`` (the ``prod`` environment's); add the same policies to any
 other environment's namespace that needs them.
 
-Because the application's pods may reach any address on port 443, the policies limit movement inside
-the cluster, but they don't stop code from sending data out over HTTPS, until the egress proxy enforces
-its allowlist. See
+The policies limit movement inside the cluster. They stop code from sending data out over HTTPS only
+together with the egress proxy: ``close_direct_egress`` leaves the proxy as the only way out, and the
+proxy refuses the hosts that aren't on its allowlist once its action is ``enforce``. See
 :doc:`supply-chain`.
 
 
