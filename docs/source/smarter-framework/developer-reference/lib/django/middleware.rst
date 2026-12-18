@@ -11,6 +11,7 @@ support for LLMClient/Agent http requests.
    middleware/404
    middleware/cors
    middleware/csrf
+   middleware/edge-origin
    middleware/json
    middleware/security
    middleware/sensitive-files

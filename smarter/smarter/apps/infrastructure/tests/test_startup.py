@@ -48,6 +48,7 @@ from smarter.apps.infrastructure.startup import (
     tool_worker_redis_breaches,
     tool_worker_redis_probes,
 )
+from smarter.apps.llmtool.runner.encryption import CALL_KEY_PREFIX, call_key_name
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.conf.settings.cache import (
@@ -707,6 +708,42 @@ def assert_cache_results_caches(test: SmarterTestBase, username: str, password: 
     test.assertEqual(calls, [suffix], "the second call must be a cache hit")
 
 
+def assert_call_keys_claimed_once(test, worker_cache: Redis, own_queue: str, other_queue: str, suffix: str) -> None:
+    """
+    Check that a worker's Redis user can claim its own queue's call keys once, with GETDEL, and nothing more (#1304).
+
+    The app stores each call's key in the cache's database as Redis's default user. The worker's user may only
+    GETDEL a key under its own queue: not read it without removing it, not list the keys, not claim another
+    queue's.
+
+    :param test: The test case.
+    :param worker_cache: A connection to the cache's database as the worker's user.
+    :param own_queue: The worker's queue.
+    :param other_queue: The other restricted worker's queue.
+    :param suffix: The test's suffix, which makes its keys its own.
+    """
+    admin_cache = Redis.from_url(str(settings.CACHES["default"]["LOCATION"]))
+    test.addCleanup(admin_cache.close)
+    own_key = call_key_name(own_queue, f"test-{suffix}")
+    other_key = call_key_name(other_queue, f"test-{suffix}")
+    for key in (own_key, other_key):
+        test.addCleanup(admin_cache.delete, key)
+        admin_cache.set(key, "wrapped-key", ex=60)
+    with test.assertRaises(NoPermissionError):
+        worker_cache.get(own_key)
+    with test.assertRaises(NoPermissionError):
+        worker_cache.set(own_key, "forged", ex=60)
+    with test.assertRaises(NoPermissionError):
+        worker_cache.scan(0, match=f"{CALL_KEY_PREFIX}:*")
+    with test.assertRaises(NoPermissionError):
+        worker_cache.keys(f"{CALL_KEY_PREFIX}:*")
+    with test.assertRaises(NoPermissionError):
+        worker_cache.getdel(other_key)
+    test.assertEqual(worker_cache.getdel(own_key), b"wrapped-key")
+    test.assertIsNone(worker_cache.getdel(own_key))
+    test.assertEqual(admin_cache.get(other_key), b"wrapped-key")
+
+
 class TestPlatformCacheResults(SmarterTestBase):
     """Every pod but the two restricted workers caches results in the default cache, as before."""
 
@@ -822,6 +859,16 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
                 with self.assertRaises(NoPermissionError):
                     self.tools_cache.set(key, "forged", ex=60)
 
+    def test_call_keys_are_claimed_once(self):
+        """It claims its queue's call keys once, with GETDEL, and can neither read, list nor claim any other."""
+        assert_call_keys_claimed_once(
+            self,
+            self.tools_cache,
+            smarter_settings.app_tools_tasks_celery_task_queue,
+            smarter_settings.app_extensions_tasks_celery_task_queue,
+            self.suffix,
+        )
+
     def test_log_streams_are_write_only(self):
         """It adds its log records to the console's streams, and can't read anyone's."""
         key = f"stream:logs:test-{self.suffix}"
@@ -907,6 +954,16 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
             self.extensions.llen(smarter_settings.app_tools_tasks_celery_task_queue)
         with self.assertRaises(NoPermissionError):
             self.extensions.hlen(f"{smarter_settings.app_tools_tasks_celery_task_queue}.unacked")
+
+    def test_call_keys_are_claimed_once(self):
+        """It claims its queue's call keys once, with GETDEL, and can neither read, list nor claim the tool worker's."""
+        assert_call_keys_claimed_once(
+            self,
+            self.extensions_cache,
+            smarter_settings.app_extensions_tasks_celery_task_queue,
+            smarter_settings.app_tools_tasks_celery_task_queue,
+            self.suffix,
+        )
 
     def test_cache_results(self):
         """@cache_results caches in the Extension worker, in its own keys."""

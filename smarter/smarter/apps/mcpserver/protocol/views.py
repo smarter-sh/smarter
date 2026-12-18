@@ -63,6 +63,7 @@ from pydantic import JsonValue
 from smarter.apps.mcpserver.protocol.auth import (
     api_key,
     bearer_token,
+    operations_address_allowed,
     staff_user,
     verified_staff_user,
 )
@@ -305,7 +306,10 @@ class StaffEndpointView(SmarterView):
         :returns: The JSON-RPC response, or ``202 Accepted`` if no message needs one. A request
             without a valid api key or signed acting user is ``401 Unauthorized``, one whose user is
             not one of the platform's staff is ``403 Forbidden``, a client over its rate limit is
-            ``429 Too Many Requests``, and a body that is not JSON is ``400 Bad Request``.
+            ``429 Too Many Requests``, and a body that is not JSON is ``400 Bad Request``. A request with an api key
+            from outside the installation's
+            :attr:`~smarter.common.conf.settings.Settings.app_mcpserver_operations_allowed_cidrs`, or its key's
+            own allowed networks, is ``403 Forbidden``.
         """
         signed_acting_user = request.headers.get(ACTING_USER_HEADER)
         if signed_acting_user is not None:
@@ -315,6 +319,9 @@ class StaffEndpointView(SmarterView):
             bucket = acting_user_bucket(verified)
             user, status = verified_staff_user(verified)
         else:
+            # an installation may keep the endpoint to its own networks; signed requests come from the platform.
+            if not operations_address_allowed(request):
+                return self.refuse(address_bucket(request), HTTPStatus.FORBIDDEN)
             user, status = staff_user(request)
             key = api_key(request)
             if status == HTTPStatus.UNAUTHORIZED or key is None:

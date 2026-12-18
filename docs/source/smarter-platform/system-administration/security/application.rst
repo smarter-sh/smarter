@@ -75,6 +75,12 @@ than Django's. The full chain is ``MIDDLEWARE`` in
   that Smarter doesn't serve (the platform's own hosts, or a deployed LLMClient's domain) before
   anything queries the database. See
   `security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/middleware/security.py>`__.
+- **Edge origin.** When a web application firewall, CloudFront with AWS WAF, fronts the platform and
+  API hosts, ``SmarterEdgeOriginMiddleware`` refuses, with a 403, a request from the internet for
+  either host that lacks the edge's secret header, so that nobody can skip the firewall by sending
+  those hosts straight to the load balancer. See
+  `edge_origin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/edge_origin.py>`__
+  and :doc:`/smarter-framework/smarter-on-kubernetes`.
 - **CORS.** ``SmarterCorsMiddleware`` replaces django-cors-headers' middleware, and allows each
   deployed LLMClient's own origins. See
   `cors.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/cors.py>`__.

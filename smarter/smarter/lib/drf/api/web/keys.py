@@ -190,6 +190,7 @@ def key_item(api_key: SmarterAuthToken, usage: ApiKeyUsage, can_manage: bool, no
         prefix=api_key.token_key,
         status=key_status(api_key, now),
         resource_scope=api_key.resource_scope,
+        allowed_networks=list(api_key.allowed_networks or []),
         owner=api_key.user.get_username(),
         tags=api_key.tags_list,
         annotations=api_key.annotations,
@@ -388,6 +389,7 @@ class ApiKeyManagerView(ApiKeyManagerViewBase):
                 name=body.name,
                 description=body.description,
                 resource_scope=body.resource_scope,
+                allowed_networks=body.allowed_networks,
                 tags=body.tags,
                 annotations=body.annotations,
             )
@@ -410,7 +412,7 @@ class ApiKeyManagerKeyView(ApiKeyManagerViewBase):
 
     def patch(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Revoke a key, or activate it again.
+        Revoke a key, or activate it again, or change the networks that it may be used from.
 
         :param request: The request, whose body is an :class:`~smarter.lib.drf.api.web.contract.ApiKeyUpdateRequest`.
         :returns: The key's :class:`~smarter.lib.drf.api.web.contract.ApiKeyItem`, as JSON; 400 for an invalid body,
@@ -424,12 +426,16 @@ class ApiKeyManagerKeyView(ApiKeyManagerViewBase):
         except (ValueError, ValidationError) as e:
             logger.warning("invalid body for API key %s: %s", api_key.key_id, e)
             return self.error("Invalid request body.", HTTPStatus.BAD_REQUEST)
-        if body.is_active:
+        if body.allowed_networks is not None:
+            api_key.allowed_networks = body.allowed_networks
+            api_key.save(update_fields=["allowed_networks"])
+            logger.info("API key %s may be used from %s network(s)", api_key.key_id, len(body.allowed_networks))
+        if body.is_active is True:
             api_key.activate()
-        else:
+        if body.is_active is False:
             api_key.deactivate()
         self.changed()
-        logger.info("API key %s is_active=%s", api_key.key_id, body.is_active)
+        logger.info("API key %s is_active=%s", api_key.key_id, api_key.is_active)
         return JsonResponse(self.key_json(api_key).to_json(), status=HTTPStatus.OK)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:

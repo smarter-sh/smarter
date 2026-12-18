@@ -343,6 +343,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 config=SAMSmarterAuthTokenSpecConfig(
                     isActive=self._smarter_auth_token.is_active,
                     username=self._smarter_auth_token.user.username,
+                    allowedNetworks=list(self._smarter_auth_token.allowed_networks or []),
                 )
             )
             self._manifest = SAMSmarterAuthToken(
@@ -547,6 +548,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 SAMSmarterAuthTokenSpecKeys.CONFIG.value: {
                     "isActive": True,
                     "username": "valid_smarter_username",
+                    "allowedNetworks": ["203.0.113.0/24", "2001:db8::/32"],
                 },
             },
         }
@@ -720,6 +722,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                     description=data.get("description"),
                     version=data.get("version"),
                     is_active=data["is_active"],
+                    allowed_networks=data.get("allowed_networks") or [],
                     # add any other required fields here
                 )
                 # annotations is a property, not a field, which django-stubs doesn't accept as a

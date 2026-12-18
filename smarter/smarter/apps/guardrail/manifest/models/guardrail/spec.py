@@ -7,14 +7,15 @@ before it is returned to the user (``stage: output``), what a tool returns befor
 (``stage: tool``), or several of these (``both`` is input and output, ``all`` is all three), with
 one detection ``strategy``, and takes an ``action`` when it triggers. ``stage: definition`` checks
 what an LLMClient's MCP servers say about their tools (descriptions, titles, the descriptions in
-their input schemas) and the servers' instructions, before the LLM is offered them; ``all`` doesn't
-include it.
+their input schemas) and the servers' instructions, before the LLM is offered them, and
+``stage: arguments`` checks the arguments of each tool call that the LLM makes, before the call
+runs. ``all`` includes neither.
 
 .. code-block:: yaml
 
     spec:
       config:
-        stage: input               # input, output, tool, both, all or definition
+        stage: input               # input, output, tool, both, all, definition or arguments
         category: pii              # the risk it addresses, for reporting
         strategy: detector         # regex, keyword, detector, semantic, moderation or llm_judge
         detectors:                 # the detector strategy's built-in detectors

@@ -393,8 +393,11 @@ don't receive it at all.
 12.   Email/Notification Configuration
 ---------------------------------------
 
-Smarter sends email through `AWS Simple Email Service <https://aws.amazon.com/ses/>`_ (SES) by default, over SMTP on
-port 587, but you can configure it to use any SMTP server of your choice.
+Smarter sends email through `AWS Simple Email Service <https://aws.amazon.com/ses/>`_ (SES). On Kubernetes the Helm
+chart sets ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses``: the pods send it with SES's HTTPS api, with their own IAM roles,
+which smarter-infrastructure gives ``ses:SendRawEmail``, so no SMTP password is needed. The From address,
+``SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL``, must be a verified SES identity in ``AWS_REGION``. Elsewhere, and locally, the
+default is ``smtp``: SES's SMTP endpoint on port 587, or any SMTP server of your choice, with the settings below.
 
 .. tip::
 
@@ -402,7 +405,7 @@ port 587, but you can configure it to use any SMTP server of your choice.
    creates an IAM user whose only permission is ``ses:SendRawEmail``, and writes its SMTP credentials to the
    Kubernetes Secret ``aws-ses-config``, which the Helm chart reads.
 
-The settings are ``SMARTER_SUBSYSTEM_SMTP_*``, from which Django's ``EMAIL_*`` settings are built. On Kubernetes they
+With ``smtp``, the settings are ``SMARTER_SUBSYSTEM_SMTP_*``, from which Django's ``EMAIL_*`` settings are built. On Kubernetes they
 come from ``aws-ses-config`` (its keys ``SMTP_HOST``, ``SMTP_PORT``, ``SMTP_USE_SSL``, ``SMTP_USE_TLS``,
 ``SMTP_USERNAME`` and ``SMTP_PASSWORD``), and only the pods that send email receive the username and password.
 Locally, set them in ``.env``:

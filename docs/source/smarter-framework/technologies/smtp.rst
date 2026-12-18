@@ -1,10 +1,16 @@
 SMTP Email Support
 ======================
 
-The Smarter framework includes built-in support for sending emails via SMTP, with the email
-service of the :doc:`infrastructure services <infrastructure>`,
-:class:`~smarter.apps.infrastructure.services.email.SMTPEmailService`. SMTP works with any SMTP
-server, so email does not depend on the cloud provider.
+The Smarter framework sends email with the email service of the
+:doc:`infrastructure services <infrastructure>`, in one of two ways, which
+``SMARTER_SUBSYSTEM_EMAIL_BACKEND`` chooses:
+
+- ``smtp``, the default: :class:`~smarter.apps.infrastructure.services.email.SMTPEmailService`, with
+  any SMTP server, so email does not depend on the cloud provider. Local development uses it.
+- ``ses``: :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`, with AWS Simple
+  Email Service's HTTPS api and the pod's own IAM role. No password is held, and no port but 443 is
+  needed, so the :doc:`egress proxy <../smarter-on-kubernetes/egress-proxy>` carries it like any other
+  AWS call (:doc:`ADR-038 </adr/038-tool-isolation-and-egress>`, decision 2). The Helm chart sets it.
 
 
 Configuration
@@ -35,6 +41,12 @@ platform's domain.
 Also see :doc:`Production Deployment <../../smarter-platform/installation/production-deployment>` for configuring
 AWS Simple Email Service (SES) as your SMTP provider.
 
+With ``ses``, the SMTP settings are unused. ``smarter_settings.email_is_configured`` is True once
+``SMTP_FROM_EMAIL`` and ``AWS_REGION`` are set; the From address's domain must be a verified SES identity
+in that region. Each pod that sends email (the app, both workers, the init Job and the backup Job)
+needs ``ses:SendRawEmail`` on its IAM role, which smarter-infrastructure grants. SES's refusals are
+logged by their error code only, because their messages can quote the recipients' addresses.
+
 Basic Usage
 -----------
 
@@ -51,7 +63,7 @@ Basic Usage
   )
 
 Each email is blind copied to the platform's admin, ``SMARTER_PLATFORM_EMAIL_ADMIN``. The copy is added
-to the SMTP envelope only, so recipients never see the admin's address. Emails that carry a
+to the SMTP envelope, or SES's destinations, only, so recipients never see the admin's address. Emails that carry a
 secret, such as a password reset link, an account activation link, or a new user's password,
 pass ``bcc_admin=False``, so that only their recipient receives them.
 
@@ -72,6 +84,13 @@ Technical Reference
     :no-index:
 
 .. autoclass:: smarter.apps.infrastructure.services.email.SMTPEmailService
+    :members:
+    :undoc-members:
+    :show-inheritance:
+    :exclude-members: __init__
+    :no-index:
+
+.. autoclass:: smarter.apps.infrastructure.providers.aws.email.SESEmailService
     :members:
     :undoc-members:
     :show-inheritance:

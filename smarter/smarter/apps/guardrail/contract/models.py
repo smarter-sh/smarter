@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
 
 
-GuardrailApiStage = Literal["input", "output", "tool", "both", "all", "definition"]
+GuardrailApiStage = Literal["input", "output", "tool", "both", "all", "definition", "arguments"]
 """The choices of ``Guardrail.stage``.
 
 A test fails if the two differ.
@@ -209,7 +209,10 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
     )
     stage: GuardrailApiStage = Field(
         ...,
-        description="Where it triggered: the user's message, the LLM's reply, a tool's result or an MCP definition.",
+        description=(
+            "Where it triggered: the user's message, the LLM's reply, a tool's result, an MCP definition or a tool "
+            "call's arguments."
+        ),
     )
     category: GuardrailApiCategory
     strategy: GuardrailApiStrategy
@@ -264,7 +267,7 @@ class GuardrailApiEvents(GuardrailApiSnakeModel):
     events: list[GuardrailApiEvent]
 
 
-GuardrailApiEvaluateStage = Literal["input", "output", "tool", "definition"]
+GuardrailApiEvaluateStage = Literal["input", "output", "tool", "definition", "arguments"]
 """The stages that a dry run can screen a text as: each stage that a pipeline runs, but not ``both`` or ``all``."""
 
 
@@ -275,8 +278,8 @@ class GuardrailApiEvaluateRequest(GuardrailApiSnakeModel):
     stage: GuardrailApiEvaluateStage = Field(
         "input",
         description=(
-            "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool) or "
-            "the description of an MCP server's tool (definition)."
+            "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool), "
+            "the description of an MCP server's tool (definition) or an argument of a tool call (arguments)."
         ),
     )
 

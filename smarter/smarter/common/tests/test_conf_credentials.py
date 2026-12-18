@@ -220,6 +220,7 @@ class TestHolders(SmarterTestBase):
                 "database_admin",
                 "tool_calls",
                 "extension_calls",
+                "edge_origin",
             },
         )
         runs_the_calls = {
@@ -247,6 +248,7 @@ class TestHolders(SmarterTestBase):
             "aws_access_key_id": SmarterPodCapabilities.aws,
             "subsystem_slack_bot_token": SmarterPodCapabilities.job_logs + SmarterPodCapabilities.slack_activity,
             "subsystem_sql_root_password": SmarterPodCapabilities.database_admin,
+            "platform_edge_origin_secrets": SmarterPodCapabilities.edge_origin,
         }
         for name, kinds in expected.items():
             with self.subTest(credential=name):

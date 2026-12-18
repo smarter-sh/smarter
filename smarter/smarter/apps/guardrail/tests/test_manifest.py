@@ -89,6 +89,7 @@ class TestGuardrailManifest(SmarterTestBase):
         self.assertEqual(self.config(stage="tool").stage, "tool")
         self.assertEqual(self.config(stage="All").stage, "all")
         self.assertEqual(self.config(stage="definition").stage, "definition")
+        self.assertEqual(self.config(stage="arguments").stage, "arguments")
         self.assertEqual(self.config(action="Flag").action, "flag")
         for field in ("stage", "category", "strategy", "action", "mode"):
             with self.subTest(field=field):

@@ -74,6 +74,9 @@ services:
         "-subscribe",
         "-psubscribe",
         "-ssubscribe",
+        "(~tool_call_key:tools_celery_task_queue:*",
+        "-@all",
+        "+getdel)",
         "--user",
         "extensions",
         "on",
@@ -94,6 +97,9 @@ services:
         "-subscribe",
         "-psubscribe",
         "-ssubscribe",
+        "(~tool_call_key:extensions_celery_task_queue:*",
+        "-@all",
+        "+getdel)",
       ]
     ports:
       - 6379:6379

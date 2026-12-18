@@ -34,6 +34,7 @@ from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
+from smarter.lib.typing import SmarterDictType
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -41,10 +42,13 @@ logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 class GuardrailsMixin(SmarterChatProviderBase):
     """
-    Run the LLMClient's guardrails on the user's message, on each tool's result, and on the LLM's final reply.
+    Run the LLMClient's guardrails on the user's message, on each tool call's arguments, on each tool's result, and on.
+
+    the LLM's final reply.
 
     The guardrails are those listed in the LLMClient manifest's ``spec.guardrails``. See
-    :meth:`handle_input_guardrails`, :meth:`handle_tool_guardrails` and :meth:`handle_output_guardrails`.
+    :meth:`handle_input_guardrails`, :meth:`handle_arguments_guardrails`, :meth:`handle_tool_guardrails` and
+    :meth:`handle_output_guardrails`.
     """
 
     guardrail_pipeline: Optional[GuardrailPipeline] = None
@@ -138,6 +142,37 @@ class GuardrailsMixin(SmarterChatProviderBase):
         self.append_guardrail_message("input", result)
         if result.blocked:
             raise GuardrailBlockedError(result.fallback_message or "", None)
+
+    def handle_arguments_guardrails(self, tool_name: str, arguments: SmarterDictType) -> Optional[SmarterDictType]:
+        """
+        Run the LLMClient's arguments guardrails on the arguments that the LLM chose for a tool call, before it runs.
+
+        An instruction injected into the conversation, e.g. by a web page or a tool's result, can tell the LLM to
+        put a secret or someone's personal data into a call's arguments, and so send it to an MCP server, an api or a
+        database. The guardrails whose stage is ``arguments`` screen each string in the arguments here. ``all``
+        doesn't include them.
+
+        :param tool_name: The tool's name, as the user sees it, for the log.
+        :param arguments: The call's arguments, as JSON.
+        :returns: The arguments to call the tool with, redacted or transformed if a guardrail changed them, or None if
+            a guardrail blocked the call.
+        """
+        pipeline = self.guardrail_pipeline
+        if pipeline is None or not pipeline.guardrails_for(GuardrailStage.ARGUMENTS):
+            return arguments
+        llmclient_locator = ""
+        if pipeline.llmclient is not None:
+            llmclient_locator = pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
+            result = pipeline.run_arguments(arguments)
+        self.append_guardrail_message("arguments", result)
+        if result.blocked:
+            logger.info("an arguments guardrail blocked a call of %s.", tool_name)
+            return None
+        if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
+            screened = result.arguments()
+            return screened
+        return arguments
 
     def handle_tool_guardrails(self, tool_name: str, message: ChatCompletionToolMessageParam) -> str:
         """
