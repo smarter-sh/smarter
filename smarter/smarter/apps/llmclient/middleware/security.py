@@ -17,6 +17,9 @@ from smarter.lib.django.http.shortcuts import (
     SmarterHttpResponseBadRequest,
     SmarterHttpResponseServerError,
 )
+from smarter.lib.django.middleware.excessive_404 import (
+    SmarterBlockExcessive404Middleware,
+)
 from smarter.lib.django.middleware.sensitive_files import (
     AsyncGetResponseCallable,
     GetResponseCallable,
@@ -80,7 +83,10 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
        All other requests are rejected with a ``400 Bad Request`` response. A rejected request for a
        sensitive path counts toward the throttle of
        :class:`~smarter.lib.django.middleware.sensitive_files.SmarterBlockSensitiveFilesMiddleware`,
-       and a throttled client gets its ``429`` instead.
+       and a throttled client gets its ``429`` instead. Every rejected request, whatever its path, counts
+       toward a throttle of
+       :class:`~smarter.lib.django.middleware.excessive_404.SmarterBlockExcessive404Middleware`, after which
+       the client's requests for hosts that Smarter doesn't serve get a ``403``.
 
     **Example Usage:**
 
@@ -98,6 +104,8 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
         # the sensitive-files middleware's throttle, which comes after this middleware, also counts
         # the probes that this one rejects: see process_request.
         self.probe_throttle = SmarterBlockSensitiveFilesMiddleware(get_response)
+        # and the excessive-404 middleware's, in a counter of its own: see reject.
+        self.rejected_host_throttle = SmarterBlockExcessive404Middleware(get_response)
 
     def __call__(self, request):
 
@@ -274,15 +282,20 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
 
         Most are scanners probing an LLMClient's host for other paths, e.g. ``/wp-json/`` or ``/.env``,
         hundreds at a time: a sensitive path counts toward the same throttle as on the platform's own
-        hosts, and a throttled client gets its ``429``.
+        hosts, and a throttled client gets its ``429``. Any path counts toward the limit of requests for hosts
+        that Smarter doesn't serve, after which the client gets a ``403`` for them (issue #1311).
 
         :param request: The request.
         :param masked_url: The request's url, with its query string masked, for the log.
-        :returns: The ``429`` if the client is throttled, otherwise a ``400``.
+        :returns: The ``429`` or the ``403`` if the client is throttled, otherwise a ``400``.
         """
         throttled = self.probe_throttle.throttle_rejected_request(request)
         if throttled is not None:
             return throttled
+
+        blocked = self.rejected_host_throttle.throttle_rejected_request(request)
+        if blocked is not None:
+            return blocked
 
         # a rejected request is the client's error, a 4xx, which Django logs as a warning too ("Bad Request: ...").
         logger.warning("%s failed security tests.", masked_url)

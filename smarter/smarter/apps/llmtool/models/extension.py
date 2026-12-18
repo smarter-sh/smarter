@@ -94,9 +94,7 @@ class Extension(TimestampedModel):
         related_name="extensions",
         help_text="The accounts that may use the extension, when it is not available to all accounts.",
     )
-    error = models.TextField(
-        blank=True, default="", help_text="The last error from loading the extension or running its lifecycle hooks."
-    )
+    error = models.TextField(blank=True, default="", help_text="The last error from installing the extension.")
 
     def __str__(self) -> str:
         version = self.installed_version.version if self.installed_version else "not installed"
@@ -152,6 +150,13 @@ class ExtensionVersion(TimestampedModel):
     manifest = models.JSONField(help_text="The archive's pyproject.toml, as an ExtensionManifest.")
     docstring = models.TextField(blank=True, default="", help_text="The package's module docstring (reStructuredText).")
     docs_html = models.TextField(blank=True, default="", help_text="The docstring, rendered as HTML.")
+    tool_specs = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The version's tools, as its code described them in the Extension worker. Empty until it is inspected."
+        ),
+    )
     source_url = models.URLField(max_length=1024, blank=True, default="", help_text="Where the archive was downloaded.")
     installed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
@@ -204,9 +209,7 @@ class ExtensionResource(TimestampedModel):
     """
     A SAM resource that an extension created, so that uninstalling it deletes exactly what it created.
 
-    Resources are created from the manifests in the package's ``manifests/`` directory, and
-    by lifecycle hooks with
-    :meth:`~smarter.apps.llmtool.extension.lifecycle.LifecycleContext.apply_manifest`.
+    Resources are created from the manifests in the package's ``manifests/`` directory.
     """
 
     # pylint: disable=missing-class-docstring
@@ -228,7 +231,7 @@ class ExtensionResource(TimestampedModel):
     version = models.CharField(max_length=64, help_text="The extension version that created or last applied it.")
     managed = models.BooleanField(
         default=True,
-        help_text="Whether it came from the package's manifests/ directory, rather than a lifecycle hook.",
+        help_text="Whether it came from the package's manifests/ directory.",
     )
 
     def __str__(self) -> str:

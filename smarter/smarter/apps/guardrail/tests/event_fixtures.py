@@ -19,7 +19,7 @@ from smarter.apps.guardrail.services import GuardrailPipeline
 from smarter.apps.guardrail.tests.base_classes import (
     GuardrailTestBase,
     fake_client,
-    input_payload,
+    input_messages,
 )
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.provider.models import Provider
@@ -128,7 +128,7 @@ class GuardrailEventsTestBase(GuardrailTestBase):
         """
         pipeline = GuardrailPipeline([guardrail], **(source or {"llmclient": self.llmclient}))
         with fake_client():
-            pipeline.run_pre(input_payload(text))
+            pipeline.run_pre(input_messages(text))
         event = GuardrailEvent.objects.filter(guardrail=guardrail).order_by("-id").first()
         assert event is not None
         self.addCleanup(GuardrailEvent.objects.filter(pk=event.pk).delete)

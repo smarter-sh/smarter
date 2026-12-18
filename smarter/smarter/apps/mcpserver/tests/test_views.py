@@ -28,6 +28,7 @@ from smarter.apps.mcpserver.services.acting_user import (
 )
 from smarter.apps.mcpserver.services.github.issues import GitHubIssue
 from smarter.apps.mcpserver.urls import MCPServerReverseNames
+from smarter.common.conf.settings import Settings
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.typing import SmarterDictType, required
@@ -92,6 +93,24 @@ def url(repository=None) -> str:
     if repository is None:
         return reverse(f"{names.namespace}:{names.public}")
     return reverse(f"{names.namespace}:{names.public_repository}", kwargs={"repository": repository})
+
+
+def operations_networks(networks: list[str]):
+    """
+    Patch the operations endpoint's allowed networks.
+
+    The settings are frozen, so their class is patched.
+
+    :param networks: The networks.
+    :returns: The patch, as a context manager.
+    """
+    return mock.patch.object(
+        Settings,
+        "app_mcpserver_operations_allowed_cidrs",
+        new_callable=mock.PropertyMock,
+        return_value=networks,
+        create=True,
+    )
 
 
 class TestPublicEndpointView(MCPServerTestBase):
@@ -351,12 +370,6 @@ class TestStaffEndpointView(OperationsTestBase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_rate_limited(self):
-        with mock.patch("smarter.apps.mcpserver.protocol.views.is_rate_limited", return_value=True):
-            response = self.post({"jsonrpc": "2.0", "id": 1, "method": "ping"}, key=self.staff_key)
-        self.assertEqual(response.status_code, 429)
-        self.assertIn("Retry-After", response)
-
     def test_admin_of_another_account(self):
         """The admin of a customer's account is staff of that account only, even as a superuser: forbidden."""
         customer_admin, customer_account, customer_profile = admin_user_factory()
@@ -375,6 +388,36 @@ class TestStaffEndpointView(OperationsTestBase):
             customer_account.delete()
         self.assertEqual(response.status_code, 403)
         self.assertNotIn(b'"result"', response.content)
+
+    def test_operations_networks(self):
+        """
+        An installation's networks limit api keys, from where the platform's proxies say, not signed requests (#1303).
+
+        The test client connects from the loopback address.
+        """
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        with operations_networks(["8.8.4.0/24"]):
+            response = self.post(body, key=self.staff_key)
+            self.assertEqual(response.status_code, 403)
+            self.assertNotIn(b'"result"', response.content)
+            # a request that the platform signed comes from the platform, wherever that is.
+            response = self.post_as(body, sign_acting_user(self.admin_user))
+            self.assertEqual(response.status_code, 200)
+        with operations_networks(["127.0.0.0/8"]):
+            response = self.post(body, key=self.staff_key)
+            self.assertEqual(response.status_code, 200)
+
+    def test_staff_key_outside_its_networks(self):
+        """A staff key used from outside its own allowed networks is refused, before any tool runs."""
+        self.staff_token.allowed_networks = ["8.8.4.0/24"]
+        self.staff_token.save()
+        try:
+            response = self.post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, key=self.staff_key)
+            self.assertEqual(response.status_code, 403)
+            self.assertNotIn(b'"result"', response.content)
+        finally:
+            self.staff_token.allowed_networks = []
+            self.staff_token.save()
 
     def post_as(self, body, value: str):
         """Post with a signed acting user, and no api key."""

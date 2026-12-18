@@ -15,7 +15,12 @@ completion needs:
   and resource reads are cached for the MCPClient's ``cacheTtl``.
 
 An MCP server that cannot be reached is skipped, and reported in :attr:`MCPToolkit.errors`,
-so that one unavailable server does not fail the prompt.
+so that one unavailable server does not fail the prompt. A tool, or a server's instructions,
+whose definition changed and awaits approval is left out, and reported in
+:attr:`MCPToolkit.withheld`. See :mod:`smarter.apps.mcpclient.pins`. If the LLMClient has
+Guardrails whose stage is ``definition``, they screen each definition that is offered: one that
+they block is left out, and reported in :attr:`MCPToolkit.blocked`, and one that they redact is
+offered redacted. See :mod:`smarter.apps.mcpclient.screening`.
 
 .. note::
 
@@ -27,9 +32,10 @@ so that one unavailable server does not fail the prompt.
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from smarter.apps.mcpserver.services import is_staff_endpoint_url
+from smarter.apps.provider.services.text_completion.contracts import GuardrailStage
 from smarter.lib import logging
 from smarter.lib.cache.tool_results import cached_tool_call
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -41,6 +47,7 @@ from .connection import (
     MCPServerConnection,
     MCPToolInfo,
     is_tool_allowed,
+    matches_any,
     truncate,
 )
 from .exceptions import (
@@ -49,12 +56,23 @@ from .exceptions import (
 )
 from .execution import READ_RESOURCE, TOOL, MCPOperation, result_text, run_mcp_call
 from .models import MCPClient
+from .pins import (
+    ApprovedView,
+    approved_view,
+    instructions_definition,
+    tool_definition,
+    tool_definition_json,
+)
+from .screening import screen_definition, screened_tool
 from .signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
     mcpclient_tool_failed,
     mcpclient_tool_responded,
 )
+
+if TYPE_CHECKING:
+    from smarter.apps.guardrail.services.pipeline import GuardrailPipeline
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
@@ -83,6 +101,11 @@ class MCPFunction:
     tool_name: Optional[str] = None
     read_only: bool = False
     """Whether the call only reads: a resource read, or a tool that the server marks ``readOnlyHint``."""
+    confirm: bool = False
+    """Whether the user must allow each call before it runs.
+
+    See :func:`needs_confirmation`.
+    """
     cacheable: bool = False
     """Whether the call's results may be cached.
 
@@ -90,6 +113,29 @@ class MCPFunction:
     whose results depend on who is chatting, and whose every call must reach its audit trail. See
     :func:`~smarter.apps.mcpserver.services.acting_user.is_staff_endpoint_url`.
     """
+
+
+def needs_confirmation(mcpclient: MCPClient, tool: MCPToolInfo) -> bool:
+    """
+    Return whether the user must allow each call of a tool before it runs.
+
+    The MCPClient's ``require_confirmation`` patterns are the authority. With ``confirm_destructive``, the server's
+    hints add the tools that it doesn't mark read-only, or marks destructive. The hints come from the server, which
+    may be wrong or hostile, so they can only add a tool, never exempt one that a pattern names.
+
+    :param mcpclient: The MCPClient.
+    :param tool: The tool, from the server's catalog.
+    :returns: True if the call waits for the user.
+    """
+    patterns = mcpclient.require_confirmation or []
+    if matches_any(tool.name, patterns):
+        return True
+    if not mcpclient.confirm_destructive:
+        return False
+    if tool.destructive is True:
+        return True
+    is_read_only = tool.read_only is True
+    return not is_read_only
 
 
 def input_schema(tool: MCPToolInfo) -> SmarterDictType:
@@ -110,6 +156,8 @@ class MCPToolkit:
     The MCP tools, instructions and tool call dispatch of one prompt.
 
     :param mcpclients: The LLMClient's active MCPClients, in order of priority.
+    :param guardrails: The LLMClient's guardrail pipeline, if it has Guardrails whose stage is ``definition``, to
+        screen each definition before it is offered. See :mod:`smarter.apps.mcpclient.screening`.
 
     **Example usage**::
 
@@ -120,13 +168,19 @@ class MCPToolkit:
             content = toolkit.call(tool_call.function.name, arguments)
     """
 
-    def __init__(self, mcpclients: list[MCPClient]):
+    def __init__(self, mcpclients: list[MCPClient], guardrails: Optional["GuardrailPipeline"] = None):
         self.mcpclients = mcpclients
+        self.guardrails: Optional["GuardrailPipeline"] = None
+        if guardrails is not None and guardrails.guardrails_for(GuardrailStage.DEFINITION):
+            self.guardrails = guardrails
         self.tools: list[SmarterDictType] = []
         self.functions: dict[str, MCPFunction] = {}
         self.instructions: dict[str, str] = {}
         self.errors: dict[str, str] = {}
         self.connected: list[MCPClient] = []
+        self.withheld: dict[str, list[str]] = {}
+        self.blocked: dict[str, list[str]] = {}
+        """The names of the tools, and ``instructions``, whose definitions a definition Guardrail blocked, by server."""
 
     def function_name(self, mcpclient: MCPClient, name: str) -> str:
         """
@@ -183,43 +237,108 @@ class MCPToolkit:
                 continue
             self.connected.append(mcpclient)
             acts_for_user = is_staff_endpoint_url(mcpclient.endpoint_url)
-            for tool in catalog.tools:
-                if not is_tool_allowed(mcpclient, tool.name):
-                    continue
-                read_only = tool.read_only is True
-                function = MCPFunction(
-                    name=self.function_name(mcpclient, tool.name),
-                    mcpclient=mcpclient,
-                    kind=TOOL,
-                    tool_name=tool.name,
-                    read_only=read_only,
-                    cacheable=read_only and not acts_for_user,
-                )
-                label = tool.title or tool.name
-                description = f"{label}, from the {mcpclient.name} MCP server. {tool.description}".strip()
-                self.add_function(function, description, input_schema(tool))
+            view = approved_view(mcpclient, catalog)
+            if view.withheld:
+                self.withheld[mcpclient.name] = view.withheld
+            self.add_tools(mcpclient, catalog.tools, view, acts_for_user)
             if catalog.has_resources and mcpclient.allowed_resources:
-                function = MCPFunction(
-                    name=self.function_name(mcpclient, READ_RESOURCE),
-                    mcpclient=mcpclient,
-                    kind=READ_RESOURCE,
-                    read_only=True,
-                    cacheable=not acts_for_user,
-                )
-                patterns = ", ".join(mcpclient.allowed_resources)
-                description = (
-                    f"Read a resource from the {mcpclient.name} MCP server, by its URI. "
-                    f"Resource URIs must match one of: {patterns}"
-                )
-                parameters = {
-                    "type": "object",
-                    "properties": {"uri": {"type": "string", "description": "The URI of the resource."}},
-                    "required": ["uri"],
-                }
-                self.add_function(function, description, parameters)
-            if mcpclient.include_instructions and catalog.instructions:
-                self.instructions[mcpclient.name] = truncate(catalog.instructions.strip(), MAX_INSTRUCTIONS_CHARACTERS)
+                self.add_read_resource(mcpclient, acts_for_user)
+            if mcpclient.include_instructions and catalog.instructions and view.instructions:
+                instructions = self.screened_instructions(mcpclient, catalog.instructions)
+                if instructions:
+                    self.instructions[mcpclient.name] = truncate(instructions.strip(), MAX_INSTRUCTIONS_CHARACTERS)
         return self
+
+    def screen(self, mcpclient: MCPClient, name: str, definition: SmarterDictType) -> Optional[SmarterDictType]:
+        """
+        Return a definition as the LLMClient's definition Guardrails left it, or None if one blocked it.
+
+        :param mcpclient: The MCPClient whose server wrote the definition.
+        :param name: The tool's name, or ``instructions``, for :attr:`blocked`.
+        :param definition: The definition.
+        :returns: The definition, possibly redacted, or None.
+        """
+        if self.guardrails is None:
+            return definition
+        verdict = screen_definition(self.guardrails, definition)
+        if verdict.blocked:
+            self.blocked.setdefault(mcpclient.name, []).append(name)
+            logger.info("a definition guardrail blocked %s of the %s MCP server.", name, mcpclient.name)
+            return None
+        return verdict.definition
+
+    def screened_instructions(self, mcpclient: MCPClient, instructions: str) -> Optional[str]:
+        """Return a server's instructions as the definition Guardrails left them, or None if one blocked them."""
+        screened = self.screen(mcpclient, "instructions", instructions_definition(instructions))
+        if screened is None:
+            return None
+        text = screened.get("instructions")
+        if not isinstance(text, str):
+            return None
+        return text
+
+    def add_tools(
+        self, mcpclient: MCPClient, tools: list[MCPToolInfo], view: ApprovedView, acts_for_user: bool
+    ) -> None:
+        """
+        Add the function tools of an MCPClient's tools that it allows, whose definitions are approved and not blocked.
+
+        :param mcpclient: The MCPClient.
+        :param tools: The tools of its server's catalog.
+        :param view: Which of the catalog's definitions are approved (:func:`~smarter.apps.mcpclient.pins.approved_view`).
+        :param acts_for_user: Whether the server is this platform's staff-only MCPServer endpoint, whose results are
+            never cached.
+        """
+        for tool in tools:
+            if not is_tool_allowed(mcpclient, tool.name):
+                continue
+            if tool.name not in view.tool_names:
+                continue
+            if self.guardrails is not None:
+                screened = self.screen(mcpclient, tool.name, tool_definition_json(tool_definition(tool)))
+                if screened is None:
+                    continue
+                tool = screened_tool(tool, screened)
+            read_only = tool.read_only is True
+            function = MCPFunction(
+                name=self.function_name(mcpclient, tool.name),
+                mcpclient=mcpclient,
+                kind=TOOL,
+                tool_name=tool.name,
+                read_only=read_only,
+                confirm=needs_confirmation(mcpclient, tool),
+                cacheable=read_only and not acts_for_user,
+            )
+            label = tool.title or tool.name
+            description = f"{label}, from the {mcpclient.name} MCP server. {tool.description}".strip()
+            self.add_function(function, description, input_schema(tool))
+
+    def add_read_resource(self, mcpclient: MCPClient, acts_for_user: bool) -> None:
+        """
+        Add the function tool that reads an MCPClient's allowed resources.
+
+        :param mcpclient: The MCPClient.
+        :param acts_for_user: Whether the server is this platform's staff-only MCPServer endpoint, whose results are
+            never cached.
+        """
+        function = MCPFunction(
+            name=self.function_name(mcpclient, READ_RESOURCE),
+            mcpclient=mcpclient,
+            kind=READ_RESOURCE,
+            read_only=True,
+            cacheable=not acts_for_user,
+        )
+        patterns = ", ".join(mcpclient.allowed_resources or [])
+        description = (
+            f"Read a resource from the {mcpclient.name} MCP server, by its URI. "
+            f"Resource URIs must match one of: {patterns}"
+        )
+        parameters = {
+            "type": "object",
+            "properties": {"uri": {"type": "string", "description": "The URI of the resource."}},
+            "required": ["uri"],
+        }
+        self.add_function(function, description, parameters)
 
     def system_prompt(self) -> Optional[str]:
         """

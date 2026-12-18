@@ -15,12 +15,13 @@ from smarter.apps.proxy.middleware import (
 )
 from smarter.apps.proxy.services import PROXY_RESPONSE_HEADER
 from smarter.lib import json
+from smarter.lib.openai.messages import user_message
 
 from .base_classes import API_KEY, BASE_URL, ProxyTestBase
 
 DOMAIN = "llm.middleware-test.example.org"
 HOST = f"test-middleware.{DOMAIN}"
-CHAT = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}
+CHAT = {"model": "gpt-6-luna", "messages": [user_message("Hi")]}
 
 
 def ok(request: HttpRequest) -> HttpResponse:

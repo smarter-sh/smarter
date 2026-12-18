@@ -27,6 +27,7 @@ from smarter.lib.journal.http import (
 from smarter.lib.journal.middleware import REQUEST_STARTED_ATTRIBUTE
 from smarter.lib.journal.models import SAMJournal
 from smarter.lib.journal.tasks.entries import write_journal_entry
+from smarter.lib.openai.messages import messages_json, user_message
 from smarter.lib.unittest.narrowing import json_object
 
 
@@ -186,7 +187,7 @@ class TestJournaledResponses(TestAccountMixin):
 
     def test_large_response_is_journaled(self):
         """Test that a response whose documents are stored as blobs and chains reads back unchanged."""
-        messages = [{"role": "user", "content": f"message {i} " + "x" * 100} for i in range(20)]
+        messages = messages_json(user_message(f"message {i} " + "x" * 100) for i in range(20))
         data = {"data": {"messages": messages, "system": "s" * 2000}}
         response = SmarterJournaledJsonResponse(
             request=self.request(self.admin_user),

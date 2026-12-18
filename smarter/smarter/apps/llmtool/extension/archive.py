@@ -12,7 +12,6 @@ Python package that it names, at the archive's root:
     └── weather/
         ├── __init__.py      (its module docstring is the extension's documentation)
         ├── tools.py
-        ├── lifecycle.py     (optional install, upgrade and uninstall hooks)
         ├── manifests/       (optional SAM manifests, applied on install, deleted on uninstall)
         ├── static/          (optional assets: icons, images, css, js)
         └── docs/            (optional extra documentation pages, .rst or .md)

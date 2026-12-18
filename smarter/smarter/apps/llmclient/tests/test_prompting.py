@@ -28,6 +28,8 @@ from smarter.apps.provider.services.text_completion.providers import (
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message, user_message
 
 LLMCLIENT = mock.Mock(id=7)
 LLMCLIENT.name = "test_prompting_llmclient"
@@ -65,7 +67,7 @@ class TestPrompting(TestAccountMixin):
 
     def test_prompt_llmclient(self):
         config = self.response({"data": {"session_key": "a-session"}})
-        answer = {"role": "assistant", "content": "Hello."}
+        answer = assistant_message("Hello.")
         prompt = self.response({"api": "smarter.sh/v1", "data": {"status": 200, "messages": [answer]}})
         api_client = self.post(config, prompt)
         result = prompt_llmclient(LLMCLIENT, "a-key", "Hi")
@@ -101,11 +103,13 @@ class TestPrompting(TestAccountMixin):
 
     def test_assistant_text(self):
         messages = [
-            PromptChatApiMessage(role="assistant", content="First."),
-            PromptChatApiMessage(role="tool", content="data"),
-            PromptChatApiMessage(role="assistant", content="  "),
-            PromptChatApiMessage(role="assistant", content=[{"type": "text", "text": "parts"}]),
-            PromptChatApiMessage(role="assistant", content="Last."),
+            PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="First."),
+            PromptChatApiMessage(role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content="data"),
+            PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="  "),
+            PromptChatApiMessage(
+                role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content=[{"type": "text", "text": "parts"}]
+            ),
+            PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="Last."),
         ]
         self.assertEqual(assistant_text(PromptChatApiPromptResult(status=200, messages=messages)), "Last.")
         self.assertIsNone(assistant_text(PromptChatApiPromptResult(status=200, messages=[])))
@@ -122,8 +126,8 @@ def lambda_response(text: str, status: int = HTTPStatus.OK.value) -> dict:
     """A prompt's result, as the provider's handler returns it, whose assistant answered ``text``."""
     body = {
         "id": "chatcmpl-1",
-        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
-        "smarter": {"messages": [{"role": "assistant", "content": text}]},
+        "choices": [{"index": 0, "finish_reason": "stop", "message": assistant_message(text)}],
+        "smarter": {"messages": [assistant_message(text)]},
     }
     response = {"isBase64Encoded": False, "statusCode": status, "headers": {}, "body": json.dumps(body)}
     return response
@@ -175,7 +179,7 @@ class TestPromptingInProcess(TestAccountMixin):
         self.assertEqual(user_profile, self.user_profile)
         self.assertEqual(prompt, session)
         self.assertEqual(data["session_key"], session.session_key)
-        self.assertEqual(data["messages"], [{"role": "user", "content": "Hi"}])
+        self.assertEqual(data["messages"], [user_message("Hi")])
         acting.assert_called_once_with(self.non_admin_user)
 
     def test_send_message_failures(self):

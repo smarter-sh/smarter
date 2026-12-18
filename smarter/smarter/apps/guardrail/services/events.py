@@ -80,8 +80,16 @@ def excerpt(finding: GuardrailFinding, segment_text: Optional[str]) -> Optional[
 
 
 def stage_name(stage: GuardrailStage) -> str:
-    """Return the Guardrail stage of a pipeline stage: input or output."""
-    return "input" if stage == GuardrailStage.PRE else "output"
+    """Return the Guardrail stage of a pipeline stage: input, output, tool, definition or arguments."""
+    if stage == GuardrailStage.PRE:
+        return "input"
+    if stage == GuardrailStage.TOOL:
+        return "tool"
+    if stage == GuardrailStage.DEFINITION:
+        return "definition"
+    if stage == GuardrailStage.ARGUMENTS:
+        return "arguments"
+    return "output"
 
 
 def record_event(  # pylint: disable=too-many-arguments

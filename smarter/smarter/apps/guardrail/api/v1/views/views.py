@@ -9,7 +9,9 @@ views do not create or update them:
 - ``GET guardrails/<hashed_id>/``: a Guardrail that the user may read.
 - ``DELETE guardrails/<hashed_id>/``: delete a Guardrail that the user owns.
 - ``POST guardrails/<hashed_id>/evaluate/``: dry-run a Guardrail on a text, e.g. to test a new
-  guardrail. The JSON body is ``{"text": "...", "stage": "input"}``. It records no events.
+  guardrail. The JSON body is ``{"text": "...", "stage": "input"}``, where ``stage`` is input, output, tool,
+  definition (the text is then a tool's description) or arguments (the text is then a tool call's one argument).
+  It records no events.
 - ``GET guardrails/<hashed_id>/events/``: the latest events of a Guardrail that the user owns, on the LLMClients and
   Proxies that they manage. An event excerpts a prompt, so the owner of a Guardrail that other accounts use doesn't
   see theirs: see :func:`~smarter.apps.guardrail.services.visibility.visible_events`.
@@ -47,12 +49,22 @@ from smarter.apps.guardrail.serializers import GuardrailSerializer
 from smarter.apps.guardrail.services import GuardrailPipeline
 from smarter.apps.guardrail.services.visibility import visible_events
 from smarter.apps.guardrail.signals import guardrail_called
+from smarter.apps.mcpclient.connection import MCPToolInfo
+from smarter.apps.mcpclient.pins import tool_definition, tool_definition_json
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.views.contract import ContractListMixin
 from smarter.lib.drf.views.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
+)
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    content_text,
+    reply,
+    reply_texts,
+    tool_message,
+    user_message,
 )
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
@@ -63,20 +75,52 @@ MAX_EVENTS = 100
 """The maximum number of events returned."""
 
 
+EVALUATED_STAGES = (
+    GuardrailStage.INPUT,
+    GuardrailStage.OUTPUT,
+    GuardrailStage.TOOL,
+    GuardrailStage.DEFINITION,
+    GuardrailStage.ARGUMENTS,
+)
+"""The stages that a dry run screens a text as."""
+
+EVALUATED_TOOL_NAME = "evaluated_tool"
+"""The name of the tool whose description a dry run of the definition stage screens."""
+
+EVALUATED_ARGUMENT_NAME = "text"
+"""The name of the one argument that a dry run of the arguments stage screens."""
+
+
 def evaluate(guardrail: Guardrail, text: str, stage: str) -> GuardrailApiEvaluation:
     """
-    Dry-run a guardrail on a text, as the user's message (input) or the LLM's reply (output).
+    Dry-run a guardrail on a text, as the stage that it would be screened in.
+
+    The text is the user's message (input), the LLM's reply (output), a tool's result (tool), the description of an
+    MCP server's tool (definition), or the one argument of a tool call (arguments).
 
     :returns: Whether it triggered, the disposition, the text after its action, and its findings.
     :rtype: GuardrailApiEvaluation
     """
     pipeline = GuardrailPipeline([guardrail], record_events=False)
     if stage == GuardrailStage.INPUT:
-        result = pipeline.run_pre({"messages": [{"role": "user", "content": text}]})
-        output = result.payload["messages"][0]["content"]
+        result = pipeline.run_pre([user_message(text)])
+        screened_message = result.messages()[0]
+        output = content_text(screened_message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
+    elif stage == GuardrailStage.TOOL:
+        result = pipeline.run_tool(tool_message(text))
+        screened_tool_message = result.tool_message()
+        output = content_text(screened_tool_message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
+    elif stage == GuardrailStage.DEFINITION:
+        definition = tool_definition_json(tool_definition(MCPToolInfo(name=EVALUATED_TOOL_NAME, description=text)))
+        result = pipeline.run_definition(definition)
+        output = str(result.definition().get("description", ""))
+    elif stage == GuardrailStage.ARGUMENTS:
+        result = pipeline.run_arguments({EVALUATED_ARGUMENT_NAME: text})
+        output = str(result.arguments().get(EVALUATED_ARGUMENT_NAME, ""))
     else:
-        result = pipeline.run_post({"choices": [{"index": 0, "message": {"role": "assistant", "content": text}}]})
-        output = result.payload["choices"][0]["message"]["content"]
+        result = pipeline.run_post(reply([text]))
+        screened_completion = result.completion()
+        output = reply_texts(screened_completion)[0]
     outcome = result.outcomes[0] if result.outcomes else None
     return GuardrailApiEvaluation(
         guardrail=guardrail.name,
@@ -156,7 +200,7 @@ class GuardrailEvaluateView(GuardrailViewBase):
     """Dry-run a Guardrail on a text."""
 
     def post(self, request: Request, *args, **kwargs):
-        """Dry-run the Guardrail on the JSON body's ``text``, as the ``stage`` ``input`` (default) or ``output``."""
+        """Dry-run the Guardrail on the JSON body's ``text``, as ``stage`` ``input`` (default), ``output``, ``tool``, ``definition`` or ``arguments``."""
         guardrail = self.get_guardrail(request, **kwargs)
         data = request.data if isinstance(request.data, dict) else {}
         text = data.get("text")
@@ -165,8 +209,8 @@ class GuardrailEvaluateView(GuardrailViewBase):
             raise ParseError("text is required.")
         if len(text) > MAX_EVALUATE_LENGTH:
             raise ParseError(f"text must be at most {MAX_EVALUATE_LENGTH} characters.")
-        if stage not in (GuardrailStage.INPUT, GuardrailStage.OUTPUT):
-            raise ParseError("stage must be input or output.")
+        if stage not in EVALUATED_STAGES:
+            raise ParseError("stage must be input, output, tool, definition or arguments.")
         if not guardrail.runs_on(stage):
             raise ParseError(f"Guardrail {guardrail.name} does not run on {stage}.")
         return Response(evaluate(guardrail, text, stage).model_dump(mode="json"))

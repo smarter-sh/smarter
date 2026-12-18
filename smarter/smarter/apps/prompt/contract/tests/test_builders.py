@@ -17,6 +17,7 @@ from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V1, CHAT_CONTRACT_V
 from smarter.apps.prompt.contract.models import PromptChatApiPromptResponse
 from smarter.lib import json
 from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -104,7 +105,9 @@ class TestContractBuilders(SmarterTestBase):
         self.assertIsNone(error)
         self.assertEqual(status, HTTPStatus.OK)
         self.assertEqual(data["contract"], CHAT_CONTRACT_V2)
-        self.assertEqual([message["role"] for message in data["messages"]], ["smarter", "assistant"])
+        self.assertEqual(
+            [message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] for message in data["messages"]], ["smarter", "assistant"]
+        )
         self.assertEqual(data["plugins"], ["stackademy_sql"])
         self.assertEqual(data["tools"], ["smarter_plugin_0000000016"])
         self.assertEqual(data["completion"]["choices"][0]["finish_reason"], "stop")
@@ -119,7 +122,7 @@ class TestContractBuilders(SmarterTestBase):
         self.assertEqual(error["errorClass"], PromptChatApiLLMProviderError.__name__)
         self.assertEqual(error["description"], "Incorrect API key provided.")
         self.assertEqual(data["status"], HTTPStatus.UNAUTHORIZED)
-        self.assertEqual(data["messages"][0]["role"], "smarter_error")
+        self.assertEqual(data["messages"][0][OpenAIMessageKeys.MESSAGE_ROLE_KEY], OpenAIMessageKeys.SMARTER_ERROR_KEY)
         PromptChatApiPromptResponse.model_validate(
             {"data": data, "error": error, "api": "smarter.sh/v1", "metadata": {}}
         )

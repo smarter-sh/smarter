@@ -143,7 +143,9 @@ Each charge has a ``total_cost``, in USD, that budgets which measure cost compar
   Set your own prices, and those of other models, in the Django admin's LLM prices, without
   markup or with yours. A price that you change there becomes yours, and the checker never
   changes it. To hand a price back to the checker, choose its source, *Smarter LLM Price Checker*,
-  and give it the provider's pricing page.
+  and give it the provider's pricing page. On Kubernetes, with the egress proxy enforcing its
+  allowlist, the Helm chart's ``egressProxy.allowedDomains`` lists the catalog's pricing pages; add
+  the host of any other page you give the checker, or it can't fetch it.
 
 - **LLMHost compute** is charged hourly, by Celery Beat, at the compute's ``price_per_hour`` for
   each of its ready nodes. A compute without a price is not charged.
@@ -164,6 +166,16 @@ Guardrail, the Provider that it called, the LLMClient or Proxy whose request it 
 account and API key, so budgets count it too. When the model calls a plugin or an MCP server's tool, that call's tokens are
 also charged, as a plugin or tool charge, to the plugin and its connection, or to the MCPClient, and
 to nothing else, so that no resource counts the same tokens twice.
+
+.. figure:: /_static/prompt-charges.svg
+   :alt: One call to the LLM is charged to five things: the Provider, the LLMClient, the user who owns it, their account,
+         and the API key, if one was used. A plugin's tokens are charged to the plugin and its connection, and an MCP
+         server's tool to the MCPClient. Before the next prompt, the budgets are checked in the same order. The
+         Provider's and the LLMClient's have money left, but the user's is used up, so the LLM isn't called, and the
+         account's and the API key's aren't checked. A budget that only warns never stops a prompt.
+   :width: 100%
+
+   What a prompt to an LLMClient is charged to, and how a used-up budget stops the next one.
 
 .. list-table:: Budget settings
    :header-rows: 1

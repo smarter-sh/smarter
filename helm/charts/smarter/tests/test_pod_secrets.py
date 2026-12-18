@@ -212,6 +212,7 @@ RESTRICTED_WORKER_KEYS = {
     "SMARTER_ENVIRONMENT",
     "SMARTER_LOG_LEVEL",
     "SMARTER_PLATFORM_INTERNAL_IP_PREFIXES",
+    "SMARTER_PLATFORM_REGION_SUBDOMAIN",
     "SMARTER_PLATFORM_ROOT_DOMAIN",
     "SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER",
     "SMARTER_PLATFORM_SUBDOMAIN",
@@ -270,6 +271,34 @@ class TestChartOnlyValues(unittest.TestCase):
                 self.fail(f"the Docker Hub token is in plain text in {kind_and_name(document)}")
         pull_secret = next(d for d in documents if kind_and_name(d) == ("Secret", "dockerhub-secret"))
         self.assertIn(".dockerconfigjson:", pull_secret)
+
+
+@needs_helm
+class TestRegionalInstallation(unittest.TestCase):
+    """A regional installation's region is part of its S3 bucket's default name, as it is of its domains."""
+
+    def bucket(self, env: dict[str, str]) -> str:
+        """The S3 bucket that the api pods' Secret names, for these env values."""
+        documents = render({"env": env})
+        api_secret = secrets(documents)[f"{APP_NAME}-env-api"]
+        return api_secret["SMARTER_PLATFORM_S3_BUCKET"]
+
+    def test_region_in_the_bucket(self):
+        env = {
+            "SMARTER_ENVIRONMENT": "prod",
+            "SMARTER_PLATFORM_SUBDOMAIN": "console",
+            "SMARTER_PLATFORM_REGION_SUBDOMAIN": "ca-central-1",
+            "SMARTER_PLATFORM_ROOT_DOMAIN": "example.com",
+        }
+        self.assertEqual(self.bucket(env), "ca-central-1.console.example.com")
+
+    def test_no_region(self):
+        env = {
+            "SMARTER_ENVIRONMENT": "alpha",
+            "SMARTER_PLATFORM_SUBDOMAIN": "ubc",
+            "SMARTER_PLATFORM_ROOT_DOMAIN": "example.com",
+        }
+        self.assertEqual(self.bucket(env), "alpha.ubc.example.com")
 
 
 @needs_helm

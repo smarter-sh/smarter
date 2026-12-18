@@ -14,14 +14,19 @@ signed header, :data:`ACTING_USER_HEADER`:
    for the length of the prompt. The MCPClient api's tool call does the same.
 2. :class:`~smarter.apps.mcpclient.connection.MCPServerConnection` keeps the acting user when it
    is created, in the prompt's own thread, and adds :func:`acting_user_headers` to every
-   request, which is the header only for a request to this
-   platform's own staff-only endpoint (:func:`is_staff_endpoint_url`), and nothing
+   request, which is the header only for a request to one of this
+   platform's own MCPServer endpoints (:func:`is_platform_endpoint_url`), and nothing
    for any other server, so that no other server learns who is chatting.
 3. :class:`~smarter.apps.mcpserver.protocol.views.StaffEndpointView` verifies the
    header with :func:`verify_acting_user`. A request without an acting user, e.g. the catalog
    refresh that runs in the background, may list the tools, but not call one. A tool call
    requires an acting user who is one of the platform's staff,
    :func:`~smarter.apps.account.utils.is_platform_staff`.
+4. Both endpoints' views count a signed request against the acting user's rate limit, or the
+   platform's for nobody in particular, instead of the platform's egress address: see
+   :mod:`~smarter.apps.mcpserver.protocol.ratelimit`. The public endpoint serves its tools to
+   anyone, so it uses the header for nothing else, and one that isn't valid counts against the
+   client's address.
 
 The header is signed with the platform's ``SECRET_KEY``, by :class:`django.core.signing.TimestampSigner`
 with its own salt, and expires after :data:`MAX_AGE_SECONDS`, so only this platform can make one,
@@ -165,6 +170,31 @@ def is_staff_endpoint_url(url: Optional[str]) -> bool:
     return candidate_path == expected_path
 
 
+def is_platform_endpoint_url(url: Optional[str]) -> bool:
+    """
+    Return whether a url is one of this platform's own MCPServer endpoints, whose tools come with Smarter itself.
+
+    The scheme, host and port must match :func:`staff_endpoint_url`'s, and the path must be under the same parent,
+    e.g. ``/api/v1/mcp/``.
+
+    :param url: An MCPClient's endpoint url.
+    :returns: True if the url is one of this platform's MCPServer endpoints.
+    """
+    if not url:
+        return False
+    candidate = urlparse(url)
+    expected = urlparse(staff_endpoint_url())
+    if candidate.scheme.lower() != expected.scheme.lower():
+        return False
+    if candidate.netloc.lower() != expected.netloc.lower():
+        return False
+    staff_path = expected.path.rstrip("/")
+    parent_path = staff_path.rsplit("/", 1)[0]
+    expected_parent = parent_path + "/"
+    is_under_parent = candidate.path.startswith(expected_parent)
+    return is_under_parent
+
+
 def sign_acting_user(user: Optional[User]) -> str:
     """
     Return the signed value of :data:`ACTING_USER_HEADER` for a user.
@@ -207,15 +237,19 @@ def verify_acting_user(value: str) -> Optional[ActingUser]:
 
 def acting_user_headers(url: Optional[str], user: Optional[User]) -> dict[str, str]:
     """
-    Return the acting user header to send to an MCP server, if it is this platform's staff-only endpoint.
+    Return the acting user header to send to an MCP server, if it is one of this platform's own endpoints.
+
+    The staff-only endpoint serves the acting user, and both endpoints count the request against
+    the acting user's rate limit, rather than the platform's egress address: see
+    :mod:`~smarter.apps.mcpserver.protocol.ratelimit`.
 
     :param url: The MCP server's url.
     :param user: The acting user, usually the :func:`current_acting_user` when the connection was
         created, or None for nobody in particular.
-    :returns: ``{ACTING_USER_HEADER: <signed value>}`` for this platform's own staff-only endpoint,
+    :returns: ``{ACTING_USER_HEADER: <signed value>}`` for this platform's own MCPServer endpoints,
         or an empty dict for any other MCP server, which never learns who is chatting.
     """
-    if not is_staff_endpoint_url(url):
+    if not is_platform_endpoint_url(url):
         return {}
     value = sign_acting_user(user)
     headers = {ACTING_USER_HEADER: value}

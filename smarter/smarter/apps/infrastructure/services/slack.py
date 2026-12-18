@@ -24,8 +24,15 @@ A message names its channel by name or id, and :meth:`SlackService.post_message`
 channel's id and the message's timestamp, ``ts``, which a file upload, or a reply in the message's
 thread, needs. Like email, Slack never breaks the work that posts to it: failures are logged and
 returned as None or False, never raised.
+
+The service also reads a channel, for the dashboard's Latest Runtime Activity widget
+(:mod:`smarter.apps.dashboard.community.slack`): :meth:`SlackService.find_channel_id`,
+:meth:`SlackService.channel_history` and :meth:`SlackService.permalink`, which need the scopes
+``channels:read`` and ``channels:history``. They raise :class:`SlackServiceError` on failure, so
+that their caller's cache never stores one.
 """
 
+import re
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Optional, Union
@@ -62,6 +69,62 @@ UPLOAD_TIMEOUT = 120
 SlackPayloadType = dict[str, Union[str, int, bool, list[dict[str, str]]]]
 """The arguments of a Slack Web API method."""
 
+CHANNEL_ID = re.compile(r"^[CG][A-Z0-9]{8,}$")
+"""A Slack channel's id, e.g. ``C0123456789``, which a channel's name, always lower case, never is."""
+
+CHANNELS_PER_PAGE = 200
+"""The channels that :meth:`SlackService.find_channel_id` asks ``conversations.list`` for at a time."""
+
+MAX_CHANNEL_PAGES = 20
+"""The most pages of channels that :meth:`SlackService.find_channel_id` reads, i.e. 4000 channels."""
+
+
+class SlackHistoryMessage(BaseModel):
+    """
+    A message of a channel, as ``conversations.history`` returns it.
+
+    Only the fields that the platform reads are modeled. Slack returns many more, e.g. ``blocks``,
+    ``user`` and ``reactions``, which are ignored, so that a message's author is never read.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    ts: str
+    """The message's timestamp, e.g. ``1700000000.000100``: its id in the channel, and when it was posted."""
+
+    text: str = ""
+    """The message, in Slack's ``mrkdwn``."""
+
+    subtype: Optional[str] = None
+    """What kind of message it is, e.g. ``channel_join`` or ``bot_message``.
+
+    None for a person's message.
+    """
+
+
+class SlackChannel(BaseModel):
+    """A channel, as ``conversations.list`` returns it.
+
+    Only its id and name are read.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    """The channel's id, e.g. ``C0123456789``."""
+
+    name: str = ""
+    """The channel's name, without its ``#``, e.g. ``smarter``."""
+
+
+class SlackResponseMetadata(BaseModel):
+    """The ``response_metadata`` of a paginated Slack Web API response."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    next_cursor: str = ""
+    """The cursor of the next page, or empty on the last page."""
+
 
 class SlackApiResponse(BaseModel):
     """
@@ -92,6 +155,18 @@ class SlackApiResponse(BaseModel):
 
     file_id: Optional[str] = None
     """``files.getUploadURLExternal``: the id of the file, for ``files.completeUploadExternal``."""
+
+    messages: list[SlackHistoryMessage] = []
+    """``conversations.history``: the channel's messages, the newest first."""
+
+    channels: list[SlackChannel] = []
+    """``conversations.list``: a page of the workspace's channels."""
+
+    response_metadata: Optional[SlackResponseMetadata] = None
+    """``conversations.list``: the cursor of the next page."""
+
+    permalink: Optional[str] = None
+    """``chat.getPermalink``: the url of a message."""
 
 
 @dataclass(frozen=True)
@@ -254,6 +329,76 @@ class SlackService(InfrastructureService):
             channel_id,
         )
         return True
+
+    def find_channel_id(self, channel: str) -> str:
+        """
+        Return the id of a public channel, by its name or its id.
+
+        A name is looked up with ``conversations.list``, which needs the scope ``channels:read``.
+        Unlike posting, reading raises on failure, so that a caller that caches the result never
+        caches a failure.
+
+        :param channel: The channel's name, e.g. ``smarter``, or its id, e.g. ``C0123456789``,
+            which is returned as it is.
+        :returns: The channel's id.
+        :raises SlackServiceError: If the service is not ready, Slack failed, or no public channel has the name.
+        """
+        if CHANNEL_ID.match(channel):
+            return channel
+        if not self.ready:
+            raise SlackServiceError(f"{self} is not configured")
+        cursor = ""
+        for _ in range(MAX_CHANNEL_PAGES):
+            payload: SlackPayloadType = {
+                "types": "public_channel",
+                "exclude_archived": "true",
+                "limit": CHANNELS_PER_PAGE,
+            }
+            if cursor:
+                payload["cursor"] = cursor
+            response = self._call("conversations.list", payload, form=True)
+            for found in response.channels:
+                if found.name == channel:
+                    return found.id
+            cursor = ""
+            if response.response_metadata:
+                cursor = response.response_metadata.next_cursor
+            if not cursor:
+                break
+        raise SlackServiceError(f"no public channel is named {channel}")
+
+    def channel_history(self, channel_id: str, limit: int) -> list[SlackHistoryMessage]:
+        """
+        Return the newest messages of a channel, without the replies in their threads.
+
+        Uses ``conversations.history``, which needs the scope ``channels:history``, and the bot
+        must be a member of the channel. Raises on failure, as :meth:`find_channel_id` does.
+
+        :param channel_id: The channel's id, e.g. from :meth:`find_channel_id`. Not its name.
+        :param limit: The most messages to return.
+        :returns: The messages, the newest first.
+        :raises SlackServiceError: If the service is not ready, or Slack failed.
+        """
+        if not self.ready:
+            raise SlackServiceError(f"{self} is not configured")
+        response = self._call("conversations.history", {"channel": channel_id, "limit": limit}, form=True)
+        return response.messages
+
+    def permalink(self, channel_id: str, ts: str) -> str:
+        """
+        Return the url of a message, with ``chat.getPermalink``, which needs no scope.
+
+        :param channel_id: The channel's id.
+        :param ts: The message's timestamp.
+        :returns: The url, e.g. ``https://example.slack.com/archives/C0123456789/p1700000000000100``.
+        :raises SlackServiceError: If the service is not ready, or Slack failed.
+        """
+        if not self.ready:
+            raise SlackServiceError(f"{self} is not configured")
+        response = self._call("chat.getPermalink", {"channel": channel_id, "message_ts": ts}, form=True)
+        if not response.permalink:
+            raise SlackServiceError("chat.getPermalink returned no permalink")
+        return response.permalink
 
 
 class SlackWebApiService(SlackService):
@@ -421,7 +566,38 @@ class InMemorySlackService(SlackService):
                 )
             )
             return SlackApiResponse(ok=True)
+        if method == "conversations.list":
+            return self._list_channels()
+        if method == "conversations.history":
+            return self._history(str(payload["channel"]), int(str(payload["limit"])))
+        if method == "chat.getPermalink":
+            channel_id = str(payload["channel"])
+            ts = str(payload["message_ts"]).replace(".", "")
+            return SlackApiResponse(ok=True, permalink=f"https://example.slack.com/archives/{channel_id}/p{ts}")
         return SlackApiResponse(ok=False, error="unknown_method")
+
+    def _list_channels(self) -> SlackApiResponse:
+        """``conversations.list``: one page, of every channel that a message was posted to."""
+        channels = []
+        seen = set()
+        for message in self.messages:
+            if message.channel_id in seen:
+                continue
+            seen.add(message.channel_id)
+            name = message.channel.lstrip("#").lower()
+            channels.append(SlackChannel(id=message.channel_id, name=name))
+        return SlackApiResponse(ok=True, channels=channels, response_metadata=SlackResponseMetadata())
+
+    def _history(self, channel_id: str, limit: int) -> SlackApiResponse:
+        """``conversations.history``: a channel's messages, not their replies, the newest first."""
+        found = []
+        for message in reversed(self.messages):
+            if message.channel_id != channel_id:
+                continue
+            if message.thread_ts:
+                continue
+            found.append(SlackHistoryMessage(ts=message.ts, text=message.text))
+        return SlackApiResponse(ok=True, messages=found[:limit])
 
     def _upload(self, upload_url: str, content: bytes) -> None:
         file_id = upload_url.rsplit("/", 1)[-1]
@@ -470,6 +646,8 @@ __all__ = [
     "InMemorySlackService",
     "PostedSlackMessage",
     "SlackApiResponse",
+    "SlackChannel",
+    "SlackHistoryMessage",
     "SlackMessage",
     "SlackService",
     "SlackWebApiService",

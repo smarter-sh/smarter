@@ -17,13 +17,21 @@ ifeq ("$(wildcard .env)","")
     $(shell cp .env.example .env)
     $(shell echo "SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
 endif
+# the keys that encrypt tool calls in Redis (issue #1293), added to a .env that lacks them: the app and the
+# tool worker share one, the app and the Extension worker the other.
+ifeq ($(shell grep -E '^SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS=.' .env | grep -v SET-ME),)
+    $(shell printf '\nSMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS=%s\n' "$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
+endif
+ifeq ($(shell grep -E '^SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS=.' .env | grep -v SET-ME),)
+    $(shell printf '\nSMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS=%s\n' "$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env)
+endif
 include .env
 
 # Smarter Chat, the React app of the LLMClient prompt workbench, is a package of the React
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract resource-diagrams-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -573,6 +581,13 @@ LLMCLIENT_ARCHITECTURE_CONTRACT_SCHEMA := smarter/apps/prompt/views/detailviews/
 llmclient-architecture-contract: ## Regenerate the workbench Architecture tab contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_llmclient_architecture_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(LLMCLIENT_ARCHITECTURE_CONTRACT_SCHEMA) smarter/$(LLMCLIENT_ARCHITECTURE_CONTRACT_SCHEMA)
+
+# Regenerate the contract of the web console's diagrams of a resource from its Pydantic models, in the
+# smarter-api container. smarter-console copies it into @smarter/common with its make contracts.
+RESOURCE_DIAGRAMS_CONTRACT_SCHEMA := smarter/apps/dashboard/diagrams/resource-diagrams.schema.json
+resource-diagrams-contract: ## Regenerate the resource diagrams contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_resource_diagrams_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(RESOURCE_DIAGRAMS_CONTRACT_SCHEMA) smarter/$(RESOURCE_DIAGRAMS_CONTRACT_SCHEMA)
 
 # Regenerate the web console session's contract, GET /api/web/session/, from its Pydantic models, in the
 # smarter-api container. smarter-console copies it into @smarter/console with its make contracts.

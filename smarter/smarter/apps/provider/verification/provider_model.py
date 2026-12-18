@@ -10,11 +10,18 @@ If not, it performs a test to verify the capability and updates the verification
 """
 
 import io
+import re
 import wave
 from typing import Callable, Optional
 
 import openai
 from openai import APIConnectionError, APIStatusError
+from openai.types.chat import (
+    ChatCompletionContentPartImageParam,
+    ChatCompletionFunctionToolParam,
+)
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL
+from openai.types.shared_params import FunctionDefinition
 
 from smarter.apps.account.models import ChargeTypes
 from smarter.apps.account.tasks.queue import queue_create_charge
@@ -32,6 +39,10 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.messages import (
+    text_part,
+    user_message,
+)
 
 
 def should_log(level):
@@ -67,6 +78,61 @@ a third party until the organization enables third-party data sharing. The model
 """
 
 
+PROVIDER_ERROR_TOKEN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+"""
+The shape of a provider error's ``type`` or ``code`` that :func:`describe_provider_error` logs: a short token,.
+
+such as ``rate_limit_exceeded``. Anything else may be free text, and is left out.
+"""
+
+
+def provider_error_token(value: object) -> Optional[str]:
+    """
+    A provider error's ``type`` or ``code``, if it is a short token.
+
+    :param value: The value that the provider sent, of any type.
+    :returns: The token, or None for a missing value or one that may be free text.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    if not PROVIDER_ERROR_TOKEN.match(value):
+        return None
+    return value
+
+
+def describe_provider_error(error: Exception) -> str:
+    """
+    Describe a check's error for the log, without anything that the provider wrote.
+
+    A provider's error body is free text that a third party controls: Cohere's 429, for example, ends with
+    an email address, and other providers add request, organization or project ids. Smarter's log is shown
+    to users in DEBUG mode, so it gets only the http status and the body's ``type`` and ``code``, when they
+    are short tokens, or the exception's class for an error without a status (#1298).
+
+    :param error: The exception that a check's call to the provider raised.
+    :returns: e.g. ``"429 RateLimitError (code=429)"``, ``"404 NotFoundError (type=not_found_error)"`` or
+        ``"APIConnectionError"``.
+    """
+    class_name = type(error).__name__
+    if not isinstance(error, APIStatusError):
+        return class_name
+    details = []
+    error_type = provider_error_token(getattr(error, "type", None))
+    if error_type:
+        details.append(f"type={error_type}")
+    error_code = provider_error_token(getattr(error, "code", None))
+    if error_code:
+        details.append(f"code={error_code}")
+    description = f"{error.status_code} {class_name}"
+    if details:
+        description = f"{description} ({', '.join(details)})"
+    return description
+
+
 class ProviderModelVerificationInconclusiveError(Exception):
     """
     Raised by a check when its provider's error says nothing about the model.
@@ -88,7 +154,7 @@ def raise_if_inconclusive(error: Exception) -> None:
     :raises ProviderModelVerificationInconclusiveError: if the error does not show that the model fails the check.
     """
     if isinstance(error, APIConnectionError):
-        raise ProviderModelVerificationInconclusiveError(str(error)) from error
+        raise ProviderModelVerificationInconclusiveError(describe_provider_error(error)) from error
     if isinstance(error, APIStatusError):
         message = str(error).lower()
         if (
@@ -97,15 +163,19 @@ def raise_if_inconclusive(error: Exception) -> None:
             or any(marker in message for marker in BILLING_ERROR_MARKERS)
             or any(marker in message for marker in ACCOUNT_POLICY_ERROR_MARKERS)
         ):
-            raise ProviderModelVerificationInconclusiveError(str(error)) from error
+            raise ProviderModelVerificationInconclusiveError(describe_provider_error(error)) from error
 
 
 def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exception) -> None:
     """
     Log that one of a provider model's checks failed.
 
-    A provider's http error (an :class:`~openai.APIStatusError`, such as a 404 for a retired model) is an
-    expected answer, so it is logged with its message and without a traceback. Any other exception gets
+    A provider's http error (an :class:`~openai.APIStatusError`, such as a 404 for a retired model, or a 400 for
+    a listed image or video model that can't chat) is the provider's expected answer about the model, which
+    verification deactivates, so it is a WARNING without a traceback, described by :func:`describe_provider_error`,
+    never with the provider's own text (#1299). An error about the account or the provider never gets here: see
+    :func:`raise_if_inconclusive`. Any other exception is an ERROR with its traceback, since it may be a bug in
+    the check itself. Any other exception gets
     the traceback, since it may be a bug in the check itself.
 
     :param check: The check that failed, e.g. :func:`verify_model_text_input`.
@@ -114,7 +184,10 @@ def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exc
     """
     check_name = check.__name__ + "()"
     if isinstance(error, APIStatusError):
-        logger.error("provider model %s failed %s. The provider said: %s", provider_model.name, check_name, error)
+        description = describe_provider_error(error)
+        logger.warning(
+            "provider model %s failed %s. The provider answered %s.", provider_model.name, check_name, description
+        )
         return
     logger.error("error during %s for provider model %s", check_name, provider_model.name, exc_info=True)
 
@@ -240,7 +313,7 @@ def verify_model_streaming(provider_model: ProviderModel, **kwargs) -> bool:
         configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
         response = create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "Hello"}],
+            messages=[user_message("Hello")],
             stream=True,
             max_completion_tokens=10,
         )
@@ -271,20 +344,21 @@ def verify_model_tools(provider_model: ProviderModel, **kwargs) -> bool:
         configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
         create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "What is the weather in Boston?"}],
+            messages=[user_message("What is the weather in Boston?")],
             tools=[
-                {
-                    "type": "function",
-                    "function": {
-                        "name": "get_weather",
-                        "description": "Get the weather in a given city",
-                        "parameters": {
+                ChatCompletionFunctionToolParam(
+                    type="function",
+                    function=FunctionDefinition(
+                        name="get_weather",
+                        description="Get the weather in a given city",
+                        # a JSON Schema: its keys are JSON Schema's, not the OpenAI protocol's.
+                        parameters={
                             "type": "object",
                             "properties": {"city": {"type": "string"}},
                             "required": ["city"],
                         },
-                    },
-                }
+                    ),
+                )
             ],
             max_completion_tokens=10,
         )
@@ -312,7 +386,7 @@ def verify_model_text_input(provider_model: ProviderModel, **kwargs) -> bool:
         configure_openai_module(provider_model.provider.base_url, provider_api_key(provider_model))
         create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "Hello"}],
+            messages=[user_message("Hello")],
             max_completion_tokens=5,
         )
         success = True
@@ -343,16 +417,15 @@ def verify_model_image_input(provider_model: ProviderModel, **kwargs) -> bool:
         create_chat_completion(
             provider_model,
             messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "What is in this image?"},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/png;base64,{dummy_image_b64}"},
-                        },
+                user_message(
+                    [
+                        text_part("What is in this image?"),
+                        ChatCompletionContentPartImageParam(
+                            type="image_url",
+                            image_url=ImageURL(url=f"data:image/png;base64,{dummy_image_b64}"),
+                        ),
                     ],
-                }
+                )
             ],
             max_completion_tokens=5,
         )
@@ -570,7 +643,7 @@ def verify_model_translation(provider_model: ProviderModel, **kwargs) -> bool:
 
         response = create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": "Translate this to Spanish: Hello"}],
+            messages=[user_message("Translate this to Spanish: Hello")],
             max_completion_tokens=VERIFICATION_MAX_COMPLETION_TOKENS,
         )
         content = completion_text(response).lower()
@@ -613,7 +686,7 @@ def verify_model_summarization(provider_model: ProviderModel, **kwargs) -> bool:
         )
         response = create_chat_completion(
             provider_model,
-            messages=[{"role": "user", "content": f"Summarize this into 10 words or less: {long_text}"}],
+            messages=[user_message(f"Summarize this into 10 words or less: {long_text}")],
             max_completion_tokens=VERIFICATION_MAX_COMPLETION_TOKENS,
         )
         summary = completion_text(response)
@@ -696,7 +769,7 @@ def verify_provider_model(provider_model_id, **kwargs):
             success = success and verify_model_summarization(provider_model=provider_model)
     except ProviderModelVerificationInconclusiveError as e:
         logger.warning(
-            "verification of provider model %s is inconclusive, so it remains %s. The provider said: %s",
+            "verification of provider model %s is inconclusive, so it remains %s. The provider answered %s.",
             provider_model.name,
             "active" if provider_model.is_active else "inactive",
             e,

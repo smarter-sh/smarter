@@ -79,7 +79,8 @@ class Detector:
     validator: Optional[Callable[[str], bool]] = None
 
 
-#: The built-in detectors, by name.
+#: The built-in detectors that match a pattern, by name. ``nested_encoding`` is not one of them: it reads a text's
+#: decoded views (see :data:`VIEW_DETECTORS`).
 #:
 #: :meta hide-value:
 DETECTORS: dict[str, Detector] = {
@@ -159,6 +160,13 @@ DETECTORS: dict[str, Detector] = {
 }
 
 
+VIEW_DETECTORS = frozenset({SAMGuardrailDetector.NESTED_ENCODING.value})
+"""The built-in detectors that read a text's decoded views rather than match a pattern.
+
+See :func:`~smarter.apps.guardrail.services.normalization.nested_encoding_matches`.
+"""
+
+
 def detect(text: str, detectors: list[str]) -> list[GuardrailMatch]:
     """
     Return the matches of the named detectors in text.
@@ -191,4 +199,4 @@ def detect(text: str, detectors: list[str]) -> list[GuardrailMatch]:
     return merged
 
 
-__all__ = ["DETECTORS", "Detector", "detect", "luhn_valid", "iban_valid", "credit_card_valid"]
+__all__ = ["DETECTORS", "VIEW_DETECTORS", "Detector", "detect", "luhn_valid", "iban_valid", "credit_card_valid"]

@@ -2,6 +2,10 @@
 
 from smarter_types import SAMKinds
 
+from smarter.apps.provider.const import (  # noqa: F401  # pylint: disable=unused-import
+    DEFAULT_EMBEDDING_MODEL,
+)
+
 MANIFEST_KIND = SAMKinds.GUARDRAIL.value
 
 DEFAULT_PRIORITY = 100
@@ -19,8 +23,6 @@ DEFAULT_PROVIDER = "openai"
 """Default LLM provider of the semantic, moderation and llm_judge strategies."""
 DEFAULT_JUDGE_MODEL = "gpt-6-luna"
 """Default model of the llm_judge strategy."""
-DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
-"""Default model of the semantic strategy."""
 DEFAULT_MODERATION_MODEL = "omni-moderation-latest"
 """Default model of the moderation strategy."""
 DEFAULT_THRESHOLD = 0.8

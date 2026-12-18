@@ -29,6 +29,7 @@ from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     message_digest,
     normalize_message,
 )
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -44,7 +45,7 @@ def chat_completion(content: str = "Sunny, 21 degrees.", finish_reason: str = "s
             "created": 0,
             "model": "gpt-test",
             "choices": [
-                {"index": 0, "finish_reason": finish_reason, "message": {"role": "assistant", "content": content}},
+                {"index": 0, "finish_reason": finish_reason, "message": assistant_message(content)},
             ],
             "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
         }
@@ -192,7 +193,7 @@ class TestHandlerPromptCache(TestAccountMixin):
             default_model="gpt-test",
         )
         provider.prompt = prompt
-        data = {"session_key": prompt.session_key, "messages": [{"role": "user", "content": message}]}
+        data = {"session_key": prompt.session_key, "messages": [user_message(message)]}
         return provider.harness(self.user_profile, prompt, data)  # type: ignore[return-value]
 
     def test_a_repeated_first_message_is_answered_from_the_cache(self):
@@ -246,9 +247,9 @@ class TestProviderPromptCache(SmarterTestBase):
         self.client.mcp_toolkit = None
         self.client.extension_toolkit = None
         self.client._messages = [
-            {"role": "system", "content": "You are a test."},
-            {"role": "assistant", "content": "Welcome!"},
-            {"role": "user", "content": "What's the weather in Paris?"},
+            system_message("You are a test."),
+            assistant_message("Welcome!"),
+            user_message("What's the weather in Paris?"),
         ]
         patcher = patch.object(OpenAICompatibleHarness, "provider_name", "openai")
         patcher.start()
@@ -265,8 +266,8 @@ class TestProviderPromptCache(SmarterTestBase):
         """A message that follows another in the conversation is never cached."""
         assert self.client._messages is not None
         self.client._messages = self.client._messages + [
-            {"role": "assistant", "content": "Sunny."},
-            {"role": "user", "content": "And in London?"},
+            assistant_message("Sunny."),
+            user_message("And in London?"),
         ]
         self.assertIsNone(self.client.first_message_cache_key())
 
@@ -291,7 +292,7 @@ class TestProviderPromptCache(SmarterTestBase):
     def test_lookup_of_a_later_message(self):
         """A later message is neither looked up nor cacheable."""
         assert self.client._messages is not None
-        self.client._messages = self.client._messages + [{"role": "user", "content": "And in London?"}]
+        self.client._messages = self.client._messages + [user_message("And in London?")]
         self.client.handle_prompt_cache_lookup()
         self.assertFalse(self.client.prompt_cacheable)
         self.assertIsNone(self.client.prompt_cache_key)

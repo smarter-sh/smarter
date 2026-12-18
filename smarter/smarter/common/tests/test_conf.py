@@ -11,6 +11,7 @@ from pydantic import SecretStr
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.conf.settings.branding import BrandingSettings
+from smarter.common.conf.settings.llm import LLMSettings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -186,6 +187,26 @@ class TestSettings(SmarterTestBase):
     def test_mcpserver_rate_limit(self):
         self.assertIsInstance(smarter_settings.app_mcpserver_rate_limit, int)
         self.assertGreaterEqual(smarter_settings.app_mcpserver_rate_limit, 0)
+
+    def test_mcpserver_operations_allowed_cidrs(self):
+        """The operations endpoint's networks: empty by default, comma-separated or a list, and validated."""
+        self.assertEqual(LLMSettings.model_validate({}).app_mcpserver_operations_allowed_cidrs, [])
+        settings = LLMSettings.model_validate(
+            {"app_mcpserver_operations_allowed_cidrs": " 10.8.0.7/16, 2001:DB8::/32 "}
+        )
+        self.assertEqual(settings.app_mcpserver_operations_allowed_cidrs, ["10.8.0.0/16", "2001:db8::/32"])
+        settings = LLMSettings.model_validate({"app_mcpserver_operations_allowed_cidrs": ["10.8.0.0/16"]})
+        self.assertEqual(settings.app_mcpserver_operations_allowed_cidrs, ["10.8.0.0/16"])
+        self.assertEqual(
+            LLMSettings.model_validate(
+                {"app_mcpserver_operations_allowed_cidrs": ""}
+            ).app_mcpserver_operations_allowed_cidrs,
+            [],
+        )
+        for value in ("the office", 42):
+            with self.subTest(value=value):
+                with self.assertRaises(SmarterConfigurationError):
+                    LLMSettings.model_validate({"app_mcpserver_operations_allowed_cidrs": value})
 
     def test_debug_mode(self):
         self.assertIsNotNone(smarter_settings.debug_mode)

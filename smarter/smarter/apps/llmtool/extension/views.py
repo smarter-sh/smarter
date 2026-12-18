@@ -70,8 +70,8 @@ from .contract import (
 )
 from .docs import render_rst
 from .exceptions import SmarterExtensionException
+from .inspection import sandbox_problem, tool_specs_for
 from .installer import ExtensionInstaller, SettingInput
-from .loader import load_version
 from .manifest import ExtensionSettingType, describe_validation_errors
 from .protocol import switch_name
 from .toolkit import ExtensionToolkit
@@ -122,16 +122,16 @@ def extension_detail(extension: Extension) -> ExtensionDetail:
     load_error: Optional[str] = None
     if version is not None:
         try:
-            loaded = load_version(version)
+            load_error = sandbox_problem(extension.trust_badge)
             naming = ExtensionToolkit([])
             tools = [
                 ExtensionTool(
                     name=tool.name,
                     function_name=naming.function_name(extension.slug, tool.name),
-                    description=tool.tool_description(),
-                    parameters=tool.parameters(),
+                    description=tool.description,
+                    parameters=tool.parameters,
                 )
-                for tool in loaded.tools.values()
+                for tool in tool_specs_for(version)
             ]
         except SmarterExtensionException as e:
             load_error = e.message
@@ -384,7 +384,7 @@ class ExtensionApiHandler:
             return HTTPStatus.NOT_FOUND, f"No extension {kwargs.get('slug')} is installed."
         except SmarterExtensionException as e:
             return HTTPStatus.BAD_REQUEST, e.message
-        # a lifecycle hook is an extension's code, which can fail in any way at all.
+        # e.g. the database or the cache can fail in any way at all.
         # pylint: disable=broad-exception-caught
         except Exception as e:
             logger.exception("failed")

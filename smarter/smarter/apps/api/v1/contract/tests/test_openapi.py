@@ -67,6 +67,7 @@ from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.const import PROJECT_ROOT
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list, json_object
 
@@ -570,7 +571,7 @@ class TestOpenApiResponses(
         self.assertValid("PromptChatApiConfigResponse", config)
         session_key = config["data"]["session_key"]
 
-        messages = [{"role": "user", "content": "Say hello in two words."}]
+        messages = [user_message("Say hello in two words.")]
         status, response = self.chat_post(
             f"llm-clients/{llmclient.hashed_id}/prompt/", {"session_key": session_key, "messages": messages}
         )

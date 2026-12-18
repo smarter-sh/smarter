@@ -278,6 +278,12 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
     prompt_passthrough = links.get("prompt_passthrough") if console_flags.passthrough else None
     terminal = links.get("terminal") if console_flags.terminal else None
     infrastructure_resources = links["infrastructure_resources"] if user.is_superuser else None
+    account = None
+    users = None
+    if user.is_staff or user.is_superuser:
+        # .get(), since the links that the previous release cached don't have them.
+        account = links.get("account")
+        users = links.get("users")
     admin = links["admin"] if user.is_staff else None
     return ConsoleSidebar(
         dashboard=links["dashboard"],
@@ -307,6 +313,8 @@ def sidebar(user: User, console_flags: ConsoleFlags) -> ConsoleSidebar:
         openapi=links["openapi"],
         json_schemas=links["json_schemas"],
         infrastructure_resources=infrastructure_resources,
+        account=account,
+        users=users,
         admin=admin,
     )
 

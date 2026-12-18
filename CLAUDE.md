@@ -36,8 +36,9 @@ holds only what applies to nearly every task.
 3. **Run the tests yourself, with `make docker-test`, in the background.** It
    is the only way to run them: it builds the image and runs the suite in
    shards. Verify every change with the whole suite, however small the
-   change; `make docker-test LABELS=<test module>` is only for iterating on
-   one module. Never `docker exec smarter-api ... manage.py test`: it runs on
+   change (the one exception, a migration that only changes help text, is in
+   `smarter-python-testing`); `make docker-test LABELS=<test module>` is only
+   for iterating on one module. Never `docker exec smarter-api ... manage.py test`: it runs on
    one core, against stale code. Never ask the user to re-run tests. Report
    failures honestly, including pre-existing ones.
 4. **Don't build the Sphinx docs** (about 20 minutes). Check `:doc:` targets

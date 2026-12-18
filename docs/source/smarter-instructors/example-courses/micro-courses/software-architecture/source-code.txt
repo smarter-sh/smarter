@@ -101,7 +101,7 @@ Beyond the Twelve Factors
        schema, deploys the platform. Smarter is itself declarative: a YAML manifest states what
        should exist, and deploying an LLMClient creates its DNS record, certificate and Kubernetes
        ingress from a template. :doc:`ADR 005 </adr/005-manifests>`,
-       :doc:`/smarter-platform/cloud-infrastructure`.
+       :doc:`/smarter-platform/installation/production-deployment`.
      - `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__,
        `values.schema.json <https://github.com/smarter-sh/smarter/blob/main/helm/charts/smarter/values.schema.json>`__,
        `llmclient/k8s/ingress.yaml.tpl <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/k8s/ingress.yaml.tpl>`__,

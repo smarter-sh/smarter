@@ -6,7 +6,6 @@ from typing import Optional, cast
 from unittest.mock import MagicMock, patch
 
 import httpx
-from asgiref.sync import async_to_sync
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 
@@ -48,7 +47,6 @@ from smarter.apps.proxy.services import (
     record_charges,
     resolve_proxy,
     returned_response_headers,
-    stream_asynchronously,
 )
 from smarter.apps.proxy.signals import proxy_request_completed, proxy_request_failed
 from smarter.apps.secret.models import Secret
@@ -56,6 +54,8 @@ from smarter.apps.secret.tests.factories import secret_factory
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.contract.const import JOURNAL_KEY_PATTERN
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import user_message
 
 from .base_classes import (
     API_KEY,
@@ -68,7 +68,7 @@ from .base_classes import (
     sse_response,
 )
 
-CHAT_BODY = json.dumps({"model": "gpt-6-luna", "messages": [{"role": "user", "content": "Hi"}]}).encode()
+CHAT_BODY = json.dumps({"model": "gpt-6-luna", "messages": [user_message("Hi")]}).encode()
 CALLER_HEADERS = {
     "Authorization": "Bearer smarter-key-of-the-caller",
     "Content-Type": "application/json",
@@ -391,26 +391,6 @@ class TestProxyForwarder(ForwardingTestBase):
             proxy, self.non_admin_user_profile, Usage(12, 3, 15), None, journal_key=None
         )
 
-    def test_stream_closed_early(self):
-        """Test that a client that disconnects mid-stream closes the provider's stream, which charges its usage so far."""
-        closed = []
-
-        def chunks():
-            try:
-                yield b"data: 1\n\n"
-                yield b"data: 2\n\n"
-            finally:
-                closed.append(True)
-
-        async def read_one() -> bytes:
-            stream = stream_asynchronously(chunks())
-            chunk = await anext(stream)
-            await stream.aclose()
-            return chunk
-
-        self.assertEqual(async_to_sync(read_one)(), b"data: 1\n\n")
-        self.assertEqual(closed, [True])
-
     def test_auth_header(self):
         """Test an Anthropic-style API key header, and a fixed header."""
         proxy = self.proxy(
@@ -555,7 +535,7 @@ class TestProxyForwarderJournal(ForwardingTestBase):
         read_stream(cast(StreamingHttpResponse, response))
         journaled = self.journaled()
         events = journaled["response"]["body"]
-        self.assertEqual(events[0]["choices"][0]["delta"]["content"], "Hel")
+        self.assertEqual(events[0]["choices"][0]["delta"][OpenAIMessageKeys.MESSAGE_CONTENT_KEY], "Hel")
         self.assertEqual(events[-1], "[DONE]")
         self.assertEqual(journaled["response"]["usage"]["totalTokens"], 15)
 

@@ -60,7 +60,7 @@ desk, so plan your first installation well before your first class, and ask ques
    charge for each request, to whoever owns the API key. An introductory course costs very
    little if you use small, inexpensive models, and Smarter's :doc:`Budgets <smarter-resources/smarter-budget>`
    cap what any one student can spend. Running Smarter on your own computers is free, while a
-   shared instance on Kubernetes in the cloud costs around $350 USD a month. See `Managing Cost`_
+   shared instance on Kubernetes in the cloud costs around $450 USD a month. See `Managing Cost`_
    below.
 
    The AGPL-3.0 license lets students use, study, change and redistribute Smarter. If a student
@@ -161,11 +161,12 @@ Quick Start
 
    git clone https://github.com/smarter-sh/smarter-deploy.git
    cd smarter-deploy
-   make            # creates a .env file. Add your OpenAI API key to it before continuing.
+   make            # creates a .env file, with an encryption key, and the bootstrap-secrets folder
+   printf %s 'sk-...' > bootstrap-secrets/openai_api_key   # your OpenAI API key
    make init       # pulls the Docker images and seeds the platform with example data
    make run        # starts the platform
 
-Open http://localhost:9357/login/ and log in as ``admin@smarter.sh`` with the password
+Open http://localhost:9357/login/ and log in as ``admin@example.com`` with the password
 ``smarter``. Change the password straight away. The
 :doc:`Quick Start Guide <smarter-platform/installation/quick-start>` has screenshots of each step,
 and this video follows them from start to finish. It also makes a good first assignment for
@@ -182,7 +183,9 @@ From Source
 
    git clone https://github.com/smarter-sh/smarter.git
    cd smarter
-   make            # creates a .env file and its encryption key. Add your API keys to it.
+   make            # creates a .env file and its encryption key
+   mkdir -p bootstrap-secrets
+   printf %s 'sk-...' > bootstrap-secrets/openai_api_key   # your OpenAI API key
    make init       # creates the Python virtual environment, builds the containers, seeds the database
    make build      # rebuilds the containers from your working copy
    make run        # starts every container, and the web server on http://localhost:9357
@@ -249,7 +252,7 @@ Choosing a Deployment Model
      - Students follow `Getting Smarter Running`_ on their own laptops.
      - The instructor runs Smarter on a lab server with Docker Compose, or on a Kubernetes cluster
        with the Helm chart (see :doc:`smarter-platform/installation/production-deployment`), for
-       around $350 USD a month in the cloud.
+       around $450 USD a month in the cloud.
    * - **Students need**
      - A laptop that runs Docker Desktop comfortably (8 GB of memory at the very least), and their own
        provider API key, or one that you give them.
@@ -302,9 +305,13 @@ On a shared instance, create accounts, users and API keys with ``manage.py`` com
      --username "student1" --description "CS 4410 coursework"
 
 Replace ``####-####-####`` with the account number that ``create_account`` prints. Each API key is
-shown once, so hand it to the student straight away. A short shell script that reads your class
-roster from a CSV file makes this quick for a large class, and is itself a good first exercise
-for a scripting course.
+shown once, so hand it to the student straight away.
+
+To add a whole class at once, open your roster as a CSV file on the web console's Add New User page, or
+paste it from a spreadsheet: see :ref:`The Add New User page <add-users-page>`. The
+:ref:`Add New Account page <add-accounts-page>` creates several accounts, e.g. one for each section, in the
+same way. A short shell script
+that creates the API keys from the same file is a good first exercise for a scripting course.
 
 Managing Cost
 ~~~~~~~~~~~~~
@@ -314,7 +321,7 @@ run it in the cloud, and the model provider charges for each request.
 
 **Infrastructure.** Smarter on students' laptops, or on a lab server that your institution
 already owns, costs nothing to run. A shared instance on a managed Kubernetes cluster in the cloud
-has an expected baseline cost of around $350 USD a month, for the cluster, its nodes, the load
+has an expected baseline cost of around $450 USD a month, for the cluster, its nodes, the load
 balancer, the database and the other services that Smarter needs. That cost grows very slightly
 with each student: in production, the variable cloud infrastructure cost per student is
 significantly less than a dollar a month. A class of 30 costs about the same to host as a class
@@ -415,9 +422,9 @@ Before the first class:
   keys and budgets.
 - Choose inexpensive default models, and attach a :doc:`Budget <smarter-resources/smarter-budget>`
   to every student.
-- Change the ``admin@smarter.sh`` password on every installation.
-- Teach students to keep API keys out of Git: the ``.env`` file is ignored by Git for this reason,
-  and the ``detect-private-key`` hook is a second line of defense.
+- Change the ``admin@example.com`` password on every installation.
+- Teach students to keep API keys out of Git: the ``.env`` file and the ``bootstrap-secrets``
+  folder are ignored by Git for this reason, and the ``detect-private-key`` hook is a second line of defense.
 - Tell students that their prompts are recorded, and keep personal data out of exercises.
 
 

@@ -73,13 +73,29 @@ than Django's. The full chain is ``MIDDLEWARE`` in
 - **Host validation and security headers.** ``SmarterSecurityMiddleware`` replaces Django's
   ``SecurityMiddleware``. It is first in the chain, and rejects with a 400 any request for a host
   that Smarter doesn't serve (the platform's own hosts, or a deployed LLMClient's domain) before
-  anything queries the database. See
+  anything queries the database. A client that sends 25 such requests gets a 403 for its next ones for
+  10 minutes; its requests to the hosts that Smarter does serve are answered as usual. See
   `security.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmclient/middleware/security.py>`__.
+- **Edge origin.** When a web application firewall, CloudFront with AWS WAF, fronts the platform and
+  API hosts, ``SmarterEdgeOriginMiddleware`` refuses, with a 403, a request from the internet for
+  either host that lacks the edge's secret header, so that nobody can skip the firewall by sending
+  those hosts straight to the load balancer. See
+  `edge_origin.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/edge_origin.py>`__
+  and :doc:`/smarter-framework/smarter-on-kubernetes`.
 - **CORS.** ``SmarterCorsMiddleware`` replaces django-cors-headers' middleware, and allows each
   deployed LLMClient's own origins. See
   `cors.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/cors.py>`__.
-- **Sensitive file blocking.** Requests for ``.env``, ``.git`` and similar files are refused. See
+- **Sensitive file blocking.** Requests for ``.env``, ``.git`` and similar files are answered with
+  the platform's ordinary 404, so a scanner can't tell that it was noticed. An address that sends 5
+  such requests gets HTTP 429 for its next ones for 10 minutes, and an address throttled twice in a
+  day is held for 24 hours. Only these probes are throttled: the address's ordinary requests are
+  served as usual, because many real users can share one address (a campus network, an office's
+  proxy, a mobile carrier), and one machine's probes must not lock all of them out. See
   `sensitive_files.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/middleware/sensitive_files.py>`__.
+  On AWS, the cluster's ingress, Traefik, also keeps its log of every probe, with the probing
+  address, for 14 days, which
+  `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__ sets up
+  (``aws/terraform/kubernetes_ingress``).
 
 .. raw:: html
 
@@ -146,6 +162,10 @@ Data Protection
   ``SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``. Only the encrypted value is in the database, and in its
   backups. Keep the key: without it, a restored database's Secrets can't be read (see
   :doc:`../operations/backup-and-restore`).
+- **Tool calls** that the tool workers run carry the credentials they need, so they are encrypted with
+  Fernet while they wait in Redis, and so are their results. The tools queue and the Extensions queue
+  each have their own key, and each worker holds only its own. See
+  :doc:`/smarter-framework/smarter-on-kubernetes/tool-worker`.
 - **API keys** are stored as a digest. The key itself is shown once, when it is created, and may be
   given an expiry. See :doc:`../accounts-and-access/api-keys`.
 - **Backups** go to a private S3 bucket that blocks public access, refuses unencrypted connections,

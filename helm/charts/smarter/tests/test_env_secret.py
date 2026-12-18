@@ -267,6 +267,23 @@ class TestEnvironment(unittest.TestCase):
                 platform_cache_rules = [rule for rule in rules if rule.lstrip("%RW~").startswith("django")]
                 self.assertEqual(platform_cache_rules, ["%R~django*:1:smarter:extension:archive:*"])
 
+    def test_each_user_claims_only_its_own_call_keys(self):
+        """
+        Each worker's user may only GETDEL its own queue's call keys, tool_call_key:<queue>:* (smarter issue #1304).
+
+        A Redis selector, (~pattern -@all +getdel), grants that command alone on those keys, so the user can't GET
+        or SCAN them, and no other key pattern of the user starts with tool_call_key, which would grant more.
+        """
+        for user, other in (("tools", "extensions"), ("extensions", "tools")):
+            with self.subTest(user=user):
+                rules = acl_rules(user)
+                selector = [f"(~tool_call_key:{user}_celery_task_queue:*", "-@all", "+getdel)"]
+                start = rules.index(selector[0])
+                self.assertEqual(rules[start : start + 3], selector)
+                self.assertFalse(any(rule.lstrip("(%RW~").startswith(f"tool_call_key:{other}") for rule in rules))
+                key_rules = [rule for rule in rules if "tool_call_key" in rule]
+                self.assertEqual(key_rules, [selector[0]])
+
     def test_compose_redis_has_the_charts_rules(self):
         """
         Docker-compose.yml's and docker-compose.shard.yml's Redis define the same user, so the tests check the chart's rules.

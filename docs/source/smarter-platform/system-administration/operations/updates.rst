@@ -13,35 +13,11 @@ There are two ways to run that upgrade. The automatic one is recommended.
 Automatic updates (recommended)
 -------------------------------
 
-The smarter repository's GitHub Actions pipeline updates the platform on every release, with no
-command to run:
-
-1. **Build** runs on every push to ``main`` that calls for a release. It versions the release, builds
-   its Docker image, and publishes its Helm chart.
-2. **Deploy** (`deploy.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/deploy.yml>`__)
-   runs when Build succeeds. It connects to the cluster, writes the values file from the GitHub
-   Actions secrets, and runs ``helm upgrade --install``. It skips the upgrade when Build released
-   nothing.
-3. **The deployment reports itself**: Deploy posts the version and the changes since the previous
-   release to Slack, and the init Job emails its log to the platform's administrator.
-
-To deploy a particular version, or to deploy again, start Deploy by hand, on the branch of the
-environment (``main`` deploys ``prod``), with the tag to deploy, or with no tag for the branch's
-latest one:
-
-.. code-block:: console
-
-   gh workflow run deploy.yml --ref main -f tag=v0.46.17
-
-The release's image must already exist: Deploy stops before it touches the cluster if Build
-hasn't built it.
-
-Setting this up is a one-time job: the workflow's GitHub Actions secrets, which hold the same values
-as ``my-values.yaml`` in :doc:`../../installation/production-deployment`, and the AWS credentials it
-connects to the cluster with. Its Deploy step names each one, as ``secrets.<NAME>``. To run your own
-platform this way, fork the repository, set the secrets in your fork, and change the ``env`` block
-at the top of ``deploy.yml`` (``ROOT_DOMAIN``, ``PLATFORM_SUBDOMAIN``, ``NAMESPACE_BASE``,
-``AWS_REGION``) to your common settings from Step 1 of the installation.
+smarter-deploy installs every release in every environment, with no command to run: when
+smarter-sh/smarter's Build workflow releases a version, Deploy runs ``helm upgrade --install`` with that
+release's chart, in each environment, and reports the result by email and in Slack. To deploy a particular
+version, or the same one again, start Deploy by hand with the environment's host and the release's tag.
+:doc:`automated-deployments` describes how to set it up, and what it does.
 
 The automatic path doesn't take a backup before upgrading. The nightly backup covers it, and a
 failed migration stops the upgrade before any pod is replaced (see step 4 below). Before a release

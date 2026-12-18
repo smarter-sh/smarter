@@ -181,7 +181,9 @@
             "whoami",
             "resources",
             "documents",
-            "passthrough"
+            "passthrough",
+            "approve",
+            "reject"
           ],
           "title": "Command",
           "type": "string"

@@ -2,7 +2,8 @@
 Test smarter.common.conf.credentials, Settings.check_restricted_worker_credentials() and Settings.check_pod_credentials().
 
 Each credential says which kinds of pod hold it (ADR-038, phase 3). The tool worker and the Extension worker must hold
-no credential but their own Redis user's password (ADR-038, phase 2).
+no credential but their own Redis user's password (ADR-038, phase 2), and the keys of their own queue's tool calls
+(issue #1293).
 """
 
 import json
@@ -10,6 +11,7 @@ import os
 from typing import Optional
 from unittest.mock import PropertyMock, patch
 
+from cryptography.fernet import Fernet
 from pydantic import BaseModel, HttpUrl, SecretStr
 
 from smarter.apps.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
@@ -33,12 +35,25 @@ from smarter.common.const import SmarterKubernetesPodKinds, SmarterPodCapabiliti
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
+TOOL_CALL_KEY = Fernet.generate_key().decode("ascii")
+"""A key of the tools queue's tool calls, for the tests."""
+
 RESTRICTED_WORKER_ENVIRONMENT = {
     "SMARTER_DATABASE_UNAVAILABLE": "true",
+    "SMARTER_SUBSYSTEM_REDIS_USERNAME": "tools",
+    "SMARTER_SUBSYSTEM_REDIS_PASSWORD": "a-redis-password",
+    "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS": TOOL_CALL_KEY,
+}
+"""The tool worker's whole environment, as the Helm chart's smarter.toolWorkerEnv gives it: no other credential."""
+
+EXTENSION_WORKER_ENVIRONMENT = {
+    "SMARTER_DATABASE_UNAVAILABLE": "true",
+    "SMARTER_APP_TOOLS_WORKER_QUEUE": "extensions_celery_task_queue",
     "SMARTER_SUBSYSTEM_REDIS_USERNAME": "extensions",
     "SMARTER_SUBSYSTEM_REDIS_PASSWORD": "a-redis-password",
+    "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS": Fernet.generate_key().decode("ascii"),
 }
-"""A restricted worker's whole environment, as the Helm chart's smarter.toolWorkerEnv gives it: no other credential."""
+"""The Extension worker's whole environment: its own queue, Redis user and tool-call keys."""
 
 
 class _SettingsWithMistakes(BaseModel):
@@ -183,18 +198,42 @@ class TestHolders(SmarterTestBase):
         )
 
     def test_the_capabilities(self):
-        """Each capability names known kinds of pod with a database; Beat and the migrate Job have only its password."""
+        """
+        Each capability names known kinds of pod with a database; Beat and the migrate Job have only its password.
+
+        The two tool-call capabilities each add one restricted worker, the one that runs their calls, and no other.
+        """
         capabilities = {
             name: value
             for name, value in vars(SmarterPodCapabilities).items()
             if not name.startswith("_") and isinstance(value, list)
         }
         self.assertEqual(
-            set(capabilities), {"smarter_secrets", "signing", "email", "aws", "job_logs", "database_admin"}
+            set(capabilities),
+            {
+                "smarter_secrets",
+                "signing",
+                "email",
+                "aws",
+                "job_logs",
+                "slack_activity",
+                "database_admin",
+                "tool_calls",
+                "extension_calls",
+                "edge_origin",
+            },
         )
+        runs_the_calls = {
+            "tool_calls": SmarterKubernetesPodKinds.WORKER_TOOLS,
+            "extension_calls": SmarterKubernetesPodKinds.WORKER_EXTENSIONS,
+        }
         for name, kinds in capabilities.items():
             with self.subTest(capability=name):
-                self.assertLessEqual(set(kinds), set(SmarterKubernetesPodKinds.with_database))
+                with_database = set(kinds)
+                if name in runs_the_calls:
+                    self.assertIn(runs_the_calls[name], with_database)
+                    with_database.discard(runs_the_calls[name])
+                self.assertLessEqual(with_database, set(SmarterKubernetesPodKinds.with_database))
                 self.assertNotIn(SmarterKubernetesPodKinds.BEAT, kinds)
                 self.assertNotIn(SmarterKubernetesPodKinds.JOB_MIGRATE, kinds)
 
@@ -207,8 +246,9 @@ class TestHolders(SmarterTestBase):
             "subsystem_smtp_password": SmarterPodCapabilities.email,
             "subsystem_smtp_username": SmarterPodCapabilities.email,
             "aws_access_key_id": SmarterPodCapabilities.aws,
-            "subsystem_slack_bot_token": SmarterPodCapabilities.job_logs,
+            "subsystem_slack_bot_token": SmarterPodCapabilities.job_logs + SmarterPodCapabilities.slack_activity,
             "subsystem_sql_root_password": SmarterPodCapabilities.database_admin,
+            "platform_edge_origin_secrets": SmarterPodCapabilities.edge_origin,
         }
         for name, kinds in expected.items():
             with self.subTest(credential=name):
@@ -347,6 +387,50 @@ class TestRestrictedWorkerCredentials(SmarterTestBase):
         self.assertIn("github_token", message)
         self.assertNotIn("sk-test-value", message)
         self.assertNotIn("a-redis-password", message)
+
+    def test_the_extension_worker_with_its_own_keys_starts(self):
+        """The Extension worker starts with its Redis password and its own queue's keys (issue #1293)."""
+        with patch.dict(os.environ, EXTENSION_WORKER_ENVIRONMENT, clear=True):
+            settings = Settings()
+        self.assertTrue(settings.is_extension_worker)
+
+    def test_a_restricted_worker_without_its_keys_is_refused(self):
+        """A restricted worker without its queue's keys refuses to start, naming the variable (issue #1293)."""
+        environment = dict(RESTRICTED_WORKER_ENVIRONMENT)
+        environment.pop("SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS")
+        with patch.dict(os.environ, environment, clear=True):
+            with self.assertRaises(SmarterConfigurationError) as raised:
+                Settings()
+        self.assertIn("SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS is not set", str(raised.exception))
+        environment = dict(EXTENSION_WORKER_ENVIRONMENT)
+        environment.pop("SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS")
+        with patch.dict(os.environ, environment, clear=True):
+            with self.assertRaises(SmarterConfigurationError) as raised:
+                Settings()
+        self.assertIn("SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS is not set", str(raised.exception))
+
+    def test_a_restricted_worker_with_the_other_workers_keys_is_refused(self):
+        """Neither restricted worker may hold the other's keys, which would let it read the other's calls."""
+        environment = {**EXTENSION_WORKER_ENVIRONMENT, "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS": TOOL_CALL_KEY}
+        with patch.dict(os.environ, environment, clear=True):
+            with self.assertRaises(SmarterConfigurationError) as raised:
+                Settings()
+        message = str(raised.exception)
+        self.assertIn("app_llmtool_tool_call_encryption_keys", message)
+        self.assertNotIn(TOOL_CALL_KEY, message)
+
+    def test_each_restricted_worker_holds_only_its_own_keys(self):
+        """The tool worker may hold the tools queue's keys, the Extension worker the Extensions queue's, not the other's."""
+        fields = Settings.model_fields
+        tool_keys = fields["app_llmtool_tool_call_encryption_keys"]
+        extension_keys = fields["app_llmtool_extension_call_encryption_keys"]
+        self.assertTrue(may_hold(tool_keys, SmarterKubernetesPodKinds.WORKER_TOOLS))
+        self.assertFalse(may_hold(tool_keys, SmarterKubernetesPodKinds.WORKER_EXTENSIONS))
+        self.assertTrue(may_hold(extension_keys, SmarterKubernetesPodKinds.WORKER_EXTENSIONS))
+        self.assertFalse(may_hold(extension_keys, SmarterKubernetesPodKinds.WORKER_TOOLS))
+        for kind in (SmarterKubernetesPodKinds.API, SmarterKubernetesPodKinds.WORKER):
+            self.assertTrue(may_hold(tool_keys, kind))
+            self.assertTrue(may_hold(extension_keys, kind))
 
     def test_other_processes_are_left_alone(self):
         """A process with the database, e.g. the api server, may hold every credential."""

@@ -719,9 +719,8 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         """Return the resources that use a Provider.
 
         Proxies and Vectorstores refer to the Provider itself. LLMClients, plugins and Guardrails
-        refer to a Provider by name, so they only depend on this Provider when no other active
-        Provider has the same name. A Guardrail keeps its provider in its ``config``, so
-        Guardrails are filtered in Python, last, and only as far as :meth:`has_dependents` reads.
+        refer to a Provider by name (see :meth:`dependents_by_name`), so they only depend on this
+        Provider when no other active Provider has the same name.
 
         :param instance: The Provider.
         :type instance: Provider
@@ -731,9 +730,6 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.api.v1.manifests.enum import SAMKinds
-        from smarter.apps.guardrail.models import Guardrail
-        from smarter.apps.llmclient.models import LLMClient
-        from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
         from smarter.apps.proxy.models import Proxy
         from smarter.apps.vectorstore.models import VectorstoreMeta
 
@@ -744,6 +740,26 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         name = instance.name
         if Provider.objects.filter(name__iexact=name, is_active=True).exclude(pk=instance.pk).exists():
             return retval
+        return retval + cls.dependents_by_name(name)
+
+    @classmethod
+    def dependents_by_name(cls, name: str) -> SAMDependents:
+        """Return the resources that name a Provider, whichever Provider of that name each of them finds.
+
+        A Guardrail keeps its provider in its ``config``, so Guardrails are filtered in Python, last,
+        and only as far as :meth:`has_dependents` reads.
+
+        :param name: The Provider's name.
+        :type name: str
+        :return: The LLMClients, plugins and Guardrails that name it. The plugins have their own kinds.
+        :rtype: SAMDependents
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.api.v1.manifests.enum import SAMKinds
+        from smarter.apps.guardrail.models import Guardrail
+        from smarter.apps.llmclient.models import LLMClient
+        from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
+
         plugins = PluginMeta.objects.filter(
             id__in=PluginPrompt.objects.filter(provider__iexact=name).values("plugin_id")
         )
@@ -752,12 +768,11 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             for guardrail in Guardrail.objects.all().iterator()
             if str((guardrail.config or {}).get("provider") or "").lower() == name.lower()
         )
-        retval += [
+        return [
             (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(provider__iexact=name)),
             (None, plugins),
             (SAMKinds.GUARDRAIL.value, guardrails),
         ]
-        return retval
 
     @classmethod
     def references(cls, instance: Provider) -> SAMDependents:

@@ -2,12 +2,17 @@
 #------------------------------------------------------------------------------
 # Build: the first step after a pull request is merged into main.
 #
-# The pipeline is four workflows, each starting the next when it succeeds:
+# The pipeline is three workflows, each starting the next when it succeeds:
 #
 #   test.yml      Test     on every pull request to main, before the merge
 #   build.yml     Build    on every push to main (this workflow)
-#   deploy.yml    Deploy   when Build succeeds on main
-#   publish.yml   Publish  when Deploy succeeds on main
+#   publish.yml   Publish  when Build succeeds on main
+#
+# This repository deploys nothing. smarter-sh/smarter-deploy deploys every
+# installation, dedicated (ubc.smarter.sh) and multi-tenant
+# (<region>.console.smarter.sh): its Deploy workflow starts on the
+# smarter-release event that the handoff job sends it, and runs the release's
+# own deploy action (.github/actions/deploy), which matches its Helm chart.
 #
 # This workflow's jobs:
 #
@@ -16,15 +21,17 @@
 #               On alpha and beta it makes prereleases (v0.36.26-alpha.1),
 #               and on next and next-major releases on their own channels.
 #               Nothing else runs for those branches.
-#   image       the Docker image of the release, to ECR and Docker Hub
+#   image       the Docker image of the release, to Docker Hub: the one image
+#               that every installation deploys
 #   helm        the Helm chart of the release, to GHCR, signed with Cosign,
 #               and attached to the GitHub release
-#   handoff     the release's tag, as the release-info artifact, which
-#               deploy.yml reads
+#   handoff     the release's tag: as the release-info artifact, which
+#               publish.yml reads, and as a smarter-release event to
+#               smarter-sh/smarter-deploy, which deploys it
 #   merge-main  main, merged back into next, next-major, alpha and beta, and
 #               the release pushed to its major version's branch (v0)
 #   notify      the build, posted to Slack: the release, the image's Docker
-#               Hub and ECR tags with links, and the Helm chart
+#               Hub tags with links, and the Helm chart
 #
 # A push whose commits call for no release (only docs, ci, chore, refactor,
 # test commits, and so on, see release.config.js) builds and deploys nothing.
@@ -40,8 +47,7 @@
 #
 # Started by hand, it also builds without a new release: the given tag, or the
 # branch's head, versioned as its latest tag. On a development branch (alpha,
-# beta, next) the image goes to that environment's ECR repository, and the
-# chart is not released. From main, Deploy and Publish follow.
+# beta, next) the chart is not released. From main, the deployment and Publish follow.
 #
 # IMPORTANT: Before running this workflow, ensure that you have first built your
 # AWS infrastructure using the [Smarter Infrastructure repository](https://github.com/smarter-sh/smarter-infrastructure).
@@ -89,9 +95,7 @@ permissions:
 env:
   AWS_REGION: ca-central-1
   SMARTER_PLATFORM_ROOT_DOMAIN: "smarter.sh"
-  PLATFORM_SUBDOMAIN: "ubc"
   ENVIRONMENT: "prod"
-  AWS_ECR_REPO: "no-value"
   DATESTAMP: "no-value"
   LATEST_RELEASE: "no-value"
   MAJOR_RELEASE: "0"
@@ -209,12 +213,6 @@ jobs:
             echo "This workflow can only run on alpha, beta, next, or main branches"
             exit 1
           fi
-
-      - name: Initialize environment variables
-        shell: bash
-        run: |
-          echo "NAMESPACE=smarter-${{ env.PLATFORM_SUBDOMAIN }}-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
-          echo "AWS_ECR_REPO=smarter-${{ env.PLATFORM_SUBDOMAIN }}-${{ env.ENVIRONMENT }}" >> $GITHUB_ENV
 
       - name: Get latest release version
         id: get-latest-version-tag
@@ -339,16 +337,6 @@ jobs:
         run: |
           touch .env
 
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
-
-      - name: Set Docker image
-        id: set-docker-image
-        shell: bash
-        run: |
-          echo "SMARTER_DOCKER_IMAGE=${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:latest" >> $GITHUB_ENV
-
       - name: Get the date
         shell: bash
         run: |
@@ -369,11 +357,13 @@ jobs:
         run: python3 -I scripts/fetch_console.py
 
       # -----------------------------------------------------------------------
-      # Build and push to AWS ECR
-      # The repository and its scan on push are smarter-infrastructure's
-      # (aws/terraform/smarter/ecr.tf). The
-      # environment's deploy user can push to its repository and nothing more:
-      # it can't create a repository, start a scan or change account settings.
+      # Build and push to Docker Hub
+      # One image, in one repository, for every installation: dedicated
+      # (ubc.smarter.sh) and multi-tenant (<region>.console.smarter.sh). Each
+      # cluster pulls it through its own ECR pull-through cache of Docker Hub
+      # (smarter-infrastructure's kubernetes stack), so nothing is pushed to
+      # ECR. The ENVIRONMENT build argument only tells local builds apart: the
+      # chart sets each environment's SMARTER_ENVIRONMENT when it deploys.
       # Creates the tags of the following formats:
       # - latest
       # - 26594738590
@@ -383,26 +373,26 @@ jobs:
       # sbom and provenance: BuildKit scans each platform's image with Syft
       # and attaches its software bill of materials (SPDX) and its SLSA
       # provenance (mode=max: the build's sources, arguments and steps) to the
-      # image index, as attestations. They travel with the image: the copy to
-      # Docker Hub below keeps them, and the signature below covers them,
-      # because the index lists them by digest. Read one with:
+      # image index, as attestations. They travel with the image, and the
+      # signature below covers them, because the index lists them by digest.
+      # Read one with:
       #   docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'
       # -----------------------------------------------------------------------
-      - name: Build and push to AWS ECR
-        id: build-and-push-to-ecr
+      - name: Build and push to Docker Hub
+        id: build-and-push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:latest
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ env.LATEST_RELEASE }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ env.MAJOR_RELEASE }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ env.MINOR_RELEASE }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ env.PATCH_RELEASE }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ github.run_id }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ env.DATESTAMP }}
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:latest
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:${{ env.LATEST_RELEASE }}
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:${{ env.MAJOR_RELEASE }}
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:${{ env.MINOR_RELEASE }}
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:${{ env.PATCH_RELEASE }}
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:${{ github.run_id }}
+            ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}:${{ env.DATESTAMP }}
           build-args: |
             ENVIRONMENT=${{ env.ENVIRONMENT }}
           sbom: true
@@ -415,34 +405,11 @@ jobs:
           ENVIRONMENT: ${{ env.ENVIRONMENT }}
 
       # -----------------------------------------------------------------------
-      # Copy the image to Docker Hub
-      # Copies the multi-platform image that was just pushed to ECR, with its
-      # attestations, instead of building it a second time. Uses the same tags
-      # as ECR.
-      # -----------------------------------------------------------------------
-      - name: Push to Docker Hub
-        id: push-to-dockerhub
-        shell: bash
-        run: |
-          SOURCE="${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ github.run_id }}"
-          TARGET="${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}"
-          docker buildx imagetools create \
-            --tag "$TARGET:latest" \
-            --tag "$TARGET:${{ env.LATEST_RELEASE }}" \
-            --tag "$TARGET:${{ env.MAJOR_RELEASE }}" \
-            --tag "$TARGET:${{ env.MINOR_RELEASE }}" \
-            --tag "$TARGET:${{ env.PATCH_RELEASE }}" \
-            --tag "$TARGET:${{ github.run_id }}" \
-            --tag "$TARGET:${{ env.DATESTAMP }}" \
-            "$SOURCE"
-
-      # -----------------------------------------------------------------------
       # Sign the image with Cosign, with the key that signs the Helm chart
       # (COSIGN_KEY; its public half is sigstore/artifacthub-cosign.pub), and
-      # verify the signatures. What is signed is the image index's digest, in
-      # ECR and on Docker Hub, so every tag of this build carries the
-      # signature, and so do its SBOM and provenance attestations, which the
-      # index lists by digest. Cosign pushes each signature to the image's own
+      # verify the signature. What is signed is the image index's digest, so
+      # every tag of this build carries the signature, and so do its SBOM and
+      # provenance attestations, which the index lists by digest. Cosign pushes each signature to the image's own
       # repository, as the tag sha256-<digest>.sig, and records it in
       # Sigstore's public transparency log, Rekor, as the chart's is. The key
       # is read from the environment, never written to a file.
@@ -455,17 +422,12 @@ jobs:
         env:
           COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-          ECR_IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}
           DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}
-          DIGEST: ${{ steps.build-and-push-to-ecr.outputs.digest }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
         run: |
-          # The copy to Docker Hub keeps the index unchanged, so its digest is the same, but read it rather than assume it.
-          HUB_DIGEST=$(docker buildx imagetools inspect "$DOCKERHUB_IMAGE:${GITHUB_RUN_ID}" --format '{{ json .Manifest }}' | jq -r .digest)
-          cosign sign --yes --key env://COSIGN_KEY "$ECR_IMAGE@$DIGEST"
-          cosign sign --yes --key env://COSIGN_KEY "$DOCKERHUB_IMAGE@$HUB_DIGEST"
-          cosign verify --key sigstore/artifacthub-cosign.pub "$ECR_IMAGE@$DIGEST" > /dev/null
-          cosign verify --key sigstore/artifacthub-cosign.pub "$DOCKERHUB_IMAGE@$HUB_DIGEST" > /dev/null
-          echo "Signed and verified $DIGEST in ECR and $HUB_DIGEST on Docker Hub."
+          cosign sign --yes --key env://COSIGN_KEY "$DOCKERHUB_IMAGE@$DIGEST"
+          cosign verify --key sigstore/artifacthub-cosign.pub "$DOCKERHUB_IMAGE@$DIGEST" > /dev/null
+          echo "Signed and verified $DIGEST on Docker Hub."
 
       # -----------------------------------------------------------------------
       # A release's SBOMs, one per platform, as SPDX JSON files attached to its
@@ -477,14 +439,14 @@ jobs:
         if: github.ref == 'refs/heads/main' && needs.release.outputs.published == 'true'
         shell: bash
         env:
-          ECR_IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}
-          DIGEST: ${{ steps.build-and-push-to-ecr.outputs.digest }}
+          DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
         run: |
           mkdir -p sbom
           for platform in linux/amd64 linux/arm64; do
             arch="${platform#linux/}"
             file="sbom/smarter-${LATEST_RELEASE}-${arch}.spdx.json"
-            docker buildx imagetools inspect "$ECR_IMAGE@$DIGEST" \
+            docker buildx imagetools inspect "$DOCKERHUB_IMAGE@$DIGEST" \
               --format "{{ json (index .SBOM \"$platform\").SPDX }}" > "$file"
             packages=$(jq '.packages | length' "$file")
             if [ "$packages" -eq 0 ]; then
@@ -511,25 +473,20 @@ jobs:
       - name: Describe the image
         shell: bash
         env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          DIGEST: ${{ steps.build-and-push-to-ecr.outputs.digest }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
           DOCKERHUB: ${{ secrets.DOCKERHUB_ACCOUNT }}/${{ secrets.DOCKERHUB_REPO }}
         run: |
-          ACCOUNT="${REGISTRY%%.*}"
-          ECR_URL="https://${AWS_REGION}.console.aws.amazon.com/ecr/repositories/private/${ACCOUNT}/${AWS_ECR_REPO}/_/image/${DIGEST}/details?region=${AWS_REGION}"
           HUB_URL="https://hub.docker.com/r/${DOCKERHUB}/tags?name=${LATEST_RELEASE}"
           TAGS="latest, ${LATEST_RELEASE}, ${MAJOR_RELEASE}, ${MINOR_RELEASE}, ${PATCH_RELEASE}, ${GITHUB_RUN_ID}, ${DATESTAMP}"
           mkdir -p build-info
           {
             echo "• Docker Hub: <${HUB_URL}|${DOCKERHUB}:${LATEST_RELEASE}>"
-            echo "• AWS ECR: <${ECR_URL}|${AWS_ECR_REPO}:${LATEST_RELEASE}>"
             echo "• Tags: \`${TAGS//, /\`, \`}\`"
             echo "• Digest: \`${DIGEST}\`"
           } > build-info/image.txt
           {
             echo "### Image"
             echo "- Docker Hub: [${DOCKERHUB}:${LATEST_RELEASE}](${HUB_URL})"
-            echo "- AWS ECR: [${AWS_ECR_REPO}:${LATEST_RELEASE}](${ECR_URL})"
             echo "- Tags: ${TAGS}"
             echo "- Digest: \`${DIGEST}\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -643,7 +600,7 @@ jobs:
           files: smarter-*.tgz
 
   #----------------------------------------------------------------------------
-  # Post the build to Slack: the release, the image on Docker Hub and in ECR
+  # Post the build to Slack: the release, the image on Docker Hub
   # with every tag, and the Helm chart. A run that built no image (a push to
   # alpha or beta, which only makes a prerelease, or a push that released
   # nothing) posts nothing, unless its release failed. A Slack outage doesn't
@@ -702,9 +659,13 @@ jobs:
           } | python3 -I scripts/slack_post.py --channel "$SLACK_CHANNEL"
 
   #----------------------------------------------------------------------------
-  # Hand the release's tag to deploy.yml, which starts when this run succeeds
-  # on main. A run that built nothing hands nothing, and Deploy then deploys
-  # nothing.
+  # Hand the release's tag on, from main: to publish.yml, which starts when
+  # this run succeeds, as the release-info artifact; and to smarter-deploy, as
+  # a smarter-release event, on which its Deploy workflow deploys the release
+  # to every prod environment. A run that built nothing hands nothing on.
+  # Sending the event needs the PAT secret to be allowed to write to
+  # smarter-sh/smarter-deploy (a classic PAT's repo scope, or a fine-grained
+  # PAT's Contents: write on that repository).
   #----------------------------------------------------------------------------
   handoff:
     needs: [image, helm]
@@ -717,7 +678,7 @@ jobs:
         run: |
           mkdir -p release-info
           echo "${{ needs.image.outputs.tag }}" > release-info/tag
-          echo "Handing ${{ needs.image.outputs.tag }} to Deploy." >> "$GITHUB_STEP_SUMMARY"
+          echo "Handing ${{ needs.image.outputs.tag }} to Publish and smarter-deploy." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload release-info
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -725,6 +686,17 @@ jobs:
           name: release-info
           path: release-info/
           retention-days: 7
+
+      - name: Tell smarter-deploy
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+          TAG: ${{ needs.image.outputs.tag }}
+        run: |
+          gh api repos/smarter-sh/smarter-deploy/dispatches \
+            -f event_type=smarter-release \
+            -f "client_payload[tag]=$TAG"
+          echo "Sent smarter-deploy the smarter-release event for $TAG." >> "$GITHUB_STEP_SUMMARY"
 
   #----------------------------------------------------------------------------
   # Keep the long-lived branches in step with main, so that the next pull

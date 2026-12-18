@@ -22,11 +22,11 @@ from smarter.apps.guardrail.models import (
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailFinding,
     GuardrailMatch,
+    GuardrailPayload,
     PipelineDisposition,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
-from smarter.lib.typing import SmarterDictType
 
 from .strategies.regex_strategy import compiled_pattern
 from .text_extraction import read_segment, write_segment
@@ -49,7 +49,7 @@ class ActionOutcome:
     :ivar halt_pipeline: True for block: no further guardrails run.
     """
 
-    payload: SmarterDictType
+    payload: GuardrailPayload
     disposition: PipelineDisposition
     event_disposition: str
     message: str | None = None
@@ -68,7 +68,7 @@ def replace_matches(text: str, matches: list[GuardrailMatch], replacement: str) 
     return text
 
 
-def apply_action(*, payload: SmarterDictType, finding: GuardrailFinding, guardrail: Guardrail) -> ActionOutcome:
+def apply_action(*, payload: GuardrailPayload, finding: GuardrailFinding, guardrail: Guardrail) -> ActionOutcome:
     """
     Apply the guardrail's action to the payload, for a triggered finding.
 
@@ -138,7 +138,9 @@ def _handle_transform(*, payload, finding, guardrail) -> ActionOutcome:
     ``transform``: replace every match with the guardrail's replacement.
 
     For the regex strategy, the replacement is a regex replacement template, which may refer
-    to the pattern's groups, e.g. ``\\1``.
+    to the pattern's groups, e.g. ``\\1``. A match that was found only in a normalized or decoded
+    reading of the text (see :mod:`.normalization`) is not in the text itself, so the pattern
+    can't substitute it; then each match is replaced with the replacement, as for the other strategies.
     """
     text = read_segment(payload, finding.segment_path or "")
     if text is None or not finding.matches or guardrail.replacement is None:
@@ -146,6 +148,8 @@ def _handle_transform(*, payload, finding, guardrail) -> ActionOutcome:
         return _handle_flag(payload=payload, finding=finding, guardrail=guardrail)
     if guardrail.strategy == GuardrailStrategy.REGEX:
         transformed = compiled_pattern(guardrail).sub(guardrail.replacement, text)
+        if transformed == text:
+            transformed = replace_matches(text, finding.matches, guardrail.replacement)
     else:
         transformed = replace_matches(text, finding.matches, guardrail.replacement)
     return ActionOutcome(

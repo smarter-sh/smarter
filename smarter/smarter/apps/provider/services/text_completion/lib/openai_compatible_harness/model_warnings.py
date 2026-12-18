@@ -2,7 +2,6 @@
 
 from typing import Optional
 
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
     SmarterChatProviderBase,
 )
@@ -224,4 +223,4 @@ class ModelWarningsMixin(SmarterChatProviderBase):
             "%s",
             content,
         )
-        self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
+        self.append_note(content)

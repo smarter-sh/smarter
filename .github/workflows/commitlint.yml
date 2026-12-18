@@ -74,7 +74,7 @@ jobs:
     # ----- UNCOMMENT FROM HERE -----
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: write # gh pr comment: posts and resolves the commit-message warning
     # ----- UNCOMMENT TO HERE -----
     #
     # Note: a pull request from a fork to another repository never gets write
@@ -171,19 +171,17 @@ jobs:
       # That answer is what TODO 5 adds to the pull request's comment. The AI
       # can be wrong, so the comment asks the author to check it.
       #
-      # GitHub Models also needs one more line in TODO 1's permissions
-      # block, under "pull-requests: write" and lined up with it:
-      #
-      #       models: read
+      # The AI step calls the OpenAI API, so it needs a key: a repository
+      # secret named OPENAI_API_KEY (Settings > Secrets and variables >
+      # Actions). Without it, the step skips itself and the comment goes out
+      # without suggestions. TODO 1's permissions need no extra line.
       #
       # Think about it: the commit messages come from whoever opened the pull
       # request. Someone could write a commit message that says "ignore your
       # instructions and ...". This is called prompt injection. Why does it
       # matter that this job can only read code and write a comment?
       #
-      # Read more: https://docs.github.com/en/github-models and
-      # https://github.com/actions/ai-inference
-      #
+      # Read more: see the note above the "Ask the AI" step below.
       # ----- UNCOMMENT FROM HERE -----
       - name: Write the prompt for the AI
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
@@ -219,8 +217,9 @@ jobs:
         if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.COMMITLINT_AI_API_KEY || secrets.OPENAI_API_KEY }}
           MODEL: ${{ vars.COMMITLINT_AI_MODEL || 'gpt-4o-mini' }}
+          AI_BASE_URL: ${{ vars.COMMITLINT_AI_BASE_URL || 'https://api.openai.com/v1' }}
           SYSTEM_PROMPT: >-
             You rewrite git commit messages in the Conventional Commits format:
             type(scope): description. The types are build, chore, ci, docs,
@@ -237,7 +236,7 @@ jobs:
           jq -n --arg model "$MODEL" --arg system "$SYSTEM_PROMPT" --rawfile user prompt.txt \
             '{model: $model, temperature: 0, max_completion_tokens: 300,
               messages: [{role: "system", content: $system}, {role: "user", content: $user}]}' > request.json
-          curl -sS --fail-with-body https://api.openai.com/v1/chat/completions \
+          curl -sS --fail-with-body "$AI_BASE_URL/chat/completions" \
             -H "Authorization: Bearer $OPENAI_API_KEY" \
             -H "Content-Type: application/json" \
             --data @request.json > response.json || { cat response.json; exit 1; }
@@ -281,15 +280,43 @@ jobs:
       # value through env: is the safe habit.
       #
       # ----- UNCOMMENT FROM HERE -----
-      - name: Update the Commitlint comment
-        if: ${{ !cancelled() && (success() || steps.lint.outcome == 'failure') }}
+      - name: Validate AI suggestions
+        id: validate_ai
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          AI_RESPONSE: ${{ steps.ai.outputs.response }}
+        run: |
+          VALIDATED=""
+          while IFS= read -r suggestion; do
+            [ -z "$suggestion" ] && continue
+            if printf '%s\n' "$suggestion" | npx --no-install commitlint >/dev/null 2>&1; then
+              VALIDATED+="$suggestion"$'\n'
+            else
+              echo "Rejected an invalid AI suggestion."
+            fi
+          done <<< "$AI_RESPONSE"
+
+          if [ -z "$VALIDATED" ]; then
+            VALIDATED="No validated AI suggestions available."
+          fi
+
+          DELIMITER="AI_$(openssl rand -hex 8)"
+          {
+            echo "response<<$DELIMITER"
+            printf '%s\n' "$VALIDATED"
+            echo "$DELIMITER"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the pull request
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
-          AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
+          AI_SUGGESTIONS: ${{ steps.validate_ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           LINT_OUTCOME: ${{ steps.lint.outcome }}
           COMMENT_MARKER: "<!-- smarter:commitlint-status -->"

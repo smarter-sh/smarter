@@ -287,8 +287,8 @@ class TestTagsAndAnnotations(TestAccountMixin):
                 name=f"test_tags_{index}",
                 user=cls.admin_user,
                 description="",
+                tags=tags,
             )
-            SmarterAuthToken.objects.filter(pk=token.pk).update(tags=tags)
             cls.tokens.append(token)
         cls.tokens[2].set_annotation("example.com/team", "a")
 
@@ -311,13 +311,13 @@ class TestTagsAndAnnotations(TestAccountMixin):
         self.assertEqual(len(clean_query_values([str(i) for i in range(20)], MAX_LIST_TAGS)), MAX_LIST_TAGS)
 
     def test_tag_condition(self):
-        """A taggit relation matches a tag's name, a JSON list contains it, and a model without tags has none."""
-        self.assertEqual(tag_condition(SmarterAuthToken, "red"), Q(tags__contains=["red"]))
+        """The tags' relation matches a tag's name, and a model without tags has none."""
+        self.assertEqual(tag_condition(SmarterAuthToken, "red"), Q(tags__name="red"))
         self.assertEqual(tag_condition(Guardrail, "red"), Q(tags__name="red"))
         self.assertIsNone(tag_condition(Group, "red"))
 
     def test_tags_narrow_every_tag(self):
-        """Every tag must match, in a JSON list of tags too."""
+        """Every tag must match."""
         queryset, applied = tag_queryset(self.queryset, ["red"])
         self.assertEqual(self.names(queryset), ["test_tags_0", "test_tags_1"])
         self.assertEqual(applied, ["red"])

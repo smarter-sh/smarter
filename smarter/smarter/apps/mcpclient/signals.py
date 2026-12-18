@@ -116,3 +116,19 @@ Example::
 
     mcpclient_resource_read.send(sender=self.__class__, mcpclient=mcpclient, uri=uri, characters=1234, cached=False)
 """
+
+mcpclient_tool_pin_pending = Signal()
+"""
+Signal sent when an MCP server's tool, or its instructions, has a definition that awaits approval.
+
+The LLM is not offered the tool, or the instructions, until the MCPClient's owner approves the definition. See
+:mod:`smarter.apps.mcpclient.pins`.
+
+Arguments:
+    mcpclient (MCPClient): The MCPClient.
+    pin (MCPToolPin): The pending definition.
+
+Example::
+
+    mcpclient_tool_pin_pending.send(sender=sync_pins, mcpclient=mcpclient, pin=pin)
+"""

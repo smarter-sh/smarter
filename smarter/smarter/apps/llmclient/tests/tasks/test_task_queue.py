@@ -12,6 +12,7 @@ from smarter.apps.llmclient.tests.base_classes import (
 )
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueueConventionTests
@@ -147,7 +148,7 @@ class TestQueue(SmarterTestBase):
         task.apply_async.assert_called_once_with(kwargs=expected, countdown=20)
 
     def test_llmclient_request(self):
-        data = {"messages": [{"role": "user", "content": "hello"}]}
+        data = {"messages": [user_message("hello")]}
         with run_on_commit_now() as on_commit, patch.object(queue, "create_llmclient_request") as task:
             queued = queue.queue_llmclient_request(self.llmclient(), data)
         self.assertTrue(queued)

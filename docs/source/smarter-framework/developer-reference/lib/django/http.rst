@@ -17,3 +17,11 @@ connections of the thread that rendered them.
     :members:
     :undoc-members:
     :show-inheritance:
+
+Streaming
+---------
+
+.. automodule:: smarter.lib.django.http.streaming
+    :members:
+    :undoc-members:
+    :show-inheritance:

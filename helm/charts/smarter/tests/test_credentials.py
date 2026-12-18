@@ -54,14 +54,27 @@ class TestCredentials(unittest.TestCase):
                 for pod in pods:
                     self.assertIn(pod, POD_KINDS)
 
-    def test_the_restricted_workers_hold_only_redis(self):
-        """The tool worker and the Extension worker hold no credential but their Redis user's password (ADR-038)."""
+    def test_the_restricted_workers_hold_only_redis_and_their_keys(self):
+        """
+        Each restricted worker holds its Redis user's password (ADR-038), and its own queue's tool-call keys (#1293).
+
+        Neither holds the other's keys, which would let it read the other's calls.
+        """
         holders = json.loads(CHART_COPY_PATH.read_text(encoding="utf-8"))
-        restricted = []
-        for variable, pods in holders.items():
-            if "worker-tools" in pods or "worker-extensions" in pods:
-                restricted.append(variable)
-        self.assertEqual(restricted, ["SMARTER_SUBSYSTEM_REDIS_PASSWORD"])
+        expected = {
+            "worker-tools": ["SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS", "SMARTER_SUBSYSTEM_REDIS_PASSWORD"],
+            "worker-extensions": [
+                "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS",
+                "SMARTER_SUBSYSTEM_REDIS_PASSWORD",
+            ],
+        }
+        for worker, variables in expected.items():
+            with self.subTest(worker=worker):
+                held = []
+                for variable, pods in holders.items():
+                    if worker in pods:
+                        held.append(variable)
+                self.assertEqual(sorted(held), variables)
 
 
 if __name__ == "__main__":

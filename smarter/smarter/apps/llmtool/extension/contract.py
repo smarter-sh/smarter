@@ -98,7 +98,7 @@ class ExtensionSummary(ExtensionConsoleModel):
     latest_version: Optional[str] = Field(None, description="The newest compatible version in the registry.")
     update_available: bool
     latest_checked_at: Optional[datetime] = None
-    error: str = Field("", description="The last error from loading the extension or running its lifecycle hooks.")
+    error: str = Field("", description="The last error from installing the extension.")
     detail_url: str = Field(..., description="The url of the extension's detail page.")
 
     @classmethod

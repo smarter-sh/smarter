@@ -85,6 +85,7 @@ from smarter.apps.account.models import (
     get_resolved_user,
 )
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
+from smarter.apps.account.urls import AccountReverseNames
 from smarter.apps.account.views.budget.urls import BudgetReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
 from smarter.apps.customdomain.urls import CustomDomainReverseNames
@@ -184,6 +185,9 @@ def sidebar_context() -> SmarterDictType:
             "example_manifests": console_reverse(DocsReverseNames.namespace, DocsReverseNames.example_manifests),
             "openapi": console_reverse(DocsReverseNames.namespace, DocsReverseNames.openapi),
             "json_schemas": console_reverse(DocsReverseNames.namespace, DocsReverseNames.json_schemas),
+            # the session api gives these two to staff and superusers only. See smarter.apps.api.web.session.views.sidebar().
+            "account": console_reverse(AccountReverseNames.namespace, AccountReverseNames.account),
+            "users": console_reverse(AccountReverseNames.namespace, AccountReverseNames.users),
             "admin": "/admin/",  # FIX ME
         }
     }

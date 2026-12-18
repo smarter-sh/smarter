@@ -64,8 +64,10 @@ inside the `smarter-api` container.
    See `smarter-infrastructure-safety`.
 3. **Run the tests yourself, with `make docker-test`, in the background.** It
    is the only way to run them: it builds the image and runs the suite in
-   shards. Verify every change with the whole suite, however small the change;
-   `make docker-test LABELS=<test module>` is only for iterating on one module.
+   shards. Verify every change with the whole suite, however small the change
+   (the one exception, a migration that only changes help text, is in
+   `smarter-python-testing`); `make docker-test LABELS=<test module>` is only
+   for iterating on one module.
    Never `docker exec smarter-api ... manage.py test`: it runs on one core,
    against stale code. Never ask the user to re-run them. See
    `smarter-python-testing` and `smarter-docker-environment`. The host shell
@@ -272,7 +274,9 @@ message to the channel that owns it, and describe them this way in emails, docs 
 | `#releases`      | Releases from all smarter-sh repositories                               |
 | `#smarter`       | Workflow results that are specific to the smarter-sh/smarter repository |
 
-The bot token has no `channels:read` scope, so it can't list them: this table is the source.
+The bot (the Slack app Smarter Developer, `@smarter_developer`) has `channels:read` and
+`channels:history`, and is a member of #smarter, whose newest messages the dashboard's Latest
+Activity widget shows. Still, describe the channels from this table, not from what the bot lists.
 The invite link is `smarter_settings.platform_branding_url_slack` (`{{ branding.url_slack }}` in templates);
 don't hard-code it in Python or templates.
 
@@ -377,9 +381,35 @@ reference implementations.
   not from a DRF serializer's `ReturnDict`. A foreign key is the related row's
   id. A field with `choices` is a `Literal`, plus a test that the `Literal`
   matches the model's choices. See `PromptChatApiOrmModel` and its subclasses.
-- **Third-party shapes** (OpenAI messages, completions, tool calls) are modeled
-  with the fields that the code reads. Allow extra fields only where providers
-  add their own, and say so in the docstring.
+- **A vendor's protocol uses the vendor's own types (ADR-031, rule 4).** Never
+  write an OpenAI message, content part, tool call or completion as a dict
+  literal, or read one with a string key: build and read them with the
+  `openai` package's types (the `...Param` TypedDicts for what is sent,
+  `ChatCompletion` and its models for what comes back). Build every message
+  with the helpers in `smarter.lib.openai.messages` (`system_message()`,
+  `user_message()`, `assistant_message()`, `tool_message()`, `reply()`,
+  `content_text()`, `messages_json()` for a JSON record), never by calling a
+  `...Param` TypedDict with a role, and, for a conversation's thread, the
+  `SmarterThreadMessage` type and accessors in
+  `apps/provider/services/text_completion/lib/thread.py` (`role_of()`,
+  `content_of()`, `with_content()`, `note_message()`). Tests too: a raw dict is
+  only for deliberately invalid input, with a comment. When the SDK deprecates
+  a field, mypy finds every use; hand-written JSON just stops working one day.
+  A shape no vendor type covers is a Pydantic model with the fields the code
+  reads, extra fields allowed only where providers add their own.
+- **Message keys and roles are never string literals.** Every key and role
+  of a chat message, OpenAI's and Smarter's together (`role`, `content`,
+  `tool_calls`, `user`, `assistant`, `smarter`, `smarter_error`,
+  `smarter_is_new`, ...), is named by the one class
+  `smarter.lib.openai.enum.OpenAIMessageKeys`, in code and tests alike, e.g.
+  `message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] == OpenAIMessageKeys.USER_MESSAGE_KEY`,
+  and its sets (`all_openai_roles`, `smarter_roles`, `client_roles`,
+  `all_roles`) replace any list of roles. Its OpenAI roles are read from the
+  `openai` package's types, so a deprecation fails on import. Never declare
+  another class, set or `Literal` of roles or keys anywhere: an agent once
+  deleted `OpenAIMessageKeys` for literals, then re-added duplicates of it, and
+  the user had both undone. A key or role it lacks is added to it. Docstring
+  examples of JSON are the one exception.
 - **Transformations are methods** of the model, such as
   `PromptChatApiConfig.public()` and `.to_v1()`, not string-replacing helpers
   that run over dumped dicts.
@@ -419,6 +449,7 @@ reference implementations.
 | Url patterns, url names, `reverse()`, `*_url` properties         | `smarter-url-names`                    |
 | Text the web console shows, .po catalogs, adding a language      | `smarter-translations`                 |
 | Type annotations, `Any`, the `smarter.lib.typing` aliases        | `smarter-python-typing`                |
+| Any prose that people will read: articles, docs, courses         | `smarter-writing`                      |
 | Sphinx pages                                                     | `smarter-sphinx-docs`                  |
 | Lint, format, pre-commit                                         | `smarter-code-quality`                 |
 | Writing a commit message                                         | `smarter-git-commits`                  |

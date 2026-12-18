@@ -32,6 +32,9 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiPromptResponse,
 )
 from smarter.apps.prompt.models import Prompt
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    note_message,
+)
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django import waffle
@@ -45,6 +48,8 @@ from smarter.lib.journal.enum import (
     SmarterJournalThings,
 )
 from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 MODULE = "smarter.apps.llmclient.api.v1.views.base"
@@ -235,12 +240,12 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
 
     COMPLETION = {
         "id": "chatcmpl-1",
-        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "hi"}}],
+        "choices": [{"index": 0, "finish_reason": "stop", "message": assistant_message("hi")}],
         "smarter": {
-            "first_iteration": {"request": {"messages": [{"role": "system", "content": "secret"}]}},
+            "first_iteration": {"request": {"messages": [system_message("secret")]}},
             "second_iteration": {},
             "plugins": ["p"],
-            "messages": [{"role": "assistant", "content": "hi"}],
+            "messages": [assistant_message("hi")],
         },
     }
 
@@ -253,7 +258,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         )
         self.assertNotIn("first_iteration", body["smarter"])
         self.assertNotIn("second_iteration", body["smarter"])
-        self.assertEqual(body["smarter"]["messages"], [{"role": "assistant", "content": "hi"}])
+        self.assertEqual(body["smarter"]["messages"], [assistant_message("hi")])
 
     def test_post_keeps_the_llm_requests_for_the_cli(self):
         handler = MagicMock(return_value=self.lambda_response(self.COMPLETION))
@@ -283,7 +288,11 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         failure = {
             "error": {"status": 429, "message": "Rate limit reached."},
             "response": {
-                "smarter": {"messages": [{"role": "smarter_error", "content": "429 error: Rate limit reached."}]}
+                "smarter": {
+                    "messages": [
+                        note_message("429 error: Rate limit reached.", role=OpenAIMessageKeys.SMARTER_ERROR_KEY)
+                    ]
+                }
             },
         }
         handler = MagicMock(return_value=self.lambda_response(failure, status=429))
@@ -293,7 +302,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         assert payload.error is not None
         self.assertEqual(payload.error.description, "Rate limit reached.")
         self.assertEqual(payload.error.errorClass, "PromptChatApiLLMProviderError")
-        self.assertEqual(payload.data.messages[0].role, "smarter_error")
+        self.assertEqual(payload.data.messages[0].role, OpenAIMessageKeys.SMARTER_ERROR_KEY)
 
     def test_post_errors_share_one_envelope(self):
         response = self.post(llmclient=None)
@@ -328,7 +337,7 @@ class TestLLMClientApiForDeployedHosts(
         """POST a prompt to the LLMClient's host, anonymously by default, with a session or an authenticated API key if given."""
         request = RequestFactory().post(
             "/prompt/",
-            data=json.dumps({"messages": [{"role": "user", "content": "hello"}]}),
+            data=json.dumps({"messages": [user_message("hello")]}),
             content_type="application/json",
             HTTP_HOST=self.host,
         )
@@ -456,7 +465,7 @@ class TestLLMClientApiForDeployedHosts(
 
         request = RequestFactory().post(
             "/prompt/",
-            data=json.dumps({"messages": [{"role": "user", "content": "hello"}]}),
+            data=json.dumps({"messages": [user_message("hello")]}),
             content_type="application/json",
             HTTP_HOST=self.host,
         )
@@ -496,7 +505,7 @@ class TestLLMClientApiForDeployedHosts(
 
         request = RequestFactory().post(
             "/prompt/",
-            data=json.dumps({"messages": [{"role": "user", "content": "hello"}]}),
+            data=json.dumps({"messages": [user_message("hello")]}),
             content_type="application/json",
             HTTP_HOST=self.host,
         )

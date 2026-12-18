@@ -41,13 +41,16 @@ from smarter.apps.llmtool.signals import (
     plugin_updated,
 )
 from smarter.apps.llmtool.tests.test_setup import get_test_file_path
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+)
 from smarter.common.utils import get_readonly_yaml_file, to_snake_case
 
 # python stuff
 from smarter.lib import json, logging
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
+from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -577,15 +580,9 @@ class TestPluginBase(TestAccountMixin):
             self.plugin_selected_signal_handler, dispatch_uid="plugin_selected_test_plugin_selected_signal"
         )
 
-        messages = [
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "you are a helpful llmclient.",
-            },
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "have you ever heard of everlasting gobstoppers?",
-            },
+        messages: list[SmarterThreadMessage] = [
+            system_message("you are a helpful llmclient."),
+            user_message("have you ever heard of everlasting gobstoppers?"),
         ]
 
         plugin = self.plugin_class(user_profile=self.user_profile, data=self.data)
@@ -596,13 +593,7 @@ class TestPluginBase(TestAccountMixin):
 
         self._plugin_selected = False
         messages = [
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "you are a helpful llmclient.",
-            },
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: "this should return false.",
-            },
+            system_message("you are a helpful llmclient."),
+            user_message("this should return false."),
         ]
         self.assertFalse(self.signals["plugin_selected"])

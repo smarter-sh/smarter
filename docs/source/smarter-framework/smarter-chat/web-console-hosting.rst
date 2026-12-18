@@ -78,6 +78,10 @@ The Configuration
        built from, as cards that open each resource's manifest page, whether its chat is styled, and the
        web console's Guardrails, Plugins, Extensions, MCPClients and API Keys pages, for its next steps. Its data is
        :py:mod:`~smarter.apps.prompt.views.detailviews.architecture_contract`.
+   * - ``recordLocator``
+     - ``llmclient-<hashed_id>``, with which the Console's Guardrails and Budgets tabs ask for their diagrams, at
+       ``/api/web/dashboard/diagrams/<record locator>/``, each time that they are shown. ``@smarter/common`` draws
+       them. See :doc:`Diagrams of a Resource </smarter-framework/developer-reference/smarter-dashboard/diagrams>`.
    * - ``deploymentUrl``
      - ``/api/web/prompt/llm-clients/<hashed_id>/deployment/``,
        :py:class:`~smarter.apps.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`,
@@ -130,8 +134,8 @@ The workbench and its requests are authenticated by the web console's Django ses
 requests are sent with ``credentials: "include"``, so the browser adds the session cookie, and the chat
 adds the ``X-CSRFToken`` header from the CSRF cookie. Its ``apiUrl`` is on the platform's own domain, so
 the configuration request is same-origin. The prompt request, to the LLMClient's ``url_llmclient``, is
-also on the platform domain, under ``/api/v1/``. The Console's Manifest, Architecture and Deployment tabs
-fetch their data from the web console's api, with the same session, and answer 404 for an LLMClient that
+also on the platform domain, under ``/api/v1/``. The Console's Manifest, Architecture, Guardrails, Budgets and
+Deployment tabs fetch their data from the web console's api, with the same session, and answer 404 for an LLMClient that
 the user may not read.
 
 The configuration comes from the platform api, so its ``sandbox_mode`` is ``false``, and its

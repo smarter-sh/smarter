@@ -2,10 +2,10 @@
 The execution of an Extension's tool call, from its resolved :class:`ExtensionToolCall`.
 
 :class:`~smarter.apps.llmtool.extension.toolkit.ExtensionToolkit` resolves each call in the app: it
-validates the LLM's arguments, reads the extension's settings, decrypting its secrets, and its waffle
-switches, and names the caller by plain identifiers. The tool runner (:mod:`smarter.apps.llmtool.runner`)
-executes it with :func:`execute_extension_call`, which runs the extension's code in a thread, with the
-manifest's timeout.
+reads the extension's settings, decrypting its secrets, and its waffle switches, and names the caller by
+plain identifiers. The tool runner (:mod:`smarter.apps.llmtool.runner`) executes it with
+:func:`execute_extension_call`, which validates the LLM's arguments with the model that the extension's
+code defines, and runs the tool in a thread, with the manifest's timeout.
 
 An extension's code is a third party's. The call gives it only what it needs: its arguments, its own
 settings and switches, and who called it, as an :class:`~smarter.apps.llmtool.extension.protocol.ExtensionCaller`.
@@ -53,7 +53,7 @@ class ExtensionToolCall(ToolCall):
     :ivar version: The installed version.
     :ivar sha256: The sha256 of the version's archive, which names its code.
     :ivar tool_name: The tool's own name, e.g. ``get_weather``.
-    :ivar arguments: The LLM's arguments, validated, as JSON.
+    :ivar arguments: The LLM's arguments, as JSON, which the executor validates.
     :ivar settings: The extension's settings, by name, with secrets decrypted.
     :ivar switches: The extension's waffle switches, by their names in the manifest, and whether each is on.
     :ivar account_number: The account of the LLMClient that called the tool.

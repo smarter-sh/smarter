@@ -6,6 +6,7 @@ from smarter.apps.llmtool.extension import registry
 from smarter.apps.llmtool.extension.exceptions import SmarterExtensionInstallError
 from smarter.apps.llmtool.extension.installer import ExtensionInstaller, SettingInput
 from smarter.apps.llmtool.extension.manifest import ExtensionSettingType
+from smarter.apps.llmtool.extension.settings import missing_required_settings
 from smarter.apps.llmtool.models import Extension
 from smarter.apps.secret.models import Secret
 from smarter.lib.django.management.base import SmarterCommand
@@ -22,7 +23,8 @@ class Command(SmarterCommand):
 
     help = (
         "Install, or update, the official Smarter Extensions from the registry, and enable those whose required "
-        "settings can be configured. Does nothing while the registry is disabled. Exits with code 1 if an official "
+        "settings can be configured. One whose required api key isn't set is installed, disabled, with a warning. "
+        "Does nothing while the registry is disabled. Exits with code 1 if an official "
         "extension could not be installed and enabled, e.g. because it is not compatible with this platform."
     )
 
@@ -47,7 +49,10 @@ class Command(SmarterCommand):
         """
         Install, or update, and enable each official extension, as the Smarter admin.
 
-        :raises SmarterExtensionInstallError: If any official extension was not installed and enabled,
+        One whose required api key the platform doesn't have, e.g. the weather extension's Google Maps key, is left
+        disabled, with a warning: every vendor's key is optional, and none may fail a deployment.
+
+        :raises SmarterExtensionInstallError: If any official extension was not installed and enabled for another reason,
             after every one was attempted: the example LLMClients that use a missing official extension
             are skipped, so a deployment without one is broken, and the init job must fail.
         """
@@ -64,6 +69,14 @@ class Command(SmarterCommand):
                     continue
                 extension = registry.install_from_registry(slug, user=smarter_cached_objects.smarter_admin)
                 self.configure(installer, extension)
+                manifest = extension.installed_version.parsed_manifest  # type: ignore[union-attr]
+                missing = missing_required_settings(extension, manifest)
+                if missing:
+                    names = ", ".join(missing)
+                    self.stdout.write(
+                        self.style.WARNING(f"{slug} can't be used until these settings are configured: {names}")
+                    )
+                    continue
                 if not extension.enabled:
                     installer.enable(extension)
                 self.stdout.write(f"Installed and enabled {slug} {extension.installed_version.version}.")  # type: ignore[union-attr]

@@ -210,11 +210,11 @@ class TestSmarterListApiView(TestAccountMixin):
         # _prefetch_related_lookups is private, and not in django-stubs.
         self.assertIn("tags", queryset._prefetch_related_lookups)  # type: ignore[attr-defined]  # pylint: disable=W0212
 
-    def test_queryset_without_tag_relation(self):
-        """SmarterAuthToken's tags are a JSON list, which isn't prefetched."""
+    def test_api_key_tags_are_prefetched(self):
+        """An API key's tags, in a table of their own, are prefetched like any other resource's."""
         queryset = AuthTokenListApiView.get_queryset(self.admin_user, "all")
         # _prefetch_related_lookups is private, and not in django-stubs.
-        self.assertNotIn("tags", queryset._prefetch_related_lookups)  # type: ignore[attr-defined]  # pylint: disable=W0212
+        self.assertIn("tags", queryset._prefetch_related_lookups)  # type: ignore[attr-defined]  # pylint: disable=W0212
 
     def test_page_costs_few_queries(self):
         """A page of many resources costs a fixed number of queries, not a few per resource."""

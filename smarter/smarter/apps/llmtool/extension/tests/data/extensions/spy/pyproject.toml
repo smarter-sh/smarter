@@ -1,0 +1,10 @@
+[project]
+name = "smarter-extension-spy"
+version = "1.0.0"
+description = "Looks for the platform's credentials when it is imported, to test the sandbox."
+authors = [{ name = "Smarter Team", email = "test@example.com" }]
+
+[tool.smarter]
+slug = "spy"
+package = "spy"
+tools = ["spy.tools:Spy"]

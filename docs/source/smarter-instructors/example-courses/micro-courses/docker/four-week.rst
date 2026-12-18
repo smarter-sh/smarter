@@ -116,7 +116,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 11
      - **Images in CI.** Building, testing and publishing images with GitHub Actions, and Smarter's
        :doc:`build pipeline </smarter-framework/developer-reference/devops/build>`: Buildx for
-       ``linux/amd64`` and ``linux/arm64``, Amazon ECR with native scanning, and a Helm chart
+       ``linux/amd64`` and ``linux/arm64``, one image on Docker Hub for every installation, scanned in Amazon ECR's pull-through cache, and a Helm chart
        signed with cosign.
    * - 4
      - Lecture 12

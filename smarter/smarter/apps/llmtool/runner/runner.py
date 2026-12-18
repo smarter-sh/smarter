@@ -20,6 +20,7 @@ the runner itself, e.g. the web search page fetch's robots.txt, must not send it
 that it is serving (:func:`running_in_tool_worker`).
 """
 
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -32,6 +33,12 @@ from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 
+from .encryption import (
+    SmarterToolCallEncryptionError,
+    decrypt_result,
+    discard_call,
+    seal_call,
+)
 from .models import ToolCall, ToolCallLabel, ToolCallResult
 
 # not waffle switched: the tool worker has no database to read a switch from, and some calls run in
@@ -47,6 +54,7 @@ ToolExecutor = Callable[[ToolCall], ToolCallResult]
 TOOL_EXECUTORS: dict[str, str] = {
     "api": "smarter.apps.connection.execution.execute_api_call",
     "extension": "smarter.apps.llmtool.extension.execution.execute_extension_call",
+    "extension_inspection": "smarter.apps.llmtool.extension.inspection.execute_inspection_call",
     "http": "smarter.apps.llmtool.runner.http.execute_http_call",
     "webfetch": "smarter.apps.llmtool.plugin.websearch_fetch.execute_webfetch_call",
     "mcp": "smarter.apps.mcpclient.execution.execute_mcp_call",
@@ -64,9 +72,16 @@ worker, ``smarter-worker-extensions``, and every other kind to the tool worker (
 :func:`queue_for_kind`.
 """
 
+EXTENSION_KINDS = frozenset({EXTENSION_KIND, "extension_inspection"})
+"""The kinds that run an Extension's code: a tool call, and the inspection of its tools.
+
+Only the Extension worker runs them.
+"""
+
 TOOL_CALL_MODELS: dict[str, str] = {
     "api": "smarter.apps.connection.execution.ApiToolCall",
     "extension": "smarter.apps.llmtool.extension.execution.ExtensionToolCall",
+    "extension_inspection": "smarter.apps.llmtool.extension.inspection.ExtensionInspectionCall",
     "http": "smarter.apps.llmtool.runner.http.HttpToolCall",
     "webfetch": "smarter.apps.llmtool.plugin.websearch_fetch.WebFetchToolCall",
     "mcp": "smarter.apps.mcpclient.execution.MCPToolCall",
@@ -269,14 +284,14 @@ def queue_for_kind(kind: str) -> str:
     """
     Return the queue of the worker that runs a kind of tool call.
 
-    An Extension's call goes to the Extensions queue, which the Extension worker serves, each call in a process
+    An Extension's call, or an inspection of its tools, goes to the Extensions queue, which the Extension worker serves, each call in a process
     of its own, and with a Redis user that reaches no other queue. Every other kind goes to the tools queue,
     which the tool worker serves (issue #1077).
 
     :param kind: The call's kind, e.g. ``api`` or ``extension``.
     :returns: The queue's name.
     """
-    if kind == EXTENSION_KIND:
+    if kind in EXTENSION_KINDS:
         return smarter_settings.app_extensions_tasks_celery_task_queue
     return smarter_settings.app_tools_tasks_celery_task_queue
 
@@ -308,12 +323,11 @@ class RemoteToolRunner(ToolRunner):
     comes back through the result backend, the broker's Redis. A worker that doesn't answer
     in time, or a task that fails, is a result with a ``failure``, as any call that couldn't be made is.
 
-    .. warning::
-
-        The task's arguments hold the call's credentials, in Redis, until the worker takes the task.
-        Smarter's Celery app sends messages with protocol 1, which has no ``argsrepr`` header, and its
-        worker logs a task's name and id, not its arguments. The tool worker runs without task events
-        (``-E``), so that they don't reach an events stream either.
+    The call, which holds its credentials, travels encrypted with its queue's keys, and so does its result
+    (:mod:`smarter.apps.llmtool.runner.encryption`, issue #1293): Redis, Celery and Flower see only ciphertext.
+    Only the call's kind and its label, which hold no secret, are readable. Smarter's Celery app also sends
+    messages with protocol 1, which has no ``argsrepr`` header, its worker logs a task's name and id, not its
+    arguments, and the tool worker runs without task events (``-E``).
     """
 
     def run(self, call: ToolCall) -> ToolCallResult:
@@ -330,9 +344,13 @@ class RemoteToolRunner(ToolRunner):
         timeout = remote_timeout(call)
         label = current_tool_call_label()
         label_json = label.model_dump_json() if label is not None else None
-        async_result = queue_run_tool_call(
-            call.kind, call.model_dump_json(), label_json, queue_for_kind(call.kind), timeout
-        )
+        queue = queue_for_kind(call.kind)
+        try:
+            sealed = seal_call(queue, call.model_dump_json(), math.ceil(timeout))
+        except SmarterToolCallEncryptionError as e:
+            logger.error("the %s call was not sent: %s", call.kind, e)
+            return ToolCallResult(failure=f"the tool call could not be sent: {e}")
+        async_result = queue_run_tool_call(call.kind, sealed.token, label_json, queue, timeout, sealed.call_id)
         try:
             # the app's request, not a task, usually waits here. A task that makes a tool call, e.g. an
             # orchestration, waits too: the tool worker is another worker, so it can't deadlock.
@@ -353,7 +371,24 @@ class RemoteToolRunner(ToolRunner):
             return ToolCallResult(failure=failure)
         finally:
             async_result.forget()
-        result = ToolCallResult.model_validate_json(payload)
+            # a call that its worker never claimed can't be run once nobody waits for it.
+            discard_call(queue, sealed)
+        if not payload:
+            # the worker found the call's key gone, e.g. claimed by something else that took the call, or had no key
+            # to encrypt the result with. The worker's log says which.
+            logger.warning(
+                "the tool worker returned no result for the %s call %s: its key was gone when the worker claimed it, "
+                "or the worker could not encrypt the result",
+                call.kind,
+                sealed.call_id,
+            )
+            return ToolCallResult(failure="the tool worker returned no result: the call was claimed already, or failed")
+        try:
+            result_json = decrypt_result(sealed, payload)
+        except SmarterToolCallEncryptionError as e:
+            logger.error("the result of the %s call %s could not be read: %s", call.kind, async_result.id, e)
+            return ToolCallResult(failure=f"the tool worker's result could not be read: {e}")
+        result = ToolCallResult.model_validate_json(result_json)
         return result
 
 
@@ -373,6 +408,7 @@ def get_tool_runner() -> ToolRunner:
 
 __all__ = [
     "EXTENSION_KIND",
+    "EXTENSION_KINDS",
     "InProcessToolRunner",
     "MAX_REMOTE_TIMEOUT_SECONDS",
     "RemoteToolRunner",
