@@ -146,7 +146,7 @@ class TestAuthTokenListApi(TestAccountMixin):
             user_profile=self.user_profile,
             name="test_listview_api_sort_a",
             user=self.admin_user,
-            tags=["alpha"],
+            tags=["alpha", "zeta"],
             expiry=timedelta(days=1),
         )
         late, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
@@ -171,6 +171,15 @@ class TestAuthTokenListApi(TestAccountMixin):
                 self.assertEqual(ascending.json()["pagination"]["ordering"], column)
                 self.assertEqual(ascending_names, list(reversed(descending_names)))
                 self.assertEqual(len(ascending_names), 2)
+        # a key with two tags is listed once, and the tag filter finds it by either.
+        for tag, expected in (("alpha", [early.name]), ("zeta", [early.name]), ("beta", [late.name])):
+            data = self.client.post(f"{url}?invalidate_cache=true&search=listview_api_sort&tag={tag}").json()
+            self.assertEqual([obj["name"] for obj in data["objects"]], expected)
+        # changing a key's tags makes the cached page stale.
+        late.tags.add("zeta")
+        data = self.client.post(f"{url}?search=listview_api_sort&tag=zeta").json()
+        self.assertEqual(len(data["objects"]), 2)
+        late.tags.remove("zeta")
         data = self.client.post(f"{url}?invalidate_cache=true&search=listview_api_sort_b").json()
         item = data["objects"][0]
         self.assertEqual(item["resourceScope"], self.token.record_locator)

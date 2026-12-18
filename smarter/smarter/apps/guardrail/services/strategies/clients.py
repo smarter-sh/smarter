@@ -41,6 +41,7 @@ from smarter.apps.guardrail.services.exceptions import (
     GuardrailProviderError,
 )
 from smarter.apps.provider.egress import provider_http_client
+from smarter.apps.provider.services.semantic import create_embeddings
 from smarter.lib import json, logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 from smarter.lib.openai.messages import system_message, user_message
@@ -211,7 +212,13 @@ class JudgeVerdict:
 
 
 class GuardrailClient(Protocol):
-    """The LLM provider calls of the scored strategies."""
+    """
+    The LLM provider calls of the scored strategies.
+
+    :ivar provider_locator: The record locator of the Provider that it calls, or empty.
+    """
+
+    provider_locator: str
 
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         """
@@ -314,14 +321,10 @@ class OpenAIGuardrailClient:
         :raises GuardrailProviderError: when the API call fails.
         """
         try:
-            response = self._client.embeddings.create(model=model, input=texts)
+            vectors, usage = create_embeddings(self._client, model, texts)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The embeddings call failed: {e}") from e
-        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
-        items_in_order = sorted(response.data, key=lambda item: item.index)
-        vectors = []
-        for item in items_in_order:
-            vectors.append(list(item.embedding))
+        record_usage(self.provider_name, model, usage, self.provider_locator)
         return vectors
 
     def moderate(self, text: str, *, model: str) -> ModerationResult:

@@ -8041,6 +8041,7 @@
           "parallel",
           "supervisor",
           "router",
+          "semantic_router",
           "voting",
           "debate"
         ],
@@ -8158,6 +8159,7 @@
               "parallel",
               "supervisor",
               "router",
+              "semantic_router",
               "voting",
               "debate"
             ],
@@ -18451,7 +18453,7 @@
           },
           "config": {
             "additionalProperties": true,
-            "description": "Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist).",
+            "description": "Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist). In the semantic_router strategy, it is also the LLMClient's route: utterances, a list of example prompts that it answers; threshold, the similarity to one of them that an objective must reach, from 0 to 1, 0.3 by default; and fallback, true for the one LLMClient that answers the objectives that match no route.",
             "title": "Config",
             "type": "object"
           },
@@ -18604,7 +18606,7 @@
           "strategy": {
             "$ref": "#/components/schemas/OrchestrationStrategy",
             "default": "sequential",
-            "description": "How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, voting or debate. Supervisor needs a harness with role planner, router one with role router, and voting and debate at least two harnesses."
+            "description": "How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, semantic_router, voting or debate. Supervisor needs a harness with role planner, router one with role router, semantic_router example prompts in each harness's config, and voting and debate at least two harnesses."
           }
         },
         "required": [

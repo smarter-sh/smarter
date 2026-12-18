@@ -331,7 +331,7 @@ class ApiKeyManagerView(ApiKeyManagerViewBase):
                 keys = keys.filter(key_id=uuid.UUID(key_id))
             except ValueError:
                 keys = keys.none()
-        keys = keys.order_by("-created")
+        keys = keys.order_by("-created").prefetch_related("tags")  # type: ignore[misc]
         api_keys = list(keys)
         # one query for every key's annotations, not one per key.
         prefetch_annotations(api_keys)

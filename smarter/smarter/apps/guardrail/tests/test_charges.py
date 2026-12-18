@@ -38,7 +38,8 @@ from smarter.lib.typing import SmarterDictType
 
 from .base_classes import GuardrailTestBase
 
-MODULE = "smarter.apps.guardrail.services.charges"
+MODULE = "smarter.apps.account.model_calls"
+"""The shared module that journals and charges the calls."""
 PROVIDER_NAME = "openai"
 PROVIDER_LOCATOR = "provider-test-guardrail-charges"
 MODEL = "test-judge-model"

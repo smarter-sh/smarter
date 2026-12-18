@@ -4,6 +4,7 @@
 import traceback
 from typing import List, Optional, Type
 
+from django.db import transaction
 from django.http import HttpRequest
 from pydantic_core import ValidationError as PydanticValidationError
 from rest_framework.serializers import ModelSerializer
@@ -48,7 +49,7 @@ logger = logging.getSmarterLogger(__name__)
 
 #: The SmarterAuthToken fields that log messages may show. Not ``digest``, the primary key, nor
 #: ``token_key``, the first characters of the token itself.
-LOGGED_FIELDS = ("key_id", "name", "description", "user", "is_active", "created", "expiry", "last_used_at", "tags")
+LOGGED_FIELDS = ("key_id", "name", "description", "user", "is_active", "created", "expiry", "last_used_at")
 
 
 def loggable_fields(smarter_auth_token: Optional[SmarterAuthToken]) -> Optional[SmarterDictType]:
@@ -637,6 +638,18 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 command=command,
             )
 
+    def save_with_tags(self, smarter_auth_token: SmarterAuthToken, tags: list[str]) -> None:
+        """
+        Save a token, then its tags, which are rows that refer to the token's.
+
+        :param smarter_auth_token: The token.
+        :param tags: The names of all of its tags.
+        """
+        with transaction.atomic():
+            smarter_auth_token.save()
+            if self.tags_changed(smarter_auth_token, tags):
+                smarter_auth_token.tags.set(tags)
+
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Apply the manifest: create or update the SmarterAuthToken, and save it.
@@ -692,6 +705,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
             )
         try:
             data = self.manifest_to_django_orm()
+            # a tag is a row that refers to the token's, so the tags are set once the token is saved.
+            tags = data.pop("tags", None) or []
             for field in readonly_fields:
                 logger.debug(
                     "Removing readonly field %s from data for %s",
@@ -713,9 +728,10 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
             self.check_api_key_user(manifest_spec_config_user, command)
 
             if self.smarter_auth_token is None:
-                # Set all required fields at instantiation. The manifest's metadata always has a
-                # name, and its spec.config an isActive, so data always has both keys.
-                smarter_auth_token = SmarterAuthToken(
+                # The manager generates the key's digest, its primary key: without one, every key that a manifest
+                # creates would be the same row. The plain token is not kept, and is never logged or journaled.
+                # The manifest's metadata always has a name, and its spec.config an isActive, so data has both.
+                self.smarter_auth_token, _ = SmarterAuthToken.objects.create(
                     user=manifest_spec_config_user,
                     user_profile=self.user_profile,
                     name=data["name"],
@@ -723,23 +739,20 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                     version=data.get("version"),
                     is_active=data["is_active"],
                     allowed_networks=data.get("allowed_networks") or [],
-                    # add any other required fields here
+                    annotations=data.get("annotations"),
+                    tags=tags,
                 )
-                # annotations is a property, not a field, which django-stubs doesn't accept as a
-                # constructor argument. Django's constructor assigns it in the same way.
-                smarter_auth_token.annotations = data.get("annotations")
-                self.smarter_auth_token = smarter_auth_token
             else:
                 for key, value in data.items():
                     setattr(self.smarter_auth_token, key, value)
                 self.smarter_auth_token.user = manifest_spec_config_user
+                self.save_with_tags(self.smarter_auth_token, tags)
 
             logger.debug(
-                "Saving %s: %s",
+                "saved %s: %s",
                 self.smarter_auth_token,
                 loggable_fields(self.smarter_auth_token),
             )
-            self.smarter_auth_token.save()
             self.smarter_auth_token.refresh_from_db()
         except Exception as e:
             tb = traceback.format_exc()

@@ -75,7 +75,7 @@ CREATE_PATCH = "smarter.apps.provider.services.text_completion.lib.openai_compat
 # Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
 # unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
 PROMPT_TASK_PATCHES = ("smarter.apps.prompt.receivers.create_prompt_history",)
-JOURNAL_IS_ENABLED_PATCH = "smarter.apps.guardrail.services.charges.journal_is_enabled"
+JOURNAL_IS_ENABLED_PATCH = "smarter.apps.account.model_calls.journal_is_enabled"
 JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 
 
