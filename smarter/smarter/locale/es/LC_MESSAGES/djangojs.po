@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 16:24+0000\n"
+"POT-Creation-Date: 2026-12-18 19:36+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: Latin American Spanish\n"
@@ -2083,6 +2083,10 @@ msgid "Attach a budget…"
 msgstr "Asociar un presupuesto…"
 
 #. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx
+msgid "Allowed networks of %(name)s"
+msgstr "Redes permitidas de %(name)s"
+
+#. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx
 msgid "The first characters of the key"
 msgstr "Los primeros caracteres de la clave"
 
@@ -2097,6 +2101,18 @@ msgstr "Revocar"
 #. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/components/MetadataChips/Component.tsx, packages/smarter-common/src/components/ResourceDetail/DetailFields.tsx
 msgid "Annotations"
 msgstr "Anotaciones"
+
+#. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx
+msgid "Allowed networks"
+msgstr "Redes permitidas"
+
+#. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx
+msgid "Anywhere"
+msgstr "Cualquier lugar"
+
+#. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx
+msgid "Change the allowed networks of %(name)s"
+msgstr "Cambiar las redes permitidas de %(name)s"
 
 #. Translators: used in packages/smarter-common/src/components/ApiKeyManager/Component.tsx
 msgid "Spend"
@@ -2163,6 +2179,19 @@ msgid "%(count)s day"
 msgid_plural "%(count)s days"
 msgstr[0] "%(count)s día"
 msgstr[1] "%(count)s días"
+
+#. Translators: used in packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx
+msgid "e.g. 203.0.113.0/24, 2001:db8::/32"
+msgstr "p. ej. 203.0.113.0/24, 2001:db8::/32"
+
+#. Translators: used in packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx
+msgid ""
+"The CIDR ranges that the key may be used from, separated by commas or lines. "
+"Empty for anywhere. A request from any other address is refused."
+msgstr ""
+"Los rangos CIDR desde los que se puede usar la clave, separados por comas o "
+"líneas. Vacío para cualquier lugar. Se rechaza toda solicitud desde otra "
+"dirección."
 
 #. Translators: used in packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx
 msgid "Write each annotation as key=value, one per line: %(lines)s"
@@ -8183,6 +8212,10 @@ msgstr "Prompt, resultados de herramientas y respuesta"
 #. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
 msgid "MCP tool definitions"
 msgstr "Definiciones de herramientas MCP"
+
+#. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
+msgid "Tool call arguments"
+msgstr "Argumentos de llamadas a herramientas"
 
 #. Translators: used in packages/smarter-guardrail-reports/src/lib/labels.ts
 msgid "Regular expression"

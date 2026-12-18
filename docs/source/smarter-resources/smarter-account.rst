@@ -38,6 +38,7 @@ Technical Reference
    account/hierarchy
    account/llm_price_catalog
    account/llm_price_checker
+   account/model_calls
    account/models
    account/receivers
    account/reports

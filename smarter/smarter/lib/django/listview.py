@@ -210,7 +210,7 @@ def connect_listview_cache(kind: str, *model_labels: str) -> None:
 
 
 def _is_relation(model: type[models.Model], name: str) -> bool:
-    """Whether ``model`` has a field named ``name`` that is a relation, e.g. a taggit ``tags`` manager, not a JSON list."""
+    """Whether ``model`` has a field named ``name`` that is a relation, e.g. a taggit ``tags`` manager."""
     # pylint: disable=protected-access
     try:
         return bool(model._meta.get_field(name).is_relation)
@@ -394,7 +394,7 @@ class SmarterListApiView(SmarterAuthenticatedNeverCachedWebView):
             queryset = manager.shared_with(user)
         else:
             queryset = manager.with_read_permission_for(user)
-        # every MetaDataWithOwnershipModel has an owner and tags, but e.g. SmarterAuthToken has no tags.
+        # every MetaDataWithOwnershipModel has an owner and tags, but another model may have neither.
         owner_relations = [lookup for lookup in LISTVIEW_OWNER_RELATIONS if has_field(cls.model, lookup)]
         tags: list[str] = []
         if _is_relation(cls.model, "tags"):

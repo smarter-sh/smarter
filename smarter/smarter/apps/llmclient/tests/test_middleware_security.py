@@ -73,6 +73,8 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
             probe_throttle.get_throttle_key(ip),
             probe_throttle.get_strikes_key(ip),
             probe_throttle.get_hold_key(ip),
+            self.middleware.rejected_host_throttle.get_rejected_host_key(ip),
+            self.middleware.rejected_host_throttle.get_throttle_key(ip),
         ]
         cache.delete_many(keys)
         self.addCleanup(cache.delete_many, keys)
@@ -118,11 +120,35 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
             response = self.rejected("/no-such-page/", ip=ip)
         self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
 
-    def test_other_rejected_paths_are_not_counted(self):
-        """A rejected path that isn't sensitive, e.g. a mistyped one, counts toward no throttle."""
+    def test_every_rejected_path_is_throttled(self):
+        """
+        Any path of a rejected host counts toward a limit of 25, after which the client gets a 403 (issue #1311).
+
+        Only for hosts that Smarter doesn't serve: the same address's requests for a host that it serves pass, and
+        its count of ordinary 404s is untouched, because many real users share one address (issue #1280).
+        """
         ip = self.public_ip(11)
-        limit = self.middleware.probe_throttle.THROTTLE_LIMIT
-        for _ in range(limit + 1):
+        throttle = self.middleware.rejected_host_throttle
+        for _ in range(throttle.THROTTLE_LIMIT):
             with self.assertLogs(MODULE, level="WARNING"):
                 response = self.rejected("/jsi18n/extra/", ip=ip)
             self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+
+        response = self.rejected("/jsi18n/extra/", ip=ip)
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        self.assertIsNone(self.process("/", ip=ip))
+        self.assertIsNone(cache.get(throttle.get_throttle_key(ip)))
+
+    def test_rejected_paths_are_not_counted_without_a_client_or_the_switch(self):
+        """A private address, a health check's path, or the switch off, counts nothing."""
+        ip = self.public_ip(12)
+        throttle = self.middleware.rejected_host_throttle
+        key = throttle.get_rejected_host_key(ip)
+        request = RequestFactory().get("/no-such-page/", REMOTE_ADDR="10.0.0.1")
+        self.assertIsNone(throttle.throttle_rejected_request(request))
+        request = RequestFactory().get("/healthz/", REMOTE_ADDR=ip)
+        self.assertIsNone(throttle.throttle_rejected_request(request))
+        request = RequestFactory().get("/no-such-page/", REMOTE_ADDR=ip)
+        with patch("smarter.lib.django.waffle.switch_is_active", return_value=False):
+            self.assertIsNone(throttle.throttle_rejected_request(request))
+        self.assertIsNone(cache.get(key))

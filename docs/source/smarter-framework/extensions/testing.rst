@@ -70,7 +70,7 @@ Mock the third-party services, so that the tests are fast and need no API keys:
             self.assertEqual(GetWeather.problems(), [])
             self.assertEqual(GetWeather.parameters()["required"], ["location"])
 
-``test_definition`` checks the tool against the :ref:`tool protocol <extension-tool-protocol>`.
+``test_definition`` checks the tool against the :doc:`Smarter Extension Protocol <protocol>`.
 :meth:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool.problems` runs the same checks
 that the platform runs when it loads the Extension, and returns a description of each problem: an
 invalid name, a missing ``arguments_model``, an unimplemented ``call()``, or no description. An empty

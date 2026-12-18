@@ -78,11 +78,10 @@ class TestLoader(SmarterTestBase):
         self.assertNotEqual((path / "echo" / "tools.py").read_text(), "tampered")
 
     def test_load_archive(self):
-        """Loading imports the package under its namespace, and finds its tools and lifecycle."""
+        """Loading imports the package under its namespace, and finds its tools."""
         archive = ExtensionArchive(fixture_archive("echo"))
         loaded = load_archive(archive)
         self.assertEqual(sorted(loaded.tools), ["echo", "fail", "refuse", "slow", "unserializable"])
-        self.assertIsNotNone(loaded.lifecycle)
         self.assertIn(loaded.module_name + ".tools", sys.modules)
         self.assertIs(load_archive(archive), loaded)
         with self.assertRaises(SmarterExtensionLoadError):
@@ -103,12 +102,11 @@ class TestLoader(SmarterTestBase):
         self.assertNotIn(module_name_for(archive.manifest, archive.sha256), sys.modules)
 
     def test_invalid_tools(self):
-        """Entry points that are not valid tools or lifecycles are rejected."""
+        """Entry points that are not valid tools are rejected."""
         echo_tools = Path(__file__).parent / "data" / "extensions" / "echo" / "pyproject.toml"
         text = echo_tools.read_text()
         cases = {
             "not a tool": text.replace('tools = ["echo.tools:Echo"', 'tools = ["echo.models:EchoArguments"'),
-            "not a lifecycle": text.replace('lifecycle = "echo.lifecycle:Lifecycle"', 'lifecycle = "echo.tools:Echo"'),
             "duplicate name": text.replace('"echo.tools:Fail"', '"echo.tools:Echo2"'),
         }
         for label, pyproject in cases.items():

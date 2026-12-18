@@ -1,8 +1,8 @@
-Smarter LLM Tool Extensions
-============================
+Developing Smarter Extensions
+=============================
 
-A Smarter LLM Tool Extension is a Python package that adds tools to the LLMs of a Smarter platform. It
-has its own tools, settings, documentation, assets and lifecycle, and a platform administrator
+A Smarter Extension is a Python package that adds tools to the LLMs of a Smarter platform. It
+has its own tools, settings, documentation and assets, and a platform administrator
 installs it at run time, from the web console's Extensions page, by uploading it or from the Smarter Extension registry. See
 :doc:`extensibility` for how Extensions differ from Plugins, and
 :doc:`../smarter-platform/system-administration/llm-providers-and-extensions/extensions` for how administrators manage them.
@@ -48,13 +48,14 @@ Smarter does the rest: it offers the tool to the LLM as ``ext_weather_get_weathe
 the LLM's arguments, runs the tool with the administrator's settings and a timeout, returns the
 result, or an error that the LLM can recover from, and sends the signals that Smarter's logs,
 progress messages and history record. Every tool follows this
-:ref:`tool protocol <extension-tool-protocol>`, which the platform checks when it loads the
+:doc:`Smarter Extension Protocol <extensions/protocol>`, which the platform checks when it installs the
 Extension.
 
 .. toctree::
    :maxdepth: 1
    :caption: Developer Guide
 
+   extensions/protocol
    extensions/developer-guide
    extensions/pyproject-reference
    extensions/lifecycle

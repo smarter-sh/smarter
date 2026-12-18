@@ -49,9 +49,19 @@ class TestSmarterAuthTokenMore(TestAccountMixin):
         self.assertIsNone(SmarterAuthToken.get_object_by_locator(f"smarterauthtoken-{uuid.uuid4()}"))
 
     def test_tags_list(self):
+        """The tags are in alphabetical order, and are never stale."""
         self.assertEqual(self.token.tags_list, [])
-        self.token.tags = ["a", 1]
-        self.assertEqual(self.token.tags_list, ["a", "1"])
+        self.token.tags.set(["b", "a"])
+        self.assertEqual(self.token.tags_list, ["a", "b"])
+        self.token.tags.remove("a")
+        self.assertEqual(self.token.tags_list, ["b"])
+
+    def test_clone_keeps_the_tags(self):
+        """A clone has tags of its own, with the same names."""
+        self.token.tags.set(["b", "a"])
+        clone = self.token.clone(new_name="test_models_more_clone")
+        self.token.tags.clear()
+        self.assertEqual(clone.tags_list, ["a", "b"])
 
     def test_get_cached_objects(self):
         """Test the cached queries by user profile, by user profile and name, and by user."""
@@ -87,10 +97,6 @@ class TestSmarterAuthTokenMore(TestAccountMixin):
         data = SmarterAuthTokenSerializer(self.token, context={"request": None}).data
         self.assertEqual(data["id"], str(self.token.key_id))
         self.assertEqual(data["manifestUrl"], self.token.manifest_url)
-
-    def test_tags_list_of_a_non_list(self):
-        self.token.tags = "not a list"
-        self.assertEqual(self.token.tags_list, [])
 
     def test_get_cached_objects_without_a_user_profile(self):
         """Without a user profile or user, the query falls back to the base class's."""

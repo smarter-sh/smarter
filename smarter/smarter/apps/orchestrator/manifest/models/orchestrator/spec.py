@@ -1,17 +1,101 @@
 """Pydantic manifest spec for the Orchestrator SAM (Smarter API Manifest) resource."""
 
 import os
-from typing import ClassVar, Optional
+from collections.abc import Sequence
+from typing import Annotated, ClassVar, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from smarter.apps.orchestrator.enum import HarnessRole, OrchestrationStrategy
-from smarter.apps.orchestrator.manifest.models.orchestrator.const import MANIFEST_KIND
+from smarter.apps.orchestrator.manifest.models.orchestrator.const import (
+    DEFAULT_ROUTE_THRESHOLD,
+    MANIFEST_KIND,
+    MAX_UTTERANCE_LENGTH,
+    MAX_UTTERANCES,
+)
 from smarter.lib.manifest.models import AbstractSAMSpecBase
 from smarter.lib.typing import SmarterDictType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+
+# --- Semantic routes ---------------------------------------------------
+
+Utterance = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_UTTERANCE_LENGTH)]
+"""An example prompt."""
+
+
+class SAMOrchestratorHarnessRoute(BaseModel):
+    """
+    A harness's route in the ``semantic_router`` strategy, which its free-form ``config`` describes.
+
+    The config's other keys, e.g. ``instructions``, are ignored.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    utterances: list[Utterance] = Field(
+        default_factory=list,
+        max_length=MAX_UTTERANCES,
+        description="Example prompts that this LLMClient answers.",
+    )
+    threshold: float = Field(
+        default=DEFAULT_ROUTE_THRESHOLD,
+        ge=0,
+        le=1,
+        description="The similarity to one of the utterances that an objective must reach.",
+    )
+    fallback: bool = Field(
+        default=False, description="Whether this LLMClient answers the objectives that match no route."
+    )
+
+
+def parse_routes(configs: Sequence[tuple[str, JsonValue]]) -> list[SAMOrchestratorHarnessRoute]:
+    """
+    Return the routes of a ``semantic_router`` Orchestrator's harnesses, and check that they can choose.
+
+    Each needs ``utterances``, or to be the one ``fallback``, and at least one needs ``utterances``. The manifest is
+    checked with it, and so is each run, since a harness may have changed since its manifest was applied.
+
+    :param configs: Each harness's LLMClient's name, and its ``config``.
+    :returns: The routes, in the same order.
+    :raises ValueError: If a config is invalid, or the routes can't choose.
+    """
+    routes: list[SAMOrchestratorHarnessRoute] = []
+    fallbacks: list[str] = []
+    has_utterances = False
+    for name, config in configs:
+        try:
+            route = SAMOrchestratorHarnessRoute.model_validate(config or {})
+        except ValidationError as e:
+            error = e.errors()[0]
+            field = ".".join(str(part) for part in error["loc"])
+            raise ValueError(f"harness '{name}': config.{field}: {error['msg']}.") from e
+        if route.fallback:
+            fallbacks.append(name)
+        if route.utterances:
+            has_utterances = True
+        elif not route.fallback:
+            raise ValueError(
+                f"strategy 'semantic_router' requires config.utterances, example prompts, or config.fallback: true, "
+                f"of harness '{name}'."
+            )
+        routes.append(route)
+    if not has_utterances:
+        raise ValueError("strategy 'semantic_router' requires at least one harness with config.utterances.")
+    if len(fallbacks) > 1:
+        raise ValueError(f"strategy 'semantic_router' permits one fallback harness, not {len(fallbacks)}: {fallbacks}.")
+    return routes
+
 
 # --- Sub-blocks --------------------------------------------------------
 
@@ -47,7 +131,13 @@ class SAMOrchestratorHarnessConfig(BaseModel):
     )
     config: SmarterDictType = Field(
         default_factory=dict,
-        description="Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist).",
+        description=(
+            "Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist). In the "
+            "semantic_router strategy, it is also the LLMClient's route: utterances, a list of example prompts that "
+            "it answers; threshold, the similarity to one of them that an objective must reach, from 0 to 1, "
+            f"{DEFAULT_ROUTE_THRESHOLD} by default; and fallback, true for the one LLMClient that answers the "
+            "objectives that match no route."
+        ),
     )
 
 
@@ -65,9 +155,10 @@ class SAMOrchestratorSpecConfig(BaseModel):
     strategy: OrchestrationStrategy = Field(
         default=OrchestrationStrategy.SEQUENTIAL,
         description=(
-            "How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, voting or "
-            "debate. Supervisor needs a harness with role planner, router one with role router, and voting and "
-            "debate at least two harnesses."
+            "How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, "
+            "semantic_router, voting or debate. Supervisor needs a harness with role planner, router one with role "
+            "router, semantic_router example prompts in each harness's config, and voting and debate at least two "
+            "harnesses."
         ),
     )
     maxIterations: int = Field(default=10, ge=1, description="Upper bound on orchestration loop iterations.")
@@ -101,8 +192,9 @@ class SAMOrchestratorSpecConfig(BaseModel):
         """
         Check that the harnesses suit the strategy.
 
-        ``supervisor`` needs a ``planner`` harness, ``router`` needs a ``router`` harness, and ``debate``
-        and ``voting`` need at least two harnesses.
+        ``supervisor`` needs a ``planner`` harness, ``router`` needs a ``router`` harness, ``semantic_router``
+        needs a route in the ``config`` of every active harness but the summarizer, and ``debate`` and ``voting``
+        need at least two harnesses.
 
         :returns: The config, unchanged.
         :raises ValueError: when the harnesses do not meet the strategy's requirement.
@@ -112,6 +204,13 @@ class SAMOrchestratorSpecConfig(BaseModel):
             raise ValueError("strategy 'supervisor' requires at least one harness with role 'planner'.")
         if self.strategy == OrchestrationStrategy.ROUTER and HarnessRole.ROUTER not in roles:
             raise ValueError("strategy 'router' requires at least one harness with role 'router'.")
+        if self.strategy == OrchestrationStrategy.SEMANTIC_ROUTER:
+            configs = [
+                (harness.llmClientName, harness.config)
+                for harness in self.harnesses
+                if harness.isActive and harness.role != HarnessRole.SUMMARIZER
+            ]
+            parse_routes(configs)
         if self.strategy in (OrchestrationStrategy.DEBATE, OrchestrationStrategy.VOTING) and len(self.harnesses) < 2:
             raise ValueError(f"strategy '{self.strategy.value}' requires at least two harnesses.")
         return self
@@ -128,7 +227,9 @@ class SAMOrchestratorSpec(AbstractSAMSpecBase):
 
 
 __all__ = [
+    "SAMOrchestratorHarnessRoute",
     "SAMOrchestratorSpec",
     "SAMOrchestratorSpecConfig",
     "SAMOrchestratorHarnessConfig",
+    "parse_routes",
 ]

@@ -74,6 +74,9 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/backup.sql",
             "/.git/config",
             "/credentials.json",
+            "/.netrc",
+            "/.pypirc",
+            "/.dev.vars",
             "/secrets.json",
             "/id_rsa",
             "/package-lock.json",
@@ -95,6 +98,17 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/sslvpn/login/login",
             "/userportal/webpages/myaccount/login.jsp",
             "/vpn/index.html",
+            # issue #1307: dumps and archives, credential dotfiles, Spring Boot's actuator, editors' backups.
+            "/backup.zip",
+            "/backup.tar.gz",
+            "/dump.sql",
+            "/database.sql",
+            "/.bash_history",
+            "/.git-credentials",
+            "/.github/copilot-instructions.md",
+            "/.config/gcloud/application_default_credentials.json",
+            "/actuator/heapdump",
+            "/wp-config.php~",
         ]:
             with self.subTest(sensitive=sensitive):
                 req = self.make_request(sensitive)
@@ -380,6 +394,12 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "index.html",
             "readme",
             ".env.local",
+            "dump.sql",
+            "backup.tar.gz",
+            "www.zip",
+            ".bash_history",
+            "history",
+            "wp-config.php~",
         ]
         for sample in samples:
             expected = any(fnmatch.fnmatch(sample, pattern) for pattern in GLOB_MATCHES)
@@ -388,7 +408,17 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
 
     def test_platform_paths_are_not_sensitive(self):
         """The new names match whole segments only: the platform's own paths that resemble them pass."""
-        for path in ("/remote/", "/vpn/", "/docs/php/", "/api/v1/cli/login/", "/login/"):
+        for path in (
+            "/remote/",
+            "/vpn/",
+            "/docs/php/",
+            "/api/v1/cli/login/",
+            "/login/",
+            "/history/",
+            "/credentials/",
+            "/backups/",
+            "/api/v1/prompt/history/prompt/",
+        ):
             with self.subTest(path=path):
                 self.assertFalse(is_sensitive_path(path))
 

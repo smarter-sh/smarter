@@ -4,18 +4,20 @@ import shutil
 import tempfile
 from pathlib import Path
 from typing import Optional
+from unittest.mock import patch
 
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmtool.extension.archive import build_archive
 from smarter.apps.llmtool.extension.installer import ExtensionInstaller
-from smarter.apps.llmtool.extension.loader import load_version
 from smarter.apps.llmtool.models import Extension
 from smarter.apps.secret.models import Secret
 
 EXTENSIONS_DATA = Path(__file__).parent / "data" / "extensions"
-"""The fixture extensions' source directories: echo, broken and incompatible."""
-FIXTURE_SLUGS = ("echo", "broken", "incompatible")
+"""The fixture extensions' source directories: echo, broken, incompatible and spy."""
+FIXTURE_SLUGS = ("echo", "broken", "incompatible", "spy")
+SANDBOXED = "smarter.apps.llmtool.extension.inspection.tools_are_sandboxed"
+"""What decides whether an extension that isn't Official may run."""
 ECHO_SECRET = "echo_extension_test_secret"
 """The Secret that the echo extension's manifests/secret.yaml creates."""
 
@@ -56,8 +58,8 @@ class ExtensionTestMixin(TestAccountMixin):
     """
     Install fixture extensions, and remove everything they create.
 
-    Each test gets a fresh :attr:`installer`. The echo extension's lifecycle hooks record
-    their calls in a list that is cleared before each test: see :meth:`echo_calls`.
+    Each test gets a fresh :attr:`installer`. The fixtures aren't Official, so each test runs as if the platform had
+    the Extension worker, though it runs their code in this process: see :data:`SANDBOXED`.
     """
 
     installer: ExtensionInstaller
@@ -66,6 +68,9 @@ class ExtensionTestMixin(TestAccountMixin):
 
     def setUp(self):
         super().setUp()
+        sandboxed = patch(SANDBOXED, return_value=True)
+        sandboxed.start()
+        self.addCleanup(sandboxed.stop)
         self.installer = ExtensionInstaller(user=self.admin_user)
         self.secrets: list[Secret] = []
 
@@ -73,7 +78,7 @@ class ExtensionTestMixin(TestAccountMixin):
         for extension in Extension.objects.filter(slug__in=FIXTURE_SLUGS):
             try:
                 self.installer.uninstall(extension)
-            # a test may have left an extension whose hooks refuse to uninstall.
+            # a test may have left an extension that can't be uninstalled.
             # pylint: disable=broad-exception-caught
             except Exception:
                 extension.delete()
@@ -85,18 +90,8 @@ class ExtensionTestMixin(TestAccountMixin):
     def install_echo(self, **kwargs) -> Extension:
         """Install the echo extension, version 1.0.0 unless ``version`` is given."""
         extension = self.installer.install(fixture_archive("echo", **kwargs))
-        self.echo_hooks(extension)["CALLS"].clear()
-        self.echo_hooks(extension)["FAIL"].clear()
-        return extension
-
-    def echo_hooks(self, extension: Extension) -> dict:
-        """Return the echo extension's lifecycle module's ``CALLS`` and ``FAIL``."""
         extension.refresh_from_db()
-        loaded = load_version(extension.installed_version)  # type: ignore[arg-type]
-        return {
-            "CALLS": loaded.entry_point("echo.lifecycle:CALLS"),
-            "FAIL": loaded.entry_point("echo.lifecycle:FAIL"),
-        }
+        return extension
 
     def secret(self, name: str, value: str = "a-test-value") -> Secret:
         """Create a Secret, owned by the platform admin as extension secrets are, that is deleted after the test."""
@@ -115,4 +110,11 @@ class ExtensionTestMixin(TestAccountMixin):
         return self.installer.enable(extension)
 
 
-__all__ = ["ECHO_SECRET", "EXTENSIONS_DATA", "ExtensionTestMixin", "fixture_archive", "fixture_source"]
+__all__ = [
+    "ECHO_SECRET",
+    "EXTENSIONS_DATA",
+    "SANDBOXED",
+    "ExtensionTestMixin",
+    "fixture_archive",
+    "fixture_source",
+]

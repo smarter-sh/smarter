@@ -53,6 +53,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     ValidationError,
     field_validator,
     model_validator,
@@ -274,10 +275,24 @@ class ExtensionSmarterTable(BaseModel):
     tools: list[str] = Field(..., min_length=1, description="The tools' entry points, as <module>:<class>.")
     settings: list[ExtensionSettingSpec] = Field(default_factory=list)
     switches: list[ExtensionSwitchSpec] = Field(default_factory=list)
-    lifecycle: Optional[str] = Field(
-        None, description="The entry point, <module>:<class>, of its SmarterExtensionLifecycle hooks."
-    )
     timeout: int = Field(DEFAULT_TIMEOUT, ge=1, le=MAX_TIMEOUT, description="Seconds a tool call may run.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def refuse_lifecycle_hooks(cls, data: JsonValue) -> JsonValue:
+        """
+        Refuse an extension with lifecycle hooks, which Smarter no longer runs: they ran in the app, with its credentials.
+
+        The manifests of versions installed before then were saved with an empty ``lifecycle``, which is dropped.
+        """
+        if not isinstance(data, dict) or "lifecycle" not in data:
+            return data
+        if data["lifecycle"]:
+            raise ValueError(
+                "lifecycle hooks are not supported: declare settings, switches and manifests instead, and remove lifecycle"
+            )
+        remaining = {name: value for name, value in data.items() if name != "lifecycle"}
+        return remaining
 
     @field_validator("slug")
     @classmethod
@@ -315,8 +330,7 @@ class ExtensionSmarterTable(BaseModel):
     @model_validator(mode="after")
     def validate_tools_and_settings(self) -> "ExtensionSmarterTable":
         """Every tool must be in the extension's package, and setting names must be unique."""
-        entries = list(self.tools) + ([self.lifecycle] if self.lifecycle else [])
-        for entry in entries:
+        for entry in self.tools:
             if not TOOL_ENTRY_PATTERN.match(entry):
                 raise ValueError(f"entry point {entry!r} must be <module>:<class>")
             module = entry.split(":", 1)[0]

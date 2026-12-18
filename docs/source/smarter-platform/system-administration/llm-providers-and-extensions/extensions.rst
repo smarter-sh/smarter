@@ -1,19 +1,106 @@
-Managing Extensions
-===================
+.. index:: ! Smarter Extension, ! Extension
 
-Extensions are Python packages that add tools to the LLMs of a Smarter platform. Platform
-superusers install them at run time, from the web console's **Extensions** page, without a
-redeploy, and every account's LLMClients can then list them in their manifests'
-``spec.extensions``. See :doc:`../../../smarter-framework/extensibility` for how Extensions differ from
-Plugins, and :doc:`../../../smarter-framework/smarter-extensions` for how to build one.
+Smarter Extensions
+==================
+
+A Smarter Extension is a Python package that adds tools to your platform's LLMs, much as a plugin adds
+features to a WordPress site. The official *weather* Extension, for example, lets an LLM look up a
+forecast. You install an Extension from the web console while the platform runs, without a redeploy,
+and the platform's LLMClients can then use its tools, by listing it in their manifests'
+``spec.extensions``.
+
+This page is for platform administrators. To write an Extension of your own, see
+:doc:`../../../smarter-framework/smarter-extensions`. To choose between an Extension, a Plugin and an
+MCP server, see :doc:`../../../smarter-framework/extensibility`.
 
 .. warning::
 
-   An Extension's code runs inside the platform, with the same access as Smarter's own code: its
-   database, its Secrets, and its cloud credentials. Smarter does not sandbox it. Install only
-   Extensions whose source you have reviewed, or whose publisher you trust. The registry's trust
-   badges, described below, tell you who published an Extension and whether the Smarter team has
-   vetted them.
+   An Extension is someone else's code, and nothing in Smarter reads that code to decide whether it is
+   malicious. The sandbox described below keeps it away from your platform's credentials, but not from what
+   your users' prompts send to its tools. Install only Extensions whose source you have reviewed, or whose
+   publisher you trust.
+
+Installing an Extension
+-----------------------
+
+You need to be a superuser.
+
+1. In the web console, click **Extensions** in the sidebar's **Tools** section.
+2. Click **Browse the registry**, and find the Extension. Its badge says who published it: see
+   `Trust Badges`_.
+3. Click **Details**, read its documentation, and follow its homepage to its source code. Review the
+   code, unless you trust the publisher.
+4. Click **Install**. The Extension is installed, disabled, and its page opens.
+5. On the **Settings** tab, fill in what it needs, e.g. an API key.
+6. On the **Availability** tab, choose which accounts may use it. Every account may, by default.
+7. Click **Enable**.
+8. Add the Extension's slug to each LLMClient that should use it, and apply the manifest:
+
+   .. code-block:: yaml
+
+       spec:
+         extensions:
+           - weather
+
+To install one that isn't in the registry, see `Uploading an Extension`_. To install from a script, see
+`Management Commands`_.
+
+How Extensions Run
+------------------
+
+When your platform runs the tool worker, an Extension's code runs in a sandbox, a separate worker named
+``smarter-worker-extensions``, and never in the app. To learn what tools an Extension has, Smarter imports it there when you install it, and saves their names,
+descriptions and parameters. Each call that an LLM makes to one of its tools runs there too.
+
+- The worker holds none of the platform's credentials: no database, no Secrets, no LLM provider keys, no
+  cloud role and no Kubernetes token.
+- A call brings only what its tool needs: the LLM's arguments, the Extension's own settings, and the
+  account number, user id and LLMClient name of whoever called it.
+- Each call runs in a new process, which is discarded afterwards, so nothing that one call leaves in memory
+  reaches the next.
+- Its container runs as an ordinary user, with a read-only file system and no Linux capabilities.
+- With smarter-infrastructure's network policies, it can connect to public internet addresses, and not to
+  private ones, such as your VPC.
+- A call that runs too long is abandoned, after 30 seconds unless the Extension sets another limit, of at most
+  5 minutes.
+
+The sandbox doesn't stop a tool from sending what it was given to a public address. A malicious Extension
+could leak the prompts' arguments and its own API keys, though not the platform's.
+
+**The sandbox is part of the tool worker**, which is off by default: ``workerTools.enabled`` in the Helm chart
+turns it on. Without it, only *Official* Extensions, which the Smarter team writes, can be installed, and they run
+in the app. Any other Extension is refused, and one that was installed earlier is no longer offered to LLMs. See
+:doc:`../../../smarter-framework/smarter-on-kubernetes/tool-worker` to turn the worker on.
+
+What Smarter Checks, and What It Doesn't
+----------------------------------------
+
+Smarter checks that you get the Extension that its publisher released, and that it is well-formed:
+
+- **The registry's signature.** The registry's index is signed, and Smarter refuses one that doesn't match the
+  registry's public key.
+- **The archive's sha256.** A download that differs from the signed index by a single byte is refused, so nobody
+  can swap the file after its release was listed.
+- **Who owns a name.** In the Smarter Extension registry, a slug belongs to the publisher that first used it, and a
+  released version can't be changed.
+- **The archive itself.** Smarter refuses one that is too large, that expands to more than 50 MB, or that has links
+  or paths that would write outside its own directory.
+- **The resources that it creates.** An Extension can ship manifests, but only of plugins, connections and Secrets,
+  never of users or accounts. They can use only the Secrets and connections that the Extension itself ships, and
+  can't change a resource that it didn't create.
+- **Its libraries.** An Extension can't install any. Smarter refuses one that needs a library that the platform
+  doesn't have.
+
+None of these checks looks for malicious code. Neither Smarter nor the registry's automation scans an Extension's
+source, and no badge but *Official* means that the Smarter team wrote it. These limit the damage instead:
+
+- Only superusers can install an Extension, and a new one starts disabled.
+- You can limit an Extension to the accounts that you choose.
+- **Disable** withdraws its tools at once, in every pod. If you suspect an Extension, disable it, uninstall it, and
+  change the API keys in its settings, which its code could read.
+
+Managing Extensions
+-------------------
 
 Only superusers can manage Extensions. Account administrators choose which of their LLMClients
 use the Extensions that are available to their account.
@@ -43,7 +130,7 @@ its availability, or who installed each version. The page has two tabs.
   *Community*, or *Unverified* for an uploaded archive.
 - **Source**: the Smarter Extension registry, or an uploaded archive.
 - **Enabled**: whether LLMs are offered its tools. The switch enables or disables it.
-- **Error**: whether the last lifecycle step or load failed. Open the Extension to read the error.
+- **Error**: whether the last install or update failed. Open the Extension to read the error.
 
 Click an Extension's name to open its page. The buttons at the top of the page upload an archive,
 and check the registry for updates.
@@ -73,9 +160,11 @@ and installs it:
 
 1. Smarter checks that the Extension is compatible: its Python version, its Smarter version, and
    that every library it needs is installed on the platform. Extensions cannot install libraries.
-2. It imports the Extension's code, which proves that it loads, before anything is saved.
-3. It saves the version, creates the Extension's waffle switches, applies the SAM resources that
-   it ships, and runs its install hooks.
+2. Smarter checks that the Extension may run on your platform, and that it may create the SAM resources that it
+   ships: see `How Extensions Run`_.
+3. The sandbox imports the Extension's code, which proves that it loads, before anything is saved.
+4. Smarter saves the version, creates the Extension's waffle switches, and applies the SAM resources that
+   it ships.
 
 A new Extension is installed **disabled**, and its page opens: configure its settings, then enable
 it.
@@ -96,7 +185,8 @@ Trust Badges
    * - Official Smarter Extension
      - Published by the Smarter team.
    * - Verified Publisher
-     - Published by an organization or developer that the Smarter team has vetted.
+     - Published by an organization or developer that the Smarter team has vetted. The badge is about the
+       publisher, not a review of each release.
    * - Community
      - Published to the registry by anyone else. Its release was checked by the registry's
        automation, not reviewed by the Smarter team.
@@ -164,7 +254,7 @@ day, and records the newest compatible version of each Extension installed from 
 **Check for updates** on the Extensions page checks immediately.
 
 When an update is available, the Extension's page says so, with an **Update to** button. An update
-runs the new version's upgrade hooks, keeps its settings and its enabled state, applies the SAM
+keeps the Extension's settings and its enabled state, applies the SAM
 resources that the new version ships, and deletes those it no longer ships. If the new version
 needs a setting that isn't configured, the Extension is disabled until it is.
 
@@ -177,8 +267,8 @@ Every version that was installed is kept. The **Versions** tab lists them, each 
 Uninstalling an Extension
 -------------------------
 
-**Uninstall**, at the bottom of the Extension's page, asks you to confirm, then runs its uninstall
-hooks, deletes the SAM resources and waffle switches that it created, its settings and its
+**Uninstall**, at the bottom of the Extension's page, asks you to confirm, then
+deletes the SAM resources and waffle switches that it created, its settings and its
 versions, and removes it from every LLMClient that lists it. The Secrets of its secret settings
 are kept.
 
@@ -186,9 +276,9 @@ When Something Goes Wrong
 -------------------------
 
 - **The install is refused**: the message says why, for example a library the platform doesn't
-  have, or an incompatible Smarter version. Nothing was saved.
+  have, an incompatible Smarter version, or a platform that has no sandbox to run it in. Nothing was saved.
 - **The Extension was installed, but disabled, with an error**: a step after the install failed,
-  for example a SAM resource that it ships, or its install hook. Read the error on its page.
+  for example applying a SAM resource that it ships. Read the error on its page.
 - **A tool call fails**: the LLM is told what went wrong, and the chat goes on. The Extension's
   log messages start with ``smarter_extensions.<slug>``, and are switched on by the
   ``log_extension`` waffle switch.

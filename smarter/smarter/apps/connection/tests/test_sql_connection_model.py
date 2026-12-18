@@ -11,10 +11,13 @@ from smarter.apps.connection.manifest.models.sql_connection.enum import (
 )
 from smarter.apps.connection.models import ConnectionBase, SqlConnection
 from smarter.apps.connection.ssh import SshTunnelError
+from smarter.apps.llmtool.runner import ToolCallResult
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+MODULE = "smarter.apps.connection.models.sql_connection"
 
 
 def sqlite_connection(**kwargs) -> SqlConnection:
@@ -63,22 +66,28 @@ class TestSqlConnectionModel(SmarterTestBase):
                 raise RuntimeError("boom")
         self.assertIsNone(connection._connection)
 
-    def test_test_connection_closes_its_connection(self):
-        """Test that test_connection() closes the connection it opens, and logs a failure to close it."""
-        database = MagicMock()
+    def test_test_connection_uses_the_tool_runner(self):
+        """Test that test_connection() connects where the tool calls run, never from the app's own process."""
         connection = sqlite_connection()
-        with patch.object(SqlConnection, "get_connection", return_value=database):
-            self.assertTrue(connection.test_connection())
-        database.close.assert_called_once()
-        database.close.side_effect = RuntimeError("boom")
         with (
-            patch.object(SqlConnection, "get_connection", return_value=database),
-            patch("smarter.apps.connection.models.sql_connection.logger") as logger,
+            patch(f"{MODULE}.get_tool_runner") as get_tool_runner,
+            patch.object(SqlConnection, "get_connection") as get_connection,
         ):
-            self.assertTrue(connection.test_connection())
-        logger.error.assert_called_once()
-        with patch.object(SqlConnection, "get_connection", return_value=None):
-            self.assertFalse(connection.test_connection())
+            run = get_tool_runner.return_value.run
+            run.return_value = ToolCallResult(value="[]")
+            self.assertTrue(connection.validate())
+            self.assertEqual(run.call_args.args[0].sql, SqlConnection.TEST_QUERY)
+            run.return_value = ToolCallResult(value="syntax error", is_error=True)
+            self.assertTrue(connection.test_connection(), "a database that refuses the query was reached")
+            run.return_value = ToolCallResult(failure="could not connect to the database: refused")
+            self.assertFalse(connection.validate())
+            self.assertFalse(connection.connected)
+        get_connection.assert_not_called()
+
+    def test_test_connection_without_an_ssh_server(self):
+        """Test that a connection that can't be resolved into a call is reported as not connected."""
+        connection = sqlite_connection(authentication_method=DBMSAuthenticationMethods.TCPIP_SSH.value)
+        self.assertFalse(connection.test_connection())
 
     def test_tcpip(self):
         connection = sqlite_connection(authentication_method=DBMSAuthenticationMethods.TCPIP.value)
@@ -199,9 +208,6 @@ class TestSqlConnectionModel(SmarterTestBase):
         ):
             connection.test_proxy()
         self.assertIn("u:proxy-s3cret@", get.call_args.kwargs["proxies"]["http"])
-
-
-MODULE = "smarter.apps.connection.models.sql_connection"
 
 
 class TestSqlConnectionModelFailures(SmarterTestBase):

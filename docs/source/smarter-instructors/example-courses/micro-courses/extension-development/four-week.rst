@@ -49,8 +49,8 @@ By the end of the course, students can:
    definitions.
 3. Design tools' results and error messages for an LLM to read, and treat its arguments as
    untrusted input.
-4. Use settings, secrets, waffle switches, SAM resources and lifecycle hooks to manage what an
-   Extension needs on a platform.
+4. Use settings, secrets, waffle switches and SAM resources to manage what an Extension needs on a
+   platform.
 5. Test tools without the platform, the database or an LLM, and run the tests in CI.
 6. Package, version, release and publish an Extension, and evaluate the risks of installing
    someone else's.
@@ -134,7 +134,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 3
      - Lecture 8
      - **The lifecycle.** Waffle switches and SAM manifests that an Extension creates and its
-       uninstall removes (``resources.py``), the eight hooks (``lifecycle.py``), and the
+       uninstall removes (``resources.py``), how the sandbox lists its tools (``inspection.py``), and the
        installer's order of work. :doc:`/smarter-framework/extensions/lifecycle`.
    * - 3
      - Lecture 9
@@ -251,15 +251,16 @@ conversation that uses both tools.
      - ``validate_extension`` passes; relative imports; nothing done at import time.
      - Validates only after help.
 
-Assignment 3: Settings, a Hook and Tests
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Assignment 3: Settings, a Resource and Tests
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Students add a secret setting and a waffle switch to their Extension, and a lifecycle hook that
-checks something real, such as ``on_enable`` refusing to enable without a working API key. They
-test the tools and the hook with every service mocked.
+Students add a required secret setting and a waffle switch to their Extension, and a SAM manifest of
+a resource that it needs, such as an ApiConnection with its Secret. Then they write a manifest that the
+platform must refuse, such as a User, and explain the attack that the refusal stops. They test the tools
+with every service mocked.
 
 **Turn in:** the updated repository, its ``test_extension`` output, and screenshots of the
-settings form and of the hook refusing to enable.
+settings form, of the resource on the Extension's page, and of the refused install.
 
 .. list-table::
    :header-rows: 1
@@ -273,17 +274,17 @@ settings form and of the hook refusing to enable.
      - 5
      - Typed, described, and the secret never logged or returned.
      - A secret in a log or a result.
-   * - Hook
+   * - Resource
      - 5
-     - A real check, in the right hook, with a clear message.
-     - A hook that does nothing useful.
+     - Needed by a tool or a user, removed by an uninstall, and the attack explained precisely.
+     - A resource that nothing uses, or "it isn't allowed" as the explanation.
    * - Tests
      - 6
-     - Success, invalid arguments, tool errors and the hook, with no network.
+     - Success, invalid arguments, and tool errors, with no network.
      - Only the success.
    * - Verified
      - 4
-     - The hook's refusal shown on the platform, not only in a test.
+     - The refusal shown on the platform, not only in a test.
      - Took the test's word for it.
 
 Assignment 4: A Release Pipeline
@@ -334,7 +335,7 @@ Capstone A: A Published Extension
 ability it lacks, to the standard of the official Extensions.
 
 Students build an Extension around a real service or computation, with at least two tools,
-settings including a secret, a SAM resource or waffle switch, and a lifecycle hook. It is tested
+settings including a secret, and a SAM resource or waffle switch. It is tested
 in CI, released by its workflow, and documented for administrators. They install it from its
 GitHub release on a clean platform, and show LLMClients using it. A capstone that submits its
 Extension to the Smarter registry agrees this with the maintainers in an issue on
@@ -344,7 +345,7 @@ Extension to the Smarter registry agrees this with the maintainers in an issue o
 
 - The Extension's repository, with its workflows, releases and ``CHANGELOG.md``.
 - A conversation in which an LLMClient uses each tool, including one failure it recovers from.
-- A two-page design note on the tools, settings, lifecycle and the trust an administrator must
+- A two-page design note on the tools, settings, resources and the trust an administrator must
   place in it.
 - A six-minute presentation, with questions on the code.
 
@@ -366,7 +367,7 @@ Extension to the Smarter registry agrees this with the maintainers in an issue o
      - 20
      - Input validated as untrusted; every failure returns a useful error; nothing runs at import.
      - Exceptions escape, or the Extension fails to load.
-   * - Settings and lifecycle
+   * - Settings and resources
      - 15
      - Each used for a real need; uninstall leaves nothing behind.
      - Declared but unused, or left behind on uninstall.
