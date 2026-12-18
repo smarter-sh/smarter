@@ -106,6 +106,9 @@ Examples of protected resources include:
 - ``composer.json``
 - any ``*.php``, and WordPress's and Laravel's paths (``wp-admin``, ``livewire``)
 - VPN appliances' login pages (``global-protect``, ``+CSCOE+``, ``dana-na``)
+- database dumps and archives (``*.sql``, ``*.zip``, ``*.tar.gz``), and editors' ``~`` backup copies
+- credentials in dotfiles (``.git-credentials``, ``.bash_history``, gcloud's ``.config``), and Spring
+  Boot's ``actuator``
 
 Probes of a host that Smarter doesn't serve, which
 :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
@@ -396,6 +399,28 @@ SENSITIVE_FILES = frozenset(
         "userportal",
         "remote/login",
         "vpn/index.html",
+        # database dumps and archives left on a server, e.g. /dump.sql, /backup.tar.gz. The platform
+        # serves none: its data exports are presigned object-storage urls (issue #1307).
+        "*.sql",
+        "*.sql.gz",
+        "*.zip",
+        "*.tar",
+        "*.tar.gz",
+        "*.tgz",
+        "*.rar",
+        "*.7z",
+        # editors' backup copies, e.g. /wp-config.php~.
+        "*~",
+        # dotfiles that hold credentials: shell history, git's stored passwords, gcloud's keys, and a
+        # repository's .github folder.
+        ".*_history",
+        ".git-credentials",
+        ".github",
+        ".config",
+        "application_default_credentials.json",
+        # Spring Boot's actuator, whose heapdump holds a process's memory.
+        "actuator",
+        "heapdump",
     }
 )
 
