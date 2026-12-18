@@ -494,6 +494,9 @@ Decisions for the maintainers
    ``smarter.apps.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
    in-cluster endpoint stays in the app.
 2. Email: SES's HTTPS api, closing 587, or 587 to SES only. Decided: SES's HTTPS api, through the proxy,
-   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes.
+   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes. Implemented (#1085):
+   ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses``, which the Helm chart sets, sends with
+   :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`; SMTP stays the default
+   off AWS.
 3. Whether phase 2 ships before phase 3. Decided: it did, because the tool worker contains extensions,
    the larger risk, and doesn't depend on the credential split.

@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 from pydantic import SecretStr
 
 from smarter.apps.infrastructure import receivers
+from smarter.apps.infrastructure.providers.aws.email import SESEmailService
 from smarter.apps.infrastructure.services import (
     EmailAttachment,
     InMemoryEmailService,
@@ -18,7 +19,11 @@ from smarter.apps.infrastructure.services import (
     get_email,
     infrastructure,
 )
-from smarter.apps.infrastructure.services.email import EmailService, masked_recipients
+from smarter.apps.infrastructure.services.email import (
+    EmailService,
+    default_email_service,
+    masked_recipients,
+)
 from smarter.apps.infrastructure.signals import email_failed, email_sent
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
@@ -282,6 +287,20 @@ class TestSMTPEmailService(InfrastructureTestBase):
             email.send_email("Hello", "Hi", "a@example.com")
         logger.error.assert_not_called()
         logger.warning.assert_called_once()
+
+
+class TestDefaultEmailService(InfrastructureTestBase):
+    """Test that smarter_settings.subsystem_email_backend chooses the email service."""
+
+    def test_smtp(self):
+        with patch(f"{MODULE}.smarter_settings", smtp_settings(subsystem_email_backend="smtp")):
+            self.assertIsInstance(default_email_service(), SMTPEmailService)
+
+    def test_ses(self):
+        with patch(f"{MODULE}.smarter_settings", smtp_settings(subsystem_email_backend="ses")):
+            self.assertIsInstance(default_email_service(), SESEmailService)
+            configure_email(None)
+            self.assertIsInstance(get_email(), SESEmailService)
 
 
 class TestAdminBcc(InfrastructureTestBase):

@@ -182,6 +182,16 @@ class TestSettingsValidators(SmarterTestBase):
         # a field that is required has no default, but most do.
         self.assertLess(len(failures), len(field_validators()), failures)
 
+    def test_email_backend(self):
+        """Test that the email backend is smtp or ses, in any case, defaults to smtp, and rejects anything else."""
+        validator = Settings.validate_subsystem_email_backend
+        self.assertEqual(call(validator, " SES ", {}), "ses")
+        self.assertEqual(call(validator, "smtp", {}), "smtp")
+        self.assertEqual(call(validator, "", {}), "smtp")
+        for value in ("sendgrid", 25):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
     def test_database_read_timeout(self):
         """Test that the database read timeout parses seconds, defaults to no timeout, and rejects text."""
         validator = Settings.parse_database_read_timeout
@@ -294,6 +304,23 @@ class TestSettingsMethods(SmarterTestBase):
         ):
             self.assertFalse(settings.ready())
         self.assertEqual(mock_print.call_count, 2)
+
+    def test_email_is_configured(self):
+        """Test that ses needs a From address and a region, and smtp what smtp_is_configured says."""
+        cases = (
+            ({"subsystem_email_backend": "ses", "subsystem_smtp_from_email": "smarter@example.com"}, True),
+            ({"subsystem_email_backend": "ses", "subsystem_smtp_from_email": None}, False),
+            ({"subsystem_email_backend": "smtp", "subsystem_smtp_host": None}, False),
+        )
+        for update, expected in cases:
+            settings = smarter_settings.model_copy(update={"aws_region": "ca-central-1", **update})
+            # model_copy copies the cached properties' values too.
+            cached_values = vars(settings)
+            for name in ("email_is_configured", "smtp_is_configured"):
+                if name in cached_values:
+                    delattr(settings, name)
+            with self.subTest(**update):
+                self.assertEqual(settings.email_is_configured, expected)
 
     def test_ready_needs_neither_smtp_nor_a_root_domain_locally(self):
         """Test that SMTP is never needed, and the default root domain is fine in the local environment."""

@@ -164,6 +164,10 @@ env:
   SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL: ""
 
+  # How email is sent: ses, with AWS SES's HTTPS api and the pod's IAM role (no password, and no port
+  # but 443 through the egress proxy, ADR-038 decision 2, #1085), or smtp, with the SMTP settings below.
+  # The From address is SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL for both, and must be a verified SES identity.
+  SMARTER_SUBSYSTEM_EMAIL_BACKEND: "ses"
   SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SMTP_HOST: "SET-ME-IN-helm/charts/smarter/values.yaml"
   SMARTER_SUBSYSTEM_SMTP_PASSWORD: "SET-ME-IN-helm/charts/smarter/values.yaml"
