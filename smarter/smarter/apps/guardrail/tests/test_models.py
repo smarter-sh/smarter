@@ -70,6 +70,13 @@ class TestGuardrailModels(GuardrailTestBase):
         definitions = Guardrail(stage="definition")
         self.assertTrue(definitions.runs_on("definition"))
         self.assertFalse(definitions.runs_on("input") or definitions.runs_on("output") or definitions.runs_on("tool"))
+        # nor the arguments of the tool calls that it makes.
+        self.assertFalse(everywhere.runs_on("arguments"))
+        self.assertFalse(Guardrail(stage="both").runs_on("arguments"))
+        self.assertFalse(definitions.runs_on("arguments"))
+        arguments = Guardrail(stage="arguments")
+        self.assertTrue(arguments.runs_on("arguments"))
+        self.assertFalse(arguments.runs_on("tool") or arguments.runs_on("definition"))
 
     def test_unique_name_per_user_profile(self):
         """Test that a user may not have two Guardrails with the same name."""

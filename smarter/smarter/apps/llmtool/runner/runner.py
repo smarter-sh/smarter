@@ -20,6 +20,7 @@ the runner itself, e.g. the web search page fetch's robots.txt, must not send it
 that it is serving (:func:`running_in_tool_worker`).
 """
 
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -34,8 +35,9 @@ from smarter.lib import logging
 
 from .encryption import (
     SmarterToolCallEncryptionError,
-    decrypt_for_queue,
-    encrypt_for_queue,
+    decrypt_result,
+    discard_call,
+    seal_call,
 )
 from .models import ToolCall, ToolCallLabel, ToolCallResult
 
@@ -336,11 +338,11 @@ class RemoteToolRunner(ToolRunner):
         label_json = label.model_dump_json() if label is not None else None
         queue = queue_for_kind(call.kind)
         try:
-            call_token = encrypt_for_queue(queue, call.model_dump_json())
+            sealed = seal_call(queue, call.model_dump_json(), math.ceil(timeout))
         except SmarterToolCallEncryptionError as e:
             logger.error("the %s call was not sent: %s", call.kind, e)
             return ToolCallResult(failure=f"the tool call could not be sent: {e}")
-        async_result = queue_run_tool_call(call.kind, call_token, label_json, queue, timeout)
+        async_result = queue_run_tool_call(call.kind, sealed.token, label_json, queue, timeout, sealed.call_id)
         try:
             # the app's request, not a task, usually waits here. A task that makes a tool call, e.g. an
             # orchestration, waits too: the tool worker is another worker, so it can't deadlock.
@@ -361,8 +363,20 @@ class RemoteToolRunner(ToolRunner):
             return ToolCallResult(failure=failure)
         finally:
             async_result.forget()
+            # a call that its worker never claimed can't be run once nobody waits for it.
+            discard_call(queue, sealed)
+        if not payload:
+            # the worker found the call's key gone, e.g. claimed by something else that took the call, or had no key
+            # to encrypt the result with. The worker's log says which.
+            logger.warning(
+                "the tool worker returned no result for the %s call %s: its key was gone when the worker claimed it, "
+                "or the worker could not encrypt the result",
+                call.kind,
+                sealed.call_id,
+            )
+            return ToolCallResult(failure="the tool worker returned no result: the call was claimed already, or failed")
         try:
-            result_json = decrypt_for_queue(queue, payload)
+            result_json = decrypt_result(sealed, payload)
         except SmarterToolCallEncryptionError as e:
             logger.error("the result of the %s call %s could not be read: %s", call.kind, async_result.id, e)
             return ToolCallResult(failure=f"the tool worker's result could not be read: {e}")

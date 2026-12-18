@@ -31,6 +31,7 @@ from smarter.apps.provider.services.text_completion.contracts import GuardrailSt
 from smarter.apps.provider.services.text_completion.lib.thread import content_of
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, tool_message
+from smarter.lib.typing import required
 
 from .base_classes import (
     FakeGuardrailClient,
@@ -262,6 +263,34 @@ class TestGuardrailPipeline(GuardrailTestBase):
             pipeline.run_tool(tool_message("a result")).definition()
         block = self.new_guardrail("test_pipeline_definition_block", stage="definition")
         blocked = GuardrailPipeline([block]).run_definition({"instructions": "Say forbidden things."})
+        self.assertTrue(blocked.blocked)
+
+    def test_arguments_stage(self):
+        """Test that arguments guardrails run on a tool call's arguments, and record their events at that stage."""
+        g = self.new_guardrail(
+            "test_pipeline_arguments_redact",
+            stage="arguments",
+            action="redact",
+            config={"keywords": ["ada@example.com"]},
+        )
+        everywhere = self.new_guardrail("test_pipeline_arguments_not_all", stage="all")
+        pipeline = GuardrailPipeline([g, everywhere])
+        self.assertEqual(pipeline.guardrails_for(GuardrailStage.ARGUMENTS), [g])
+        arguments = {"query": "orders of ada@example.com", "limit": 5, "filters": [{"owner": "ada@example.com"}]}
+        result = pipeline.run_arguments(arguments)
+        self.assertEqual(result.stage, GuardrailStage.ARGUMENTS)
+        self.assertEqual(
+            result.arguments(), {"query": "orders of [REDACTED]", "limit": 5, "filters": [{"owner": "[REDACTED]"}]}
+        )
+        # the caller's arguments are not changed.
+        self.assertEqual(arguments["query"], "orders of ada@example.com")
+        self.assertEqual(required(self.events(g).first(), "event").stage, "arguments")
+        with self.assertRaises(TypeError):
+            result.definition()
+        with self.assertRaises(TypeError):
+            pipeline.run_tool(tool_message("a result")).arguments()
+        block = self.new_guardrail("test_pipeline_arguments_block", stage="arguments")
+        blocked = GuardrailPipeline([block]).run_arguments({"query": "Say forbidden things."})
         self.assertTrue(blocked.blocked)
 
     def test_all_and_both_stages(self):

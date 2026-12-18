@@ -12,6 +12,7 @@ from smarter.apps.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.guardrail.services.strategies.detectors import (
     DETECTORS,
     MAX_MATCHES,
+    VIEW_DETECTORS,
     credit_card_valid,
     detect,
     iban_valid,
@@ -63,8 +64,9 @@ class TestDetectors(SmarterTestBase):
     """Test the built-in detectors."""
 
     def test_every_detector_has_cases(self):
-        """Test that every detector in the enum is implemented and tested."""
-        self.assertEqual(set(DETECTORS), set(SAMGuardrailDetector.all()))
+        """Test that every detector in the enum is implemented and tested: by a pattern, or by reading views."""
+        self.assertEqual(set(DETECTORS) | VIEW_DETECTORS, set(SAMGuardrailDetector.all()))
+        self.assertEqual(set(DETECTORS) & VIEW_DETECTORS, set())
         self.assertEqual(set(CASES), set(DETECTORS))
 
     def test_detectors(self):

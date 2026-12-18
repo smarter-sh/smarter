@@ -245,7 +245,8 @@
             "tool",
             "both",
             "all",
-            "definition"
+            "definition",
+            "arguments"
           ],
           "title": "Stage",
           "type": "string"
@@ -830,7 +831,8 @@
             "tool",
             "both",
             "all",
-            "definition"
+            "definition",
+            "arguments"
           ],
           "title": "Stage",
           "type": "string"
@@ -1103,7 +1105,8 @@
             "tool",
             "both",
             "all",
-            "definition"
+            "definition",
+            "arguments"
           ],
           "title": "Stage",
           "type": "string"

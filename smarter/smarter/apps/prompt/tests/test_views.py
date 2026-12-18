@@ -712,19 +712,18 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
             response = self.client.post(url)
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
-    def test_config_get_when_not_allowed_is_a_warning(self):
-        """Test that a GET while the ALLOW_API_GET switch is inactive is a 405, logged at WARNING, not ERROR."""
+    def test_config_get_when_not_allowed_is_not_a_warning(self):
+        """Test that a GET while the ALLOW_API_GET switch is inactive is a 405, and the view logs no WARNING or ERROR: Django's own WARNING records the 405 (#1275)."""
         module = "smarter.apps.prompt.views.detailviews.prompt_config_view"
         url = self.url("config_by_hashed_id", hashed_id=self.resource.hashed_id)
         with (
             patch(f"{module}.waffle.switch_is_active", return_value=False),
-            self.assertLogs(module, level="WARNING") as logs,
+            self.assertNoLogs(module, level="WARNING"),
+            self.assertLogs("django.request", level="WARNING") as django_logs,
         ):
             response = self.client.get(url)
         self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
-        levels = [record.levelname for record in logs.records]
-        self.assertIn("WARNING", levels)
-        self.assertNotIn("ERROR", levels)
+        self.assertIn("Method Not Allowed", "\n".join(django_logs.output))
 
     def test_config_is_csrf_exempt(self):
         """Test that the config api, which only reads, accepts a POST without a CSRF token."""

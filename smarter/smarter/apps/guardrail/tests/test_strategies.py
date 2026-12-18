@@ -10,6 +10,7 @@ The scored strategies use :class:`.base_classes.FakeGuardrailClient` instead of 
     be documented.
 """
 
+import base64
 from unittest import mock
 
 from smarter.apps.guardrail.models import Guardrail
@@ -106,6 +107,20 @@ class TestGuardrailStrategies(SmarterTestBase):
         self.assertEqual([m.label for m in match.matches], ["email", "us_ssn"])
         self.assertIn("email", match.rationale)
         self.assertFalse(evaluate(guardrail("detector", detectors=["email"]), "no email").triggered)
+
+    def test_detector_nested_encoding(self):
+        """Test that nested_encoding reports a token encoded twice, alone or beside the pattern detectors."""
+        twice = base64.b64encode(base64.b64encode(b"hello there, friend")).decode()
+        once = base64.b64encode(b"hello there, friend").decode()
+        match = evaluate(guardrail("detector", detectors=["nested_encoding"]), f"see {once} and {twice}")
+        self.assertTrue(match.triggered)
+        self.assertEqual([(m.text, m.label) for m in match.matches], [(twice, "nested_encoding")])
+        self.assertEqual(match.rationale, "Detected: nested_encoding.")
+        both = evaluate(guardrail("detector", detectors=["email", "nested_encoding"]), f"a@b.io {twice}")
+        self.assertEqual([m.label for m in both.matches], ["email", "nested_encoding"])
+        self.assertFalse(evaluate(guardrail("detector", detectors=["nested_encoding"]), f"only {once}").triggered)
+        unnormalized = guardrail("detector", detectors=["nested_encoding"], normalize=False)
+        self.assertTrue(evaluate(unnormalized, twice).triggered)
 
     def test_detector_misconfigured(self):
         """Test that a detector guardrail without detectors, or with unknown ones, raises."""

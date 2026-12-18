@@ -105,9 +105,12 @@ class Command(SmarterCommand):
         """
         Return the A record of the platform's load balancer, to copy to the platform's other domains.
 
-        This is the A record of the platform domain, e.g. platform.example.com. The root domain,
-        e.g. example.com, is not necessarily served by the platform: it may be a marketing site
-        behind a CDN. Its A record is used only when the platform domain does not yet have one,
+        This is the A record of the platform domain, e.g. platform.example.com, or, when CloudFront
+        fronts the platform (issue #1301), the record that smarter-infrastructure keeps pointed at
+        the load balancer behind it, origin.platform.example.com
+        (:meth:`~smarter.apps.infrastructure.services.dns.DNSService.get_origin_a_record`). The root
+        domain, e.g. example.com, is not necessarily served by the platform: it may be a marketing
+        site behind a CDN. Its A record is used only when the platform domain does not yet have one,
         e.g. in a new installation.
 
         :return: the A record of the platform's load balancer.
@@ -117,7 +120,7 @@ class Command(SmarterCommand):
         log_prefix = f"{self.log_prefix}.get_load_balancer_a_record()"
         dns = infrastructure.dns
         if dns.get_zone(smarter_settings.root_platform_domain) is not None:
-            a_record = dns.get_environment_a_record(domain=smarter_settings.root_platform_domain)
+            a_record = dns.get_origin_a_record(smarter_settings.root_platform_domain)
             if a_record:
                 return a_record
         logger.warning(

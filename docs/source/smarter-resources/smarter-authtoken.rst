@@ -13,6 +13,11 @@ An API key can be governed on its own, apart from the user who owns it:
 - **Resource scope.** A key can be scoped to one resource, e.g. one Proxy, so that it calls that
   resource and nothing else. Any other request with it is refused, as if it had no key. A key
   without a scope may call the whole API, as its owner may.
+- **Allowed networks.** A key can be limited to a list of networks, as CIDR ranges such as
+  ``203.0.113.0/24`` or ``2001:db8::/32``, e.g. an office, a VPN or the servers of the program
+  that uses it. A request with the key from any other address is refused with ``403 Forbidden``
+  before the key is used. A key without networks may be used from anywhere. See
+  :ref:`api-key-allowed-networks`.
 - **Budgets.** A :doc:`Budget <smarter-budget>` can be attached to any key, scoped or not. Every
   charge that a request with the key incurs, through a Proxy or an LLMClient's chat, is charged
   to the key too, and once the key reaches one of its budget's limits, its requests are refused

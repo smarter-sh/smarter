@@ -6,6 +6,7 @@ from rest_framework.request import Request
 
 from smarter.apps.proxy.authentication import SmarterProxyAuthentication, get_api_key
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.drf.token_authentication import SmarterAddressRefused
 
 from .base_classes import ProxyTestBase
 
@@ -71,6 +72,20 @@ class TestSmarterProxyAuthentication(ProxyTestBase):
         SmarterAuthToken.objects.filter(user=self.staff_user, name__startswith="test_proxy_").update(is_active=False)
         with self.assertRaises(AuthenticationFailed):
             SmarterProxyAuthentication().authenticate(request(HTTP_X_API_KEY=key))
+
+    def test_key_outside_its_networks(self):
+        """A key with allowed networks authenticates from them, and is refused with 403 from anywhere else."""
+        key = self.api_key()
+        SmarterAuthToken.objects.filter(user=self.staff_user, name__startswith="test_proxy_").update(
+            allowed_networks=["8.8.4.0/24"]
+        )
+        user, _ = SmarterProxyAuthentication().authenticate(  # type: ignore[misc]
+            request(HTTP_X_API_KEY=key, REMOTE_ADDR="8.8.4.4")
+        )
+        self.assertEqual(user, self.staff_user)
+        with self.assertRaises(SmarterAddressRefused) as refused:
+            SmarterProxyAuthentication().authenticate(request(HTTP_X_API_KEY=key, REMOTE_ADDR="13.32.0.7"))
+        self.assertEqual(refused.exception.status_code, 403)
 
     def test_authenticate_header(self):
         self.assertIn("Bearer", SmarterProxyAuthentication().authenticate_header(request()))

@@ -409,6 +409,60 @@ class SecuritySettings(BaseModel):
     :raises SmarterConfigurationError: If the value is not a list of strings
     """
 
+    platform_trusted_proxy_depth: int = Field(
+        0,
+        ge=0,
+        description="How many trusted proxies, e.g. a CDN, forward requests to the platform's load balancer. 1 behind CloudFront.",
+        title="Trusted Proxy Depth",
+    )
+    """
+    How many trusted proxies, e.g. a CDN, forward requests to the platform's load balancer.
+
+    The client's address is read from the ``X-Forwarded-For`` header. Traefik discards that header
+    from any sender it doesn't trust, then appends the address that connected to it. So with no
+    proxy in front, the header holds one address, the client's. Behind a CDN that Traefik trusts,
+    e.g. CloudFront, the CDN appends the address it saw, after whatever the client sent itself,
+    and Traefik appends the CDN's. The client's own address is then the second from the right, and
+    everything to its left is whatever the client chose to write.
+
+    :meth:`~smarter.common.mixins.SmarterMiddlewareMixin.get_client_ip` reads the entry this many
+    places left of the rightmost, or the leftmost when the header is shorter, which is a request
+    that didn't come through the proxy. Set it with smarter-infrastructure's ``client_ip_depth``,
+    before the platform's DNS points at the CDN: until then, a 0 here behind CloudFront would read
+    CloudFront's address, and every client of one edge location would share its rate limits.
+
+    :type: int
+    :default: ``0``
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    platform_edge_origin_secrets: Annotated[Optional[SecretStr], HeldBy(*SmarterPodCapabilities.edge_origin)] = Field(
+        None,
+        description=(
+            "The secret that CloudFront sends in the X-Smarter-Edge header. When set, a request for the platform or "
+            "api host without it is refused. Comma-separated: every one is accepted, for a rotation."
+        ),
+        examples=["new-secret,old-secret"],
+        title="Edge Origin Secrets",
+    )
+    """
+    The secret that CloudFront sends to the platform in the ``X-Smarter-Edge`` header (issue #1301).
+
+    When CloudFront and AWS WAF front the platform and api hosts, the load balancer behind them is still
+    on the internet, and serves the deployed chatbots. A client that sent those two host names straight
+    to it would skip the WAF. So CloudFront adds this secret to every request it forwards, and
+    :class:`~smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware` refuses, with a 403,
+    a request from the internet for either host that doesn't carry it. smarter-infrastructure generates
+    the secret, sets it on the distribution, and stores it in the Secret ``smarter-edge-origin``, which
+    the Helm chart reads. None, the default, turns the check off.
+
+    To rotate it, put the new secret first, deploy, then change the distribution's header, then remove
+    the old one.
+
+    :type: Optional[SecretStr]
+    :default: ``None``
+    """
+
     @before_field_validator("platform_internal_ip_prefixes")
     def validate_platform_internal_ip_prefixes(cls, v: Optional[List[str]]) -> List[str]:
         """Validates the `internal_ip_prefixes` field.
