@@ -126,6 +126,40 @@ jobs:
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
 
+      # Every commit's result, as a table on this run's Summary page, and an
+      # error annotation for each commit that failed, which GitHub shows on
+      # the pull request's Checks tab. Both are free GitHub Actions features:
+      # the author sees which commit to fix without reading the whole log.
+      # It runs after TODO 2's check whether that check passed or failed.
+      - name: Summarize each commit message
+        if: ${{ !cancelled() && steps.lint.outcome != 'skipped' }}
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "## Commit messages"
+            echo ""
+            echo "| Result | Commit | First line |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for sha in $(git rev-list --reverse "$FIRST..$LAST"); do
+            short=$(git rev-parse --short "$sha")
+            subject=$(git log -1 --format=%s "$sha")
+            if git log -1 --format=%B "$sha" | npx commitlint > /dev/null 2>&1; then
+              result="✅ passed"
+            else
+              result="❌ failed"
+              # A commit message is text that anyone can write. Escaping %, CR
+              # and LF keeps it from starting a workflow command of its own.
+              safe=${subject//'%'/'%25'}
+              safe=${safe//$'\r'/'%0D'}
+              safe=${safe//$'\n'/'%0A'}
+              echo "::error title=Commit $short is not a Conventional Commit::$safe"
+            fi
+            echo "| $result | $short | ${subject//|/\\|} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
       #------------------------------------------------------------------------
       # TODO 3 (optional): ask an AI to suggest better messages.
       #
@@ -136,9 +170,9 @@ jobs:
       #   - The first step writes a file, prompt.txt, that holds the
       #     instructions for the AI, followed by your pull request's commit
       #     messages.
-      #   - The second step sends prompt.txt to an AI model through GitHub
-      #     Models, which every GitHub account can use for free with the
-      #     token that GitHub gives this workflow. There is no API key to buy.
+      #   - The second step sends prompt.txt to an AI model. It first used
+      #     GitHub Models, which GitHub retired on July 30, 2026; it now calls
+      #     any OpenAI-compatible provider, set up as the step explains.
       #   - Both steps run only when TODO 2 found a bad message.
       #   - The AI's answer is saved as steps.ai.outputs.response, which TODO
       #     4's comment can include.
