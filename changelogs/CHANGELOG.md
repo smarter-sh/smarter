@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.11.3](https://github.com/smarter-sh/smarter/compare/v1.11.2...v1.11.3) (2026-12-18)
+
+### Bug Fixes
+
+* **commitlint:** update only its own pull request comment ([60a599e](https://github.com/smarter-sh/smarter/commit/60a599e34fcdece60a77a2170816c7faaa76b54c))
+
 ## [1.11.2](https://github.com/smarter-sh/smarter/compare/v1.11.1...v1.11.2) (2026-12-18)
 
 ### Bug Fixes
