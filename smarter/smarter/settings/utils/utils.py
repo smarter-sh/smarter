@@ -42,10 +42,18 @@ def log_smtp_configuration(settings: Mapping[str, object]) -> None:
     SMTP settings, by design (ADR-038, ``smarter_settings.sends_email``), so they don't warn: they
     confirm, at INFO, that email is disabled there (issues #1069 and #1117). Called by
     :func:`log_settings_diagnostics`, its log entries are named after the environment's module, as
-    that function's are.
+    that function's are. With ``smarter_settings.subsystem_email_backend`` ``ses`` there is no SMTP
+    server: it logs the SES region instead, or warns that SES lacks a From address or a region (#1085).
 
     :param settings: The environment's settings module's namespace.
     """
+    if smarter_settings.subsystem_email_backend == "ses":
+        if smarter_settings.email_is_configured:
+            logger.debug("Email is sent with AWS SES, in %s", smarter_settings.aws_region, stacklevel=3)
+            return
+        if smarter_settings.sends_email:
+            logger.warning("AWS SES email needs a From address and an AWS region", stacklevel=3)
+        return
     if smarter_settings.smtp_is_configured:
         logger.debug(
             "SMTP server configured: %s:%s (SSL=%s, TLS=%s)",

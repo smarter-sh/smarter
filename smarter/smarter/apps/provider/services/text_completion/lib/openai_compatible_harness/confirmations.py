@@ -16,6 +16,10 @@ that each tool call of the thread keeps its answer.
 The state is the thread itself, which the server stores. No table records a pause, and whoever can
 send the session's next prompt may answer it. The request, decision included, is journaled with
 the prompt.
+
+Before a call can wait, the LLMClient's ``arguments`` Guardrails screen it
+(:meth:`ConfirmationsMixin.screen_tool_call`), so that the user is never asked to allow a call that a
+Guardrail blocks, and sees a redacted call's arguments as they will be sent.
 """
 
 from typing import Optional
@@ -38,6 +42,7 @@ from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    BLOCKED_TOOL_CALL_PLACEHOLDER,
     should_log,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.tool_calls import (
@@ -45,12 +50,16 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     pending_tool_calls,
+    tool_calls_of,
     tool_result_message,
+    with_arguments,
+    with_tool_call,
 )
 from smarter.apps.provider.services.text_completion.utils import get_request_body
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -120,11 +129,67 @@ class ConfirmationsMixin(ToolCallsMixin):
         :returns: True if every call was answered, False if the prompt paused.
         """
         for tool_call in tool_calls:
-            if isinstance(tool_call, ChatCompletionMessageToolCall) and self.waits_for_user(tool_call.function.name):
-                self.pause_for_confirmation(tool_call)
-                return False
+            if isinstance(tool_call, ChatCompletionMessageToolCall):
+                screened = self.screen_tool_call(tool_call)
+                if screened is None:
+                    # a guardrail blocked it, and the LLM was told so.
+                    continue
+                tool_call = screened
+                if self.waits_for_user(tool_call.function.name):
+                    self.pause_for_confirmation(tool_call)
+                    return False
             self.process_tool_call(tool_call)
         return True
+
+    def screen_tool_call(self, tool_call: ChatCompletionMessageToolCall) -> Optional[ChatCompletionMessageToolCall]:
+        """
+        Run the arguments Guardrails on a tool call, before it can wait for the user or run.
+
+        A blocked call is answered with :data:`~.const.BLOCKED_TOOL_CALL_PLACEHOLDER`, so that the LLM can carry on
+        without it, as it does when the user declines a call. A redacted call replaces the original in the thread,
+        so that its confirmation, its run and the conversation's history all carry the redacted arguments. Arguments
+        that are not a JSON object are left as they are, for :meth:`process_tool_call`.
+
+        :param tool_call: The call that the LLM made.
+        :returns: The call to run, which may be redacted, or None if a Guardrail blocked it.
+        """
+        try:
+            arguments = json.loads(tool_call.function.arguments or "{}")
+        except json.JSONDecodeError:
+            return tool_call
+        if not isinstance(arguments, dict):
+            return tool_call
+        function_name = tool_call.function.name
+        tool_name = self.tool_display_name(function_name)
+        screened = self.handle_arguments_guardrails(tool_name, arguments)
+        if screened is None:
+            # what the LLM would read was not what the user asked for, so it is not cached.
+            self.prompt_cacheable = False
+            self.append_message(
+                tool_result_message(BLOCKED_TOOL_CALL_PLACEHOLDER, tool_call_id=tool_call.id, name=function_name)
+            )
+            return None
+        if screened is arguments:
+            return tool_call
+        self.prompt_cacheable = False
+        redacted = with_arguments(tool_call, json.dumps(screened))
+        self.replace_tool_call(redacted)
+        return redacted
+
+    def replace_tool_call(self, tool_call: ChatCompletionMessageToolCall) -> None:
+        """
+        Replace a tool call, by its id, in the thread's last assistant message that makes it.
+
+        :param tool_call: The new call.
+        """
+        messages = self.messages
+        if not isinstance(messages, list):
+            return
+        for i in range(len(messages) - 1, -1, -1):
+            for existing in tool_calls_of(messages[i]):
+                if existing[OpenAIMessageKeys.TOOL_CALL_ID_KEY] == tool_call.id:
+                    messages[i] = with_tool_call(messages[i], tool_call)
+                    return
 
     def pause_for_confirmation(self, tool_call: ChatCompletionMessageToolCall) -> None:
         """

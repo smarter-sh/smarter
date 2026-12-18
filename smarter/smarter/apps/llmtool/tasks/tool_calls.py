@@ -87,15 +87,17 @@ def describe_tool_call_label(label_json: Optional[str]) -> str:
     ignore_result=False,
     acks_late=False,
 )
-def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None) -> str:
+def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None, call_id: Optional[str] = None) -> str:
     """
     Run one resolved LLM tool call, in the tool worker, ``smarter-worker-tools``, and return its result.
 
     :class:`~smarter.apps.llmtool.runner.runner.RemoteToolRunner` sends it, and waits for its result
-    (ADR-038). The call arrives encrypted with its queue's keys, is decrypted and rebuilt from its JSON with its
-    kind's model, run in this process by its kind's executor, and its
-    :class:`~smarter.apps.llmtool.runner.models.ToolCallResult` returned as JSON, encrypted the same way, so that
-    Redis holds neither in the clear (:mod:`smarter.apps.llmtool.runner.encryption`, issue #1293).
+    (ADR-038). The call arrives encrypted with a key of its own, which the task claims from Redis once, with its
+    queue's keys (issue #1304). It is decrypted and rebuilt from its JSON with its kind's model, run in this process
+    by its kind's executor, and its :class:`~smarter.apps.llmtool.runner.models.ToolCallResult` returned as JSON,
+    encrypted with the call's key, so that Redis holds neither in the clear, and only the app reads the result
+    (:mod:`smarter.apps.llmtool.runner.encryption`, issue #1293). A call whose key is gone, because something else
+    claimed it, is logged as a WARNING, and answered with an empty string: there is no key to encrypt a result with.
 
     It never retries: a tool call can change something, and must not run twice. It never raises, and logs
     neither the call, which holds credentials, nor its result; nor does Celery, in the tool worker
@@ -107,8 +109,9 @@ def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None) 
     :param call_token: The resolved call, as JSON, encrypted with its queue's keys.
     :param label_json: The call's :class:`~smarter.apps.llmtool.runner.models.ToolCallLabel`, as JSON, or
         None for a call that the app didn't label.
-    :returns: The result, as JSON, encrypted with the queue's keys, or an empty string if it can't be encrypted,
-        which the app reports as a result it couldn't read.
+    :param call_id: The call's id, under which its key waits in Redis.
+    :returns: The result, as JSON, encrypted with the call's key, or an empty string if the call's key can't be
+        claimed, which the app reports as a call that returned no result.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.llmtool.runner import (
@@ -120,24 +123,48 @@ def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None) 
     )
     from smarter.apps.llmtool.runner.encryption import (
         SmarterToolCallEncryptionError,
-        decrypt_for_queue,
+        SmarterToolCallKeyClaimedError,
+        claim_call,
+        encrypt_result,
     )
 
     started = time.monotonic()
     # each worker without a database runs its own queue's kind of call: the tool worker every kind but an
     # Extension's, the Extension worker only Extensions' (issue #1077). Another kind on its queue wasn't sent
-    # by the app.
+    # by the app, and its key, under the other queue, is not this worker's to claim.
     if smarter_settings.database_unavailable and not kind_runs_in_this_worker(kind):
+        # the app answers it as a call that returned nothing, so the reason is logged here.
+        tool_worker_logger.warning("this worker doesn't run %s calls: the call %s was refused", kind, call_id)
         result = ToolCallResult(failure=f"this worker doesn't run {kind} calls")
         log_tool_call(kind, label_json, result, started)
-        return encrypted_result(kind, result)
+        return ""
     queue = arrival_queue(kind)
     try:
-        call_json = decrypt_for_queue(queue, call_token)
+        call_json, cipher = claim_call(queue, call_id or "", call_token)
+    except SmarterToolCallKeyClaimedError:
+        # nobody else should ever claim a call's key: if something did, it may have taken the call.
+        tool_worker_logger.warning(
+            "the key of the %s call %s was gone when this worker claimed it: something else claimed it, or it expired",
+            kind,
+            call_id,
+        )
+        result = ToolCallResult(failure=f"the key of the {kind} call was gone")
+        log_tool_call(kind, label_json, result, started)
+        return ""
     except SmarterToolCallEncryptionError as e:
         result = ToolCallResult(failure=f"the tool worker could not decrypt the {kind} call: {e}")
         log_tool_call(kind, label_json, result, started)
-        return encrypted_result(kind, result)
+        return ""
+    # Redis can fail too, e.g. while it restarts: reported by the error's type, as an executor's failure is.
+    # pylint: disable=broad-exception-caught
+    except Exception as e:
+        # the app answers it as a call that returned nothing, so the reason is logged here, by the error's type.
+        tool_worker_logger.warning(
+            "the key of the %s call %s could not be claimed: %s", kind, call_id, type(e).__name__
+        )
+        result = ToolCallResult(failure=f"the tool worker could not claim the {kind} call's key: {type(e).__name__}")
+        log_tool_call(kind, label_json, result, started)
+        return ""
     try:
         model = call_model_for(kind)
         call = model.model_validate_json(call_json)
@@ -146,7 +173,7 @@ def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None) 
     except Exception as e:
         result = ToolCallResult(failure=f"the tool worker could not read the {kind} call: {type(e).__name__}")
         log_tool_call(kind, label_json, result, started)
-        return encrypted_result(kind, result)
+        return encrypt_result(cipher, result.model_dump_json())
     try:
         with running_in_tool_worker():
             result = InProcessToolRunner().run(call)
@@ -157,16 +184,15 @@ def run_tool_call(kind: str, call_token: str, label_json: Optional[str] = None) 
     except Exception as e:
         result = ToolCallResult(failure=f"the tool worker could not run the {kind} call: {type(e).__name__}")
     log_tool_call(kind, label_json, result, started)
-    return encrypted_result(kind, result)
+    return encrypt_result(cipher, result.model_dump_json())
 
 
 def arrival_queue(kind: str) -> str:
     """
-    Return the queue that a tool call arrived on, whose keys encrypt it and its result.
+    Return the queue that a tool call arrived on, whose keys open the call's own key, and which names that key.
 
-    In a worker without a database, its own queue: a call of the other worker's kind, which it refuses, is
-    answered with the keys that it holds. Elsewhere, e.g. a task that runs eagerly in a test, the kind's queue,
-    which the app sent it to.
+    In a worker without a database, its own queue. Elsewhere, e.g. a task that runs eagerly in a test, the kind's
+    queue, which the app sent it to.
 
     :param kind: The call's ``kind``.
     :returns: The queue's name.
@@ -178,31 +204,6 @@ def arrival_queue(kind: str) -> str:
         return smarter_settings.tool_worker_queue
     queue = queue_for_kind(kind)
     return queue
-
-
-def encrypted_result(kind: str, result: "ToolCallResult") -> str:
-    """
-    Return a tool call's result as JSON, encrypted with the keys of the queue it arrived on, as the app reads it.
-
-    :param kind: The call's ``kind``.
-    :param result: The result.
-    :returns: The encrypted result, or an empty string if this worker has no key to encrypt it with, which the
-        app reports as a result that it couldn't read. Never the result in the clear: it can hold what the tool
-        returned, e.g. a customer's data.
-    """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.llmtool.runner.encryption import (
-        SmarterToolCallEncryptionError,
-        encrypt_for_queue,
-    )
-
-    queue = arrival_queue(kind)
-    try:
-        token = encrypt_for_queue(queue, result.model_dump_json())
-    except SmarterToolCallEncryptionError as e:
-        tool_worker_logger.error("the result of a %s call could not be encrypted: %s", kind, e)
-        return ""
-    return token
 
 
 def log_tool_call(kind: str, label_json: Optional[str], result: "ToolCallResult", started: float) -> None:

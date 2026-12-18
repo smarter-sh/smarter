@@ -6,7 +6,8 @@ sent to the LLM (:meth:`~GuardrailPipeline.run_pre`), and on the LLM's reply bef
 returned to the user (:meth:`~GuardrailPipeline.run_post`), and folds their outcomes into a
 single :class:`~smarter.apps.provider.services.text_completion.contracts.PipelineResult`. It runs them on
 each tool's result, too, before the result is added to the conversation (:meth:`~GuardrailPipeline.run_tool`), and
-on what an MCP server says about its tools before the LLM is offered them (:meth:`~GuardrailPipeline.run_definition`).
+on what an MCP server says about its tools before the LLM is offered them (:meth:`~GuardrailPipeline.run_definition`),
+and on the arguments of each tool call before it runs (:meth:`~GuardrailPipeline.run_arguments`).
 
 .. code-block:: python
 
@@ -220,6 +221,16 @@ class GuardrailPipeline:
         """
         payload = copy.deepcopy(definition)
         return self._run(payload=payload, stage=GuardrailStage.DEFINITION, request_uid=request_uid)
+
+    def run_arguments(self, arguments: SmarterDictType, *, request_uid: Optional[str] = None) -> PipelineResult:
+        """
+        Run the arguments guardrails on the arguments that the LLM chose for a tool call, before it runs.
+
+        :param arguments: The call's arguments, as JSON.
+        :returns: The result. Use its :meth:`~PipelineResult.arguments`, which may be redacted.
+        """
+        payload = copy.deepcopy(arguments)
+        return self._run(payload=payload, stage=GuardrailStage.ARGUMENTS, request_uid=request_uid)
 
     def _record(self, **kwargs):
         """Record an event, unless this is a dry run."""

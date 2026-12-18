@@ -41,6 +41,7 @@ class GuardrailStage(models.TextChoices):
     BOTH = "both", "Input & Output"
     ALL = "all", "Input, Output & Tool"
     DEFINITION = "definition", "Definition (an MCP server's tools and instructions)"
+    ARGUMENTS = "arguments", "Arguments (a tool call's arguments)"
 
 
 class GuardrailCategory(models.TextChoices):
@@ -183,18 +184,20 @@ class Guardrail(MetaDataWithOwnershipModel):
         """
         Return whether the guardrail runs on a stage.
 
-        ``all`` covers what the LLM reads in a conversation, not the definitions of the tools that it is offered: a
-        guardrail screens those only if its stage is ``definition``. A guardrail written for messages, e.g. one that
-        redacts PII, would otherwise rewrite tool descriptions, and an LLM judge would be called for each of them.
+        ``all`` covers what the LLM reads in a conversation: input, output and tool. It doesn't cover the definitions
+        of the tools that the LLM is offered, nor the arguments of the tool calls that it makes: a guardrail screens
+        those only if its stage is ``definition`` or ``arguments``. A guardrail written for messages, e.g. one that
+        redacts PII, would otherwise start rewriting tool descriptions and tool calls without its owner choosing to,
+        and an LLM judge would be called for each of them.
 
-        :param stage: input, output, tool or definition.
-        :returns: True if the guardrail's stage is ``stage``, or ``all`` and ``stage`` isn't definition, or ``both``
-            and ``stage`` is input or output.
+        :param stage: input, output, tool, definition or arguments.
+        :returns: True if the guardrail's stage is ``stage``, or ``all`` and ``stage`` is input, output or tool, or
+            ``both`` and ``stage`` is input or output.
         """
         if self.stage == stage:
             return True
-        is_definition = stage == GuardrailStage.DEFINITION
-        if self.stage == GuardrailStage.ALL and not is_definition:
+        is_conversation = stage in (GuardrailStage.INPUT, GuardrailStage.OUTPUT, GuardrailStage.TOOL)
+        if self.stage == GuardrailStage.ALL and is_conversation:
             return True
         is_message = stage in (GuardrailStage.INPUT, GuardrailStage.OUTPUT)
         if self.stage == GuardrailStage.BOTH and is_message:

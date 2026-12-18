@@ -97,13 +97,11 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
         Notes
         -----
-        - In AWS CLB → Kubernetes Nginx setups, the client IP flow is:
-          Client → CLB → Nginx Ingress → Django.
-          - CLB adds ``X-Forwarded-For`` with the original client IP.
-          - Nginx may add ``X-Real-IP`` or modify ``X-Forwarded-For``.
-          - Django sees ``REMOTE_ADDR`` as the Nginx IP (not the client IP).
+        - On Kubernetes the path is client → (a CDN) → AWS Network Load Balancer → Traefik →
+          Django. The load balancer passes the client's address to Traefik with proxy protocol,
+          and Traefik writes ``X-Forwarded-For``, which :meth:`forwarded_client_ip` reads.
+        - Django sees ``REMOTE_ADDR`` as Traefik's address, not the client's.
         - If using Cloudflare, it adds the ``CF-Connecting-IP`` header.
-        - Always validate IPs to avoid trusting spoofed headers.
 
         :param request: The Django request object.
         :type request: HttpRequest
@@ -111,14 +109,9 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         :rtype: Optional[str]
         """
 
-        # First check X-Forwarded-For (most reliable for CLB)
-        # set by Nginx ingress controller and Traefik.
-        # Contains the original client IP and any proxy IPs.
         forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
         if forwarded_for:
-            # X-Forwarded-For format: "client_ip, proxy1_ip, proxy2_ip"
-            # The leftmost IP is the original client IP
-            client_ip = forwarded_for.split(",")[0].strip()
+            client_ip = self.forwarded_client_ip(forwarded_for)
             # Validate it's not a private IP (load balancer/proxy IP)
             if not self._is_private_ip(client_ip):
                 logger.debug(
@@ -171,6 +164,55 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
                 ip_headers,
             )
         return None
+
+    def forwarded_client_ip(self, forwarded_for: str) -> str:
+        """
+        Return the client's address from an ``X-Forwarded-For`` header, as Traefik passes it on.
+
+        Traefik discards the header from senders it doesn't trust, and appends the address that
+        connected to it, so only the entries that a trusted proxy wrote can be believed, counted
+        from the right. The leftmost entry is whatever the client wrote, whenever a proxy is in
+        front. Private addresses at the right end are the platform's own hops, and are skipped.
+        :attr:`~smarter.common.conf.SmarterSettings.platform_trusted_proxy_depth` says how many
+        public proxies, e.g. CloudFront, come before them: the client's address is that many
+        entries further left.
+
+        :param forwarded_for: The header's value, e.g. ``"203.0.113.9, 198.51.100.7"``.
+        :returns: The client's address. When the header has no more entries than there are proxies,
+            the request didn't come through them, and its first entry is the client's.
+        """
+        entries = []
+        for entry in forwarded_for.split(","):
+            entries.append(entry.strip())
+        while len(entries) > 1 and self._is_private_ip(entries[-1]):
+            entries.pop()
+        depth = smarter_settings.platform_trusted_proxy_depth
+        if len(entries) <= depth:
+            return entries[0]
+        position = len(entries) - 1 - depth
+        client_ip = entries[position]
+        return client_ip
+
+    def trusted_client_ip(self, request: HttpRequest) -> Optional[str]:
+        """
+        Return the request's client address from what the platform's own proxies wrote, for an address allowlist.
+
+        Unlike :meth:`get_client_ip`, which serves the rate limits, it reads no header that a client can set
+        itself (``X-Real-IP``, ``CF-Connecting-IP``), and it keeps private addresses, so that an allowlist may name
+        a VPN's or an office's private range: the ``X-Forwarded-For`` entry that :meth:`forwarded_client_ip`
+        chooses at the trusted proxies' depth, or else ``REMOTE_ADDR``, the address that connected.
+
+        :param request: The request.
+        :returns: The address, or None if the request has neither.
+        """
+        forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
+        if forwarded_for:
+            client_ip = self.forwarded_client_ip(forwarded_for)
+            return client_ip
+        remote_addr = request.META.get("REMOTE_ADDR")
+        if not remote_addr:
+            return None
+        return remote_addr
 
     def _is_private_ip(self, ip):
         """Check if IP is in private/internal ranges."""
@@ -228,6 +270,56 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         return False
 
 
+class ClientAddress(SmarterMiddlewareMixin):
+    """
+    Finds a request's client address, as the platform's middleware does, outside of a middleware.
+
+    :class:`SmarterMiddlewareMixin` knows which headers carry the client's address behind the platform's
+    proxies. It is a middleware, so its constructor needs a ``get_response`` callable, which is never called here.
+    """
+
+    def __init__(self):
+        """Create the helper, with a ``get_response`` that is never called."""
+        super().__init__(get_response=lambda request: None)
+
+
+_client_address: Optional[ClientAddress] = None
+"""The one :class:`ClientAddress` of the process, created on first use."""
+
+
+def client_address() -> ClientAddress:
+    """Return the process's one :class:`ClientAddress`, creating it on the first call."""
+    global _client_address  # pylint: disable=global-statement
+    if _client_address is None:
+        _client_address = ClientAddress()
+    return _client_address
+
+
+def client_ip(request: HttpRequest) -> Optional[str]:
+    """
+    Return the public IP address of a request's client, for the rate limits: :meth:`SmarterMiddlewareMixin.get_client_ip`.
+
+    :param request: The request.
+    :returns: The address, or None if it cannot be determined.
+    """
+    address = client_address().get_client_ip(request)
+    return address
+
+
+def trusted_client_ip(request: HttpRequest) -> Optional[str]:
+    """
+    Return a request's client address for an address allowlist: :meth:`SmarterMiddlewareMixin.trusted_client_ip`.
+
+    :param request: The request.
+    :returns: The address, or None if the request has none.
+    """
+    address = client_address().trusted_client_ip(request)
+    return address
+
+
 __all__ = [
+    "ClientAddress",
     "SmarterMiddlewareMixin",
+    "client_ip",
+    "trusted_client_ip",
 ]

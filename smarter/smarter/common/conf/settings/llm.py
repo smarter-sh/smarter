@@ -8,10 +8,12 @@ from pydantic import BaseModel, Field
 from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.util import (
     before_field_validator,
+    comma_separated,
     field_default,
     parse_int_setting,
 )
 from smarter.common.exceptions import SmarterConfigurationError
+from smarter.common.utils.networks import normalized_networks
 
 
 class LLMSettings(BaseModel):
@@ -238,6 +240,47 @@ class LLMSettings(BaseModel):
     :default: ``120``
     :raises SmarterConfigurationError: If the value is not a non-negative integer.
     """
+
+    app_mcpserver_operations_allowed_cidrs: list[str] = Field(
+        [],
+        description="The networks, as CIDR ranges separated by commas, from which an api key may call the MCPServer's staff-only operations endpoint. Empty for anywhere.",
+        examples=[["203.0.113.0/24", "2001:db8::/32"]],
+        title="MCP Server Operations Allowed Networks",
+    )
+    """
+    The networks, as CIDR ranges, from which an api key may call the MCPServer's staff-only operations endpoint.
+
+    ``/api/v1/mcp/smarter-operations/`` reads the platform's logs and runs its operations tools, so an installation
+    can keep it reachable only from its VPN or its office: a request with an api key from any other address is
+    answered ``403 Forbidden`` before the key is checked. Requests that the platform signs itself, for the staff
+    user who is chatting with an LLMClient, aren't limited: their signature proves where they come from. The
+    address is the one that the platform's own proxies report, never one that the client wrote (issue #1303).
+    Each key may also have :attr:`~smarter.lib.drf.models.SmarterAuthToken.allowed_networks` of its own. Empty,
+    the default, for anywhere.
+    :type: list[str]
+    :default: ``[]``
+    :raises SmarterConfigurationError: If a value isn't a CIDR range or an address.
+    """
+
+    @before_field_validator("app_mcpserver_operations_allowed_cidrs")
+    def parse_app_mcpserver_operations_allowed_cidrs(cls, v: Optional[Union[str, list[str]]]) -> list[str]:
+        """
+        Validate the operations endpoint's networks: CIDR ranges, as a list or separated by commas.
+
+        :param v: The value.
+        :returns: The networks, in their canonical form.
+        :raises SmarterConfigurationError: If a value isn't a CIDR range or an address.
+        """
+        if v in THE_EMPTY_SET:
+            return []
+        values = comma_separated(v)
+        if not isinstance(values, list):
+            raise SmarterConfigurationError(f"app_mcpserver_operations_allowed_cidrs is not a list: {type(values)}")
+        try:
+            networks = normalized_networks(values)
+        except ValueError as e:
+            raise SmarterConfigurationError(f"app_mcpserver_operations_allowed_cidrs: {e}") from e
+        return networks
 
     @before_field_validator("app_mcpserver_rate_limit")
     def parse_app_mcpserver_rate_limit(cls, v: Optional[Union[int, str]]) -> int:

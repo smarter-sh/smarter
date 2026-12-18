@@ -213,6 +213,7 @@
         "SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL": { "type": "string" },
         "SMARTER_SUBSYSTEM_SLACK_APP_TOKEN": { "type": "string" },
         "SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN": { "type": "string" },
+        "SMARTER_SUBSYSTEM_EMAIL_BACKEND": { "type": "string", "enum": ["smtp", "ses"] },
         "SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL": { "type": "string" },
         "SMARTER_SUBSYSTEM_SMTP_HOST": { "type": "string" },
         "SMARTER_SUBSYSTEM_SMTP_PASSWORD": { "type": "string" },

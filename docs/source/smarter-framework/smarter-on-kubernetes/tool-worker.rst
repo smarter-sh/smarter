@@ -39,9 +39,9 @@ apart, in the Extension worker, ``smarter-worker-extensions`` (issue #1077):
 Otherwise it is the tool worker: the same image, no database, its own Secret (``smarter-env-extensions``),
 the ServiceAccount ``smarter-tools`` without a token or an IAM role, and pods in the application-group
 ``smarter-tools``, so that the same network policies apply. The chart deploys it with the tool worker,
-sized by ``workerTools.extensions``. One thing remains within its reach: the other Extensions' calls
-waiting on its own queue, which it holds the key to. It can read the results of tool calls too, but
-they are encrypted with the tools queue's key, which it doesn't have.
+sized by ``workerTools.extensions``. The other Extensions' calls waiting on its own queue are each
+sealed with a key of their own, which its Redis user can only claim once, so taking one breaks that
+call, and the log shows it. Results are encrypted with their call's key, which it doesn't have.
 
 What the Chart Deploys
 ----------------------
@@ -161,11 +161,15 @@ What Changes for Tool Calls
   the tool worker doesn't answer, the app logs a warning with the same label.
 - **Credentials in Redis.** A call's arguments, with its credentials, wait in Redis until the tool
   worker takes the task. Its result waits until the app reads it, then is deleted. Both are encrypted
-  (issue #1293). The app encrypts each call with a Fernet key of its queue's, and the worker encrypts
-  the result with the same key. In Redis, a message shows only the task's name, the kind of call and
-  its label. The tools queue and the Extensions queue have different keys, so neither worker can read
-  the other's calls or results. Each worker can still read the other calls waiting on its own queue,
-  since it holds that queue's key; issue #1077 keeps Extensions' calls off the tools queue.
+  (issues #1293, #1304). The app encrypts each call with a Fernet key of its own, and stores that
+  key in Redis, under ``tool_call_key:<queue>:<call id>``, encrypted with a Fernet key of its queue's,
+  for as long as it waits for the call. The worker claims the key with ``GETDEL``, which removes it, and
+  encrypts the result with it. In Redis, a message shows only the task's name, the kind of call, its
+  label and its id. The tools queue and the Extensions queue have different keys, so neither worker
+  can read the other's calls or results. Each worker's Redis user may only ``GETDEL`` its own queue's
+  call keys, not read or list them, so code in a worker that claims another call's key breaks that
+  call: its worker finds the key gone, answers with no result, and logs a WARNING with the call's id,
+  as the app does.
 - **Rotating a key.** A call lives in Redis for seconds, so a new key fails only the calls in flight
   while the pods restart. To lose none, put the new key first in the setting, then a comma and the
   old key: the first key encrypts, and every key decrypts. Remove the old key at the next deploy.

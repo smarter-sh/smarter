@@ -3,8 +3,9 @@
 import os
 from typing import ClassVar
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
+from smarter.common.utils.networks import normalized_networks
 from smarter.lib.drf.manifest.models.auth_token.const import MANIFEST_KIND
 from smarter.lib.manifest.models import AbstractSAMSpecBase
 
@@ -25,6 +26,28 @@ class SAMSmarterAuthTokenSpecConfig(AbstractSAMSpecBase):
         ...,
         description=f"{class_identifier}.username[str]. The Smarter username to which this {MANIFEST_KIND} is attached.",
     )
+    allowedNetworks: list[str] = Field(
+        default_factory=list,
+        description=(
+            f"{class_identifier}.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as "
+            "203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address "
+            "is refused with 403. Empty for anywhere."
+        ),
+        examples=[["203.0.113.0/24", "2001:db8::/32"]],
+    )
+
+    @field_validator("allowedNetworks")
+    @classmethod
+    def validate_allowed_networks(cls, v: list[str]) -> list[str]:
+        """
+        Check that each of ``allowedNetworks`` is a CIDR range or an address, and write it in its canonical form.
+
+        :param v: The networks.
+        :returns: The networks, e.g. ``203.0.113.0/24`` for ``203.0.113.7/24``.
+        :raises ValueError: If one isn't a CIDR range or an address.
+        """
+        networks = normalized_networks(v)
+        return networks
 
 
 class SAMSmarterAuthTokenSpec(AbstractSAMSpecBase):

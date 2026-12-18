@@ -57,6 +57,8 @@ class TestLLMToolQueue(TestLLMToolQueuedTasksMixin, QueueConventionTests):
     def test_queue_run_tool_call_sends_at_once_and_returns_the_result(self):
         """The call goes to the kind's queue, expires with the caller's timeout, and its result is returned."""
         apply_async = self.llmtool_tasks["run_tool_call"].apply_async
-        result = queue.queue_run_tool_call("http", '{"kind": "http"}', None, "tools_queue", 12.5)
+        result = queue.queue_run_tool_call("http", '{"kind": "http"}', None, "tools_queue", 12.5, "call-id")
         self.assertIs(result, apply_async.return_value)
-        apply_async.assert_called_once_with(args=("http", '{"kind": "http"}', None), queue="tools_queue", expires=12.5)
+        apply_async.assert_called_once_with(
+            args=("http", '{"kind": "http"}', None, "call-id"), queue="tools_queue", expires=12.5
+        )

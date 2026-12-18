@@ -367,8 +367,11 @@ Phase 2, the tool worker (smarter, Helm chart)
    the other pods, the EKS api or the instance metadata service.
 
    The call's arguments, with its credentials, wait in Redis until the worker takes the task. So the
-   app encrypts each call, and the worker encrypts its result, with a Fernet key of the queue's
-   (issue #1293). The tools queue and the Extensions queue each have their own key,
+   app encrypts each call with a Fernet key of its own, and stores that key in Redis, encrypted with a
+   Fernet key of the queue's, for as long as the app waits (issues #1293, #1304). The task carries only
+   the encrypted call and its id. The worker claims the call's key with ``GETDEL``, which removes it,
+   and encrypts the call's result with it, so that only the app, which kept the key, reads the result.
+   The tools queue and the Extensions queue each have their own key,
    ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS`` and ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``.
    The app and the platform's workers hold both. Each restricted worker holds only its own, and refuses to
    start without it. A copy of Redis's data, or a pod that can read Redis but holds neither key, sees
@@ -379,13 +382,19 @@ Phase 2, the tool worker (smarter, Helm chart)
    own MariaDB, such as Stackademy's; the worker has no credential for it but the call's. Code running
    in the tool worker, an Extension's included, held the broker's and the cache's Redis url, so it could
    reach the cache, the sessions and the other workers' queues. The tool worker is now Redis's ``tools``
-   user, which reaches only its own queue, its results and a few cache keys (ADR-030, rule 8). It can
-   still read the other calls waiting on its own queue. Extensions' calls, the third-party code, run apart,
-   in the Extension worker, ``smarter-worker-extensions`` (#1077): on their own queue, each call in a
-   process of its own (``--max-tasks-per-child=1``), and as the Redis user ``extensions``, which can't read
-   the tools queue. An Extension can still read the other Extensions' calls waiting on its own queue, since
-   its worker holds that queue's key. It can't read a tool call's result, which is encrypted with the
-   tools queue's key.
+   user, which reaches only its own queue, its results and a few cache keys (ADR-030, rule 8).
+   Extensions' calls, the third-party code, run apart, in the Extension worker,
+   ``smarter-worker-extensions`` (#1077): on their own queue, each call in a process of its own
+   (``--max-tasks-per-child=1``), and as the Redis user ``extensions``, which can't read the tools queue.
+
+   A worker holds its queue's key, so code that takes it over could once read every call waiting on that
+   queue. Now each call waiting there is sealed with a key of its own, which the worker's Redis user may
+   only claim: its ACL grants ``GETDEL`` on ``tool_call_key:<its queue>:*`` and no other command on those
+   keys, and it can't list keys. Code that claims another call's key reads that call, but the call then
+   fails in its worker, which finds the key gone, and the worker and the app both log a WARNING with
+   the call's id. Stealing a call therefore breaks it rather than reading it quietly. An Extension lives
+   for its own call alone, so it would have to guess another call's id, a random UUID, while that call
+   waits. What remains is that race, which a stolen call always shows in the log.
 
 Phase 3, credentials by workload (Helm chart, smarter-infrastructure)
    A ServiceAccount, IAM role and Secret per workload, from the phase 0 table. The Kubernetes Role
@@ -485,6 +494,9 @@ Decisions for the maintainers
    ``smarter.apps.provider.egress`` decides for each request, as phase 0 describes. An LLMHost's
    in-cluster endpoint stays in the app.
 2. Email: SES's HTTPS api, closing 587, or 587 to SES only. Decided: SES's HTTPS api, through the proxy,
-   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes.
+   with the pods' IAM roles; port 587 closes, and the SMTP user's password goes. Implemented (#1085):
+   ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses``, which the Helm chart sets, sends with
+   :class:`~smarter.apps.infrastructure.providers.aws.email.SESEmailService`; SMTP stays the default
+   off AWS.
 3. Whether phase 2 ships before phase 3. Decided: it did, because the tool worker contains extensions,
    the larger risk, and doesn't depend on the credential split.

@@ -18,10 +18,11 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 from pydantic.json_schema import models_json_schema
 
+from smarter.common.utils.networks import normalized_networks
 from smarter.lib import json
 from smarter.lib.json_schema import smarter_schema_id
 from smarter.lib.typing import SmarterDictType
@@ -113,6 +114,9 @@ class ApiKeyItem(ApiKeysModel):
     resource_scope: str = Field(
         ..., description="The record locator of the one resource that the key may call, or empty for the whole api."
     )
+    allowed_networks: list[str] = Field(
+        ..., description="The networks, as CIDR ranges, that the key may be used from, or empty for anywhere."
+    )
     owner: str = Field(..., description="The username of the key's owner.")
     tags: list[str] = Field(..., description="The key's tags, e.g. to group the keys of one team or client.")
     annotations: dict[str, str] = Field(
@@ -148,6 +152,9 @@ MAX_TAGS = 50
 MAX_TAG_LENGTH = 100
 """The longest tag."""
 
+MAX_NETWORKS = 50
+"""The most networks that a key may be used from."""
+
 MAX_EXPIRY_DAYS = 3650
 """The furthest in the future that a key may expire, in days."""
 
@@ -169,6 +176,11 @@ class ApiKeyCreateRequest(ApiKeysModel):
         None, description="The last day on which the key works: it expires at the end of it, UTC. Or null."
     )
     resource_scope: str = Field("", description="The record locator of the one resource that the key may call.")
+    allowed_networks: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_NETWORKS,
+        description="The networks, as CIDR ranges such as 203.0.113.0/24, that the key may be used from. Empty for anywhere.",
+    )
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS, description="The key's tags.")
     annotations: dict[str, str] = Field(
         default_factory=dict, description='The key\'s annotations, e.g. {"acme.com/team": "data"}.'
@@ -180,6 +192,13 @@ class ApiKeyCreateRequest(ApiKeysModel):
         if self.expires_in_days is not None and self.expires_on is not None:
             raise ValueError("Give expiresInDays or expiresOn, not both.")
         return self
+
+    @field_validator("allowed_networks")
+    @classmethod
+    def clean_allowed_networks(cls, v: list[str]) -> list[str]:
+        """Refuse a network that isn't a CIDR range or an address, and write each in its canonical form."""
+        networks = normalized_networks(v)
+        return networks
 
     @model_validator(mode="after")
     def clean_tags(self) -> "ApiKeyCreateRequest":
@@ -198,9 +217,30 @@ class ApiKeyCreateRequest(ApiKeysModel):
 
 
 class ApiKeyUpdateRequest(ApiKeysModel):
-    """The request to revoke a key, or to activate it again."""
+    """The request to revoke a key, or to activate it again, or to change the networks it may be used from."""
 
-    is_active: bool
+    is_active: Optional[bool] = Field(None, description="False to revoke the key, true to activate it again.")
+    allowed_networks: Optional[list[str]] = Field(
+        None,
+        max_length=MAX_NETWORKS,
+        description="The networks, as CIDR ranges, that the key may be used from. Empty for anywhere.",
+    )
+
+    @field_validator("allowed_networks")
+    @classmethod
+    def clean_allowed_networks(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        """Refuse a network that isn't a CIDR range or an address, and write each in its canonical form."""
+        if v is None:
+            return None
+        networks = normalized_networks(v)
+        return networks
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> "ApiKeyUpdateRequest":
+        """Refuse a request that changes nothing."""
+        if self.is_active is None and self.allowed_networks is None:
+            raise ValueError("Give isActive, allowedNetworks, or both.")
+        return self
 
 
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (ApiKeyList, ApiKeyItem, ApiKeyCreated)

@@ -2,12 +2,17 @@
 
 import asyncio
 import inspect
+from typing import Optional
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest, HttpResponse
 
-from smarter.common.mixins.middleware_mixin import SmarterMiddlewareMixin
+from smarter.common.mixins.middleware_mixin import (
+    SmarterMiddlewareMixin,
+    client_ip,
+    trusted_client_ip,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import http_response
 
@@ -74,6 +79,51 @@ class TestSmarterMiddlewareMixin(SmarterTestBase):
         for meta, expected in cases:
             with self.subTest(meta=meta):
                 self.assertEqual(self.middleware.get_client_ip(make_request(**meta)), expected)
+
+    def test_forwarded_client_ip_without_a_proxy(self):
+        """With no proxy in front, the client's address is the rightmost public entry, not one it wrote itself."""
+        cases = [
+            ("8.8.4.4", "8.8.4.4"),
+            ("8.8.4.4, 10.0.0.1", "8.8.4.4"),
+            ("6.6.6.6, 8.8.4.4", "8.8.4.4"),
+            ("10.0.0.1", "10.0.0.1"),
+        ]
+        for forwarded_for, expected in cases:
+            with self.subTest(forwarded_for=forwarded_for):
+                self.assertEqual(self.middleware.forwarded_client_ip(forwarded_for), expected)
+
+    def test_forwarded_client_ip_behind_cloudfront(self):
+        """Behind one trusted proxy, the client is the entry it appended, whatever the client wrote before it."""
+        settings = MagicMock(platform_trusted_proxy_depth=1)
+        cases = [
+            # CloudFront appended the viewer, Traefik appended CloudFront's edge address.
+            ("8.8.4.4, 13.32.0.7", "8.8.4.4"),
+            # The client wrote an address of its own first.
+            ("6.6.6.6, 8.8.4.4, 13.32.0.7", "8.8.4.4"),
+            # A private hop of the platform's own, after them.
+            ("8.8.4.4, 13.32.0.7, 10.0.0.1", "8.8.4.4"),
+            # Straight to the load balancer: Traefik kept only the address that connected.
+            ("8.8.4.4", "8.8.4.4"),
+        ]
+        with patch(f"{MODULE}.smarter_settings", settings):
+            for forwarded_for, expected in cases:
+                with self.subTest(forwarded_for=forwarded_for):
+                    self.assertEqual(self.middleware.forwarded_client_ip(forwarded_for), expected)
+
+    def test_trusted_client_ip(self):
+        """The allowlists' address: X-Forwarded-For at the trusted depth, else REMOTE_ADDR, private ones kept."""
+        cases: tuple[tuple[dict[str, str], Optional[str]], ...] = (
+            ({"HTTP_X_FORWARDED_FOR": "1.2.3.4, 8.8.4.4, 10.0.0.5", "REMOTE_ADDR": "10.0.0.9"}, "8.8.4.4"),
+            ({"REMOTE_ADDR": "10.8.0.3"}, "10.8.0.3"),
+            # headers that a client can write itself don't count.
+            ({"HTTP_X_REAL_IP": "8.8.4.4", "HTTP_CF_CONNECTING_IP": "8.8.4.4", "REMOTE_ADDR": "10.0.0.9"}, "10.0.0.9"),
+            ({}, None),
+        )
+        for meta, expected in cases:
+            with self.subTest(meta=meta):
+                self.assertEqual(self.middleware.trusted_client_ip(make_request(**meta)), expected)
+        self.assertEqual(trusted_client_ip(make_request(REMOTE_ADDR="10.8.0.3")), "10.8.0.3")
+        self.assertIsNone(client_ip(make_request(REMOTE_ADDR="10.8.0.3")))
 
     def test_client_ip_private(self):
         """Test that a request from only private ips has no client ip, and is logged unless it deserves amnesty."""

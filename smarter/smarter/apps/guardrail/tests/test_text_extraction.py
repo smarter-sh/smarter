@@ -97,6 +97,33 @@ class TestTextExtraction(SmarterTestBase):
         redacted = write_segment(definition, "inputSchema.properties.query.description", "[REDACTED]")
         self.assertEqual(redacted["inputSchema"]["properties"]["query"]["description"], "[REDACTED]")
 
+    def test_arguments_scan_every_string(self):
+        """Test that arguments guardrails scan each string in a tool call's arguments, at any depth."""
+        arguments = {
+            "query": "orders",
+            "limit": 5,
+            "exact": True,
+            "empty": "",
+            "a.b": "skipped: its path would not resolve",
+            "filters": [{"city": "Vancouver"}, "open", None],
+            "range": {"from": "2026-01-01"},
+        }
+        segments = extract_segments(arguments, GuardrailStage.ARGUMENTS)
+        self.assertEqual(
+            [(s.path, s.text) for s in segments],
+            [
+                ("query", "orders"),
+                ("filters[0].city", "Vancouver"),
+                ("filters[1]", "open"),
+                ("range.from", "2026-01-01"),
+            ],
+        )
+        for segment in segments:
+            self.assertEqual(read_segment(arguments, segment.path), segment.text)
+        redacted = write_segment(arguments, "filters[0].city", "[REDACTED]")
+        self.assertEqual(redacted["filters"][0]["city"], "[REDACTED]")
+        self.assertEqual(extract_segments([], GuardrailStage.ARGUMENTS), [])
+
     def test_definition_scans_instructions(self):
         segments = extract_segments({"instructions": "Be brief."}, GuardrailStage.DEFINITION)
         self.assertEqual([(s.path, s.text) for s in segments], [("instructions", "Be brief.")])

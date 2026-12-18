@@ -35,6 +35,42 @@ Managing API Keys
 
 Use Django admin to view, enable/disable, or delete existing API keys.
 
+.. _api-key-allowed-networks:
+
+Allowed Networks
+----------------
+
+A key can be limited to the networks it is used from, so that a key that leaks is no use from
+anywhere else. Its ``allowedNetworks`` is a list of CIDR ranges, IPv4 or IPv6, e.g.
+``203.0.113.0/24`` for an office or ``10.8.0.0/16`` for a VPN; a single address is ``/32`` (or
+``/128``). An empty list, the default, allows every address. Set it when the key is issued or
+later, in the web console's API key manager, with the ``allowedNetworks`` of an
+:doc:`AuthToken manifest </smarter-resources/smarter-authtoken>`, or in the api.
+
+.. code-block:: yaml
+
+  spec:
+    configuration:
+      allowedNetworks:
+        - 203.0.113.0/24
+        - 2001:db8::/32
+
+A request with the key from an address outside the list is refused with ``403 Forbidden``, before
+the key is used: its last use isn't updated, and the refusal is journaled with the key's id, but
+not the address. This applies everywhere the key is accepted: the api, an LLMClient's chat, a
+:doc:`Proxy </smarter-resources/smarter-proxy>`, and the MCPServer's staff-only endpoint.
+
+The address is the one the platform's own proxies recorded. ``X-Forwarded-For`` is read only at the
+depth of the platform's trusted proxies, ``SMARTER_PLATFORM_TRUSTED_PROXY_DEPTH``, so a client
+can't claim an address by sending the header itself, and ``X-Real-IP`` and ``CF-Connecting-IP`` are
+ignored. When the address can't be read, a key with networks is refused.
+
+Smarter doesn't offer mutual TLS, client certificates, for its keys. A client's TLS connection ends at
+the edge, at CloudFront, before Smarter sees the request, so a certificate would
+be checked by infrastructure that knows nothing about the key, and every installation would have to
+run a certificate authority for its clients. Allowed networks, with a key's scope, budget and
+expiry, give most of the same protection with nothing to issue or renew.
+
 Configuration Options
 ---------------------
 
@@ -59,6 +95,8 @@ Extensions to the Django Know model include the following fields and methods:
         description = models.CharField(max_length=255, blank=True, null=True)
         last_used_at = models.DateTimeField(blank=True, null=True)
         is_active = models.BooleanField(default=True)
+        allowed_networks = models.JSONField(default=list, blank=True)
+        def allows_address(self, address):
         def activate(self):
         def deactivate(self):
         def toggle_active(self):

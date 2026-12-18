@@ -160,6 +160,15 @@
       "additionalProperties": false,
       "description": "The request to issue a key.\n\nA key expires after ``expiresInDays``, or at the end of the day ``expiresOn``, or never: a request\ngives one of them at most.",
       "properties": {
+        "allowedNetworks": {
+          "description": "The networks, as CIDR ranges such as 203.0.113.0/24, that the key may be used from. Empty for anywhere.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Allowednetworks",
+          "type": "array"
+        },
         "annotations": {
           "additionalProperties": {
             "type": "string"
@@ -254,6 +263,14 @@
       "additionalProperties": false,
       "description": "A Smarter API key, without its secret token.",
       "properties": {
+        "allowedNetworks": {
+          "description": "The networks, as CIDR ranges, that the key may be used from, or empty for anywhere.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowednetworks",
+          "type": "array"
+        },
         "annotations": {
           "additionalProperties": {
             "type": "string"
@@ -370,6 +387,7 @@
         "prefix",
         "status",
         "resourceScope",
+        "allowedNetworks",
         "owner",
         "tags",
         "annotations",
@@ -423,16 +441,39 @@
     },
     "ApiKeyUpdateRequest": {
       "additionalProperties": false,
-      "description": "The request to revoke a key, or to activate it again.",
+      "description": "The request to revoke a key, or to activate it again, or to change the networks it may be used from.",
       "properties": {
+        "allowedNetworks": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The networks, as CIDR ranges, that the key may be used from. Empty for anywhere.",
+          "title": "Allowednetworks"
+        },
         "isActive": {
-          "title": "Isactive",
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "False to revoke the key, true to activate it again.",
+          "title": "Isactive"
         }
       },
-      "required": [
-        "isActive"
-      ],
       "title": "ApiKeyUpdateRequest",
       "type": "object"
     },
