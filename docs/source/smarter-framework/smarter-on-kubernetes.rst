@@ -299,5 +299,15 @@ LLMClients' hosts keep going straight to the load balancer, so Smarter copies th
 - Traefik must keep CloudFront's ``X-Forwarded-For`` (``trust_cloudfront`` in the Terraform modules),
   and its per-client limits on the two hosts count the address that CloudFront saw.
 
+Smarter's own logs hold no client addresses, so the only record of where an intrusion probe came
+from, e.g. a scanner asking for ``/.env``, is Traefik's access log. That log goes to the container's
+output and rotates within hours. On AWS, the Terraform modules' ``enable_ingress_log`` keeps it
+longer: Alloy keeps only the probes' lines, those that Traefik or Smarter answered 400, 403, 404 or
+429 and those that matched no route, and a small Loki in the ``traefik`` namespace stores them for
+``ingress_log_retention_hours``, 14 days by default. Ordinary users' requests are dropped before they
+are stored. The Loki has no Service outside the cluster, and only Alloy may reach it, so cluster
+administrators read it with ``kubectl port-forward``, as the project's intrusion reports do. Probes
+that the WAF blocks never reach Traefik, and so are not in it.
+
 The `Smarter Terraform modules <https://github.com/smarter-sh/smarter-infrastructure>`__ build this
 infrastructure on AWS. See :doc:`Production Deployment <../smarter-platform/installation/production-deployment>`.
