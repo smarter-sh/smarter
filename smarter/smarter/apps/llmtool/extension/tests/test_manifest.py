@@ -40,7 +40,7 @@ class TestExtensionManifest(SmarterTestBase):
     """Test parsing and validating an extension's pyproject.toml."""
 
     def test_fixture_manifest(self):
-        """The echo fixture's manifest parses, with its settings, switches and lifecycle."""
+        """The echo fixture's manifest parses, with its settings and switches."""
         manifest = ExtensionManifest.from_pyproject((fixture_source("echo") / "pyproject.toml").read_text())
         self.assertEqual(manifest.slug, "echo")
         self.assertEqual(manifest.version, "1.0.0")
@@ -48,7 +48,6 @@ class TestExtensionManifest(SmarterTestBase):
         self.assertEqual(manifest.project.license, "AGPL-3.0")
         self.assertEqual(str(manifest.project.authors[0]), "Smarter Team <test@example.com>")
         self.assertEqual(manifest.smarter.timeout, 2)
-        self.assertEqual(manifest.smarter.lifecycle, "echo.lifecycle:Lifecycle")
         self.assertEqual([switch.name for switch in manifest.smarter.switches], ["verbose"])
         self.assertEqual(manifest.setting("repeat").default, 1)  # type: ignore[union-attr]
         self.assertIsNone(manifest.setting("nope"))
@@ -84,7 +83,6 @@ class TestExtensionManifest(SmarterTestBase):
             "slug": '"Not_A_Slug"',
             "package": '"not-a-package"',
             "tools": '["somewhere.else:Tool"]',
-            "lifecycle": '"minimal.lifecycle"',
             "requires-smarter": '"not a specifier"',
             "timeout": "0",
         }
@@ -100,6 +98,14 @@ class TestExtensionManifest(SmarterTestBase):
                 )
                 with self.assertRaises(SmarterExtensionManifestError):
                     ExtensionManifest.from_pyproject(text)
+
+    def test_lifecycle_hooks_are_refused(self):
+        """A manifest with lifecycle hooks is refused, and one saved with none, before they were removed, still parses."""
+        with self.assertRaisesRegex(SmarterExtensionManifestError, "lifecycle hooks are not supported"):
+            ExtensionManifest.from_pyproject(manifest_text(lifecycle='"minimal.lifecycle:Lifecycle"'))
+        saved = ExtensionManifest.from_pyproject(MINIMAL).model_dump(mode="json")
+        saved["smarter"]["lifecycle"] = None
+        self.assertEqual(ExtensionManifest.model_validate(saved).slug, "minimal")
 
     def test_reserved_slugs(self):
         """A slug can't be one of the Extensions api's fixed endpoints, which share its url space."""

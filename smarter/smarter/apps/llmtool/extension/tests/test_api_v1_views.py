@@ -138,7 +138,7 @@ class TestExtensionApiV1(ApiKeyClientMixin, ApiV1TestBase, ExtensionTestMixin):
         self.assertIn("Choose", self.call("post", "upload/", {}, request_format="multipart", expect=400)["detail"])
 
     def test_unexpected_errors(self):
-        """An unexpected exception, e.g. in a lifecycle hook, is a 500 with its message."""
+        """An unexpected exception, e.g. of the database, is a 500 with its message."""
         self.install_echo()
         with patch.object(views.ExtensionInstaller, "disable", side_effect=RuntimeError("boom")):
             self.assertIn("RuntimeError: boom", self.call("post", "echo/disable/", expect=500)["detail"])

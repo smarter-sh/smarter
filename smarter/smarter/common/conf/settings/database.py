@@ -9,6 +9,7 @@ from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.credentials import HeldBy
 from smarter.common.conf.env import is_missing_value
 from smarter.common.conf.settings.platform import PlatformSettings
+from smarter.common.conf.settings.security import is_tool_worker
 from smarter.common.conf.util import (
     before_field_validator,
     field_default,
@@ -310,12 +311,15 @@ class DatabaseSettings(PlatformSettings):
         Derive the local environment's database password, unless it is set.
 
         In the local environment, the password is docker-compose.yml's smarter-mariadb service's,
-        ``smarter``. Elsewhere there is no default.
+        ``smarter``. Elsewhere there is no default. Nor is there one in a worker without a database, which runs
+        third-party code: it never learns the password.
 
         :param data: The values to validate: the constructor's and the environment's.
         :returns: The values, with the derived default added in the local environment.
         """
         if not has_field(cls, "environment"):
+            return data
+        if is_tool_worker():
             return data
         environment = input_value(cls, data, "environment")
         if environment != SmarterEnvironments.LOCAL:

@@ -102,6 +102,7 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
           and Traefik writes ``X-Forwarded-For``, which :meth:`forwarded_client_ip` reads.
         - Django sees ``REMOTE_ADDR`` as Traefik's address, not the client's.
         - If using Cloudflare, it adds the ``CF-Connecting-IP`` header.
+        - A public address is personal data: the log names the header it came from, never the address.
 
         :param request: The Django request object.
         :type request: HttpRequest
@@ -114,42 +115,26 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
             client_ip = self.forwarded_client_ip(forwarded_for)
             # Validate it's not a private IP (load balancer/proxy IP)
             if not self._is_private_ip(client_ip):
-                logger.debug(
-                    "Using X-Forwarded-For: %s",
-                    client_ip,
-                )
+                logger.debug("using X-Forwarded-For.")
                 return client_ip
 
         # Check X-Real-IP (set by Nginx ingress controller and Traefik)
         real_ip = request.META.get("HTTP_X_REAL_IP")
         if real_ip and not self._is_private_ip(real_ip.strip()):
-            logger.debug(
-                "Using X-Real-IP: %s",
-                real_ip.strip(),
-            )
+            logger.debug("using X-Real-IP.")
             return real_ip.strip()
 
         # Check Cloudflare connecting IP if using Cloudflare
         cf_ip = request.META.get("HTTP_CF_CONNECTING_IP")
         if cf_ip and not self._is_private_ip(cf_ip.strip()):
-            logger.debug(
-                "Using CF-Connecting-IP: %s",
-                cf_ip.strip(),
-            )
+            logger.debug("using CF-Connecting-IP.")
             return cf_ip.strip()
 
         # Fallback to REMOTE_ADDR (will be load balancer IP in AWS)
         remote_addr = request.META.get("REMOTE_ADDR", "127.0.0.1")
-        logger.debug(
-            "Falling back to REMOTE_ADDR: %s",
-            remote_addr,
-        )
 
         if not self._is_private_ip(remote_addr):
-            logger.debug(
-                "Using REMOTE_ADDR: %s",
-                remote_addr,
-            )
+            logger.debug("using REMOTE_ADDR.")
             return remote_addr
 
         if request.path.replace("/", "") not in self.amnesty_urls and not smarter_settings.environment_is_local:

@@ -49,6 +49,7 @@ from django.db import models
 from django.http import HttpResponse, StreamingHttpResponse
 from django.http.response import HttpResponseBase
 
+from smarter.apps.account.model_calls import charge_model_call
 from smarter.apps.account.models import UserProfile
 from smarter.apps.account.models.budget import (
     SmarterChargeAuthorizationError,
@@ -365,27 +366,18 @@ def record_charges(
     :param journal_key: The key of the request's journal entry, which the charges carry, or None while the journal
         is off.
     """
-    # pylint: disable=C0415
-    from smarter.apps.account.tasks.queue import queue_create_charge
-
     provider = None
     if proxy.provider_id:  # type: ignore[attr-defined]
         provider = proxy.provider.name
-    for resource_locator in budget_resource_locators(proxy, user_profile, api_key):
-        try:
-            queue_create_charge(
-                resource_locator,
-                ChargeTypes.PROMPT_COMPLETION.value,
-                usage.prompt_tokens,
-                usage.completion_tokens,
-                usage.total_tokens,
-                provider=provider,
-                model=usage.model,
-                journal_key=journal_key,
-            )
-        # pylint: disable=broad-except
-        except Exception as e:
-            logger.error("failed to charge %s: %s", resource_locator, e)
+    charge_model_call(
+        budget_resource_locators(proxy, user_profile, api_key),
+        usage.prompt_tokens,
+        usage.completion_tokens,
+        usage.total_tokens,
+        provider=provider,
+        model=usage.model,
+        journal_key=journal_key,
+    )
 
 
 def response_usage(content: bytes, content_type: str) -> Optional[Usage]:

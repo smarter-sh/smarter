@@ -7,12 +7,14 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from cache_results import cache_results
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
 from knox import crypto
 from knox.models import AuthToken
 from knox.settings import CONSTANTS
+from taggit.managers import TaggableManager
+from taggit.models import TaggedItemBase
 
 from smarter.apps.account.models import (
     MetaDataWithOwnershipModel,
@@ -64,6 +66,7 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
         name: Optional[str] = None,
         description: Optional[str] = None,
         is_active: bool = True,
+        tags: Optional[Iterable[str]] = None,
         **kwargs,
     ) -> tuple["SmarterAuthToken", str]:
         """
@@ -77,6 +80,7 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
         :param name: The key's name.
         :param description: The key's description.
         :param is_active: Whether the key is active.
+        :param tags: The names of the key's tags.
         :param kwargs: More model fields.
         :returns: A tuple of the saved key and the plain token.
         :raises SmarterBusinessRuleViolationError: If the user is not staff.
@@ -101,7 +105,11 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
             is_active=is_active,
             **kwargs,
         )
-        auth_token.save()
+        # a tag is a row that refers to the key's, so it is saved after it.
+        with transaction.atomic():
+            auth_token.save()
+            if tags:
+                auth_token.tags.set(tags)
         # never log token_key: it is the first characters of the token itself.
         logger.info(
             "created API key %s (%s) for user %s, expiring %s",
@@ -113,7 +121,31 @@ class SmarterAuthTokenManager(MetaDataWithOwnershipModelManager["SmarterAuthToke
         return auth_token, token
 
 
-class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
+class SmarterAuthTokenTag(TaggedItemBase):
+    """
+    One tag of an API key.
+
+    taggit's own ``TaggedItem``, which the other resources use, identifies a resource by an integer, and an API key's
+    primary key is a string, its digest. So this table refers to the key itself. The digest is a credential's:
+    never log or show ``content_object_id``.
+    """
+
+    content_object = models.ForeignKey("SmarterAuthToken", on_delete=models.CASCADE, related_name="tagged_items")
+
+    # pylint: disable=C0115
+    class Meta:
+        verbose_name = "API Key tag"
+        verbose_name_plural = "API Key tags"
+        constraints = [
+            models.UniqueConstraint(fields=["content_object", "tag"], name="drf_smarterauthtokentag_unique"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the tag's name and the key's public id, never its digest."""
+        return f"{self.tag.name} ({self.content_object.key_id})"
+
+
+class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[django-manager-missing]
     """
     Represents a Smarter API Key used for authenticating and authorizing access to the Smarter platform.
 
@@ -127,7 +159,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
     - ``description``: An optional description of the API key's purpose.
     - ``last_used_at``: When the API key was last used, to within :data:`LAST_USED_RESOLUTION`.
     - ``is_active``: Whether the API key can be used for authentication.
-    - ``tags``: A list of tag names.
+    - ``tags``: The tags, as every resource has, in a table of their own (:class:`SmarterAuthTokenTag`).
     - ``resource_scope``: The record locator of the one resource that the key may call, e.g. a
       Proxy's, or empty for a key that may call the whole Smarter API. Token authentication refuses
       a scoped key, unless its caller allows scoped keys and then checks :meth:`allows`.
@@ -189,7 +221,11 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
     key_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     last_used_at = models.DateTimeField(blank=True, null=True)
     is_active = models.BooleanField(default=True)
-    tags = models.JSONField(default=list, blank=True)
+    tags = TaggableManager(
+        through=SmarterAuthTokenTag,
+        blank=True,
+        help_text="Tags for categorizing and organizing this resource.",
+    )
     resource_scope = models.CharField(
         max_length=255,
         blank=True,
@@ -254,16 +290,18 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
     @property
     def tags_list(self) -> list[str]:
         """
-        Return the tag names.
+        Return the tag names, in alphabetical order.
 
-        ``tags`` is a JSONField list here, not a taggit manager.
+        The other resources cache theirs by primary key. A key's is its digest, which must not be in a cache key or a
+        log entry, so its tags are read from the database, or from a queryset's ``prefetch_related("tags")``.
 
-        :returns: The tag names, or an empty list if ``tags`` is not a list.
+        :returns: The tag names.
         """
-        tags = self.tags
-        if not isinstance(tags, list):
-            return []
-        return [str(tag) for tag in tags]  # pylint: disable=not-an-iterable
+        names = [tag.name for tag in self.tags.all()]
+        return sorted(names)
+
+    def invalidate_tags_list(self) -> None:
+        """Do nothing: :attr:`tags_list` is not cached."""
 
     @classmethod
     def get_object_by_locator(cls, locator: str) -> Optional["SmarterAuthToken"]:
@@ -328,7 +366,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):
             description=self.description,
             version=new_version or self.version,
             annotations=self.annotations,
-            tags=self.tags,
+            tags=self.tags_list,
             is_active=self.is_active,
             resource_scope=self.resource_scope,
             allowed_networks=self.allowed_networks,

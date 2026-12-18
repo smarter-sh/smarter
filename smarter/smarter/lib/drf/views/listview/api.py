@@ -3,8 +3,10 @@
 
 from http import HTTPStatus
 
+from django.db.models import OuterRef, QuerySet, Subquery
 from django.http import HttpRequest, JsonResponse
 
+from smarter.apps.account.models import User
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -18,6 +20,7 @@ from smarter.lib.drf.caching import (
     invalidate_all_cached_authtokens_for_user_profile,
 )
 from smarter.lib.drf.models import SmarterAuthToken as AuthToken
+from smarter.lib.drf.models import SmarterAuthTokenTag
 from smarter.lib.drf.serializers.authtoken import (
     SmarterAuthTokenSerializer as AuthTokenSerializer,
 )
@@ -27,7 +30,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 SORT_FIELDS = {
     **DEFAULT_SORT_FIELDS,
     "owner": "user__username",
-    "tags": "tags",
+    "tags": "first_tag",
     "resourceScope": "resource_scope",
     "isActive": "is_active",
     "lastUsedAt": "last_used_at",
@@ -35,7 +38,8 @@ SORT_FIELDS = {
 }
 """Every column of the API key list, and the field that sorts it.
 
-``tags`` sorts by the tags' JSON text, so that keys with the same first tag sort together.
+``tags`` sorts by the key's first tag, in alphabetical order, which :meth:`AuthTokenListApiView.get_queryset` adds to
+each key. Sorting by the relation itself would list a key once for each of its tags.
 """
 
 
@@ -51,6 +55,20 @@ class AuthTokenListApiView(SmarterListApiView):
     serializer_class = AuthTokenSerializer
     listview_cache_kind = "SmarterAuthToken"
     sort_fields = SORT_FIELDS
+
+    @classmethod
+    def get_queryset(cls, user: User, ownership_filter: str) -> QuerySet:
+        """
+        Return the API keys of the list that the user may see, each with its ``first_tag``.
+
+        :param user: The authenticated user.
+        :param ownership_filter: ``owned``, ``shared`` or ``all``.
+        :returns: The API keys, newest first.
+        """
+        queryset = super().get_queryset(user, ownership_filter)
+        tags = SmarterAuthTokenTag.objects.filter(content_object=OuterRef("pk"))
+        tag_names = tags.order_by("tag__name").values("tag__name")
+        return queryset.annotate(first_tag=Subquery(tag_names[:1]))
 
 
 class AuthTokenListApiCloneView(SmarterAuthenticatedNeverCachedWebView):

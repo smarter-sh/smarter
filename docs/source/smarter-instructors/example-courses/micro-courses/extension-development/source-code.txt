@@ -28,7 +28,7 @@ Tools and Extensibility
        `apps/llmtool/extension/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension>`__
    * - The framework's map
      - The package's module docstring lists each module and what it is for: the manifest, the
-       archive, the protocol, settings, the loader, lifecycle, the installer, the toolkit and the
+       archive, the protocol, settings, the loader, inspection, the installer, the toolkit and the
        registry.
      - `extension/__init__.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/__init__.py>`__
    * - The models
@@ -78,8 +78,8 @@ The Official Extensions
      - `smarter-extension-date-calculator <https://github.com/smarter-sh/smarter-extension-date-calculator>`__
    * - The test fixtures
      - The framework's own test Extensions: ``echo``, whose tools succeed, fail, refuse, time out
-       and return non-JSON, with a secret setting, a waffle switch, a SAM manifest and lifecycle
-       hooks; ``broken``, which does not import; and ``incompatible``.
+       and return non-JSON, with a secret setting, a waffle switch and a SAM manifest;
+       ``broken``, which does not import; ``incompatible``; and ``spy``, which looks for credentials.
      - `tests/data/extensions/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/llmtool/extension/tests/data/extensions>`__
 
 Writing an Extension
@@ -107,9 +107,9 @@ Writing an Extension
        :doc:`/adr/031-pydantic-over-json`.
      - `extension/protocol.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/protocol.py>`__
    * - Running a tool
-     - ``ExtensionToolkit`` names each tool ``ext_<slug>_<tool>``, validates the LLM's
-       arguments, runs the call in a thread with the manifest's timeout, and checks that the
-       result is JSON. Invalid arguments, exceptions, timeouts and ``ExtensionToolError`` are
+     - ``ExtensionToolkit`` names each tool ``ext_<slug>_<tool>``, and sends each call to the
+       sandbox, which validates the LLM's arguments, runs the call in a thread with the manifest's
+       timeout, and checks that the result is JSON. Invalid arguments, exceptions, timeouts and ``ExtensionToolError`` are
        returned to the LLM as ``{"error": ...}`` rather than failing the prompt, and a broken
        Extension is skipped and reported.
      - `extension/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/toolkit.py>`__
@@ -118,11 +118,11 @@ Writing an Extension
        coerced to their declared types, and a ``secret`` setting is a Smarter Secret, encrypted at
        rest, that reaches the tool as a ``SecretStr``, read at call time and never cached.
      - `extension/settings.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/settings.py>`__
-   * - Lifecycle hooks
-     - Eight hooks, from ``pre_install`` to ``post_uninstall``, all doing nothing by default. A
-       ``pre_*`` hook that raises cancels the action; a ``post_*`` hook that raises leaves the
-       Extension installed but disabled. :doc:`/smarter-framework/extensions/lifecycle`.
-     - `extension/lifecycle.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/lifecycle.py>`__
+   * - The sandbox
+     - The app never imports an Extension. The Extension worker, which holds no credentials, imports it
+       to list its tools, whose definitions the app checks and saves.
+       :doc:`/smarter-framework/extensions/lifecycle`.
+     - `extension/inspection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/llmtool/extension/inspection.py>`__
    * - Switches and resources
      - Waffle switches declared in ``pyproject.toml`` are created as ``ext_<slug>_<name>``, and
        SAM manifests in the package's ``manifests/`` folder are applied through the real brokers.

@@ -20,6 +20,7 @@ class OrchestrationStrategy(models.TextChoices):
     PARALLEL = "parallel", "Parallel"
     SUPERVISOR = "supervisor", "Supervisor / Worker"
     ROUTER = "router", "Router"
+    SEMANTIC_ROUTER = "semantic_router", "Semantic Router"
     VOTING = "voting", "Voting / Consensus"
     DEBATE = "debate", "Debate"
 

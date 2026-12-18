@@ -54,6 +54,7 @@ ToolExecutor = Callable[[ToolCall], ToolCallResult]
 TOOL_EXECUTORS: dict[str, str] = {
     "api": "smarter.apps.connection.execution.execute_api_call",
     "extension": "smarter.apps.llmtool.extension.execution.execute_extension_call",
+    "extension_inspection": "smarter.apps.llmtool.extension.inspection.execute_inspection_call",
     "http": "smarter.apps.llmtool.runner.http.execute_http_call",
     "webfetch": "smarter.apps.llmtool.plugin.websearch_fetch.execute_webfetch_call",
     "mcp": "smarter.apps.mcpclient.execution.execute_mcp_call",
@@ -71,9 +72,16 @@ worker, ``smarter-worker-extensions``, and every other kind to the tool worker (
 :func:`queue_for_kind`.
 """
 
+EXTENSION_KINDS = frozenset({EXTENSION_KIND, "extension_inspection"})
+"""The kinds that run an Extension's code: a tool call, and the inspection of its tools.
+
+Only the Extension worker runs them.
+"""
+
 TOOL_CALL_MODELS: dict[str, str] = {
     "api": "smarter.apps.connection.execution.ApiToolCall",
     "extension": "smarter.apps.llmtool.extension.execution.ExtensionToolCall",
+    "extension_inspection": "smarter.apps.llmtool.extension.inspection.ExtensionInspectionCall",
     "http": "smarter.apps.llmtool.runner.http.HttpToolCall",
     "webfetch": "smarter.apps.llmtool.plugin.websearch_fetch.WebFetchToolCall",
     "mcp": "smarter.apps.mcpclient.execution.MCPToolCall",
@@ -276,14 +284,14 @@ def queue_for_kind(kind: str) -> str:
     """
     Return the queue of the worker that runs a kind of tool call.
 
-    An Extension's call goes to the Extensions queue, which the Extension worker serves, each call in a process
+    An Extension's call, or an inspection of its tools, goes to the Extensions queue, which the Extension worker serves, each call in a process
     of its own, and with a Redis user that reaches no other queue. Every other kind goes to the tools queue,
     which the tool worker serves (issue #1077).
 
     :param kind: The call's kind, e.g. ``api`` or ``extension``.
     :returns: The queue's name.
     """
-    if kind == EXTENSION_KIND:
+    if kind in EXTENSION_KINDS:
         return smarter_settings.app_extensions_tasks_celery_task_queue
     return smarter_settings.app_tools_tasks_celery_task_queue
 
@@ -400,6 +408,7 @@ def get_tool_runner() -> ToolRunner:
 
 __all__ = [
     "EXTENSION_KIND",
+    "EXTENSION_KINDS",
     "InProcessToolRunner",
     "MAX_REMOTE_TIMEOUT_SECONDS",
     "RemoteToolRunner",

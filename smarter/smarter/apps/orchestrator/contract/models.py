@@ -26,7 +26,9 @@ if TYPE_CHECKING:
         Orchestrator,
     )
 
-OrchestratorApiStrategy = Literal["sequential", "parallel", "supervisor", "router", "voting", "debate"]
+OrchestratorApiStrategy = Literal[
+    "sequential", "parallel", "supervisor", "router", "semantic_router", "voting", "debate"
+]
 """An Orchestrator's ``strategy``: the choices of ``Orchestrator.strategy``."""
 
 

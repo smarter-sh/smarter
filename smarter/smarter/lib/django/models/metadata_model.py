@@ -291,6 +291,10 @@ class MetaDataModel(TimestampedModel):
         """
         return _get_tags_by_model_and_pk(self._meta.label, self.pk)
 
+    def invalidate_tags_list(self) -> None:
+        """Drop the cached value of :attr:`tags_list`, after the tags change."""
+        _get_tags_by_model_and_pk.invalidate(self._meta.label, self.pk)
+
     @classmethod
     def get_cached_object(
         cls, *args, invalidate: Optional[bool] = False, pk: Optional[int] = None, name: Optional[str] = None, **kwargs
@@ -518,5 +522,4 @@ def tags_changed(sender, instance, action, **kwargs):
         return
     # the instance's own dict, where cached_property stores tags_list. vars() is typed as a dict.
     vars(instance).pop("tags_list", None)
-    # pylint: disable=W0212
-    _get_tags_by_model_and_pk.invalidate(instance._meta.label, instance.pk)
+    instance.invalidate_tags_list()

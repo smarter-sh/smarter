@@ -81,6 +81,12 @@ keep the three lists in step: this one, the ``base_url`` of each Provider that `
 creates, and the chart's.
 """
 
+DEFAULT_EMBEDDING_PROVIDER = "openai"
+"""The built-in Provider that embeds texts, unless a manifest names another."""
+
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+"""The embedding model that compares texts by meaning, unless a manifest names another."""
+
 TASK_NAME_PREFIX = "smarter.apps.provider.tasks"
 """
 The start of every provider task's Celery name, e.g. ``smarter.apps.provider.tasks.verify_provider``.
