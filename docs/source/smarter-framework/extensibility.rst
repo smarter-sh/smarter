@@ -99,7 +99,8 @@ Plugins, Extensions and MCP Servers Compared
      - Manifests, in source control or the API
    * - Trust
      - Runs inside Smarter's own, reviewed tool patterns
-     - Runs arbitrary code with full access to the platform: install only what you trust
+     - Its tools can run in a sandbox, but importing it and its install hooks run in the app, with
+       full access to the platform: install only what you trust
      - Runs on the remote server, which sees the LLM's arguments: connect only to servers you trust
 
 Choose a Plugin when one of the built-in patterns does the job: it takes minutes, needs no

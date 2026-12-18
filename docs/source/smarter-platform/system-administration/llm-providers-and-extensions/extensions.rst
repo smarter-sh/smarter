@@ -1,19 +1,111 @@
-Managing Extensions
-===================
+.. index:: ! Smarter Extension, ! Extension
 
-Extensions are Python packages that add tools to the LLMs of a Smarter platform. Platform
-superusers install them at run time, from the web console's **Extensions** page, without a
-redeploy, and every account's LLMClients can then list them in their manifests'
-``spec.extensions``. See :doc:`../../../smarter-framework/extensibility` for how Extensions differ from
-Plugins, and :doc:`../../../smarter-framework/smarter-extensions` for how to build one.
+Smarter Extensions
+==================
+
+A Smarter Extension is a Python package that adds tools to your platform's LLMs, much as a plugin adds
+features to a WordPress site. The official *weather* Extension, for example, lets an LLM look up a
+forecast. You install an Extension from the web console while the platform runs, without a redeploy,
+and the platform's LLMClients can then use its tools, by listing it in their manifests'
+``spec.extensions``.
+
+This page is for platform administrators. To write an Extension of your own, see
+:doc:`../../../smarter-framework/smarter-extensions`. To choose between an Extension, a Plugin and an
+MCP server, see :doc:`../../../smarter-framework/extensibility`.
 
 .. warning::
 
-   An Extension's code runs inside the platform, with the same access as Smarter's own code: its
-   database, its Secrets, and its cloud credentials. Smarter does not sandbox it. Install only
-   Extensions whose source you have reviewed, or whose publisher you trust. The registry's trust
-   badges, described below, tell you who published an Extension and whether the Smarter team has
-   vetted them.
+   An Extension is someone else's code, and nothing in Smarter reads that code to decide whether it is
+   malicious. Install only Extensions whose source you have reviewed, or whose publisher you trust. The
+   sandbox described below limits what a tool can do when an LLM calls it, but installing an Extension
+   already runs some of its code inside the app.
+
+Installing an Extension
+-----------------------
+
+You need to be a superuser.
+
+1. In the web console, click **Extensions** in the sidebar's **Tools** section.
+2. Click **Browse the registry**, and find the Extension. Its badge says who published it: see
+   `Trust Badges`_.
+3. Click **Details**, read its documentation, and follow its homepage to its source code. Review the
+   code, unless you trust the publisher.
+4. Click **Install**. The Extension is installed, disabled, and its page opens.
+5. On the **Settings** tab, fill in what it needs, e.g. an API key.
+6. On the **Availability** tab, choose which accounts may use it. Every account may, by default.
+7. Click **Enable**.
+8. Add the Extension's slug to each LLMClient that should use it, and apply the manifest:
+
+   .. code-block:: yaml
+
+       spec:
+         extensions:
+           - weather
+
+To install one that isn't in the registry, see `Uploading an Extension`_. To install from a script, see
+`Management Commands`_.
+
+How Extensions Run
+------------------
+
+An Extension's code runs in two places.
+
+**Its tools run in a sandbox**, when your platform runs the tool worker (``workerTools.enabled`` in the
+Helm chart, which is off by default). Each call to a tool goes to a separate worker,
+``smarter-worker-extensions``:
+
+- The worker holds none of the platform's credentials: no database, no Secrets, no LLM provider keys, no
+  cloud role and no Kubernetes token.
+- A call brings only what its tool needs: the LLM's arguments, the Extension's own settings, and the
+  account number, user id and LLMClient name of whoever called it.
+- Each call runs in a new process, which is discarded afterwards, so nothing that one call leaves in memory
+  reaches the next.
+- Its container runs as an ordinary user, with a read-only file system and no Linux capabilities.
+- With smarter-infrastructure's network policies, it can connect to public internet addresses, and not to
+  private ones, such as your VPC.
+- A call that runs too long is abandoned, after 30 seconds unless the Extension sets another limit, of at most
+  5 minutes.
+
+The sandbox doesn't stop a tool from sending what it was given to a public address. A malicious Extension
+could leak the prompts' arguments and its own API keys, though not the platform's.
+
+**The rest of its code runs in the app**, with the app's access to the database, the Secrets and the cloud,
+whether or not you run the tool worker. This is the code that runs when:
+
+- the package is imported, which happens when you install it, and in each of the app's processes the first time
+  that a chat uses it;
+- its install, update, enable, disable and uninstall hooks run.
+
+Without the tool worker, its tools run in the app too. See
+:doc:`../../../smarter-framework/smarter-on-kubernetes/tool-worker` to turn the worker on.
+
+What Smarter Checks, and What It Doesn't
+----------------------------------------
+
+Smarter checks that you get the Extension that its publisher released, and that it is well-formed:
+
+- **The registry's signature.** The registry's index is signed, and Smarter refuses one that doesn't match the
+  registry's public key.
+- **The archive's sha256.** A download that differs from the signed index by a single byte is refused, so nobody
+  can swap the file after its release was listed.
+- **Who owns a name.** In the Smarter Extension registry, a slug belongs to the publisher that first used it, and a
+  released version can't be changed.
+- **The archive itself.** Smarter refuses one that is too large, that expands to more than 50 MB, or that has links
+  or paths that would write outside its own directory.
+- **Its libraries.** An Extension can't install any. Smarter refuses one that needs a library that the platform
+  doesn't have.
+
+None of these checks looks for malicious code. Neither Smarter nor the registry's automation scans an Extension's
+source, and no badge but *Official* means that the Smarter team wrote it. These limit the damage instead:
+
+- Only superusers can install an Extension, and a new one starts disabled.
+- You can limit an Extension to the accounts that you choose.
+- **Disable** withdraws its tools at once, in every pod. If you suspect an Extension, disable it, uninstall it, and
+  restart the platform's pods, because its code stays in memory until they restart. Then change the credentials that
+  the app could read.
+
+Managing Extensions
+-------------------
 
 Only superusers can manage Extensions. Account administrators choose which of their LLMClients
 use the Extensions that are available to their account.
@@ -96,7 +188,8 @@ Trust Badges
    * - Official Smarter Extension
      - Published by the Smarter team.
    * - Verified Publisher
-     - Published by an organization or developer that the Smarter team has vetted.
+     - Published by an organization or developer that the Smarter team has vetted. The badge is about the
+       publisher, not a review of each release.
    * - Community
      - Published to the registry by anyone else. Its release was checked by the registry's
        automation, not reviewed by the Smarter team.

@@ -367,6 +367,9 @@ html_static_path = ["_static"]
 html_css_files = [
     "custom.css",
 ]
+# ranks the pages about a subject above the Python objects that are named after it.
+# The path is absolute because Sphinx opens it relative to the directory that the build runs in.
+html_search_scorer = os.path.join(HERE, "_static", "search-scorer.js")
 autodoc_mock_imports = [
     "taggit",
     "cryptography.fernet",
