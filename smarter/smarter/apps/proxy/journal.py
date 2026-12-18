@@ -171,6 +171,7 @@ def journal_proxy_request(
     response: SmarterDictType,
     key: Optional[str] = None,
     api_key_locator: str = "",
+    elapsed: Optional[float] = None,
 ) -> Optional[str]:
     """
     Queue the journal entry of one request that a Proxy forwarded, refused, or could not forward.
@@ -188,6 +189,7 @@ def journal_proxy_request(
     :param response: The response document: e.g. the status, elapsed seconds, usage, and body.
     :param key: The entry's key, which the request's charges carry, or None for a new one.
     :param api_key_locator: The record locator of the Smarter API key that sent the request, or empty.
+    :param elapsed: The seconds that the request took, to the end of the provider's response, or None if not known.
     :returns: The entry's key, or None if nothing was journaled.
     """
     if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_JOURNAL):
@@ -196,6 +198,9 @@ def journal_proxy_request(
     thing = SmarterJournalThings.PROXY.value
     command = SmarterJournalCliCommands.PASSTHROUGH.value
     response_data: JsonValue = None
+    duration_ms: Optional[int] = None
+    if elapsed is not None:
+        duration_ms = round(elapsed * 1000)
     # pylint: disable=broad-exception-caught
     try:
         request: SmarterDictType = {
@@ -216,6 +221,7 @@ def journal_proxy_request(
             thing=thing,
             command=command,
             status_code=status,
+            duration_ms=duration_ms,
             request=json.to_jsonable(request),
             response=response_data,
         )

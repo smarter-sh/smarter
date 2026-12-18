@@ -12,6 +12,7 @@ Guardrail models.
     be documented.
 """
 
+from django.conf import settings
 from django.db import models
 
 from smarter.apps.account.models import (
@@ -36,7 +37,11 @@ class GuardrailStage(models.TextChoices):
 
     INPUT = "input", "Input (the user's message)"
     OUTPUT = "output", "Output (the LLM's reply)"
+    TOOL = "tool", "Tool (what a tool returns)"
     BOTH = "both", "Input & Output"
+    ALL = "all", "Input, Output & Tool"
+    DEFINITION = "definition", "Definition (an MCP server's tools and instructions)"
+    ARGUMENTS = "arguments", "Arguments (a tool call's arguments)"
 
 
 class GuardrailCategory(models.TextChoices):
@@ -95,6 +100,16 @@ class GuardrailDisposition(models.TextChoices):
     ESCALATED = "escalated", "Escalated"
     MONITORED = "monitored", "Monitored (would have acted)"
     ERROR = "error", "Error"
+
+
+AWAITING_REVIEW = (GuardrailDisposition.FLAGGED, GuardrailDisposition.ESCALATED)
+"""The dispositions of events that await review, and are kept until they are reviewed."""
+
+
+def awaiting_review() -> models.Q:
+    """The condition of the :class:`GuardrailEvent` rows that await review: flagged or escalated, and not reviewed."""
+    retval = models.Q(disposition__in=AWAITING_REVIEW, reviewed=False)
+    return retval
 
 
 class Guardrail(MetaDataWithOwnershipModel):
@@ -166,8 +181,28 @@ class Guardrail(MetaDataWithOwnershipModel):
         return self.message or DEFAULT_MESSAGE
 
     def runs_on(self, stage: str) -> bool:
-        """Return whether the guardrail runs on ``stage``, input or output."""
-        return self.stage in (stage, GuardrailStage.BOTH)
+        """
+        Return whether the guardrail runs on a stage.
+
+        ``all`` covers what the LLM reads in a conversation: input, output and tool. It doesn't cover the definitions
+        of the tools that the LLM is offered, nor the arguments of the tool calls that it makes: a guardrail screens
+        those only if its stage is ``definition`` or ``arguments``. A guardrail written for messages, e.g. one that
+        redacts PII, would otherwise start rewriting tool descriptions and tool calls without its owner choosing to,
+        and an LLM judge would be called for each of them.
+
+        :param stage: input, output, tool, definition or arguments.
+        :returns: True if the guardrail's stage is ``stage``, or ``all`` and ``stage`` is input, output or tool, or
+            ``both`` and ``stage`` is input or output.
+        """
+        if self.stage == stage:
+            return True
+        is_conversation = stage in (GuardrailStage.INPUT, GuardrailStage.OUTPUT, GuardrailStage.TOOL)
+        if self.stage == GuardrailStage.ALL and is_conversation:
+            return True
+        is_message = stage in (GuardrailStage.INPUT, GuardrailStage.OUTPUT)
+        if self.stage == GuardrailStage.BOTH and is_message:
+            return True
+        return False
 
 
 class GuardrailEvent(TimestampedModel):
@@ -233,12 +268,24 @@ class GuardrailEvent(TimestampedModel):
     rationale = models.TextField(blank=True, null=True)
     error = models.TextField(blank=True, null=True, help_text="Why the guardrail failed to run, if it did.")
     reviewed = models.BooleanField(default=False)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who marked the event as reviewed, or null, e.g. if it was reviewed before this was recorded.",
+    )
+    reviewed_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the event was marked as reviewed, or null."
+    )
 
     def __str__(self) -> str:
         return f"{self.guardrail_name} {self.stage} {self.disposition}"
 
 
 __all__ = [
+    "AWAITING_REVIEW",
     "Guardrail",
     "GuardrailAction",
     "GuardrailCategory",
@@ -247,4 +294,5 @@ __all__ = [
     "GuardrailMode",
     "GuardrailStage",
     "GuardrailStrategy",
+    "awaiting_review",
 ]

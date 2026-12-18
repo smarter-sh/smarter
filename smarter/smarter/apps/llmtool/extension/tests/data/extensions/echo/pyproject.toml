@@ -17,7 +17,6 @@ display-name = "Echo"
 requires-smarter = ">=0.1"
 icon = "static/icon.svg"
 tools = ["echo.tools:Echo", "echo.tools:Fail", "echo.tools:Refuse", "echo.tools:Slow", "echo.tools:Unserializable"]
-lifecycle = "echo.lifecycle:Lifecycle"
 timeout = 2
 
 [[tool.smarter.settings]]

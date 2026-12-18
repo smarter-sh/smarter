@@ -59,7 +59,7 @@ Signal sent after an extension is disabled.
 
 Arguments:
     extension: The Extension.
-    reason: Why it was disabled, e.g. a lifecycle hook failed, or an administrator disabled it.
+    reason: Why it was disabled, e.g. a manifest could not be applied, or an administrator disabled it.
 
 Example::
 

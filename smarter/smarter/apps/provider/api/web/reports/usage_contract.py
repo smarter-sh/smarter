@@ -8,6 +8,9 @@ superuser it also compares them with what the provider itself billed, from the p
 (:attr:`ProviderUsageReport.billing`). Its api, :mod:`smarter.apps.provider.api.web.reports.usage`, builds every
 response from these models. The JSON is camelCase.
 
+The Reports page's Model costs reports are in it too: every model of every Provider (:class:`ModelCostsReport`), and
+one model (:class:`ModelCostDetailReport`), whose api is :mod:`smarter.apps.provider.api.web.reports.model_costs`.
+
 ``manage.py export_provider_usage_schema`` writes the models' JSON Schema to ``provider-usage.schema.json``, beside
 this module, from which the web console generates its TypeScript types (``make provider-usage-contract``). A test
 fails if the committed schema is out of date.
@@ -251,13 +254,111 @@ class ProviderUsageReport(UsageReportModel):
     billing: Optional[ProviderBilling]
 
 
-RESPONSE_MODELS: tuple[type[BaseModel], ...] = (ProviderUsageReport,)
+###############################################################################
+# Model costs: every Provider's models
+###############################################################################
+ModelPriceSource = Literal["catalog", "llm", "human"]
+"""Who set a model's price: the price catalog, the Smarter LLM Price Checker, or a person."""
+
+
+class ModelCostsQuery(UsageReportModel):
+    """The Model costs report that a request asks for: its query string."""
+
+    granularity: Granularity = "day"
+    start: Optional[date] = Field(default=None, description="The range's first day. By default, from the granularity.")
+    end: Optional[date] = Field(default=None, description="The range's last day. By default, today.")
+
+
+class ModelCostDetailQuery(ModelCostsQuery):
+    """One model's report that a request asks for: its query string."""
+
+    provider: int = Field(..., description="The Provider's id.")
+    model: str = Field(..., min_length=1, max_length=255, description="The model's name, as its calls were charged.")
+
+
+class ModelCostRow(ProviderUsageTotals):
+    """One model of one Provider, and its usage over the report's range."""
+
+    provider_id: Optional[int] = Field(
+        ..., description="The Provider's id, or null if it was deleted, or for the unattributed calls."
+    )
+    provider_name: str = Field(..., description="The Provider's name, or empty if providerId is null.")
+    model: str = Field(
+        ...,
+        description=(
+            "The model's name, as its calls were charged, or empty if none was recorded; '(not attributed)' for the "
+            "calls that no model can be named for, so that the rows add up to the report's totals."
+        ),
+    )
+    cost_per_million: Optional[float] = Field(
+        ..., description="The cost of a million of its priced tokens, on average, in USD, or null if none was priced."
+    )
+    is_priced: bool = Field(..., description="Whether the model has a price now, for its next call.")
+    last_called_at: Optional[datetime] = Field(..., description="Its latest call of the range, or null.")
+
+
+class ModelCostsReport(UsageReportModel):
+    """
+    What each model of every Provider cost over a range, the costliest first, with the range's periods and totals.
+
+    As a Provider's report, a superuser's counts every call that Smarter ever charged; anyone else's, the journaled
+    calls that they may see. The calls that no model can be named for are one '(not attributed)' row.
+    """
+
+    scope: UsageScope
+    granularity: Granularity
+    start: date
+    end: date
+    totals: ProviderUsageTotals
+    periods: list[ProviderUsagePeriod]
+    models: list[ModelCostRow]
+    prices_url: Optional[str] = Field(..., description="Where a superuser sets the LLM prices, or null for others.")
+
+
+class ModelPrice(UsageReportModel):
+    """A model's price now, in USD per million tokens."""
+
+    model: str = Field(..., description="The model that it is the price of: a dated release may have its base model's.")
+    price: float = Field(..., description="The blended price, for calls whose tokens aren't split.")
+    input_price: Optional[float] = Field(..., description="The price of prompt tokens, or null if it has only one.")
+    output_price: Optional[float] = Field(
+        ..., description="The price of completion tokens, or null if it has only one."
+    )
+    source: ModelPriceSource
+    source_url: str = Field(..., description="The provider's page that publishes the price, or empty.")
+    checked_at: Optional[datetime] = Field(..., description="When it was last checked against its page, or null.")
+
+
+class ModelCostDetailReport(UsageReportModel):
+    """
+    One model's usage over a range: its price, its totals and periods, and who used it, each the costliest first.
+
+    It counts the calls whose charges are kept, for as long as their journal entries are.
+    """
+
+    scope: UsageScope
+    provider_id: int
+    provider_name: str
+    model: str
+    granularity: Granularity
+    start: date
+    end: date
+    price: Optional[ModelPrice] = Field(..., description="Its price now, or null if it has none.")
+    prices_url: Optional[str] = Field(..., description="Where a superuser sets the LLM prices, or null for others.")
+    totals: ProviderUsageTotals
+    periods: list[ProviderUsagePeriod]
+    accounts: list[ProviderUsageAccount]
+    users: list[ProviderUsageUser]
+    sources: list[ProviderUsageSource]
+
+
+RESPONSE_MODELS: tuple[type[BaseModel], ...] = (ProviderUsageReport, ModelCostsReport, ModelCostDetailReport)
 """The api's responses, whose schemas describe what the api sends.
 
 Their dependencies are included with them.
 """
 
-REQUEST_MODELS: tuple[type[BaseModel], ...] = (ProviderUsageQuery,)
+REQUEST_MODELS: tuple[type[BaseModel], ...] = (ProviderUsageQuery, ModelCostsQuery, ModelCostDetailQuery)
 """The api's requests."""
 
 
@@ -269,7 +370,7 @@ def contract_schema() -> SmarterDictType:
         models,  # type: ignore[arg-type]
         title="Smarter Provider usage api contract",
         description=(
-            "The requests and responses of a Provider's usage reports. Generated from "
+            "The requests and responses of a Provider's usage reports, and of the Model costs reports. Generated from "
             "smarter.apps.provider.api.web.reports.usage_contract; do not edit."
         ),
     )
@@ -289,6 +390,13 @@ __all__ = [
     "SCHEMA_PATH",
     "BillingStatus",
     "CallSource",
+    "ModelCostDetailQuery",
+    "ModelCostDetailReport",
+    "ModelCostRow",
+    "ModelCostsQuery",
+    "ModelCostsReport",
+    "ModelPrice",
+    "ModelPriceSource",
     "ProviderBilledApiKey",
     "ProviderBilledDay",
     "ProviderBilledLineItem",

@@ -58,7 +58,8 @@ class GuardrailEventSerializer(serializers.ModelSerializer):
     """Serializer for the smarter.apps.guardrail.models.GuardrailEvent model.
 
     Only ``reviewed`` is writable. The account and API key of a Proxy's caller are left out: the guardrail's owner
-    may be another account than the caller's.
+    may be another account than the caller's. So are who reviewed the event, and when, which the reports show
+    (:mod:`smarter.apps.guardrail.reports.events`).
     """
 
     llmclient: "serializers.SlugRelatedField[LLMClient]" = serializers.SlugRelatedField(
@@ -70,7 +71,7 @@ class GuardrailEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = GuardrailEvent
-        exclude = ["account", "key_id"]
+        exclude = ["account", "key_id", "reviewed_by", "reviewed_at"]
         read_only_fields = [field.name for field in GuardrailEvent._meta.fields if field.name != "reviewed"]
 
 

@@ -27,6 +27,7 @@ from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
+from smarter.common.mixins.middleware_mixin import trusted_client_ip
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
@@ -87,7 +88,9 @@ class SmarterProxyAuthentication(BaseAuthentication):
         api_key = get_api_key(request)
         if not api_key:
             return None
-        return SmarterProxyTokenAuthentication().authenticate_credentials(api_key.encode("utf-8"))
+        authentication = SmarterProxyTokenAuthentication(client_address=trusted_client_ip(request))
+        retval = authentication.authenticate_credentials(api_key.encode("utf-8"))
+        return retval
 
     def authenticate_header(self, request: Request) -> str:
         """The WWW-Authenticate header of a 401 response, so that DRF returns 401 rather than 403."""

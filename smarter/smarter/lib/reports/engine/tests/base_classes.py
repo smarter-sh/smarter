@@ -2,8 +2,8 @@
 Fixtures of the resource usage reports' tests: an LLMClient and everything that its prompts use, and its prompts.
 
 :class:`ResourceReportsTestBase` creates, once per class, an LLMClient served on a CustomDomain, the Providers of its
-model and of its Guardrail, a Smarter API key, a plugin, an MCPClient and an Extension, and three users of each
-scope. :meth:`ResourceReportsTestBase.record_prompt` leaves a prompt as the LLMClient's harness does: its journal
+model and of its Guardrail, a Smarter API key, a plugin, an MCPClient, an Extension, and a Vectorsearch of a
+Vectorstore, and three users of each scope. :meth:`ResourceReportsTestBase.record_prompt` leaves a prompt as the LLMClient's harness does: its journal
 entry, a charge of each LLM call to every resource that it used, with the entry's key, a guardrail's check with an
 entry of its own, and a charge of each tool call. The charges are made by the task that the worker runs,
 :func:`~smarter.apps.account.tasks.billing.create_charge`.
@@ -42,6 +42,8 @@ from smarter.apps.mcpclient.tests.base_classes import TestMCPClientQueuedTasksMi
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.tests.base_classes import TestProviderQueuedTasksMixin
 from smarter.apps.secret.models import Secret
+from smarter.apps.vectorsearch.models import Vectorsearch
+from smarter.apps.vectorstore.models import VectorstoreMeta
 from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.journal.context import new_journal_key
 from smarter.lib.journal.models import SAMJournal
@@ -116,6 +118,8 @@ class ResourceReportsTestBase(
     plugin: PluginMeta
     mcpclient: MCPClient
     extension: Extension
+    vectorstore: VectorstoreMeta
+    vectorsearch: Vectorsearch
     prompts: list[Prompt]
 
     @classmethod
@@ -159,6 +163,12 @@ class ResourceReportsTestBase(
             name=f"test_reports_{suffix}", user_profile=cls.user_profile, endpoint_url="https://mcp.example.com/mcp"
         )
         cls.extension = Extension.objects.create(slug=f"rpt-{suffix}"[:32], display_name="Test Reports")
+        cls.vectorstore = VectorstoreMeta.objects.create(
+            name=f"test_reports_{suffix}", user_profile=cls.user_profile, embeddings_provider=cls.provider
+        )
+        cls.vectorsearch = Vectorsearch.objects.create(
+            name=f"test_reports_{suffix}", user_profile=cls.user_profile, vectorstore=cls.vectorstore
+        )
         cls.prompts = []
 
     @classmethod
@@ -170,6 +180,8 @@ class ResourceReportsTestBase(
                 if prompt.key is not None:
                     keys.append(prompt.key)
                 SAMJournal.objects.filter(key__in=keys).delete()
+            Vectorsearch.objects.filter(pk=cls.vectorsearch.pk).delete()
+            VectorstoreMeta.objects.filter(pk=cls.vectorstore.pk).delete()
             Extension.objects.filter(pk=cls.extension.pk).delete()
             MCPClient.objects.filter(pk=cls.mcpclient.pk).delete()
             PluginMeta.objects.filter(pk=cls.plugin.pk).delete()

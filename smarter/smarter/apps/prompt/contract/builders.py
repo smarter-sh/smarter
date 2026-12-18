@@ -226,6 +226,7 @@ def prompt_result_v2(response: Any) -> tuple[SmarterDictType, Optional[SmarterDi
         completion=PromptChatApiCompletion.model_validate(completion) if completion else None,
         plugins=smarter.get("plugins") or [],
         tools=smarter.get("tools") or [],
+        confirmation=smarter.get("confirmation"),
     )
     return result.model_dump(mode="json"), error, status
 

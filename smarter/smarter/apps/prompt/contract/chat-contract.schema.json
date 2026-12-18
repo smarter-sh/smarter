@@ -2327,6 +2327,18 @@
       "additionalProperties": true,
       "description": "The prompt api's request body: the chat thread, with only the roles that LLMs accept.",
       "properties": {
+        "confirmation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiToolDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The answer to the tool call that the session's last prompt paused for. A prompt with an answer continues that prompt, and its messages are ignored. A prompt without one declines every call that waits."
+        },
         "messages": {
           "items": {
             "$ref": "#/$defs/PromptChatApiMessage"
@@ -2428,6 +2440,18 @@
           ],
           "default": null,
           "description": "The LLM's chat completion, in the format of the OpenAI api: its choices and usage."
+        },
+        "confirmation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiToolConfirmation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tool call that the prompt paused for, until the user allows or denies it. The prompt's completion is then the LLM's request for tools, and the session's next prompt answers it."
         },
         "contract": {
           "const": 2,
@@ -3168,6 +3192,65 @@
         "function"
       ],
       "title": "PromptChatApiToolCall",
+      "type": "object"
+    },
+    "PromptChatApiToolConfirmation": {
+      "additionalProperties": true,
+      "description": "A tool call that waits for the user to allow or deny it, before it runs.\n\nAn MCPClient's ``requireConfirmation`` and ``confirmDestructive`` say which of its tools wait.\nThe client answers with :class:`PromptChatApiToolDecision`, in the session's next prompt.",
+      "properties": {
+        "arguments": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null,
+          "description": "The arguments that the LLM called it with."
+        },
+        "server": {
+          "description": "The name of the MCPClient whose tool the LLM called.",
+          "title": "Server",
+          "type": "string"
+        },
+        "tool": {
+          "description": "The tool's name, as the MCP server names it.",
+          "title": "Tool",
+          "type": "string"
+        },
+        "toolCallId": {
+          "description": "The id of the LLM's tool call.",
+          "title": "Toolcallid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "toolCallId",
+        "server",
+        "tool"
+      ],
+      "title": "PromptChatApiToolConfirmation",
+      "type": "object"
+    },
+    "PromptChatApiToolDecision": {
+      "additionalProperties": true,
+      "description": "The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.\n\nThe call is :attr:`PromptChatApiPromptResult.confirmation`'s. Whoever can send the session's\nnext prompt may answer it.",
+      "properties": {
+        "decision": {
+          "description": "allow runs the call. deny tells the LLM that the user declined it.",
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "toolCallId": {
+          "description": "The id of the tool call that waits: the confirmation's toolCallId.",
+          "title": "Toolcallid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "toolCallId",
+        "decision"
+      ],
+      "title": "PromptChatApiToolDecision",
       "type": "object"
     },
     "PromptChatApiUsage": {

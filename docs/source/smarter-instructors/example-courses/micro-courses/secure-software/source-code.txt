@@ -118,7 +118,7 @@ Classic Web Security
      - A non-root container with read-only application files, Calico network policies with
        default-deny ingress, and a private network for the cluster.
      - `Dockerfile <https://github.com/smarter-sh/smarter/blob/main/Dockerfile>`__,
-       `smarter-infrastructure: network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__
+       `smarter-infrastructure: network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
 
 Secure Development
 ~~~~~~~~~~~~~~~~~~
@@ -135,7 +135,7 @@ Secure Development
        ``detect-aws-credentials`` on every commit. :doc:`ADR 016 </adr/016-security>`.
      - `.pre-commit-config.yaml <https://github.com/smarter-sh/smarter/blob/main/.pre-commit-config.yaml>`__
    * - Dependencies
-     - Dependabot updates, and image scanning in Amazon ECR.
+     - Dependabot updates, and image scanning in Amazon ECR's pull-through cache.
      - `.github/dependabot.yml <https://github.com/smarter-sh/smarter/blob/main/.github/dependabot.yml>`__,
        `build.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/build.yml>`__
    * - Tests that cannot touch production

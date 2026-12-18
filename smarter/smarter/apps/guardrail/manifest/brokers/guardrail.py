@@ -95,9 +95,9 @@ CONFIG_FIELDS = {
 """The spec.config fields that are Guardrail fields."""
 
 STRATEGY_FIELDS = {
-    SAMGuardrailStrategy.REGEX.value: ["flags"],
-    SAMGuardrailStrategy.KEYWORD.value: ["keywords", "caseSensitive", "wholeWord"],
-    SAMGuardrailStrategy.DETECTOR.value: ["detectors"],
+    SAMGuardrailStrategy.REGEX.value: ["flags", "normalize"],
+    SAMGuardrailStrategy.KEYWORD.value: ["keywords", "caseSensitive", "wholeWord", "normalize"],
+    SAMGuardrailStrategy.DETECTOR.value: ["detectors", "normalize"],
     SAMGuardrailStrategy.SEMANTIC.value: ["referenceTexts", "model", "provider"],
     SAMGuardrailStrategy.MODERATION.value: ["categories", "model", "provider"],
     SAMGuardrailStrategy.LLM_JUDGE.value: ["judgePrompt", "model", "provider"],

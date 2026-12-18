@@ -1,8 +1,8 @@
 """
 The contract of the resource usage reports: the JSON of their api, as Pydantic models.
 
-LLMClients, Smarter API keys, CustomDomains, Extensions, LLM tools (plugins) and MCPClients share one set of
-reports, built by :mod:`smarter.lib.reports.engine.usage` from what Smarter records anyway: the journal's entries and the
+LLMClients, Smarter API keys, CustomDomains, Extensions, LLM tools (plugins), MCPClients, Vectorsearches and
+Vectorstores share one set of reports, built by :mod:`smarter.lib.reports.engine.usage` from what Smarter records anyway: the journal's entries and the
 charges. Each resource has three:
 
 - a usage report (:class:`ResourceUsageReport`): its requests, errors, calls, tokens and cost per day, week, month or
@@ -48,7 +48,9 @@ HISTORY_PAGE_SIZE = 50
 MAX_HISTORY_PAGE_SIZE = 200
 """The most requests that a history page may have."""
 
-ReportKind = Literal["llmclient", "apikey", "customdomain", "extension", "llmtool", "mcpclient"]
+ReportKind = Literal[
+    "llmclient", "apikey", "customdomain", "extension", "llmtool", "mcpclient", "vectorsearch", "vectorstore"
+]
 """The kinds of resource that these reports cover.
 
 ``llmtool`` is a plugin, e.g. a SQL, API or static plugin.

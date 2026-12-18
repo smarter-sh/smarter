@@ -12,14 +12,27 @@ from smarter.apps.account.api.web.reports.contract import (
     AccountSummaryReport,
     AccountUsersQuery,
     AccountUsersReport,
+    BudgetHistoryReport,
+    ClassProgressReport,
+    CredentialsReport,
+    ErrorsReport,
+    FailedRequestsPage,
+    LatencyReport,
+    StudentProgressReport,
     UserDetailQuery,
     UserDetailReport,
 )
 from smarter.apps.account.api.web.reports.urls import (
     AccountReportsApiWebReverseNames as Names,
 )
-from smarter.apps.account.api.web.reports.views import INVALID_RANGE, query_fields
-from smarter.apps.account.models import User
+from smarter.apps.account.api.web.reports.views import (
+    INVALID_FAILED_REQUESTS_QUERY,
+    INVALID_PERIODS_RANGE,
+    INVALID_PROGRESS_RANGE,
+    INVALID_RANGE,
+    query_fields,
+)
+from smarter.apps.account.models import User, UserProfile
 from smarter.apps.account.tests.account_reports_fixtures import (
     AUTUMN,
     AccountReportsTestBase,
@@ -53,6 +66,18 @@ def account_detail_url(account_id: int) -> str:
 def summary_url() -> str:
     """The url of the account summary."""
     retval = reverse(f"{Names.namespace}:{Names.account_summary}")
+    return retval
+
+
+def class_progress_url() -> str:
+    """The url of a class's progress."""
+    retval = reverse(f"{Names.namespace}:{Names.class_progress}")
+    return retval
+
+
+def student_progress_url(user_profile_id: int) -> str:
+    """The url of a student's progress."""
+    retval = reverse(f"{Names.namespace}:{Names.student_progress}", kwargs={"user_profile_id": user_profile_id})
     return retval
 
 
@@ -150,6 +175,58 @@ class TestAccountReportsApi(AccountReportsTestBase):
         response = self.client_for(self.non_admin_user).get(account_detail_url(self.account.pk))
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
+    def list_the_members(self) -> None:
+        """Have the class's report list the non-admin and the staff user, who are unit tests' until then."""
+        members = UserProfile.objects.filter(pk__in=[self.non_admin_user_profile.pk, self.staff_user_profile.pk])
+        members.update(is_test=False)
+        self.addCleanup(members.update, is_test=True)
+
+    def test_a_classes_progress(self):
+        """An administrator gets their own account's students, and its administrators if they ask."""
+        self.list_the_members()
+        client = self.client_for(self.staff_user)
+        response = client.get(class_progress_url())
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = response.json()
+        self.assertIn("notStarted", data["totals"])
+        report = ClassProgressReport.model_validate(data)
+        self.assertEqual(report.account_id, self.account.pk)
+        self.assertEqual([row.user_profile_id for row in report.students], [self.non_admin_user_profile.pk])
+        query = {"account": str(self.account.pk), "includeAdministrators": "true", "granularity": "week"}
+        response = client.get(class_progress_url(), query)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = ClassProgressReport.model_validate(response.json())
+        self.assertEqual(report.granularity, "week")
+        self.assertEqual(report.totals.students, 2)
+
+    def test_a_class_that_may_not_be_seen(self):
+        for user in (self.staff_user, self.non_admin_user):
+            response = self.client_for(user).get(class_progress_url(), {"account": self.other_account.pk})
+            self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+
+    def test_a_students_progress(self):
+        """The student themself, and their administrator, may read it; a classmate and another account may not."""
+        url = student_progress_url(self.non_admin_user_profile.pk)
+        for user in (self.non_admin_user, self.staff_user, self.admin_user):
+            response = self.client_for(user).get(url)
+            self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+            report = StudentProgressReport.model_validate(response.json())
+            self.assertEqual(report.student.user_profile_id, self.non_admin_user_profile.pk)
+        response = self.client_for(self.other_user).get(url)
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+        response = self.client_for(self.non_admin_user).get(student_progress_url(self.staff_user_profile.pk))
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+
+    def test_invalid_progress_queries(self):
+        client = self.client_for(self.staff_user)
+        urls = (class_progress_url(), student_progress_url(self.non_admin_user_profile.pk))
+        for url in urls:
+            response = client.get(url, {"granularity": "month"})
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, url)
+            response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, url)
+            self.assertEqual(response.json(), {"error": INVALID_PROGRESS_RANGE})
+
     def test_invalid_queries(self):
         client = self.client_for(self.admin_user)
         too_long = "x" * 256
@@ -190,7 +267,71 @@ class TestAccountReportsApi(AccountReportsTestBase):
             detail_url(self.non_admin_user_profile.pk),
             summary_url(),
             account_detail_url(self.account.pk),
+            class_progress_url(),
+            student_progress_url(self.non_admin_user_profile.pk),
         )
         for url in urls:
             response = Client().get(url)
             self.assertIn(response.status_code, (HTTPStatus.FOUND, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN))
+
+    def test_the_budget_history(self):
+        url = reverse(f"{Names.namespace}:{Names.budget_history}")
+        self.assertEqual(url, "/api/web/account/reports/budget-history/")
+        response = self.client_for(self.staff_user).get(url)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = BudgetHistoryReport.model_validate(response.json())
+        self.assertEqual(report.scope, "account")
+
+    def test_the_credentials(self):
+        url = reverse(f"{Names.namespace}:{Names.credentials}")
+        self.assertEqual(url, "/api/web/account/reports/credentials/")
+        response = self.client_for(self.non_admin_user).get(url)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = CredentialsReport.model_validate(response.json())
+        self.assertEqual([row.name for row in report.credentials], [self.secret.name])
+
+    def test_the_latency(self):
+        url = reverse(f"{Names.namespace}:{Names.latency}")
+        client = self.client_for(self.staff_user)
+        response = client.get(url, {"kind": "commands", "granularity": "week"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = LatencyReport.model_validate(response.json())
+        self.assertEqual((report.scope, report.kind, report.granularity), ("account", "commands", "week"))
+        self.assertIn("medianMs", response.json()["totals"])
+        self.assertEqual(client.get(url, {"kind": "both"}).status_code, HTTPStatus.BAD_REQUEST)
+        response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(response.json(), {"error": INVALID_PERIODS_RANGE})
+
+    def test_the_errors(self):
+        url = reverse(f"{Names.namespace}:{Names.errors}")
+        client = self.client_for(self.staff_user)
+        response = client.get(url, {"kind": "commands", "granularity": "month"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        report = ErrorsReport.model_validate(response.json())
+        self.assertEqual((report.scope, report.kind, report.granularity), ("account", "commands", "month"))
+        self.assertIn("signIn", response.json()["totals"])
+        self.assertEqual(client.get(url, {"kind": "some"}).status_code, HTTPStatus.BAD_REQUEST)
+        response = client.get(url, {"start": "2026-11-02", "end": "2026-11-01"})
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(response.json(), {"error": INVALID_PERIODS_RANGE})
+
+    def test_the_failed_requests(self):
+        url = reverse(f"{Names.namespace}:{Names.failed_requests}")
+        client = self.client_for(self.non_admin_user)
+        response = client.get(url, {"group": "sign_in", "limit": "5"})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        page = FailedRequestsPage.model_validate(response.json())
+        self.assertEqual((page.scope, page.next_cursor), ("own", None))
+        for query in ({"group": "other"}, {"limit": "0"}, {"limit": "100000"}):
+            self.assertEqual(client.get(url, query).status_code, HTTPStatus.BAD_REQUEST, query)
+        for query in ({"before": "nonsense"}, {"start": "2026-11-02", "end": "2026-11-01"}):
+            response = client.get(url, query)
+            self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, query)
+            self.assertEqual(response.json(), {"error": INVALID_FAILED_REQUESTS_QUERY})
+
+    def test_budgets_and_credentials_are_for_signed_in_users(self):
+        names = (Names.budget_history, Names.credentials, Names.latency, Names.errors, Names.failed_requests)
+        for name in names:
+            response = Client().get(reverse(f"{Names.namespace}:{name}"))
+            self.assertNotEqual(response.status_code, HTTPStatus.OK)

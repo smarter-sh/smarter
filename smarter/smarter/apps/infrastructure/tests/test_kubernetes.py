@@ -29,6 +29,7 @@ from smarter.apps.infrastructure.services.kubernetes import (
     manifest_kinds,
     matches_selector,
     redacted_manifest,
+    traefik_router_middlewares,
 )
 from smarter.apps.infrastructure.signals import (
     billable_resource_created,
@@ -619,6 +620,19 @@ class TestBillableResources(InfrastructureTestBase):
         self.assertIn("api-key: <redacted>", redacted)
         self.assertIn("name: qdrant", redacted)
         self.assertNotIn("sk-test-value", redacted_manifest("{value: [sk-test-value"))
+
+
+class TestTraefikRouterMiddlewares(InfrastructureTestBase):
+    """Test traefik_router_middlewares()."""
+
+    def test_names_every_middleware_in_the_namespace(self):
+        """The https redirect and the per-client limits, in that order, each as the CRD provider names it."""
+        self.assertEqual(
+            traefik_router_middlewares("smarter-platform-test"),
+            "smarter-platform-test-https-redirect@kubernetescrd,"
+            "smarter-platform-test-ratelimit@kubernetescrd,"
+            "smarter-platform-test-inflightreq@kubernetescrd",
+        )
 
 
 class TestConfigureKubernetes(InfrastructureTestBase):

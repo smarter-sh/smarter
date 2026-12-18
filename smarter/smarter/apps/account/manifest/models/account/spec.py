@@ -158,6 +158,14 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
             "shares its Secrets and Connections with its company. Omitted means that the account shares nothing."
         ),
     )
+    useSharedResources: bool = Field(
+        True,
+        description=(
+            f"{class_identifier}.useSharedResources[bool]. Optional. Whether this {MANIFEST_KIND}, and every one under "
+            "it, may use what accounts outside its own subtree share. The Smarter account's resources, e.g. its "
+            "Providers, are always shared. Omitted means yes."
+        ),
+    )
 
     @field_validator("parent", "shareScope")
     def validate_account_reference(cls, v):

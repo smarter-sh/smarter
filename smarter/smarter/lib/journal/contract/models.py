@@ -88,6 +88,8 @@ SAMJournalApiCommand = Literal[
     "resources",
     "documents",
     "passthrough",
+    "approve",
+    "reject",
 ]
 """A journal entry's ``command``: the choices of ``SAMJournal.command``.
 
@@ -249,6 +251,9 @@ class SAMJournalApiOrmModel(BaseModel):
         max_length=255,
         description="SAMJournal.api_key_locator: the record locator of the Smarter API key that authenticated it.",
     )
+    duration_ms: Optional[int] = Field(
+        default=None, ge=0, description="SAMJournal.duration_ms: how long the request took, or null if it isn't known."
+    )
 
     @classmethod
     def from_model(cls, journal: "SAMJournal") -> "SAMJournalApiOrmModel":
@@ -271,6 +276,7 @@ class SAMJournalApiOrmModel(BaseModel):
             "status_code": journal.status_code,
             "resource_locator": journal.resource_locator,
             "api_key_locator": journal.api_key_locator,
+            "duration_ms": journal.duration_ms,
         }
         model = cls.model_validate(fields)
         return model

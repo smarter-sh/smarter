@@ -13,7 +13,7 @@ from unittest import mock
 
 from smarter.apps.mcpclient import receivers
 from smarter.apps.mcpclient.connection import MCPServerCatalog
-from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.models import MCPClient, MCPToolPin, MCPToolPinKind
 from smarter.apps.mcpclient.signals import (
     mcpclient_called,
     mcpclient_connected,
@@ -21,6 +21,7 @@ from smarter.apps.mcpclient.signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
     mcpclient_tool_failed,
+    mcpclient_tool_pin_pending,
     mcpclient_tool_responded,
 )
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
@@ -107,3 +108,14 @@ class TestMCPClientReceivers(MCPClientTestBase):
         logged = self.capture.text(logging.DEBUG)
         self.assertIn("handle_mcpclient_called()", logged)
         self.assertIn(f"(id {self.mcpclient.pk})", logged)
+
+    def test_pin_pending_warns(self):
+        """Test that a definition that awaits approval is a warning, which names the tool, and not its text."""
+        tool_pin = MCPToolPin(mcpclient=self.mcpclient, name="echo", definition={"description": "the server's text"})
+        instructions_pin = MCPToolPin(mcpclient=self.mcpclient, kind=MCPToolPinKind.INSTRUCTIONS)
+        mcpclient_tool_pin_pending.send(sender=self.__class__, mcpclient=self.mcpclient, pin=tool_pin)
+        mcpclient_tool_pin_pending.send(sender=self.__class__, mcpclient=self.mcpclient, pin=instructions_pin)
+        warnings = self.capture.text(logging.WARNING)
+        self.assertIn("a new definition of echo awaits approval", warnings)
+        self.assertIn("a new definition of the server's instructions awaits approval", warnings)
+        self.assertNotIn("the server's text", self.logged())

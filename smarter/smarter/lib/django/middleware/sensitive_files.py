@@ -32,6 +32,12 @@ probing attacks, including:
 - path traversal and encoding bypass attempts
 - automated vulnerability scanners
 
+On AWS, the ingress answers the most common probes first: each environment's Traefik routes refuse
+``/.env``, ``/.git/``, ``*.php`` and ``wp-*`` on the platform host, the api host and the deployed
+chatbots' hosts with a 403, before they reach a pod (smarter-infrastructure,
+``aws/terraform/smarter/edge-probe-paths.tf``). This middleware remains the complete list, and the
+defence for the hosts the ingress doesn't cover, such as a Proxy's custom host or a Custom Domain.
+
 Behavior
 ========
 
@@ -40,17 +46,23 @@ For each request, the middleware:
 #. Verifies middleware feature-flag enablement
 #. Normalizes and decodes the request path
 #. Applies amnesty allowlist checks
+#. Detects sensitive path patterns, and lets any other request through
 #. Resolves the client IP address
 #. Applies IP-based throttling checks
-#. Detects sensitive path patterns
 #. Answers a sensitive path with the platform's ordinary ``404 Not Found``
 
 A blocked path gets exactly the response of any url that does not exist, so a
 scanner cannot tell that it was blocked, nor that the path is of interest.
 
+On AWS, the cluster's ingress keeps its own log of these probes, with the
+probing address, for 14 days (smarter-infrastructure,
+``aws/terraform/kubernetes_ingress/ingress_log.tf``, issue #1279). It doesn't
+answer them: this middleware does, for every host Smarter serves.
+
 Repeated suspicious requests from the same client IP result in temporary
-throttling: ``429 Too Many Requests``, with a ``Retry-After`` header of
-``THROTTLE_TIMEOUT`` seconds.
+throttling of its sensitive-path requests: ``429 Too Many Requests``, with a
+``Retry-After`` header of ``THROTTLE_TIMEOUT`` seconds, or ``HOLD_TIMEOUT`` for
+a client that keeps coming back. Its other requests are served as usual.
 
 Path Normalization
 ==================
@@ -89,11 +101,14 @@ Examples of protected resources include:
 - ``settings.py``
 - ``.git/``
 - ``id_rsa``
-- ``credentials.json``
+- ``credentials.json``, ``.netrc``, ``.pypirc`` and ``.dev.vars``
 - ``requirements.txt``
 - ``composer.json``
 - any ``*.php``, and WordPress's and Laravel's paths (``wp-admin``, ``livewire``)
 - VPN appliances' login pages (``global-protect``, ``+CSCOE+``, ``dana-na``)
+- database dumps and archives (``*.sql``, ``*.zip``, ``*.tar.gz``), and editors' ``~`` backup copies
+- credentials in dotfiles (``.git-credentials``, ``.bash_history``, gcloud's ``.config``), and Spring
+  Boot's ``actuator``
 
 Probes of a host that Smarter doesn't serve, which
 :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
@@ -123,8 +138,21 @@ Throttle Configuration
 
 The middleware uses the following default limits:
 
-- ``THROTTLE_LIMIT`` = 5 requests
+- ``THROTTLE_LIMIT`` = 5 sensitive-path requests
 - ``THROTTLE_TIMEOUT`` = 600 seconds
+- ``STRIKE_LIMIT`` = 2 times throttled, within ``STRIKE_WINDOW`` = 86400 seconds,
+  before the client is held for ``HOLD_TIMEOUT`` = 86400 seconds
+
+The throttle applies to sensitive paths only. A throttled client gets the ``429``
+for each further probe, but its ordinary requests are served as usual: many
+real users share one address (a campus network, an office's proxy, a mobile
+carrier's NAT), and one machine's probes must not lock all of them out of the
+console, the api or a deployed LLMClient's public chat (issue #1280).
+
+Probe campaigns come back hours later, long after ``THROTTLE_TIMEOUT``. A
+client throttled ``STRIKE_LIMIT`` times within ``STRIKE_WINDOW`` is held for
+``HOLD_TIMEOUT``, so that each new sweep is answered with the ``429`` from its
+first probe (issue #1281).
 
 Throttle state is maintained per-client IP using the application cache
 backend.
@@ -133,7 +161,9 @@ Cache keys use the format:
 
 .. code-block:: text
 
-   sensitive_files_throttle:<client_ip>
+   sensitive_files_throttle:<client_ip>   the client's probe count
+   sensitive_files_strikes:<client_ip>    how many times it was throttled
+   sensitive_files_hold:<client_ip>       set while it is held
 
 Async Compatibility
 ===================
@@ -313,6 +343,10 @@ SENSITIVE_FILES = frozenset(
         ".aws",
         ".ssh",
         ".npmrc",
+        # machine logins, PyPI's upload tokens and Cloudflare Wrangler's local secrets (issue #1311).
+        ".netrc",
+        ".pypirc",
+        ".dev.vars",
         ".docker",
         "kubeconfig",
         "*.pem",
@@ -369,6 +403,28 @@ SENSITIVE_FILES = frozenset(
         "userportal",
         "remote/login",
         "vpn/index.html",
+        # database dumps and archives left on a server, e.g. /dump.sql, /backup.tar.gz. The platform
+        # serves none: its data exports are presigned object-storage urls (issue #1307).
+        "*.sql",
+        "*.sql.gz",
+        "*.zip",
+        "*.tar",
+        "*.tar.gz",
+        "*.tgz",
+        "*.rar",
+        "*.7z",
+        # editors' backup copies, e.g. /wp-config.php~.
+        "*~",
+        # dotfiles that hold credentials: shell history, git's stored passwords, gcloud's keys, and a
+        # repository's .github folder.
+        ".*_history",
+        ".git-credentials",
+        ".github",
+        ".config",
+        "application_default_credentials.json",
+        # Spring Boot's actuator, whose heapdump holds a process's memory.
+        "actuator",
+        "heapdump",
     }
 )
 
@@ -400,6 +456,9 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     THROTTLE_LIMIT = 5
     THROTTLE_TIMEOUT = 600
+    STRIKE_LIMIT = 2
+    STRIKE_WINDOW = 86400
+    HOLD_TIMEOUT = 86400
 
     def __init__(self, get_response: GetResponseCallable | AsyncGetResponseCallable) -> None:
         super().__init__(get_response)
@@ -469,17 +528,24 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         request: HttpRequest,
     ) -> HttpResponse | None:
         """
-        Check a request's path and client against the amnesty list, the throttle and the sensitive files.
+        Check a request's path against the amnesty list and the sensitive files, and its client against the throttle.
+
+        Only a sensitive path is answered here. Any other request passes, even from a throttled client:
+        many real users share one address, and one machine's probes must not lock them all out
+        (issue #1280). An ordinary request therefore costs no cache round trip.
 
         Side effect: a sensitive path adds one to the client's probe count in the cache.
 
         :param request: The incoming request.
-        :returns: A ``429`` if the client is throttled, the platform's ``404`` for a sensitive
-            path, or None to let the request through.
+        :returns: A ``429`` if the path is sensitive and the client is throttled, the platform's ``404``
+            for any other sensitive path, or None to let the request through.
         """
         normalized_path = self.normalize_path(request.path)
 
         if self.is_amnesty_path(normalized_path):
+            return None
+
+        if not self.is_sensitive_request(normalized_path):
             return None
 
         client_ip = self.get_client_ip(request)
@@ -491,26 +557,23 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
             )
             return None
 
-        if self.is_throttled(client_ip):
-            return self.throttled_response(normalized_path)
+        retry_after = self.throttle_timeout(client_ip)
+        if retry_after is not None:
+            return self.throttled_response(normalized_path, retry_after)
 
-        if self.is_sensitive_request(normalized_path):
+        logger.warning(
+            "blocked sensitive request: %s",
+            normalized_path,
+        )
 
-            logger.warning(
-                "blocked sensitive request: %s",
-                normalized_path,
-            )
+        self.increment_throttle(client_ip)
 
-            self.increment_throttle(client_ip)
-
-            # the platform's ordinary 404, so that a blocked path looks like any missing one.
-            return response_for_exception(request, Http404())
-
-        return None
+        # the platform's ordinary 404, so that a blocked path looks like any missing one.
+        return response_for_exception(request, Http404())
 
     def throttle_rejected_request(self, request: HttpRequest) -> HttpResponse | None:
         """
-        Count a request that an earlier middleware rejected, and answer it with a ``429`` if its client is throttled.
+        Count a probe that an earlier middleware rejected, and answer it with a ``429`` if its client is throttled.
 
         :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
         this middleware, and rejects, with a 400, a request for a host that Smarter doesn't serve.
@@ -519,10 +582,10 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         this method, those probes counted toward no throttle, and a scanner could send hundreds.
 
         A sensitive path adds one to the client's probe count, exactly as it would on a host that
-        Smarter serves. The caller still answers a client that is not throttled with its own 400.
+        Smarter serves. Any other path is left to the caller's own 400, as in :meth:`_inspect_request`.
 
         :param request: The request that the caller rejected.
-        :returns: A ``429`` if the client is throttled, otherwise None.
+        :returns: A ``429`` if the path is sensitive and the client is throttled, otherwise None.
         """
         if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return None
@@ -532,24 +595,28 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if self.is_amnesty_path(normalized_path):
             return None
 
+        if not self.is_sensitive_request(normalized_path):
+            return None
+
         client_ip = self.get_client_ip(request)
 
         if not client_ip:
             return None
 
-        if self.is_throttled(client_ip):
-            return self.throttled_response(normalized_path)
+        retry_after = self.throttle_timeout(client_ip)
+        if retry_after is not None:
+            return self.throttled_response(normalized_path, retry_after)
 
-        if self.is_sensitive_request(normalized_path):
-            self.increment_throttle(client_ip)
-
+        self.increment_throttle(client_ip)
         return None
 
-    def throttled_response(self, normalized_path: str) -> HttpResponse:
+    def throttled_response(self, normalized_path: str, retry_after: int) -> HttpResponse:
         """
-        Log a throttled request, and return its ``429``, with a ``Retry-After`` of ``THROTTLE_TIMEOUT`` seconds.
+        Log a throttled request, and return its ``429``, with a ``Retry-After`` of the throttle's length.
 
         :param normalized_path: The request's normalized path, for the log.
+        :param retry_after: The throttle's length in seconds: ``THROTTLE_TIMEOUT``, or ``HOLD_TIMEOUT``
+            for a client that is held.
         :returns: The ``429`` response.
         """
         # the client's IP address is personal data: log the path, never the address.
@@ -564,7 +631,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
             status=429,
             content_type="text/plain",
         )
-        throttled["Retry-After"] = str(self.THROTTLE_TIMEOUT)
+        throttled["Retry-After"] = str(retry_after)
         return throttled
 
     @staticmethod
@@ -623,29 +690,54 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def is_throttled(self, client_ip: str) -> bool:
         """
-        Return whether a client has reached the throttle limit of sensitive-file probes.
+        Return whether a client has reached the throttle limit of sensitive-file probes, or is held.
 
         While the cache can't be read, e.g. during a Redis outage, no client is throttled (issue #1091).
 
         :param client_ip: The client's ip address.
-        :returns: True if the client's count, in the cache, is at least ``THROTTLE_LIMIT``.
+        :returns: True if :meth:`throttle_timeout` gives a timeout.
+        """
+        retry_after = self.throttle_timeout(client_ip)
+        is_throttled = retry_after is not None
+        return is_throttled
+
+    def throttle_timeout(self, client_ip: str) -> int | None:
+        """
+        Return how long a throttled client must wait, in seconds, or None if it isn't throttled.
+
+        Reads the client's probe count and hold in one cache round trip. While the cache can't be
+        read, e.g. during a Redis outage, no client is throttled (issue #1091).
+
+        :param client_ip: The client's ip address.
+        :returns: ``HOLD_TIMEOUT`` if the client is held, ``THROTTLE_TIMEOUT`` if its count is at least
+            ``THROTTLE_LIMIT``, otherwise None.
         """
         throttle_key = self.get_throttle_key(client_ip)
+        hold_key = self.get_hold_key(client_ip)
 
         try:
-            blocked_count = cache.get(throttle_key, 0)
+            values = cache.get_many([throttle_key, hold_key])
         except CACHE_EXCEPTIONS as e:
             # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
             logger.warning("the cache failed, not throttling the request: %s", e)
-            return False
+            return None
 
-        return blocked_count >= self.THROTTLE_LIMIT
+        if hold_key in values:
+            return self.HOLD_TIMEOUT
+
+        blocked_count = values.get(throttle_key, 0)
+        if blocked_count >= self.THROTTLE_LIMIT:
+            return self.THROTTLE_TIMEOUT
+
+        return None
 
     def increment_throttle(self, client_ip: str) -> None:
         """
         Add one to a client's probe count in the cache, and reset its ``THROTTLE_TIMEOUT``.
 
-        While the cache can't be written, e.g. during a Redis outage, the probe isn't counted.
+        The probe that brings the count to ``THROTTLE_LIMIT`` throttles the client, and is a strike
+        (:meth:`add_strike`). While the cache can't be written, e.g. during a Redis outage, the probe
+        isn't counted.
 
         :param client_ip: The client's ip address.
         """
@@ -656,9 +748,10 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
                 blocked_count = cache.incr(throttle_key)
 
             except ValueError:
+                blocked_count = 1
                 cache.set(
                     throttle_key,
-                    1,
+                    blocked_count,
                     timeout=self.THROTTLE_TIMEOUT,
                 )
 
@@ -668,9 +761,41 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
                     blocked_count,
                     timeout=self.THROTTLE_TIMEOUT,
                 )
+
+            if blocked_count == self.THROTTLE_LIMIT:
+                self.add_strike(client_ip)
         except CACHE_EXCEPTIONS as e:
             # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
             logger.warning("the cache failed, not counting the probe: %s", e)
+
+    def add_strike(self, client_ip: str) -> None:
+        """
+        Count one more time that a client was throttled, and hold it once it reaches ``STRIKE_LIMIT``.
+
+        A strike is remembered for ``STRIKE_WINDOW`` from the client's first, so a scanner that comes
+        back within a day is held for ``HOLD_TIMEOUT`` (issue #1281). The caller handles cache errors.
+
+        :param client_ip: The client's ip address.
+        """
+        strikes_key = self.get_strikes_key(client_ip)
+
+        # add() sets the key only if it is missing, so the window runs from the first strike.
+        cache.add(strikes_key, 0, timeout=self.STRIKE_WINDOW)
+        strikes = cache.incr(strikes_key)
+
+        if strikes < self.STRIKE_LIMIT:
+            return
+
+        hold_key = self.get_hold_key(client_ip)
+        cache.set(hold_key, strikes, timeout=self.HOLD_TIMEOUT)
+
+        # the client's IP address is personal data: log the counts, never the address.
+        logger.warning(
+            "holding a client throttled %s times within %s seconds, for %s seconds",
+            strikes,
+            self.STRIKE_WINDOW,
+            self.HOLD_TIMEOUT,
+        )
 
     @staticmethod
     def get_throttle_key(client_ip: str) -> str:
@@ -681,6 +806,26 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         :returns: The cache key.
         """
         return f"sensitive_files_throttle:{client_ip}"
+
+    @staticmethod
+    def get_strikes_key(client_ip: str) -> str:
+        """
+        Return the cache key of how many times a client was throttled.
+
+        :param client_ip: The client's ip address.
+        :returns: The cache key.
+        """
+        return f"sensitive_files_strikes:{client_ip}"
+
+    @staticmethod
+    def get_hold_key(client_ip: str) -> str:
+        """
+        Return the cache key that is set while a client is held.
+
+        :param client_ip: The client's ip address.
+        :returns: The cache key.
+        """
+        return f"sensitive_files_hold:{client_ip}"
 
     @staticmethod
     def iter_path_segments(path: str) -> Iterable[str]:

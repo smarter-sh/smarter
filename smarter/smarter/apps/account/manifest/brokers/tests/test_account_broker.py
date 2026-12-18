@@ -488,6 +488,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertEqual((config.parent, config.shareScope), (SMARTER_ACCOUNT_NUMBER, SMARTER_ACCOUNT_NUMBER))
         config = self.account_config()
         self.assertIsNone(config.parent)
+        self.assertTrue(config.useSharedResources)
         for field in ("parent", "shareScope"):
             with self.subTest(field=field):
                 with self.assertRaisesRegex(SmarterValueError, "Invalid account number"):
@@ -496,10 +497,11 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
     def test_manifest_to_django_orm_resolves_the_tree(self):
         """``apply`` turns ``parent`` and ``shareScope`` into accounts, and refuses an unknown one."""
         self.broker.brokered_account = self.account
-        self.use_tree(parent=SMARTER_ACCOUNT_NUMBER, shareScope=None)
+        self.use_tree(parent=SMARTER_ACCOUNT_NUMBER, shareScope=None, useSharedResources=False)
         data = self.broker.manifest_to_django_orm()
         self.assertEqual(data["parent"].account_number, SMARTER_ACCOUNT_NUMBER)
         self.assertIsNone(data["share_scope"])
+        self.assertFalse(data["use_shared_resources"])
 
         self.use_tree(parent="0000-0000-0001", shareScope=None)
         with self.assertRaisesRegex(SAMAccountBrokerError, "no account has the number 0000-0000-0001"):

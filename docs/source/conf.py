@@ -367,6 +367,9 @@ html_static_path = ["_static"]
 html_css_files = [
     "custom.css",
 ]
+# ranks the pages about a subject above the Python objects that are named after it.
+# The path is absolute because Sphinx opens it relative to the directory that the build runs in.
+html_search_scorer = os.path.join(HERE, "_static", "search-scorer.js")
 autodoc_mock_imports = [
     "taggit",
     "cryptography.fernet",
@@ -531,26 +534,28 @@ def return_network_docs(app, env):  # pylint: disable=unused-argument
 
 
 ###############################################################################
-# The landing page shows the full release tag, e.g. v0.46.18, as the
-# |smarter-version| substitution. It is defined for that one page, not in
+# The landing page's title shows the full version, e.g. 0.46.18, as the
+# |smarter-version| substitution: the release tag without its "v", as Python
+# packages write their versions (PEP 440). It is defined for that one page, not in
 # rst_epilog, so that a new release makes Sphinx re-read only the landing page
 # rather than every page. Its source doesn't change from release to release, so
 # the incremental build is told to re-read it whenever the tag does.
 ###############################################################################
 LANDING_DOCNAME = "index"
+LANDING_VERSION = smarter_full_release.removeprefix("v")
 
 
 def define_landing_page_version(app, docname, source):  # pylint: disable=unused-argument
     """Define the ``|smarter-version|`` substitution in the landing page's source."""
     if docname == LANDING_DOCNAME:
-        source[0] += f"\n\n.. |smarter-version| replace:: {smarter_full_release}\n"
+        source[0] += f"\n\n.. |smarter-version| replace:: {LANDING_VERSION}\n"
 
 
 def reread_landing_page_on_new_release(app, env, added, changed, removed):  # pylint: disable=unused-argument
-    """Return the landing page as outdated when the release tag differs from the one it was read with."""
-    if getattr(env, "smarter_landing_release", None) == smarter_full_release:
+    """Return the landing page as outdated when the version differs from the one it was read with."""
+    if getattr(env, "smarter_landing_release", None) == LANDING_VERSION:
         return []
-    env.smarter_landing_release = smarter_full_release
+    env.smarter_landing_release = LANDING_VERSION
     return [LANDING_DOCNAME]
 
 

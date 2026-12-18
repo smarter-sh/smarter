@@ -6,7 +6,6 @@ from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.models import Prompt
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     should_log,
 )
@@ -21,10 +20,12 @@ from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     get_cached_prompt_response,
     message_digest,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import role_of
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.cache.tool_results import is_error_result
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -66,12 +67,7 @@ class PromptCacheMixin(ToolkitsMixin):
         llmclient = getattr(self.prompt, "llmclient", None)
         if llmclient is None or not self.input_text or not isinstance(self.messages, list):
             return None
-        user_messages = [
-            message
-            for message in self.messages
-            if isinstance(message, dict)
-            and message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.USER_MESSAGE_KEY
-        ]
+        user_messages = [message for message in self.messages if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY]
         if len(user_messages) != 1:
             return None
         if not isinstance(self.prompt, Prompt) or not claim_first_message(self.prompt.pk):

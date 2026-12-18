@@ -8,10 +8,12 @@ from pydantic import BaseModel, Field
 from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.util import (
     before_field_validator,
+    comma_separated,
     field_default,
     parse_int_setting,
 )
 from smarter.common.exceptions import SmarterConfigurationError
+from smarter.common.utils.networks import normalized_networks
 
 
 class LLMSettings(BaseModel):
@@ -168,22 +170,117 @@ class LLMSettings(BaseModel):
     app_mcpserver_rate_limit: int = Field(
         1200,
         ge=0,
-        description="The maximum number of requests per minute that one client IP address may send to the MCPServer's endpoints. 0 disables the limit.",
+        description="The maximum number of requests per minute that one client IP address may send to the MCPServer's endpoints without a credential. 0 disables the limit.",
         title="MCP Server Rate Limit",
     )
     """
-    The maximum number of requests per minute that one client IP address may send to the MCPServer's endpoints.
+    The maximum number of requests per minute that one client IP address may send to the MCPServer's endpoints without a credential.
 
     The MCPServer, :mod:`smarter.apps.mcpserver`, serves its public tools without authentication, so the limit
     protects the platform's database from a client that floods it. Requests beyond the limit
-    are answered ``429 Too Many Requests`` until the minute ends. The platform's own
-    MCPClients count too: they connect from the platform's egress addresses, and each tool
-    call is about three requests, so set the limit well above the platform's own traffic.
+    are answered ``429 Too Many Requests`` until the minute ends. A request with a staff api key,
+    or one that the platform signed for its own MCPClients, counts against
+    :attr:`app_mcpserver_rate_limit_key` instead, and one whose address is unknown against
+    :attr:`app_mcpserver_rate_limit_unknown`. 0 disables the limit.
+    :type: int
+    :default: ``1200``
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    app_mcpserver_rate_limit_key: int = Field(
+        1200,
+        ge=0,
+        description="The maximum number of requests per minute to the MCPServer's endpoints for one api key, or one user of the platform's own MCPClients. 0 disables the limit.",
+        title="MCP Server Rate Limit per Key",
+    )
+    """
+    The maximum number of requests per minute to the MCPServer's endpoints for one api key, or one user of the platform's own MCPClients.
+
+    A request to the staff-only endpoint with a valid api key counts against its key, and one that
+    the platform signed for the user who is chatting with an LLMClient counts against that user,
+    so that clients behind one address don't share one budget. The platform's own requests for
+    nobody in particular, e.g. the hourly refresh of its MCPClients' catalogs, share one more.
     0 disables the limit.
     :type: int
     :default: ``1200``
     :raises SmarterConfigurationError: If the value is not a non-negative integer.
     """
+
+    app_mcpserver_rate_limit_unknown: int = Field(
+        300,
+        ge=0,
+        description="The maximum number of requests per minute that all clients whose address is unknown may send to the MCPServer's endpoints together. 0 disables the limit.",
+        title="MCP Server Rate Limit for Unknown Addresses",
+    )
+    """
+    The maximum number of requests per minute that all clients whose address is unknown may send to the MCPServer's endpoints together.
+
+    A request without a credential whose public address can't be determined, e.g. one that reaches
+    the platform without its proxies' headers, can't be told apart from any other, so all of them
+    share one budget, lower than one address's. 0 disables the limit.
+    :type: int
+    :default: ``300``
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    app_mcpserver_rate_limit_tool_calls: int = Field(
+        120,
+        ge=0,
+        description="The maximum number of tools/call messages per minute to the MCPServer's endpoints, for each address, key or user. 0 disables the limit.",
+        title="MCP Server Tool Call Rate Limit",
+    )
+    """
+    The maximum number of ``tools/call`` messages per minute to the MCPServer's endpoints, for each address, key or user.
+
+    A tool call costs far more than ``tools/list`` or ``ping``: it searches an index, reads
+    GitHub, or reads the platform's logs. So each client that the request limits count, an address,
+    an api key, a user or the unknown addresses together, may also send only this many tool calls a
+    minute. Each call in a batch counts. 0 disables the limit.
+    :type: int
+    :default: ``120``
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    app_mcpserver_operations_allowed_cidrs: list[str] = Field(
+        [],
+        description="The networks, as CIDR ranges separated by commas, from which an api key may call the MCPServer's staff-only operations endpoint. Empty for anywhere.",
+        examples=[["203.0.113.0/24", "2001:db8::/32"]],
+        title="MCP Server Operations Allowed Networks",
+    )
+    """
+    The networks, as CIDR ranges, from which an api key may call the MCPServer's staff-only operations endpoint.
+
+    ``/api/v1/mcp/smarter-operations/`` reads the platform's logs and runs its operations tools, so an installation
+    can keep it reachable only from its VPN or its office: a request with an api key from any other address is
+    answered ``403 Forbidden`` before the key is checked. Requests that the platform signs itself, for the staff
+    user who is chatting with an LLMClient, aren't limited: their signature proves where they come from. The
+    address is the one that the platform's own proxies report, never one that the client wrote (issue #1303).
+    Each key may also have :attr:`~smarter.lib.drf.models.SmarterAuthToken.allowed_networks` of its own. Empty,
+    the default, for anywhere.
+    :type: list[str]
+    :default: ``[]``
+    :raises SmarterConfigurationError: If a value isn't a CIDR range or an address.
+    """
+
+    @before_field_validator("app_mcpserver_operations_allowed_cidrs")
+    def parse_app_mcpserver_operations_allowed_cidrs(cls, v: Optional[Union[str, list[str]]]) -> list[str]:
+        """
+        Validate the operations endpoint's networks: CIDR ranges, as a list or separated by commas.
+
+        :param v: The value.
+        :returns: The networks, in their canonical form.
+        :raises SmarterConfigurationError: If a value isn't a CIDR range or an address.
+        """
+        if v in THE_EMPTY_SET:
+            return []
+        values = comma_separated(v)
+        if not isinstance(values, list):
+            raise SmarterConfigurationError(f"app_mcpserver_operations_allowed_cidrs is not a list: {type(values)}")
+        try:
+            networks = normalized_networks(values)
+        except ValueError as e:
+            raise SmarterConfigurationError(f"app_mcpserver_operations_allowed_cidrs: {e}") from e
+        return networks
 
     @before_field_validator("app_mcpserver_rate_limit")
     def parse_app_mcpserver_rate_limit(cls, v: Optional[Union[int, str]]) -> int:
@@ -196,6 +293,48 @@ class LLMSettings(BaseModel):
         """
         return parse_int_setting(
             "app_mcpserver_rate_limit", v, field_default(cls, "app_mcpserver_rate_limit"), minimum=0
+        )
+
+    @before_field_validator("app_mcpserver_rate_limit_key")
+    def parse_app_mcpserver_rate_limit_key(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'app_mcpserver_rate_limit_key' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the app_mcpserver_rate_limit_key value to validate
+        Returns:
+            int: The validated app_mcpserver_rate_limit_key.
+        """
+        return parse_int_setting(
+            "app_mcpserver_rate_limit_key", v, field_default(cls, "app_mcpserver_rate_limit_key"), minimum=0
+        )
+
+    @before_field_validator("app_mcpserver_rate_limit_unknown")
+    def parse_app_mcpserver_rate_limit_unknown(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'app_mcpserver_rate_limit_unknown' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the app_mcpserver_rate_limit_unknown value to validate
+        Returns:
+            int: The validated app_mcpserver_rate_limit_unknown.
+        """
+        return parse_int_setting(
+            "app_mcpserver_rate_limit_unknown", v, field_default(cls, "app_mcpserver_rate_limit_unknown"), minimum=0
+        )
+
+    @before_field_validator("app_mcpserver_rate_limit_tool_calls")
+    def parse_app_mcpserver_rate_limit_tool_calls(cls, v: Optional[Union[int, str]]) -> int:
+        """Validates the 'app_mcpserver_rate_limit_tool_calls' field.
+
+        Args:
+            v (Optional[Union[int, str]]): the app_mcpserver_rate_limit_tool_calls value to validate
+        Returns:
+            int: The validated app_mcpserver_rate_limit_tool_calls.
+        """
+        return parse_int_setting(
+            "app_mcpserver_rate_limit_tool_calls",
+            v,
+            field_default(cls, "app_mcpserver_rate_limit_tool_calls"),
+            minimum=0,
         )
 
     llm_default_provider: str = Field(

@@ -8,10 +8,15 @@ that every :class:`~smarter.apps.account.models.Charge` that the request queues 
 (``SAMJournal.resource_locator``). The usage reports of Providers and Proxies join the two: the charges hold the
 tokens and their cost; the journal holds when, by whom, and how the request ended.
 
+The context also notes when it was opened, for the entry's ``SAMJournal.duration_ms``. A request that came through
+:mod:`smarter.lib.journal.middleware` has an earlier, better time; one that Smarter made for itself, e.g. the prompt
+that a ``smarter prompt`` sends to its LLMClient, has only the context's.
+
 While the ``ENABLE_JOURNAL`` switch is off, there is no key: charges carry none, and are aggregated and deleted as
 they always were.
 """
 
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -26,6 +31,7 @@ JOURNAL_KEY_LENGTH = 64
 
 _journal_key: ContextVar[Optional[str]] = ContextVar("journal_key", default=None)
 _resource_locator: ContextVar[str] = ContextVar("journal_resource_locator", default="")
+_started: ContextVar[Optional[float]] = ContextVar("journal_started", default=None)
 
 
 def new_journal_key() -> str:
@@ -57,6 +63,7 @@ def journal_context(resource_locator: str = "") -> Iterator[Optional[str]]:
     key = None
     if journal_is_enabled():
         key = new_journal_key()
+    started_token = _started.set(time.monotonic())
     key_token = _journal_key.set(key)
     locator_token = _resource_locator.set(resource_locator)
     try:
@@ -64,6 +71,7 @@ def journal_context(resource_locator: str = "") -> Iterator[Optional[str]]:
     finally:
         _journal_key.reset(key_token)
         _resource_locator.reset(locator_token)
+        _started.reset(started_token)
 
 
 @contextmanager
@@ -105,9 +113,16 @@ def current_resource_locator() -> str:
     return retval
 
 
+def current_journal_started() -> Optional[float]:
+    """When the current :func:`journal_context` was opened, from :func:`time.monotonic`, or None outside one."""
+    retval = _started.get()
+    return retval
+
+
 __all__ = [
     "JOURNAL_KEY_LENGTH",
     "current_journal_key",
+    "current_journal_started",
     "current_resource_locator",
     "journal_context",
     "journal_is_enabled",

@@ -460,11 +460,37 @@ class PromptChatApiLLMClientExtension(PromptChatApiOrmModel):
         )
 
 
+PromptChatApiToolDecisionValue = Literal["allow", "deny"]
+"""The user's answer to a tool call that waits for confirmation."""
+
+
+class PromptChatApiToolDecision(PromptChatApiModel):
+    """
+    The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.
+
+    The call is :attr:`PromptChatApiPromptResult.confirmation`'s. Whoever can send the session's
+    next prompt may answer it.
+    """
+
+    toolCallId: str = Field(..., description="The id of the tool call that waits: the confirmation's toolCallId.")
+    decision: PromptChatApiToolDecisionValue = Field(
+        ..., description="allow runs the call. deny tells the LLM that the user declined it."
+    )
+
+
 class PromptChatApiPromptRequest(PromptChatApiModel):
     """The prompt api's request body: the chat thread, with only the roles that LLMs accept."""
 
     session_key: Optional[str] = None
     messages: list[PromptChatApiMessage]
+    confirmation: Optional[PromptChatApiToolDecision] = Field(
+        default=None,
+        description=(
+            "The answer to the tool call that the session's last prompt paused for. A prompt with an answer "
+            "continues that prompt, and its messages are ignored. A prompt without one declines every call "
+            "that waits."
+        ),
+    )
 
 
 class PromptChatApiLLMClientRequest(PromptChatApiOrmModel):
@@ -864,6 +890,20 @@ class PromptChatApiCompletion(BaseModel):
     service_tier: Optional[str] = None
 
 
+class PromptChatApiToolConfirmation(PromptChatApiModel):
+    """
+    A tool call that waits for the user to allow or deny it, before it runs.
+
+    An MCPClient's ``requireConfirmation`` and ``confirmDestructive`` say which of its tools wait.
+    The client answers with :class:`PromptChatApiToolDecision`, in the session's next prompt.
+    """
+
+    toolCallId: str = Field(..., description="The id of the LLM's tool call.")
+    server: str = Field(..., description="The name of the MCPClient whose tool the LLM called.")
+    tool: str = Field(..., description="The tool's name, as the MCP server names it.")
+    arguments: PromptChatApiJson = Field(default=None, description="The arguments that the LLM called it with.")
+
+
 class PromptChatApiPromptResult(PromptChatApiModel):
     """The result of a prompt, version 2."""
 
@@ -878,6 +918,13 @@ class PromptChatApiPromptResult(PromptChatApiModel):
     )
     plugins: list[str] = Field(default_factory=list, description="The plugins that Smarter selected.")
     tools: list[str] = Field(default_factory=list, description="The functions that the LLM could call.")
+    confirmation: Optional[PromptChatApiToolConfirmation] = Field(
+        default=None,
+        description=(
+            "The tool call that the prompt paused for, until the user allows or denies it. The prompt's "
+            "completion is then the LLM's request for tools, and the session's next prompt answers it."
+        ),
+    )
 
 
 class PromptChatApiPromptResponse(PromptChatApiEnvelope):
@@ -1064,6 +1111,9 @@ __all__ = [
     "PromptChatApiPromptResponse",
     "PromptChatApiPromptResponseV1",
     "PromptChatApiPromptResult",
+    "PromptChatApiToolConfirmation",
+    "PromptChatApiToolDecision",
+    "PromptChatApiToolDecisionValue",
     "PromptChatApiListMetaData",
     "PromptChatApiSmarterCompletionV1",
     "PromptChatApiStyles",

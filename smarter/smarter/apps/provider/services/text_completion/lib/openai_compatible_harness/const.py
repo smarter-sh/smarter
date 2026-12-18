@@ -28,6 +28,18 @@ of the request first, never the system prompt or the current turn. See
 BLOCKED_MESSAGE_PLACEHOLDER = "[This message was blocked by a guardrail.]"
 """What replaces a user message that an input guardrail blocked, in the conversation's history."""
 
+BLOCKED_TOOL_RESULT_PLACEHOLDER = (
+    "[A guardrail blocked this tool's result, so it was withheld. Tell the user that the tool's answer could not "
+    "be used.]"
+)
+"""What the LLM reads instead of a tool's result that a tool guardrail blocked."""
+
+BLOCKED_TOOL_CALL_PLACEHOLDER = (
+    "[A guardrail refused the arguments of this call, so it did not run. Don't call the tool again with the same "
+    "arguments. Tell the user that the tool could not be used.]"
+)
+"""What the LLM reads instead of the result of a tool call whose arguments an arguments guardrail blocked."""
+
 MARKDOWN_SYSTEM_PROMPT = (
     "Your responses are displayed in a chat window that renders GitHub flavored Markdown: headings, bold, "
     "italics, strikethrough, lists, tables, block quotes, inline code, fenced code blocks, links and images. "

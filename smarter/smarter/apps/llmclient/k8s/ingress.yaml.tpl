@@ -11,7 +11,8 @@ metadata:
     # No Traefik cors middleware: it answers CORS preflight requests itself, with a fixed list of
     # origins and headers, so Django, whose CORS middleware applies the platform's settings and each
     # LLMClient's spec.config.allowedOrigins (smarter.apps.llmclient.cors), would never see them.
-    traefik.ingress.kubernetes.io/router.middlewares: ${environment_namespace}-https-redirect@kubernetescrd
+    # The list is smarter.apps.infrastructure.services.kubernetes.TRAEFIK_ROUTER_MIDDLEWARES.
+    traefik.ingress.kubernetes.io/router.middlewares: ${router_middlewares}
   labels:
     app.kubernetes.io/application-group: ${app_name}
     app.kubernetes.io/name: ${app_name}

@@ -25,7 +25,8 @@
       "postalCode": "12345",
       "shareScope": null,
       "state": "EX",
-      "timezone": "America/New_York"
+      "timezone": "America/New_York",
+      "useSharedResources": true
     }
   }
 }

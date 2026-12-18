@@ -18,24 +18,18 @@ called and its usage, never the screened text.
 """
 
 from collections.abc import Iterable
-from http import HTTPStatus
 from typing import Optional
 
-from django.utils import timezone
-
-from smarter.apps.account.models import ChargeTypes, UserProfile
+from smarter.apps.account.model_calls import (
+    charge_model_call,
+    journal_model_call,
+    token_usage_document,
+)
+from smarter.apps.account.models import UserProfile
 from smarter.apps.guardrail.services.strategies.clients import GuardrailUsage
-from smarter.lib import logging
-from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.journal.context import journal_is_enabled, new_journal_key
-from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
-from smarter.lib.journal.signals import journal_entry_failed
-from smarter.lib.journal.tasks.entries import SAMJournalEntryRecord
-from smarter.lib.journal.tasks.queue import queue_journal_entry
+from smarter.lib.journal.enum import SmarterJournalThings
 from smarter.lib.typing import SmarterDictType
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
 
 def charged_locators(
@@ -81,11 +75,6 @@ def journal_guardrail_call(
     :param smarter_api_key: The Smarter API key that sent the request, or None.
     :returns: The entry's key, which the call's charges carry, or None if nothing was journaled.
     """
-    if not journal_is_enabled():
-        return None
-    user_id = user_profile.user_id  # type: ignore[attr-defined]
-    thing = SmarterJournalThings.GUARDRAIL.value
-    command = SmarterJournalCliCommands.PROMPT.value
     request: SmarterDictType = {
         "guardrail": usage.guardrail_locator,
         "provider": usage.provider,
@@ -93,41 +82,18 @@ def journal_guardrail_call(
         "source": source_locator,
     }
     response: SmarterDictType = {
-        "usage": {
-            "promptTokens": usage.prompt_tokens,
-            "completionTokens": usage.completion_tokens,
-            "totalTokens": usage.total_tokens,
-        },
+        "usage": token_usage_document(usage.prompt_tokens, usage.completion_tokens, usage.total_tokens),
     }
-    # pylint: disable=broad-exception-caught
-    try:
-        record = SAMJournalEntryRecord(
-            key=new_journal_key(),
-            resource_locator=usage.guardrail_locator,
-            api_key_locator=smarter_api_key.record_locator if smarter_api_key is not None else "",
-            created_at=timezone.now(),
-            user_id=user_id,
-            thing=thing,
-            command=command,
-            status_code=HTTPStatus.OK.value,
-            request=request,
-            response=response,
-        )
-        queue_journal_entry(record)
-    except Exception as e:
-        # logged by smarter.lib.journal.receivers.journal_entry_failed_receiver().
-        journal_entry_failed.send(
-            sender=journal_guardrail_call,
-            user=user_id,
-            thing=thing,
-            command=command,
-            status=HTTPStatus.OK.value,
-            request=None,
-            response=response,
-            error=e,
-        )
-        return None
-    return record.key
+    api_key_locator = smarter_api_key.record_locator if smarter_api_key is not None else ""
+    return journal_model_call(
+        sender=journal_guardrail_call,
+        thing=SmarterJournalThings.GUARDRAIL,
+        resource_locator=usage.guardrail_locator,
+        user_id=user_profile.user_id,  # type: ignore[attr-defined]
+        request=request,
+        response=response,
+        api_key_locator=api_key_locator,
+    )
 
 
 def charge_guardrail_usage(
@@ -146,26 +112,18 @@ def charge_guardrail_usage(
     :param source_locator: The record locator of the LLMClient or Proxy whose request they screened, or empty.
     :param smarter_api_key: The Smarter API key that sent the request, or None.
     """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.account.tasks.queue import queue_create_charge
-
     for usage in meter:
         journal_key = journal_guardrail_call(usage, user_profile, source_locator, smarter_api_key)
-        for resource_locator in charged_locators(usage, user_profile, source_locator, smarter_api_key):
-            # pylint: disable=broad-except
-            try:
-                queue_create_charge(
-                    resource_locator,
-                    ChargeTypes.PROMPT_COMPLETION.value,
-                    usage.prompt_tokens,
-                    usage.completion_tokens,
-                    usage.total_tokens,
-                    provider=usage.provider,
-                    model=usage.model,
-                    journal_key=journal_key,
-                )
-            except Exception as e:
-                logger.error("failed to charge a guardrail's call to %s: %s", resource_locator, e)
+        locators = charged_locators(usage, user_profile, source_locator, smarter_api_key)
+        charge_model_call(
+            locators,
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            usage.total_tokens,
+            provider=usage.provider,
+            model=usage.model,
+            journal_key=journal_key,
+        )
 
 
 __all__ = ["charge_guardrail_usage", "charged_locators", "journal_guardrail_call"]

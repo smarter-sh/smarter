@@ -12,7 +12,7 @@ EKS, Route 53, Certificate Manager and Simple Email Service to create a scalable
 Terraform
 -----------------------------------------
 
-See :doc:`../../smarter-platform/cloud-infrastructure` for details on using Terraform scripts
+See :doc:`../../smarter-platform/installation/production-deployment` for details on using Terraform scripts
 to deploy and manage Smarter infrastructure on AWS.
 
 

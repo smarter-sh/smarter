@@ -400,9 +400,20 @@ class MCPServerConnection:
         """
         Return the MCPClient's credential, from its Smarter Secret.
 
-        :raises SmarterMCPClientConfigurationError: If the Secret is missing or empty.
+        An oauth2 MCPClient that Smarter authorized gets its access token from
+        :func:`~smarter.apps.mcpclient.oauth.current_access_token`, which refreshes it first when it is about to
+        expire. Any other MCPClient sends its Secret as it is.
+
+        :raises SmarterMCPClientConfigurationError: If the Secret is missing or empty, or an expired access token
+            can't be refreshed.
         """
+        # pylint: disable=C0415
+        from .oauth import current_access_token
+
         mcpclient = self.require_mcpclient()
+        access_token = current_access_token(mcpclient)
+        if access_token:
+            return access_token
         secret = mcpclient.credentials
         value = secret.get_secret() if secret else None
         if not value:
@@ -415,7 +426,7 @@ class MCPServerConnection:
         """
         Return the HTTP headers to send to the MCP server: its custom headers, and its credential.
 
-        A request to the staff-only endpoint of this platform's own MCPServer also carries the signed
+        A request to one of this platform's own MCPServer endpoints also carries the signed
         acting user, the user who is chatting, from
         :func:`~smarter.apps.mcpserver.services.acting_user.acting_user_headers`. No other server gets it.
 

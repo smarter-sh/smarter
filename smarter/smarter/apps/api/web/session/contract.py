@@ -230,6 +230,8 @@ class ConsoleSidebar(ConsoleSessionModel):
     infrastructure_resources: Optional[str] = Field(
         ..., description="The Infrastructure Resources list, for a superuser."
     )
+    account: Optional[str] = Field(..., description="The Account page, for a staff user or a superuser.")
+    users: Optional[str] = Field(..., description="The Users page, for a staff user or a superuser.")
     admin: Optional[str] = Field(..., description="The Django admin, for a staff user.")
 
 

@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 1060" width="1250" height="1060" role="img" aria-labelledby="t d">
+<title id="t">How Smarter is released and deployed</title>
+<desc id="d">The smarter-sh/smarter repository releases Smarter: its Tests workflow runs on every pull request, its Build workflow runs semantic-release on every merge into main, pushes one signed Docker image to Docker Hub and one signed Helm chart to GHCR, and its Publish workflow publishes the documentation. Every installation in the world runs that same image. Your copy of smarter-infrastructure, which you apply with Terragrunt when the infrastructure changes, builds one EKS cluster per AWS region, with its VPC, Traefik, cert-manager and an ECR pull-through cache, and one Kubernetes namespace per environment, with its DNS zones, certificates, email, buckets, IAM roles and Kubernetes Secrets, including the Fernet key. Your copy of smarter-deploy holds one settings file per environment, named for its host, and a Deploy workflow that, for a release's tag, checks out smarter at that tag and runs its deploy action against every environment: it reads the environment's Kubernetes Secrets and runs helm upgrade with the release's chart. The pods pull the image from Docker Hub through the cluster's ECR pull-through cache. The example shows two kinds of installation: a dedicated one, acme.example.com, with its alpha.acme.example.com, and a multi-tenant console in each region, such as us-west-2.console.example.com.</desc>
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8C959F"/></marker><marker id="head-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A7F37"/></marker><marker id="head-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#CF222E"/></marker><marker id="head-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2980B9"/></marker></defs>
+<rect width="1250" height="1060" rx="14" fill="#F6F8FA"/>
+<text x="625.0" y="34" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="bold" fill="#24292F" text-anchor="middle">How Smarter is released and deployed</text>
+<text x="625.0" y="54" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="normal" fill="#57606A" text-anchor="middle">one image and one chart for everyone; your own infrastructure and deployments</text>
+<text x="28" y="92" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">1 · smarter-sh/smarter releases Smarter, for everyone</text>
+<rect x="28" y="98" width="1194" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="28" y="116" width="250" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,125 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
+<text x="40" y="134" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Tests</text>
+<text x="40" y="158" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">test.yml</text>
+<text x="40" y="176" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">every pull request to main</text>
+<text x="40" y="193" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Python suite in shards,</text>
+<text x="40" y="210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">chart and script tests</text>
+<rect x="28" y="242" width="250" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,251 a9,9 0 0 1 9,-9 h232 a9,9 0 0 1 9,9 v17 h-250 z" fill="#EAEEF2"/>
+<text x="40" y="260" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">Publish</text>
+<text x="40" y="284" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">publish.yml</text>
+<text x="40" y="302" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">after Build</text>
+<text x="40" y="319" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the docs, to docs.smarter.sh</text>
+<rect x="318" y="116" width="330" height="130" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M318,125 a9,9 0 0 1 9,-9 h312 a9,9 0 0 1 9,9 v17 h-330 z" fill="#2980B9"/>
+<text x="330" y="134" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">Build</text>
+<text x="330" y="158" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">build.yml</text>
+<text x="330" y="176" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">every merge into main</text>
+<text x="330" y="193" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">semantic-release: version, tag, notes</text>
+<text x="330" y="210" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">one image, signed with cosign, and SBOM</text>
+<text x="330" y="227" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">one Helm chart, signed</text>
+<rect x="688" y="116" width="300" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M688,125 a9,9 0 0 1 9,-9 h282 a9,9 0 0 1 9,9 v17 h-300 z" fill="#E7F6EC"/>
+<text x="700" y="134" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">Docker Hub</text>
+<text x="700" y="158" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">mcdaniel0073/smarter:1.7.0</text>
+<text x="700" y="176" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">one image for every installation</text>
+<text x="700" y="193" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">tags: 1.7.0, 1.7, 1, latest</text>
+<rect x="688" y="226" width="300" height="79" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M688,235 a9,9 0 0 1 9,-9 h282 a9,9 0 0 1 9,9 v17 h-300 z" fill="#E7F6EC"/>
+<text x="700" y="244" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">GHCR</text>
+<text x="700" y="268" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">ghcr.io/smarter-sh/charts/smarter</text>
+<text x="700" y="286" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the release's Helm chart</text>
+<path d="M278,172.5 L316,141.0" fill="none" stroke="#2980B9" stroke-width="1.8" marker-end="url(#head-blue)"/>
+<path d="M318,226 L300,226 L300,290 L278,290" fill="none" stroke="#2980B9" stroke-width="1.8" marker-end="url(#head-blue)"/>
+<path d="M648,151.0 L686,151.0" fill="none" stroke="#2980B9" stroke-width="1.8" marker-end="url(#head-blue)"/>
+<path d="M648,230 L668,230 L668,265.5 L686,265.5" fill="none" stroke="#2980B9" stroke-width="1.8" marker-end="url(#head-blue)"/>
+<text x="1008" y="240" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="bold" fill="#57606A" text-anchor="start">smarter-sh/smarter deploys nothing.</text>
+<text x="1008" y="260" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">It holds the deploy action, because</text>
+<text x="1008" y="278" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">the action must match each release's</text>
+<text x="1008" y="296" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">chart; your smarter-deploy runs it.</text>
+<text x="28" y="360" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">2 · your smarter-infrastructure, when infrastructure changes</text>
+<rect x="28" y="366" width="560" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<text x="632" y="360" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">3 · your smarter-deploy, on every release</text>
+<rect x="632" y="366" width="590" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="28" y="386" width="560" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,395 a9,9 0 0 1 9,-9 h542 a9,9 0 0 1 9,9 v17 h-560 z" fill="#EAEEF2"/>
+<text x="40" y="404" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">One cluster per region</text>
+<text x="40" y="428" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">aws/regions/&lt;region&gt;/stack/</text>
+<text x="40" y="446" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">VPC, EKS and its node groups, Calico network policies</text>
+<text x="40" y="463" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Traefik and its Network Load Balancer, cert-manager</text>
+<text x="40" y="480" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">ECR pull-through cache for Docker Hub, KEDA</text>
+<rect x="28" y="515" width="560" height="113" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M28,524 a9,9 0 0 1 9,-9 h542 a9,9 0 0 1 9,9 v17 h-560 z" fill="#EAEEF2"/>
+<text x="40" y="533" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">One namespace per environment</text>
+<text x="40" y="557" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">aws/regions/&lt;region&gt;/&lt;installation&gt;/&lt;environment&gt;/</text>
+<text x="40" y="575" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Route53 zones, cert-manager issuers, Ingresses</text>
+<text x="40" y="592" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">SES, S3 buckets, CloudFront, IAM roles (IRSA)</text>
+<text x="40" y="609" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">Kubernetes Secrets: database, admin, Django, Fernet key</text>
+<path d="M308.0,499 L308.0,513" fill="none" stroke="#8C959F" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="632" y="386" width="590" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M632,395 a9,9 0 0 1 9,-9 h572 a9,9 0 0 1 9,9 v17 h-590 z" fill="#EAEEF2"/>
+<text x="644" y="404" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#24292F" text-anchor="start">One settings file per environment</text>
+<text x="644" y="428" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">installations/acme.example.com.env</text>
+<text x="644" y="446" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">region, domain, namespace, replicas, features</text>
+<text x="644" y="463" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">secrets in a GitHub Environment of the same name</text>
+<rect x="632" y="498" width="590" height="113" rx="9" fill="#2980B9" stroke="#2980B9"/>
+<path d="M632,507 a9,9 0 0 1 9,-9 h572 a9,9 0 0 1 9,9 v17 h-590 z" fill="#2980B9"/>
+<text x="644" y="516" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="start">Deploy, for every environment</text>
+<text x="644" y="540" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#DCEBF7" text-anchor="start">started by a release event, or by hand with a tag</text>
+<text x="644" y="558" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">checks out smarter at the release's tag</text>
+<text x="644" y="575" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">runs its deploy action: reads the namespace's Secrets,</text>
+<text x="644" y="592" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#FFFFFF" text-anchor="start">then helm upgrade with that release's chart</text>
+<path d="M927.0,482 L927.0,496" fill="none" stroke="#8C959F" stroke-width="1.8" marker-end="url(#head)"/>
+<path d="M483,246 L483,330 L1100,330 L1100,382" fill="none" stroke="#2980B9" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#head-blue)"/>
+<text x="700" y="324" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#2980B9" text-anchor="middle" font-style="italic">release event, with the tag</text>
+<text x="28" y="690" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="bold" fill="#2980B9" text-anchor="start">4 · your AWS account: any number of regions, each with one cluster</text>
+<rect x="28" y="696" width="1194" height="2" fill="#2980B9" fill-opacity="0.35"/>
+<rect x="28" y="712" width="640" height="236" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="40" y="731" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">EKS cluster in us-west-2</text>
+<rect x="690" y="712" width="532" height="236" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="702" y="731" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="bold" fill="#57606A" text-anchor="start">EKS cluster in eu-west-1</text>
+<rect x="44" y="748" width="196" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M44,757 a9,9 0 0 1 9,-9 h178 a9,9 0 0 1 9,9 v17 h-196 z" fill="#E7F6EC"/>
+<text x="56" y="766" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">acme.example.com</text>
+<text x="56" y="790" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">smarter-acme-prod</text>
+<text x="56" y="808" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">dedicated, one customer</text>
+<text x="56" y="825" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">prod environment</text>
+<rect x="252" y="748" width="196" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M252,757 a9,9 0 0 1 9,-9 h178 a9,9 0 0 1 9,9 v17 h-196 z" fill="#E7F6EC"/>
+<text x="264" y="766" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">alpha.acme.example.com</text>
+<text x="264" y="790" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">smarter-acme-alpha</text>
+<text x="264" y="808" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the same customer's</text>
+<text x="264" y="825" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">test environment</text>
+<rect x="460" y="748" width="196" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M460,757 a9,9 0 0 1 9,-9 h178 a9,9 0 0 1 9,9 v17 h-196 z" fill="#E7F6EC"/>
+<text x="472" y="766" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">us-west-2.console…</text>
+<text x="472" y="790" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">smarter-console-prod</text>
+<text x="472" y="808" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">multi-tenant, many</text>
+<text x="472" y="825" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">accounts, prod</text>
+<rect x="706" y="748" width="220" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M706,757 a9,9 0 0 1 9,-9 h202 a9,9 0 0 1 9,9 v17 h-220 z" fill="#E7F6EC"/>
+<text x="718" y="766" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">eu-west-1.console…</text>
+<text x="718" y="790" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">smarter-console-prod</text>
+<text x="718" y="808" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">multi-tenant, many</text>
+<text x="718" y="825" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">accounts, prod</text>
+<rect x="940" y="748" width="266" height="96" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M940,757 a9,9 0 0 1 9,-9 h248 a9,9 0 0 1 9,9 v17 h-266 z" fill="#E7F6EC"/>
+<text x="952" y="766" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#116329" text-anchor="start">beta.example.org</text>
+<text x="952" y="790" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start">smarter-beta-prod</text>
+<text x="952" y="808" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">another dedicated installation,</text>
+<text x="952" y="825" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">placed near its customer</text>
+<rect x="44" y="866" width="612" height="61" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M44,875 a9,9 0 0 1 9,-9 h594 a9,9 0 0 1 9,9 v17 h-612 z" fill="#FFF1E5"/>
+<text x="56" y="884" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">ECR pull-through cache</text>
+<text x="56" y="908" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">every pod pulls the one Docker Hub image through its own region's cache</text>
+<rect x="706" y="866" width="500" height="61" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M706,875 a9,9 0 0 1 9,-9 h482 a9,9 0 0 1 9,9 v17 h-500 z" fill="#FFF1E5"/>
+<text x="718" y="884" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="bold" fill="#8A4600" text-anchor="start">ECR pull-through cache</text>
+<text x="718" y="908" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="normal" fill="#24292F" text-anchor="start">the same image, cached in this region</text>
+<path d="M528,628 L528,746" fill="none" stroke="#8C959F" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="538" y="650" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#57606A" text-anchor="start" font-style="italic">terragrunt apply, by you</text>
+<path d="M932,611 L932,746" fill="none" stroke="#2980B9" stroke-width="1.8" marker-end="url(#head-blue)"/>
+<text x="942" y="633" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#2980B9" text-anchor="start" font-style="italic">helm upgrade, per environment</text>
+<path d="M988,198 L1000,198 L1000,200 L1236,200 L1236,898 L1208,898" fill="none" stroke="#1A7F37" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#head-green)"/>
+<text x="1232" y="704" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="normal" fill="#1A7F37" text-anchor="end" font-style="italic">image pulls</text>
+<rect x="28" y="990" width="1194" height="40" rx="9" fill="#FFFFFF" stroke="#D0D7DE"/>
+<path d="M48,1010 h34" stroke="#2980B9" stroke-width="1.8" marker-end="url(#head-blue)"/>
+<text x="92" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">release and deployment</text>
+<path d="M262.2,1010 h34" stroke="#8C959F" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="306.2" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">infrastructure, applied by you</text>
+<path d="M525.2,1010 h34" stroke="#1A7F37" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#head-green)"/>
+<text x="569.2" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">image pull</text>
+<rect x="666.2" y="1002" width="34" height="16" rx="4" fill="none" stroke="#8C959F" stroke-dasharray="6 4"/>
+<text x="710.2" y="1014" font-family="Lato, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="normal" fill="#57606A" text-anchor="start">cluster</text>
+</svg>

@@ -12,15 +12,13 @@ Celery tasks for the guardrail app.
 
 import datetime
 
-from django.db.models import Q
 from django.utils import timezone
 
+from smarter.apps.guardrail.models import GuardrailEvent, awaiting_review
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
-
-from ..models import GuardrailDisposition, GuardrailEvent
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.GUARDRAIL_LOGGING]
@@ -28,9 +26,6 @@ logger = logging.getSmarterLogger(
 
 EVENT_RETENTION_DAYS = 90
 """Days to keep guardrail events."""
-
-AWAITING_REVIEW = (GuardrailDisposition.FLAGGED, GuardrailDisposition.ESCALATED)
-"""The dispositions of events that await review, and are kept until they are reviewed."""
 
 
 @app.task(queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
@@ -43,8 +38,7 @@ def purge_guardrail_events(days: int = EVENT_RETENTION_DAYS) -> int:
     :rtype: int
     """
     cutoff = timezone.now() - datetime.timedelta(days=days)
-    awaiting_review = Q(disposition__in=AWAITING_REVIEW, reviewed=False)
-    deleted, _ = GuardrailEvent.objects.filter(created_at__lt=cutoff).exclude(awaiting_review).delete()
+    deleted, _ = GuardrailEvent.objects.filter(created_at__lt=cutoff).exclude(awaiting_review()).delete()
     logger.info(
         "deleted %s guardrail events older than %s days.",
         deleted,

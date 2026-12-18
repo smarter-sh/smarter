@@ -64,6 +64,14 @@ Each client is tracked independently using cache keys in the format:
 .. code-block:: text
 
    excessive_404_throttle:<client_ip>
+   rejected_host_throttle:<client_ip>
+
+The second counts the requests for a host that Smarter doesn't serve, which
+:class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware`
+rejects before this middleware runs: see
+:meth:`SmarterBlockExcessive404Middleware.throttle_rejected_request`. The two
+are separate, so that a scanner of unknown hosts never blocks the ordinary
+requests of the users who share its address.
 
 Authenticated Requests
 ======================
@@ -104,6 +112,9 @@ The middleware emits structured logs for:
 
 To reduce log noise during large scanning events, 404 activity is logged
 using configurable sampling intervals.
+
+A client's IP address is personal data: the messages name the request's path
+and the client's count of 404s, never its address.
 
 Classes
 =======
@@ -290,28 +301,64 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         if not client_ip:
             return response
 
-        throttle_key = self.get_throttle_key(client_ip)
+        blocked = self.count_or_block(request, self.get_throttle_key(client_ip))
+        if blocked is not None:
+            return blocked
+        return response
 
+    def throttle_rejected_request(self, request: HttpRequest) -> HttpResponseForbidden | None:
+        """
+        Count a request for a host that Smarter doesn't serve, and answer it with a ``403`` after ``THROTTLE_LIMIT``.
+
+        :class:`~smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware` comes before this middleware,
+        and rejects such a request with a 400, whatever its path. A real user almost never sends one, so every one
+        counts (issue #1311), in a counter of its own: only the client's requests for hosts that Smarter doesn't
+        serve are blocked, never the ordinary requests of the users who share its address (issue #1280).
+
+        :param request: The request that the caller rejected.
+        :returns: The ``403`` if the client has exceeded the throttle limit, otherwise None.
+        """
+        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+            return None
+
+        if self.deserves_amnesty(request.path):
+            return None
+
+        client_ip = self.get_client_ip(request)
+
+        if not client_ip:
+            return None
+
+        return self.count_or_block(request, self.get_rejected_host_key(client_ip))
+
+    def count_or_block(self, request: HttpRequest, throttle_key: str) -> HttpResponseForbidden | None:
+        """
+        Add one to a client's counter, or block the request once the counter has reached ``THROTTLE_LIMIT``.
+
+        :param request: The request.
+        :param throttle_key: The cache key of the client's counter.
+        :returns: The ``403`` if the client has exceeded the throttle limit, otherwise None.
+        """
         try:
             blocked_count = cache.get(throttle_key, 0)
         except CACHE_EXCEPTIONS as e:
             # one line, no traceback: Redis being away is an outage to report, not a bug to debug.
-            # The 404 isn't counted, and no client is blocked, until Redis is back (issue #1091).
+            # The request isn't counted, and no client is blocked, until Redis is back (issue #1091).
             logger.warning("the cache failed, not counting the 404 of %s: %s", request.path, e)
-            return response
+            return None
 
         self.log_404_event(
             request=request,
-            client_ip=client_ip,
             blocked_count=blocked_count,
         )
 
         if blocked_count >= self.THROTTLE_LIMIT:
 
+            # the client's IP address is personal data: log the path, never the address.
             logger.warning(
-                "blocked client=%s count=%d",
-                client_ip,
+                "blocked a client after %d invalid requests: %s",
                 blocked_count,
+                request.path,
             )
 
             return HttpResponseForbidden(
@@ -321,7 +368,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
         self.increment_throttle(throttle_key)
 
-        return response
+        return None
 
     def is_ignored_path(self, path: str) -> bool:
         """
@@ -342,9 +389,19 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         """
         return f"excessive_404_throttle:{client_ip}"
 
+    @classmethod
+    def get_rejected_host_key(cls, client_ip: str) -> str:
+        """
+        Return the cache key of a client's counter of requests for hosts that Smarter doesn't serve.
+
+        :param client_ip: The client's ip address.
+        :returns: The cache key.
+        """
+        return f"rejected_host_throttle:{client_ip}"
+
     def increment_throttle(self, throttle_key: str) -> None:
         """
-        Add one to a client's 404 counter in the cache, and reset its ``THROTTLE_TIMEOUT``.
+        Add one to a client's counter in the cache, and reset its ``THROTTLE_TIMEOUT``.
 
         While the cache can't be written, e.g. during a Redis outage, the 404 isn't counted.
 
@@ -375,14 +432,12 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
     def log_404_event(
         self,
         request: HttpRequest,
-        client_ip: str,
         blocked_count: int,
     ) -> None:
         """
         Log a 404 probe at DEBUG, sampled every ``LOG_SAMPLE_RATE`` counts to reduce spam during bot scans.
 
         :param request: The request.
-        :param client_ip: The client's ip address.
         :param blocked_count: The client's 404 count before this one.
         """
 
@@ -390,8 +445,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
             return
 
         logger.debug(
-            "404 probe detected client=%s count=%d path=%s",
-            client_ip,
+            "404 probe detected count=%d path=%s",
             blocked_count,
             request.path,
         )

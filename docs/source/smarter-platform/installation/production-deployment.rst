@@ -1,7 +1,16 @@
-:orphan:
-
 Production Deployment
 ===================================
+
+On AWS, with smarter-infrastructure, this is what you end up with, from DNS to the pods. On another
+Kubernetes cluster, you provide the same pieces yourself.
+
+.. image:: ../../_static/deployment/aws-request-path.svg
+   :alt: Your root domain's zone delegates the environment's zone, which delegates its api zone. The platform
+         and api hosts, and each deployed LLMClient's host, point to the cluster's Network Load Balancer;
+         the cdn host points to CloudFront, which serves static files from S3. The load balancer passes
+         traffic to Traefik, which terminates TLS with certificates from cert-manager and routes each host to
+         the environment's Ingresses, then to smarter-api and its MariaDB, Redis and Celery workers.
+   :width: 100%
 
 A production deployment of Smarter runs on Kubernetes, on any cluster: a cloud provider's managed
 Kubernetes, or your own cluster, wherever it runs, including your own data center. At a high level,
@@ -44,13 +53,18 @@ carefully.
      - ``platform``
      - ``PLATFORM_SUBDOMAIN``
      - ``env.SMARTER_PLATFORM_SUBDOMAIN``
+   * - Region subdomain, for a regional installation only
+     - ``ca-central-1``, which with the subdomain ``console`` puts the platform at
+       ``ca-central-1.console.example.com``
+     - the region's folder, ``aws/regions/<aws region>``
+     - ``env.SMARTER_PLATFORM_REGION_SUBDOMAIN``
    * - AWS region
      - ``ca-central-1``
      - ``AWS_REGION``
      - ``env.AWS_REGION``
    * - Environment
      - ``prod``, or ``alpha``, ``beta``, ``next``
-     - one folder per environment, ``aws/environments/<environment>``
+     - one folder per environment, ``aws/regions/<aws region>/<installation>/<environment>``
      - ``env.SMARTER_ENVIRONMENT``
 
 A Route53 hosted zone for the root domain must already exist in your AWS account.
@@ -112,19 +126,27 @@ command.
         - no
         - A tag on every resource. Default ``smarter``.
 
-2. In ``aws/terraform/smarter/providers.tf``, set the Kubernetes provider's ``config_context`` to your
-   cluster's kubeconfig context. It names the maintainers' cluster.
-3. Build the shared infrastructure, once: the VPC, the Kubernetes cluster, then its ingress, certificate
-   manager and descheduler. ``cd aws/stack && terragrunt run --all apply`` applies them in that order.
-4. Build each environment. For an environment other than ``prod`` or ``alpha``, copy one of their folders
-   under ``aws/environments/`` and change its ``environment``. Then
-   ``cd aws/environments/<environment> && terragrunt apply``. This creates the environment's namespace,
+2. Each Kubernetes cluster has a folder of its own, ``aws/regions/<aws region>``: its ``global.hcl``
+   (the region, the cluster's name, the Terraform state bucket), a ``stack`` folder for the cluster, and
+   a folder for each Smarter installation on it. An installation's ``installation.hcl`` holds its
+   domain, and each of its folders is an environment: ``ubc/prod`` and ``ubc/alpha`` are
+   ``ubc.smarter.sh`` and ``alpha.ubc.smarter.sh``, a dedicated installation, and ``console/prod`` is the
+   region's multi-tenant one, ``ca-central-1.console.smarter.sh``. For a region that has no folder, copy
+   ``aws/regions/us-east-2`` and change the region's values in its ``global.hcl``.
+3. Build the cluster, once: the VPC, the Kubernetes cluster, then its ingress, certificate manager and
+   descheduler. ``cd aws/regions/<aws region>/stack && terragrunt run --all apply`` applies them in that
+   order.
+4. Build each environment. For a new installation, copy ``ubc`` and set the ``subdomain`` in its
+   ``installation.hcl``. For a new environment, copy one of the installation's environment folders and
+   change its ``environment``. Then
+   ``cd aws/regions/<aws region>/<installation>/<environment> && terragrunt apply``. This creates the environment's namespace,
    its Kubernetes Secrets, IAM roles, DNS zones, certificates, SES email, S3 buckets and CloudFront
    distribution.
-5. Note three values for Step 3: the cluster's name, the output ``cluster_name`` of ``aws/stack/kubernetes``;
+5. Note three values for Step 3: the cluster's name, the output ``cluster_name`` of the region's
+   ``stack/kubernetes``;
    and the IAM roles of the pods, one per kind of pod, and of the nightly database backup, the outputs
    ``smarter_pod_iam_role_arns`` and ``smarter_backup_iam_role_arn`` of
-   ``aws/environments/<environment>``. Read each with ``terragrunt output <name>`` in its folder.
+   the environment's folder. Read each with ``terragrunt output <name>`` in its folder.
 
 .. warning::
 
@@ -141,11 +163,11 @@ your values file holds only the settings below.
 
 .. tip::
 
-   The smarter repository's GitHub Actions workflow
-   `Deploy <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/deploy.yml>`__ already does
-   every part of this step: it connects to the cluster, writes the values file from GitHub Actions
-   secrets, and runs ``helm upgrade --install``, on every release. Use it as the model for automating your
-   own deployments.
+   `smarter-deploy's Deploy workflow <https://github.com/smarter-sh/smarter-deploy/blob/main/.github/workflows/deploy.yml>`__ already does every part of this step, on every
+   release, for every installation: it checks out smarter at the release's tag, connects to the
+   cluster, and runs that release's deploy action, which writes the values file from GitHub Actions
+   secrets and runs ``helm upgrade --install`` with the image from Docker Hub, which the cluster pulls
+   through its ECR pull-through cache. Use it as the model for automating your own deployments.
 
 1. On the computer that you run ``helm`` from, connect ``kubectl`` and ``helm`` to the cluster. On AWS:
 
@@ -199,7 +221,10 @@ your values file holds only the settings below.
           smarter-infrastructure has already created the pods' cluster roles.
       * - ``env.SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``
         - The key that Smarter encrypts Secrets with. Without it, each pod generates its own key, and a
-          Secret saved by one pod can't be read by another, or after a restart.
+          Secret saved by one pod can't be read by another, or after a restart. smarter-infrastructure
+          generates one for each environment, in the namespace Secret
+          ``smarter-fernet-encryption-key``, which supersedes this value: set it here only when you
+          install the chart without smarter-infrastructure.
       * - ``env.DOCKERHUB_USERNAME``, ``env.DOCKERHUB_PAT``
         - The Docker Hub account from Step 2, which pulls Smarter's image. Only the chart's image-pull
           Secret holds them: unlike the rest of ``env``, they reach no pod's environment.
@@ -265,6 +290,10 @@ your values file holds only the settings below.
         - Sign-in with Google, GitHub or LinkedIn.
       * - ``env.SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN``, ``databaseInit.notifySlackChannel``
         - The init job's and the nightly backup's notices in Slack.
+      * - ``env.SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL``
+        - The Slack channel, e.g. ``smarter``, whose newest messages the dashboard's Latest Runtime Activity
+          shows. The worker reads it with the bot token, which then needs the scopes
+          ``channels:history`` and ``channels:read``. Unset, the widget is hidden.
       * - ``env.SMARTER_SUBSYSTEM_SQL_BACKUP_PASSWORD``
         - A read-only database account for the nightly backup. Unset, the backup uses the root account.
       * - ``env.SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``
@@ -303,11 +332,14 @@ as ``admin``, with the password in the Kubernetes Secret ``smarter-admin``:
   :width: 100%
   :class: img-bottom-margin
 
+To install every later release without these commands, in this environment and any others, see
+:doc:`../system-administration/operations/automated-deployments`.
+
 What the running platform uses
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 With the chart's default of one replica of each (``global.replicaCount: 1``, the lite deployment; see
-:doc:`../../smarter-framework/smarter-on-kubernetes/operations`), the platform's own pods reserve 1.2 vCPU,
+:doc:`/smarter-platform/system-administration/operations/operating-at-scale`), the platform's own pods reserve 1.2 vCPU,
 their CPU requests, which decide how many pods fit on a node. Idle, they use about 2.1 GiB of memory:
 
 .. list-table::
@@ -478,8 +510,8 @@ domain is ``example.com`` and the platform subdomain ``platform``.
      - Name
      - prod / alpha
    * - Kubernetes cluster
-     - ``smarter-<subdomain>-ca-<UNIQUE_ID>``
-     - one for every environment
+     - ``smarter-<region code>-<UNIQUE_ID>``
+     - one per region, for every environment in it
    * - Kubernetes namespace
      - ``smarter-<subdomain>-<environment>``
      - ``smarter-platform-prod``
@@ -496,11 +528,18 @@ domain is ``example.com`` and the platform subdomain ``platform``.
      - ``backups.<platform domain>``, ``exports.<platform domain>``
      - ``backups.platform.example.com``
    * - IAM roles
-     - ``<namespace>-smarter-irsa``, ``<namespace>-smarter-backup-irsa``
-     - ``smarter-platform-prod-smarter-irsa``
+     - ``<namespace>-smarter-<pod kind>-irsa``, one per kind of pod that calls AWS, and
+       ``<namespace>-smarter-backup-irsa``
+     - ``smarter-platform-prod-smarter-api-irsa``
    * - Database and its user
      - the namespace, with ``_`` for ``-``
      - ``smarter_platform_prod``
 
-The ``ca`` in the cluster's name is fixed in smarter-infrastructure's ``aws/global.hcl``, whatever the
-region.
+The region code is a short name for the AWS region, e.g. ``use2`` for us-east-2, set in the region's
+``aws/regions/<region>/global.hcl`` in smarter-infrastructure. The first cluster, in ca-central-1, keeps
+the name it was built with, ``smarter-<subdomain>-ca-<UNIQUE_ID>``, because renaming a cluster replaces it.
+
+IAM roles, unlike namespaces, are global to the AWS account, so an installation whose namespace exists in
+more than one region, such as a multi-tenant console in each region, adds the region code to them:
+``smarter-console-prod-use2-smarter-api-irsa``. A dedicated installation lives in one region, and its
+role names have no region code.

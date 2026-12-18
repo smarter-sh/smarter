@@ -115,6 +115,18 @@ def provider_charges(provider: Provider, start: date, end: date) -> QuerySet[Cha
     """
     first_time, after_last_time = range_bounds(start, end)
     charges = model_charges(provider.record_locator, first_time, after_last_time)
+    retval = with_siblings(charges)
+    return retval
+
+
+def with_siblings(charges: QuerySet[Charge]) -> QuerySet[Charge]:
+    """
+    Providers' charges, with the other resources that each call was charged to.
+
+    :param charges: Providers' charges for model calls.
+    :returns: The charges, with the columns of :func:`~smarter.apps.account.reports.charges.annotate_siblings` and
+        :data:`SOURCE_COLUMN`.
+    """
     # a guardrail's call is charged to its LLMClient or Proxy too, and is the Guardrail's.
     source = Coalesce(sibling_locator("guardrail"), sibling_locator("llmclient", "proxy"), output_field=CharField())
     retval = annotate_siblings(charges, **{SOURCE_COLUMN: source})
@@ -533,4 +545,5 @@ __all__ = [
     "source_of",
     "sum_periods",
     "unpriced_by_day",
+    "with_siblings",
 ]

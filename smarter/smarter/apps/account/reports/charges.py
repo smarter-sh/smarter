@@ -286,32 +286,44 @@ class DayTotals:
     cost: Decimal = Decimal("0")
 
 
-def resource_daily_totals(resource_locator: str, start: date, end: date) -> dict[date, DayTotals]:
+def resources_daily_totals(resource_locators: list[str], start: date, end: date) -> dict[date, DayTotals]:
     """
-    A resource's usage on each day of a range, from every one of its charges, journaled or not, since it existed.
+    Some resources' usage on each day of a range, added up, from every one of their charges, journaled or not.
 
     It counts what :func:`~smarter.apps.account.models.charge.get_daily_actuals` counts: the charges that are
     aggregated into :class:`~smarter.apps.account.models.AggregatedCharges`, which are kept for ever, and those
     that are not yet. So it includes the requests whose charges were deleted, which no breakdown can.
+
+    :param resource_locators: The resources' record locators. A call that is charged to two of them counts twice.
+    :param start: The range's first day.
+    :param end: The range's last day.
+    :returns: The usage of each day that has some.
+    """
+    first_time, _ = range_bounds(start, end)
+    retval: dict[date, DayTotals] = {}
+    for actuals_by_day in get_daily_actuals(resource_locators, first_time).values():
+        for day, actuals in actuals_by_day.items():
+            if day > end:
+                continue
+            totals = retval.setdefault(day, DayTotals())
+            totals.requests += actuals.records
+            totals.prompt_tokens += actuals.prompt_tokens
+            totals.completion_tokens += actuals.completion_tokens
+            totals.total_tokens += actuals.total_tokens
+            totals.cost += actuals.total_cost
+    return retval
+
+
+def resource_daily_totals(resource_locator: str, start: date, end: date) -> dict[date, DayTotals]:
+    """
+    A resource's usage on each day of a range, from every one of its charges: see :func:`resources_daily_totals`.
 
     :param resource_locator: The resource's record locator.
     :param start: The range's first day.
     :param end: The range's last day.
     :returns: The usage of each day that has some.
     """
-    first_time, _ = range_bounds(start, end)
-    actuals_by_day = get_daily_actuals([resource_locator], first_time)[resource_locator]
-    retval: dict[date, DayTotals] = {}
-    for day, actuals in actuals_by_day.items():
-        if day > end:
-            continue
-        retval[day] = DayTotals(
-            requests=actuals.records,
-            prompt_tokens=actuals.prompt_tokens,
-            completion_tokens=actuals.completion_tokens,
-            total_tokens=actuals.total_tokens,
-            cost=actuals.total_cost,
-        )
+    retval = resources_daily_totals([resource_locator], start, end)
     return retval
 
 
@@ -490,6 +502,7 @@ __all__ = [
     "resolve_users",
     "resource_charges",
     "resource_daily_totals",
+    "resources_daily_totals",
     "sibling_locator",
     "totals_of",
     "visible_charges",

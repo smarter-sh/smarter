@@ -25,7 +25,6 @@ chose Docker and Kubernetes (AWS EKS) in the first place.
 
    smarter-on-kubernetes/egress-proxy
    smarter-on-kubernetes/llmclient-deploy
-   smarter-on-kubernetes/operations
    smarter-on-kubernetes/slack-bot
    smarter-on-kubernetes/tool-worker
 
@@ -56,7 +55,7 @@ differs.
        at once, in a thread pool of their own (``api.promptThreads``,
        ``SMARTER_PROMPT_THREADS``), and queues the next ones. A HorizontalPodAutoscaler scales
        it on CPU and memory, from ``global.replicaCount`` pods (1 by default, 3 for production; see
-       :doc:`smarter-on-kubernetes/operations`) to 25 (``hpa.*``), and a PodDisruptionBudget lets
+       :doc:`/smarter-platform/system-administration/operations/operating-at-scale`) to 25 (``hpa.*``), and a PodDisruptionBudget lets
        node drains evict only one app pod at a time (``api.podDisruptionBudget``). A deploy
        replaces one app pod at a time, and with more than one pod may stop an old pod before its
        replacement is ready (``api.rollingUpdate``), so that it finishes even when no node has room
@@ -64,7 +63,7 @@ differs.
    * - Operational Celery worker
      - ``smarter-worker``, queue ``default_celery_task_queue``.
      - Deployment ``smarter-worker``, same queue, with its own HorizontalPodAutoscaler, from
-       ``global.replicaCount`` pods (1 by default; see :doc:`smarter-on-kubernetes/operations`).
+       ``global.replicaCount`` pods (1 by default; see :doc:`/smarter-platform/system-administration/operations/operating-at-scale`).
    * - Infrastructure Celery worker
      - ``smarter-worker-infrastructure``, queue ``infrastructure_celery_task_queue``.
      - Deployment ``smarter-worker-infrastructure``, same queue, a fixed number of replicas
@@ -195,7 +194,7 @@ Docker and Kubernetes Compared
      - HorizontalPodAutoscalers for the app and the operational worker; the app's also scales
        on memory, measured against ``api.resources.requests.memory``, and follows
        ``hpa.behavior``. With ``keda.enabled``, every Celery worker scales on its queue's length
-       and its CPU instead (see :doc:`smarter-on-kubernetes/operations`). Pods are stateless; all
+       and its CPU instead (see :doc:`/smarter-platform/system-administration/operations/operating-at-scale`). Pods are stateless; all
        state is in the database, Redis, and the cloud.
    * - Health checks
      - None.
@@ -253,7 +252,7 @@ points at ``/home/smarter_user/data/.kube/config``.
 
 In practice, the infrastructure worker is the pod that changes the cluster: it applies and deletes
 Ingresses, and reads Certificates and Secrets. The permissions that this requires, and how to keep them small, are described in
-:doc:`smarter-on-kubernetes/operations`.
+:doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
 
 Kubernetes, DNS and certificate calls all go through one facade,
 ``smarter.apps.infrastructure.services.infrastructure``, so the cloud is a configuration choice
@@ -268,15 +267,54 @@ deployment depends on. Before the first LLMClient is deployed, the cluster needs
 
 - **Traefik** as an ingress controller, with the ``traefik`` IngressClass and the ``websecure``
   entry point, exposed by a cloud load balancer.
-- A **Traefik Middleware** named ``https-redirect`` in the environment's namespace. Every LLMClient
-  Ingress refers to it as ``<namespace>-https-redirect@kubernetescrd``.
+- Three **Traefik Middlewares** in the environment's namespace: ``https-redirect``, which sends plain
+  HTTP to HTTPS, and ``ratelimit`` and ``inflightreq``, which limit the requests one client address
+  may send and keep open. Every LLMClient and LLM Host Ingress names all three, as
+  ``<namespace>-<name>@kubernetescrd``
+  (:data:`~smarter.apps.infrastructure.services.kubernetes.TRAEFIK_ROUTER_MIDDLEWARES`), and Traefik
+  drops a router whose middleware doesn't exist, so the host answers 404 until they do.
 - **cert-manager**, with a **ClusterIssuer named after the environment's API domain**, e.g.
   ``api.platform.example.com`` in production or ``alpha.api.platform.example.com`` in alpha. Every
   LLMClient Ingress names it in its ``cert-manager.io/cluster-issuer`` annotation.
 - A **DNS zone** for the API domain, whose **A record points at the load balancer**. Every LLMClient's
-  A record is a copy of it.
+  A record is a copy of it, or of ``origin.<API domain>`` when a CDN fronts the API domain (see below).
 - An **identity** for the pods that can manage that DNS zone and the namespace's Ingresses. See
-  :doc:`smarter-on-kubernetes/operations`.
+  :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
+
+A web application firewall may sit in front of the platform and API hosts. On AWS, the Terraform
+modules' ``edge_waf_enabled`` puts Amazon CloudFront with AWS WAF there: AWS's managed rules for common
+attacks, bad inputs, SQL injection, address reputation and bots, and a limit per address. The deployed
+LLMClients' hosts keep going straight to the load balancer, so Smarter copies their records from
+``origin.<API domain>``, which still points at it. Three settings keep the platform correct behind it:
+
+- ``SMARTER_PLATFORM_TRUSTED_PROXY_DEPTH``, 1 behind CloudFront, tells Smarter which address of
+  ``X-Forwarded-For`` is the client's, for the MCPServer's per-address limits and the probe throttles.
+  Set it before DNS points at the CDN: with one proxy, a direct request still finds its client there.
+- ``SMARTER_PLATFORM_EDGE_ORIGIN_SECRETS``, from the Secret ``smarter-edge-origin`` that the Terraform
+  modules create, is the secret that CloudFront sends in the ``X-Smarter-Edge`` header. The app then
+  refuses, with a 403, a request from the internet for the platform or API host without it, so the
+  WAF can't be skipped by sending those hosts straight to the load balancer
+  (:class:`~smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware`). Only the app's
+  pods hold it.
+- Traefik must keep CloudFront's ``X-Forwarded-For`` (``trust_cloudfront`` in the Terraform modules),
+  and its per-client limits on the two hosts count the address that CloudFront saw.
+
+Smarter's own logs hold no client addresses, so the only record of where an intrusion probe came
+from, e.g. a scanner asking for ``/.env``, is Traefik's access log. That log goes to the container's
+output and rotates within hours. On AWS, the Terraform modules' ``enable_ingress_log`` keeps it
+longer: Alloy keeps only the probes' lines, those that Traefik or Smarter answered 400, 403, 404 or
+429 and those that matched no route, and a small Loki in the ``traefik`` namespace stores them for
+``ingress_log_retention_hours``, 14 days by default. Ordinary users' requests are dropped before they
+are stored. The Loki has no Service outside the cluster, and only Alloy may reach it, so cluster
+administrators read it with ``kubectl port-forward``, as the project's intrusion reports do. Probes
+that the WAF blocks never reach Traefik, and so are not in it.
+
+The commonest probes, for ``/.env``, ``/.git/``, ``*.php`` and ``wp-*``, don't need to reach a pod at
+all. The Terraform modules' ``enable_edge_probe_block`` gives each environment Traefik routes that
+refuse them with Traefik's own 403, on that environment's platform host, API host and deployed
+LLMClients' hosts only, never on another site that shares the cluster. Smarter's
+:mod:`~smarter.lib.django.middleware.sensitive_files` middleware still answers everything else,
+including probes for a Proxy's custom host or a Custom Domain.
 
 The `Smarter Terraform modules <https://github.com/smarter-sh/smarter-infrastructure>`__ build this
 infrastructure on AWS. See :doc:`Production Deployment <../smarter-platform/installation/production-deployment>`.

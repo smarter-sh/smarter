@@ -62,6 +62,11 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # notes when the request started, for its journal entry's duration. It is first, so that the time
+    # includes the rest of the middleware.
+    # -------------------------------
+    "smarter.lib.journal.middleware.SmarterRequestTimerMiddleware",
+    #
     # this is a diagnostic middleware used for local development and testing.
     # It enforces the return type of all middleware in the request chain.
     # It should be placed at the beginning of the chain to catch any issues
@@ -86,6 +91,13 @@ MIDDLEWARE = [
     # -------------------------------
     "smarter.apps.llmclient.middleware.security.SmarterSecurityMiddleware",
     #
+    # refuses, with a 403, a request from the internet for the platform or api host that didn't come
+    # through CloudFront, when CloudFront and AWS WAF front them (platform_edge_origin_secrets, issue
+    # #1301), so that the WAF can't be skipped by sending those hosts straight to the load balancer. It
+    # is right after the host check, and before anything that queries the database or records the request.
+    # -------------------------------
+    "smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware",
+    #
     # replaces corsheaders.middleware.CorsMiddleware. It handles cors, for the platform and for
     # deployed llmclients. It is near the top so that every response, including the errors that
     # later middleware returns, e.g. a 401 for an invalid api key or a 500, gets its CORS headers.
@@ -94,11 +106,12 @@ MIDDLEWARE = [
     # -------------------------------
     "smarter.lib.django.middleware.cors.SmarterCorsMiddleware",
     #
-    # serves static files, compressed, and answers them here, so that a static file request skips
-    # every middleware below it. It is after SmarterCorsMiddleware, so that static files keep
-    # their CORS headers.
+    # replaces whitenoise.middleware.WhiteNoiseMiddleware. It serves static files, compressed, and
+    # answers them here, so that a static file request skips every middleware below it. It is after
+    # SmarterCorsMiddleware, so that static files keep their CORS headers. Under ASGI, it streams
+    # them, and every other FileResponse from below it, rather than have Django read each file whole.
     # -------------------------------
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "smarter.lib.django.middleware.static_files.SmarterWhiteNoiseMiddleware",
     #
     "django.contrib.sessions.middleware.SessionMiddleware",
     #

@@ -774,8 +774,10 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse, HttpResponseNotAllowed]:
         """Get the llmclient configuration."""
         if not waffle.switch_is_active(SmarterWaffleSwitches.ALLOW_API_GET):
-            # the client's error, not the platform's.
-            logger.warning(
+            # the client's error, not the platform's, and nothing an operator can act on: uptime monitors,
+            # crawlers and browsers GET a deployed LLMClient's root all day, and Django's django.request
+            # logger already records each 405 at WARNING. So it is INFO, not a second WARNING (#1275).
+            logger.info(
                 "GET %s refused: use POST, or turn on the %s switch.", request.path, SmarterWaffleSwitches.ALLOW_API_GET
             )
             return HttpResponseNotAllowed(permitted_methods=[SmarterHttpMethods.POST])

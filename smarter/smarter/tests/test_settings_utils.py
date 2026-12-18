@@ -23,7 +23,11 @@ class TestLogSmtpConfiguration(SmarterTestBase):
     """The SMTP diagnostics warn only when a process that sends email has no SMTP server."""
 
     def patch_settings(
-        self, smtp_is_configured: bool, service_type: Optional[str], database_unavailable: bool = False
+        self,
+        smtp_is_configured: bool,
+        service_type: Optional[str],
+        database_unavailable: bool = False,
+        email_backend: str = "smtp",
     ) -> None:
         """
         Log with the settings of a pod of this kind, with or without an SMTP server.
@@ -33,6 +37,9 @@ class TestLogSmtpConfiguration(SmarterTestBase):
         """
         settings = MagicMock(
             smtp_is_configured=smtp_is_configured,
+            email_is_configured=smtp_is_configured,
+            subsystem_email_backend=email_backend,
+            aws_region="ca-central-1",
             service_type=service_type,
             database_unavailable=database_unavailable,
         )
@@ -87,3 +94,22 @@ class TestLogSmtpConfiguration(SmarterTestBase):
                 self.assertEqual([record.levelname for record in logs.records], ["INFO"])
                 label = SmarterKubernetesPodKinds.labels[kind]
                 self.assertIn(f"SMTP is disabled for {label}, by design", logs.output[0])
+
+    def test_ses_is_logged_at_debug(self):
+        """With the ses backend there is no SMTP server: the SES region is logged, and nothing warns (#1085)."""
+        self.patch_settings(smtp_is_configured=True, service_type=SmarterKubernetesPodKinds.API, email_backend="ses")
+        with self.assertLogs(MODULE, level="DEBUG") as logs:
+            log_smtp_configuration(SMTP_SETTINGS)
+        self.assertEqual([record.levelname for record in logs.records], ["DEBUG"])
+        self.assertIn("AWS SES, in ca-central-1", logs.output[0])
+
+    def test_unconfigured_ses_warns_only_where_email_is_sent(self):
+        """With the ses backend, a pod that sends email warns without a From address or region; Beat logs nothing."""
+        self.patch_settings(smtp_is_configured=False, service_type=SmarterKubernetesPodKinds.API, email_backend="ses")
+        with self.assertLogs(MODULE, level="DEBUG") as logs:
+            log_smtp_configuration(SMTP_SETTINGS)
+        self.assertEqual([record.levelname for record in logs.records], ["WARNING"])
+        self.assertIn("AWS SES email needs a From address", logs.output[0])
+        self.patch_settings(smtp_is_configured=False, service_type=SmarterKubernetesPodKinds.BEAT, email_backend="ses")
+        with self.assertNoLogs(MODULE, level="DEBUG"):
+            log_smtp_configuration(SMTP_SETTINGS)

@@ -16,7 +16,7 @@ from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.unittest.resource_views import assert_console_page
 
-from .mixins import ECHO_SECRET, ExtensionTestMixin, fixture_archive
+from .mixins import ECHO_SECRET, SANDBOXED, ExtensionTestMixin, fixture_archive
 from .test_registry import RegistryTestMixin
 
 PAGE = "/extensions/"
@@ -251,7 +251,7 @@ class TestExtensionApi(ConsoleClientMixin, ExtensionTestMixin):
             self.assertIn("larger", self.client.post(BASE + "upload/", {"archive": big}).json()["error"])
 
     def test_unexpected_errors(self):
-        """An unexpected exception, e.g. in a lifecycle hook, is a 500 with its message."""
+        """An unexpected exception, e.g. of the database, is a 500 with its message."""
         self.install_echo()
         with patch.object(views.ExtensionInstaller, "disable", side_effect=RuntimeError("boom")):
             self.assertIn("RuntimeError: boom", self.post("echo/disable/", expect=500)["error"])
@@ -259,10 +259,17 @@ class TestExtensionApi(ConsoleClientMixin, ExtensionTestMixin):
     def test_detail_of_broken_code(self):
         """An extension whose code no longer loads shows why, without tools."""
         self.install_echo()
-        with patch.object(views, "load_version", side_effect=views.SmarterExtensionException("cannot import")):
+        with patch.object(views, "tool_specs_for", side_effect=views.SmarterExtensionException("cannot import")):
             detail = self.post("echo/")["extension"]
         self.assertEqual(detail["loadError"], "cannot import")
         self.assertEqual(detail["tools"], [])
+
+    def test_detail_without_a_sandbox(self):
+        """The page of an extension that isn't Official says that it can't run, when there is no sandbox."""
+        self.install_echo()
+        with patch(SANDBOXED, return_value=False):
+            detail = self.post("echo/")["extension"]
+        self.assertIn("no sandbox", detail["loadError"])
 
     def test_switch_state(self):
         """A switch's state is reported."""

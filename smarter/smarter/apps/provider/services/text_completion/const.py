@@ -1,7 +1,5 @@
 """Constants for the OpenAI provider."""
 
-from typing import Final
-
 
 # pylint: disable=too-few-public-methods
 class OpenAIObjectTypes:
@@ -38,114 +36,6 @@ class OpenAIEndPoint:
     # Audio = openai.Audio.__name__  # type: ignore[assignment]
     # Models = openai.Model.__name__  # type: ignore[assignment]
     all_endpoints = [ChatCompletion]
-
-
-# pylint: disable=too-few-public-methods
-class OpenAIMessageKeys:
-    """A class representing the keys for a message in the OpenAI API."""
-
-    # valid openai api message keys
-    MESSAGE_ROLE_KEY = "role"
-    MESSAGE_CONTENT_KEY = "content"
-    MESSAGE_NAME_KEY = "name"
-    SYSTEM_MESSAGE_KEY = "system"
-    # Final, so that type checkers know it as the literal role that ChatCompletionMessage requires.
-    ASSISTANT_MESSAGE_KEY: Final = "assistant"
-    USER_MESSAGE_KEY = "user"
-    TOOL_MESSAGE_KEY = "tool"
-    TOOL_CALL_ID = "tool_call_id"
-
-    # proprietary smarter message keys that are not sent to openai but are used
-    # internally to track messages in prompt engineer workbench conversations.
-    SMARTER_MESSAGE_KEY = "smarter"
-    SMARTER_ERROR_KEY = "smarter_error"
-
-    # valid openai api message keys
-    all = [
-        SYSTEM_MESSAGE_KEY,
-        ASSISTANT_MESSAGE_KEY,
-        USER_MESSAGE_KEY,
-        TOOL_MESSAGE_KEY,
-    ]
-    # on first completions openai does not allow requests that include tool responses
-    no_tools = [
-        SYSTEM_MESSAGE_KEY,
-        ASSISTANT_MESSAGE_KEY,
-        USER_MESSAGE_KEY,
-    ]
-    # valid keys to include in api prompt requests to openai
-    all_openai_roles = [SYSTEM_MESSAGE_KEY, ASSISTANT_MESSAGE_KEY, USER_MESSAGE_KEY, TOOL_MESSAGE_KEY]
-
-    # all valid keys that can be used in messages in prompt engineer workbench
-    # conversations, including proprietary smarter keys.
-    all_roles = [
-        SYSTEM_MESSAGE_KEY,
-        ASSISTANT_MESSAGE_KEY,
-        USER_MESSAGE_KEY,
-        TOOL_MESSAGE_KEY,
-        SMARTER_MESSAGE_KEY,
-        SMARTER_ERROR_KEY,
-    ]
-
-
-class OpenAIRequestKeys:
-    """A class representing the keys for a request in the OpenAI API."""
-
-    MODEL_KEY = "model"
-    TOOLS_KEY = "tools"
-    MESSAGES_KEY = "messages"
-    MAX_COMPLETION_TOKENS_KEY = "max_completion_tokens"
-    TEMPERATURE_KEY = "temperature"
-    all = [MODEL_KEY, TOOLS_KEY, MESSAGES_KEY, MAX_COMPLETION_TOKENS_KEY, TEMPERATURE_KEY]
-
-
-class OpenAIResponseKeys:
-    """A class representing the keys for a response in the OpenAI API."""
-
-    ID_KEY = "id"
-    MODEL_KEY = "model"
-    USAGE_KEY = "usage"
-    OBJECT_KEY = "object"
-    CHOICES_KEY = "choices"
-    CREATED_KEY = "created"
-    METADATA_KEY = "metadata"
-    SERVICE_TIER = "service_tier"
-    SYSTEM_FINGERPRINT = "system_fingerprint"
-
-    all = [
-        ID_KEY,
-        MODEL_KEY,
-        USAGE_KEY,
-        OBJECT_KEY,
-        CHOICES_KEY,
-        CREATED_KEY,
-        METADATA_KEY,
-        SERVICE_TIER,
-        SYSTEM_FINGERPRINT,
-    ]
-
-
-class OpenAIResponseChoices:
-    """A class representing the keys for a response in the OpenAI API."""
-
-    INDEX_KEY = "index"
-    MESSAGE_KEY = "message"
-    LOGPROBS_KEY = "logprobs"
-    FINISH_REASON_KEY = "finish_reason"
-
-    all = [INDEX_KEY, MESSAGE_KEY, LOGPROBS_KEY, FINISH_REASON_KEY]
-
-
-class OpenAIResponseChoicesMessage:
-    """A class representing the keys for a response choice message in the OpenAI API."""
-
-    ROLE_KEY = "role"
-    AUDIO_KEY = "audio"
-    CONTENT_KEY = "content"
-    REFUSAL_KEY = "refusal"
-    TOOL_CALLS_KEY = "tool_calls"
-    FUNCTION_CALL_KEY = "function_call"
-    all = [ROLE_KEY, AUDIO_KEY, CONTENT_KEY, REFUSAL_KEY, TOOL_CALLS_KEY, FUNCTION_CALL_KEY]
 
 
 # OpenAI's chat models: the models that its v1/chat/completions endpoint accepts, and that are not
@@ -190,7 +80,3 @@ VALID_EMBEDDING_MODELS = [
     "text-embedding-3-small",
     "text-embedding-ada-002",
 ]
-
-
-LANGCHAIN_MESSAGE_HISTORY_ROLES = ["user", "assistant"]
-"""The roles of the messages that a LangChain message history keeps, of a prompt's messages."""

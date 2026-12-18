@@ -94,9 +94,11 @@ class TestActingUser(TestAccountMixin):
         self.assertIsNone(current_acting_user())
 
     def test_headers(self):
-        """Only this platform's staff-only endpoint gets the header."""
+        """Only this platform's own MCPServer endpoints get the header."""
         headers = acting_user_headers(staff_endpoint_url(), self.admin_user)
         self.assertEqual(list(headers), [ACTING_USER_HEADER])
         self.assertEqual(verify_acting_user(headers[ACTING_USER_HEADER]).user_id, self.admin_user.pk)  # type: ignore[union-attr]
+        public_url = staff_endpoint_url().replace("smarter-operations", "smarter-project")
+        self.assertEqual(list(acting_user_headers(public_url, self.admin_user)), [ACTING_USER_HEADER])
         self.assertEqual(acting_user_headers("https://mcp.example.com/mcp", self.admin_user), {})
         self.assertEqual(acting_user_headers(None, self.admin_user), {})

@@ -2,17 +2,34 @@
 
 from unittest import TestCase
 
+from openai.types.chat import (
+    ChatCompletionMessageFunctionToolCallParam,
+)
+from openai.types.chat.chat_completion_message_function_tool_call_param import Function
+
 from smarter.apps.provider.services.text_completion import utils
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+)
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    assistant_message,
+    content_text,
+    system_message,
+    tool_message,
+    user_message,
+    user_message_of_parts,
+)
 from smarter.lib.unittest.narrowing import json_object
 
-MESSAGES = [
-    {"role": "system", "content": "You are helpful."},
-    {"role": "user", "content": "first"},
-    {"role": "assistant", "content": "answer"},
-    {"role": "user", "content": "second"},
+MESSAGES: list[SmarterThreadMessage] = [
+    system_message("You are helpful."),
+    user_message("first"),
+    assistant_message("answer"),
+    user_message("second"),
 ]
 
 
@@ -59,79 +76,56 @@ class TestRequestParsing(TestCase):
         messages, _ = utils.parse_request({"messages": json.dumps(MESSAGES)})
         self.assertEqual(messages, MESSAGES)
 
-    def test_parse_request_with_prompt_history(self):
-        """Test that a request with prompt history and input text rebuilds its messages."""
-        request = {
-            "messages": [],
-            "input_text": "next",
-            "prompt_history": [{"sender": "user", "message": "earlier"}],
-        }
-        messages, input_text = utils.parse_request(request)
-        self.assertEqual(messages, [{"role": "user", "content": "earlier"}, {"role": "user", "content": "next"}])
-        self.assertEqual(input_text, "next")
-
     def test_parse_request_invalid(self):
         for request in (
             {},
             {"messages": "not json"},
             {"messages": "{}"},
             {"messages": ["not a dict"]},
-            {"messages": [{"role": "user"}]},
+            {"messages": [{OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY}]},
         ):
             with self.subTest(request=request), self.assertRaises(SmarterValueError):
                 utils.parse_request(request)
 
 
 class TestMessageHelpers(TestCase):
-    """Test the helpers that read and prepare messages."""
+    """Test the helpers that read messages."""
 
-    def test_content_and_messages_for_role(self):
-        self.assertEqual(utils.get_content_for_role(MESSAGES, "user"), "second")
-        self.assertEqual(utils.get_content_for_role(MESSAGES, "tool"), "")
-        self.assertEqual(utils.get_messages_for_role(MESSAGES, "user"), ["first", "second"])
-        self.assertIsInstance(utils.get_message_history(MESSAGES), list)
-
-    def test_ensure_system_role_present(self):
-        messages = utils.ensure_system_role_present([{"role": "user", "content": "hi"}], "be brief")
-        self.assertEqual(messages[0], {"role": "system", "content": "be brief"})
-        self.assertEqual(len(utils.ensure_system_role_present(list(MESSAGES), "be brief")), len(MESSAGES))
-
-    def test_ensure_system_role_present_invalid(self):
-        for messages, default in (
-            ("not a list", "x"),
-            (["not a dict"], "x"),
-            ([{"role": "user"}], "x"),
-            ([{"role": "user", "content": "hi"}], 42),
-        ):
-            with self.subTest(messages=messages, default=default), self.assertRaises(SmarterValueError):
-                # deliberately invalid messages and default, to test that they are refused.
-                utils.ensure_system_role_present(messages, default)  # type: ignore[arg-type]
+    def test_content_for_role(self):
+        self.assertEqual(utils.get_content_for_role(MESSAGES, OpenAIMessageKeys.USER_MESSAGE_KEY), "second")
+        self.assertEqual(utils.get_content_for_role(MESSAGES, OpenAIMessageKeys.TOOL_MESSAGE_KEY), "")
 
 
 class TestCapMessageHistory(TestCase):
     """Test that the oldest turns of a long thread are left out of the request."""
 
-    THREAD: list[SmarterDictType] = [
-        {"role": "system", "content": "s" * 10},
-        {"role": "assistant", "content": "w" * 10},
-        {"role": "user", "content": "a" * 100},
-        {
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "f", "arguments": "{}"}}],
-        },
-        {"role": "tool", "tool_call_id": "call_1", "content": "t" * 100},
-        {"role": "assistant", "content": "b" * 100},
-        {"role": "user", "content": "c" * 100},
-        {"role": "assistant", "content": "d" * 100},
-        {"role": "user", "content": "e" * 100},
+    THREAD: list[SmarterThreadMessage] = [
+        system_message("s" * 10),
+        assistant_message("w" * 10),
+        user_message("a" * 100),
+        assistant_message(
+            None,
+            tool_calls=[
+                ChatCompletionMessageFunctionToolCallParam(
+                    id="call_1", type="function", function=Function(name="f", arguments="{}")
+                )
+            ],
+        ),
+        tool_message("t" * 100, tool_call_id="call_1"),
+        assistant_message("b" * 100),
+        user_message("c" * 100),
+        assistant_message("d" * 100),
+        user_message("e" * 100),
     ]
 
     def test_message_characters(self):
-        self.assertEqual(utils.message_characters({"role": "user", "content": "abc"}), 3)
-        self.assertEqual(utils.message_characters({"role": "assistant", "content": None}), 0)
+        self.assertEqual(utils.message_characters(user_message("abc")), 3)
+        self.assertEqual(
+            utils.message_characters(assistant_message(None)),
+            0,
+        )
         self.assertGreater(utils.message_characters(self.THREAD[3]), 0)
-        self.assertGreater(utils.message_characters({"role": "user", "content": [{"type": "text"}]}), 0)
+        self.assertGreater(utils.message_characters(user_message_of_parts(["a part"])), 0)
 
     def test_a_short_thread_is_unchanged(self):
         self.assertIs(utils.cap_message_history(self.THREAD, 10_000), self.THREAD)
@@ -139,7 +133,7 @@ class TestCapMessageHistory(TestCase):
     def test_the_oldest_whole_turns_are_left_out(self):
         """The first turn, with its tool call and reply, is left out; the system message stays."""
         capped = utils.cap_message_history(self.THREAD, 450)
-        self.assertEqual([m["content"][0] for m in capped], ["s", "c", "d", "e"])
+        self.assertEqual([content_text(content_of(m))[0] for m in capped], ["s", "c", "d", "e"])
         self.assertEqual(len(self.THREAD), 9)
 
     def test_the_system_prompt_and_latest_turn_are_always_kept(self):
@@ -147,5 +141,5 @@ class TestCapMessageHistory(TestCase):
         self.assertEqual(capped, [self.THREAD[0], self.THREAD[-1]])
 
     def test_a_single_turn_is_never_cut(self):
-        thread = [{"role": "system", "content": "s"}, {"role": "user", "content": "x" * 1000}]
+        thread: list[SmarterThreadMessage] = [system_message("s"), user_message("x" * 1000)]
         self.assertIs(utils.cap_message_history(thread, 10), thread)

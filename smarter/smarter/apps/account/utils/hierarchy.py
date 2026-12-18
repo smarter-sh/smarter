@@ -7,7 +7,8 @@ it. Separately from the tree, an account's ``share_scope`` names the audience of
 its ancestors, whose whole subtree may then read them. Null means that the account shares nothing.
 
 A user profile may read the resources of an account X if the profile's account is X, or descends from
-``X.share_scope``. This module computes that list of accounts, nearest first, caches it, and resolves a
+``X.share_scope``. An account whose ``use_shared_resources`` is off narrows that, for itself and every account under
+it, to the accounts of its own subtree and the Smarter account (:func:`shared_resources_boundary`). This module computes that list of accounts, nearest first, caches it, and resolves a
 resource's name against it.
 
 .. code-block:: python
@@ -106,6 +107,69 @@ def ancestor_ids(account_id: int) -> list[int]:
     return retval
 
 
+def descendant_ids(account_id: int) -> list[int]:
+    """
+    The accounts under an account, at any depth, nearest first.
+
+    It reads the database, not the cache, one query per level.
+
+    :param account_id: The account's id.
+    :returns: The ids of its children, their children, and so on, without its own. Every other account is under the
+        root, the accounts whose ``parent`` is null too.
+    """
+    # pylint: disable=C0415
+    from smarter.apps.account.models import Account
+
+    if account_id == root_account_id():
+        others = Account.objects.exclude(pk=account_id).order_by("pk")
+        return list(others.values_list("pk", flat=True))
+    retval: list[int] = []
+    level = [account_id]
+    while level:
+        children = Account.objects.filter(parent_id__in=level).order_by("pk").values_list("pk", flat=True)
+        # an account that was met already is a cycle, which only a direct database edit could create.
+        level = [child_id for child_id in children if child_id != account_id and child_id not in retval]
+        retval.extend(level)
+    return retval
+
+
+def shared_resources_boundary(ancestors: list[int]) -> Optional[int]:
+    """
+    The nearest account, of an account and its ancestors, that may not use what is shared from outside its subtree.
+
+    The nearest is the strictest, because its subtree is within those of the accounts above it.
+
+    :param ancestors: The account and its ancestors, nearest first: see :func:`ancestor_ids`.
+    :returns: The id of the account whose ``use_shared_resources`` is off, or None if there is none. The root, which
+        every account is under, never is.
+    """
+    # pylint: disable=C0415
+    from smarter.apps.account.models import Account
+
+    refusing = Account.objects.filter(pk__in=ancestors, use_shared_resources=False)
+    refusing_ids = set(refusing.values_list("pk", flat=True))
+    refusing_ids.discard(root_account_id())  # type: ignore[arg-type]
+    for ancestor_id in ancestors:
+        if ancestor_id in refusing_ids:
+            return ancestor_id
+    return None
+
+
+def within_boundary(account_ids: list[int], boundary_id: int) -> set[int]:
+    """
+    Which accounts an account whose ``use_shared_resources`` is off, and those under it, may still read.
+
+    :param account_ids: The accounts that share with them.
+    :param boundary_id: The account whose ``use_shared_resources`` is off.
+    :returns: Those in its subtree, and the Smarter account, which has the platform's Providers.
+    """
+    allowed = {boundary_id, *descendant_ids(boundary_id)}
+    root_id = root_account_id()
+    if root_id is not None:
+        allowed.add(root_id)
+    return allowed.intersection(account_ids)
+
+
 @cache_results(timeout=READABLE_ACCOUNTS_CACHE_TIMEOUT)
 def readable_account_ids(account_id: int) -> tuple[int, ...]:
     """
@@ -115,6 +179,9 @@ def readable_account_ids(account_id: int) -> tuple[int, ...]:
     ancestors, ordered by how near that ``share_scope`` is: an IT department that shares with its company
     comes before the Smarter account, which shares with everyone. Ties go to the lower id, so that the order
     is stable.
+
+    If the account, or one above it, has ``use_shared_resources`` off, only those in that account's own subtree are
+    left, and the Smarter account.
 
     Cached until :func:`invalidate_readable_account_ids`, which :class:`Account` calls whenever the tree or
     its sharing changes.
@@ -136,9 +203,12 @@ def readable_account_ids(account_id: int) -> tuple[int, ...]:
         ranked.append((distance, sharing_account_id))
     ranked.sort()
 
-    retval = [account_id]
-    for _, sharing_account_id in ranked:
-        retval.append(sharing_account_id)
+    sharing_ids = [sharing_account_id for _, sharing_account_id in ranked]
+    boundary_id = shared_resources_boundary(ancestors)
+    if boundary_id is not None:
+        allowed = within_boundary(sharing_ids, boundary_id)
+        sharing_ids = [sharing_account_id for sharing_account_id in sharing_ids if sharing_account_id in allowed]
+    retval = [account_id, *sharing_ids]
 
     logger.debug(
         "account id %s may read the resources of %s accounts.",
@@ -152,7 +222,7 @@ def invalidate_readable_account_ids() -> None:
     """
     Forget every account's readable accounts.
 
-    A change to one account's ``parent`` or ``share_scope`` can change what the members of any other account
+    A change to one account's ``parent``, ``share_scope`` or ``use_shared_resources`` can change what the members of any other account
     may read, so every entry goes. The tree changes rarely, so this is cheap enough.
     """
     # pylint: disable=C0415
@@ -246,4 +316,6 @@ __all__ = [
     "resolve_by_name",
     "resolve_by_name_or_none",
     "root_account_id",
+    "shared_resources_boundary",
+    "within_boundary",
 ]

@@ -76,9 +76,6 @@ Other ``[project]`` fields are allowed, and ignored.
      - Yes
      - The tools' classes, as ``<module>:<class>``, in the package, e.g.
        ``["weather.tools:GetWeather"]``.
-   * - ``lifecycle``
-     - No
-     - The class of its lifecycle hooks, as ``<module>:<class>``. See :doc:`lifecycle`.
    * - ``timeout``
      - No
      - Seconds that a tool call may run, from 1 to 300. Defaults to 30.
@@ -152,7 +149,7 @@ The package may hold:
    * - ``__init__.py``
      - Required. Its module docstring, in reStructuredText, is the Extension's documentation.
    * - ``manifests/*.yaml``
-     - SAM manifests that the Extension applies when it is installed. See :doc:`lifecycle`.
+     - SAM manifests, of plugins, connections and Secrets, that are applied when it is installed. See :doc:`lifecycle`.
    * - ``static/``
      - Assets, such as its icon.
    * - ``docs/*.rst`` or ``docs/*.md``

@@ -35,6 +35,7 @@ from smarter.apps.provider.egress import (
     runs_in_process,
 )
 from smarter.lib import json
+from smarter.lib.openai.messages import user_message
 from smarter.lib.openai.model_quirks import rejected_parameter
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -47,7 +48,7 @@ CUSTOM_COMPLETIONS_URL = CUSTOM_BASE_URL + "chat/completions"
 BUILTIN_BASE_URL = "https://api.openai.com/v1/"
 LLMHOST_HOST = "llmhost-12-llama.smarter.svc.cluster.local"
 API_KEY = "sk-test-egress-api-key-0123456789"
-MESSAGES: list[ChatCompletionMessageParam] = [{"role": "user", "content": "Hello"}]
+MESSAGES: list[ChatCompletionMessageParam] = [user_message("Hello")]
 RUNNER_SETTINGS_PATCH = "smarter.apps.llmtool.runner.runner.smarter_settings"
 
 

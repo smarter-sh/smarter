@@ -28,7 +28,11 @@ that the budget is enforced on, by kind and name:
 From `budgets/student-monthly-allowance.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/budgets/student-monthly-allowance.yaml>`__ in the :doc:`example manifests repository </smarter-framework/smarter-manifests/example-manifests>`.
 
 The web console's **Budgets** page, and the dashboard's **Budget vs Actual** chart, show each
-resource's spending against its budget.
+resource's spending against its budget. The Reports page's **Budgets** subject also shows which budgets were overrun in
+their last billing periods: see :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
+Several budgets apply to each prompt at once. The **Budgets** tab of the Prompt Engineer's Workbench, and of a Proxy's
+detail, shows the ones that a prompt must fit in, and which of them runs out first.
 
 A budget can also be attached to an API key, as ``kind: SmarterAuthToken`` in ``spec.resources``,
 or in the web console: in a Proxy's **API Keys** tab, or in an API key's **Usage & Budgets** tab,

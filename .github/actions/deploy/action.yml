@@ -8,13 +8,16 @@ inputs:
     description: "The tag to check out and deploy, e.g. v0.36.26. Empty checks out the commit that started the run."
     required: false
     default: ""
-  namespace-base:
-    description: "The base name for the Kubernetes namespace (the environment name - alpha, beta, prod - will be appended to this)"
+  repository:
+    description: "The repository to check out and deploy, e.g. smarter-sh/smarter when another repository's workflow (smarter-deploy) runs this action. Empty: the repository of the workflow that runs it."
     required: false
-    default: "smarter-ubc"
+    default: ""
+  namespace-base:
+    description: "The base name for the Kubernetes namespace (the environment name - alpha, beta, prod - will be appended to this), e.g. smarter-ubc or smarter-console"
+    required: true
   anthropic-api-key:
     description: "The Anthropic API key"
-    required: true
+    required: false
   authentication-backends:
     description: "The authentication backends to enable"
     required: false
@@ -53,6 +56,10 @@ inputs:
     description: "The DockerHub tag to use for the Docker image"
     required: false
     default: "latest"
+  dockerhub-image:
+    description: "The image on Docker Hub, without its tag: the one image that Build pushes, which every installation deploys. The pods pull <account>.dkr.ecr.<aws-region>.amazonaws.com/docker-hub/<dockerhub-image>:<dockerhub-tag>, through smarter-infrastructure's ECR pull-through cache of Docker Hub"
+    required: false
+    default: "mcdaniel0073/smarter"
   environment:
     description: "The environment to deploy: alpha, beta, next, prod"
     required: true
@@ -62,30 +69,27 @@ inputs:
   extension-registry-public-key:
     description: "The Smarter Extension registry's base64 Ed25519 public key. Empty disables the registry"
     required: false
-  fernet-encryption-key:
-    description: "The Fernet encryption key"
-    required: true
   fireworks-api-key:
     description: "The Fireworks API key"
     required: false
   gemini-api-key:
     description: "The Gemini API key"
-    required: true
+    required: false
   google-service-account-b64:
     description: "The Google service account in base64 encoding"
-    required: true
+    required: false
   google-maps-api-key:
     description: "The Google Maps API key"
-    required: true
+    required: false
   llama-api-key:
     description: "The MetaAI Llama API key"
-    required: true
+    required: false
   mistral-api-key:
     description: "The Mistral API key"
     required: false
   openai-api-key:
     description: "The OpenAI API key"
-    required: true
+    required: false
   openai-admin-api-key:
     description: "The OpenAI Admin API key, which reads OpenAI's billing for the openai Provider's usage report"
     required: false
@@ -95,9 +99,13 @@ inputs:
   platform-subdomain:
     description: "The platform subdomain to use in constructing URLs and email addresses"
     required: true
+  platform-region-subdomain:
+    description: "A regional installation's AWS region, in front of platform-subdomain in every host name, e.g. ca-central-1 for ca-central-1.console.smarter.sh (SMARTER_PLATFORM_REGION_SUBDOMAIN). Empty: none"
+    required: false
+    default: ""
   pinecone-api-key:
     description: "The Pinecone API key"
-    required: true
+    required: false
   root-domain:
     description: "The root domain for the deployment: e.g. smarter.sh"
     required: true
@@ -152,6 +160,9 @@ inputs:
   smarter-enable-web-console-terminal:
     description: "True to enable the web console terminal feature in the Smarter platform"
     required: true
+  smarter-trusted-proxy-depth:
+    description: "How many trusted proxies, e.g. CloudFront, forward requests to the load balancer: 1 behind smarter-infrastructure's edge_waf_enabled. Empty: the chart's default, 0"
+    required: false
   smarter-static-files-on-cdn:
     description: "True to upload the static files to the environment's S3 bucket on each deployment, and serve them from its CDN, cdn.<platform>. Empty: the chart's default, false, where the server serves them"
     required: false
@@ -175,7 +186,7 @@ inputs:
     description: "The Slack app's bot token (xoxb-...). The init Job and the nightly backup post their logs with it, to slack-notify-channel. The optional Slack bot also uses it, and is deployed only when slack-app-token, slack-bot-token and slack-bot-agent-url are all set"
     required: false
   slack-notify-channel:
-    description: "The Slack channel, e.g. smarter, that the init Job and the nightly backup post their results and logs to, with slack-bot-token. The bot must be in the channel, with the chat:write and files:write scopes. Empty: they don't post"
+    description: "The Slack channel, e.g. smarter, that the init Job and the nightly backup post their results and logs to, with slack-bot-token. The bot must be in the channel, with the chat:write and files:write scopes. The dashboard's Latest Runtime Activity widget shows the channel's newest messages too, which the worker reads with the scopes channels:history and channels:read. Empty: they don't post, and the widget is hidden"
     required: false
     default: ""
   social-auth-google-oauth2-key:
@@ -218,6 +229,10 @@ inputs:
     description: "Deploy the egress proxy, Smokescreen (the chart's egressProxy.enabled, ADR-038, phase 4), and send the app's, the workers', Beat's and the Jobs' HTTP and HTTPS requests through it, which logs every host they contact. It needs smarter-infrastructure's network policies for the application-group smarter-egress, or nothing reaches it, and every outbound request fails. false: the pods reach the internet directly"
     required: false
     default: "false"
+  egress-proxy-action:
+    description: "What the egress proxy does with a host that its allowlist, the chart's egressProxy.allowedDomains, doesn't name (the chart's egressProxy.action, ADR-038, phase 4). report: allow it, and log it. enforce: refuse it"
+    required: false
+    default: "report"
   tool-worker-enabled:
     description: "Deploy the tool worker, smarter-worker-tools (the chart's workerTools.enabled, ADR-038), and send every LLM tool call to it, rather than run tool calls in the app's pods, where the platform's credentials are. It needs smarter-infrastructure's network policies for the application-group smarter-tools, or it can't reach Redis. false: the app runs tool calls itself"
     required: false
@@ -261,6 +276,7 @@ runs:
       id: checkout_code
       uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
+        repository: ${{ inputs.repository || github.repository }}
         # A release's tag comes after the commit that started the run (see
         # build.yml), whose own latest tag is the previous release.
         ref: ${{ inputs.ref }}
@@ -320,44 +336,71 @@ runs:
         echo "------------------------------------"
         kubectl version
 
-    # figure out the Docker image to add to the Helm values for the
-    # Kubernetes deployment manifest.
+    # The registry of this account and region, <account>.dkr.ecr.<region>.amazonaws.com,
+    # whose pull-through cache serves the image.
     - name: Login to Amazon ECR
       id: login-ecr
       uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
 
-    # set the Docker image to the environment variable SMARTER_DOCKER_IMAGE
-    # echo "SMARTER_DOCKER_IMAGE=mcdaniel0073/smarter:v0.13.223" >> $GITHUB_ENV
-    # example:  012345678903.dkr.ecr.us-east-1.amazonaws.com/smarter-platform-alpha:latest
-    # echo "SMARTER_DOCKER_IMAGE=${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:latest" >> $GITHUB_ENV
+    # set the Docker image to the environment variable SMARTER_DOCKER_IMAGE: the
+    # Docker Hub image, through the cluster's ECR pull-through cache (prefix
+    # docker-hub, smarter-infrastructure's kubernetes stack), e.g.
+    # 012345678903.dkr.ecr.ca-central-1.amazonaws.com/docker-hub/mcdaniel0073/smarter:v1.7.0.
+    # The nodes pull from ECR in their own region, so Docker Hub's rate limits and the
+    # NAT gateway's charges apply only to the first pull of each tag.
     - name: Set Docker image
       id: set-docker-image
       shell: bash
       run: |-
-        echo "SMARTER_DOCKER_IMAGE=${{ steps.login-ecr.outputs.registry }}/${{ env.AWS_ECR_REPO }}:${{ inputs.dockerhub-tag }}" >> $GITHUB_ENV
+        echo "SMARTER_DOCKER_IMAGE=${{ steps.login-ecr.outputs.registry }}/docker-hub/${DOCKERHUB_IMAGE}:${IMAGE_TAG}" >> $GITHUB_ENV
       env:
-        AWS_ECR_REPO: ${{ env.NAMESPACE }}
+        DOCKERHUB_IMAGE: ${{ inputs.dockerhub-image }}
+        IMAGE_TAG: ${{ inputs.dockerhub-tag }}
 
     # Stop before touching the cluster if the image hasn't been built. Without
     # this, helm upgrade succeeds and the pods sit in ImagePullBackOff, e.g.
     # when Deploy is dispatched on main before semantic-release has tagged the
     # release (git describe then finds the merged alpha tag), or before Build
-    # has pushed the new version.
-    - name: Verify Docker image exists in ECR
+    # has pushed the new version. The pull-through cache holds a tag only after
+    # its first pull, so the image is looked for on Docker Hub.
+    #
+    # It signs in with the Docker Hub PAT when there is one: Docker Hub can
+    # refuse an anonymous token to a GitHub runner (401 from auth.docker.io)
+    # while the image is there. The sign-in goes to a docker config of its
+    # own, deleted afterwards, so no later step holds the PAT. Docker's own
+    # error is printed, so that a refused sign-in doesn't read as a missing
+    # image, and a failure is retried, since Docker Hub's errors are often
+    # momentary.
+    - name: Verify Docker image exists on Docker Hub
       id: verify-docker-image
       shell: bash
       run: |-
-        if ! aws ecr describe-images \
-            --region "${{ inputs.aws-region }}" \
-            --repository-name "$AWS_ECR_REPO" \
-            --image-ids imageTag="$IMAGE_TAG" > /dev/null; then
-          echo "::error::Image $AWS_ECR_REPO:$IMAGE_TAG is not in ECR. Run the Build workflow for this release first, or wait for semantic-release to tag the release and dispatch Deploy again (a re-run reuses the old commit)."
-          exit 1
+        export DOCKER_CONFIG="$(mktemp -d)"
+        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+        if [ -n "${DOCKERHUB_PAT}" ] && [ -n "${DOCKERHUB_USERNAME}" ]; then
+          if ! printf '%s' "${DOCKERHUB_PAT}" | docker login docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin > /dev/null; then
+            echo "::warning::Docker Hub refused the PAT, so the image is looked for anonymously."
+          fi
         fi
-        echo "Found $AWS_ECR_REPO:$IMAGE_TAG in ECR."
+        for attempt in 1 2 3; do
+          if output="$(docker buildx imagetools inspect "docker.io/${DOCKERHUB_IMAGE}:${IMAGE_TAG}" 2>&1 > /dev/null)"; then
+            echo "Found ${DOCKERHUB_IMAGE}:${IMAGE_TAG} on Docker Hub."
+            exit 0
+          fi
+          echo "Attempt ${attempt}: ${output}"
+          sleep $((attempt * 10))
+        done
+        if grep -qiE 'not found|manifest unknown' <<< "${output}"; then
+          echo "::error::Image ${DOCKERHUB_IMAGE}:${IMAGE_TAG} is not on Docker Hub. Run the Build workflow for this release first."
+        else
+          echo "::error::Could not check Docker Hub for ${DOCKERHUB_IMAGE}:${IMAGE_TAG}: ${output}"
+        fi
+        exit 1
       env:
-        AWS_ECR_REPO: ${{ env.NAMESPACE }}
+        DOCKERHUB_IMAGE: ${{ inputs.dockerhub-image }}
         IMAGE_TAG: ${{ inputs.dockerhub-tag }}
+        DOCKERHUB_USERNAME: ${{ inputs.dockerhub-username }}
+        DOCKERHUB_PAT: ${{ inputs.dockerhub-pat }}
 
     # extract the mysql configuration from the Kubernetes secret.
     # these will be set as environment variables for the Helm deployment
@@ -430,15 +473,56 @@ runs:
         eks-namespace: ${{ env.NAMESPACE }}
         eks-secret-name: smarter-django-secret-key
 
+    # extract the Fernet key that encrypts the environment's Smarter Secrets, which
+    # smarter-infrastructure generates once per environment, from the Kubernetes secret.
+    # The deployment stops here if the Secret doesn't exist: without the key, each pod
+    # would generate its own, and none could read the Secrets that another saved.
+    #
+    # example:
+    # FERNET_ENCRYPTION_KEY: a URL-safe base64 32-byte key
+    - name: Configure the Fernet key from Kubernetes secret
+      id: get-fernet-secret
+      uses: ./.github/actions/k8s-get-secret
+      with:
+        eks-namespace: ${{ env.NAMESPACE }}
+        eks-secret-name: smarter-fernet-encryption-key
+
+    # extract the keys that encrypt the tool worker's and the Extension worker's tool calls in Redis
+    # (issue #1293), which smarter-infrastructure generates once per environment. The deployment stops
+    # here if a Secret doesn't exist: without its key, the worker refuses to start.
+    #
+    # example:
+    # TOOL_CALL_ENCRYPTION_KEYS: URL-safe base64 32-byte keys, separated by commas
+    - name: Configure the tool call encryption keys from Kubernetes secret
+      id: get-tool-call-encryption-keys
+      uses: ./.github/actions/k8s-get-secret
+      with:
+        eks-namespace: ${{ env.NAMESPACE }}
+        eks-secret-name: smarter-tool-call-encryption-keys
+
+    # example:
+    # EXTENSION_CALL_ENCRYPTION_KEYS: URL-safe base64 32-byte keys, separated by commas
+    - name: Configure the Extension call encryption keys from Kubernetes secret
+      id: get-extension-call-encryption-keys
+      uses: ./.github/actions/k8s-get-secret
+      with:
+        eks-namespace: ${{ env.NAMESPACE }}
+        eks-secret-name: smarter-extension-call-encryption-keys
+
     - name: Create AWS S3 Bucket name
       id: create-s3-bucket-name
       shell: bash
       run: |-
-        # create S3 bucket name based on environment
+        # The bucket is named after the environment's platform domain, as smarter-infrastructure
+        # names it: [<environment>.][<region>.]<subdomain>.<root domain>
+        PLATFORM_DOMAIN="${{ inputs.platform-subdomain }}.${{ inputs.root-domain }}"
+        if [ -n "${{ inputs.platform-region-subdomain }}" ]; then
+          PLATFORM_DOMAIN="${{ inputs.platform-region-subdomain }}.${PLATFORM_DOMAIN}"
+        fi
         if [ "${{ inputs.environment }}" = "prod" ]; then
-          S3_BUCKET="${{ inputs.platform-subdomain }}.${{ inputs.root-domain }}"
+          S3_BUCKET="${PLATFORM_DOMAIN}"
         else
-          S3_BUCKET="${{ inputs.environment }}.${{ inputs.platform-subdomain }}.${{ inputs.root-domain }}"
+          S3_BUCKET="${{ inputs.environment }}.${PLATFORM_DOMAIN}"
         fi
         echo "SMARTER_S3_BUCKET=${S3_BUCKET}" >> $GITHUB_ENV
         # database backups go to a private bucket, never to the public-read environment
@@ -467,6 +551,8 @@ runs:
             "SMARTER_APP_LLMTOOL_EXTENSION_REGISTRY_PUBLIC_KEY": ${{ inputs.extension-registry-public-key && format('"{0}"', inputs.extension-registry-public-key) || 'null' }},
             "SMARTER_DOCKER_IMAGE": ${{ env.SMARTER_DOCKER_IMAGE && format('"{0}"', env.SMARTER_DOCKER_IMAGE) || 'null' }},
             "SMARTER_PLATFORM_ADMIN_PASSWORD": ${{ env.SMARTER_ADMIN_PASSWORD && format('"{0}"', env.SMARTER_ADMIN_PASSWORD) || 'null' }},
+            "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS": $(jq -Rn --arg v "${{ env.EXTENSION_CALL_ENCRYPTION_KEYS }}" '$v'),
+            "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS": $(jq -Rn --arg v "${{ env.TOOL_CALL_ENCRYPTION_KEYS }}" '$v'),
             "SMARTER_PLATFORM_ADMIN_USERNAME": ${{ env.SMARTER_ADMIN_USERNAME && format('"{0}"', env.SMARTER_ADMIN_USERNAME) || 'null' }},
             "SMARTER_PLATFORM_BRANDING_ADDRESS1": ${{ inputs.smarter-branding-address1 && format('"{0}"', inputs.smarter-branding-address1) || 'null' }},
             "SMARTER_PLATFORM_BRANDING_ADDRESS2": ${{ inputs.smarter-branding-address2 && format('"{0}"', inputs.smarter-branding-address2) || 'null' }},
@@ -485,15 +571,18 @@ runs:
             "SMARTER_PLATFORM_BRANDING_SUPPORT_PHONE_NUMBER": ${{ inputs.smarter-branding-support-phone-number && format('"{0}"', inputs.smarter-branding-support-phone-number) || 'null' }},
             "SMARTER_PLATFORM_BRANDING_TIMEZONE": ${{ inputs.smarter-branding-timezone && format('"{0}"', inputs.smarter-branding-timezone) || 'null' }},
             "SMARTER_PLATFORM_EMAIL_ADMIN": ${{ inputs.smarter-email-admin && format('"{0}"', inputs.smarter-email-admin) || 'null' }},
-            "SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY": $(jq -Rn --arg v "${{ inputs.fernet-encryption-key }}" '$v'),
+            "SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY": $(jq -Rn --arg v "${{ env.FERNET_ENCRYPTION_KEY }}" '$v'),
+            "SMARTER_PLATFORM_REGION_SUBDOMAIN": ${{ inputs.platform-region-subdomain && format('"{0}"', inputs.platform-region-subdomain) || 'null' }},
             "SMARTER_PLATFORM_ROOT_DOMAIN": ${{ inputs.root-domain && format('"{0}"', inputs.root-domain) || 'null' }},
             "SMARTER_PLATFORM_S3_BUCKET": ${{ env.SMARTER_S3_BUCKET && format('"{0}"', env.SMARTER_S3_BUCKET) || 'null' }},
             "SMARTER_PLATFORM_SETTINGS_OUTPUT": ${{ inputs.smarter-settings-output && format('"{0}"', inputs.smarter-settings-output) || 'null' }},
             "SMARTER_PLATFORM_STATIC_FILES_ON_CDN": ${{ inputs.smarter-static-files-on-cdn && (inputs.smarter-static-files-on-cdn == 'true' && 'true' || 'false') || 'null' }},
             "SMARTER_PLATFORM_SUBDOMAIN": ${{ inputs.platform-subdomain && format('"{0}"', inputs.platform-subdomain) || 'null' }},
+            "SMARTER_PLATFORM_TRUSTED_PROXY_DEPTH": ${{ inputs.smarter-trusted-proxy-depth && format('"{0}"', inputs.smarter-trusted-proxy-depth) || 'null' }},
             "SMARTER_SUBSYSTEM_CACHE_EXPIRATION": ${{ inputs.smarter-cache-expiration && format('"{0}"', inputs.smarter-cache-expiration) || 'null' }},
             "SMARTER_SUBSYSTEM_K8S_CLUSTER_NAME": ${{ inputs.eks-cluster-name && format('"{0}"', inputs.eks-cluster-name) || 'null' }},
             "SMARTER_SUBSYSTEM_K8S_NAMESPACE": ${{ env.NAMESPACE && format('"{0}"', env.NAMESPACE) || 'null' }},
+            "SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL": ${{ inputs.slack-notify-channel && format('"{0}"', inputs.slack-notify-channel) || 'null' }},
             "SMARTER_SUBSYSTEM_SLACK_APP_TOKEN": ${{ inputs.slack-app-token && format('"{0}"', inputs.slack-app-token) || 'null' }},
             "SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN": ${{ inputs.slack-bot-token && format('"{0}"', inputs.slack-bot-token) || 'null' }},
             "SMARTER_SUBSYSTEM_SMTP_HOST": ${{ env.SMTP_HOST && format('"{0}"', env.SMTP_HOST) || 'null' }},
@@ -523,51 +612,29 @@ runs:
 
     # the platform's bootstrap secrets (issue #1099): the Smarter Secrets that the init Job creates, by name,
     # which the chart puts in a Kubernetes Secret that only the init Job mounts, never in a pod's environment.
-    # jq --arg quotes each value, and the inputs reach the script as variables, never pasted into its text.
-    # Google's service account arrives base64 encoded; its Secret holds the json itself.
+    # The inputs reach the script as variables, never pasted into its text. Every key is optional: one that is
+    # empty or can't be decoded, e.g. Google's service account, is skipped with a warning, and the deployment
+    # goes on. See scripts/bootstrap_secrets.py.
     - name: Add the bootstrap secrets to the values file
       id: bootstrap-secrets
       shell: bash
       env:
-        ANTHROPIC_ADMIN_API_KEY: ${{ inputs.anthropic-admin-api-key }}
-        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
-        BRAVE_SEARCH_API_KEY: ${{ inputs.brave-search-api-key }}
-        COHERE_API_KEY: ${{ inputs.cohere-api-key }}
-        FIREWORKS_API_KEY: ${{ inputs.fireworks-api-key }}
-        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
-        GOOGLE_MAPS_API_KEY: ${{ inputs.google-maps-api-key }}
-        GOOGLE_SERVICE_ACCOUNT_B64: ${{ inputs.google-service-account-b64 }}
-        LLAMA_API_KEY: ${{ inputs.llama-api-key }}
-        MISTRAL_API_KEY: ${{ inputs.mistral-api-key }}
-        OPENAI_ADMIN_API_KEY: ${{ inputs.openai-admin-api-key }}
-        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
-        PINECONE_API_KEY: ${{ inputs.pinecone-api-key }}
-        TAVILY_API_KEY: ${{ inputs.tavily-api-key }}
-        TOGETHERAI_API_KEY: ${{ inputs.togetherai-api-key }}
-      run: |-
-        GOOGLE_SERVICE_ACCOUNT=""
-        if [ -n "$GOOGLE_SERVICE_ACCOUNT_B64" ]; then
-          GOOGLE_SERVICE_ACCOUNT="$(printf '%s' "$GOOGLE_SERVICE_ACCOUNT_B64" | base64 -d)"
-        fi
-        jq \
-          --arg anthropic_admin_api_key "$ANTHROPIC_ADMIN_API_KEY" \
-          --arg anthropic_api_key "$ANTHROPIC_API_KEY" \
-          --arg brave_search_api_key "$BRAVE_SEARCH_API_KEY" \
-          --arg cohere_api_key "$COHERE_API_KEY" \
-          --arg fireworks_api_key "$FIREWORKS_API_KEY" \
-          --arg gemini_api_key "$GEMINI_API_KEY" \
-          --arg google_maps_api_key "$GOOGLE_MAPS_API_KEY" \
-          --arg google_service_account "$GOOGLE_SERVICE_ACCOUNT" \
-          --arg llama_api_key "$LLAMA_API_KEY" \
-          --arg mistral_api_key "$MISTRAL_API_KEY" \
-          --arg openai_admin_api_key "$OPENAI_ADMIN_API_KEY" \
-          --arg openai_api_key "$OPENAI_API_KEY" \
-          --arg pinecone_api_key "$PINECONE_API_KEY" \
-          --arg tavily_api_key "$TAVILY_API_KEY" \
-          --arg togetherai_api_key "$TOGETHERAI_API_KEY" \
-          '.bootstrapSecrets = ($ARGS.named | with_entries(select(.value != "")))' \
-          /tmp/values.json > /tmp/values_bootstrap.json
-        mv /tmp/values_bootstrap.json /tmp/values.json
+        SMARTER_APP_LLMTOOL_BRAVE_SEARCH_API_KEY: ${{ inputs.brave-search-api-key }}
+        SMARTER_APP_LLMTOOL_TAVILY_API_KEY: ${{ inputs.tavily-api-key }}
+        SMARTER_APP_PROVIDER_ANTHROPIC_ADMIN_API_KEY: ${{ inputs.anthropic-admin-api-key }}
+        SMARTER_APP_PROVIDER_ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        SMARTER_APP_PROVIDER_COHERE_API_KEY: ${{ inputs.cohere-api-key }}
+        SMARTER_APP_PROVIDER_FIREWORKS_API_KEY: ${{ inputs.fireworks-api-key }}
+        SMARTER_APP_PROVIDER_GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        SMARTER_APP_PROVIDER_GOOGLE_MAPS_API_KEY: ${{ inputs.google-maps-api-key }}
+        SMARTER_APP_PROVIDER_GOOGLE_SERVICE_ACCOUNT_B64: ${{ inputs.google-service-account-b64 }}
+        SMARTER_APP_PROVIDER_LLAMA_API_KEY: ${{ inputs.llama-api-key }}
+        SMARTER_APP_PROVIDER_MISTRAL_API_KEY: ${{ inputs.mistral-api-key }}
+        SMARTER_APP_PROVIDER_OPENAI_ADMIN_API_KEY: ${{ inputs.openai-admin-api-key }}
+        SMARTER_APP_PROVIDER_OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        SMARTER_APP_PROVIDER_TOGETHERAI_API_KEY: ${{ inputs.togetherai-api-key }}
+        SMARTER_APP_VECTORSTORE_PINECONE_API_KEY: ${{ inputs.pinecone-api-key }}
+      run: python3 -I scripts/bootstrap_secrets.py --helm-values /tmp/values.json
 
     # each kind of pod's own IAM role (ADR-038, phase 3, step 4), derived from the secret AWS_IAM_ROLE_ARN by
     # smarter-infrastructure's naming (aws/terraform/smarter/iam-irsa.tf): <namespace>-smarter-irsa is the
@@ -610,10 +677,23 @@ runs:
         tar -zxvf helm-v3.14.2-linux-amd64.tar.gz
         sudo mv linux-amd64/helm /usr/local/bin/helm
 
+    # The bitnami charts are served from Docker Hub
+    # (oci://registry-1.docker.io/bitnamicharts), which can refuse an anonymous
+    # token to a GitHub runner (401 from auth.docker.io), as in Verify Docker
+    # image exists on Docker Hub. Helm signs in with the Docker Hub PAT when
+    # there is one, into a registry config of its own, deleted afterwards, so
+    # no later step holds the PAT.
     - name: Update Helm charts
       id: helm-update
       shell: bash
       run: |-
+        export HELM_REGISTRY_CONFIG="$(mktemp -d)/config.json"
+        trap 'rm -rf "$(dirname "$HELM_REGISTRY_CONFIG")"' EXIT
+        if [ -n "${DOCKERHUB_PAT}" ] && [ -n "${DOCKERHUB_USERNAME}" ]; then
+          if ! printf '%s' "${DOCKERHUB_PAT}" | helm registry login registry-1.docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin > /dev/null; then
+            echo "::warning::Docker Hub refused the PAT, so the bitnami charts are pulled anonymously."
+          fi
+        fi
         cd helm/charts/smarter
         helm repo add bitnami https://charts.bitnami.com/bitnami
         helm repo add grafana https://grafana.github.io/helm-charts
@@ -625,6 +705,9 @@ runs:
         helm repo update
         helm dependency update
         helm dependency build
+      env:
+        DOCKERHUB_USERNAME: ${{ inputs.dockerhub-username }}
+        DOCKERHUB_PAT: ${{ inputs.dockerhub-pat }}
 
     # Deploy the application to Kubernetes using Helm
     - name: Deploy
@@ -650,6 +733,7 @@ runs:
           --set serviceAccount.createClusterRole=false \
           --set workerTools.enabled=${{ inputs.tool-worker-enabled == 'true' }} \
           --set egressProxy.enabled=${{ inputs.egress-proxy-enabled == 'true' }} \
+          --set egressProxy.action=${{ inputs.egress-proxy-action == 'enforce' && 'enforce' || 'report' }} \
           --set keda.enabled=${{ inputs.keda-enabled == 'true' }} \
           --set global.replicaCount=${{ inputs.replica-count }} \
           --set api.replicaCount=${{ inputs.api-replica-count || inputs.replica-count }} \

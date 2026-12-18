@@ -237,6 +237,21 @@ class TestDNSRecords(InfrastructureTestBase):
         _, created = self.dns.create_domain_a_record("app.example.com", "example.com")
         self.assertFalse(created)
 
+    def test_get_origin_a_record(self):
+        """Without an origin record, the domain's own A record is the load balancer's."""
+        self.assertEqual(required(self.dns.get_origin_a_record("example.com"), "record").values, LOAD_BALANCER)
+        self.assertIsNone(self.dns.get_origin_a_record("other.example.org"))
+
+    def test_create_domain_a_record_behind_a_cdn(self):
+        """When a CDN fronts the parent domain, a host copies its origin record, the load balancer's (#1301)."""
+        cdn = ["198.51.100.1"]
+        self.dns.get_or_create_record(self.zone.id, "example.com", "A", values=cdn)
+        self.dns.get_or_create_record(self.zone.id, "origin.example.com", "A", values=LOAD_BALANCER)
+        record, created = self.dns.create_domain_a_record("app.example.com", "example.com")
+        self.assertTrue(created)
+        self.assertEqual(record.values, LOAD_BALANCER)
+        self.assertEqual(required(self.dns.get_origin_a_record("example.com"), "record").values, LOAD_BALANCER)
+
     def test_create_domain_a_record_in_another_zone(self):
         """E.g.
 

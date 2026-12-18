@@ -28,6 +28,8 @@ from .signals import (
     chat_response_failure,
     chat_tool_called,
     llm_provider_initialized,
+    llm_tool_confirmation_answered,
+    llm_tool_confirmation_requested,
     llm_tool_presented,
     llm_tool_requested,
     llm_tool_responded,
@@ -539,6 +541,54 @@ def handle_llm_tool_responded(sender, tool_call: SmarterDictType, tool_response:
         sender_name,
         SmarterFormattedText.json(tool_call),
         SmarterFormattedText.json(tool_response),
+    )
+
+
+@receiver(llm_tool_confirmation_requested, dispatch_uid="llm_tool_confirmation_requested")
+def handle_llm_tool_confirmation_requested(
+    sender, prompt: Optional[Prompt], tool_call_id: str, server: str, tool: str, **kwargs
+):
+    """
+    Log a tool call that waits for the user to allow or deny it.
+
+    The call's arguments are not logged: they come from the user's conversation.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt that paused.
+    :param tool_call_id: The id of the LLM's tool call.
+    :param server: The name of the MCPClient whose tool the LLM called.
+    :param tool: The tool's name.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.info(
+        "prompt %s waits for the user to allow %s of %s (tool call %s)",
+        prompt_id(prompt),
+        tool,
+        server,
+        tool_call_id,
+    )
+
+
+@receiver(llm_tool_confirmation_answered, dispatch_uid="llm_tool_confirmation_answered")
+def handle_llm_tool_confirmation_answered(
+    sender, prompt: Optional[Prompt], tool_call_id: str, tool: str, decision: str, **kwargs
+):
+    """
+    Log the user's answer to a tool call that waited for it.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt that answered it.
+    :param tool_call_id: The id of the LLM's tool call.
+    :param tool: The tool's name.
+    :param decision: ``allow``, ``deny``, or ``declined`` when the user sent a new message instead.
+    :param kwargs: Other signal arguments, unused.
+    """
+    logger.info(
+        "prompt %s: the user's answer to %s (tool call %s) is %s",
+        prompt_id(prompt),
+        tool,
+        tool_call_id,
+        decision,
     )
 
 

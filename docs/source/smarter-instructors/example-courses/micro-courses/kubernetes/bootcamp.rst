@@ -130,7 +130,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 6: Operating a cluster.** Logs, events, ``kubectl describe``, upgrades, backups
        (the chart's backup CronJob to S3), the bastion pod, managed clusters in the cloud with
        Spot node groups and the Cluster Autoscaler, and what they cost.
-       :doc:`/smarter-framework/smarter-on-kubernetes/operations`.
+       :doc:`/smarter-platform/system-administration/operations/operating-at-scale`.
    * - 11
      - 30
      - **Capstone kickoff.** Students choose a capstone and plan it.
@@ -350,7 +350,7 @@ Recommended Texts
 - **Reference:** Brendan Burns, Joe Beda, Kelsey Hightower and Lachlan Evenson, *Kubernetes: Up and
   Running* (3rd edition, O'Reilly, 2022).
 - **Smarter documentation:** :doc:`/smarter-framework/smarter-on-kubernetes`,
-  :doc:`/smarter-framework/technologies/kubernetes`, :doc:`/smarter-platform/cloud-infrastructure`
+  :doc:`/smarter-framework/technologies/kubernetes`, :doc:`/smarter-platform/installation/production-deployment`
   and :doc:`/adr/003-kubernetes`.
 
 Further Study

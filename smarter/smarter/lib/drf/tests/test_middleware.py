@@ -76,6 +76,23 @@ class TestSmarterTokenAuthenticationMiddleware(ApiV1TestBase):
             self.token_record.resource_scope = ""
             self.token_record.save()
 
+    def test_key_outside_its_networks_is_forbidden(self):
+        """A valid key used from outside its allowed networks is refused with a journaled 403; from inside, it works."""
+        self.token_record.allowed_networks = ["8.8.4.0/24"]
+        self.token_record.save()
+        try:
+            response_json, status = self.get_response(self.path)
+            self.assertEqual(status, HTTPStatus.FORBIDDEN)
+            self.assertIn("may not be used from this address", str(response_json))
+            # the test client connects from the loopback address.
+            self.token_record.allowed_networks = ["127.0.0.0/8"]
+            self.token_record.save()
+            _, status = self.get_response(self.path)
+            self.assertEqual(status, HTTPStatus.OK)
+        finally:
+            self.token_record.allowed_networks = []
+            self.token_record.save()
+
     def test_authentication_failed(self):
         # Should return error for invalid token
         client = APIClient()

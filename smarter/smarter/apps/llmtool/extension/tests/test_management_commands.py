@@ -11,6 +11,8 @@ from smarter.apps.account.management.commands.load_from_github import (
     Command as LoadFromGithub,
 )
 from smarter.apps.llmtool.const import OFFICIAL_EXTENSIONS
+from smarter.apps.llmtool.extension.exceptions import SmarterExtensionInstallError
+from smarter.apps.llmtool.extension.installer import ExtensionInstaller
 from smarter.apps.llmtool.models import Extension, ExtensionSetting
 
 from .mixins import ExtensionTestMixin, fixture_archive, fixture_source
@@ -61,14 +63,13 @@ class TestExtensionCommands(ExtensionTestMixin):
             run("install_extension")
 
     def test_uninstall_refused(self):
-        """A pre_uninstall hook that refuses makes the command fail."""
-        extension = self.install_echo()
-        self.echo_hooks(extension)["FAIL"].add("pre_uninstall")
-        try:
+        """An extension that can't be uninstalled makes the command fail."""
+        self.install_echo()
+        refusal = SmarterExtensionInstallError("not now")
+        with patch.object(ExtensionInstaller, "uninstall", side_effect=refusal):
             with self.assertRaises(SystemExit):
                 run("uninstall_extension", "echo")
-        finally:
-            self.echo_hooks(extension)["FAIL"].clear()
+        self.assertTrue(Extension.objects.filter(slug="echo").exists())
 
     def test_test_extension(self):
         """An extension repository's own tests run in the platform's environment."""
@@ -117,6 +118,15 @@ class TestInstallOfficialExtensions(RegistryTestMixin):
         self.assertEqual(ExtensionSetting.objects.get(extension=extension, name="api_key").secret, secret)
         self.assertIn("Installed and enabled echo 1.1.0", output)
         self.assertEqual(OFFICIAL_EXTENSIONS, ("calculator", "date-calculator", "weather"))
+
+    def test_a_missing_api_key_does_not_fail(self):
+        """An extension whose required api key isn't set is installed, disabled, and the command succeeds."""
+        with patch(
+            "smarter.apps.llmtool.management.commands.install_official_extensions.OFFICIAL_EXTENSIONS", ("echo",)
+        ):
+            output = run("install_official_extensions")
+        self.assertIn("echo can't be used until these settings are configured: api_key", output)
+        self.assertFalse(Extension.objects.get(slug="echo").enabled)
 
     def test_failure_exits(self):
         """An official extension that cannot be installed doesn't stop the others, and then exits with code 1."""

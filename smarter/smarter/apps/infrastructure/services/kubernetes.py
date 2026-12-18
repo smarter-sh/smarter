@@ -47,6 +47,31 @@ RESOURCE_TYPE_PREFIX = "kubernetes"
 SERVICE_ACCOUNT_DIRECTORY = "/var/run/secrets/kubernetes.io/serviceaccount"
 """Where Kubernetes mounts a pod's ServiceAccount token and the cluster's CA certificate."""
 
+TRAEFIK_ROUTER_MIDDLEWARES = ("https-redirect", "ratelimit", "inflightreq")
+"""
+The Traefik Middlewares that every Ingress Smarter creates names, in the order Traefik runs them.
+
+``https-redirect`` sends plain HTTP to HTTPS. ``ratelimit`` and ``inflightreq`` limit what one
+client address may send, and keep open, before Django sees the request. They live in the
+environment's namespace, where the smarter-infrastructure ``smarter`` module creates them, in every
+environment. Traefik drops a router whose middleware doesn't exist, so a host answers 404 in a
+namespace that lacks one of them.
+"""
+
+
+def traefik_router_middlewares(namespace: str) -> str:
+    """
+    Return the value of an Ingress's ``traefik.ingress.kubernetes.io/router.middlewares`` annotation.
+
+    Traefik names a Middleware of the Kubernetes CRD provider ``<namespace>-<name>@kubernetescrd``.
+
+    :param namespace: The namespace of the Middlewares, the environment's.
+    :returns: :data:`TRAEFIK_ROUTER_MIDDLEWARES`, so named, separated by commas.
+    """
+    names = [f"{namespace}-{middleware}@kubernetescrd" for middleware in TRAEFIK_ROUTER_MIDDLEWARES]
+    annotation = ",".join(names)
+    return annotation
+
 
 def in_cluster_server() -> Optional[str]:
     """

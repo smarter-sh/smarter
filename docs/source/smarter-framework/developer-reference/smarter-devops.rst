@@ -6,5 +6,4 @@ Smarter Devops Guide
 
    devops/build
    devops/test
-   devops/deploy
    devops/ci-cd

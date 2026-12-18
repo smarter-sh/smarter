@@ -2,15 +2,20 @@
 Smarter API Manifest - Guardrail.spec.
 
 A Guardrail protects the prompts of the LLMClients that list it in their ``spec.guardrails``.
-It checks the user's message before it is sent to the LLM (``stage: input``), and/or the
-LLM's reply before it is returned to the user (``stage: output``), with one detection
-``strategy``, and takes an ``action`` when it triggers.
+It checks the user's message before it is sent to the LLM (``stage: input``), the LLM's reply
+before it is returned to the user (``stage: output``), what a tool returns before the LLM reads it
+(``stage: tool``), or several of these (``both`` is input and output, ``all`` is all three), with
+one detection ``strategy``, and takes an ``action`` when it triggers. ``stage: definition`` checks
+what an LLMClient's MCP servers say about their tools (descriptions, titles, the descriptions in
+their input schemas) and the servers' instructions, before the LLM is offered them, and
+``stage: arguments`` checks the arguments of each tool call that the LLM makes, before the call
+runs. ``all`` includes neither.
 
 .. code-block:: yaml
 
     spec:
       config:
-        stage: input               # input, output or both
+        stage: input               # input, output, tool, both, all, definition or arguments
         category: pii              # the risk it addresses, for reporting
         strategy: detector         # regex, keyword, detector, semantic, moderation or llm_judge
         detectors:                 # the detector strategy's built-in detectors
@@ -27,13 +32,17 @@ LLM's reply before it is returned to the user (``stage: output``), with one dete
 
 Each strategy has its own fields:
 
-- ``regex``: ``pattern``, and optional ``flags``.
-- ``keyword``: ``keywords``, and optional ``caseSensitive`` and ``wholeWord``.
-- ``detector``: ``detectors``.
+- ``regex``: ``pattern``, and optional ``flags`` and ``normalize``.
+- ``keyword``: ``keywords``, and optional ``caseSensitive``, ``wholeWord`` and ``normalize``.
+- ``detector``: ``detectors``, and optional ``normalize``.
 - ``semantic``: ``referenceTexts``, and optional ``threshold``, ``model`` and ``provider``.
 - ``moderation``: optional ``categories``, ``threshold``, ``model`` and ``provider``.
 - ``llm_judge``: ``judgePrompt``, with a ``{text}`` placeholder, and optional ``threshold``,
   ``model`` and ``provider``.
+
+``normalize``, true by default, also matches the text as it reads with invisible characters
+removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded, so that
+text written to slip past the pattern doesn't.
 
 .. note::
 
@@ -141,6 +150,14 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
     wholeWord: bool = Field(
         default=True,
         description=f"{class_identifier}.wholeWord[bool]: whether the keyword strategy matches whole words only.",
+    )
+    normalize: bool = Field(
+        default=True,
+        description=(
+            f"{class_identifier}.normalize[bool]: whether the regex, keyword and detector strategies also match the "
+            "text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, "
+            "percent-encoding and base64 decoded. Defaults to true."
+        ),
     )
     detectors: Optional[list[str]] = Field(
         default_factory=list,

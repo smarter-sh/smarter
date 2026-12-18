@@ -83,6 +83,11 @@ It starts from .Values.env, then:
 {{- end -}}
 {{- $environment := get $env "SMARTER_ENVIRONMENT" | default "prod" -}}
 {{- $subdomain := get $env "SMARTER_PLATFORM_SUBDOMAIN" | default "platform" -}}
+{{- /* a regional installation's region, in front of the subdomain: ca-central-1.console */ -}}
+{{- $regionSubdomain := get $env "SMARTER_PLATFORM_REGION_SUBDOMAIN" | default "" -}}
+{{- if $regionSubdomain -}}
+{{- $subdomain = printf "%s.%s" $regionSubdomain $subdomain -}}
+{{- end -}}
 {{- $rootDomain := get $env "SMARTER_PLATFORM_ROOT_DOMAIN" | default "example.com" -}}
 {{- $prefix := ternary "" (printf "%s." $environment) (eq $environment "prod") -}}
 {{- $redis := printf "%s-master.%s.svc.cluster.local:6379" .Values.redis.fullnameOverride .Release.Namespace -}}
@@ -170,8 +175,8 @@ nothing else; a key that a kind reads and that is missing here is a pod that can
 
 Every kind that runs Django (job-backup's email container, job-migrate, beat) also gets what Django's prod
 settings need to start: Redis's password; the environment, the root domain, the subdomain and the shared
-resource identifier, which name Redis's host, <identifier>-redis-master.<namespace>, and the platform's
-domains; logging; and every DJANGO_* key, each of which overrides the Django setting it names, the broker's
+resource identifier, which name Redis's host, <identifier>-redis-master.<namespace>, and the subdomain's
+region, which with them names the platform's domains; logging; and every DJANGO_* key, each of which overrides the Django setting it names, the broker's
 url and the caches' among them (smarter.settings.utils.overrides). "DJANGO_*" in a list stands for them.
 
   {{- $keys := get (include "smarter.podKeys" . | fromYaml) "bastion" }}
@@ -189,6 +194,7 @@ job-backup:
   - AWS_SECRET_ACCESS_KEY
   - AWS_REGION
   - SMARTER_PLATFORM_S3_BUCKET
+  - SMARTER_SUBSYSTEM_EMAIL_BACKEND
   - SMARTER_SUBSYSTEM_SMTP_HOST
   - SMARTER_SUBSYSTEM_SMTP_PORT
   - SMARTER_SUBSYSTEM_SMTP_USE_SSL
@@ -203,6 +209,7 @@ job-backup:
   - SMARTER_ENVIRONMENT
   - SMARTER_PLATFORM_ROOT_DOMAIN
   - SMARTER_PLATFORM_SUBDOMAIN
+  - SMARTER_PLATFORM_REGION_SUBDOMAIN
   - SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER
   - SMARTER_LOG_LEVEL
   - SMARTER_DEBUG_MODE
@@ -218,6 +225,7 @@ job-migrate:
   - SMARTER_ENVIRONMENT
   - SMARTER_PLATFORM_ROOT_DOMAIN
   - SMARTER_PLATFORM_SUBDOMAIN
+  - SMARTER_PLATFORM_REGION_SUBDOMAIN
   - SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER
   - SMARTER_LOG_LEVEL
   - SMARTER_DEBUG_MODE
@@ -235,6 +243,7 @@ beat:
   - SMARTER_ENVIRONMENT
   - SMARTER_PLATFORM_ROOT_DOMAIN
   - SMARTER_PLATFORM_SUBDOMAIN
+  - SMARTER_PLATFORM_REGION_SUBDOMAIN
   - SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER
   - SMARTER_LOG_LEVEL
   - SMARTER_DEBUG_MODE
@@ -278,6 +287,9 @@ needs. Then:
   other pod leaves it unset, and caches results in the platform's cache;
 - SMARTER_APP_TOOLS_WORKER_QUEUE, "queue", when it is given: the Extension worker's queue. The tool worker
   leaves it out, and its queue is the tools queue;
+- its queue's encryption keys, which encrypt its tool calls and their results in Redis (issue #1293), from
+  smarter.env: the tool worker's SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS, the Extension worker's
+  SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS, never the other's. Without them, it refuses to start;
 - AWS_EC2_METADATA_DISABLED=true: boto3, which settings start, doesn't ask the node's instance
   metadata for its IAM role. The network policy blocks it too.
 */}}
@@ -296,6 +308,7 @@ needs. Then:
   "SMARTER_PLATFORM_ROOT_DOMAIN"
   "SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER"
   "SMARTER_PLATFORM_SUBDOMAIN"
+  "SMARTER_PLATFORM_REGION_SUBDOMAIN"
 -}}
 {{- range $key := $keys -}}
 {{- if hasKey $all $key -}}
@@ -308,6 +321,10 @@ needs. Then:
 {{- $_ := set $env "SERVICE_TYPE" (ternary "worker-extensions" "worker-tools" (eq .user "extensions")) -}}
 {{- if .queue -}}
 {{- $_ := set $env "SMARTER_APP_TOOLS_WORKER_QUEUE" .queue -}}
+{{- end -}}
+{{- $keysVariable := ternary "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS" "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS" (eq .user "extensions") -}}
+{{- if hasKey $all $keysVariable -}}
+{{- $_ := set $env $keysVariable (get $all $keysVariable) -}}
 {{- end -}}
 {{- $user := .user -}}
 {{- $_ := set $env "SMARTER_SUBSYSTEM_REDIS_USERNAME" $user -}}

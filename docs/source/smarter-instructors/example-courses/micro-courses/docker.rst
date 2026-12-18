@@ -21,7 +21,7 @@ realistic multi-container application on day one, the same one that runs in prod
   ``make docker-init``, which creates the database and loads the platform's built-in resources, to
   a rebuild that takes seconds because it skips collecting static assets.
 - **From laptop to production.** GitHub Actions builds the image for ``linux/amd64`` and
-  ``linux/arm64`` and pushes it to Amazon ECR, the
+  ``linux/arm64`` and pushes it to Docker Hub, the
   `Quick Start <https://github.com/smarter-sh/smarter-deploy>`__ runs a prebuilt image with its own
   Compose file, and the :doc:`Helm chart <kubernetes>` runs the same image on Kubernetes.
 

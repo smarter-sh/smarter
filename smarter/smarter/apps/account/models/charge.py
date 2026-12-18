@@ -41,7 +41,7 @@ from decimal import Decimal
 from typing import Optional
 
 from django.db import models, transaction
-from django.db.models import BigIntegerField, Count, ExpressionWrapper, F, Max, Sum
+from django.db.models import BigIntegerField, Count, ExpressionWrapper, F, Max, Q, Sum
 from django.db.models.functions import (
     ExtractDay,
     ExtractHour,
@@ -282,53 +282,51 @@ def aggregate_charges() -> int:
 
     def aggregate_month_end_charges():
         """
-        Aggregates charges from the previous month and creates corresponding AggregatedCharges entries.
+        Roll the hours of every month before this one up into days.
 
-        Ensures that all charges from the previous month are captured and stored in
-        the AggregatedCharges model for reporting and analysis, rolled up to the
-        year, month, and last day of the month.
+        The day of a row is its ``year``, ``month`` and ``day``, when its charges were made, not its ``created_at``,
+        when it was aggregated: a rolled-up day is itself created in the next month. A day that is rolled up already,
+        one row at hour 0, is left as it is, so running this again changes nothing.
         """
-        start_of_this_month = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        end_of_last_month = start_of_this_month - timedelta(microseconds=1)
-        start_of_last_month = end_of_last_month.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        aggregated_charges = AggregatedCharges.objects.filter(
-            created_at__gte=start_of_last_month, created_at__lt=end_of_last_month
+        today = timezone.localtime(timezone.now())
+        before_this_month = Q(year__lt=today.year) | Q(year=today.year, month__lt=today.month)
+        past = AggregatedCharges.objects.filter(before_this_month)
+        day_fields = ("resource_locator", "charge_type", "year", "month", "day")
+        # the days that have an hour after midnight, or more than one row, aren't rolled up yet.
+        days = past.values(*day_fields).annotate(rows=Count("id"), last_hour=Max("hour"))
+        open_days = days.filter(Q(rows__gt=1) | Q(last_hour__gt=0)).annotate(
+            record_sum=Sum("records"),
+            prompt_token_sum=Sum("prompt_tokens"),
+            completion_token_sum=Sum("completion_tokens"),
+            token_sum=Sum("total_tokens"),
+            cost_sum=Sum("total_cost"),
         )
-
-        aggregates = (
-            aggregated_charges.annotate(
-                created_year=ExtractYear("created_at"),
-                created_month=ExtractMonth("created_at"),
-                created_day=ExtractDay("created_at"),
-            )
-            .values("resource_locator", "charge_type", "created_year", "created_month", "created_day")
-            .annotate(
-                records=Count("id"),
-                prompt_tokens=Sum("prompt_tokens"),
-                completion_tokens=Sum("completion_tokens"),
-                total_tokens=Sum("total_tokens"),
-                total_cost=Sum("total_cost"),
-            )
-        )
-        AggregatedCharges.objects.bulk_create(
-            [
+        rolled_up: list[AggregatedCharges] = []
+        open_keys: set[tuple] = set()
+        months: set[tuple[int, int]] = set()
+        for row in open_days:
+            day = {name: row[name] for name in day_fields}
+            open_keys.add(tuple(day.values()))
+            months.add((row["year"], row["month"]))
+            rolled_up.append(
                 AggregatedCharges(
-                    resource_locator=row["resource_locator"],
-                    charge_type=row["charge_type"],
-                    records=row["records"],
-                    prompt_tokens=row["prompt_tokens"],
-                    completion_tokens=row["completion_tokens"],
-                    total_tokens=row["total_tokens"],
-                    total_cost=row["total_cost"],
-                    year=row["created_year"],
-                    month=row["created_month"],
-                    day=row["created_day"],
+                    **day,
                     hour=0,
+                    records=row["record_sum"],
+                    prompt_tokens=row["prompt_token_sum"],
+                    completion_tokens=row["completion_token_sum"],
+                    total_tokens=row["token_sum"],
+                    total_cost=row["cost_sum"],
                 )
-                for row in aggregates
-            ]
-        )
-        aggregated_charges.delete()
+            )
+        replaced_ids: list[int] = []
+        for year, month in months:
+            month_rows = past.filter(year=year, month=month).values_list("id", *day_fields)
+            for row_id, *key in month_rows:
+                if tuple(key) in open_keys:
+                    replaced_ids.append(row_id)
+        AggregatedCharges.objects.filter(id__in=replaced_ids).delete()
+        AggregatedCharges.objects.bulk_create(rolled_up)
 
     retval = aggregate_open_charges()
     aggregate_month_end_charges()
@@ -360,6 +358,23 @@ class Actuals:
         self.total_cost += row.get("total_cost") or Decimal("0")
 
 
+def actuals_sums() -> SmarterDictType:
+    """
+    The sums of charges that :meth:`Actuals.add` adds.
+
+    :returns: For ``aggregate()`` and ``annotate()`` of :class:`Charge`, each of whose rows is one record. Those of
+        :class:`AggregatedCharges` hold many, so their ``records`` is set to ``Sum("records")``.
+    """
+    retval: SmarterDictType = {
+        "records": Count("id"),
+        "prompt_tokens": Sum("prompt_tokens"),
+        "completion_tokens": Sum("completion_tokens"),
+        "total_tokens": Sum("total_tokens"),
+        "total_cost": Sum("total_cost"),
+    }
+    return retval
+
+
 def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Optional[datetime] = None) -> Actuals:
     """
     What a resource has spent from start up to end, from its charges whether aggregated or not.
@@ -375,13 +390,7 @@ def get_actuals(resource_locator: str, start: Optional[datetime] = None, end: Op
     """
     end = end or timezone.now()
     retval = Actuals()
-    sums = {
-        "records": Count("id"),
-        "prompt_tokens": Sum("prompt_tokens"),
-        "completion_tokens": Sum("completion_tokens"),
-        "total_tokens": Sum("total_tokens"),
-        "total_cost": Sum("total_cost"),
-    }
+    sums = actuals_sums()
 
     charges = Charge.objects.filter(resource_locator=resource_locator, created_at__lt=end, aggregated_at__isnull=True)
     if start:
@@ -419,13 +428,7 @@ def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str
         retval[resource_locator] = {}
     if not resource_locators:
         return retval
-    sums = {
-        "records": Count("id"),
-        "prompt_tokens": Sum("prompt_tokens"),
-        "completion_tokens": Sum("completion_tokens"),
-        "total_tokens": Sum("total_tokens"),
-        "total_cost": Sum("total_cost"),
-    }
+    sums = actuals_sums()
     charges = Charge.objects.filter(
         resource_locator__in=resource_locators, created_at__gte=start, aggregated_at__isnull=True
     )
@@ -451,6 +454,55 @@ def get_daily_actuals(resource_locators: list[str], start: datetime) -> dict[str
     return retval
 
 
+def get_hourly_actuals(resource_locators: list[str], start: datetime) -> dict[str, dict[datetime, Actuals]]:
+    """
+    What each of several resources has spent in each hour from start until now, in two queries.
+
+    As :func:`get_actuals`, it counts charges whether they are aggregated or not, and an aggregated hour counts if it
+    begins at or after start's. Hours are those of ``TIME_ZONE``, as the aggregates' are. The usage of a month before
+    this one is kept by day, at its midnight, not by hour.
+
+    :param resource_locators: The record locators of the resources.
+    :param start: The beginning of the period.
+    :returns: Each resource's actuals by the hour's beginning, for the hours with charges. A resource without any has
+        an empty dict.
+    """
+    retval: dict[str, dict[datetime, Actuals]] = {}
+    for resource_locator in resource_locators:
+        retval[resource_locator] = {}
+    if not resource_locators:
+        return retval
+    sums = actuals_sums()
+    hour_fields = ("resource_locator", "year", "month", "day", "hour")
+    charges = Charge.objects.filter(
+        resource_locator__in=resource_locators, created_at__gte=start, aggregated_at__isnull=True
+    )
+    charges = charges.annotate(
+        year=ExtractYear("created_at"),
+        month=ExtractMonth("created_at"),
+        day=ExtractDay("created_at"),
+        hour=ExtractHour("created_at"),
+    )
+    charge_rows = charges.values(*hour_fields).annotate(**sums)
+    aggregated = AggregatedCharges.objects.filter(resource_locator__in=resource_locators).annotate(
+        hour_key=ExpressionWrapper(
+            F("year") * 1000000 + F("month") * 10000 + F("day") * 100 + F("hour"), output_field=BigIntegerField()
+        )
+    )
+    aggregated = aggregated.filter(hour_key__gte=_hour_key(start))
+    sums["records"] = Sum("records")
+    aggregated_rows = aggregated.values(*hour_fields).annotate(**sums)
+    for rows in (charge_rows, aggregated_rows):
+        for row in rows:
+            naive = datetime(row["year"], row["month"], row["day"], row["hour"])
+            hour_start = timezone.make_aware(naive, timezone.get_default_timezone())
+            by_hour = retval[row["resource_locator"]]
+            if hour_start not in by_hour:
+                by_hour[hour_start] = Actuals()
+            by_hour[hour_start].add(dict(row))
+    return retval
+
+
 def get_lifetime_actuals(resource_locators: list[str]) -> dict[str, Actuals]:
     """
     What each of several resources has spent since it existed, in two queries.
@@ -467,13 +519,7 @@ def get_lifetime_actuals(resource_locators: list[str]) -> dict[str, Actuals]:
         retval[resource_locator] = Actuals()
     if not resource_locators:
         return retval
-    sums = {
-        "records": Count("id"),
-        "prompt_tokens": Sum("prompt_tokens"),
-        "completion_tokens": Sum("completion_tokens"),
-        "total_tokens": Sum("total_tokens"),
-        "total_cost": Sum("total_cost"),
-    }
+    sums = actuals_sums()
     charges = Charge.objects.filter(resource_locator__in=resource_locators, aggregated_at__isnull=True)
     charge_rows = charges.values("resource_locator").annotate(**sums)
     sums["records"] = Sum("records")
@@ -526,8 +572,10 @@ __all__ = [
     "Charge",
     "AggregatedCharges",
     "ChargeTypes",
+    "actuals_sums",
     "get_actuals",
     "get_daily_actuals",
+    "get_hourly_actuals",
     "get_last_charged",
     "get_lifetime_actuals",
 ]

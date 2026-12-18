@@ -107,6 +107,10 @@ def handle_model_verification_failure(
     """
     Log that a provider model's verification failed.
 
+    A failed check is the provider's answer about the model, e.g. that a listed image model can't chat, and the
+    platform deactivates the model, which nobody needs to fix. So a failed check is a WARNING, and the model's
+    own failure, which always follows one, an INFO that says it was deactivated (#1299).
+
     :param sender: The signal's sender.
     :param provider_model: The ProviderModel; taken from ``provider_model_verification`` when
         not given.
@@ -117,15 +121,15 @@ def handle_model_verification_failure(
         if not provider_model:
             # the ForeignKey is non-null, but pyright cannot see a ForeignKey's type.
             provider_model = cast(ProviderModel, provider_model_verification.provider_model)
-        logger.error(
+        logger.warning(
             "Model verification failed for model: %s with verification: %s",
             provider_model.name if provider_model else "Unknown",
             provider_model_verification.verification_type if provider_model_verification else "Unknown",
         )
     elif provider_model:
-        logger.error("Model verification failed for model: %s", provider_model.name if provider_model else "Unknown")
+        logger.info("Model verification failed for model: %s, so it is deactivated", provider_model.name)
     else:
-        logger.error("Model verification failed for an unknown model for an unknown reason")
+        logger.warning("Model verification failed for an unknown model for an unknown reason")
 
 
 # ------------------------------------------------------------------------------

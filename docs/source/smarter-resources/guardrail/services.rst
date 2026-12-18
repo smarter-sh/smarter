@@ -16,5 +16,6 @@ LLM calls that a Guardrail's strategy makes are metered, and
    services/text-extraction
    services/actions
    services/events
+   services/visibility
    services/strategies
    services/charges

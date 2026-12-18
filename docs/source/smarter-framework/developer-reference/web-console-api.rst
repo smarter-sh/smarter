@@ -162,7 +162,8 @@ to ``null``, which is all that the sign-in pages need.
 The sidebar's links are the urls of the server-rendered sidebar's
 (:func:`~smarter.apps.dashboard.context_processors.sidebar_context`). The backend decides which the user
 has: a link that the platform has turned off, e.g. Proxies, or that the user may not use, e.g. the
-Terminal and Infrastructure Resources for a superuser only and the Django admin for staff, is ``null``.
+Terminal and Infrastructure Resources for a superuser only, Account and Users for staff and superusers, and
+the Django admin for staff, is ``null``.
 The console decides the sections, their order, the labels and the icons. It is the one GET of this api, so that the console can call it
 before it has a CSRF token, and it sets the CSRF cookie. It is never cached.
 
@@ -214,6 +215,53 @@ whole form, and the messages of each field, which the console shows beside it.
        :doc:`smarter-dashboard/views/authentication/data_export`.
    * - ``data-export/<id>/``
      - ``GET`` an export's progress, which the dialog polls.
+   * - ``account-editor/``
+     - The Account page's, for staff and superusers: ``GET`` answers with the user's own account, or the one whose
+       number is ``account``, and which of its fields they may not change, with a note that says why; ``POST`` saves it.
+       See :ref:`The Account page <account-page>`.
+   * - ``shared-in-use/``
+     - What the Account page shows before ``useSharedResources`` is turned off: ``GET`` with ``account`` answers with the
+       shared resources that the account, and those under it, use now, and whether each would stop working. It names
+       only the resources that the user may read, and counts the others.
+   * - ``sharing-map/``
+     - The sharing diagram of the Account and Add New Account pages: ``GET`` with ``account``, or without it for a new
+       one, and the form's ``parent``, ``shareScope`` and ``useSharedResources`` answers with whose resources the
+       account could use, and who could use its own. Nothing is saved. Settings that the user couldn't save get a 400,
+       and accounts that they can't open aren't named.
+   * - ``user-editor/``
+     - The Users page's, for staff and superusers: ``GET`` answers with the signed-in user, or the one whose id is
+       ``user``, and which of their fields may not be changed; ``POST`` saves them. See
+       :ref:`The Users page <users-page>`.
+   * - ``user-accounts/``
+     - The accounts of the user on the Users page: ``GET`` with ``user`` and ``account`` counts what removing the user from
+       the account would delete, or says why they can't be removed; ``POST`` adds them to an account, or removes them, and
+       answers with the user. Removing someone who owns anything there is refused without ``deleteOwned``. See
+       :ref:`Adding a user to an account, and removing them <user-accounts>`.
+   * - ``user-permission-map/``
+     - The permissions diagram of the Users page: ``GET`` with ``user``, ``account`` and the form's ``role``,
+       ``isActive``, ``isAccountAdmin`` and ``isTest`` answers with the user's accounts, whether they manage every
+       resource in each, and what they may and may not do, and why. Nothing is saved. Settings that the user couldn't
+       save get a 400, and accounts that they can't open aren't named. See :ref:`The Users page <users-page>`.
+   * - ``find-users/``
+     - The users that the Users page suggests as the user types: ``POST`` with ``text`` answers with at most 20 whose
+       name, username or email address matches. It saves nothing, and is a ``POST`` so that names and addresses stay out
+       of urls, which servers log.
+   * - ``administered-accounts/``
+     - The accounts that these pages suggest as the user types: ``GET`` with ``q``, part of a company name or
+       the start of an account number. It answers with at most 20 of the accounts that the user administers: any
+       account for a superuser, and the ones that they belong to for staff. With ``toOpen=true``, as the Account page
+       sends, staff also get the accounts under theirs.
+   * - ``new-accounts/``
+     - The Add New Account page's, for staff and superusers: ``GET`` lists the choices of its fields, e.g. the time
+       zones, and what a new one starts with; ``POST`` checks up to 50 accounts, or creates them with
+       ``manage.py create_account``. See :ref:`The Add New Account page <add-accounts-page>`.
+   * - ``regions/``
+     - The regions that the Add New Account page suggests: ``GET`` with ``country``, an ISO 3166 code, answers with that
+       country's states, provinces and other regions, from ISO 3166-2.
+   * - ``new-users/``
+     - The Add New User page's, for staff and superusers: ``GET`` names the account that the page starts with;
+       ``POST`` checks up to 50 users, or adds them to an account with ``manage.py create_user``. See
+       :ref:`The Add New User page <add-users-page>`.
    * - ``user-profiles/``
      - ``GET`` lists the user's profiles, one per account, and which one the console acts as.
    * - ``user-profiles/select/``
@@ -243,12 +291,17 @@ The other endpoints
      - Does
    * - ``/api/web/dashboard/my-resources/``, ``service-health/``, ``charges/``, ``budgets/``,
        ``budgets/<record locator>/series/``, ``activity/``, ``getting-started/``,
-       ``quick-actions/``, ``search/``
+       ``quick-actions/``, ``search/``, ``doodles/``, ``blog-posts/``, ``announcements/``,
+       ``slack-activity/``
      - The dashboard's widgets, and its global search. See :doc:`Dashboard <react-integration/dashboard>`.
    * - ``/api/web/dashboard/resource/<kind>/<record locator>/``, ``resource/<record locator>/``
      - A resource's manifest, hierarchy and dependents, for a list row's detail, and for the console's
        manifest pages, which know only the record locator: the kind is then the resource's own. See
        :doc:`Resource Detail <smarter-dashboard/resource_detail>`.
+   * - ``/api/web/dashboard/diagrams/<record locator>/prompt-path/``, ``budgets/``, ``change-reach/``
+     - The diagrams that explain a resource: what happens to a prompt of an LLMClient or a Proxy, which budget stops
+       it first, and what a change to any resource reaches. A ``POST`` to ``prompt-path/`` tries a text on the
+       guardrails. See :doc:`Diagrams of a Resource <smarter-dashboard/diagrams>`.
    * - ``/api/web/dashboard/welcome/``, ``welcome/dismiss/``, ``onboarding/seen/``
      - The welcome card and the onboarding tour.
    * - ``/api/web/dashboard/logs/stream/``

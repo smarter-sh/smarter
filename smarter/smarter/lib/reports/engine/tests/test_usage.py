@@ -26,8 +26,12 @@ from smarter.apps.llmclient.reports.usage import LLMCLIENT_REPORTS
 from smarter.apps.llmtool.reports.usage import EXTENSION_REPORTS, PLUGIN_REPORTS
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.reports.usage import MCPCLIENT_REPORTS
+from smarter.apps.vectorsearch.models import Vectorsearch
+from smarter.apps.vectorsearch.reports.usage import VECTORSEARCH_REPORTS
+from smarter.apps.vectorstore.reports.usage import VECTORSTORE_REPORTS
 from smarter.lib.drf.reports.usage import API_KEY_REPORTS
 from smarter.lib.journal.context import new_journal_key
+from smarter.lib.journal.models import SAMJournal
 from smarter.lib.reports.contract import NO_API_KEY
 from smarter.lib.reports.engine.contract import (
     ResourceHistoryQuery,
@@ -312,6 +316,30 @@ class TestOtherUsageReports(ResourceReportsScenario):
         self.assertEqual(extension_report.resource_name, "Test Reports")
         self.assertEqual(extension_report.totals.requests, 1)
         self.assertEqual(extension_report.api_keys[0].key_id, str(self.api_key.key_id))
+
+    def test_a_vectorsearchs_and_a_vectorstores_reports(self):
+        """A Vectorstore's calls are those of its Vectorsearches, which are its sources."""
+        second = Vectorsearch.objects.create(
+            name=f"test_reports_second_{self.hash_suffix}", user_profile=self.user_profile, vectorstore=self.vectorstore
+        )
+        self.addCleanup(Vectorsearch.objects.filter(pk=second.pk).delete)
+        for user_profile, vectorsearch in ((self.staff_user_profile, self.vectorsearch), (self.user_profile, second)):
+            prompt = self.record_prompt(user_profile, at(20), calls=(Call(7, 3),), tools=(vectorsearch.record_locator,))
+            # the other tests' totals don't count these prompts.
+            self.addCleanup(Charge.objects.filter(id__in=prompt.charge_ids).delete)
+            self.addCleanup(SAMJournal.objects.filter(key=prompt.key).delete)
+        search_report = self.usage(VECTORSEARCH_REPORTS, self.vectorsearch)
+        self.assertEqual(search_report.kind, "vectorsearch")
+        self.assertEqual((search_report.totals.requests, search_report.totals.calls), (1, 1))
+        self.assertEqual([source.name for source in search_report.sources], [self.llmclient.name])
+        store_report = self.usage(VECTORSTORE_REPORTS, self.vectorstore)
+        self.assertEqual(store_report.kind, "vectorstore")
+        self.assertEqual((store_report.totals.requests, store_report.totals.calls), (2, 2))
+        names = {source.name for source in store_report.sources}
+        self.assertEqual(names, {self.vectorsearch.name, second.name})
+        self.assertEqual(store_report.totals.total_tokens, 20)
+        own_report = self.usage(VECTORSTORE_REPORTS, self.vectorstore, self.staff_user_profile)
+        self.assertEqual(own_report.resource_id, str(self.vectorstore.pk))
 
     def test_a_tool_that_nobody_called(self):
         mcpclient = MCPClient.objects.create(

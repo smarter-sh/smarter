@@ -9,6 +9,9 @@ presentation_app_name = gettext_noop("Orchestrator")
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 
+STEP_USER_AGENT = "smarter-orchestrator"
+"""The user agent of a step's Prompt session, which no browser opened, and on whose behalf a run's charges are made."""
+
 TASK_NAME_PREFIX = "smarter.apps.orchestrator.tasks"
 """
 The start of every orchestrator task's Celery name, e.g. ``smarter.apps.orchestrator.tasks.execute_orchestration_run``.

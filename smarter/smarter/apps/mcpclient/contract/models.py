@@ -31,7 +31,7 @@ if TYPE_CHECKING:
         MCPToolInfo,
         MCPToolResult,
     )
-    from smarter.apps.mcpclient.models import MCPClient
+    from smarter.apps.mcpclient.models import MCPClient, MCPToolPin
 
 
 MCPClientApiTransport = Literal["stdio", "sse", "http"]
@@ -51,6 +51,83 @@ MCPClientApiConnectionStatus = Literal["unconfigured", "connected", "disconnecte
 
 A test fails if the two differ.
 """
+
+MCPClientApiPinKind = Literal["tool", "instructions"]
+"""The choices of ``MCPToolPin.kind``.
+
+A test fails if the two differ.
+"""
+
+MCPClientApiPinState = Literal["approved", "pending", "rejected"]
+"""The choices of ``MCPToolPin.state``.
+
+A test fails if the two differ.
+"""
+
+
+class MCPClientApiOAuthConfig(AccountApiModel):
+    """An oauth2 MCPClient's OAuth settings, from its manifest's ``spec.config.oauth``."""
+
+    scope: Optional[str] = Field(
+        default=None,
+        description="The scopes to request, separated by spaces. By default, those the MCP server asks for.",
+    )
+    client_id: Optional[str] = Field(
+        default=None,
+        description=(
+            "The client id that the authorization server issued to Smarter, for a server without Dynamic Client "
+            "Registration. By default, Smarter registers itself."
+        ),
+    )
+    client_secret: Optional[str] = Field(
+        default=None,
+        description="The name of the Smarter Secret that holds the client secret of client_id, if it has one.",
+    )
+
+
+class MCPClientApiOAuthServer(AccountApiModel):
+    """What Smarter learned when an MCPClient was authorized: its authorization server, and its client there."""
+
+    resource: str = Field(description="The resource that the tokens are bound to (RFC 8707).")
+    issuer: str = Field(description="The authorization server's issuer.")
+    authorization_endpoint: str = Field(description="The authorization server's authorization endpoint.")
+    token_endpoint: str = Field(description="The authorization server's token endpoint.")
+    scope: Optional[str] = Field(default=None, description="The scopes that were requested.")
+    client_id: str = Field(description="Smarter's client id at the authorization server.")
+    client_secret: Optional[str] = Field(
+        default=None,
+        description="The name of the Smarter Secret that holds the client secret, if the client has one.",
+    )
+    token_endpoint_auth_method: str = Field(
+        default="none",
+        description="How Smarter authenticates at the token endpoint: none, client_secret_post or client_secret_basic.",
+    )
+    iss_parameter_supported: bool = Field(
+        default=False,
+        description="Whether the authorization server sends iss in its redirect (RFC 9207), which is then required.",
+    )
+
+
+class MCPClientApiOAuth(AccountApiModel):
+    """
+    An MCPClient's ``oauth`` field: its manifest's settings, and its authorization server once it is authorized.
+
+    It is stored as this model dumps it, and never holds a token: see :mod:`smarter.apps.mcpclient.oauth`.
+    """
+
+    config: MCPClientApiOAuthConfig = Field(default_factory=MCPClientApiOAuthConfig)
+    server: Optional[MCPClientApiOAuthServer] = None
+
+    @classmethod
+    def of(cls, mcpclient: "MCPClient") -> "MCPClientApiOAuth":
+        """
+        Return an MCPClient's OAuth settings and state.
+
+        :param mcpclient: The MCPClient.
+        :returns: Its ``oauth`` field, validated.
+        """
+        oauth = cls.model_validate(mcpclient.oauth or {})
+        return oauth
 
 
 class MCPClientApiMCPClient(AccountApiModel):
@@ -94,6 +171,22 @@ class MCPClientApiMCPClient(AccountApiModel):
     allowed_tools: Optional[list[str]] = Field(None, description="Glob patterns of the tools to offer the LLM.")
     allowed_resources: Optional[list[str]] = Field(None, description="Glob patterns of the resources the LLM may read.")
     include_instructions: bool = Field(..., description="Whether the server's instructions join the system prompt.")
+    pin_tools: bool = Field(
+        ..., description="Whether the LLM is offered only approved definitions of the tools and instructions."
+    )
+    require_confirmation: Optional[list[str]] = Field(
+        None, description="Glob patterns of the tools that run only after the user allows each call."
+    )
+    confirm_destructive: bool = Field(
+        ..., description="Whether the user is also asked before each call of a tool that isn't marked read-only."
+    )
+    trust_next_catalog: bool = Field(
+        ...,
+        description=(
+            "Whether the definitions of the next catalog read from the server are approved on sight: true for a "
+            "new MCPClient, and after its connection settings change."
+        ),
+    )
     cache_ttl: int = Field(..., ge=0, description="Seconds to cache the server's catalog.")
     is_active: bool = Field(..., description="Whether LLMClients use the MCPClient.")
     status: MCPClientApiConnectionStatus = Field(..., description="The result of the last connection.")
@@ -104,6 +197,39 @@ class MCPClientApiMCPClient(AccountApiModel):
     tools: Optional[list[str]] = Field(None, description="The names of the tools offered, as of the last connection.")
     last_connected_at: Optional[datetime] = Field(None, description="When the platform last connected.")
     last_error: Optional[str] = Field(None, description="The error of the last failed connection.")
+    oauth: MCPClientApiOAuth = Field(
+        default_factory=MCPClientApiOAuth,
+        description="An oauth2 MCPClient's OAuth settings, and its authorization server once it is authorized.",
+    )
+    authorize_url: Optional[str] = Field(
+        None,
+        description=(
+            "For an oauth2 MCPClient, the console url that authorizes it: it redirects the browser to the MCP "
+            "server's authorization server, and back to the MCPClient's manifest page."
+        ),
+    )
+
+    @staticmethod
+    def authorize_url_of(mcpclient: "MCPClient") -> Optional[str]:
+        """
+        Return the console url that authorizes an oauth2 MCPClient, or None for any other authType.
+
+        :param mcpclient: The MCPClient.
+        :type mcpclient: smarter.apps.mcpclient.models.MCPClient
+        :returns: The url's path.
+        """
+        # pylint: disable=import-outside-toplevel
+        from django.urls import reverse
+
+        from smarter.apps.mcpclient.urls import MCPClientReverseNames
+
+        if mcpclient.auth_type != "oauth2":
+            return None
+        path = reverse(
+            f"{MCPClientReverseNames.namespace}:{MCPClientReverseNames.oauth_authorize}",
+            kwargs={"hashed_id": mcpclient.hashed_id},
+        )
+        return path
 
     @classmethod
     def from_model(cls, mcpclient: "MCPClient", user: object = None) -> "MCPClientApiMCPClient":
@@ -156,6 +282,10 @@ class MCPClientApiMCPClient(AccountApiModel):
             allowed_tools=mcpclient.allowed_tools,
             allowed_resources=mcpclient.allowed_resources,
             include_instructions=mcpclient.include_instructions,
+            pin_tools=mcpclient.pin_tools,
+            require_confirmation=mcpclient.require_confirmation,
+            confirm_destructive=mcpclient.confirm_destructive,
+            trust_next_catalog=mcpclient.trust_next_catalog,
             cache_ttl=mcpclient.cache_ttl,
             is_active=mcpclient.is_active,
             status=mcpclient.status,  # type: ignore[arg-type]
@@ -166,6 +296,8 @@ class MCPClientApiMCPClient(AccountApiModel):
             tools=mcpclient.tools,
             last_connected_at=mcpclient.last_connected_at,
             last_error=mcpclient.last_error,
+            oauth=MCPClientApiOAuth.of(mcpclient),
+            authorize_url=cls.authorize_url_of(mcpclient),
         )
 
 
@@ -301,12 +433,96 @@ class MCPClientApiToolResult(AccountApiModel):
         return cls(name=mcpclient.name, tool=tool, is_error=result.is_error, content=result.text)
 
 
+class MCPClientApiPin(AccountApiModel):
+    """One definition of an MCP server's tool, or of its instructions, and whether the LLM may be offered it."""
+
+    id: int = Field(..., description="The pin's id, which approve and reject take.")
+    kind: MCPClientApiPinKind = Field(..., description="What the definition is of: a tool, or the instructions.")
+    name: str = Field(..., description="The tool's name, as the server reports it. Empty for instructions.")
+    fingerprint: str = Field(..., description="The SHA-256 of the definition's canonical JSON.")
+    definition: dict[str, JsonValue] = Field(..., description="What the server said, as the LLM would read it.")
+    previous_definition: Optional[dict[str, JsonValue]] = Field(
+        None, description="The newest other approved definition of the same tool or instructions, to compare with."
+    )
+    state: MCPClientApiPinState = Field(..., description="approved, pending (awaits a decision) or rejected.")
+    decided_by: Optional[str] = Field(
+        None, description="The username of who approved or rejected it, or null if it was approved on first sight."
+    )
+    decided_at: Optional[datetime] = Field(None, description="When it was approved or rejected.")
+    created_at: Optional[datetime] = Field(None, description="When Smarter first read the definition.")
+
+    @classmethod
+    def from_model(cls, pin: "MCPToolPin") -> "MCPClientApiPin":
+        """
+        The contract's model of a pin.
+
+        :param pin: The row.
+        :type pin: smarter.apps.mcpclient.models.MCPToolPin
+        :returns: The model.
+        :rtype: MCPClientApiPin
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.mcpclient.pins import previous_definition
+
+        decided_by = None
+        if pin.decided_by is not None:
+            decided_by = pin.decided_by.username
+        previous = None
+        if pin.state != "approved":
+            previous = previous_definition(pin)
+        return cls(
+            id=pin.pk,
+            kind=pin.kind,  # type: ignore[arg-type]
+            name=pin.name,
+            fingerprint=pin.fingerprint,
+            definition=pin.definition,
+            previous_definition=previous,
+            state=pin.state,  # type: ignore[arg-type]
+            decided_by=decided_by,
+            decided_at=pin.decided_at,
+            created_at=pin.created_at,
+        )
+
+
+class MCPClientApiPins(AccountApiModel):
+    """An MCPClient's pinned definitions: the approved ones, and those that await a decision or were rejected."""
+
+    name: str = Field(..., description="The MCPClient's name.")
+    pin_tools: bool = Field(
+        ..., description="Whether the LLM is offered only approved definitions. If false, nothing is pinned."
+    )
+    pending: int = Field(..., ge=0, description="How many of the MCPClient's definitions await a decision.")
+    pins: list[MCPClientApiPin] = Field(..., description="The pins, newest first.")
+
+    @classmethod
+    def from_pins(cls, mcpclient: "MCPClient", pins: list["MCPToolPin"]) -> "MCPClientApiPins":
+        """
+        The pins of an MCPClient.
+
+        :param mcpclient: The row.
+        :type mcpclient: smarter.apps.mcpclient.models.MCPClient
+        :param pins: Its pins, newest first: all of them, or those of one state.
+        :type pins: list[smarter.apps.mcpclient.models.MCPToolPin]
+        :returns: The model.
+        :rtype: MCPClientApiPins
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.mcpclient.models import MCPToolPin, MCPToolPinState
+
+        models = [MCPClientApiPin.from_model(pin) for pin in pins]
+        # all of the MCPClient's pending definitions, also when pins is only those of another state.
+        pending = MCPToolPin.objects.filter(mcpclient=mcpclient, state=MCPToolPinState.PENDING).count()
+        return cls(name=mcpclient.name, pin_tools=mcpclient.pin_tools, pending=pending, pins=models)
+
+
 MCPCLIENT_API_MODELS = (
     MCPClientApiMCPClient,
     MCPClientApiStatus,
     MCPClientApiStatusError,
     MCPClientApiTools,
     MCPClientApiToolResult,
+    MCPClientApiPin,
+    MCPClientApiPins,
 )
 """The models whose JSON Schemas the Smarter api's OpenAPI document includes.
 
@@ -318,6 +534,13 @@ __all__ = [
     "MCPClientApiAuthType",
     "MCPClientApiConnectionStatus",
     "MCPClientApiMCPClient",
+    "MCPClientApiOAuth",
+    "MCPClientApiOAuthConfig",
+    "MCPClientApiOAuthServer",
+    "MCPClientApiPin",
+    "MCPClientApiPinKind",
+    "MCPClientApiPinState",
+    "MCPClientApiPins",
     "MCPClientApiStatus",
     "MCPClientApiStatusError",
     "MCPClientApiTool",

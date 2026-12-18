@@ -27,7 +27,7 @@ Kubernetes brings:
   `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__, an EKS
   cluster on Spot node groups with the Cluster Autoscaler, Traefik and cert-manager for ingress,
   and Calico `network policies
-  <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__
+  <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
   with default-deny ingress.
 
 Smarter also *manages* Kubernetes itself, which is a good example of an application that talks to
@@ -60,7 +60,7 @@ themselves; and managed clusters, node groups and their cost.
 Each course plan lists every file that it uses under *Smarter in the Source Code*.
 
 **Read.** :doc:`/smarter-framework/smarter-on-kubernetes`,
-:doc:`/smarter-framework/technologies/kubernetes`, :doc:`/smarter-platform/cloud-infrastructure`,
+:doc:`/smarter-framework/technologies/kubernetes`, :doc:`/smarter-platform/installation/production-deployment`,
 :doc:`ADR 003 on Kubernetes </adr/003-kubernetes>`, `One Image, Laptop to Production: The Case for
 Smarter on Docker and Kubernetes <https://blog.smarter.sh/2026/04/11/smarter-docker-kubernetes/>`__,
 `Route 53 and cert-manager: One DNS Record and One TLS Certificate per Deployed LLM
@@ -83,7 +83,7 @@ case study `What Happens When You Click Deploy <https://smarter.sh/case-studies/
   create, and why each one is needed.
 
 **What it costs.** A class that runs Smarter on a managed Kubernetes cluster in the cloud should
-expect a baseline infrastructure cost of around $350 USD a month, for the cluster, its nodes, the
+expect a baseline infrastructure cost of around $450 USD a month, for the cluster, its nodes, the
 load balancer, the database and the other services that Smarter needs. This grows very slightly
 with each student: the variable cloud infrastructure cost per student is significantly less than
 a dollar a month. Model provider charges are separate, and are controlled with

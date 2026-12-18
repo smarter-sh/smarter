@@ -25,6 +25,14 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional, Protocol
 
 import openai
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageParam,
+)
+from openai.types.chat.completion_create_params import (
+    CompletionCreateParamsNonStreaming,
+)
+from openai.types.shared_params import ResponseFormatJSONObject
 
 from smarter.apps.guardrail.manifest.models.guardrail.const import DEFAULT_PROVIDER
 from smarter.apps.guardrail.models import Guardrail
@@ -33,13 +41,14 @@ from smarter.apps.guardrail.services.exceptions import (
     GuardrailProviderError,
 )
 from smarter.apps.provider.egress import provider_http_client
+from smarter.apps.provider.services.semantic import create_embeddings
 from smarter.lib import json, logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
+from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.openai.model_quirks import (
     DEFAULT_TEMPERATURE_ONLY_MODELS,
     rejected_parameter,
 )
-from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
@@ -203,7 +212,13 @@ class JudgeVerdict:
 
 
 class GuardrailClient(Protocol):
-    """The LLM provider calls of the scored strategies."""
+    """
+    The LLM provider calls of the scored strategies.
+
+    :ivar provider_locator: The record locator of the Provider that it calls, or empty.
+    """
+
+    provider_locator: str
 
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         """
@@ -306,14 +321,10 @@ class OpenAIGuardrailClient:
         :raises GuardrailProviderError: when the API call fails.
         """
         try:
-            response = self._client.embeddings.create(model=model, input=texts)
+            vectors, usage = create_embeddings(self._client, model, texts)
         except openai.OpenAIError as e:
             raise GuardrailProviderError(f"The embeddings call failed: {e}") from e
-        record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
-        items_in_order = sorted(response.data, key=lambda item: item.index)
-        vectors = []
-        for item in items_in_order:
-            vectors.append(list(item.embedding))
+        record_usage(self.provider_name, model, usage, self.provider_locator)
         return vectors
 
     def moderate(self, text: str, *, model: str) -> ModerationResult:
@@ -346,14 +357,15 @@ class OpenAIGuardrailClient:
         :returns: The judge's verdict.
         :raises GuardrailProviderError: when the API call fails, or its reply is not a valid verdict.
         """
-        kwargs: SmarterDictType = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": JUDGE_SYSTEM_MESSAGE},
-                {"role": "user", "content": prompt},
-            ],
-            "response_format": {"type": "json_object"},
-        }
+        messages: list[ChatCompletionMessageParam] = [
+            system_message(JUDGE_SYSTEM_MESSAGE),
+            user_message(prompt),
+        ]
+        kwargs = CompletionCreateParamsNonStreaming(
+            model=model,
+            messages=messages,
+            response_format=ResponseFormatJSONObject(type="json_object"),
+        )
         # a reasoning model accepts only its default temperature, as the chat providers learn too.
         if model not in DEFAULT_TEMPERATURE_ONLY_MODELS:
             kwargs["temperature"] = temperature
@@ -364,7 +376,7 @@ class OpenAIGuardrailClient:
         record_usage(self.provider_name, model, getattr(response, "usage", None), self.provider_locator)
         return parse_verdict(response.choices[0].message.content)
 
-    def create_judge_completion(self, kwargs: dict):
+    def create_judge_completion(self, kwargs: CompletionCreateParamsNonStreaming) -> ChatCompletion:
         """
         Send the judge's chat completion, without its temperature if the model rejects it.
 

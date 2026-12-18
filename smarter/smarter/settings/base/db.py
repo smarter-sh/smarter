@@ -55,8 +55,13 @@ For cloud deployments the chain of custody for database credentials should be:
 
 Kubernetes Secret -> environment variable -> smarter_settings -> Django DATABASES.
 
+In a worker without a database (``SMARTER_DATABASE_UNAVAILABLE``), which runs third-party code, there is no
+database to connect to: Django's dummy backend raises ``ImproperlyConfigured`` on any query.
+
 See:
 
 - https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 - https://github.com/smarter-sh/smarter-infrastructure
 """
+if smarter_settings.database_unavailable:
+    DATABASES = {"default": {"ENGINE": "django.db.backends.dummy"}}

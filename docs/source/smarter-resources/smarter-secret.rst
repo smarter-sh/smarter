@@ -48,6 +48,8 @@ Smarter admin's Secret of that name. It creates a missing Secret, updates one wh
 placeholder, and logs only the Secrets' names.
 
 
+The Reports page's **Credentials** subject lists the Secrets that have expired, are about to, or aren't used, without
+their values: see :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
 
 Technical Reference
 -------------------
