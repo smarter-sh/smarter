@@ -78,7 +78,11 @@ class TestSmarterMiddlewareMixin(SmarterTestBase):
         ]
         for meta, expected in cases:
             with self.subTest(meta=meta):
-                self.assertEqual(self.middleware.get_client_ip(make_request(**meta)), expected)
+                with patch(f"{MODULE}.logger") as logger:
+                    self.assertEqual(self.middleware.get_client_ip(make_request(**meta)), expected)
+                # the address is personal data: the log names its header only (issue #1309).
+                logger.debug.assert_called_once()
+                self.assertNotIn(expected, str(logger.mock_calls))
 
     def test_forwarded_client_ip_without_a_proxy(self):
         """With no proxy in front, the client's address is the rightmost public entry, not one it wrote itself."""

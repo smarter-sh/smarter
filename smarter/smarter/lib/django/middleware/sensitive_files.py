@@ -101,7 +101,7 @@ Examples of protected resources include:
 - ``settings.py``
 - ``.git/``
 - ``id_rsa``
-- ``credentials.json``
+- ``credentials.json``, ``.netrc``, ``.pypirc`` and ``.dev.vars``
 - ``requirements.txt``
 - ``composer.json``
 - any ``*.php``, and WordPress's and Laravel's paths (``wp-admin``, ``livewire``)
@@ -343,6 +343,10 @@ SENSITIVE_FILES = frozenset(
         ".aws",
         ".ssh",
         ".npmrc",
+        # machine logins, PyPI's upload tokens and Cloudflare Wrangler's local secrets (issue #1311).
+        ".netrc",
+        ".pypirc",
+        ".dev.vars",
         ".docker",
         "kubeconfig",
         "*.pem",
