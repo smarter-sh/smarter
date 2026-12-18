@@ -10,9 +10,11 @@ and platform operators what a Smarter release lets them do, and what they must
 do to upgrade. It is a Markdown file the user pastes into the blog. It is not
 part of the docs, and it is not committed to the repository.
 
+**Load `smarter-writing` first.** Its standard for introductions, paragraphs and
+the choice of detail applies to every section below.
+
 [references/example-v0.16.md](references/example-v0.16.md) is a complete post
-that the user accepted. Read it before writing, and match its structure and
-tone.
+that the user accepted. Read it before writing, for its structure.
 
 ## 1. Gather the material
 
@@ -64,9 +66,9 @@ In this order:
    date line. The H1 becomes the WordPress title, and the publishing script
    leaves both out of the post's content, because the theme prints the title
    and date (see `blog.smarter.sh-publish`).
-2. **Theme, in one or two short paragraphs.** Say how this release differs
-   from the last one, e.g. "v0.15 was about describing an AI application.
-   v0.16 is about running one."
+2. **An introduction, in one or two short paragraphs,** that argues why this
+   release matters: what people can now do, and what it was costing them to go
+   without it. The rest of the post supports that claim.
 3. **A summary table** of the headline features: resource and what it does,
    one sentence each. Readers who stop here should still know what shipped.
 4. **One `##` section per headline feature**, largest first. Each one:
@@ -103,8 +105,8 @@ Separate the major sections with `---`.
   no user-visible effect.
 - Use plain words and short sentences. Prefer "Smarter adds a server, then
   removes it when it's empty" to marketing adjectives.
-- Be specific: numbers (24 built-in models, 13 list pages, HTTP 402), names
-  of providers and models, exact settings.
+- Be specific where it helps someone decide or upgrade: the providers and models
+  supported, the setting to change. Counts of things built are trivia.
 - Be honest about the past. "Earlier releases had budget models, but nothing
   enforced them" is more credible than pretending a feature is all new.
 - Use headings, not bold lines, as section labels. The user's editor flags
@@ -134,7 +136,8 @@ instead of naming a customer's database.
 - Every docs link's `.rst` file exists under `docs/source/`. You can't check
   that the published URL works, so say so.
 - `skills/blog.smarter.sh-blog-post/scripts/check-colons.py ~/desktop/blog-vX.Y.md`
-  passes.
+  passes, and `skills/smarter-writing/scripts/check-prose.py` reports no
+  paragraph that opens with what isn't true.
 - Save the post to `~/desktop/blog-vX.Y.md` (e.g. `~/desktop/blog-v0.17.md`),
   unless the user names another place. Never save it inside the repository
   or only in your scratchpad.

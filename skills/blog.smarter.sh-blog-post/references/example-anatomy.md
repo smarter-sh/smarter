@@ -4,7 +4,10 @@
 published October 10, 2026. About 6,000 words of prose, roughly 26 minutes.
 This file describes what each part of it does and quotes short lines that
 show its voice. It isn't a copy of the post; fetch the post itself with
-`scripts/fetch-post.sh` and read it in full before you write.
+`scripts/fetch-post.sh`.
+
+Use it for the author's voice. It is a story, and a flagship essay, so its length,
+tables and statistics suit that piece and few others.
 
 ## The one idea
 
@@ -20,10 +23,6 @@ mistake that isn't written down is a term in the series, waiting to be
 multiplied."
 
 ## Section by section
-
-The published example opens with a TLDR jump link. Don't copy it: the user no
-longer wants TLDR links, and a post's first sentence must name its technology
-(see SKILL.md, section 3).
 
 | Section                                         | What it does                                                                                                                                                  |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,10 +70,3 @@ Later posts may reuse these, and should quote them exactly:
   lines a week, about 1,500 lines of source a week.
 - Claude Code: 110,000 lines in 8 days, about 40,000 lines of source in one
   week, about 25 times the author's pace.
-
-## What to do differently in a shorter post
-
-The example is a flagship essay. A follow-up of about 10 minutes keeps the
-same parts but shrinks them: one opening, one summary table, one section per
-case, a single numbers section, a short takeaways list and the closing.
-It doesn't need a sizes table or a credit split unless the story turns on it.
