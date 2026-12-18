@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.11.2](https://github.com/smarter-sh/smarter/compare/v1.11.1...v1.11.2) (2026-12-18)
+
+### Bug Fixes
+
+* **commitlint:** use supported validation options ([977b528](https://github.com/smarter-sh/smarter/commit/977b5285a3cda5e507ee96c0fc5084d3fec92043))
+
 ## [1.11.1](https://github.com/smarter-sh/smarter/compare/v1.11.0...v1.11.1) (2026-12-18)
 
 ### Bug Fixes

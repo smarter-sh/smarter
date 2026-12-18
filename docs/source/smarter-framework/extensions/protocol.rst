@@ -21,52 +21,101 @@ In Brief
 4. The platform offers the tools to an LLM. When the LLM calls one, the platform validates the arguments, runs
    ``call()`` in a sandbox, and gives the LLM the result or an error.
 
-This is a complete tool:
+The examples on this page are from the official weather Extension,
+`smarter-sh/smarter-extension-weather <https://github.com/smarter-sh/smarter-extension-weather>`__. Its one tool,
+``get_weather``, takes these arguments:
 
 .. code-block:: python
-    :caption: greeter/tools.py
+    :caption: weather/models.py
 
-    """The greeter extension's tool."""
+    class WeatherArguments(BaseModel):
+        """The arguments of get_weather."""
 
-    from pydantic import BaseModel, Field, JsonValue
+        location: str = Field(..., min_length=1, description="The city and state or country, e.g. San Francisco, CA")
+        unit: Unit = Field("METRIC", description="Metric, or US customary, units.")
 
+This is the tool. ``geocode()`` and ``weather()``, which call the third-party services, are in the Extension's own
+``services.py``:
+
+.. code-block:: python
+    :caption: weather/tools.py
+
+    """The weather extension's tools."""
+
+    from pydantic import JsonValue
     from smarter.apps.llmtool.extension import ExtensionContext, ExtensionToolError, SmarterExtensionTool
 
-
-    class GreetArguments(BaseModel):
-        """The arguments of greet."""
-
-        name: str = Field(..., min_length=1, description="The name of the person to greet.")
+    from .models import WeatherArguments, WeatherResult
+    from .services import UNITS, ForecastError, GeocodingError, geocode, weather
 
 
-    class Greet(SmarterExtensionTool):
-        """Greet a person by name."""
+    class GetWeather(SmarterExtensionTool):
+        """Get the current weather, and the forecast for the next 24 hours, for a location."""
 
-        name = "greet"
-        arguments_model = GreetArguments
+        name = "get_weather"
+        arguments_model = WeatherArguments
+        cache_ttl = 3600
+        """A forecast changes slowly, and depends only on the location, the unit and the settings, not on who asks."""
 
-        def call(self, arguments: GreetArguments, context: ExtensionContext) -> JsonValue:
-            if arguments.name.isdigit():
-                raise ExtensionToolError("That is a number, not a name.")
-            return {"greeting": f"{context.settings.greeting}, {arguments.name}!"}
+        def call(self, arguments: WeatherArguments, context: ExtensionContext) -> JsonValue:
+            settings = context.settings
+            try:
+                place = geocode(arguments.location, settings.google_maps_api_key.get_secret_value())
+                found = weather(place, arguments.unit, settings.weather_api_url)
+            except GeocodingError as e:
+                raise ExtensionToolError(f"Could not find {arguments.location}: {e}") from e
+            except ForecastError as e:
+                raise ExtensionToolError(f"The weather service is unavailable: {e}") from e
+            context.logger.info("get_weather found %s", place.address)
+            return WeatherResult(
+                location=place.address,
+                latitude=place.latitude,
+                longitude=place.longitude,
+                timezone=found.timezone,
+                units=UNITS[arguments.unit],
+                current=found.current,
+                forecast=found.forecast,
+            ).model_dump(mode="json")
 
 and this is the ``pyproject.toml`` that declares it:
 
 .. code-block:: toml
+    :caption: pyproject.toml
 
     [project]
-    name = "smarter-extension-greeter"
+    name = "smarter-extension-weather"
     version = "1.0.0"
-    description = "Greets people."
+    description = "Current weather and a 24-hour forecast for any location."
+    authors = [{ name = "The Smarter Project" }]
+    license = "AGPL-3.0"
+    requires-python = ">=3.12"
+    dependencies = [
+        "googlemaps>=4.10",
+        "openmeteo-requests>=1.4.0",
+    ]
+
+    [project.urls]
+    Homepage = "https://github.com/smarter-sh/smarter-extension-weather"
 
     [tool.smarter]
-    slug = "greeter"
-    package = "greeter"
-    tools = ["greeter.tools:Greet"]
+    slug = "weather"
+    package = "weather"
+    display-name = "Weather"
+    requires-smarter = ">=0.27"
+    tools = ["weather.tools:GetWeather"]
+    timeout = 30
 
     [[tool.smarter.settings]]
-    name = "greeting"
-    default = "Hello"
+    name = "google_maps_api_key"
+    type = "secret"
+    required = true
+    description = "A Google Maps Geocoding API key, which finds the latitude and longitude of a location."
+
+    [[tool.smarter.settings]]
+    name = "weather_api_url"
+    type = "url"
+    default = "https://api.open-meteo.com/v1/forecast"
+    description = "The Open-Meteo forecast api."
 
 The Archive
 -----------
@@ -132,7 +181,7 @@ A tool is a subclass of :class:`~smarter.apps.llmtool.extension.protocol.Smarter
        :doc:`/smarter-framework/developer-reference/lib/caching`.
 
 The LLM sees the tool as ``ext_<slug>_<name>``, with the slug's hyphens as underscores, e.g.
-``ext_date_calculator_add_days``. A name longer than 64 characters is shortened, and ends with a hash.
+``ext_weather_get_weather``. A name longer than 64 characters is shortened, and ends with a hash.
 
 The protocol is a base class, not a :class:`typing.Protocol`, because the base class does part of the work. The
 tool's definition and the validation of its arguments both come from ``arguments_model``, so what the LLM is told

@@ -38,8 +38,10 @@ EKS module) if your policies require it.
 Ingress: one load balancer, Traefik and TLS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Every request from the internet arrives through one AWS **Network Load Balancer**, on ports 80 and
-443 only, and goes to the **Traefik** ingress controller, in its own ``traefik`` namespace:
+Every request from the internet reaches the cluster through one AWS **Network Load Balancer**, on
+ports 80 and 443 only, and goes to the **Traefik** ingress controller, in its own ``traefik``
+namespace. With the web application firewall on (below), requests for the platform and API hosts pass
+through it first.
 
 - **TLS terminates at Traefik**, with a certificate per host that cert-manager obtains from Let's
   Encrypt, by DNS-01 challenge against Route53. Traefik forwards the request to the app as plain
@@ -59,6 +61,23 @@ Every request from the internet arrives through one AWS **Network Load Balancer*
    <img src="https://cdn.smarter.sh/images/aws-route53-api-hosted-zone.png"
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Smarter AWS Route53 Hosted Zone for Deployed LLMClients"/>
+
+Web application firewall: CloudFront and AWS WAF
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+smarter-infrastructure can put a web application firewall (WAF), Amazon CloudFront with **AWS WAF**,
+in front of the platform and API hosts, which serve the web console, the REST API and the MCP server.
+It checks each request against AWS's managed rules, for common web attacks, SQL injection, addresses
+with a bad reputation and bots, and limits how many requests one address may send. Deployed
+LLMClients, LLMHosts and custom domains go straight to the load balancer, where Traefik's and
+Smarter's own rules protect them.
+
+It is off by default. Turn it on with the Terraform setting ``edge_waf_enabled``. At first it only
+counts and logs the requests that it would have blocked, because a legitimate request, such as a chat
+prompt with code in it, can look like an attack. Read the log, turn off any rule that matches
+legitimate traffic, then set ``edge_waf_mode`` to ``block``. Deploy Smarter right after you turn the
+firewall on or off, so that the app knows whether to expect it. See "Cluster Prerequisites" in
+:doc:`/smarter-framework/smarter-on-kubernetes` for the settings that go with it.
 
 Node security groups
 ~~~~~~~~~~~~~~~~~~~~
@@ -230,8 +249,7 @@ What Smarter Doesn't Provide
 Smarter and smarter-infrastructure don't set up the following. Add them with your own AWS account's
 tools if your policies require them:
 
-- **A web application firewall** (AWS WAF, or Shield Advanced). The Network Load Balancer passes TCP;
-  Traefik's middlewares and Smarter's rate limits are the application's only filters.
+- **AWS Shield Advanced**, Amazon's paid protection against large denial-of-service attacks.
 - **Threat detection and account auditing:** GuardDuty, CloudTrail, Security Hub.
 - **Malware scanning** of uploaded files.
 - **Encryption at rest with your own KMS keys**, for Kubernetes Secrets and the database's volume

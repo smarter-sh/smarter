@@ -107,6 +107,10 @@ Pydantic Models
 
 ## Writing rules
 
+- **Load `smarter-writing` for any page or section of prose.** It sets the standard for introductions,
+  paragraphs and the choice of detail, and for stating facts affirmatively.
+- **Reuse the example that the neighboring pages use**, e.g. the weather Extension and its `get_weather`
+  tool on every Extension page.
 - **Evergreen prose, no "what's new" sections.** Don't add "New in 0.18" or
   release-specific sections. Weave a new feature into the existing text where its
   topic belongs (security, teams, infrastructure, resources). Related features
