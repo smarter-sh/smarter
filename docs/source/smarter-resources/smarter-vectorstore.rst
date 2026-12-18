@@ -277,6 +277,12 @@ Snapshots are listed, taken, and restored through the REST API:
 Restoring replaces the database's data with the snapshot's. Documents loaded after the snapshot
 are no longer in the database: load them again.
 
+Usage reports
+-------------
+
+A Vectorstore reports the calls of the Vectorsearches that search it, and how many were each one's, on the web console's
+Reports page: see :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`.
+
 Technical Reference
 -------------------
 
@@ -294,6 +300,7 @@ Technical Reference
    smarter-vectorstore/manifest
    smarter-vectorstore/models
    smarter-vectorstore/receivers
+   smarter-vectorstore/reports
    smarter-vectorstore/serializers
    smarter-vectorstore/services
    smarter-vectorstore/signals

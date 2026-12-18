@@ -32,6 +32,7 @@ from smarter.apps.mcpclient.manifest.models.mcpclient.metadata import (
 )
 from smarter.apps.mcpclient.manifest.models.mcpclient.model import SAMMCPClient
 from smarter.apps.mcpclient.manifest.models.mcpclient.spec import (
+    SAMMCPClientOAuthConfig,
     SAMMCPClientSpec,
     SAMMCPClientSpecConfig,
 )
@@ -79,6 +80,9 @@ CONFIG_FIELDS = {
     "allowedTools": "allowed_tools",
     "allowedResources": "allowed_resources",
     "includeInstructions": "include_instructions",
+    "pinTools": "pin_tools",
+    "requireConfirmation": "require_confirmation",
+    "confirmDestructive": "confirm_destructive",
     "cacheTtl": "cache_ttl",
     "isActive": "is_active",
     "priority": "priority",
@@ -219,6 +223,37 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         for manifest_field, orm_field in CONFIG_FIELDS.items():
             retval[orm_field] = getattr(config, manifest_field)
         retval["credentials"] = self.resolve_secret(config.credentials)
+        retval["oauth"] = self.oauth_field(config.oauth)
+        return retval
+
+    def oauth_field(self, config: Optional[SAMMCPClientOAuthConfig]) -> SmarterDictType:
+        """
+        Return the MCPClient's ``oauth`` field for the manifest's ``spec.config.oauth``.
+
+        What an earlier authorization learned is kept while the settings stay the same. New settings, e.g. another
+        client id, need another authorization.
+
+        :param config: The manifest's OAuth settings, if any.
+        :returns: The field's value: see :class:`~smarter.apps.mcpclient.contract.models.MCPClientApiOAuth`.
+        """
+        # pylint: disable=C0415
+        from smarter.apps.mcpclient.contract.models import (
+            MCPClientApiOAuth,
+            MCPClientApiOAuthConfig,
+        )
+
+        settings = MCPClientApiOAuthConfig()
+        if config is not None:
+            settings = MCPClientApiOAuthConfig(
+                scope=config.scope, client_id=config.clientId, client_secret=config.clientSecret
+            )
+        oauth = MCPClientApiOAuth(config=settings)
+        mcpclient = self.mcpclient
+        if mcpclient is not None:
+            previous = MCPClientApiOAuth.of(mcpclient)
+            if previous.config == settings:
+                oauth.server = previous.server
+        retval = oauth.model_dump(mode="json")
         return retval
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
@@ -246,8 +281,10 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         config_data["headers"] = config_data["headers"] or {}
         config_data["allowedTools"] = config_data["allowedTools"] or []
         config_data["allowedResources"] = config_data["allowedResources"] or []
+        config_data["requireConfirmation"] = config_data["requireConfirmation"] or []
         config_data["authType"] = config_data["authType"] or SAMMCPClientAuthType.NONE.value
         config_data["credentials"] = mcpclient.credential_name
+        config_data["oauth"] = self.oauth_manifest(mcpclient)
         meta = SAMMCPClientMetadata(
             name=mcpclient.name,
             description=mcpclient.description,
@@ -272,6 +309,25 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         )
         model = SAMMCPClient(apiVersion=self.api_version, kind=self.kind, metadata=meta, spec=spec, status=status)
         return model.model_dump()
+
+    @staticmethod
+    def oauth_manifest(mcpclient: MCPClient) -> Optional[SAMMCPClientOAuthConfig]:
+        """
+        Return the manifest's ``spec.config.oauth`` for the MCPClient's OAuth settings: None if it has none.
+
+        :param mcpclient: The MCPClient.
+        :returns: The settings, or None.
+        """
+        # pylint: disable=C0415
+        from smarter.apps.mcpclient.contract.models import MCPClientApiOAuth
+
+        settings = MCPClientApiOAuth.of(mcpclient).config
+        if settings.scope is None and settings.client_id is None and settings.client_secret is None:
+            return None
+        retval = SAMMCPClientOAuthConfig(
+            scope=settings.scope, clientId=settings.client_id, clientSecret=settings.client_secret
+        )
+        return retval
 
     ###########################################################################
     # Smarter abstract property implementations
@@ -346,6 +402,9 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
             allowedTools=["get_*", "list_*", "search_*"],
             allowedResources=[],
             includeInstructions=True,
+            pinTools=True,
+            requireConfirmation=[],
+            confirmDestructive=True,
             cacheTtl=3600,
             isActive=True,
             priority=100,

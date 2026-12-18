@@ -15,6 +15,10 @@ connect to their MCP servers:
   MCPClient's status.
 - ``POST mcpclients/<hashed_id>/tools/<tool_name>/``: call a tool, with the JSON request
   body as its arguments. Only the owner may call tools.
+- ``GET mcpclients/<hashed_id>/pins/``: the MCPClient's pinned tool definitions, newest first.
+  ``?state=pending`` lists those that await a decision. See :mod:`smarter.apps.mcpclient.pins`.
+- ``POST mcpclients/<hashed_id>/pins/<pin_id>/approve/`` and ``.../reject/``: decide whether the
+  LLM may be offered a definition. Only the owner may decide, and each decision is journaled.
 
 The responses are built from the models of :mod:`smarter.apps.mcpclient.contract.models`, which the
 Smarter api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``. A
@@ -43,6 +47,8 @@ from smarter.apps.mcpclient.caching import (
 from smarter.apps.mcpclient.connection import MCPServerConnection, is_tool_allowed
 from smarter.apps.mcpclient.contract.models import (
     MCPClientApiMCPClient,
+    MCPClientApiPin,
+    MCPClientApiPins,
     MCPClientApiStatus,
     MCPClientApiStatusError,
     MCPClientApiToolResult,
@@ -54,7 +60,8 @@ from smarter.apps.mcpclient.exceptions import (
     SmarterMCPClientPermissionError,
 )
 from smarter.apps.mcpclient.execution import call_tool
-from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.models import MCPClient, MCPToolPin, MCPToolPinState
+from smarter.apps.mcpclient.pins import decide
 from smarter.apps.mcpclient.serializers import MCPClientSerializer
 from smarter.apps.mcpclient.signals import mcpclient_called
 from smarter.apps.mcpserver.services import acting_user
@@ -65,6 +72,8 @@ from smarter.lib.drf.views.token_authentication_helpers import (
     SmarterAuthenticatedAPIView,
     SmarterAuthenticatedListAPIView,
 )
+from smarter.lib.journal.enum import SmarterJournalCliCommands, SmarterJournalThings
+from smarter.lib.journal.http import SmarterJournaledJsonResponse
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
@@ -201,6 +210,63 @@ class MCPClientToolCallView(MCPClientViewBase):
         except SmarterMCPClientException as e:
             return Response({"detail": e.message}, status=error_status(e))
         return Response(MCPClientApiToolResult.from_result(mcpclient, tool_name, result).model_dump(mode="json"))
+
+
+class MCPClientPinsView(MCPClientViewBase):
+    """An MCPClient's pinned tool definitions."""
+
+    def get(self, request: Request, *args, **kwargs):
+        """Return the MCPClient's pins, newest first, optionally only those of one ``?state=``."""
+        mcpclient = self.get_mcpclient(request, **kwargs)
+        pins = MCPToolPin.objects.filter(mcpclient=mcpclient).select_related("decided_by", "mcpclient")
+        state = request.query_params.get("state")
+        if state:
+            if state not in MCPToolPinState.values:
+                return Response(
+                    {"detail": f"state must be one of {MCPToolPinState.values}."}, status=HTTPStatus.BAD_REQUEST
+                )
+            pins = pins.filter(state=state)
+        ordered = list(pins.order_by("-created_at", "-pk"))
+        return Response(MCPClientApiPins.from_pins(mcpclient, ordered).model_dump(mode="json"))
+
+
+DECISIONS = {
+    "approve": (MCPToolPinState.APPROVED, SmarterJournalCliCommands.APPROVE),
+    "reject": (MCPToolPinState.REJECTED, SmarterJournalCliCommands.REJECT),
+}
+"""Each decision's url slug, the state it gives a pin, and its journal command."""
+
+
+class MCPClientPinDecisionView(MCPClientViewBase):
+    """Approve or reject one of an MCPClient's pinned tool definitions.
+
+    Only the owner may decide, and each decision is journaled.
+    """
+
+    def post(self, request: Request, *args, **kwargs):
+        """Approve or reject the pin, as the url's ``decision`` says, and return it, journaled."""
+        mcpclient = self.get_mcpclient(request, owner=True, **kwargs)
+        decision = kwargs.get("decision", "")
+        if decision not in DECISIONS:
+            raise Http404("Unknown decision")
+        state, command = DECISIONS[decision]
+        pin_id = int(kwargs.get("pin_id", 0))
+        pin = MCPToolPin.objects.filter(mcpclient=mcpclient, pk=pin_id).first()
+        if pin is None:
+            raise Http404("Pin not found")
+        decide(pin, state, request.user)
+        model = MCPClientApiPin.from_model(pin)
+        label = pin.name or "the server's instructions"
+        data = {
+            "data": model.model_dump(mode="json"),
+            "message": f"MCPClient {mcpclient.name}: {label} {command.past_tense()[command.value]}.",
+        }
+        return SmarterJournaledJsonResponse(
+            request=request,
+            data=data,
+            thing=SmarterJournalThings(SmarterJournalThings.MCPCLIENT),
+            command=command,
+        )
 
 
 class MCPClientListView(ContractListMixin, SmarterAuthenticatedListAPIView):

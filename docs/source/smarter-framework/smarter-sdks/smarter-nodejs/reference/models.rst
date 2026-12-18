@@ -1061,7 +1061,7 @@ The Zod schemas, and types, of the REST api's responses, and the ``Manifest`` cl
 
       :type: string | null | undefined
 
-.. js:class:: LLMClientCustomDomain
+.. js:class:: CustomDomain
 
    A custom domain on which an LLMClient is deployed: the domain itself, and its verification.
 

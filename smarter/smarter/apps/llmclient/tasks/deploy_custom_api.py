@@ -8,10 +8,11 @@ Deploying it there takes the same two steps as deploying it on its default host:
 1. **DNS**: an A record for the custom host, in the custom domain's DNS zone. It
    is a copy of the A record of the platform's API domain, so it points to the platform.
 2. **Ingress**: a Kubernetes ingress for the custom host. cert-manager issues the custom host's
-   own TLS certificate for it.
+   own TLS certificate for it, with the custom domain's ClusterIssuer, which answers its challenge
+   in the custom domain's DNS zone (see :mod:`smarter.apps.customdomain.cluster_issuer`).
 
 The custom domain itself, i.e. its NS delegation and its ACM certificate, is verified by
-:func:`~smarter.apps.llmclient.tasks.verify_custom_domain`, which deploys the llmclient that uses
+:func:`~smarter.apps.customdomain.tasks.verify_custom_domain`, which deploys the llmclient that uses
 the domain once the domain is verified.
 
 Main Tasks
@@ -43,7 +44,8 @@ Exception
 
 from typing import Optional
 
-from smarter.apps.infrastructure.services import infrastructure
+from smarter.apps.customdomain.cluster_issuer import cluster_issuer_name
+from smarter.apps.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.signals import (
     post_deploy_custom_api,
@@ -54,7 +56,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
-from .utils import apply_ingress_manifest, is_taskable
+from .utils import apply_ingress_manifest
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
@@ -112,8 +114,10 @@ def deploy_custom_api(llmclient_id: int) -> Optional[str]:
         )
         logger.info("%s the A record of %s task_id: %s", "created" if created else "verified", custom_host, task_id)
     if smarter_settings.app_llmclient_tasks_create_ingress_manifest:
-        # cert-manager issues the custom host's own TLS certificate for its ingress.
-        apply_ingress_manifest(custom_host)
+        # cert-manager issues the custom host's own TLS certificate for its ingress, with the custom domain's
+        # ClusterIssuer: the platform's can't answer challenges in the custom domain's DNS zone.
+        cluster_issuer = cluster_issuer_name(custom_domain.domain_name)
+        apply_ingress_manifest(custom_host, cluster_issuer=cluster_issuer)
         logger.info("applied the ingress of %s task_id: %s", custom_host, task_id)
 
     post_deploy_custom_api.send(sender=deploy_custom_api, llmclient_id=llmclient_id, task_id=task_id)

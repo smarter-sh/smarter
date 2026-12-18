@@ -42,7 +42,7 @@ overwrite them: the ``overrides/settings.yaml`` file locally, then ``DJANGO_*`` 
 1. AWS Infrastructure Configuration
 -----------------------------------
 
-See :doc:`cloud-infrastructure` for details on configuring the necessary AWS resources using Smarter-supported Terraform modules.
+See :doc:`installation/production-deployment` for details on configuring the necessary AWS resources using Smarter-supported Terraform modules.
 The official Smarter Terraform modules favor simplicity, paradoxically making them conducive to customization.
 You should be able to fork and modify these modules to suit your specific infrastructure requirements.
 
@@ -161,10 +161,12 @@ students see only the resources that it teaches. Every flag defaults to true.
      - Resource kinds
    * - ``SMARTER_APP_CONNECTION_ENABLE``
      - ApiConnection, SqlConnection
+   * - ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``
+     - CustomDomain
    * - ``SMARTER_APP_GUARDRAIL_ENABLE``
      - Guardrail
    * - ``SMARTER_APP_LLMCLIENT_ENABLE``
-     - LLMClient, CustomDomain
+     - LLMClient
    * - ``SMARTER_APP_LLMHOST_ENABLE``
      - LLMHost, LLMHostCompute
    * - ``SMARTER_APP_LLMTOOL_ENABLE``
@@ -223,6 +225,16 @@ Like asynchronous task queue configuration, the Beat scheduler relies on the sam
 In AWS, Beat keeps its schedule state in Redis with RedBeat (``CELERY_BEAT_SCHEDULER``), so that a restarted Beat pod
 picks up where the last one stopped. Locally it uses Celery's default file-based scheduler.
 
+One schedule has a setting of its own. ``prune_journal_entries`` runs every day and deletes the
+:doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`'s entries that are older than
+``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months (``smarter_settings.platform_journal_retention_months``, a
+positive whole number, 12 by default), and the token charges of their requests. The usage reports of Providers and
+Proxies read both, so this is also how far back their breakdowns reach.
+
+.. code-block:: ini
+
+   SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS=24
+
 6. Helm Chart Configuration
 ---------------------------
 
@@ -250,10 +262,9 @@ This Docker image favors simplicity over configurability, hence, there are limit
 8. GitHub Actions Secrets Configuration
 ---------------------------------------
 
-If you intend to use the provided GitHub Actions workflows for CI/CD, you will need to a.) fork the repository, and b.) configure several GitHub Secrets in your repository.
-See :doc:`../smarter-framework/developer-reference/devops/ci-cd` for details on the required secrets and their configuration.
-
-See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/settings/secrets/actions>`_ for the list of currently configured GitHub Secrets in the main Smarter repository.
+To deploy every release automatically, fork smarter-deploy and give it these secrets, as
+:doc:`system-administration/operations/automated-deployments` describes. Those that differ from one
+environment to the next are secrets of the environment's GitHub Environment; the rest are the repository's.
 
 .. list-table:: **GitHub Actions Secrets Reference**
    :header-rows: 1
@@ -261,7 +272,7 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
    * - Secret Name
      - Description
    * - AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-     - The deploy IAM user's access key, with which the workflows push the image and run helm and kubectl in the environment's namespace. No pod receives it where the environment has IAM roles
+     - The deploy IAM user's access key, with which the deploy runs helm and kubectl in the environment's namespace. No pod receives it where the environment has IAM roles
    * - AWS_REGION
      - The AWS region of the environment
    * - AWS_IAM_ROLE_ARN
@@ -272,8 +283,6 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
      - The EKS cluster that the deploy runs helm against
    * - DOCKERHUB_USERNAME, DOCKERHUB_PAT
      - The Docker Hub login of the image-pull Secret. No pod's environment holds them
-   * - FERNET_ENCRYPTION_KEY
-     - The key that encrypts Smarter Secrets in the database. The app, the workers and the init Job hold it
    * - AUTHENTICATION_BACKENDS
      - Django's ``AUTHENTICATION_BACKENDS``, which turn the social sign-ins on
    * - SOCIAL_AUTH_GITHUB_KEY, SOCIAL_AUTH_GITHUB_SECRET, SOCIAL_AUTH_GOOGLE_OAUTH2_KEY, SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET, SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY, SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET
@@ -295,12 +304,13 @@ See `GitHub Secrets Configuration <https://github.com/smarter-sh/smarter/setting
    * - TAVILY_API_KEY, BRAVE_SEARCH_API_KEY
      - The search plugins' api keys, bootstrap secrets ``tavily_api_key`` and ``brave_search_api_key``. See :doc:`Tavily <../smarter-framework/technologies/tavily>` and :doc:`ImageSearchPlugin <../smarter-resources/llmtool/plugin/image-search>`
    * - GOOGLE_MAPS_API_KEY, GOOGLE_SERVICE_ACCOUNT_B64
-     - Google's: the weather Extension's key, and a service account, base64 encoded, whose json becomes the bootstrap secret ``google_service_account``
+     - Google's: the weather Extension's key, and a service account, base64 encoded, whose json becomes the bootstrap secret ``google_service_account``. One that can't be decoded is skipped with a warning, and the deployment goes on
    * - PINECONE_API_KEY
      - (optional) The Pinecone managed vector database's key, bootstrap secret ``pinecone_api_key``
 
-The SMTP credentials and the database's are not GitHub secrets: they are Kubernetes Secrets that smarter-infrastructure
-creates (``aws-ses-config``, ``mysql-smarter``, ``mysql-root``), which the chart and the deploy read.
+The SMTP credentials, the database's and the key that encrypts Smarter Secrets are not GitHub secrets: they are
+Kubernetes Secrets that smarter-infrastructure creates (``aws-ses-config``, ``mysql-smarter``, ``mysql-root``,
+``smarter-fernet-encryption-key``), which the chart and the deploy read.
 
 9. Secrets Management
 ---------------------
@@ -310,8 +320,8 @@ in one place, and each pod receives only the ones that its code uses.
 
 - **GitHub Actions secrets,** in each GitHub environment, for the deploy workflow, as described above.
 - **Kubernetes Secrets that smarter-infrastructure generates** with Terraform: ``mysql-smarter``, ``mysql-root``,
-  ``smarter-admin``, ``smarter-django-secret-key``, ``aws-ses-config``, ``smarter-redis-password`` and
-  ``smarter-redis-users``. The Helm chart reads them when it is installed or upgraded
+  ``smarter-admin``, ``smarter-django-secret-key``, ``smarter-fernet-encryption-key``, ``aws-ses-config``,
+  ``smarter-redis-password`` and ``smarter-redis-users``. The Helm chart reads them when it is installed or upgraded
   (``infrastructureSecrets`` in its ``values.yaml``), so they are never copied into a values file, and the deploy
   action reads some of them with ``.github/actions/k8s-get-secret``. Rotate one by regenerating it in Terraform,
   then deploying.
@@ -345,7 +355,7 @@ Every process logs to its standard output, with Python's logging module, configu
 There are no log files in the pods. ``SMARTER_LOG_LEVEL`` sets the level. On Kubernetes, the Helm chart's Alloy
 collects the pods' output, redacts credentials and personal data from it, and stores it in Loki for six months
 (``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``), where the MCPServer's staff tools search it. See
-:doc:`../smarter-framework/smarter-on-kubernetes/operations`. A second handler streams each request's records,
+:doc:`/smarter-platform/system-administration/operations/operating-at-scale`. A second handler streams each request's records,
 through Redis, to the web console's server logs and to Smarter Chat's sandbox mode.
 
 Smarter additionally provides more granular control over logging for specific application components via waffle
@@ -383,16 +393,19 @@ don't receive it at all.
 12.   Email/Notification Configuration
 ---------------------------------------
 
-Smarter sends email through `AWS Simple Email Service <https://aws.amazon.com/ses/>`_ (SES) by default, over SMTP on
-port 587, but you can configure it to use any SMTP server of your choice.
+Smarter sends email through `AWS Simple Email Service <https://aws.amazon.com/ses/>`_ (SES). On Kubernetes the Helm
+chart sets ``SMARTER_SUBSYSTEM_EMAIL_BACKEND: ses``: the pods send it with SES's HTTPS api, with their own IAM roles,
+which smarter-infrastructure gives ``ses:SendRawEmail``, so no SMTP password is needed. The From address,
+``SMARTER_SUBSYSTEM_SMTP_FROM_EMAIL``, must be a verified SES identity in ``AWS_REGION``. Elsewhere, and locally, the
+default is ``smtp``: SES's SMTP endpoint on port 587, or any SMTP server of your choice, with the settings below.
 
 .. tip::
 
-   Use smarter-infrastructure's Terraform to set up SES (see :doc:`cloud-infrastructure`). It verifies the domain,
+   Use smarter-infrastructure's Terraform to set up SES (see :doc:`installation/production-deployment`). It verifies the domain,
    creates an IAM user whose only permission is ``ses:SendRawEmail``, and writes its SMTP credentials to the
    Kubernetes Secret ``aws-ses-config``, which the Helm chart reads.
 
-The settings are ``SMARTER_SUBSYSTEM_SMTP_*``, from which Django's ``EMAIL_*`` settings are built. On Kubernetes they
+With ``smtp``, the settings are ``SMARTER_SUBSYSTEM_SMTP_*``, from which Django's ``EMAIL_*`` settings are built. On Kubernetes they
 come from ``aws-ses-config`` (its keys ``SMTP_HOST``, ``SMTP_PORT``, ``SMTP_USE_SSL``, ``SMTP_USE_TLS``,
 ``SMTP_USERNAME`` and ``SMTP_PASSWORD``), and only the pods that send email receive the username and password.
 Locally, set them in ``.env``:

@@ -73,7 +73,9 @@ from .signals import (
     smarter_token_authentication_success,
 )
 from .token_authentication import (
+    SmarterAddressRefused,
     SmarterAnonymousUser,
+    SmarterScopedKeyRefused,
     SmarterTokenAuthentication,
     SmarterTokenAuthenticationError,
 )
@@ -143,7 +145,8 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         Authenticate an api request that carries a token in its ``Authorization`` header.
 
         Non-api requests, requests that are already authenticated, and requests without a token
-        pass through. A valid token's user becomes the request's user, for this request only, and
+        pass through, and so does a request whose key is scoped to one resource (see
+        :class:`~smarter.lib.drf.token_authentication.SmarterScopedKeyRefused`). A valid token's user becomes the request's user, for this request only, and
         the authentication request and success signals are sent. It does nothing unless the ``ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH`` waffle
         switch is active.
 
@@ -202,6 +205,22 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
             )
 
             logger.debug("authenticated user %s", request.user)
+
+        except SmarterScopedKeyRefused:
+            # a key that may call only one resource doesn't become the request's user: the view's
+            # own authentication decides, e.g. the Proxy passthrough's, for a key scoped to its Proxy.
+            logger.debug("left a scoped key's request to the view's authentication")
+            request.auth = None  # type: ignore[attr-defined]
+            return self.get_response(request)
+
+        except SmarterAddressRefused as refused:
+            # a valid key, from outside its allowed networks: refused, and journaled, as forbidden.
+            return self.handle_authentication_failure(
+                request=request,
+                token=masked_token,
+                exc=refused,
+                status=HTTPStatus.FORBIDDEN,
+            )
 
         except AuthenticationFailed as auth_failed:
 
@@ -406,14 +425,16 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         request: HttpRequest,
         token: str | None,
         exc: Exception,
+        status: HTTPStatus = HTTPStatus.UNAUTHORIZED,
     ) -> SmarterJournaledJsonErrorResponse:
         """
-        Send the authentication failure signal, and return a 401 journaled error response.
+        Send the authentication failure signal, and return a journaled error response, 401 by default.
 
         :param request: The request.
         :param token: The masked token.
         :param exc: The authentication error.
-        :returns: The 401 :class:`SmarterJournaledJsonErrorResponse`.
+        :param status: The response's status: 403 for a key refused at its address.
+        :returns: The :class:`SmarterJournaledJsonErrorResponse`.
         """
         smarter_token_authentication_failure.send(
             sender=self.__class__,
@@ -427,7 +448,10 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
             token,
         )
 
-        wrapped_exception = SmarterTokenAuthenticationError("Authentication failed.")
+        message = "Authentication failed."
+        if isinstance(exc, SmarterAddressRefused):
+            message = str(exc.detail)
+        wrapped_exception = SmarterTokenAuthenticationError(message)
 
         url = self.smarter_build_absolute_uri(request)
 
@@ -443,6 +467,6 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
             e=wrapped_exception,
             thing=thing,
             command=command,  # type: ignore[arg-type]
-            status=HTTPStatus.UNAUTHORIZED,
+            status=status,
             stack_trace=traceback.format_exc(),
         )

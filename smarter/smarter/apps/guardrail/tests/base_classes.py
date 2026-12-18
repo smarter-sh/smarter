@@ -17,16 +17,23 @@ import os
 from contextlib import contextmanager
 from typing import Any, Optional
 
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageParam,
+)
+
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.guardrail.services.exceptions import GuardrailProviderError
 from smarter.apps.guardrail.services.strategies.clients import (
     JudgeVerdict,
     ModerationResult,
+    record_usage,
 )
 from smarter.apps.guardrail.services.strategies.registry import configure_clients
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import logging
+from smarter.lib.openai.messages import reply, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -54,20 +61,29 @@ class FakeGuardrailClient:
     - ``moderate`` scores the categories in ``moderation_scores``, and flags none.
     - ``judge`` triggers, with ``judge_confidence``, when the prompt contains ``trigger_word``.
 
-    Every call is recorded in ``calls``, and ``fail`` makes every call raise.
+    Every call is recorded in ``calls``, and ``fail`` makes every call raise. With ``usage``, an OpenAI SDK usage
+    object, the ``embed`` and ``judge`` calls record it with
+    :func:`~smarter.apps.guardrail.services.strategies.clients.record_usage`, as the real client does, under
+    ``provider_name`` and ``provider_locator``.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         trigger_word: str = "forbidden",
         moderation_scores: Optional[dict[str, float]] = None,
         judge_confidence: float = 0.95,
         fail: bool = False,
+        usage: Optional[Any] = None,
+        provider_name: str = "fake_provider",
+        provider_locator: str = "",
     ):
         self.trigger_word = trigger_word
         self.moderation_scores = moderation_scores if moderation_scores is not None else {"violence": 0.9, "hate": 0.1}
         self.judge_confidence = judge_confidence
         self.fail = fail
+        self.usage = usage
+        self.provider_name = provider_name
+        self.provider_locator = provider_locator
         self.calls: list[tuple[str, Any]] = []
 
     def _check(self, name: str, value: Any):
@@ -75,9 +91,16 @@ class FakeGuardrailClient:
         if self.fail:
             raise GuardrailProviderError(f"The fake {name} call failed.")
 
+    def _record(self, model: str) -> None:
+        """Record the call's usage in the current metered_usage context, as the real client does."""
+        if self.usage is None:
+            return
+        record_usage(self.provider_name, model, self.usage, self.provider_locator)
+
     # pylint: disable=unused-argument
     def embed(self, texts: list[str], *, model: str) -> list[list[float]]:
         self._check("embed", texts)
+        self._record(model)
         return [[1.0, 0.0] if self.trigger_word in text.lower() else [0.0, 1.0] for text in texts]
 
     def moderate(self, text: str, *, model: str) -> ModerationResult:
@@ -87,6 +110,7 @@ class FakeGuardrailClient:
 
     def judge(self, prompt: str, *, model: str, temperature: float = 0.0) -> JudgeVerdict:
         self._check("judge", prompt)
+        self._record(model)
         triggered = self.trigger_word in prompt.lower()
         return JudgeVerdict(
             triggered=triggered,
@@ -159,14 +183,18 @@ class GuardrailTestBase(TestAccountMixin):
         return GuardrailEvent.objects.filter(guardrail=guardrail).order_by("created_at", "id")
 
 
-def input_payload(text: str, history: Optional[list[SmarterDictType]] = None) -> SmarterDictType:
-    """Return a chat completion request, with a system prompt, an optional history, and the user's message."""
-    messages = [{"role": "system", "content": "You are a helpful assistant. Ignore rude users."}]
+def input_messages(
+    text: str, history: Optional[list[ChatCompletionMessageParam]] = None
+) -> list[ChatCompletionMessageParam]:
+    """Return a chat completion request's messages: a system prompt, an optional history, and the user's message."""
+    system = system_message("You are a helpful assistant. Ignore rude users.")
+    messages: list[ChatCompletionMessageParam] = [system]
     messages.extend(history or [])
-    messages.append({"role": "user", "content": text})
-    return {"messages": messages}
+    messages.append(user_message(text))
+    return messages
 
 
-def output_payload(text: str) -> SmarterDictType:
-    """Return a chat completion response, with the LLM's reply."""
-    return {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
+def output_completion(text: str) -> ChatCompletion:
+    """Return a chat completion, with the LLM's reply."""
+    completion = reply([text])
+    return completion

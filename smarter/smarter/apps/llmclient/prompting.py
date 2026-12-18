@@ -39,6 +39,8 @@ from smarter.apps.llmclient.models import LLMClient, LLMClientPlugin
 from smarter.apps.mcpserver.services.acting_user import acting_user
 from smarter.apps.prompt.contract.builders import prompt_result_v2
 from smarter.apps.prompt.contract.models import (
+    PromptChatApiMessage,
+    PromptChatApiPromptRequest,
     PromptChatApiPromptResponse,
     PromptChatApiPromptResult,
 )
@@ -48,6 +50,8 @@ from smarter.common.const import SmarterEnvironments
 from smarter.common.utils import hash_factory
 from smarter.lib import json, logging
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -114,7 +118,10 @@ def send_message(session: Prompt, message: str, acting: Optional[User] = None) -
     logger.debug("prompting LLMClient %s", llmclient.name)
     handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name=llmclient.provider)
     plugins = LLMClientPlugin.plugins(llmclient=llmclient)
-    data = {"session_key": session.session_key, "messages": [{"role": "user", "content": message}]}
+    request = PromptChatApiPromptRequest(
+        session_key=session.session_key, messages=[PromptChatApiMessage.model_validate(user_message(message))]
+    )
+    data = request.model_dump(exclude_none=True)
     try:
         with acting_user(acting):
             response = handler(llmclient.user_profile, session, data, plugins=plugins)
@@ -200,8 +207,10 @@ def prompt_llmclient(llmclient: LLMClient, token_key: str, prompt: str) -> Promp
     logger.debug("prompting LLMClient %s", llmclient.name)
     config = post("config/", {"session_key": None})
     session_key = config["data"]["session_key"]
-    messages = [{"role": "user", "content": prompt}]
-    body = post("prompt/", {"session_key": session_key, "messages": messages})
+    request = PromptChatApiPromptRequest(
+        session_key=session_key, messages=[PromptChatApiMessage.model_validate(user_message(prompt))]
+    )
+    body = post("prompt/", request.model_dump(exclude_none=True))
     try:
         response = PromptChatApiPromptResponse.model_validate(body)
     except ValidationError as e:
@@ -219,7 +228,7 @@ def assistant_text(result: PromptChatApiPromptResult) -> Optional[str]:
     """
     answer = None
     for message in result.messages:
-        if message.role != "assistant":
+        if message.role != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
             continue
         if not isinstance(message.content, str):
             continue

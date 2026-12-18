@@ -31,7 +31,8 @@ class SAMProxyStatus(AbstractSAMStatusBase):
         default=None,
         description=(
             f"{class_identifier}.url: The URL of the {MANIFEST_KIND}'s passthrough endpoint, to use as the base "
-            "URL of the provider's SDK. Read only."
+            "URL of the provider's SDK: https://<name>.<domain>/ once spec.customDomain is verified, else "
+            "/api/v1/proxy/<name>/ on the platform. Read only."
         ),
     )
     upstreamUrl: Optional[str] = Field(

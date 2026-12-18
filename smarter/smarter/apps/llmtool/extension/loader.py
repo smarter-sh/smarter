@@ -1,9 +1,12 @@
 """
-Load an installed extension's code into the running process.
+Load an extension's code into the running process.
 
-Extensions are installed at run time, on a platform whose app, worker and beat processes
-run in many pods. The archive of each :class:`~smarter.apps.llmtool.models.ExtensionVersion`
-is stored in the database, so each process loads an extension the first time it needs it:
+The process is the Extension worker's, which holds none of the platform's credentials (ADR-038). The app
+never loads an extension itself, but for an Official one on a platform without the tool worker: it asks
+the worker what the extension's tools are (:mod:`.inspection`).
+
+The archive of each :class:`~smarter.apps.llmtool.models.ExtensionVersion` is stored in the database, the
+app publishes it in the cache, and the process that runs a tool loads it:
 
 1. **Materialize**: the archive is extracted to
    ``<tempdir>/smarter-extensions/<slug>/<version>-<sha256 prefix>/``, once per pod. It is
@@ -39,7 +42,6 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .archive import ExtensionArchive
 from .exceptions import SmarterExtensionArchiveError, SmarterExtensionLoadError
-from .lifecycle import SmarterExtensionLifecycle
 from .manifest import ExtensionManifest
 from .protocol import SmarterExtensionTool
 
@@ -76,7 +78,6 @@ class LoadedExtension:
     :param manifest: Its manifest.
     :param module_name: The full name under which its package is imported.
     :param tools: Its tool classes, by tool name.
-    :param lifecycle: Its lifecycle hooks class, if it has one.
     :param path: The directory that holds its extracted archive.
     """
 
@@ -87,7 +88,6 @@ class LoadedExtension:
     module_name: str
     path: Path
     tools: dict[str, type[SmarterExtensionTool]] = field(default_factory=dict)
-    lifecycle: Optional[type[SmarterExtensionLifecycle]] = None
 
     def entry_point(self, entry: str) -> object:
         """
@@ -205,7 +205,7 @@ def forget_modules(module_name: str) -> None:
 
 def load_archive(archive: ExtensionArchive) -> LoadedExtension:
     """
-    Import an extension archive's code into this process, and find its tools and lifecycle hooks.
+    Import an extension archive's code into this process, and find its tools.
 
     Loading the same archive again returns the extension that is already loaded.
 
@@ -240,13 +240,6 @@ def load_archive(archive: ExtensionArchive) -> LoadedExtension:
                 if tool.name in loaded.tools:
                     raise SmarterExtensionLoadError(f"two tools are named {tool.name}")
                 loaded.tools[tool.name] = tool
-            if manifest.smarter.lifecycle:
-                lifecycle = loaded.entry_point(manifest.smarter.lifecycle)
-                if not (inspect.isclass(lifecycle) and issubclass(lifecycle, SmarterExtensionLifecycle)):
-                    raise SmarterExtensionLoadError(
-                        f"lifecycle {manifest.smarter.lifecycle} is not a SmarterExtensionLifecycle subclass"
-                    )
-                loaded.lifecycle = lifecycle
         except SmarterExtensionLoadError:
             forget_modules(module_name)
             raise
@@ -331,7 +324,20 @@ def publish_archive(version: "ExtensionVersion") -> None:
         return
     # the archive may have been deferred by the query that fetched the version.
     archive_bytes = bytes(type(version).objects.values_list("archive", flat=True).get(pk=version.pk))
-    lazy_cache.set(key, archive_bytes, timeout=ARCHIVE_CACHE_SECONDS)
+    publish_archive_bytes(version.sha256, archive_bytes)
+
+
+def publish_archive_bytes(sha256: str, data: bytes) -> None:
+    """
+    Put an archive in the cache, for the Extension worker to load, e.g. one that is not installed yet.
+
+    :param sha256: The archive's sha256.
+    :param data: The archive's bytes.
+    """
+    # pylint: disable=import-outside-toplevel
+    from cache_results import lazy_cache
+
+    lazy_cache.set(archive_cache_key(sha256), data, timeout=ARCHIVE_CACHE_SECONDS)
 
 
 def cached_archive(sha256: str) -> Optional[ExtensionArchive]:
@@ -414,6 +420,7 @@ __all__ = [
     "cached_archive",
     "load_by_key",
     "publish_archive",
+    "publish_archive_bytes",
     "LoadedExtension",
     "extensions_root",
     "load_archive",

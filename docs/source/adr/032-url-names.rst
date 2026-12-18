@@ -49,7 +49,7 @@ from there.
    ``urlconf=settings.ROOT_URLCONF``, because that host's urlconf has none of the console's names, and
    a url that leaves the console is made absolute on the platform's domain.
 
-The newest modules are the reference: ``smarter.apps.guardrail.urls``, ``smarter.apps.llmclient.urls``,
+The newest modules are the reference: ``smarter.apps.guardrail.urls``, ``smarter.apps.customdomain.urls``,
 ``smarter.apps.prompt.urls`` and ``smarter.apps.guardrail.api.v1.urls``. The ``smarter-url-names``
 Agent Skill, in ``skills/``, gives the recipe, and lists the older modules that don't follow it yet.
 

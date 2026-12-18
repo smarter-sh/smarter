@@ -15,10 +15,11 @@ from smarter.lib.journal.sources import (
     replace_at_path,
     value_digest,
 )
+from smarter.lib.openai.messages import assistant_message, messages_json, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import json_object
 
-THREAD: JsonValue = [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}]
+THREAD: JsonValue = messages_json([user_message("hello"), assistant_message("hi")])
 ROWS: dict[int, JsonValue] = {1: THREAD}
 """The rows of the test source, by id: the database, for these tests."""
 
@@ -87,7 +88,7 @@ class TestJournalSources(SmarterTestBase):
 
     def test_unresolved(self):
         """Test that a gone, changed or unregistered source is journaled as its reference."""
-        changed: JsonValue = {"data": {"thread": [{"role": "user", "content": "something else"}]}}
+        changed: JsonValue = {"data": {"thread": messages_json([user_message("something else")])}}
         unregistered = SAMJournalSource(name="test.unregistered", path=("data", "thread"), lookup={"id": 1})
         cases: list[tuple[str, JsonValue, list[SAMJournalSource]]] = [
             ("gone", {"data": {"thread": THREAD}}, [source(row_id=-1)]),

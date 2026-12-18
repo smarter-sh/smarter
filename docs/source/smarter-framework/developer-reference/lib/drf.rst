@@ -18,11 +18,13 @@ For more information about DRF, see the `official Django REST framework document
     :maxdepth: 2
     :caption: Smarter Django REST Framework Extensions
 
+    drf/api-key-manager
     drf/caching
     drf/manifest
     drf/middleware
     drf/models
     drf/parsers
+    drf/reports
     drf/serializers
     drf/signals
     drf/tasks

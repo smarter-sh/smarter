@@ -1,15 +1,27 @@
 """Unit tests of ApiV1CliPromptApiView's message list, error message and validation helpers, with its request-derived properties patched."""
 
-from unittest.mock import PropertyMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
+from urllib.parse import urlparse
 
 from django.http import QueryDict
+from django.test import RequestFactory
+from rest_framework.request import Request
 
 from smarter.apps.api.v1.cli.views.nonbrokered.prompt import (
     APIV1CLIChatViewError,
     ApiV1CliPromptApiView,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+)
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json
+from smarter.lib.drf.token_authentication import (
+    AUTHENTICATED_TOKEN_ATTRIBUTE,
+    authenticated_api_key,
+)
+from smarter.lib.openai.messages import content_text, system_message, user_message
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 SESSION_KEY = "9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126"
@@ -38,6 +50,17 @@ class TestPromptViewUnits(SmarterTestBase):
         with self.assertRaises(APIV1CLIChatViewError):
             _ = self.view(data={}).prompt
 
+    def test_confirmation(self):
+        """An answer to a tool call that waits is passed on to the chat api, and needs no prompt."""
+        decision = {"toolCallId": "call_1", "decision": "deny"}
+        view = self.view(data={"confirmation": decision})
+        self.assertEqual(view.prompt, "")
+        body = view.chat_request_body_factory()
+        self.assertEqual(body["confirmation"], decision)
+        self.assertNotIn("confirmation", self.view(data={"prompt": "hello"}).chat_request_body_factory())
+        with self.assertRaises(APIV1CLIChatViewError):
+            _ = self.view(data={"confirmation": {"toolCallId": "call_1", "decision": "maybe"}}).confirmation
+
     def test_config_views_have_no_prompt(self):
         self.assertIsNone(self.view(data={}, is_config=True).prompt)
 
@@ -61,26 +84,26 @@ class TestPromptViewUnits(SmarterTestBase):
             }
         }
         messages = self.view(data={"prompt": "hello"}, chat_config=chat_config).new_message_list_factory()
-        self.assertEqual([m["role"] for m in messages], ["system", "assistant", "user"])
-        self.assertEqual(messages[0]["content"], "You are a test.")
-        self.assertIn("    - two", messages[1]["content"])
-        self.assertIn("a test assistant", messages[1]["content"])
-        self.assertEqual(messages[2]["content"], "hello")
+        self.assertEqual([role_of(m) for m in messages], ["system", "assistant", "user"])
+        self.assertEqual(content_text(content_of(messages[0])), "You are a test.")
+        self.assertIn("    - two", content_text(content_of(messages[1])))
+        self.assertIn("a test assistant", content_text(content_of(messages[1])))
+        self.assertEqual(content_text(content_of(messages[2])), "hello")
 
     def test_messages_for_a_new_session(self):
         """A new session starts a new message list."""
         view = self.view(data={"prompt": "hello"}, params="new_session=true")
         messages = view.messages
         assert messages is not None
-        self.assertEqual([m["role"] for m in messages], ["system", "user"])
+        self.assertEqual([role_of(m) for m in messages], ["system", "user"])
         self.assertIs(view.messages, view.messages)
 
     def test_messages_from_the_request(self):
         """Messages in the request body are continued with the prompt."""
-        history = [{"role": "system", "content": "s"}]
+        history = [system_message("s")]
         view = self.view(data={"prompt": "hello", "messages": history})
         view.messages  # pylint: disable=pointless-statement
-        self.assertEqual(history[-1], {"role": "user", "content": "hello"})
+        self.assertEqual(history[-1], user_message("hello"))
 
     def test_url_llmclient(self):
         """The llmclient url comes from the prompt config."""
@@ -97,6 +120,31 @@ class TestPromptViewUnits(SmarterTestBase):
         with patch.object(ApiV1CliPromptApiView, "parsed_url", new_callable=PropertyMock, return_value="x"):
             with self.assertRaises(SmarterConfigurationError):
                 view.chat_request_factory(request_body=[])  # type: ignore[arg-type]
+
+    def test_chat_request_carries_the_api_key(self):
+        """The LLMClient's request is authenticated by the cli's key, so the prompt is charged to the key."""
+        view = self.view(data={})
+        parsed_url = urlparse("http://example.com:9357/api/v1/llmclients/1/chat/")
+        patcher = patch.object(ApiV1CliPromptApiView, "parsed_url", new_callable=PropertyMock, return_value=parsed_url)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        api_key = MagicMock(name="api key")
+        cli_request = RequestFactory().post("/api/v1/cli/prompt/x/")
+        setattr(cli_request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", MagicMock(name="user"), api_key))
+        view.request = Request(cli_request)
+        chat_request = view.chat_request_factory(request_body={"session_key": SESSION_KEY})
+        self.assertIs(authenticated_api_key(chat_request), api_key)
+
+    def test_chat_request_without_an_api_key(self):
+        """A request that no key authenticated, e.g. a web console session's, makes one that no key did either."""
+        view = self.view(data={})
+        parsed_url = urlparse("http://example.com:9357/api/v1/llmclients/1/chat/")
+        patcher = patch.object(ApiV1CliPromptApiView, "parsed_url", new_callable=PropertyMock, return_value=parsed_url)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        view.request = Request(RequestFactory().post("/api/v1/cli/prompt/x/"))
+        chat_request = view.chat_request_factory(request_body={"session_key": SESSION_KEY})
+        self.assertIsNone(authenticated_api_key(chat_request))
 
     def test_prompt_error_message(self):
         """The error message comes from the provider's error body, else the status code."""

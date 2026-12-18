@@ -1,0 +1,1040 @@
+{
+  "$defs": {
+    "CliCommandCount": {
+      "additionalProperties": false,
+      "description": "The commands of one command name, e.g. ``apply``.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply, get or prompt.",
+          "title": "Command",
+          "type": "string"
+        },
+        "errors": {
+          "description": "The commands that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command",
+        "requests",
+        "errors"
+      ],
+      "title": "CliCommandCount",
+      "type": "object"
+    },
+    "CliHistoryEntry": {
+      "additionalProperties": false,
+      "description": "One command: a journal entry.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply.",
+          "title": "Command",
+          "type": "string"
+        },
+        "createdAt": {
+          "description": "When the command ended, in UTC.",
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "id": {
+          "description": "The key of the command's journal entry.",
+          "title": "Id",
+          "type": "string"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The API key's public identifier, or null for none.",
+          "title": "Keyid"
+        },
+        "keyName": {
+          "title": "Keyname",
+          "type": "string"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The response's message, or its error, shortened; or null.",
+          "title": "Message"
+        },
+        "status": {
+          "description": "The HTTP status of the response.",
+          "title": "Status",
+          "type": "integer"
+        },
+        "targetKind": {
+          "description": "The kind of the resource that it acted on, e.g. llmclient, or empty.",
+          "title": "Targetkind",
+          "type": "string"
+        },
+        "targetLocator": {
+          "description": "That resource's record locator, or empty.",
+          "title": "Targetlocator",
+          "type": "string"
+        },
+        "targetName": {
+          "description": "That resource's name, or empty, e.g. if it was deleted.",
+          "title": "Targetname",
+          "type": "string"
+        },
+        "thing": {
+          "description": "The kind of resource, e.g. LLMClient.",
+          "title": "Thing",
+          "type": "string"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sender's profile id, or null if anonymous.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "userProfileId",
+        "username",
+        "keyId",
+        "keyName",
+        "thing",
+        "command",
+        "status",
+        "targetKind",
+        "targetName",
+        "targetLocator",
+        "message"
+      ],
+      "title": "CliHistoryEntry",
+      "type": "object"
+    },
+    "CliHistoryPage": {
+      "additionalProperties": false,
+      "description": "A page of the cli's history, newest first.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/CliHistoryEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The cursor of the next page, or null on the last page.",
+          "title": "Nextcursor"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "entries",
+        "nextCursor"
+      ],
+      "title": "CliHistoryPage",
+      "type": "object"
+    },
+    "CliHistoryQuery": {
+      "additionalProperties": false,
+      "description": "The page of the cli's history that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The nextCursor of the previous page, for the commands before it. By default, the newest.",
+          "title": "Before"
+        },
+        "changesOnly": {
+          "default": false,
+          "description": "Only apply, delete, deploy and undeploy.",
+          "title": "Changesonly",
+          "type": "boolean"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands of this name, e.g. apply.",
+          "title": "Command"
+        },
+        "errorsOnly": {
+          "default": false,
+          "description": "Only the commands that failed: a status of 400 or more.",
+          "title": "Errorsonly",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands that acted on the resource with this record locator.",
+          "title": "Resource"
+        },
+        "thing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands about this kind, e.g. LLMClient.",
+          "title": "Thing"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "CliHistoryQuery",
+      "type": "object"
+    },
+    "CliUsageAccount": {
+      "additionalProperties": false,
+      "description": "One account's commands over the report's range.",
+      "properties": {
+        "accountId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account's id, or null for anonymous commands.",
+          "title": "Accountid"
+        },
+        "accountNumber": {
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "name": {
+          "description": "The account's company name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "users": {
+          "description": "Its users who sent any of them.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "accountId",
+        "accountNumber",
+        "name",
+        "requests",
+        "errors",
+        "users"
+      ],
+      "title": "CliUsageAccount",
+      "type": "object"
+    },
+    "CliUsageApiKey": {
+      "additionalProperties": false,
+      "description": "One Smarter API key's commands over the report's range.",
+      "properties": {
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "keyId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The key's public identifier, or null for commands without a key.",
+          "title": "Keyid"
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the key sent its last command, in the range.",
+          "title": "Lastusedat"
+        },
+        "name": {
+          "description": "The key's name, or empty for commands without a key, or a deleted key.",
+          "title": "Name",
+          "type": "string"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyId",
+        "name",
+        "requests",
+        "errors",
+        "lastUsedAt"
+      ],
+      "title": "CliUsageApiKey",
+      "type": "object"
+    },
+    "CliUsageCommand": {
+      "additionalProperties": false,
+      "description": "One command name over the report's range.",
+      "properties": {
+        "command": {
+          "description": "The command, e.g. apply, get or prompt.",
+          "title": "Command",
+          "type": "string"
+        },
+        "errors": {
+          "description": "The commands that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "users": {
+          "description": "The users who sent it.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command",
+        "requests",
+        "errors",
+        "users"
+      ],
+      "title": "CliUsageCommand",
+      "type": "object"
+    },
+    "CliUsageFailure": {
+      "additionalProperties": false,
+      "description": "The failed commands of one kind of resource, command and HTTP status.",
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "thing": {
+          "title": "Thing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thing",
+        "command",
+        "status",
+        "requests"
+      ],
+      "title": "CliUsageFailure",
+      "type": "object"
+    },
+    "CliUsageKind": {
+      "additionalProperties": false,
+      "description": "The commands about one kind of resource, e.g. LLMClient.",
+      "properties": {
+        "commands": {
+          "description": "Its commands, by name, the most first.",
+          "items": {
+            "$ref": "#/$defs/CliCommandCount"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "thing": {
+          "description": "The kind of resource, e.g. LLMClient, or Prompt for the cli's prompts.",
+          "title": "Thing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thing",
+        "requests",
+        "errors",
+        "commands"
+      ],
+      "title": "CliUsageKind",
+      "type": "object"
+    },
+    "CliUsagePeriod": {
+      "additionalProperties": false,
+      "description": "The commands of one day, week, month or year.",
+      "properties": {
+        "accounts": {
+          "default": 0,
+          "description": "The accounts of those users.",
+          "title": "Accounts",
+          "type": "integer"
+        },
+        "anonymous": {
+          "default": 0,
+          "description": "The commands that no user sent, e.g. example_manifest or version without a key.",
+          "title": "Anonymous",
+          "type": "integer"
+        },
+        "apiKeys": {
+          "default": 0,
+          "description": "The Smarter API keys that sent any of them.",
+          "title": "Apikeys",
+          "type": "integer"
+        },
+        "commands": {
+          "description": "The period's commands, by name, the most first.",
+          "items": {
+            "$ref": "#/$defs/CliCommandCount"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "end": {
+          "description": "The period's last day.",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The commands that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "newUsers": {
+          "description": "The users whose first command, as far back as the journal goes, was in this period.",
+          "title": "Newusers",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The commands.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "start": {
+          "description": "The period's first day.",
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "users": {
+          "default": 0,
+          "description": "The users who sent any of them.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "users",
+        "apiKeys",
+        "accounts",
+        "anonymous",
+        "start",
+        "end",
+        "newUsers",
+        "commands"
+      ],
+      "title": "CliUsagePeriod",
+      "type": "object"
+    },
+    "CliUsageQuery": {
+      "additionalProperties": false,
+      "description": "The report that a request asks for: its query string.",
+      "properties": {
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands of the API key with this key id, or 'none' for those without one.",
+          "title": "Apikey"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands of this name, e.g. apply.",
+          "title": "Command"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's last day. By default, today.",
+          "title": "End"
+        },
+        "granularity": {
+          "default": "day",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range's first day. By default, from the granularity.",
+          "title": "Start"
+        },
+        "thing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands about this kind, e.g. LLMClient.",
+          "title": "Thing"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the commands of the user with this profile id.",
+          "title": "User"
+        }
+      },
+      "title": "CliUsageQuery",
+      "type": "object"
+    },
+    "CliUsageReport": {
+      "additionalProperties": false,
+      "description": "The cli's usage report: its totals, one row per period, oldest first, and its breakdowns.\n\nEvery figure counts the journal's entries of the cli's commands, for as long as the journal keeps them, filtered\nby the query. The cli's ``prompt`` counts once, as ``Prompt`` ``prompt``; the LLMClient's own entry of it is\nin the LLMClient's reports. users, apiKeys, resources and failures list at most :data:`MAX_ROWS` rows, the most\nused first; accounts are a superuser's only.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/CliUsageAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "apiKey": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Apikey"
+        },
+        "apiKeys": {
+          "items": {
+            "$ref": "#/$defs/CliUsageApiKey"
+          },
+          "title": "Apikeys",
+          "type": "array"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Command"
+        },
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/CliUsageCommand"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "failures": {
+          "items": {
+            "$ref": "#/$defs/CliUsageFailure"
+          },
+          "title": "Failures",
+          "type": "array"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "title": "Granularity",
+          "type": "string"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/CliUsageKind"
+          },
+          "title": "Kinds",
+          "type": "array"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/CliUsagePeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/CliUsageResource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "all",
+            "account",
+            "own"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/CliUsageStatus"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "thing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Thing"
+        },
+        "totals": {
+          "$ref": "#/$defs/CliUsageTotals"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "User"
+        },
+        "users": {
+          "items": {
+            "$ref": "#/$defs/CliUsageUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "granularity",
+        "start",
+        "end",
+        "user",
+        "apiKey",
+        "command",
+        "thing",
+        "scope",
+        "totals",
+        "periods",
+        "commands",
+        "kinds",
+        "users",
+        "apiKeys",
+        "accounts",
+        "statuses",
+        "failures",
+        "resources"
+      ],
+      "title": "CliUsageReport",
+      "type": "object"
+    },
+    "CliUsageResource": {
+      "additionalProperties": false,
+      "description": "One resource that commands acted on, e.g. the LLMClient that an ``apply`` changed.",
+      "properties": {
+        "changes": {
+          "description": "Its apply, delete, deploy and undeploy commands.",
+          "title": "Changes",
+          "type": "integer"
+        },
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The resource's id, or null if it was deleted.",
+          "title": "Id"
+        },
+        "kind": {
+          "description": "The resource's kind, as its record locator names it, e.g. llmclient.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "lastUsedAt": {
+          "description": "When its last command was sent, in the range.",
+          "format": "date-time",
+          "title": "Lastusedat",
+          "type": "string"
+        },
+        "name": {
+          "description": "The resource's name, or empty if it was deleted.",
+          "title": "Name",
+          "type": "string"
+        },
+        "recordLocator": {
+          "description": "The resource's record locator, the history's resource filter.",
+          "title": "Recordlocator",
+          "type": "string"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "recordLocator",
+        "requests",
+        "errors",
+        "changes",
+        "lastUsedAt"
+      ],
+      "title": "CliUsageResource",
+      "type": "object"
+    },
+    "CliUsageStatus": {
+      "additionalProperties": false,
+      "description": "The failed commands of one HTTP status.",
+      "properties": {
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "requests"
+      ],
+      "title": "CliUsageStatus",
+      "type": "object"
+    },
+    "CliUsageTotals": {
+      "additionalProperties": false,
+      "description": "What a set of commands adds up to.",
+      "properties": {
+        "accounts": {
+          "default": 0,
+          "description": "The accounts of those users.",
+          "title": "Accounts",
+          "type": "integer"
+        },
+        "anonymous": {
+          "default": 0,
+          "description": "The commands that no user sent, e.g. example_manifest or version without a key.",
+          "title": "Anonymous",
+          "type": "integer"
+        },
+        "apiKeys": {
+          "default": 0,
+          "description": "The Smarter API keys that sent any of them.",
+          "title": "Apikeys",
+          "type": "integer"
+        },
+        "errors": {
+          "default": 0,
+          "description": "The commands that failed: a status of 400 or more.",
+          "title": "Errors",
+          "type": "integer"
+        },
+        "requests": {
+          "default": 0,
+          "description": "The commands.",
+          "title": "Requests",
+          "type": "integer"
+        },
+        "users": {
+          "default": 0,
+          "description": "The users who sent any of them.",
+          "title": "Users",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "errors",
+        "users",
+        "apiKeys",
+        "accounts",
+        "anonymous"
+      ],
+      "title": "CliUsageTotals",
+      "type": "object"
+    },
+    "CliUsageUser": {
+      "additionalProperties": false,
+      "description": "One user's commands over the report's range.",
+      "properties": {
+        "errors": {
+          "title": "Errors",
+          "type": "integer"
+        },
+        "firstUsedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the user sent their first command, as far back as the journal goes.",
+          "title": "Firstusedat"
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the user sent their last command, in the range.",
+          "title": "Lastusedat"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        },
+        "userProfileId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's profile id, or null for anonymous commands.",
+          "title": "Userprofileid"
+        },
+        "username": {
+          "description": "The user's username, or '(anonymous)'.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "userProfileId",
+        "username",
+        "requests",
+        "errors",
+        "firstUsedAt",
+        "lastUsedAt"
+      ],
+      "title": "CliUsageUser",
+      "type": "object"
+    }
+  },
+  "$id": "https://smarter.sh/schemas/cli-usage.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The requests and responses of the usage reports of the Smarter cli's commands. Generated from smarter.apps.api.web.cli.reports.contract; do not edit.",
+  "title": "Smarter cli usage api contract"
+}

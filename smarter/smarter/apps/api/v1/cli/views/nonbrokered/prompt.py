@@ -9,21 +9,34 @@ from cache_results import lazy_cache as cache
 from django.http import HttpRequest, JsonResponse
 from django.test import RequestFactory
 from django.views.decorators.csrf import csrf_exempt
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageParam,
+    ChatCompletionSystemMessageParam,
+    ChatCompletionUserMessageParam,
+)
+from pydantic import ValidationError
 from rest_framework.request import Request
 
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V1
+from smarter.apps.prompt.contract.models import (
+    PromptChatApiMessage,
+    PromptChatApiPromptRequest,
+    PromptChatApiToolDecision,
+)
 from smarter.apps.prompt.models import Prompt, PromptHistory
 from smarter.apps.prompt.views.detailviews import PromptConfigView
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.drf.token_authentication import AUTHENTICATED_TOKEN_ATTRIBUTE
+from smarter.lib.journal.context import journal_resource
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseKeys,
     SmarterJournalCliCommands,
@@ -34,6 +47,7 @@ from smarter.lib.journal.http import (
     SmarterJournaledJsonResponse,
 )
 from smarter.lib.manifest.enum import SAMMetadataKeys, SCLIResponseGet
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 from ..base import APIV1CLIViewError, CliBaseApiView
@@ -84,12 +98,35 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
             return None
         if self._prompt is None:
             self._prompt = self.data.get("prompt", None) if isinstance(self.data, dict) else None
+            if not self._prompt and self.confirmation is not None:
+                # an answer to a tool call that waits continues the paused prompt, which has its message.
+                self._prompt = ""
+                return self._prompt
             if not self._prompt:
                 raise APIV1CLIChatViewError(
                     f"Internal error. 'prompt' key is missing from the request body. self.data: {self.data}"
                 )
             logger.debug("found prompt: %s", self._prompt)
         return self._prompt
+
+    @property
+    def confirmation(self) -> Optional[PromptChatApiToolDecision]:
+        """
+        The answer to the MCP tool call that the session's last prompt paused for, from the request body, if any.
+
+        :returns: The decision, or None.
+        :raises APIV1CLIChatViewError: If the request's confirmation is not a decision.
+        """
+        value = self.data.get("confirmation") if isinstance(self.data, dict) else None
+        if value is None:
+            return None
+        try:
+            decision = PromptChatApiToolDecision.model_validate(value)
+        except ValidationError as e:
+            raise APIV1CLIChatViewError(
+                "The request's confirmation must have a toolCallId, and a decision of allow or deny."
+            ) from e
+        return decision
 
     @property
     def new_session(self) -> bool:
@@ -233,7 +270,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
     _chat: Optional[Prompt] = None
     _chat_config: SmarterDictType = {}
     _chat_history: Optional[PromptHistory] = None
-    _messages: Optional[list[dict[str, str]]] = None
+    _messages: Optional[list[ChatCompletionMessageParam]] = None
 
     @property
     def formatted_class_name(self) -> str:
@@ -278,7 +315,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         return self._chat_history
 
     @property
-    def messages(self) -> Optional[list[dict[str, str]]]:
+    def messages(self) -> Optional[list[ChatCompletionMessageParam]]:
         """The message list for the prompt."""
         if self._messages:
             return self._messages
@@ -295,14 +332,15 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                 else None
             )
             if messages:
-                messages.append({"role": "user", "content": self.prompt})
+                messages.append(user_message(self.prompt or ""))
+                self._messages = messages
             else:
                 # otherwise, create a new message list
                 self._messages = self.new_message_list_factory()
         logger.debug("value is set: %s", self._messages)
         return self._messages
 
-    def new_message_list_factory(self) -> list[dict[str, str]]:
+    def new_message_list_factory(self) -> list[ChatCompletionMessageParam]:
         """
         Start a new message list: the system role, a welcome message if configured, and the prompt.
 
@@ -314,16 +352,13 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         """
         logger.debug("called")
 
-        system_dict: Optional[SmarterDictType] = None
-        welcome_dict: Optional[SmarterDictType] = None
-        prompt_dict: Optional[SmarterDictType] = None
+        system_dict: Optional[ChatCompletionSystemMessageParam] = None
+        welcome_dict: Optional[ChatCompletionAssistantMessageParam] = None
+        prompt_dict: Optional[ChatCompletionUserMessageParam] = None
 
         default_system_role: str = self.chat_config.get("default_system_role", smarter_settings.llm_default_system_role)
         system_role: str = self.llmclient_config.get("default_system_role", default_system_role)
-        system_dict = {
-            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: system_role,
-        }
+        system_dict = system_message(system_role)
         welcome_message: Optional[str] = self.llmclient_config.get("app_welcome_message")
         example_prompts: Optional[list[str]] = self.llmclient_config.get("app_example_prompts")
         if example_prompts and welcome_message:
@@ -332,17 +367,11 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
             bullet_points = "\n".join(bullet_lines)
             bullet_points = "Following are some example prompts:\n\n" + bullet_points + "\n\n"
             intro = f"I'm {app_assistant}, how can I assist you today?"
-            welcome_dict = {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: f"{welcome_message}. {bullet_points}{intro}",
-            }
+            welcome_dict = assistant_message(f"{welcome_message}. {bullet_points}{intro}")
 
-        prompt_dict = {
-            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: self.prompt,
-        }
+        prompt_dict = user_message(self.prompt or "")
 
-        retval = [system_dict]
+        retval: list[ChatCompletionMessageParam] = [system_dict]
         if welcome_dict:
             retval.append(welcome_dict)
         retval.append(prompt_dict)
@@ -356,7 +385,13 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
         :returns: The session key and :attr:`messages`.
         """
-        retval = {SMARTER_CHAT_SESSION_KEY_NAME: self.session_key, "messages": self.messages}
+        messages = []
+        for message in self.messages or []:
+            messages.append(PromptChatApiMessage.model_validate(message))
+        request = PromptChatApiPromptRequest(
+            session_key=self.session_key, messages=messages, confirmation=self.confirmation
+        )
+        retval = request.model_dump(exclude_none=True)
         logger.debug("retval: %s", retval)
         return retval
 
@@ -380,6 +415,12 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         # Django's stubs don't allow: downstream code tests them for truthiness.
         new_request.user = self.request.user if self.request and self.request.user else None  # type: ignore[union-attr, assignment]
         new_request.session = self.request.session if self.request and hasattr(self.request, "session") else None  # type: ignore[union-attr, assignment]
+        # the Smarter API key that authenticated the cli's request, so that the LLMClient charges the prompt to it,
+        # and its budgets apply, as they do to a prompt sent to the LLMClient's own chat api.
+        django_request = getattr(self.request, "_request", self.request)
+        authenticated = getattr(django_request, AUTHENTICATED_TOKEN_ATTRIBUTE, None)
+        if authenticated is not None:
+            setattr(new_request, AUTHENTICATED_TOKEN_ATTRIBUTE, authenticated)
 
         return new_request
 
@@ -595,7 +636,8 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
         # validate the llmclient name, as this is the next most likely point of failure
         try:
-            if not LLMClient.objects.filter(name=name).with_read_permission_for(self.request.user).exists():  # type: ignore
+            llmclient = LLMClient.objects.filter(name=name).with_read_permission_for(self.request.user).first()  # type: ignore
+            if llmclient is None:
                 raise LLMClient.DoesNotExist()
         except LLMClient.DoesNotExist as e:
             return SmarterJournaledJsonErrorResponse(
@@ -608,16 +650,19 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                 description=f"{self.formatted_class_name}.post() LLMClient {name} not found for account {self.account}",
             )
 
-        # pylint: disable=W0718
-        try:
-            response = self.handler(request, name, *args, **kwargs)
-            return response
-        except Exception as e:
-            return SmarterJournaledJsonErrorResponse(
-                request=request,
-                e=e,
-                thing=SmarterJournalThings(SmarterJournalThings.PROMPT),
-                command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-                stack_trace=traceback.format_exc(),
-            )
+        # the cli's journal entries of the prompt name the LLMClient, for the cli's usage reports. The LLMClient's
+        # own entry of the prompt, which its reports count, is journaled by its chat api inside this one.
+        with journal_resource(llmclient.record_locator):
+            # pylint: disable=W0718
+            try:
+                response = self.handler(request, name, *args, **kwargs)
+                return response
+            except Exception as e:
+                return SmarterJournaledJsonErrorResponse(
+                    request=request,
+                    e=e,
+                    thing=SmarterJournalThings(SmarterJournalThings.PROMPT),
+                    command=SmarterJournalCliCommands(SmarterJournalCliCommands.PROMPT),
+                    status=HTTPStatus.INTERNAL_SERVER_ERROR,
+                    stack_trace=traceback.format_exc(),
+                )

@@ -34,6 +34,13 @@ from .base import InfrastructureService
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
 
+ORIGIN_LABEL = "origin"
+"""
+The label of the record that points at the load balancer when a CDN fronts a domain, e.g. ``origin.api.example.com``.
+
+smarter-infrastructure creates it, in the zone of each domain that CloudFront fronts (issue #1301).
+"""
+
 RESOURCE_TYPE_ZONE = "dns.zone"
 RESOURCE_TYPE_RECORD = "dns.record"
 
@@ -414,14 +421,37 @@ class DNSService(InfrastructureService):
             return None
         return self.get_record(zone.id, domain, "A")
 
+    def get_origin_a_record(self, domain: str) -> Optional[DNSRecord]:
+        """
+        Return the A record that points at the load balancer, to copy to a host that the load balancer serves.
+
+        The environment's own domains may point at a CDN instead: when smarter-infrastructure puts CloudFront in
+        front of the platform and api hosts (``edge_waf_enabled``, issue #1301), it keeps
+        ``origin.<domain>`` pointed at the load balancer, in each one's zone. A host that CloudFront doesn't serve, e.g. a
+        deployed LLMClient's, must copy that one. Without it, the domain's own A record is the load balancer's.
+
+        :param domain: The domain, e.g. ``api.example.com``.
+        :returns: The A record of ``origin.<domain>``, or else of the domain itself, or None if it has neither.
+        """
+        domain = normalize_name(self.resolve_domain(domain))
+        zone = self.get_zone(domain)
+        if zone is None:
+            return None
+        origin_name = f"{ORIGIN_LABEL}.{domain}"
+        origin_record = self.get_record(zone.id, origin_name, "A")
+        if origin_record is not None:
+            return origin_record
+        domain_record = self.get_record(zone.id, domain, "A")
+        return domain_record
+
     def create_domain_a_record(
         self, hostname: str, api_host_domain: str, zone_id: Optional[str] = None
     ) -> tuple[DNSRecord, bool]:
         """
-        Point a host at the same target as a parent domain, by copying the parent's A record.
+        Point a host at the load balancer of a parent domain, by copying the parent's origin A record.
 
         e.g. an LLMClient's host, ``example.3141-5926-5359.api.smarter.sh``, points at the load
-        balancer of ``api.smarter.sh``.
+        balancer of ``api.smarter.sh``. See :meth:`get_origin_a_record`.
 
         :param hostname: The host, e.g. ``example.3141-5926-5359.api.smarter.sh``.
         :param api_host_domain: The parent domain whose A record is copied, e.g. ``api.smarter.sh``.
@@ -435,7 +465,7 @@ class DNSService(InfrastructureService):
         if not zone_id:
             zone, _ = self.get_or_create_zone(api_host_domain)
             zone_id = zone.id
-        a_record = self.get_environment_a_record(api_host_domain)
+        a_record = self.get_origin_a_record(api_host_domain)
         if a_record is None:
             raise DNSZoneNotFoundError(f"{api_host_domain} has no A record to copy to {hostname}.")
         logger.debug(
@@ -454,4 +484,4 @@ class DNSService(InfrastructureService):
         )
 
 
-__all__ = ["DNSRecord", "DNSService", "DNSZone", "normalize_name"]
+__all__ = ["ORIGIN_LABEL", "DNSRecord", "DNSService", "DNSZone", "normalize_name"]

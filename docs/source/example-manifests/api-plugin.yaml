@@ -51,10 +51,10 @@ spec:
         required: false
         type: string
     testValues:
-      - name: username
-        value: admin
-      - name: limit
-        value: 1
+      - name: max_cost
+        value: "500.00"
+      - name: description
+        value: Python
     urlParams: null
   connection: stackademy_catalog_api
   prompt:

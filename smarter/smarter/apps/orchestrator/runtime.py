@@ -16,8 +16,8 @@ servers learn of.
     run.refresh_from_db()
     run.status, run.result
 
-It runs the ``sequential``, ``parallel``, ``supervisor`` and ``router`` strategies, and a ``summarizer`` harness
-after any of them. ``voting`` and ``debate`` are refused, by name.
+It runs the ``sequential``, ``parallel``, ``supervisor``, ``router`` and ``semantic_router`` strategies, and a
+``summarizer`` harness after any of them. ``voting`` and ``debate`` are refused, by name.
 
 A run sends a signal of :mod:`smarter.apps.orchestrator.signals` when it is queued, when it starts, after each step,
 and when it finishes. Their receivers log the run.
@@ -42,6 +42,7 @@ from smarter.apps.llmclient.prompting import (
     new_session,
     send_message,
 )
+from smarter.apps.orchestrator.const import STEP_USER_AGENT
 from smarter.apps.orchestrator.exceptions import SmarterOrchestratorException
 from smarter.apps.orchestrator.models import (
     OrchestrationRun,
@@ -51,6 +52,11 @@ from smarter.apps.orchestrator.models import (
 )
 from smarter.apps.orchestrator.models.orchestration_run import OrchestrationRunStatus
 from smarter.apps.orchestrator.models.orchestrator import OrchestrationStrategy
+from smarter.apps.orchestrator.semantic_router import (
+    SemanticRouterError,
+    choose_harness,
+    harness_routes,
+)
 from smarter.apps.orchestrator.signals import (
     orchestration_run_finished,
     orchestration_run_started,
@@ -69,14 +75,12 @@ SUPPORTED_STRATEGIES = (
     OrchestrationStrategy.PARALLEL,
     OrchestrationStrategy.SUPERVISOR,
     OrchestrationStrategy.ROUTER,
+    OrchestrationStrategy.SEMANTIC_ROUTER,
 )
 """The strategies that this version runs.
 
 The others are refused, by name.
 """
-
-STEP_USER_AGENT = "smarter-orchestrator"
-"""The user agent of a step's Prompt session, which no browser opened."""
 
 
 class OrchestrationRefusedError(SmarterOrchestratorException):
@@ -112,8 +116,9 @@ class RunPlan:
     """
     The harnesses of a run: those that answer, in order, the one that coordinates them, if any, and the summarizer.
 
-    In ``sequential`` and ``parallel``, every active harness but the summarizer answers. In ``supervisor``, the
-    first active planner coordinates, and in ``router``, the first active router; neither answers the objective.
+    In ``sequential`` and ``parallel``, every active harness but the summarizer answers, and in ``semantic_router``,
+    one of them does. In ``supervisor``, the first active planner coordinates, and in ``router``, the first active
+    router; neither answers the objective.
     """
 
     participants: list[OrchestratorHarness]
@@ -176,7 +181,7 @@ def check_may_run(orchestrator: Orchestrator, user: User) -> None:
     Refuse a run that may not start.
 
     That is an inactive Orchestrator, a strategy that can't run yet, no harness to answer, no planner for a
-    supervisor or router for a router, or a harness LLMClient that the user may not read. An Orchestrator must not
+    supervisor or router for a router, a semantic router whose routes can't choose, or a harness LLMClient that the user may not read. An Orchestrator must not
     become a way around an account's sharing, so the user who starts a run must be able to read every LLMClient that
     it calls (ADR-037).
 
@@ -188,7 +193,7 @@ def check_may_run(orchestrator: Orchestrator, user: User) -> None:
         raise OrchestrationRefusedError(f"The Orchestrator {orchestrator.name} is not active.")
     if orchestrator.strategy not in SUPPORTED_STRATEGIES:
         raise OrchestrationRefusedError(
-            f"The strategy '{orchestrator.strategy}' can't run yet: only sequential, parallel, supervisor and router can."
+            f"The strategy '{orchestrator.strategy}' can't run yet: only {', '.join(SUPPORTED_STRATEGIES)} can."
         )
     plan = plan_run(orchestrator)
     if not plan.participants:
@@ -198,6 +203,11 @@ def check_may_run(orchestrator: Orchestrator, user: User) -> None:
         raise OrchestrationRefusedError(
             f"The strategy '{orchestrator.strategy}' needs an active harness with the role {coordinator_role}."
         )
+    if orchestrator.strategy == OrchestrationStrategy.SEMANTIC_ROUTER:
+        try:
+            harness_routes(plan.participants)
+        except SemanticRouterError as e:
+            raise OrchestrationRefusedError(e.message) from e
     llmclient_ids = {harness.llmclient.pk for harness in plan.all()}
     readable = LLMClient.objects.filter(pk__in=llmclient_ids).with_read_permission_for(user)  # type: ignore[attr-defined]
     if readable.count() != len(llmclient_ids):
@@ -450,6 +460,23 @@ def run_router(context: RunContext) -> list[StepOutput]:
     return [answer]
 
 
+def run_semantic_router(context: RunContext) -> list[StepOutput]:
+    """
+    Run ``semantic_router``: the participant whose example prompts mean most nearly what the objective does answers it.
+
+    :param context: The run.
+    :returns: The chosen participant's output.
+    :raises OrchestrationStepError: If a budget forbids the choice, no participant matches, or the chosen one failed.
+    """
+    run = context.run
+    try:
+        chosen = choose_harness(run, context.plan.participants)
+    except (SemanticRouterError, SmarterBudgetExceededError) as e:
+        raise OrchestrationStepError(str(e.message)) from e
+    answer = context.required_step(chosen, step_message(run.objective, [], harness_instructions(chosen)))
+    return [answer]
+
+
 SUPERVISOR_PROTOCOL = (
     'Answer with only JSON. To ask an assistant something: {"next": "<the assistant\'s name>", "message": '
     '"<what to ask it>"}. When the objective is achieved: {"done": true, "result": "<the final answer>"}.'
@@ -505,6 +532,7 @@ STRATEGY_RUNNERS = {
     OrchestrationStrategy.SEQUENTIAL: run_fixed,
     OrchestrationStrategy.PARALLEL: run_fixed,
     OrchestrationStrategy.ROUTER: run_router,
+    OrchestrationStrategy.SEMANTIC_ROUTER: run_semantic_router,
     OrchestrationStrategy.SUPERVISOR: run_supervisor,
 }
 """The function that runs each strategy that this version runs."""

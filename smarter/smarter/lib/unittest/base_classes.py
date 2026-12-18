@@ -159,27 +159,12 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
         """
         Create a generic POST request for testing purposes.
 
-        The request's body is an empty JSON object. The sample chat body that this method builds
-        is not sent.
+        The request's body is an empty JSON object.
 
         :param url: The request's path.
         :returns: The request, from Django's :class:`~django.test.RequestFactory`.
         """
         factory = RequestFactory()
-        json_data: Union[SmarterDictType, bytes] = {
-            "session_key": "6f3bdd1981e0cac2de5fdc7afc2fb4e565826473a124153220e9f6bf49bca67b",
-            "messages": [
-                {"role": "system", "content": "You are a helpful assistant."},
-                {
-                    "role": "assistant",
-                    "content": "Welcome to Smarter!. Following are some example prompts: blah blah blah",
-                },
-                {"role": "smarter", "content": 'Tool call: function_calling_plugin_0002({"inquiry_type":"about"})'},
-                {"role": "user", "content": "Hello, World!"},
-            ],
-        }
-        json_data = json.dumps(json_data).encode("utf-8")
-
         headers: dict[str, str] = {}
         data: SmarterDictType = {}
 

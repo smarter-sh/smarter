@@ -312,7 +312,7 @@ nothing. Tests install fakes instead:
     configure_slack(None)
 
 Tests of code that uses ``infrastructure`` can also patch it where it is used, for example
-``patch("smarter.apps.llmclient.tasks.verify_custom_domain.infrastructure")``. Tests that must
+``patch("smarter.apps.customdomain.tasks.verify_custom_domain.infrastructure")``. Tests that must
 use real infrastructure are tagged ``infrastructure``, are skipped by default, and allow it
 explicitly, for example with ``AWSProvider(allow_in_tests=True)``.
 

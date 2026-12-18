@@ -91,11 +91,9 @@ UNDOCUMENTED_ROUTES: dict[str, str] = {
     PROXIES.path("{name}/{path}"): PROVIDER_PASSTHROUGH,
     LLMCLIENTS.path("{id}/prompt/config/"): f"A legacy alias of {LLMCLIENTS.path('{id}/config/')}, for pages that "
     "installed an older Smarter Chat.",
-    ACCOUNTS.path("batch-create-users/"): "Creates users from a CSV file in the web console. Clients apply User "
+    ACCOUNTS.path("batch-create-users/"): "Creates several users at once, for a superuser. Clients apply User "
     "manifests with the cli api.",
     HISTORY.path("smarter/{provider_name}/"): "The chat api of an LLM provider through Smarter, whose requests and "
-    "responses are the provider's, not Smarter's.",
-    HISTORY.path("passthrough/{provider_name}/"): "A passthrough to an LLM provider's api, whose requests and "
     "responses are the provider's, not Smarter's.",
     ORCHESTRATORS.path(f"{{id}}/{ORCHESTRATORS.name}/"): f"Running {ORCHESTRATORS.a} is not implemented yet: the "
     "route has no POST handler, and answers 405.",

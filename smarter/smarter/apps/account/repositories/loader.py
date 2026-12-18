@@ -17,6 +17,7 @@ A repository may also give its folders owners, in its ``owners.yaml``
 
 import copy
 import io
+import logging as std_logging
 import os
 import re
 import subprocess
@@ -207,6 +208,11 @@ class RepositoryLoader(SmarterCommand):
     verbose: bool = False
     skip_missing_references: bool = False
     commit: Optional[str] = None
+    client_error_log_level: int = std_logging.WARNING
+    """The level at which :meth:`apply` logs a manifest that failed by the client's error, e.g. a permission or.
+
+    validation error: one that the cli api answers with a 4xx. Any other failure is logged at ERROR.
+    """
     """The commit of the clone, from :meth:`head_commit`, or None if it is not known."""
     skipped: set[str]
     """The manifests, by file, that :meth:`apply` skipped, because they name a resource that doesn't exist."""
@@ -557,7 +563,7 @@ class RepositoryLoader(SmarterCommand):
                 )
         except SAMBrokerNotFoundError as exc:
             if not self.skip_missing_references:
-                logger.error("failed to apply %s: %s", filespec, exc)
+                self.log_failure(filespec, exc)
                 return f"{os.path.basename(filespec)}: {type(exc).__name__}: {exc}"
             # DEBUG, because the command's output below already says so, at the same moment.
             logger.debug("skipped %s: %s", filespec, exc)
@@ -572,11 +578,34 @@ class RepositoryLoader(SmarterCommand):
         # SystemExit: SmarterCommand.handle_completed_failure() exits when it is given an exception.
         # pylint: disable=broad-except
         except (Exception, SystemExit) as exc:
-            logger.error("failed to apply %s: %s", filespec, exc)
+            self.log_failure(filespec, exc)
             return f"{os.path.basename(filespec)}: {type(exc).__name__}: {exc}"
         if self.verbose:
             self.stdout.write(f"Applied {filespec}. {output.getvalue()}")
         return None
+
+    def log_failure(self, filespec: str, exc: BaseException) -> None:
+        """
+        Log a manifest that failed to apply, at a level that says whose error it was.
+
+        A failure that the cli api would answer with a 4xx, e.g. a permission, not-found or validation error, is the
+        manifest's or its user's error, which the platform handled: it is logged at
+        :attr:`client_error_log_level`. Anything else, e.g. an apply that answered 500, is the platform's, and is
+        logged at ERROR with the exception's class.
+
+        :param filespec: The manifest's path.
+        :param exc: The exception that the apply raised.
+        """
+        # imported here: the cli api's views import this app's models.
+        from smarter.apps.api.v1.cli.views.base import (  # pylint: disable=import-outside-toplevel
+            http_status_for_exception,
+        )
+
+        status = http_status_for_exception(exc)
+        if status < 500:
+            logger.log(self.client_error_log_level, "could not apply %s (%s): %s", filespec, status, exc)
+            return
+        logger.error("failed to apply %s: %s: %s", filespec, type(exc).__name__, exc)
 
     @staticmethod
     def is_staff_only(manifest: SmarterDictType) -> bool:

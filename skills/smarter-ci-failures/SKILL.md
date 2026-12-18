@@ -25,8 +25,9 @@ Use your scratchpad as the output dir. The script prints:
 
 It handles what goes wrong when you do this by hand:
 
-- **No gh login.** It reads `GH_TOKEN` or `GITHUB_TOKEN` from the repository's `.env`, without printing
-  it. Never ask the user to `gh auth login`.
+- **No gh login, or an old token in the shell.** When gh can't sign in, it reads `GH_TOKEN` or
+  `GITHUB_TOKEN` from the repository's `.env`, without printing it. A token that was replaced stays in the
+  environment of every program that started before, e.g. VS Code, until it restarts. Never ask the user to `gh auth login`.
 - **GitHub's api answers 502 or 503** (`failed to get jobs: HTTP 502`): every call is retried. A 502 is
   also why the user's own download failed: say so.
 - **`gh run view --log-failed` and `gh api .../logs` refuse to print a log with color codes** ("the
@@ -56,6 +57,14 @@ never the eight real names, so a ruleset that requires `python (shard 1 of 8)` l
 failed, is that: list main's rules with `gh api repos/smarter-sh/smarter/rules/branches/main`, and hand
 the user the command that removes the extra rule (`gh api -X DELETE repos/smarter-sh/smarter/rulesets/<id>`,
 when it is the ruleset's only rule). Never change a ruleset yourself.
+
+The **commitlint** workflow (`.github/workflows/commitlint.yml`, on pull requests) runs
+`npx commitlint --from <base sha> --to <head sha>` over every commit of the pull request, and
+comments the failures on it. Its failures are almost always commits made on GitHub, which skip the
+local hook: Copilot Autofix (`Potential fix for pull request finding '...'`), "Apply suggestions from
+code review", `Update <file>`. Reproduce it locally with the command in `smarter-git-commits`
+("Commits made on GitHub"), read what those commits changed, and write the commands that reword or
+fold them. Never run them.
 
 A shard's failure is either a test failure (`FAILED (failures=…, errors=…)`), or the platform failing
 to start before the tests ran (no `Ran N tests` line: read the shard's setup steps, e.g. migrations,

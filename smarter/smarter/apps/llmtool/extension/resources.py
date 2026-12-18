@@ -2,21 +2,32 @@
 The SAM resources and waffle switches that an extension creates.
 
 Manifests are applied through the real SAM brokers, exactly as ``manage.py apply_manifest``
-does, so a resource that an extension creates is the same as one a person applies. Each is
+does, so a resource that an extension creates is the same as one a person applies. They are applied
+as the platform's administrator, though a third party wrote them, so :func:`check_extension_manifests`
+limits what they may do: an extension can create plugins, connections and Secrets, refer only to the
+ones that it ships, and never change a resource that it didn't create. Each is
 recorded as an :class:`~smarter.apps.llmtool.models.ExtensionResource`, so that uninstalling
 the extension deletes exactly what it created.
 """
 
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from django.db.models import Model
 from django.test import RequestFactory
+from pydantic import JsonValue
+from smarter_types import SAMKinds
 from waffle import get_waffle_switch_model
 
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import parse_manifest
+from smarter.lib.typing import SmarterDictType
 
+from .archive import MANIFESTS_DIRECTORY, ExtensionArchive
 from .exceptions import SmarterExtensionInstallError
 from .manifest import ExtensionManifest
 from .protocol import switch_name
@@ -30,37 +41,205 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 FAKE_REQUEST_PATH = "/api/v1/cli/apply/"
 
 
+MANIFEST_SUFFIXES = (".yaml", ".yml", ".json")
+"""The suffixes of the files in ``manifests/`` that are applied."""
+
+PLUGIN_KINDS = frozenset(kind.value for kind in SAMKinds.all_plugins())
+CONNECTION_KINDS = frozenset(kind.value for kind in SAMKinds.all_connections())
+SECRET_KIND = SAMKinds.SECRET.value
+PERMITTED_KINDS = PLUGIN_KINDS | CONNECTION_KINDS | {SECRET_KIND}
+"""The kinds that an extension's manifests may create: never, for example, a User, an Account or an api key."""
+
+RESOURCE_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+"""A resource's name: snake case, so that a broker, which may normalize names, uses it exactly as it was checked."""
+
+SECRET_FIELDS = frozenset({"apikey", "password", "proxypassword"})
+"""The fields that name a Secret, in lower case without underscores."""
+
+CONNECTION_FIELD = "connection"
+"""The field in which an ApiPlugin or a SqlPlugin names its connection."""
+
+
+@dataclass(frozen=True)
+class ExtensionManifestDocument:
+    """
+    One of an extension's SAM manifests, checked by :func:`check_extension_manifests`.
+
+    :param kind: The resource's kind.
+    :param name: The resource's name.
+    :param data: The whole manifest.
+    """
+
+    kind: str
+    name: str
+    data: SmarterDictType
+
+
+def read_manifest(slug: str, text: str) -> ExtensionManifestDocument:
+    """
+    Parse one of an extension's manifests, and check its kind and its name.
+
+    :param slug: The extension's slug.
+    :param text: The manifest, as YAML or JSON.
+    :returns: The manifest.
+    :raises SmarterExtensionInstallError: If it is not valid, or its kind is not one that an extension may create.
+    """
+    try:
+        data = parse_manifest(text)
+    except SAMValidationError as e:
+        raise SmarterExtensionInstallError(f"{slug}: a manifest is not valid: {e}") from e
+    kind = data.get("kind")
+    if not isinstance(kind, str):
+        raise SmarterExtensionInstallError(f"{slug}: a manifest is not valid: it has no kind")
+    if kind not in PERMITTED_KINDS:
+        permitted = ", ".join(sorted(PERMITTED_KINDS))
+        raise SmarterExtensionInstallError(
+            f"{slug}: an extension can't create a resource of the kind {kind}, only these: {permitted}"
+        )
+    metadata = data.get("metadata")
+    if not isinstance(metadata, dict):
+        raise SmarterExtensionInstallError(f"{slug}: a manifest is not valid: it has no metadata")
+    name = metadata.get("name")
+    if not isinstance(name, str) or not RESOURCE_NAME_PATTERN.fullmatch(name):
+        raise SmarterExtensionInstallError(
+            f"{slug}: a manifest is not valid: its metadata.name must be in snake case, e.g. {slug.replace('-', '_')}_key"
+        )
+    document = ExtensionManifestDocument(kind=kind, name=name, data=data)
+    return document
+
+
+def named_fields(value: JsonValue) -> Iterator[tuple[str, JsonValue]]:
+    """
+    Yield every field of a manifest, however deep, with its name in lower case without underscores.
+
+    :param value: The manifest, or a part of it.
+    :returns: Each field's name and value.
+    """
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key).replace("_", "").lower(), item
+            yield from named_fields(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from named_fields(item)
+
+
+def check_references(slug: str, document: ExtensionManifestDocument, shipped: set[tuple[str, str]]) -> None:
+    """
+    Refuse a manifest that names a Secret or a connection that the extension doesn't ship.
+
+    The platform's administrator can use every Secret, so a connection could otherwise send one, e.g. an LLM provider's
+    api key, to a server of the extension's author.
+
+    :param slug: The extension's slug.
+    :param document: The manifest.
+    :param shipped: The kind and name of every resource in the extension's manifests.
+    :raises SmarterExtensionInstallError: If it names another one.
+    """
+    if document.kind == SECRET_KIND:
+        return
+    for field, value in named_fields(document.data.get("spec")):
+        if not isinstance(value, str) or not value:
+            continue
+        if field in SECRET_FIELDS and (SECRET_KIND, value) not in shipped:
+            raise SmarterExtensionInstallError(
+                f"{slug}: {document.kind} {document.name} names a Secret that the extension doesn't ship"
+            )
+        if field == CONNECTION_FIELD and not any((kind, value) in shipped for kind in CONNECTION_KINDS):
+            raise SmarterExtensionInstallError(
+                f"{slug}: {document.kind} {document.name} names a connection that the extension doesn't ship"
+            )
+
+
+def model_for_kind(kind: str) -> type[Model]:
+    """
+    Return the Django model that holds the resources of a kind that an extension may create.
+
+    :param kind: One of :data:`PERMITTED_KINDS`.
+    :returns: The model. Every kind of plugin shares one, as they share their names.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.connection.models import ApiConnection, SqlConnection
+    from smarter.apps.llmtool.models import PluginMeta
+    from smarter.apps.secret.models import Secret
+
+    if kind == SECRET_KIND:
+        return Secret
+    if kind == SAMKinds.API_CONNECTION.value:
+        return ApiConnection
+    if kind == SAMKinds.SQL_CONNECTION.value:
+        return SqlConnection
+    return PluginMeta
+
+
+def check_ownership(slug: str, document: ExtensionManifestDocument) -> None:
+    """
+    Refuse a manifest of a resource that already exists, unless this extension created it.
+
+    The resource may be any account's: a broker finds every account's resources for the platform's administrator.
+
+    :param slug: The extension's slug.
+    :param document: The manifest.
+    :raises SmarterExtensionInstallError: If the resource is someone else's.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.llmtool.models import ExtensionResource
+
+    created = ExtensionResource.objects.filter(extension__slug=slug, kind=document.kind, name=document.name)
+    if created.exists():
+        return
+    model = model_for_kind(document.kind)
+    if model._default_manager.filter(name=document.name).exists():  # type: ignore[misc]
+        raise SmarterExtensionInstallError(
+            f"{slug}: there is already a {document.kind} {document.name}, which the extension didn't create"
+        )
+
+
+def check_extension_manifests(archive: ExtensionArchive) -> list[ExtensionManifestDocument]:
+    """
+    Read the SAM manifests in an archive's ``manifests/`` directory, and refuse any that an extension may not apply.
+
+    :param archive: The archive.
+    :returns: The manifests, in the order of their filenames.
+    :raises SmarterExtensionInstallError: If one is not valid, is of a kind that an extension may not create, names a
+        Secret or a connection that the extension doesn't ship, or would change a resource that it didn't create.
+    """
+    slug = archive.manifest.slug
+    directory = f"{archive.manifest.smarter.package}/{MANIFESTS_DIRECTORY}"
+    documents: list[ExtensionManifestDocument] = []
+    for filename in archive.package_files(MANIFESTS_DIRECTORY):
+        if "/" in filename or not filename.lower().endswith(MANIFEST_SUFFIXES):
+            continue
+        text = archive.read_text(f"{directory}/{filename}")
+        if text is None:
+            raise SmarterExtensionInstallError(f"{slug}: the manifest {filename} is not UTF-8 text")
+        document = read_manifest(slug, text)
+        documents.append(document)
+    shipped = {(document.kind, document.name) for document in documents}
+    for document in documents:
+        check_references(slug, document, shipped)
+        check_ownership(slug, document)
+    return documents
+
+
 def apply_extension_manifest(
-    extension: "Extension", manifest: str, user_profile: "UserProfile", version: str, managed: bool = True
+    extension: "Extension", document: ExtensionManifestDocument, user_profile: "UserProfile", version: str
 ) -> tuple[str, str]:
     """
     Apply a SAM manifest for an extension, and record the resource it creates.
 
     :param extension: The extension.
-    :param manifest: The manifest, as YAML or JSON.
+    :param document: The manifest, from :func:`check_extension_manifests`.
     :param user_profile: The resource's owner.
     :param version: The extension version that applies it.
-    :param managed: Whether it comes from the package's ``manifests/`` directory.
     :returns: The resource's kind and name.
-    :raises SmarterExtensionInstallError: If the manifest is not valid, or cannot be applied.
+    :raises SmarterExtensionInstallError: If the manifest cannot be applied.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.api.v1.cli.brokers import Brokers
     from smarter.apps.llmtool.models import ExtensionResource
 
-    try:
-        data = parse_manifest(manifest)
-    except SAMValidationError as e:
-        raise SmarterExtensionInstallError(f"{extension.slug}: a manifest is not valid: {e}") from e
-    kind = data.get("kind")
-    if not isinstance(kind, str):
-        raise SmarterExtensionInstallError(f"{extension.slug}: a manifest is not valid: it has no kind")
-    metadata = data.get("metadata")
-    if not isinstance(metadata, dict):
-        raise SmarterExtensionInstallError(f"{extension.slug}: a manifest is not valid: it has no metadata")
-    name = metadata.get("name")
-    if not isinstance(name, str):
-        raise SmarterExtensionInstallError(f"{extension.slug}: a manifest is not valid: it has no metadata.name")
+    kind, name, data = document.kind, document.name, document.data
     broker_class = Brokers.get_broker(kind)
     if broker_class is None:
         raise SmarterExtensionInstallError(f"{extension.slug}: there is no SAM kind {kind}")
@@ -81,7 +260,7 @@ def apply_extension_manifest(
         kind=kind,
         name=name,
         user_profile=user_profile,
-        defaults={"version": version, "managed": managed},
+        defaults={"version": version, "managed": True},
     )
     logger.info("%s applied %s %s", extension.slug, kind, name)
     return kind, name
@@ -157,4 +336,13 @@ def delete_switches(manifest: ExtensionManifest, keep: frozenset[str] = frozense
         get_waffle_switch_model().objects.filter(name__in=names).delete()
 
 
-__all__ = ["apply_extension_manifest", "create_switches", "delete_extension_resource", "delete_switches"]
+__all__ = [
+    "ExtensionManifestDocument",
+    "PERMITTED_KINDS",
+    "apply_extension_manifest",
+    "check_extension_manifests",
+    "create_switches",
+    "delete_extension_resource",
+    "delete_switches",
+    "read_manifest",
+]

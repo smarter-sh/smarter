@@ -1,10 +1,8 @@
-:orphan:
-
 Quick Start Guide
 ===================================
 
 You'll be up and running on your desktop in about 10 minutes! This video follows every step below,
-from cloning the smarter-deploy repository and configuring its .env file to logging in to Smarter.
+from cloning the smarter-deploy repository to logging in to Smarter.
 
 .. raw:: html
 
@@ -14,6 +12,18 @@ from cloning the smarter-deploy repository and configuring its .env file to logg
 -------------------------------
 
 Check that your computer meets the :doc:`prerequisites <../prerequisites>`. If you haven't already, download and install `Docker Desktop <https://docs.docker.com/desktop/>`__. This will also install Docker Compose.
+
+.. warning::
+
+   **Installing on a cloud-hosted virtual server?** The steps are the same, but install Docker Engine, the
+   ``docker-compose`` command, ``git`` and ``make`` on the server instead of Docker Desktop. Smarter publishes the web
+   console on port 9357, over plain HTTP, and the database on port 3306, both with default passwords. Block both ports
+   from the internet in the cloud provider's firewall, e.g. the security group on AWS, before you start. Then reach the
+   web console through an SSH tunnel from your own computer, at http://localhost:9357:
+
+   .. code-block:: console
+
+      ssh -L 9357:localhost:9357 <user>@<server>
 
 2. Clone the Repository.
 -------------------------------
@@ -26,31 +36,37 @@ Open your terminal (command prompt) and run the following commands:
    cd smarter-deploy
 
 
-3. Prepare Your Environment File.
+3. Add Your API Key.
 -----------------------------------
 
-Smarter requires a .env file with your credentials and configuration. You can scaffold a template using the following command:
+Smarter needs an LLM provider's API key to answer prompts. OpenAI is the default provider, and most of the example
+resources use it. Create a key at `platform.openai.com <https://platform.openai.com/api-keys>`__, then run the
+following commands, with your own key in place of ``sk-...``:
 
 .. code-block:: console
 
-   make                # creates a .env file in the root of the repo
+   make                # creates a .env file, with a new encryption key, and the bootstrap-secrets folder
+   printf %s 'sk-...' > bootstrap-secrets/openai_api_key
 
 .. important::
 
-   Open the newly created .env file and add your credentials (API keys, passwords, etc.) as needed. The application will not run without this step.
-   Note that `.env` contains copious inline documentation that you can refer to for specific configuration and technical guidance.
+   The LLM providers' API keys are not ``.env`` variables, although the video above adds them there. Each one is a
+   file in the ``bootstrap-secrets`` folder, named after its :doc:`Smarter Secret <../../smarter-resources/smarter-secret>`,
+   such as ``openai_api_key`` or ``anthropic_api_key``. ``.env.example`` lists every name. To add or change a key after
+   the next step, write its file, then run this command while the platform is running:
 
-.. raw:: html
+   .. code-block:: console
 
-   <img src="https://cdn.smarter.sh/images/dot-env.png"
-        style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
-        alt="Smarter Login Screen"/>
+      docker exec smarter-api python manage.py initialize_platform
+
+Keep the ``.env`` file: its encryption key is what decrypts the API keys that Smarter stores. Its other settings are
+optional for running on your desktop, and are documented in the file itself.
 
 
 4. Initialize the Application.
 -------------------------------
 
-This step pulls the Docker containers, and seeds the platform with test data:
+This step pulls the Docker containers, stores your API keys as Smarter Secrets, and seeds the platform with test data:
 
 .. code-block:: console
 
@@ -82,7 +98,8 @@ If you see a login screen, your deployment is working!
 
 Go to http://localhost:9357/login/ and log in with:
 
-Username: admin@smarter.sh
+Username: admin@example.com (or admin@ your ``SMARTER_PLATFORM_ROOT_DOMAIN``, if you set one in ``.env``)
+
 Password: smarter
 
 .. attention::

@@ -30,7 +30,7 @@ installs, at which versions, and every control described here, in the code itsel
 - the image build, the `Dockerfile <https://github.com/smarter-sh/smarter/blob/main/Dockerfile>`__
   and `build.yml <https://github.com/smarter-sh/smarter/blob/main/.github/workflows/build.yml>`__;
 - the network policies, in smarter-infrastructure's
-  `network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__.
+  `network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__.
 
 What Smarter depends on
 -----------------------
@@ -106,9 +106,11 @@ What protects against it today
   one pins a release with a known vulnerability. It runs even when nothing in the lockfile changed,
   because new advisories are published against old releases. An advisory that doesn't reach Smarter,
   such as one in a part of a package that Smarter never imports, is ignored by its id in the
-  ``Makefile``, with the reason, until the package is upgraded past it.
-- **Image scanning.** Each environment's ECR repository scans every pushed image for known
-  vulnerabilities.
+  ``Makefile``, with the reason, until the package is upgraded past it. So, for a time, is one that
+  does reach Smarter but has no fixed release to upgrade to; its reason says so, and it is removed as
+  soon as a fix ships.
+- **Image scanning.** Every cluster pulls the release's one image from Docker Hub through its own
+  Amazon ECR pull-through cache, which scans each image it stores for known vulnerabilities.
 - **A signed Helm chart and a signed image.** Each release's chart and Docker image are signed with
   Cosign, with the same key, and each signature is recorded in Sigstore's public transparency log.
   Artifact Hub shows the chart's signature and the public key. See `Verifying a release`_.
@@ -147,7 +149,9 @@ the order of the work, and how far it has got.
 Outbound HTTPS is open to any address
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The application's pods may connect to any address on the internet on ports 443, 80, 587 and 3306.
+Unless smarter-infrastructure's ``close_direct_egress`` is ``true``, the application's pods may connect
+to any address on the internet on ports 443, 80, 587 and 3306. With it, they can only go through the
+egress proxy, which still allows any host while its action is ``report``.
 Most malicious packages send what they steal with an ordinary HTTPS request, so the network
 policies don't stop it. DNS lookups, which the pods need, are a second, slower way out.
 
@@ -169,9 +173,9 @@ endpoints.
   (``egressProxy.enabled``). It first reports every host that the pods contact, for a week, and then
   enforces its allowlist. DNS-aware network policies would do the same in the network, but Calico's
   open-source edition doesn't support them.
-- Close 80 and 3306 for every pod but that worker: they are needed only where API plugins on plain
-  HTTP and SQL plugins run. The SMTP port that Smarter doesn't use, 465, is already closed: SES is
-  reached on 587 only.
+- Close the direct way out, so that code can't ignore the proxy: ``close_direct_egress`` in
+  smarter-infrastructure removes ports 443, 80, 587 and 3306 from the application's pods. The tool
+  worker keeps the ports that tool calls need, and email goes through the proxy, with SES's HTTPS api.
 
 Each pod still holds its own credentials
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -179,10 +183,13 @@ Each pod still holds its own credentials
 The platform's credentials are split by workload, but a dependency compromised in a pod still reaches
 that pod's own: the app's include the database password and the Fernet key.
 
-This includes Extensions. An Extension's code is third-party Python. Without the tool worker, the app
-imports it into its own process at run time to answer a tool call, where it can read the app's
-credentials. The registry's signature says who published an Extension, not what its code does. Install
-only Extensions whose code you have read.
+Extensions are the exception. An Extension's code is third-party Python, so the Extension worker, which holds
+no credentials, imports it rather than the app, both to list its tools and to run them. A platform that
+doesn't run the worker refuses every Extension but the *Official* ones, which the Smarter team writes, and
+runs those in the app. The
+registry's signature says who published an Extension, not what its code does, and its tools see what the LLM
+sends them. Install only Extensions whose code you have read. See
+:doc:`../llm-providers-and-extensions/extensions`.
 
 **Plan:** run tool calls, Extensions included, in the tool worker above, which holds no credentials
 (``workerTools.enabled``; smarter-sh's own deploy does). With the egress proxy enforcing, what a

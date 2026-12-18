@@ -28,6 +28,8 @@ CONTROL_FLOW = {
     "JournalSourceNotReady": "a journal entry's source row isn't written yet, so the task waits and tries again.",
     "PromptCacheHit": "the provider's chat raises it to answer from the prompt cache instead of the LLM.",
     "_ErrorResult": "the tool-result cache raises it inside the cached function, so that an error isn't stored.",
+    "_UncachedVerdict": "the MCP definition screening raises it inside the cached function, so that a verdict a "
+    "Guardrail failed to reach isn't stored.",
     "_PromptResponseNotCached": "the prompt cache's lookup raises it on a miss, so that the miss isn't stored.",
 }
 """The exceptions that aren't errors, by name, and why: they keep a name that says what they mean."""

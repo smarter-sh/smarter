@@ -111,11 +111,11 @@ customer custom domain resources.
 
 example: https://sales.api.example.com/llm-client/ where
 
-- ``'api.example.com == llmclient.custom_domain'`` is a LLMClientCustomDomain
+- ``'api.example.com == llmclient.custom_domain'`` is a CustomDomain
   object
 - ``'sales'`` is a verified A record (ie a subdomain) in the AWS Hosted
   zone for the customer domain
-- ``LLMClientCustomDomain.is_verified == True``. An asynchronous task
+- ``CustomDomain.is_verified == True``. An asynchronous task
   verifies the domain NS records.
 - ``/llm-client/`` is the same URL endpoint used by default domains.
 
@@ -123,7 +123,7 @@ When using a custom domain,
 ``LLMClient.hostname == LLMClient.custom_domain`` once the following
 conditions are satisfied:
 
-- ``LLMClientCustomDomain.is_verified == True``. An asynchronous task
+- ``CustomDomain.is_verified == True``. An asynchronous task
   verifies the domain NS records.
 - ``LLMClient.deployed==True``. This is a customer-managed setting.
 

@@ -57,6 +57,7 @@ from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.models.utils import assign_changed_fields, tags_changed
 from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.journal.context import journal_resource
 from smarter.lib.journal.enum import (
     SmarterJournalApiResponseErrorKeys,
     SmarterJournalApiResponseKeys,
@@ -313,6 +314,8 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
     _created: bool = False
     _orm_meta_instance: Optional[MetaModelT] = None
     _orm_instance: Optional[ModelT] = None
+    _journal_resource_locator: str = ""
+    """The record locator of the resource that the broker acts on, kept once found: see :meth:`journal_resource_locator`."""
     _ready: bool = False
     _is_ready_abstract_broker: bool = False
     _dependencies: Optional[List[SAMDependency]] = None
@@ -2226,6 +2229,49 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         data = CliApiLogs(logs=logs).model_dump()
         return self.json_response_ok(command=command, data=data)
 
+    JOURNAL_RESOURCE_COMMANDS = (
+        SmarterJournalCliCommands.APPLY,
+        SmarterJournalCliCommands.DELETE,
+        SmarterJournalCliCommands.DEPLOY,
+        SmarterJournalCliCommands.DESCRIBE,
+        SmarterJournalCliCommands.LOGS,
+        SmarterJournalCliCommands.UNDEPLOY,
+    )
+    """The commands that act on one named resource, whose journal entries name it: see :meth:`journal_resource_locator`."""
+
+    def journal_resource_locator(self, command: Optional[SmarterJournalCliCommands]) -> str:
+        """
+        The record locator of the resource that a command acts on, for its journal entry's ``resource_locator``.
+
+        It is the broker's meta instance's, e.g. a plugin's ``PluginMeta``, else its ORM instance's, so that it is the
+        locator that the resource's charges, and its usage reports, use. It is kept once found, so that a ``delete``
+        that looked it up before deleting the resource still has it afterwards: the cli's delete view does.
+
+        :param command: The command.
+        :returns: The locator, or empty for a command that acts on no single resource (e.g. ``get`` or
+            ``example_manifest``), or a resource that doesn't exist (yet).
+        """
+        if command not in self.JOURNAL_RESOURCE_COMMANDS:
+            return ""
+        if self._journal_resource_locator:
+            return self._journal_resource_locator
+        instance = self._orm_meta_instance or self._orm_instance
+        if instance is None and self.name:
+            # pylint: disable=broad-exception-caught
+            try:
+                instance = self.orm_meta_instance or self.orm_instance
+            except Exception as e:
+                # the journal entry only loses its locator: the command's own response reports any error.
+                logger.debug("%s %s has no instance for its journal entry: %s", self.kind, self.name, e)
+                return ""
+        if instance is None or instance.pk is None:
+            return ""
+        record_locator = getattr(instance, "record_locator", "")
+        if not isinstance(record_locator, str):
+            return ""
+        self._journal_resource_locator = record_locator
+        return record_locator
+
     def json_response_ok(
         self, command: SmarterJournalCliCommands, data: Optional[SmarterDictType] = None, message: Optional[str] = None
     ) -> SmarterJournaledJsonResponse:
@@ -2266,9 +2312,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
                     e,
                 )
         retval = self._retval(data=data, message=message)
-        return SmarterJournaledJsonResponse(
-            request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.OK, safe=False
-        )
+        with journal_resource(self.journal_resource_locator(command)):
+            return SmarterJournaledJsonResponse(
+                request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.OK, safe=False
+            )
 
     def json_response_err_readonly(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
         """Return a common read-only response.
@@ -2282,9 +2329,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         error = self._error_without_exception(SAMBrokerReadOnlyError, message)
         retval = self._retval(error=error, message=message)
-        return SmarterJournaledJsonResponse(
-            request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.METHOD_NOT_ALLOWED
-        )
+        with journal_resource(self.journal_resource_locator(command)):
+            return SmarterJournaledJsonResponse(
+                request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.METHOD_NOT_ALLOWED
+            )
 
     def json_response_err_notimplemented(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
         """Return a common not implemented response.
@@ -2297,9 +2345,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         message = f"command not implemented for {self.kind} resources"
         error = self._error_without_exception(SAMBrokerNotImplementedError, message)
         retval = self._retval(error=error, message=message)
-        return SmarterJournaledJsonResponse(
-            request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.NOT_IMPLEMENTED
-        )
+        with journal_resource(self.journal_resource_locator(command)):
+            return SmarterJournaledJsonResponse(
+                request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.NOT_IMPLEMENTED
+            )
 
     def json_response_err_notready(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
         """Return a common not ready response.
@@ -2312,9 +2361,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         message = f"{self.kind} {self.name} not ready"
         error = self._error_without_exception(SAMBrokerNotReadyError, message)
         retval = self._retval(error=error, message=message)
-        return SmarterJournaledJsonResponse(
-            request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.BAD_REQUEST
-        )
+        with journal_resource(self.journal_resource_locator(command)):
+            return SmarterJournaledJsonResponse(
+                request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.BAD_REQUEST
+            )
 
     def json_response_err_notfound(
         self, command: SmarterJournalCliCommands, message: Optional[str] = None
@@ -2330,9 +2380,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         message = message or f"{self.kind} {self.name} not found"
         error = self._error_without_exception(SAMBrokerNotFoundError, message)
         retval = self._retval(error=error, message=message)
-        return SmarterJournaledJsonResponse(
-            request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.NOT_FOUND
-        )
+        with journal_resource(self.journal_resource_locator(command)):
+            return SmarterJournaledJsonResponse(
+                request=request, thing=self.thing, command=command, data=retval, status=HTTPStatus.NOT_FOUND
+            )
 
     def json_response_err(self, command: SmarterJournalCliCommands, e: Exception) -> SmarterJournaledJsonResponse:
         """
@@ -2345,14 +2396,15 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         request = self._request_or_raise(command)
         stack_trace = "".join(traceback.format_exception(type(e), e, e.__traceback__))
-        return SmarterJournaledJsonErrorResponse(
-            request=request,
-            thing=self.thing,
-            command=command,
-            e=e,
-            stack_trace=stack_trace,
-            status=HTTPStatus.INTERNAL_SERVER_ERROR,
-        )
+        with journal_resource(self.journal_resource_locator(command)):
+            return SmarterJournaledJsonErrorResponse(
+                request=request,
+                thing=self.thing,
+                command=command,
+                e=e,
+                stack_trace=stack_trace,
+                status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
 
     ###########################################################################
     # data transformation helpers

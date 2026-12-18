@@ -43,8 +43,10 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiPromptRequest,
     PromptChatApiPromptResponse,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import content_of
 from smarter.lib import json
 from smarter.lib.django.templatetags.smarter_react_contract import ReactAppAssets
+from smarter.lib.openai.messages import content_text, user_message
 from smarter.lib.unittest.narrowing import http_response
 
 MODULE = "smarter.apps.llmclient.views.endpoints"
@@ -343,23 +345,23 @@ class TestCurlCommand(TestAccountMixin):
         )
 
     def test_a_command_with_a_body_and_an_api_key(self):
-        body = PromptChatApiPromptRequest.model_validate(
-            {"messages": [{"role": "user", "content": EXAMPLE_PROMPT}]}
-        ).model_dump_json(exclude_none=True)
+        body = PromptChatApiPromptRequest.model_validate({"messages": [user_message(EXAMPLE_PROMPT)]}).model_dump_json(
+            exclude_none=True
+        )
         command = curl_command("https://example.com/prompt/", body=body, authenticated=True)
         args = shlex.split(command.replace("\\\n", ""))
         self.assertIn("Authorization: Token <YOUR-API-KEY>", args)
         sent = json.loads(args[args.index("-d") + 1])
-        self.assertEqual(sent, {"messages": [{"role": "user", "content": EXAMPLE_PROMPT}]})
+        self.assertEqual(sent, {"messages": [user_message(EXAMPLE_PROMPT)]})
         PromptChatApiPromptRequest.model_validate(sent)
 
     def test_a_body_with_a_single_quote(self):
-        body = PromptChatApiPromptRequest.model_validate(
-            {"messages": [{"role": "user", "content": "What's new?"}]}
-        ).model_dump_json(exclude_none=True)
+        body = PromptChatApiPromptRequest.model_validate({"messages": [user_message("What's new?")]}).model_dump_json(
+            exclude_none=True
+        )
         args = shlex.split(curl_command("https://example.com/prompt/", body=body).replace("\\\n", ""))
         sent = json.loads(args[args.index("-d") + 1])
-        self.assertEqual(sent["messages"][0]["content"], "What's new?")
+        self.assertEqual(content_text(content_of(sent["messages"][0])), "What's new?")
 
 
 class TestSnippets(TestAccountMixin):

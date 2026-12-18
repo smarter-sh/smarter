@@ -519,8 +519,8 @@ def aws_identity():
         "tagged with the environment; the init Job's writes the platform's own DNS records. The app's and the init "
         "Job's use the environment's bucket, the worker's only the data exports bucket. Celery Beat and the migrate "
         "Job have no role. The nightly backup runs as smarter-backup, whose role <namespace>-smarter-backup-irsa may only write "
-        "to backups/sql/ in the backup bucket. Two IAM users still have access keys: the deploy user, which the GitHub "
-        "Actions Deploy workflow uses to push the image to ECR and run helm in the environment's namespace, and the "
+        "to backups/sql/ in the backup bucket. Two IAM users still have access keys: the deploy user, which smarter-deploy's "
+        "GitHub Actions Deploy workflow uses to run helm in the environment's namespace, and the "
         "SMTP user, whose SES SMTP password the pods read from the Kubernetes Secret aws-ses-config to send email.",
     )
     cols = [(28, 230), (290, 210), (532, 250), (814, 408)]

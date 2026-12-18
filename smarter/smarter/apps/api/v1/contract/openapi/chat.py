@@ -156,8 +156,8 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
         description="The chat session's conversation, as the request body that Smarter sends to the LLM "
         "provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt "
         f"(or the {family.resource}'s, before its first prompt), and its system, user, assistant and tool messages, "
-        "without Smarter's own messages, fields, api url or key. It can be sent with curl, or to the Prompt "
-        f"Passthrough api. Only a user who may read the {family.resource} receives it, never a deployed "
+        "without Smarter's own messages, fields, api url or key. It can be sent with curl, or through an "
+        f"OpenAI-compatible Proxy. Only a user who may read the {family.resource} receives it, never a deployed "
         f"{family.resource}'s own host.",
         tags=[TAG_CHAT],
         parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER],

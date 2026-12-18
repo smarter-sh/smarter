@@ -75,7 +75,7 @@ The Cluster in Production
    * - Network policies
      - Calico, default-deny ingress for the database, Redis and the application, and egress
        limited to the database ports.
-     - `smarter-infrastructure: network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/kubernetes/network_policy.tf>`__
+     - `smarter-infrastructure: network_policy.tf <https://github.com/smarter-sh/smarter-infrastructure/blob/main/aws/terraform/smarter/network_policy.tf>`__
    * - Ingress and certificates
      - Traefik and cert-manager, installed as Helm releases.
      - `smarter-infrastructure: aws/terraform/kubernetes_ingress/ <https://github.com/smarter-sh/smarter-infrastructure/tree/main/aws/terraform/kubernetes_ingress>`__

@@ -3,10 +3,11 @@
 import os
 from typing import ClassVar, Optional
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 
 from smarter.apps.connection.manifest.models.sql_connection.const import MANIFEST_KIND
 from smarter.apps.connection.models import SqlConnection as SqlConnectionORM
+from smarter.apps.connection.tls import is_pem, pem_error
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.models import AbstractSAMSpecBase, SmarterBasePydanticModel
@@ -45,15 +46,15 @@ class Connection(SmarterBasePydanticModel):
     )
     sslCert: Optional[str] = Field(
         None,
-        description="The SSL certificate for the connection, if required.",
+        description="The client's SSL certificate, if the server requires one: PEM content, beginning with -----BEGIN, never a file path.",
     )
     sslKey: Optional[str] = Field(
         None,
-        description="The SSL key for the connection, if required.",
+        description="The client certificate's key: PEM content, beginning with -----BEGIN, never a file path.",
     )
     sslCa: Optional[str] = Field(
         None,
-        description="The Certificate Authority (CA) certificate for verifying the server.",
+        description="The Certificate Authority (CA) certificate that verifies the server: PEM content, beginning with -----BEGIN, never a file path. Without it, the server is verified against the system's CAs.",
     )
     proxyHost: Optional[str] = Field(
         None,
@@ -272,14 +273,20 @@ class Connection(SmarterBasePydanticModel):
         raise SAMValidationError(f"Invalid useSsl value: {v}. Must be a boolean.")
 
     @field_validator("sslCert", "sslKey", "sslCa")
-    def validate_ssl_fields(cls, v) -> Optional[str]:
+    def validate_ssl_fields(cls, v, info: ValidationInfo) -> Optional[str]:
         """
-        Accept ``sslCert``, ``sslKey`` and ``sslCa`` as is.
+        Validate that ``sslCert``, ``sslKey`` and ``sslCa`` are PEM content.
+
+        The platform never opens a file that a manifest names (#1195): see :mod:`smarter.apps.connection.tls`.
 
         :param v: The SSL certificate, key or CA, or None.
+        :param info: The field being validated.
         :returns: The value, unchanged.
+        :raises SAMValidationError: If it isn't PEM content, e.g. a file path.
         """
-        return v
+        if is_pem(v):
+            return v
+        raise SAMValidationError(pem_error(str(info.field_name)))
 
     @field_validator("sshKnownHosts")
     def validate_ssh_known_hosts(cls, v) -> Optional[str]:

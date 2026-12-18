@@ -13,6 +13,7 @@ from django.utils import timezone
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import UserProfile
 from smarter.apps.provider.const import (
+    BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES,
     BUILTIN_PROVIDER_API_KEY_SECRET_NAMES,
     GOOGLE_MAPS_API_KEY_SECRET_NAME,
     GOOGLE_SERVICE_ACCOUNT_SECRET_NAME,
@@ -107,15 +108,15 @@ class Command(SmarterCommand):
 
             service_account_json = {
             "type": "service_account",
-            "project_id": "smarter-sh",
-            "private_key_id": "65fc3e5bd38b1234567890676f6d6abcdefghijk",
+            "project_id": "my-project",
+            "private_key_id": "PRIVATE-KEY-ID",
             "private_key": "PRIVATE-KEY-DATA",
-            "client_email": "smarter-gemini-initializer@smarter-sh.iam.gserviceaccount.com",
-            "client_id": "104887368144732193269",
+            "client_email": "my-service-account@my-project.iam.gserviceaccount.com",
+            "client_id": "CLIENT-ID",
             "auth_uri": "https://accounts.google.com/o/oauth2/auth",
             "token_uri": "https://oauth2.googleapis.com/token",
             "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-            "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/smarter-gemini-initializer%40smarter-sh.iam.gserviceaccount.com",
+            "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/my-service-account%40my-project.iam.gserviceaccount.com",
             "universe_domain": "googleapis.com"
             }
 
@@ -496,6 +497,23 @@ class Command(SmarterCommand):
                 "https://developers.google.com/maps/documentation/geocoding/get-api-key",
             )
 
+    def initialize_admin_api_keys(self):
+        """
+        Report whether the admin API key Secrets of the built-in Providers whose billing Smarter reads exist.
+
+        A Provider's usage report compares its vendor's billing with what Smarter recorded only with its admin key.
+        """
+        where_to_get_one = {
+            "anthropic": "https://console.anthropic.com/settings/admin-keys",
+            "openai": "https://platform.openai.com/settings/organization/admin-keys",
+        }
+        for provider_name, secret_name in BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES.items():
+            secret, _ = self.admin_secret(secret_name)
+            if secret is not None:
+                continue
+            used_for = f"the {provider_name} Provider's billing, in its usage report"
+            self.missing_api_key(secret_name, used_for, where_to_get_one[provider_name])
+
     def initialize_metaai(self):
         """Initialize Meta AI provider and its models."""
         API_KEY_SECRET_NAME = BUILTIN_PROVIDER_API_KEY_SECRET_NAMES["metaai"]
@@ -660,20 +678,36 @@ class Command(SmarterCommand):
         self.missing_api_keys = []
         try:
             self.user_profile = smarter_cached_objects.smarter_admin_user_profile
-            self.initialize_anthropic()
-            self.initialize_cohere()
-            self.initialize_fireworks()
-            self.initialize_google_service_account()
-            self.initialize_googleai()
-            self.initialize_google_maps()
-            self.initialize_metaai()
-            self.initialize_mistral()
-            self.initialize_openai()
-            self.initialize_togetheria()
         # pylint: disable=broad-except
         except Exception as exc:
             self.handle_completed_failure(msg=f"initialize_providers: Error initializing providers: {exc}")
             return
+
+        steps = {
+            "anthropic": self.initialize_anthropic,
+            "cohere": self.initialize_cohere,
+            "fireworks": self.initialize_fireworks,
+            "google service account": self.initialize_google_service_account,
+            "googleai": self.initialize_googleai,
+            "google maps": self.initialize_google_maps,
+            "metaai": self.initialize_metaai,
+            "mistral": self.initialize_mistral,
+            "openai": self.initialize_openai,
+            "togetherai": self.initialize_togetheria,
+            "admin api keys": self.initialize_admin_api_keys,
+        }
+        failed = []
+        for name, initialize in steps.items():
+            try:
+                initialize()
+            # pylint: disable=broad-except
+            except Exception as exc:
+                # one vendor's bad key or unexpected response doesn't keep the others from being initialized.
+                logger.error("failed to initialize %s: %s", name, exc)
+                failed.append(name)
         self.log_missing_api_keys()
+        if failed:
+            self.handle_completed_failure(msg=f"initialize_providers: these were not initialized: {', '.join(failed)}")
+            return
 
         self.handle_completed_success()

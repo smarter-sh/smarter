@@ -1,7 +1,7 @@
 """Base class for prompt providers."""
 
 from functools import cached_property
-from typing import TYPE_CHECKING, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, List, Optional
 
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_message_tool_call import (
@@ -17,7 +17,6 @@ from smarter.apps.prompt.signals import (
 )
 from smarter.apps.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
 from smarter.apps.provider.models import Provider
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.utils import (
     get_request_body,
     parse_request,
@@ -33,10 +32,19 @@ from smarter.common.helpers.llm import get_date_time_string
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 
 from .internal_keys import _InternalKeys
 from .mixins import ChatDbMixin
+from .thread import (
+    SmarterThreadMessage,
+    content_of,
+    marked,
+    note_message,
+    role_of,
+)
 
 if TYPE_CHECKING:
     from smarter.apps.llmclient.models import LLMClient
@@ -100,7 +108,7 @@ def llmclient_example_prompts(llmclient: Optional["LLMClient"]) -> list[str]:
     return [prompt for prompt in example_prompts if isinstance(prompt, str)]
 
 
-def introduction_messages(llmclient: Optional["LLMClient"]) -> list[SmarterDictType]:
+def introduction_messages(llmclient: Optional["LLMClient"]) -> list[SmarterThreadMessage]:
     """
     Return the messages that start a new session's thread, before its first user message.
 
@@ -111,28 +119,18 @@ def introduction_messages(llmclient: Optional["LLMClient"]) -> list[SmarterDictT
     :param llmclient: The LLMClient, or None.
     :type llmclient: Optional[LLMClient]
     :returns: The messages.
-    :rtype: list[SmarterDictType]
+    :rtype: list[SmarterThreadMessage]
     """
     # default_system_role_enhanced already starts with the date/time string.
     default_system_role = get_date_time_string()
     if llmclient and llmclient.default_system_role:
         default_system_role = llmclient.default_system_role_enhanced
-    thread: list[SmarterDictType] = [
-        {
-            OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SYSTEM_MESSAGE_KEY,
-            OpenAIMessageKeys.MESSAGE_CONTENT_KEY: default_system_role,
-        }
-    ]
+    thread: list[SmarterThreadMessage] = [system_message(default_system_role)]
     welcome_message = llmclient_welcome_message(llmclient)
     example_prompts = example_prompts_message(llmclient_example_prompts(llmclient))
     for introduction in (welcome_message, example_prompts):
         if introduction:
-            thread.append(
-                {
-                    OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY,
-                    OpenAIMessageKeys.MESSAGE_CONTENT_KEY: introduction,
-                }
-            )
+            thread.append(assistant_message(introduction))
     return thread
 
 
@@ -210,7 +208,7 @@ class SmarterChatProviderBase(ChatDbMixin):
     _default_max_completion_tokens: Optional[int]
 
     _valid_chat_completion_models: Optional[list[str]]
-    _messages: Optional[List[Dict[str, str]]]
+    _messages: Optional[list[SmarterThreadMessage]]
 
     _base_url: Optional[str]
     _api_key: Optional[str]
@@ -466,7 +464,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         return retval
 
     @property
-    def messages(self) -> Optional[List[Dict[str, str]]]:
+    def messages(self) -> Optional[list[SmarterThreadMessage]]:
         """
         Get the list of messages in the prompt.
 
@@ -474,12 +472,12 @@ class SmarterChatProviderBase(ChatDbMixin):
         returns the internal _messages attribute.
 
         :returns: The list of messages.
-        :rtype: Optional[List[Dict[str, str]]]
+        :rtype: Optional[list[SmarterThreadMessage]]
         """
         return self._messages
 
     @messages.setter
-    def messages(self, value: List[Dict[str, str]]) -> None:
+    def messages(self, value: list[SmarterThreadMessage]) -> None:
         """
         Set the list of messages in the prompt.
 
@@ -487,7 +485,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         sets the internal _messages attribute.
 
         :param value: The list of messages to set.
-        :type value: List[Dict[str, str]]
+        :type value: list[SmarterThreadMessage]
 
         :returns: None
         :rtype: None
@@ -621,7 +619,9 @@ class SmarterChatProviderBase(ChatDbMixin):
         """
         return self._valid_chat_completion_models
 
-    def messages_set_is_new(self, messages: list[SmarterDictType], is_new: bool = False) -> list[SmarterDictType]:
+    def messages_set_is_new(
+        self, messages: list[SmarterThreadMessage], is_new: bool = False
+    ) -> list[SmarterThreadMessage]:
         """
         Set the is_new flag for all messages in the message thread.
 
@@ -632,16 +632,14 @@ class SmarterChatProviderBase(ChatDbMixin):
         are styled differently.
 
         :param messages: The list of messages to set the is_new flag for.
-        :type messages: list[SmarterDictType]
+        :type messages: list[SmarterThreadMessage]
         """
         retval = []
         for message in messages:
-            new_message = message.copy()
-            new_message[_InternalKeys.SMARTER_IS_NEW] = is_new
-            retval.append(new_message)
+            retval.append(marked(message, is_new))
         return retval
 
-    def get_message_thread(self, data: SmarterDictType) -> List[Dict[str, str]]:
+    def get_message_thread(self, data: SmarterDictType) -> list[SmarterThreadMessage]:
         """
         Initialize the message thread of a session that has no stored history.
 
@@ -667,7 +665,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         :param data: The incoming data containing the message thread.
         :type data: SmarterDictType
         :returns: The initialized message thread.
-        :rtype: List[Dict[str, str]]
+        :rtype: list[SmarterThreadMessage]
         """
         llmclient = self.prompt.llmclient if self.prompt else None
         request_body = get_request_body(data=data)
@@ -682,12 +680,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         welcome_message = llmclient_welcome_message(llmclient)
         example_prompts = llmclient_example_prompts(llmclient)
         thread = introduction_messages(llmclient)
-        thread.append(
-            {
-                OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.USER_MESSAGE_KEY,
-                OpenAIMessageKeys.MESSAGE_CONTENT_KEY: input_text,
-            }
-        )
+        thread.append(user_message(input_text))
         self.log_dropped_client_messages(
             client_message_thread=client_message_thread,
             system_role=getattr(llmclient, "default_system_role", None) if llmclient else None,
@@ -699,7 +692,7 @@ class SmarterChatProviderBase(ChatDbMixin):
 
     def log_dropped_client_messages(
         self,
-        client_message_thread: list[SmarterDictType],
+        client_message_thread: list[SmarterThreadMessage],
         system_role: Optional[str],
         welcome_message: str,
         example_prompts: list[str],
@@ -715,7 +708,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         logged, never their content.
 
         :param client_message_thread: The messages that the client sent.
-        :type client_message_thread: list[SmarterDictType]
+        :type client_message_thread: list[SmarterThreadMessage]
         :param system_role: The LLMClient's system role, without the date and time.
         :type system_role: Optional[str]
         :param welcome_message: The LLMClient's welcome message.
@@ -725,30 +718,26 @@ class SmarterChatProviderBase(ChatDbMixin):
         :returns: None
         :rtype: None
         """
-        role_key, content_key = OpenAIMessageKeys.MESSAGE_ROLE_KEY, OpenAIMessageKeys.MESSAGE_CONTENT_KEY
-        latest_user_index = max(
-            (
-                index
-                for index, message in enumerate(client_message_thread)
-                if message.get(role_key) == OpenAIMessageKeys.USER_MESSAGE_KEY
-            ),
-            default=-1,
-        )
+        latest_user_index = -1
+        for index, message in enumerate(client_message_thread):
+            if role_of(message) == OpenAIMessageKeys.USER_MESSAGE_KEY:
+                latest_user_index = index
         expected_system_roles = {
             role.strip() for role in (system_role, smarter_settings.llm_default_system_role) if role
         }
 
-        def is_expected(message: SmarterDictType) -> bool:
-            content = message.get(content_key)
-            text = content.strip() if isinstance(content, str) else None
-            if text is None:
+        def is_expected(message: SmarterThreadMessage) -> bool:
+            content = content_of(message)
+            if not isinstance(content, str):
                 return False
+            text = content.strip()
             if not text:
                 return True
-            if message.get(role_key) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
+            role = role_of(message)
+            if role == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
                 # Smarter Chat and the SDKs send the system role as is, the cli maybe with the date and time.
                 return any(text.endswith(role) for role in expected_system_roles)
-            if message.get(role_key) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
+            if role == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
                 # the example prompts' heading is translated by Smarter Chat, so look for the prompts.
                 return bool(welcome_message and welcome_message.strip() in text) or bool(
                     example_prompts and all(prompt in text for prompt in example_prompts)
@@ -758,7 +747,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         dropped = [message for index, message in enumerate(client_message_thread) if index != latest_user_index]
         unexpected = [message for message in dropped if not is_expected(message)]
         if unexpected:
-            roles = sorted({str(message.get(role_key)) for message in unexpected})
+            roles = sorted({str(role_of(message)) for message in unexpected})
             logger.warning(
                 "dropped %d of the client's messages that a new session does not accept, "
                 "with the roles %s, for prompt %s. The LLMClient's system role, and the client's latest user message, "
@@ -795,46 +784,39 @@ class SmarterChatProviderBase(ChatDbMixin):
             raise SmarterValueError(f"{self.formatted_class_name}: input_text must be a string")
         return input_text
 
-    def append_message(
-        self, role: str, content: Optional[Union[SmarterDictType, list, str]], message: Optional[SmarterDictType] = None
-    ) -> None:
+    def append_message(self, message: SmarterThreadMessage) -> None:
         """
-        Append a message to the internal message list.
+        Append a message to the thread, marked as added by the current prompt.
 
-        This method
-        validates the role and content before appending the message.
-
-        :param role: The role of the message (e.g., "user", "assistant", "system").
-        :type role: str
-
-        :param content: The content of the message. Can be a string, SmarterDictType, or list.
-        :type content: Optional[Union[SmarterDictType, list, str]]
-
-        :param message: An optional message dictionary to append. If provided,
-            it will be used instead of creating a new message.
-
-        :raises SmarterValueError: If the role is invalid or if both content and message are empty.
-
+        :param message: The message: an OpenAI message, e.g. a tool's result, or a note or error of Smarter's own.
+        :type message: SmarterThreadMessage
         :returns: None
         :rtype: None
         """
-        if role not in OpenAIMessageKeys.all_roles:
-            raise SmarterValueError(
-                f"Internal error. Invalid message role: {role} not found in list of valid {self.provider_name} message roles {OpenAIMessageKeys.all_roles}."
-            )
-        if not content and not message:
-            raise SmarterValueError(
-                f"{self.formatted_class_name}: content or message must be provided. Both cannot be empty."
-            )
-        message = message or {}
-        if not isinstance(message, dict):
-            raise SmarterValueError(f"{self.formatted_class_name}: message must be a dictionary")
-        new_message = message.copy()
-        new_message[OpenAIMessageKeys.MESSAGE_ROLE_KEY] = role
-        new_message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = content
-        new_message[_InternalKeys.SMARTER_IS_NEW] = True
         if isinstance(self.messages, list):
-            self.messages.append(new_message)
+            self.messages.append(marked(message, True))
+
+    def append_note(self, content: str) -> None:
+        """
+        Append a note about what Smarter did, which Smarter Chat displays, and which is never sent to an LLM.
+
+        :param content: The note.
+        :type content: str
+        :returns: None
+        :rtype: None
+        """
+        self.append_message(note_message(content))
+
+    def append_error(self, content: str) -> None:
+        """
+        Append an error, which Smarter Chat displays, and which is never sent to an LLM.
+
+        :param content: The error.
+        :type content: str
+        :returns: None
+        :rtype: None
+        """
+        self.append_message(note_message(content, role=OpenAIMessageKeys.SMARTER_ERROR_KEY))
 
     def append_message_plugin_selected(self, plugin: str) -> None:
         """
@@ -846,7 +828,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         :rtype: None
         """
         content = f"Smarter selected this plugin: {plugin}"
-        self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
+        self.append_note(content)
 
     def append_message_tool_called(
         self, tool_call: ChatCompletionMessageToolCallUnion, tool_name: Optional[str] = None
@@ -867,7 +849,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         name = tool_name or tool_call.function.name  # type: ignore
         content = f"{self.provider_name} called this tool: {name}({tool_call.function.arguments})"  # type: ignore
         content = content + f"\n\nTool call:\n--------------------\n{json.dumps(tool_call_to_json, indent=4)}"
-        self.append_message(role=OpenAIMessageKeys.SMARTER_MESSAGE_KEY, content=content)
+        self.append_note(content)
 
     def append_error_response(self, error_message: str) -> None:
         """
@@ -879,7 +861,7 @@ class SmarterChatProviderBase(ChatDbMixin):
         :rtype: None
         """
         content = f"LLM responded with the following error: {error_message}"
-        self.append_message(role=OpenAIMessageKeys.SMARTER_ERROR_KEY, content=content)
+        self.append_error(content)
 
     def _create_charge_by_type(self, resource_locators: list[str], charge_type: str, charge_user: bool = True) -> None:
         """

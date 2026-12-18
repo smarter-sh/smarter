@@ -4,6 +4,7 @@ Test :mod:`smarter.apps.provider.verification`: the checks that verify a Provide
 The openai client, the provider's connectivity test and the web page test are mocked, so no request leaves the test.
 """
 
+import logging
 import os
 from datetime import timedelta
 from types import SimpleNamespace
@@ -248,9 +249,38 @@ class TestProviderModelVerification(ProviderTestBase):
         self.assertFalse(model_checks.verify_model_code_interpreter(provider_model=self.model))
 
     def test_api_key(self):
-        """Test that the checks give the openai client the provider's api key."""
-        model_checks.verify_model_streaming(provider_model=self.model)
-        self.assertEqual(self.openai.api_key, API_KEY)
+        """Test that the checks point the openai client at the provider, with its api key, through the egress rule."""
+        with patch.object(model_checks, "configure_openai_module") as configure:
+            model_checks.verify_model_streaming(provider_model=self.model)
+        configure.assert_called_once_with(self.model.provider.base_url, API_KEY)
+
+    def test_a_checks_tokens_are_charged_to_the_provider(self):
+        """A check's chat completion is billed like any prompt's, so its tokens are charged to the Provider alone."""
+        response = completion("Hola")
+        response.usage = SimpleNamespace(prompt_tokens=12, completion_tokens=3, total_tokens=15)
+        self.openai.chat.completions.create.return_value = response
+        with patch.object(model_checks, "queue_create_charge") as charge:
+            self.assertTrue(model_checks.verify_model_translation(provider_model=self.model))
+        charge.assert_called_once_with(
+            self.provider.record_locator,
+            "completion",
+            12,
+            3,
+            15,
+            provider=self.provider.name,
+            model=self.model.name,
+        )
+        self.assertEqual(self.openai.chat.completions.create.call_args.kwargs["model"], self.model.name)
+
+    def test_a_response_without_token_counts_is_not_charged(self):
+        """A stream, or a response whose usage has no integer counts, is not charged."""
+        with patch.object(model_checks, "queue_create_charge") as charge:
+            model_checks.charge_verification(self.model, SimpleNamespace())
+            model_checks.charge_verification(self.model, SimpleNamespace(usage=None))
+            partial = SimpleNamespace(prompt_tokens=1, completion_tokens=None, total_tokens=1)
+            model_checks.charge_verification(self.model, SimpleNamespace(usage=partial))
+            self.assertTrue(model_checks.verify_model_text_input(provider_model=self.model))
+        charge.assert_not_called()
 
     def test_summarization(self):
         """Test that a summary of 10 words or less succeeds."""
@@ -331,12 +361,64 @@ class TestProviderModelVerification(ProviderTestBase):
                     self.assertEqual(ProviderModel.objects.get(pk=self.model.pk).is_active, is_active)
                     self.assertIn("inconclusive", "\n".join(logs.output))
 
+    def test_provider_text_is_not_logged(self):
+        """Test that neither the inconclusive WARNING nor a failed check's ERROR logs what the provider wrote, only its status, type and code (#1298)."""
+        request = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
+        address = "support@provider.example"
+        request_id = "f1e2d3c4-request-id"
+
+        def provider_error(cls: type[APIStatusError], status_code: int, body: dict) -> APIStatusError:
+            # the openai client's message is the whole body, and its body the body's "error".
+            message = f"Error code: {status_code} - {{'error': {body}, 'id': '{request_id}'}}"
+            return cls(message, response=httpx.Response(status_code, request=request), body=body)
+
+        rate_limited = provider_error(
+            RateLimitError,
+            429,
+            {"message": f"Trial key limited. Email us at {address}.", "type": "Too Many Requests", "code": 429},
+        )
+        retired = provider_error(
+            NotFoundError,
+            404,
+            {"message": f"Gone. Ask {address}.", "type": "not_found_error", "code": request_id + " " + address},
+        )
+        cases = [
+            (rate_limited, "WARNING", "429 RateLimitError (code=429)"),
+            (retired, "WARNING", "404 NotFoundError (type=not_found_error)"),
+        ]
+        for error, level, description in cases:
+            with self.subTest(error=type(error).__name__):
+                self.reset()
+                self.openai.chat.completions.create.side_effect = error
+                with self.assertLogs(model_checks.__name__, level) as logs:
+                    model_checks.verify_provider_model(self.model.id)
+                output = "\n".join(logs.output)
+                self.assertIn(description, output)
+                self.assertNotIn(address, output)
+                self.assertNotIn(request_id, output)
+                self.assertNotIn("Trial key", output)
+        self.assertEqual(
+            model_checks.describe_provider_error(APIConnectionError(request=request)), "APIConnectionError"
+        )
+        for value, expected in (
+            ("rate_limit", "rate_limit"),
+            (429, "429"),
+            (True, None),
+            ("two words", None),
+            (None, None),
+            ("x" * 65, None),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(model_checks.provider_error_token(value), expected)
+
     def test_model_errors(self):
         """Test that an error about the model, such as a retired model or one that cannot chat, deactivates it."""
         errors = [
             api_error(NotFoundError, 404, "models/gemini-2.5-flash is no longer available to new users."),
             api_error(BadRequestError, 400, "This model only supports Interactions API."),
             api_error(PermissionDeniedError, 403, "You do not have access to this model."),
+            # a listed image or video model, e.g. Meta's muse-video-2.0, can't chat (#1299).
+            api_error(BadRequestError, 400, "this model does not support chat completions or responses"),
         ]
         for error in errors:
             with self.subTest(error=str(error)):
@@ -346,16 +428,24 @@ class TestProviderModelVerification(ProviderTestBase):
                 # the failed check is logged where it failed, and the model's failure by the
                 # model_verification_failure receiver.
                 with (
-                    self.assertLogs(model_checks.__name__, "ERROR") as logs,
-                    self.assertLogs(provider_receivers.__name__, "ERROR") as receiver_logs,
+                    self.assertLogs(model_checks.__name__, "INFO") as logs,
+                    self.assertLogs(provider_receivers.__name__, "INFO") as receiver_logs,
                 ):
                     model_checks.verify_provider_model(self.model.id)
-                # a provider's http error is an expected answer: logged with its origin, without a traceback.
-                for log_record in logs.records:
+                # a provider's http error is an expected answer about the model, which is deactivated:
+                # a WARNING where the check failed, without a traceback, and no ERROR anywhere (#1299).
+                for log_record in logs.records + receiver_logs.records:
                     self.assertIsNone(log_record.exc_info)
-                output = "\n".join(logs.output)
-                self.assertIn("verify_model_text_input()", output)
-                self.assertIn("handle_model_verification_failure()", "\n".join(receiver_logs.output))
+                    self.assertLess(log_record.levelno, logging.ERROR)
+                failed_check = [record.getMessage() for record in logs.records if record.levelno == logging.WARNING]
+                self.assertTrue(any("verify_model_text_input()" in message for message in failed_check))
+                # set_model_verification is replaced by record(), which sends no signal, so the
+                # receiver logs only the model's own failure here.
+                receiver_levels = {record.levelno for record in receiver_logs.records}
+                self.assertEqual(receiver_levels, {logging.INFO})
+                receiver_output = "\n".join(receiver_logs.output)
+                self.assertIn("handle_model_verification_failure()", receiver_output)
+                self.assertIn("so it is deactivated", receiver_output)
                 self.assertFalse(ProviderModel.objects.get(pk=self.model.pk).is_active)
                 self.assertFalse(
                     ProviderModelVerification.objects.get(
@@ -426,6 +516,10 @@ class TestVerificationSignals(ProviderTestBase):
 
         model = ProviderModel.objects.create(provider=self.provider, name="test-signals-model")
         verification = get_model_verification_for_type(model, ProviderModelVerificationTypes.TOOLS)
-        set_model_verification(provider_model_verification=verification, is_successful=False)
+        with self.assertLogs(provider_receivers.__name__, "WARNING") as logs:
+            set_model_verification(provider_model_verification=verification, is_successful=False)
+        # a failed check is the provider's answer about the model, not an error (#1299).
+        self.assertEqual([record.levelno for record in logs.records], [logging.WARNING])
+        self.assertIn("with verification: tools", logs.output[0])
         set_model_verification(provider_model_verification=verification, is_successful=True)
         self.assertTrue(ProviderModelVerification.objects.get(pk=verification.pk).is_successful)

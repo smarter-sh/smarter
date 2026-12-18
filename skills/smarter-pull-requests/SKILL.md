@@ -45,7 +45,28 @@ git status -sb                                         # is the local branch ahe
 git log --oneline origin/main..origin/alpha            # the commits
 git log --format='### %h %s%n%n%b' origin/main..origin/alpha   # their full messages
 git diff --stat origin/main...origin/alpha | tail -1   # files, additions, deletions
+# commitlint, as the commitlint workflow runs it on the pull request: every commit, base to head
+npx --yes -p @commitlint/cli -p @commitlint/config-conventional -p @commitlint/config-angular \
+  -p @commitlint/format commitlint --from origin/main --to origin/alpha
 ```
+
+Run commitlint before you open the pull request, and again whenever commits are added to it on
+GitHub (Copilot Autofix, "Commit suggestion", the web editor). Those skip the local hook and come
+with messages such as `Potential fix for pull request finding '...'`, which fail the pull request's
+commitlint check. If one fails, say so before opening the pull request, and write the commands that
+fix it, as `smarter-git-commits` ("Commits made on GitHub") describes. Describe an Autofix commit
+in the description like any other, from what its diff does.
+
+The commitlint workflow is live, whatever its header comment says: that still calls it a scaffold
+that passes without checking anything, but its steps are un-commented. A commit that fails the local
+command turns the pull request's commitlint check red. That doesn't block the merge unless main's
+rules require the check, which `gh api repos/smarter-sh/smarter/rules/branches/main` lists (only
+`python-report` on 2026-12-13). Tell the user both things, and let them choose between ignoring it and
+rewriting `alpha`.
+
+For a pull request into `alpha`, check its commits before it is merged
+(`gh pr checks <n> --repo smarter-sh/smarter`): a bad header is easy to reword on a feature branch,
+and fails every later `alpha` pull request that contains it.
 
 Leave out `chore(release): ...` commits (semantic-release's) and merge commits, but read a merge
 commit's pull request for the issue it fixed. Read every commit's body: the description is built

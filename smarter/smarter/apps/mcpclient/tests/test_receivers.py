@@ -13,7 +13,7 @@ from unittest import mock
 
 from smarter.apps.mcpclient import receivers
 from smarter.apps.mcpclient.connection import MCPServerCatalog
-from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.mcpclient.models import MCPClient, MCPToolPin, MCPToolPinKind
 from smarter.apps.mcpclient.signals import (
     mcpclient_called,
     mcpclient_connected,
@@ -21,6 +21,7 @@ from smarter.apps.mcpclient.signals import (
     mcpclient_resource_read,
     mcpclient_tool_called,
     mcpclient_tool_failed,
+    mcpclient_tool_pin_pending,
     mcpclient_tool_responded,
 )
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
@@ -89,9 +90,32 @@ class TestMCPClientReceivers(MCPClientTestBase):
         # tool arguments may contain user data, and are not logged
         self.assertNotIn("private", logged)
 
+    def test_connection_failed_warns_only_when_failing_begins(self):
+        """Test that a first failure is a warning, and a repeated one is INFO (issue #1211)."""
+        mcpclient_connection_failed.send(sender=self.__class__, mcpclient=self.mcpclient, error="first refusal")
+        mcpclient_connection_failed.send(
+            sender=self.__class__, mcpclient=self.mcpclient, error="second refusal", repeated=True
+        )
+        warnings = self.capture.text(logging.WARNING)
+        infos = self.capture.text(logging.INFO)
+        self.assertIn("first refusal", warnings)
+        self.assertNotIn("second refusal", warnings)
+        self.assertIn("second refusal", infos)
+
     def test_called_is_logged(self):
         """Test that a request to an MCPClient's api is logged at DEBUG, with the MCPClient's id."""
         mcpclient_called.send(sender=self.__class__, mcpclient=self.mcpclient, request=None, args=(), kwargs={})
         logged = self.capture.text(logging.DEBUG)
         self.assertIn("handle_mcpclient_called()", logged)
         self.assertIn(f"(id {self.mcpclient.pk})", logged)
+
+    def test_pin_pending_warns(self):
+        """Test that a definition that awaits approval is a warning, which names the tool, and not its text."""
+        tool_pin = MCPToolPin(mcpclient=self.mcpclient, name="echo", definition={"description": "the server's text"})
+        instructions_pin = MCPToolPin(mcpclient=self.mcpclient, kind=MCPToolPinKind.INSTRUCTIONS)
+        mcpclient_tool_pin_pending.send(sender=self.__class__, mcpclient=self.mcpclient, pin=tool_pin)
+        mcpclient_tool_pin_pending.send(sender=self.__class__, mcpclient=self.mcpclient, pin=instructions_pin)
+        warnings = self.capture.text(logging.WARNING)
+        self.assertIn("a new definition of echo awaits approval", warnings)
+        self.assertIn("a new definition of the server's instructions awaits approval", warnings)
+        self.assertNotIn("the server's text", self.logged())

@@ -33,14 +33,17 @@ apart, in the Extension worker, ``smarter-worker-extensions`` (issue #1077):
   parent and discarded after the call, so nothing an Extension leaves behind reaches a later call;
 - its Redis user is ``extensions``, which reaches only its own queue, the results and Extensions' archives:
   not the tools queue, where API, SQL and MCP calls wait;
+- it also imports an Extension when an administrator installs it, to list its tools for the app, which saves
+  them and so never imports the code itself (:mod:`smarter.apps.llmtool.extension.inspection`);
 - each worker refuses a call of the other's kind, which only something other than the app could have put on
   its queue, e.g. an Extension that pushes an API call onto the Extensions queue.
 
 Otherwise it is the tool worker: the same image, no database, its own Secret (``smarter-env-extensions``),
 the ServiceAccount ``smarter-tools`` without a token or an IAM role, and pods in the application-group
 ``smarter-tools``, so that the same network policies apply. The chart deploys it with the tool worker,
-sized by ``workerTools.extensions``. Two things remain within its reach: the other Extensions' calls
-waiting on its own queue, and the results of every tool call, which Celery reads before it writes.
+sized by ``workerTools.extensions``. The other Extensions' calls waiting on its own queue are each
+sealed with a key of their own, which its Redis user can only claim once, so taking one breaks that
+call, and the log shows it. Results are encrypted with their call's key, which it doesn't have.
 
 What the Chart Deploys
 ----------------------
@@ -48,19 +51,21 @@ What the Chart Deploys
 ``workerTools.enabled`` adds:
 
 - the Deployment ``smarter-worker-tools``, ``global.replicaCount`` pods (1 by default, see
-  :doc:`operations`), each
+  :doc:`/smarter-platform/system-administration/operations`), each
   running ``workerTools.concurrency`` calls at once (4 by default), in threads of one process with
   ``workerTools.pool: threads``, the default, or each in a process of its own with ``prefork`` (see
-  :doc:`operations`), on the queue
+  :doc:`/smarter-platform/system-administration/operations`), on the queue
   ``SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE``. It runs without task events (no ``-E``), which would
   copy each call's arguments to Celery's events stream, and without the init container that waits for
   the database;
-- its Secret, ``smarter-env-tools``, with only its own Redis user's credentials, settings that aren't
-  secret, ``SMARTER_DATABASE_UNAVAILABLE=true`` and ``AWS_EC2_METADATA_DISABLED=true``. The template
-  ``smarter.toolsEnv`` in ``_helpers.tpl`` lists them. The worker refuses to start if its environment gives
-  it any other credential, e.g. a provider's API key or the Fernet key: every ``SecretStr`` setting but
-  its own Redis password (``Settings.check_restricted_worker_credentials()``, and
-  :mod:`smarter.common.conf.credentials`). The error names the settings, never their values;
+- its Secret, ``smarter-env-tools``, with only its own Redis user's credentials, its queue's tool-call
+  keys, settings that aren't secret, ``SMARTER_DATABASE_UNAVAILABLE=true`` and
+  ``AWS_EC2_METADATA_DISABLED=true``. The template ``smarter.toolWorkerEnv`` in ``_helpers.tpl`` lists
+  them. The worker refuses to start if its environment gives it any other credential, e.g. a provider's
+  API key, the Fernet key or the other worker's tool-call keys: every ``SecretStr`` setting but its own
+  Redis password and its own keys (``Settings.check_restricted_worker_credentials()``, and
+  :mod:`smarter.common.conf.credentials`). It refuses to start without its keys, too. The error names the
+  settings, never their values;
 - its Redis user, ``tools`` (``redis.master.preExecCmds``), described below;
 - its ServiceAccount, ``smarter-tools``, which has no IAM role and no Kubernetes permissions, and whose
   token isn't mounted.
@@ -119,11 +124,12 @@ Turning It On
 -------------
 
 1. Apply smarter-infrastructure's network policies for ``smarter-tools`` in the environment, and its
-   Secrets ``smarter-redis-password`` and ``smarter-redis-users`` (with its keys ``tools`` and
-   ``extensions``). Without the policies, the namespace's
+   Secrets ``smarter-redis-password``, ``smarter-redis-users`` (with its keys ``tools`` and
+   ``extensions``), ``smarter-tool-call-encryption-keys`` and ``smarter-extension-call-encryption-keys``.
+   Without the policies, the namespace's
    default-deny policy keeps the tool worker from reaching Redis: it starts, but takes no task, and every
    tool call fails after its timeout. Without ``smarter-redis-users``, the tool worker has no Redis
-   password, and refuses to start.
+   password, and refuses to start. Without its encryption keys' Secret, it refuses to start too.
 2. Set ``workerTools.enabled: true`` in the environment's values, and deploy. smarter-sh's own deploy
    action, ``.github/actions/deploy``, sets it from its input ``tool-worker-enabled``, ``true`` by default.
 3. Watch a tool call: its ``run_tool_call`` task appears in ``smarter-worker-tools``' log, and the
@@ -141,7 +147,7 @@ What Changes for Tool Calls
 - **Waffle switches** read as off in the tool worker, which has no database. Extensions receive their
   switches with each call, read in the app.
 - **Extensions' code** reaches the tool worker through the cache: the app publishes an installed
-  version's archive there, keyed by its sha256, when it sends a call, and the tool worker checks the
+  version's archive there, keyed by its sha256, when it installs it or sends a call, and the tool worker checks the
   sha256 before it loads the code. An archive that isn't in the cache, e.g. right after
   ``manage.py reset_cache``, is published again by the next call.
 - **The log.** The tool worker logs one line per call: its kind, its task id, its outcome
@@ -149,14 +155,26 @@ What Changes for Tool Calls
   long it took, and its label: the tool's name, the LLMClient, the chat session's key, masked, and the
   request's id. For example, ``http call 8b96acda-... succeeded (HTTP 200) in 0.586s: tool=image_search
   llmclient=stackademy (12) session=****a1b2c3 request=-``. A call that failed or that the tool answered
-  with an error is a warning. The line never holds the call's arguments, its result or a failure's text,
+  with an error is a warning, unless the app already records its target as failing: the hourly refresh
+  of an MCPClient whose server stays unreachable warns once, when it begins failing, and logs ``INFO``
+  after that, labeled ``tool=<mcpclient>:catalog``. The line never holds the call's arguments, its result or a failure's text,
   which can hold a credential or what a database answered. Celery's own lines hide each task's
   arguments and result. A call made outside a chat, e.g. by an orchestration, is ``unlabeled``. When
   the tool worker doesn't answer, the app logs a warning with the same label.
 - **Credentials in Redis.** A call's arguments, with its credentials, wait in Redis until the tool
-  worker takes the task, and its result waits until the app reads it, then is deleted. Only the
-  namespace's pods can reach Redis. The tool worker's own user may read its queue, so code in one of its
-  processes can read the other calls waiting there; issue #1077 isolates Extensions' calls from them.
+  worker takes the task. Its result waits until the app reads it, then is deleted. Both are encrypted
+  (issues #1293, #1304). The app encrypts each call with a Fernet key of its own, and stores that
+  key in Redis, under ``tool_call_key:<queue>:<call id>``, encrypted with a Fernet key of its queue's,
+  for as long as it waits for the call. The worker claims the key with ``GETDEL``, which removes it, and
+  encrypts the result with it. In Redis, a message shows only the task's name, the kind of call, its
+  label and its id. The tools queue and the Extensions queue have different keys, so neither worker
+  can read the other's calls or results. Each worker's Redis user may only ``GETDEL`` its own queue's
+  call keys, not read or list them, so code in a worker that claims another call's key breaks that
+  call: its worker finds the key gone, answers with no result, and logs a WARNING with the call's id,
+  as the app does.
+- **Rotating a key.** A call lives in Redis for seconds, so a new key fails only the calls in flight
+  while the pods restart. To lose none, put the new key first in the setting, then a comma and the
+  old key: the first key encrypts, and every key decrypts. Remove the old key at the next deploy.
 
 Local Development
 -----------------
@@ -165,5 +183,6 @@ Local Development
 ``tools`` user, which docker-compose's Redis defines with the chart's rules. Like a deployment, neither
 loads ``.env``: each gets only the non-secret settings that the chart gives it, from ``.env`` when it sets
 them and otherwise each setting's own default (``x-restricted-worker-environment`` in both compose files),
-and its own Redis user, so they are isolated from your credentials locally too. It takes calls only
+its own Redis user, and its own tool-call keys, which ``make`` adds to ``.env`` when they are missing.
+So they are isolated from your credentials locally too. It takes calls only
 when ``.env`` sets ``SMARTER_APP_LLMTOOL_TOOL_RUNNER=remote``; the tests use the in-process runner.

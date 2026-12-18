@@ -1,5 +1,53 @@
 {
   "$defs": {
+    "AccountDetail": {
+      "additionalProperties": false,
+      "description": "The response of ``GET`` and ``POST /api/web/account/account-editor/``: an account, as the Account page shows it.",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/NewAccount",
+          "description": "The account's values. Its shareScope is 'unchanged' for a choice that the user couldn't make themselves."
+        },
+        "canAddUsers": {
+          "description": "Whether the user administers the account's users.",
+          "title": "Canaddusers",
+          "type": "boolean"
+        },
+        "lockedFields": {
+          "description": "The fields that the user may not change, by their camelCase names.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Lockedfields",
+          "type": "array"
+        },
+        "note": {
+          "description": "Why the user may change little or nothing of the account, in the session's language, or empty.",
+          "title": "Note",
+          "type": "string"
+        },
+        "parentLabel": {
+          "description": "What to show for a parent that the user may not know of, whose number is empty, or empty.",
+          "title": "Parentlabel",
+          "type": "string"
+        },
+        "shareScopeLabel": {
+          "description": "What to call the choice 'unchanged', in the session's language, or empty.",
+          "title": "Sharescopelabel",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "lockedFields",
+        "parentLabel",
+        "shareScopeLabel",
+        "note",
+        "canAddUsers"
+      ],
+      "title": "AccountDetail",
+      "type": "object"
+    },
     "AccountErrors": {
       "additionalProperties": false,
       "description": "A request that was refused, with why.",
@@ -58,6 +106,100 @@
         "email"
       ],
       "title": "ActivationResendRequest",
+      "type": "object"
+    },
+    "AdministeredAccount": {
+      "additionalProperties": false,
+      "description": "An account that the user may add users to, and put a new account under.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account's number, e.g. 1234-5678-9012.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "ancestors": {
+          "description": "The accounts above it that the user may know of, nearest first, without the Smarter account. An account under it may share with any of them.",
+          "items": {
+            "$ref": "#/$defs/NewUserAccount"
+          },
+          "title": "Ancestors",
+          "type": "array"
+        },
+        "name": {
+          "description": "The account's company name.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "name",
+        "ancestors"
+      ],
+      "title": "AdministeredAccount",
+      "type": "object"
+    },
+    "AdministeredAccounts": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/administered-accounts/``: the accounts that match what the user typed.",
+      "properties": {
+        "accounts": {
+          "description": "The accounts, by name, at most 20.",
+          "items": {
+            "$ref": "#/$defs/AdministeredAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accounts"
+      ],
+      "title": "AdministeredAccounts",
+      "type": "object"
+    },
+    "ChangeUserAccountRequest": {
+      "additionalProperties": false,
+      "description": "The body of ``POST /api/web/account/user-accounts/``, which answers with a UserDetail.",
+      "properties": {
+        "accountNumber": {
+          "description": "The number of the account to add them to, or remove them from.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "action": {
+          "description": "Whether to add or remove them.",
+          "enum": [
+            "add",
+            "remove"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "deleteOwned": {
+          "description": "Whether to delete what the user owns in the account. Without it, removing one who owns something is refused.",
+          "title": "Deleteowned",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The user's id.",
+          "title": "Id",
+          "type": "integer"
+        },
+        "shownAccountNumber": {
+          "description": "The number of the account whose settings the page shows, for the response, or empty.",
+          "title": "Shownaccountnumber",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "accountNumber",
+        "action",
+        "deleteOwned",
+        "shownAccountNumber"
+      ],
+      "title": "ChangeUserAccountRequest",
       "type": "object"
     },
     "ConsoleAccount": {
@@ -265,6 +407,11 @@
           "title": "Connection",
           "type": "boolean"
         },
+        "customdomain": {
+          "description": "Whether the Custom Domains pages exist.",
+          "title": "Customdomain",
+          "type": "boolean"
+        },
         "didYouKnow": {
           "description": "Whether the header shows a Did you know? tip.",
           "title": "Didyouknow",
@@ -276,7 +423,7 @@
           "type": "boolean"
         },
         "llmclient": {
-          "description": "Whether the LLMClients and Custom Domains pages exist.",
+          "description": "Whether the LLMClients pages exist.",
           "title": "Llmclient",
           "type": "boolean"
         },
@@ -306,7 +453,7 @@
           "type": "boolean"
         },
         "passthrough": {
-          "description": "Whether the Prompt Passthrough page exists.",
+          "description": "Whether the Prompt Passthrough page exists: it is the Proxy app's, so it follows its flag.",
           "title": "Passthrough",
           "type": "boolean"
         },
@@ -353,6 +500,7 @@
       },
       "required": [
         "connection",
+        "customdomain",
         "guardrail",
         "llmclient",
         "llmhost",
@@ -579,6 +727,18 @@
       "additionalProperties": false,
       "description": "The urls of the sidebar's links, reversed by the backend.\n\nA link that the platform or the user doesn't have is null, and the sidebar leaves it out.",
       "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Account page, for a staff user or a superuser.",
+          "title": "Account"
+        },
         "admin": {
           "anyOf": [
             {
@@ -599,6 +759,11 @@
         "budgets": {
           "description": "The Budgets list.",
           "title": "Budgets",
+          "type": "string"
+        },
+        "cliActivity": {
+          "description": "The CLI Activity page: the cli's usage reports and history.",
+          "title": "Cliactivity",
           "type": "string"
         },
         "connections": {
@@ -622,7 +787,7 @@
               "type": "null"
             }
           ],
-          "description": "The Custom Domains list, while LLMClients are enabled.",
+          "description": "The Custom Domains list, while Custom Domains are enabled.",
           "title": "Customdomains"
         },
         "dashboard": {
@@ -789,6 +954,11 @@
           "description": "The Proxies list, while proxies are enabled.",
           "title": "Proxies"
         },
+        "reports": {
+          "description": "The Reports page: the usage reports of every kind of resource, and the cli's, in one place.",
+          "title": "Reports",
+          "type": "string"
+        },
         "secrets": {
           "anyOf": [
             {
@@ -812,6 +982,18 @@
           ],
           "description": "The Terminal, for a superuser, while it is enabled.",
           "title": "Terminal"
+        },
+        "users": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Users page, for a staff user or a superuser.",
+          "title": "Users"
         },
         "vectorsearches": {
           "anyOf": [
@@ -855,6 +1037,8 @@
         "workbench",
         "orchestrators",
         "apiKeys",
+        "cliActivity",
+        "reports",
         "customDomains",
         "extensions",
         "plugins",
@@ -869,6 +1053,8 @@
         "openapi",
         "jsonSchemas",
         "infrastructureResources",
+        "account",
+        "users",
         "admin"
       ],
       "title": "ConsoleSidebar",
@@ -994,6 +1180,448 @@
       "title": "ConsoleWelcome",
       "type": "object"
     },
+    "ExistingUser": {
+      "additionalProperties": false,
+      "description": "A user's values, as the Users page's form has them.\n\nThe last three are about the user's place in one account.",
+      "properties": {
+        "email": {
+          "description": "The email address.",
+          "title": "Email",
+          "type": "string"
+        },
+        "firstName": {
+          "description": "The first name.",
+          "title": "Firstname",
+          "type": "string"
+        },
+        "isAccountAdmin": {
+          "description": "Whether the user administers the account, and only this one.",
+          "title": "Isaccountadmin",
+          "type": "boolean"
+        },
+        "isActive": {
+          "description": "Whether the user can sign in.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isTest": {
+          "description": "Whether the user is for tests: they get no emails, and the platform's unit tests delete them.",
+          "title": "Istest",
+          "type": "boolean"
+        },
+        "language": {
+          "description": "The language of the emails that the account sends them, e.g. en.",
+          "title": "Language",
+          "type": "string"
+        },
+        "lastName": {
+          "description": "The last name.",
+          "title": "Lastname",
+          "type": "string"
+        },
+        "password": {
+          "description": "A new password, or empty to keep the user's own. Always empty in a response.",
+          "title": "Password",
+          "type": "string"
+        },
+        "role": {
+          "description": "What the user may do.",
+          "enum": [
+            "user",
+            "staff",
+            "superuser"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "username": {
+          "description": "The username, which never changes.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "email",
+        "firstName",
+        "lastName",
+        "password",
+        "role",
+        "isActive",
+        "language",
+        "isAccountAdmin",
+        "isTest"
+      ],
+      "title": "ExistingUser",
+      "type": "object"
+    },
+    "FindUsersRequest": {
+      "additionalProperties": false,
+      "description": "The body of ``POST /api/web/account/find-users/``.\n\nA POST, so that names and addresses stay out of urls.",
+      "properties": {
+        "text": {
+          "description": "Part of a name, a username or an email address, or several, e.g. ada love.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "FindUsersRequest",
+      "type": "object"
+    },
+    "FoundUser": {
+      "additionalProperties": false,
+      "description": "A user that the Users page suggests.",
+      "properties": {
+        "email": {
+          "description": "The email address, or empty.",
+          "title": "Email",
+          "type": "string"
+        },
+        "id": {
+          "description": "The user's id.",
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "description": "The first and last name, or empty.",
+          "title": "Name",
+          "type": "string"
+        },
+        "username": {
+          "description": "The username.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "email",
+        "name"
+      ],
+      "title": "FoundUser",
+      "type": "object"
+    },
+    "FoundUsers": {
+      "additionalProperties": false,
+      "description": "The response of ``POST /api/web/account/find-users/``: the users that match what the user typed.",
+      "properties": {
+        "users": {
+          "description": "The users, by name, at most 20.",
+          "items": {
+            "$ref": "#/$defs/FoundUser"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "users"
+      ],
+      "title": "FoundUsers",
+      "type": "object"
+    },
+    "LeavingAccount": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/user-accounts/``: what removing a user from an account would do.",
+      "properties": {
+        "owned": {
+          "description": "What the user owns in the account, which is deleted with their place in it.",
+          "items": {
+            "$ref": "#/$defs/OwnedResourceCount"
+          },
+          "title": "Owned",
+          "type": "array"
+        },
+        "refusal": {
+          "description": "Why the user can't be removed from the account, in the session's language, or empty.",
+          "title": "Refusal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "refusal",
+        "owned"
+      ],
+      "title": "LeavingAccount",
+      "type": "object"
+    },
+    "NewAccount": {
+      "additionalProperties": false,
+      "description": "An account to create, as a row of the Add New Account page has it.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account number, e.g. 1234-5678-9012, or empty for a random one.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "address1": {
+          "description": "The address's first line, or empty.",
+          "title": "Address1",
+          "type": "string"
+        },
+        "address2": {
+          "description": "The address's second line, or empty.",
+          "title": "Address2",
+          "type": "string"
+        },
+        "city": {
+          "description": "The city, or empty.",
+          "title": "City",
+          "type": "string"
+        },
+        "companyName": {
+          "description": "The account's company name, e.g. a class's or a department's.",
+          "title": "Companyname",
+          "type": "string"
+        },
+        "country": {
+          "description": "The ISO 3166 country code, e.g. US, or empty.",
+          "title": "Country",
+          "type": "string"
+        },
+        "currency": {
+          "description": "The ISO 4217 currency code, e.g. USD, or empty.",
+          "title": "Currency",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active. An inactive one's Providers answer no prompts.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "language": {
+          "description": "The BCP 47 language tag, e.g. en-US, or empty.",
+          "title": "Language",
+          "type": "string"
+        },
+        "parent": {
+          "description": "The number of the account above it in its organization. Only a superuser may leave it empty, for a top-level account, directly under the Smarter account.",
+          "title": "Parent",
+          "type": "string"
+        },
+        "phoneNumber": {
+          "description": "The phone number, or empty.",
+          "title": "Phonenumber",
+          "type": "string"
+        },
+        "postalCode": {
+          "description": "The postal code, or empty.",
+          "title": "Postalcode",
+          "type": "string"
+        },
+        "shareScope": {
+          "description": "Whose whole subtree may read its resources: self, the number of one of its ancestors, or empty to share nothing.",
+          "title": "Sharescope",
+          "type": "string"
+        },
+        "state": {
+          "description": "The state or region, or empty.",
+          "title": "State",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "The IANA time zone, e.g. America/New_York, or empty.",
+          "title": "Timezone",
+          "type": "string"
+        },
+        "useSharedResources": {
+          "description": "Whether it, and every account under it, may use what accounts outside its own subtree share. The Smarter account's resources are always shared.",
+          "title": "Usesharedresources",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "companyName",
+        "accountNumber",
+        "parent",
+        "shareScope",
+        "useSharedResources",
+        "isActive",
+        "country",
+        "language",
+        "timezone",
+        "currency",
+        "phoneNumber",
+        "address1",
+        "address2",
+        "city",
+        "state",
+        "postalCode"
+      ],
+      "title": "NewAccount",
+      "type": "object"
+    },
+    "NewAccountDefaults": {
+      "additionalProperties": false,
+      "description": "What a new account has until the user chooses otherwise: the platform's regional settings.",
+      "properties": {
+        "country": {
+          "description": "The ISO 3166 country code.",
+          "title": "Country",
+          "type": "string"
+        },
+        "currency": {
+          "description": "The ISO 4217 currency code.",
+          "title": "Currency",
+          "type": "string"
+        },
+        "language": {
+          "description": "The BCP 47 language tag.",
+          "title": "Language",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "The IANA time zone.",
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "country",
+        "language",
+        "timezone",
+        "currency"
+      ],
+      "title": "NewAccountDefaults",
+      "type": "object"
+    },
+    "NewAccountResult": {
+      "additionalProperties": false,
+      "description": "What creating an account did, or would do.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account's number, or empty until a random one is chosen.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "message": {
+          "description": "Why the account was refused, in the session's language, or empty.",
+          "title": "Message",
+          "type": "string"
+        },
+        "status": {
+          "description": "Of a check: new, for an account that can be created. Of a creation: created. Or refused.",
+          "enum": [
+            "new",
+            "created",
+            "refused"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "message",
+        "accountNumber"
+      ],
+      "title": "NewAccountResult",
+      "type": "object"
+    },
+    "NewAccountsOptions": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/new-accounts/``: the choices on the Add New Account page.",
+      "properties": {
+        "countries": {
+          "description": "The ISO 3166 two-letter country codes.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Countries",
+          "type": "array"
+        },
+        "currencies": {
+          "description": "The ISO 4217 currency codes.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Currencies",
+          "type": "array"
+        },
+        "defaults": {
+          "$ref": "#/$defs/NewAccountDefaults",
+          "description": "The regional settings to start with."
+        },
+        "everyone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NewUserAccount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Smarter account, for a superuser, who may share an account with the whole platform, or null."
+        },
+        "timezones": {
+          "description": "The IANA time zones.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Timezones",
+          "type": "array"
+        }
+      },
+      "required": [
+        "everyone",
+        "defaults",
+        "countries",
+        "timezones",
+        "currencies"
+      ],
+      "title": "NewAccountsOptions",
+      "type": "object"
+    },
+    "NewAccountsRequest": {
+      "additionalProperties": false,
+      "description": "The body of ``POST /api/web/account/new-accounts/``.",
+      "properties": {
+        "accounts": {
+          "description": "The accounts to create.",
+          "items": {
+            "$ref": "#/$defs/NewAccount"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Accounts",
+          "type": "array"
+        },
+        "dryRun": {
+          "description": "Whether to only check the accounts, and save nothing.",
+          "title": "Dryrun",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dryRun",
+        "accounts"
+      ],
+      "title": "NewAccountsRequest",
+      "type": "object"
+    },
+    "NewAccountsResponse": {
+      "additionalProperties": false,
+      "description": "The response of ``POST /api/web/account/new-accounts/``.",
+      "properties": {
+        "results": {
+          "description": "Each account's result, in the request's order.",
+          "items": {
+            "$ref": "#/$defs/NewAccountResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "NewAccountsResponse",
+      "type": "object"
+    },
     "NewPasswordRequest": {
       "additionalProperties": false,
       "description": "The body of ``POST /api/web/account/password-reset/<uidb64>/<token>/``.",
@@ -1016,6 +1644,253 @@
       "title": "NewPasswordRequest",
       "type": "object"
     },
+    "NewUser": {
+      "additionalProperties": false,
+      "description": "A user to add to an account, as a row of the Add New User page has them.",
+      "properties": {
+        "email": {
+          "description": "The email address.",
+          "title": "Email",
+          "type": "string"
+        },
+        "firstName": {
+          "description": "The first name.",
+          "title": "Firstname",
+          "type": "string"
+        },
+        "isAccountAdmin": {
+          "description": "Whether the user administers this account, and only this one. Staff and superusers always do.",
+          "title": "Isaccountadmin",
+          "type": "boolean"
+        },
+        "isTest": {
+          "description": "Whether the user is for tests: they get no emails, and the platform's unit tests delete them.",
+          "title": "Istest",
+          "type": "boolean"
+        },
+        "lastName": {
+          "description": "The last name.",
+          "title": "Lastname",
+          "type": "string"
+        },
+        "password": {
+          "description": "The password, or empty: the user then chooses one with Forgot Password.",
+          "title": "Password",
+          "type": "string"
+        },
+        "role": {
+          "description": "What the user may do. Only a superuser may add a superuser.",
+          "enum": [
+            "user",
+            "staff",
+            "superuser"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "sendPasswordEmail": {
+          "description": "Whether to email the user their password, entered or random, if they are new.",
+          "title": "Sendpasswordemail",
+          "type": "boolean"
+        },
+        "username": {
+          "description": "The username.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "email",
+        "firstName",
+        "lastName",
+        "password",
+        "role",
+        "isAccountAdmin",
+        "isTest",
+        "sendPasswordEmail"
+      ],
+      "title": "NewUser",
+      "type": "object"
+    },
+    "NewUserAccount": {
+      "additionalProperties": false,
+      "description": "An account that the user may add users to.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account's number, e.g. 1234-5678-9012.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "name": {
+          "description": "The account's company name.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "name"
+      ],
+      "title": "NewUserAccount",
+      "type": "object"
+    },
+    "NewUserResult": {
+      "additionalProperties": false,
+      "description": "What adding a user did, or would do.",
+      "properties": {
+        "message": {
+          "description": "Why the user was refused, in the session's language, or empty.",
+          "title": "Message",
+          "type": "string"
+        },
+        "status": {
+          "description": "Of a check: new, for a user who will be created, or existing, for one who exists and will join the account. Of an addition: created or added. Of either: member, for one who is in the account already, or refused.",
+          "enum": [
+            "new",
+            "existing",
+            "member",
+            "created",
+            "added",
+            "refused"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "message"
+      ],
+      "title": "NewUserResult",
+      "type": "object"
+    },
+    "NewUsersOptions": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/new-users/``: what the user may do on the Add New User page.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NewUserAccount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account that the page starts with, or null if they may add users to none."
+        },
+        "canAddSuperusers": {
+          "description": "Whether they may add superusers, as well as staff.",
+          "title": "Canaddsuperusers",
+          "type": "boolean"
+        },
+        "canChooseAccount": {
+          "description": "Whether there is another account that they may add users to, so that they have a choice.",
+          "title": "Canchooseaccount",
+          "type": "boolean"
+        },
+        "maxUsers": {
+          "description": "The most users that one request may have.",
+          "title": "Maxusers",
+          "type": "integer"
+        },
+        "sendsPasswordEmail": {
+          "description": "Whether new users are emailed their passwords, unless the user chooses otherwise.",
+          "title": "Sendspasswordemail",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account",
+        "canChooseAccount",
+        "canAddSuperusers",
+        "sendsPasswordEmail",
+        "maxUsers"
+      ],
+      "title": "NewUsersOptions",
+      "type": "object"
+    },
+    "NewUsersRequest": {
+      "additionalProperties": false,
+      "description": "The body of ``POST /api/web/account/new-users/``.",
+      "properties": {
+        "accountNumber": {
+          "description": "The number of the account that the users join.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "dryRun": {
+          "description": "Whether to only check the users, and save nothing.",
+          "title": "Dryrun",
+          "type": "boolean"
+        },
+        "language": {
+          "description": "The language of the new users' emails, e.g. en.",
+          "title": "Language",
+          "type": "string"
+        },
+        "users": {
+          "description": "The users to add.",
+          "items": {
+            "$ref": "#/$defs/NewUser"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "language",
+        "dryRun",
+        "users"
+      ],
+      "title": "NewUsersRequest",
+      "type": "object"
+    },
+    "NewUsersResponse": {
+      "additionalProperties": false,
+      "description": "The response of ``POST /api/web/account/new-users/``.",
+      "properties": {
+        "results": {
+          "description": "Each user's result, in the request's order.",
+          "items": {
+            "$ref": "#/$defs/NewUserResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "NewUsersResponse",
+      "type": "object"
+    },
+    "OwnedResourceCount": {
+      "additionalProperties": false,
+      "description": "How many resources of one kind a user owns in an account.",
+      "properties": {
+        "count": {
+          "description": "How many.",
+          "title": "Count",
+          "type": "integer"
+        },
+        "name": {
+          "description": "The kind's plural name, e.g. Secrets.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "count"
+      ],
+      "title": "OwnedResourceCount",
+      "type": "object"
+    },
     "PasswordResetRequest": {
       "additionalProperties": false,
       "description": "The body of ``POST /api/web/account/password-reset-request/``.",
@@ -1030,6 +1905,341 @@
         "email"
       ],
       "title": "PasswordResetRequest",
+      "type": "object"
+    },
+    "PermissionAccount": {
+      "additionalProperties": false,
+      "description": "An account that a user belongs to, in the diagram of their permissions.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account number, e.g. 1234-5678-9012.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "administers": {
+          "description": "Whether the user manages every resource in it, and why: their role, or Account admin.",
+          "enum": [
+            "superuser",
+            "staff",
+            "account_admin",
+            "no"
+          ],
+          "title": "Administers",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isShown": {
+          "description": "Whether it is the account whose settings the form has.",
+          "title": "Isshown",
+          "type": "boolean"
+        },
+        "isTest": {
+          "description": "Whether the user is a test user in it.",
+          "title": "Istest",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The company name.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "name",
+        "isShown",
+        "isActive",
+        "administers",
+        "isTest"
+      ],
+      "title": "PermissionAccount",
+      "type": "object"
+    },
+    "PermissionScope": {
+      "additionalProperties": false,
+      "description": "The accounts in which a user has a permission.",
+      "properties": {
+        "accounts": {
+          "description": "The first of the accounts that the signed-in user may know of, at most 5.",
+          "items": {
+            "$ref": "#/$defs/NewUserAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "hasHidden": {
+          "description": "Whether there are others, that the signed-in user may not know of.",
+          "title": "Hashidden",
+          "type": "boolean"
+        },
+        "isEverywhere": {
+          "description": "Whether it is every account on the platform: a superuser's.",
+          "title": "Iseverywhere",
+          "type": "boolean"
+        },
+        "more": {
+          "description": "How many more there are that the signed-in user may know of.",
+          "title": "More",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "isEverywhere",
+        "accounts",
+        "more",
+        "hasHidden"
+      ],
+      "title": "PermissionScope",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "description": "A state, province or other region of a country, as ISO 3166-2 has it.",
+      "properties": {
+        "code": {
+          "description": "The region's code in its country, e.g. BC.",
+          "title": "Code",
+          "type": "string"
+        },
+        "name": {
+          "description": "The region's name, e.g. British Columbia.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "name"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "Regions": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/regions/``: the regions of a country.",
+      "properties": {
+        "regions": {
+          "description": "The regions, by name. Some countries have none.",
+          "items": {
+            "$ref": "#/$defs/Region"
+          },
+          "title": "Regions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "regions"
+      ],
+      "title": "Regions",
+      "type": "object"
+    },
+    "SaveUserRequest": {
+      "additionalProperties": false,
+      "description": "The body of ``POST /api/web/account/user-editor/``.",
+      "properties": {
+        "accountNumber": {
+          "description": "The number of the account that the last three values are about, or empty for none.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "id": {
+          "description": "The user's id.",
+          "title": "Id",
+          "type": "integer"
+        },
+        "user": {
+          "$ref": "#/$defs/ExistingUser",
+          "description": "The user's values. Those that didn't change are left alone."
+        }
+      },
+      "required": [
+        "id",
+        "accountNumber",
+        "user"
+      ],
+      "title": "SaveUserRequest",
+      "type": "object"
+    },
+    "SharedResourceInUse": {
+      "additionalProperties": false,
+      "description": "A resource that another account shares, and what uses it in an account and those under it.",
+      "properties": {
+        "kind": {
+          "description": "Its SAM kind, e.g. Guardrail.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, or empty if the user may not read it.",
+          "title": "Name",
+          "type": "string"
+        },
+        "otherUses": {
+          "description": "How many others use it.",
+          "title": "Otheruses",
+          "type": "integer"
+        },
+        "stops": {
+          "description": "Whether they stop working with it when it is no longer shared. The others keep it.",
+          "title": "Stops",
+          "type": "boolean"
+        },
+        "usedBy": {
+          "description": "The kind and name of each resource that uses it, e.g. LLMClient hr_helper, that the user may know of.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Usedby",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "usedBy",
+        "otherUses",
+        "stops"
+      ],
+      "title": "SharedResourceInUse",
+      "type": "object"
+    },
+    "SharedResourcesInUse": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/shared-in-use/``: what turning useSharedResources off would unshare.",
+      "properties": {
+        "resources": {
+          "description": "The shared resources in use, those that stop first.",
+          "items": {
+            "$ref": "#/$defs/SharedResourceInUse"
+          },
+          "title": "Resources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "resources"
+      ],
+      "title": "SharedResourcesInUse",
+      "type": "object"
+    },
+    "SharingAccount": {
+      "additionalProperties": false,
+      "description": "An account in the diagram of what another one's sharing settings result in.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account's number, e.g. 1234-5678-9012.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "isAbove": {
+          "description": "Whether it is above the account that the diagram is about.",
+          "title": "Isabove",
+          "type": "boolean"
+        },
+        "isPlatform": {
+          "description": "Whether it is the Smarter account, which shares with every account.",
+          "title": "Isplatform",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The account's company name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "refusedBy": {
+          "description": "Of a refused account: the name of the one whose useSharedResources is off, which may be itself. Empty if the user may not know of it.",
+          "title": "Refusedby",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "name",
+        "isPlatform",
+        "isAbove",
+        "refusedBy"
+      ],
+      "title": "SharingAccount",
+      "type": "object"
+    },
+    "SharingGroup": {
+      "additionalProperties": false,
+      "description": "Accounts between which and another one sharing does the same.",
+      "properties": {
+        "accounts": {
+          "description": "The first of those that the user may know of, at most 5.",
+          "items": {
+            "$ref": "#/$defs/SharingAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "hasHidden": {
+          "description": "Whether there are others, that the user may not know of.",
+          "title": "Hashidden",
+          "type": "boolean"
+        },
+        "more": {
+          "description": "How many more there are that the user may know of.",
+          "title": "More",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "accounts",
+        "more",
+        "hasHidden"
+      ],
+      "title": "SharingGroup",
+      "type": "object"
+    },
+    "SharingMap": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/sharing-map/``: what an account's sharing settings result in.",
+      "properties": {
+        "usedBy": {
+          "$ref": "#/$defs/SharingSide",
+          "description": "Which accounts can use the account's resources."
+        },
+        "uses": {
+          "$ref": "#/$defs/SharingSide",
+          "description": "Whose resources the account can use, besides its own."
+        }
+      },
+      "required": [
+        "uses",
+        "usedBy"
+      ],
+      "title": "SharingMap",
+      "type": "object"
+    },
+    "SharingSide": {
+      "additionalProperties": false,
+      "description": "One side of the diagram: whose resources an account can use, or who can use its own.",
+      "properties": {
+        "refused": {
+          "$ref": "#/$defs/SharingGroup",
+          "description": "Those where resources are shared, but a useSharedResources that is off refuses them."
+        },
+        "shared": {
+          "$ref": "#/$defs/SharingGroup",
+          "description": "Those that share, and whose resources can be used."
+        },
+        "unshared": {
+          "$ref": "#/$defs/SharingGroup",
+          "description": "The others in the same organization, that the user may know of: nothing is shared."
+        }
+      },
+      "required": [
+        "shared",
+        "refused",
+        "unshared"
+      ],
+      "title": "SharingSide",
       "type": "object"
     },
     "SignInRequest": {
@@ -1074,6 +2284,201 @@
         "password"
       ],
       "title": "SignUpRequest",
+      "type": "object"
+    },
+    "UserAccount": {
+      "additionalProperties": false,
+      "description": "An account that a user belongs to, as the Users page lists it.",
+      "properties": {
+        "accountNumber": {
+          "description": "The account number, e.g. 1234-5678-9012.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "isActive": {
+          "description": "Whether the account is active. An inactive one's Providers answer no prompts.",
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The company name.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountNumber",
+        "name",
+        "isActive"
+      ],
+      "title": "UserAccount",
+      "type": "object"
+    },
+    "UserDetail": {
+      "additionalProperties": false,
+      "description": "The response of ``GET`` and ``POST /api/web/account/user-editor/``: a user, as the Users page shows them.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NewUserAccount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account that the last three values are about, or null for a user who has none."
+        },
+        "accounts": {
+          "description": "The accounts that the user belongs to, of those that the signed-in user administers, by name.",
+          "items": {
+            "$ref": "#/$defs/UserAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "canAddAccounts": {
+          "description": "Whether there is another account that the signed-in user may add the user to.",
+          "title": "Canaddaccounts",
+          "type": "boolean"
+        },
+        "canMakeSuperuser": {
+          "description": "Whether the signed-in user may make the user a superuser.",
+          "title": "Canmakesuperuser",
+          "type": "boolean"
+        },
+        "canRemoveAccounts": {
+          "description": "Whether the signed-in user may remove the user from an account. Never from their only one.",
+          "title": "Canremoveaccounts",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The user's id.",
+          "title": "Id",
+          "type": "integer"
+        },
+        "isSelf": {
+          "description": "Whether it is the signed-in user.",
+          "title": "Isself",
+          "type": "boolean"
+        },
+        "lockedFields": {
+          "description": "The fields that the signed-in user may not change, by their camelCase names.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Lockedfields",
+          "type": "array"
+        },
+        "user": {
+          "$ref": "#/$defs/ExistingUser",
+          "description": "The user's values."
+        }
+      },
+      "required": [
+        "id",
+        "user",
+        "account",
+        "accounts",
+        "canAddAccounts",
+        "canRemoveAccounts",
+        "lockedFields",
+        "isSelf",
+        "canMakeSuperuser"
+      ],
+      "title": "UserDetail",
+      "type": "object"
+    },
+    "UserPermission": {
+      "additionalProperties": false,
+      "description": "One thing that a user may, or may not, do, in the diagram of their permissions.",
+      "properties": {
+        "kind": {
+          "description": "What it is: use their own resources, use those that other accounts share with theirs, manage every resource of an account, add and change users, change the settings of the accounts under theirs, open the Django admin site, or read and change everything.",
+          "enum": [
+            "own_resources",
+            "shared_resources",
+            "manage_resources",
+            "manage_users",
+            "manage_accounts",
+            "django_admin",
+            "everything"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why: what grants it (member, superuser, staff, account_admin), what blocks it (inactive), or what denies it: nothing to grant (none), or the setting that it needs (needs_admin, needs_staff, needs_superuser).",
+          "enum": [
+            "member",
+            "superuser",
+            "staff",
+            "account_admin",
+            "inactive",
+            "none",
+            "needs_admin",
+            "needs_staff",
+            "needs_superuser"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/PermissionScope",
+          "description": "The accounts where it is granted, or would be."
+        },
+        "state": {
+          "description": "Granted; blocked, because the user may not sign in; or denied, by their role and switches.",
+          "enum": [
+            "granted",
+            "blocked",
+            "denied"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "reason",
+        "scope"
+      ],
+      "title": "UserPermission",
+      "type": "object"
+    },
+    "UserPermissionMap": {
+      "additionalProperties": false,
+      "description": "The response of ``GET /api/web/account/user-permission-map/``: what a user's permission settings result in.",
+      "properties": {
+        "accounts": {
+          "description": "The accounts that the user belongs to, of those that the signed-in user administers, by name.",
+          "items": {
+            "$ref": "#/$defs/PermissionAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "hiddenAccounts": {
+          "description": "How many other accounts the user belongs to.",
+          "title": "Hiddenaccounts",
+          "type": "integer"
+        },
+        "permissions": {
+          "description": "What the user may and may not do, one of each kind.",
+          "items": {
+            "$ref": "#/$defs/UserPermission"
+          },
+          "title": "Permissions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "accounts",
+        "hiddenAccounts",
+        "permissions"
+      ],
+      "title": "UserPermissionMap",
       "type": "object"
     }
   },

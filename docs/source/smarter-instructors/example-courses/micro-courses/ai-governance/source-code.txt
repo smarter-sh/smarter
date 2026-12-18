@@ -17,13 +17,14 @@ Controls on Every Message
      - What Smarter does
      - Where to look
    * - Built-in guardrails
-     - Eighteen ready-made policies: personal data (``pii_redaction_input``,
-       ``pii_leak_output``), secrets, prompt injection and jailbreaks, moderation, self-harm,
+     - Twenty ready-made policies: personal data (``pii_redaction_input``,
+       ``pii_leak_output``, ``pii_redaction_arguments``), secrets, prompt injection and jailbreaks, moderation, self-harm,
        off-topic requests, regulated advice, invented citations, and privacy requests under GDPR
        and CCPA (``data_subject_request_input``).
      - `example-manifests/guardrails/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/guardrails>`__
    * - The vocabulary of a control
-     - Every guardrail has a stage (input, output or both), a category, a strategy (regular
+     - Every guardrail has a stage (input, output, tool, a tool's definition or a tool call's
+       arguments, or both or all), a category, a strategy (regular
        expression, keyword list, built-in detectors, semantic similarity, a moderation model or
        an LLM judge), an action (log, flag, redact, transform, block or escalate to a human), and
        a mode: enforce, or monitor, which records what it would have done.

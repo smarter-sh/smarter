@@ -76,6 +76,10 @@ class ToolCallLabel(BaseModel):
     :ivar llmclient: The LLMClient that the call is made for, as ``<name> (<id>)``, or None.
     :ivar session: The chat session's key, masked, or None.
     :ivar request_id: The id of the request that made the call, or None.
+    :ivar known_failing: Whether the app already records the call's target as failing, e.g. an MCPClient whose
+        last connection failed. The tool worker then logs a failure at INFO, not WARNING: the app warned when
+        it began failing, and an unreachable server of one user's isn't something an operator can act on
+        every hour (issue #1211).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -84,6 +88,7 @@ class ToolCallLabel(BaseModel):
     llmclient: Optional[str] = None
     session: Optional[str] = None
     request_id: Optional[str] = None
+    known_failing: bool = False
 
     def describe(self) -> str:
         """

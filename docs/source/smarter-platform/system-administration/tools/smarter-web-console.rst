@@ -40,6 +40,18 @@ shown as alerts at the top of the dashboard, and new users see a getting started
 they have created and deployed their first LLM Client. It also provides quick access to the complete
 suite of The Smarter Project tools, resources, online tutorials, and documentation.
 
+Three widgets keep everyone up to date with The Smarter Project. **Latest Blog Posts** lists the four
+newest tutorials and articles of the platform's blog (``SMARTER_PLATFORM_BRANDING_BLOG_URL``,
+blog.smarter.sh by default), and **Latest Releases** the four newest posts of its
+``announcements`` category, the release announcements; the platform reads them from the blog's public
+WordPress REST api, at most once an hour. **Latest Runtime Activity** lists the four newest messages of the
+project's Slack channel, ``#smarter``, where its workflows post their results: tests, releases and
+deployments. The platform's worker reads the channel every five minutes with the Slack bot token,
+which the web server itself never holds, when ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL`` names it,
+and the bot has the scopes ``channels:history`` and ``channels:read``. A widget with nothing to show,
+for example on a platform without a Slack channel, is hidden. See
+:mod:`smarter.apps.dashboard.community`.
+
 The dashboard's search box finds resources of every kind at once, among those that you may read. Type
 text to find resources whose name or description contains it, or that have that tag;
 ``tag:production`` to find the resources tagged ``production``; or an
@@ -104,7 +116,13 @@ Choose a row, by clicking it or by pressing Enter on it, to open the resource's 
   download, or open in the manifest editor to change it.
 - **Hierarchy**: every resource that it uses, and what those use in turn, as a tree of cards, each of
   which opens that resource's manifest.
-- **Dependencies**: the resources that use it. A resource can't be deleted while others use it.
+- **Dependencies**: the resources that use it. A resource can't be deleted while others use it. A picture above them
+  shows everything that a change to the resource reaches, step by step: a Secret's Provider, the LLMClients that prompt
+  it, and so on. What people use now, i.e. a deployed LLMClient or an active Proxy, is marked **Live**.
+
+A Proxy also has **Guardrails** and **Budgets** tabs, the same pictures as those of
+:doc:`the Prompt Engineer's Workbench </smarter-framework/smarter-chat/features>`: what its guardrails do to a request,
+with a box to try a text, and which budget stops a request first.
 
 The detail's Previous and Next buttons, or the left and right arrow keys, move through the list, on
 to the next or previous page, and keep the same tab open, so that two resources' manifests, say, can
@@ -175,9 +193,9 @@ day, one at a time. See :mod:`smarter.apps.account.repositories.apply`.
 LLM Provider API Passthrough Tool
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Authors can use the console's LLM Provider API Passthrough Tool to send raw requests directly to any
-configured LLM provider API, with full control over request parameters and immediate visibility into
-raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
+Authors can use the console's LLM Provider API Passthrough Tool to send raw requests to any LLM provider
+API through a :doc:`Proxy </smarter-resources/smarter-proxy>`, in the provider's own format, with full control
+over request parameters and immediate visibility into raw responses. This tool is ideal for early-stage prototyping, debugging complex multi-pass prompts,
 and for evaluating new LLM providers.
 
 .. raw:: html
@@ -276,6 +294,34 @@ Django Admin Console
    <img src="https://cdn.smarter.sh/docs/smarter-framework/smarter-web-dashboard/django-admin-console.png"
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Django Admin Console"/>
+
+Account
+~~~~~~~
+
+Account, in the Settings section of the sidebar, is for staff and superusers. It opens your own account to change, and
+finds the others that you administer: see :ref:`The Account page <account-page>`. Its **Add New Account** button creates
+one with a form that explains each field, or several from a CSV file: see
+:ref:`The Add New Account page <add-accounts-page>`.
+
+Users
+~~~~~
+
+Users, also for staff and superusers, opens your own user to change, and finds the other users of the accounts that you
+administer: see :ref:`The Users page <users-page>`. Its **Add New User** button adds one user to an account, or a whole
+class from a CSV file or a spreadsheet's cells: see :ref:`The Add New User page <add-users-page>`.
+
+Reports
+~~~~~~~
+
+The Reports page, the last item of the Workbench section of the sidebar, puts every usage report in one place:
+those of LLMClients, API keys, Custom Domains, LLM tools, Extensions, MCP Clients, Providers, Proxies and the
+Smarter cli. Each report is a card with the question that it answers, in sections such as Costs, People and Health,
+and a search finds one by what you want to know. A kind of resource shows its summary, with every resource of the kind
+that you may read; choose a resource to see the same reports as its own Reports tab. The page also reports
+on accounts, each one's users and usage in a month, leading to its detail: its attributes, resource counts, recent
+activity and usage by month; and on users, banded by account, each with their last sign-in
+and lifetime usage, and leading to their detail: their usage by month and the resources that they own. See
+:doc:`../costs-and-auditing/usage-reports`.
 
 Terminal
 ~~~~~~~~

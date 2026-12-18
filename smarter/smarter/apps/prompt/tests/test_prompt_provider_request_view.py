@@ -5,13 +5,19 @@ See :mod:`smarter.apps.prompt.views.detailviews.prompt_provider_request_view`.
 """
 
 import secrets
+from collections.abc import Mapping
 from http import HTTPStatus
 from pathlib import Path
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import yaml
 from django.contrib.auth.models import AnonymousUser
 from django.test import Client, RequestFactory, override_settings
+from openai.types.chat import (
+    ChatCompletionMessageFunctionToolCallParam,
+)
+from openai.types.chat.chat_completion_message_function_tool_call_param import Function
 from pydantic import ValidationError
 
 from smarter.apps.account.tests.factories import admin_user_factory
@@ -34,12 +40,27 @@ from smarter.apps.prompt.views.detailviews.prompt_provider_request_view import (
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     MARKDOWN_SYSTEM_PROMPT,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    content_of,
+    marked,
+    note_message,
+    role_of,
+    tool_call_id_of,
+    tool_result_message,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.openai import model_quirks
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    assistant_message,
+    content_text,
+    system_message,
+    user_message,
+)
 
 MODEL = "gpt-test"
 TOOL = {
@@ -50,11 +71,11 @@ TOOL = {
         "parameters": {"type": "object", "properties": {"q": {"type": "string"}}},
     },
 }
-TOOL_CALL: SmarterDictType = {
-    "id": "call_1",
-    "type": "function",
-    "function": {"name": "smarter_plugin_0000000001", "arguments": "{}"},
-}
+TOOL_CALL = ChatCompletionMessageFunctionToolCallParam(
+    id="call_1",
+    type="function",
+    function=Function(name="smarter_plugin_0000000001", arguments="{}"),
+)
 
 SAVED_REQUEST = {
     "api_url": "https://api.example.com/v1/",
@@ -64,18 +85,21 @@ SAVED_REQUEST = {
     "max_completion_tokens": 512,
     "tools": [TOOL],
     "tool_choice": "auto",
-    "messages": [{"role": "system", "content": "the first iteration's messages", "smarter_is_new": False}],
+    "messages": [marked(system_message("the first iteration's messages"), False)],
 }
 """A saved first request, as OpenAICompatibleHarness.prep_first_request() saves it."""
 
 SAVED_MESSAGES = [
-    {"role": "system", "content": "You are a test.", "smarter_is_new": False},
-    {"role": "smarter", "content": "Prompt configuration: api_key=****ABCD", "smarter_is_new": False},
-    {"role": "user", "content": "hello", "smarter_is_new": False},
-    {"role": "assistant", "content": None, "tool_calls": [TOOL_CALL], "refusal": None, "smarter_is_new": True},
-    {"role": "tool", "content": "a result", "tool_call_id": "call_1", "name": TOOL_CALL["function"]["name"]},
-    {"role": "assistant", "content": "hi", "annotations": [], "smarter_is_new": True},
-    {"role": "smarter_error", "content": "a failure", "smarter_is_new": True},
+    marked(system_message("You are a test."), False),
+    marked(note_message("Prompt configuration: api_key=****ABCD"), False),
+    marked(user_message("hello"), False),
+    marked(
+        assistant_message(None, tool_calls=[TOOL_CALL]),
+        True,
+    ),
+    tool_result_message("a result", tool_call_id="call_1", name=TOOL_CALL["function"]["name"]),
+    marked(assistant_message("hi"), True),
+    marked(note_message("a failure", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
 ]
 """A saved conversation, with Smarter's own messages and fields."""
 
@@ -149,13 +173,23 @@ class TestPromptProviderRequestView(TestAccountMixin):
         self.assertEqual(body["max_completion_tokens"], 512)
         self.assertEqual(body["tools"], [TOOL])
         self.assertEqual(body["tool_choice"], "auto")
-        roles = [message["role"] for message in body["messages"]]
+        roles = [role_of(message) for message in body["messages"]]
         self.assertEqual(roles, ["system", "user", "assistant", "tool", "assistant"])
-        self.assertTrue(body["messages"][0]["content"].endswith(MARKDOWN_SYSTEM_PROMPT))
-        self.assertEqual(body["messages"][2], {"role": "assistant", "tool_calls": [TOOL_CALL]})
-        self.assertEqual(body["messages"][4], {"role": "assistant", "content": "hi", "annotations": []})
+        self.assertTrue(content_text(content_of(body["messages"][0])).endswith(MARKDOWN_SYSTEM_PROMPT))
+        self.assertEqual(
+            body["messages"][2],
+            assistant_message(None, tool_calls=[TOOL_CALL]),
+        )
+        self.assertEqual(body["messages"][4], assistant_message("hi"))
         content = json.dumps(body)
-        for smarter_content in ("smarter_is_new", "smarter_error", "api_url", "api_key", "****ABCD", "a failure"):
+        for smarter_content in (
+            OpenAIMessageKeys.SMARTER_IS_NEW_KEY,
+            "smarter_error",
+            "api_url",
+            "api_key",
+            "****ABCD",
+            "a failure",
+        ):
             self.assertNotIn(smarter_content, content)
 
     def test_by_id(self):
@@ -175,16 +209,16 @@ class TestPromptProviderRequestView(TestAccountMixin):
             (MODEL, 0.25, 256),
         )
         self.assertNotIn("tools", body)
-        self.assertEqual([message["role"] for message in body["messages"]], ["system", "assistant"])
-        self.assertIn("You are a test.", body["messages"][0]["content"])
-        self.assertEqual(body["messages"][1]["content"], "Welcome!")
+        self.assertEqual([role_of(message) for message in body["messages"]], ["system", "assistant"])
+        self.assertIn("You are a test.", content_text(content_of(body["messages"][0])))
+        self.assertEqual(content_text(content_of(body["messages"][1])), "Welcome!")
 
     def test_a_new_session(self):
         """A request without a session key starts a session, as the config api does."""
         path = self.url("").split("?", maxsplit=1)[0]
         response, payload = self.post(path)
         self.assertEqual(response.status_code, HTTPStatus.OK, payload)
-        self.assertEqual(payload["data"]["messages"][0]["role"], "system")
+        self.assertEqual(role_of(payload["data"]["messages"][0]), "system")
 
     def test_an_anonymous_user_is_refused(self):
         """A 404, as for an LLMClient that doesn't exist, so that it can't be discovered."""
@@ -317,36 +351,45 @@ class TestProviderRequestOfARealPrompt(TestAccountMixin):
         return body
 
     @staticmethod
-    def provider_messages_of(messages: list[dict]) -> list[dict]:
+    def provider_messages_of(messages: list[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
         """
         The messages that an LLM provider receives: without Smarter's own messages and fields, and without the null.
 
         fields that the api leaves out, e.g. a tool-calling message's content.
         """
         provider_roles = ("system", "user", "assistant", "tool")
-        return [
-            {key: value for key, value in message.items() if not key.startswith("smarter") and value is not None}
-            for message in messages
-            if message["role"] in provider_roles
-        ]
+        retval = []
+        for message in messages:
+            if role_of(message) not in provider_roles:
+                continue
+            fields = cast(Mapping[str, object], message)
+            sent = {key: value for key, value in fields.items() if not key.startswith("smarter") and value is not None}
+            retval.append(cast(SmarterThreadMessage, sent))
+        return retval
 
     def test_the_test_data(self):
         """The prompt presented a tool, called it, and answered from its result, so each must be in the download."""
         new_messages = self.response["smarter"]["messages"]
         self.assertTrue(self.request["tools"])
-        self.assertTrue([m for m in new_messages if m["role"] == "assistant" and m.get("tool_calls")])
-        self.assertTrue([m for m in new_messages if m["role"] == "tool"])
-        self.assertTrue(self.response["choices"][0]["message"]["content"])
+        self.assertTrue(
+            [
+                m
+                for m in new_messages
+                if role_of(m) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY and m.get(OpenAIMessageKeys.TOOL_CALLS_KEY)
+            ]
+        )
+        self.assertTrue([m for m in new_messages if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY])
+        self.assertTrue(content_text(content_of(self.response["choices"][0]["message"])))
 
     def test_the_request_and_the_response_are_in_the_download(self):
         """The download is the prompt's request, with the response's new messages appended."""
         body = self.download_after_the_prompt()
         expected = self.provider_messages_of(self.request["messages"] + self.response["smarter"]["messages"])
         downloaded = body["messages"]
-        self.assertEqual([m["role"] for m in downloaded], [m["role"] for m in expected])
+        self.assertEqual([role_of(m) for m in downloaded], [role_of(m) for m in expected])
         self.assertEqual(downloaded, expected)
         # the system prompt, as the LLM received it, with the chat's Markdown instructions, once.
-        self.assertEqual(downloaded[0]["content"].count(MARKDOWN_SYSTEM_PROMPT), 1)
+        self.assertEqual(content_text(content_of(downloaded[0])).count(MARKDOWN_SYSTEM_PROMPT), 1)
 
     def test_the_tools_that_were_presented(self):
         body = self.download_after_the_prompt()
@@ -358,31 +401,59 @@ class TestProviderRequestOfARealPrompt(TestAccountMixin):
         """Each tool call, with its arguments, is followed by its tool's result, as OpenAI requires."""
         body = self.download_after_the_prompt()
         new_messages = self.response["smarter"]["messages"]
-        tool_calls = [call for m in new_messages if m["role"] == "assistant" for call in m.get("tool_calls") or []]
-        results = {m["tool_call_id"]: m["content"] for m in new_messages if m["role"] == "tool"}
+        tool_calls = [
+            call
+            for m in new_messages
+            if role_of(m) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY
+            for call in m.get(OpenAIMessageKeys.TOOL_CALLS_KEY) or []
+        ]
+        results = {
+            tool_call_id_of(m): content_text(content_of(m))
+            for m in new_messages
+            if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY
+        }
         downloaded = body["messages"]
         for call in tool_calls:
-            calling = [i for i, m in enumerate(downloaded) if call in (m.get("tool_calls") or [])]
+            calling = [i for i, m in enumerate(downloaded) if call in (m.get(OpenAIMessageKeys.TOOL_CALLS_KEY) or [])]
             self.assertEqual(len(calling), 1, f"tool call {call['id']} is not in the download")
             index = calling[0]
-            replies = {m["tool_call_id"]: m for m in downloaded[index + 1 :] if m["role"] == "tool"}
+            replies = {
+                tool_call_id_of(m): m
+                for m in downloaded[index + 1 :]
+                if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY
+            }
             self.assertIn(call["id"], replies, f"the result of tool call {call['id']} is not in the download")
-            self.assertEqual(replies[call["id"]]["content"], results[call["id"]])
+            self.assertEqual(content_text(content_of(replies[call["id"]])), results[call["id"]])
 
     def test_the_users_prompt_and_the_final_answer(self):
         body = self.download_after_the_prompt()
         downloaded = body["messages"]
-        user_prompts = [m["content"] for m in self.request["messages"] if m["role"] == "user"]
-        self.assertEqual([m["content"] for m in downloaded if m["role"] == "user"], user_prompts)
-        self.assertEqual(downloaded[-1]["role"], "assistant")
-        self.assertEqual(downloaded[-1]["content"], self.response["choices"][0]["message"]["content"])
+        user_prompts = [
+            content_text(content_of(m))
+            for m in self.request["messages"]
+            if role_of(m) == OpenAIMessageKeys.USER_MESSAGE_KEY
+        ]
+        self.assertEqual(
+            [content_text(content_of(m)) for m in downloaded if role_of(m) == OpenAIMessageKeys.USER_MESSAGE_KEY],
+            user_prompts,
+        )
+        self.assertEqual(role_of(downloaded[-1]), "assistant")
+        self.assertEqual(
+            content_text(content_of(downloaded[-1])), content_text(content_of(self.response["choices"][0]["message"]))
+        )
 
     def test_nothing_of_smarters_own(self):
         """An OpenAI-compatible api rejects Smarter's own roles and fields, and the api key never leaves the platform."""
         body = self.download_after_the_prompt()
-        self.assertEqual({m["role"] for m in body["messages"]} - {"system", "user", "assistant", "tool"}, set())
+        self.assertEqual({role_of(m) for m in body["messages"]} - {"system", "user", "assistant", "tool"}, set())
         content = json.dumps(body)
-        for smarter_content in ("smarter_is_new", '"role": "smarter"', "api_url", "api_key", self.request["api_key"]):
+        for smarter_content in (
+            OpenAIMessageKeys.SMARTER_IS_NEW_KEY,
+            "OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.SMARTER_MESSAGE_KEY",
+            "api_url",
+            "api_key",
+            self.request["api_key"],
+        ):
             self.assertNotIn(smarter_content, content)
 
 
@@ -428,7 +499,7 @@ class TestProviderRequest(TestAccountMixin):
         self.llmclient.default_max_tokens = None
         provider = MagicMock(default_model="gpt-default")
         with patch.object(
-            module.openai_compatible_client, "get_client_orm_by_provider_name_and_user", return_value=provider
+            module.smarter_compatible_client, "get_client_orm_by_provider_name_and_user", return_value=provider
         ):
             settings = llmclient_request_settings(self.llmclient)
         self.assertEqual(
@@ -445,7 +516,7 @@ class TestProviderRequest(TestAccountMixin):
         self.llmclient.default_model = ""
         with (
             patch.object(
-                module.openai_compatible_client,
+                module.smarter_compatible_client,
                 "get_client_orm_by_provider_name_and_user",
                 side_effect=SmarterValueError("not found"),
             ),

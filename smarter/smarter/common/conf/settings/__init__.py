@@ -71,10 +71,10 @@ class Settings(
     DomainSettings,
     EmailSettings,
     AwsSettings,
+    DatabaseSettings,
     PlatformSettings,
     BrandingSettings,
     CacheSettings,
-    DatabaseSettings,
     FeatureSettings,
     IntegrationSettings,
     LLMSettings,
@@ -263,7 +263,7 @@ class Settings(
         :returns: The checks, in a few words each.
         """
         if self.database_unavailable:
-            return ["it holds no credential but its own Redis password"]
+            return ["it holds no credential but its own Redis password and tool-call keys"]
         checks = []
         if not self.environment_is_local:
             checks.append("the root domain")
@@ -358,26 +358,42 @@ class Settings(
 
     def check_restricted_worker_credentials(self) -> None:
         """
-        Refuse to start a tool worker or an Extension worker that was given a credential it must not hold.
+        Refuse to start a tool worker or an Extension worker that was given a credential it must not hold, or not its key.
 
         Those two workers run code that the platform doesn't control (ADR-038, issue #1077), and are the
-        processes with :attr:`database_unavailable`. Their only credential is their own Redis user's password;
-        any other credential setting, e.g. a provider's API key or the Fernet key, would be within that code's
-        reach. See :mod:`smarter.common.conf.credentials`. Every other process is left alone.
+        processes with :attr:`database_unavailable`. Their only credentials are their own Redis user's password
+        and the keys that encrypt their own queue's tool calls (issue #1293): the tool worker's
+        :attr:`app_llmtool_tool_call_encryption_keys`, the Extension worker's
+        :attr:`app_llmtool_extension_call_encryption_keys`. Any other credential setting, e.g. a provider's API
+        key, the Fernet key or the other worker's keys, would be within that code's reach. See
+        :mod:`smarter.common.conf.credentials`. Every other process is left alone.
 
-        :raises SmarterConfigurationError: If the worker was given a credential it must not hold. The message
-            names the settings, never their values.
+        :raises SmarterConfigurationError: If the worker was given a credential it must not hold, or not its
+            queue's keys. The message names the settings, never their values.
         """
         if not self.database_unavailable:
             return
-        forbidden = forbidden_credentials(self, os.environ, SmarterKubernetesPodKinds.WORKER_TOOLS)
-        if not forbidden:
-            return
-        names = ", ".join(forbidden)
-        raise SmarterConfigurationError(
-            f"This worker runs code that the platform doesn't control, and must hold no credential but its own "
-            f"Redis user's password (ADR-038). It was given: {names}. Remove them from its environment."
-        )
+        if self.is_extension_worker:
+            kind = SmarterKubernetesPodKinds.WORKER_EXTENSIONS
+            keys = self.app_llmtool_extension_call_encryption_keys
+            keys_variable = "SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS"
+        else:
+            kind = SmarterKubernetesPodKinds.WORKER_TOOLS
+            keys = self.app_llmtool_tool_call_encryption_keys
+            keys_variable = "SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS"
+        forbidden = forbidden_credentials(self, os.environ, kind)
+        if forbidden:
+            names = ", ".join(forbidden)
+            raise SmarterConfigurationError(
+                f"This worker runs code that the platform doesn't control, and must hold no credential but its own "
+                f"Redis user's password and its queue's encryption keys (ADR-038). It was given: {names}. Remove "
+                "them from its environment."
+            )
+        if keys is None:
+            raise SmarterConfigurationError(
+                f"{keys_variable} is not set: this worker can't read the tool calls on its queue, which are "
+                "encrypted (issue #1293)."
+            )
 
     def check_pod_credentials(self) -> None:
         """

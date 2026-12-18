@@ -7,7 +7,7 @@ import urllib.parse
 from collections.abc import Sequence
 from typing import Optional, TypedDict
 
-import requests
+import httpx
 from cache_results import cache_results
 from django.conf import settings
 from django.db import models
@@ -60,6 +60,9 @@ def should_log(level):
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
+
+CONNECTIVITY_TIMEOUT = 10
+"""Seconds that :meth:`Provider.test_connectivity` waits for the API."""
 
 CACHE_TIMEOUT = int(60 / 2)  # 30 seconds
 
@@ -342,44 +345,50 @@ class Provider(MetaDataWithOwnershipModel):
 
     def test_connectivity(self) -> bool:
         """
-        Test connectivity to the provider's API.
+        Test connectivity to the provider's API, and its API key, with a GET of :attr:`connectivity_test_path`.
 
-        This method should be overridden by subclasses to implement specific connectivity tests.
+        The request goes through :func:`~smarter.apps.provider.egress.provider_http_client`, so a custom Provider's
+        host is called through the tool worker (ADR-038).
+
+        :returns: True if the API answers 200; False otherwise, including on a network error.
         """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.provider.egress import provider_http_client
+
         if not self.base_url:
             raise SmarterValueError("base_url is not set for this provider.")
         url = urllib.parse.urljoin(self.base_url, self.connectivity_test_path)
+        headers: SmarterDictType = {}
+        if self.api_key is not None:
+            logger.info(
+                "verifying API connectivity and key for %s with URL: %s",
+                self.name,
+                url,
+            )
+            headers = self.authorization_header
+        else:
+            logger.info(
+                "verifying API connectivity for %s with URL: %s",
+                self.name,
+                url,
+            )
         try:
-            if self.api_key is not None:
-                logger.info(
-                    "verifying API connectivity and key for %s with URL: %s",
-                    self.name,
-                    url,
-                )
-                response = requests.get(url, headers=self.authorization_header, timeout=10)
-            else:
-                logger.info(
-                    "verifying API connectivity for %s with URL: %s",
-                    self.name,
-                    url,
-                )
-                response = requests.get(url, timeout=10)
-            if response.status_code == 200:
-                return True
-            else:
-                logger.error(
-                    "API URL and key verification for %s failed with status code: %s",
-                    self.name,
-                    response.status_code,
-                )
-                return False
-        except requests.RequestException as exc:
+            response = provider_http_client().get(url, headers=headers, timeout=CONNECTIVITY_TIMEOUT)
+        except httpx.HTTPError as exc:
             logger.error(
                 "Got an unexpected error testing API URL and key verification for %s failed: %s",
                 self.name,
                 exc,
             )
             return False
+        if response.status_code == 200:
+            return True
+        logger.error(
+            "API URL and key verification for %s failed with status code: %s",
+            self.name,
+            response.status_code,
+        )
+        return False
 
     def verify(self):
         """

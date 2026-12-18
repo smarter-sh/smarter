@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from smarter.apps.llmtool.manifest.brokers import SAMPluginBrokerError
 from smarter.apps.llmtool.manifest.brokers.plugin_base import SAMPluginBaseBroker
 from smarter.apps.llmtool.models import PluginMeta
+from smarter.common.exceptions import SmarterValueError
 from smarter.lib.manifest.broker import SAMBrokerError, SAMBrokerPermissionError
 
 
@@ -165,12 +166,16 @@ class PluginBrokerEdgeCasesMixin:
         type(plugin).create.assert_called_once()
         type(plugin).save.assert_not_called()
 
-    def test_apply_reports_a_create_failure(self):
-        """Apply() returns an error response when create() raises."""
-        plugin = self._fake_plugin(ready=False, create_error=ValueError("create failed"))
+    def test_apply_raises_a_create_failure(self):
+        """
+        Apply() raises what create() raised, for the cli view to answer with its status.
+
+        It used to answer every failure with 500, including a manifest's mistake (#1187).
+        """
+        plugin = self._fake_plugin(ready=False, create_error=SmarterValueError("create failed"))
         broker = self._ready_broker(plugin=plugin, plugin_meta=self._plugin_meta())
-        response = broker.apply(self.request, **self.kwargs)  # type: ignore[attr-defined]
-        self.assertGreaterEqual(response.status_code, HTTPStatus.BAD_REQUEST)  # type: ignore[attr-defined]
+        with self.assertRaises(SmarterValueError):  # type: ignore[attr-defined]
+            broker.apply(self.request, **self.kwargs)  # type: ignore[attr-defined]
 
     def test_apply_does_not_write_a_persisted_plugin_again(self):
         """Apply() neither creates nor saves a plugin whose constructor already wrote its manifest."""

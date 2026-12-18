@@ -104,6 +104,16 @@ class SmarterKubernetesPodKinds:
     with_database = [API, WORKER, WORKER_INFRASTRUCTURE, BEAT, JOB_INIT, JOB_MIGRATE, JOB_BACKUP, BASTION]
     """The kinds with a database: every one but the :attr:`restricted` workers, which a test checks."""
 
+    platform_database_users = [API, WORKER, WORKER_INFRASTRUCTURE, BEAT, JOB_INIT, JOB_MIGRATE]
+    """
+    The kinds whose Django connects to the platform's database as the platform's own user.
+
+    The backup Job and the bastion reach the database server only as its administrator or the backup account,
+    from a shell script or ``mariadb``, and the Helm chart gives them neither the platform's database user nor its
+    password. The Django of the backup Job's email container (``manage.py email_job_log``) must not try the
+    default user, which the server refuses, once per log call of a waffle-switched logger (issue #1169).
+    """
+
 
 class SmarterPodCapabilities:
     """
@@ -172,11 +182,58 @@ class SmarterPodCapabilities:
     (ADR-038, phase 3), so the settings don't ask STS for credentials there (``Settings.uses_aws``).
     """
 
+    edge_origin = [
+        SmarterKubernetesPodKinds.API,
+    ]
+    """
+    Check that a request for the platform or api host came through the edge, CloudFront, with its secret header.
+
+    Only the app serves HTTP (issue #1301).
+    """
+
+    tool_calls = [
+        SmarterKubernetesPodKinds.API,
+        SmarterKubernetesPodKinds.WORKER,
+        SmarterKubernetesPodKinds.WORKER_INFRASTRUCTURE,
+        SmarterKubernetesPodKinds.JOB_INIT,
+        SmarterKubernetesPodKinds.WORKER_TOOLS,
+    ]
+    """
+    Encrypt and decrypt the tool calls that the tool worker runs, and their results (issue #1293).
+
+    The kinds that make tool calls, those that hold :attr:`smarter_secrets` and so a call's decrypted
+    credentials, and the tool worker, which runs them.
+    """
+
+    extension_calls = [
+        SmarterKubernetesPodKinds.API,
+        SmarterKubernetesPodKinds.WORKER,
+        SmarterKubernetesPodKinds.WORKER_INFRASTRUCTURE,
+        SmarterKubernetesPodKinds.JOB_INIT,
+        SmarterKubernetesPodKinds.WORKER_EXTENSIONS,
+    ]
+    """
+    Encrypt and decrypt the Extensions' tool calls that the Extension worker runs, and their results (issue #1293).
+
+    The kinds that make tool calls, and the Extension worker, which runs them. Its key is not the tool worker's, so
+    neither worker can read the other's calls.
+    """
+
     job_logs = [
         SmarterKubernetesPodKinds.JOB_INIT,
         SmarterKubernetesPodKinds.JOB_BACKUP,
     ]
     """Post a Job's log to Slack, with ``manage.py email_job_log``: the init Job and the backup Job."""
+
+    slack_activity = [
+        SmarterKubernetesPodKinds.WORKER,
+    ]
+    """
+    Read the newest messages of the platform's Slack channel, for the dashboard's Latest Runtime Activity widget: the worker.
+
+    Celery Beat sends :func:`smarter.apps.dashboard.tasks.community.refresh_slack_activity` to the worker, which
+    caches them. The app reads that cache, and never holds the Slack bot token.
+    """
 
     database_admin = [
         SmarterKubernetesPodKinds.JOB_INIT,

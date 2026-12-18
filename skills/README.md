@@ -38,6 +38,7 @@ change, and its table says which narrower skill to load for each kind of task.
 | `smarter-kubectl`                      | You're running kubectl against a deployed environment: pods, logs, events, nodes.  |
 | `smarter-url-names`                    | You're adding a url pattern, or code that reverses one.                            |
 | `smarter-python-typing`                | You're writing type annotations, especially with `Any`.                            |
+| `smarter-writing`                      | You're writing prose that people will read: an article, docs page or course.       |
 | `smarter-sphinx-docs`                  | You're editing `docs/source`.                                                      |
 | `smarter-code-quality`                 | You're about to finish a change and need to run the pre-commit hooks.              |
 | `smarter-git-commits`                  | You've been asked to write a commit message.                                       |

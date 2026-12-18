@@ -30,7 +30,8 @@ from smarter.apps.connection.ssh import (
     SshTunnel,
     SshTunnelError,
 )
-from smarter.apps.llmtool.runner import get_tool_runner
+from smarter.apps.connection.tls import driver_options, is_pem, pem_error
+from smarter.apps.llmtool.runner import ToolCallResult, get_tool_runner
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import to_snake_case
@@ -120,6 +121,9 @@ class SqlConnection(ConnectionBase):
         """
         self.close()
 
+    TEST_QUERY = "SELECT 1"
+    """The query with which :meth:`test_connection` tests that the database can be reached."""
+
     DBMS_DEFAULT_TIMEOUT = 30
     """
     The default timeout for database connections in seconds.
@@ -183,10 +187,14 @@ class SqlConnection(ConnectionBase):
         default=False, help_text="Whether to use SSL/TLS for the connection.", blank=True, null=True
     )
     """Whether to use SSL/TLS for the connection."""
-    ssl_cert = models.TextField(blank=True, null=True, help_text="The SSL certificate for the connection, if required.")
-    ssl_key = models.TextField(blank=True, null=True, help_text="The SSL key for the connection, if required.")
+    ssl_cert = models.TextField(
+        blank=True, null=True, help_text="The client's SSL certificate, PEM content, if the server requires one."
+    )
+    ssl_key = models.TextField(blank=True, null=True, help_text="The client certificate's key, PEM content.")
     ssl_ca = models.TextField(
-        blank=True, null=True, help_text="The Certificate Authority (CA) certificate for verifying the server."
+        blank=True,
+        null=True,
+        help_text="The Certificate Authority (CA) certificate, PEM content, that verifies the server.",
     )
     """
     The SSL certificate for the connection, if required.
@@ -419,7 +427,7 @@ class SqlConnection(ConnectionBase):
             "PASSWORD": self.password.get_secret() if self.password else None,
             "HOST": self.hostname,
             "PORT": str(self.port),
-            "OPTIONS": self.db_options,
+            "OPTIONS": driver_options(self.db_engine, self.db_options),
         }
         return retval
 
@@ -580,29 +588,26 @@ class SqlConnection(ConnectionBase):
 
     def test_connection(self) -> bool:
         """
-        Establish a database connection based on the authentication method.
+        Test whether the database can be reached, and accepts the connection's credentials.
 
-        This method attempts to establish a database connection using the configured authentication method
-        for this SQL connection instance. The authentication method can be standard TCP/IP, TCP/IP over SSH,
-        LDAP user/password, or none. Returns True if the connection is successfully established, otherwise False.
+        The test is a query, run by the tool runner like any other (:meth:`execute_query`), so that it
+        connects from where a SqlPlugin's queries do. Where the tool worker is enabled, the app's own
+        pods may have no way to reach the database (ADR-038).
 
-        :return: True if the connection is established, False otherwise.
-        :rtype: bool
+        :return: True if the connection was established, also when the database refuses the test query.
+            False otherwise.
 
         .. important::
 
-            This method is called during the validation process to ensure that the connection parameters are correct
-            and that a connection can be successfully made to the database. For example, it is invoked when saving
-            a :class:`SqlConnection` instance to verify the connection details.
+            This method is called by :meth:`validate`, e.g. when a broker reports whether the
+            connection is ready.
 
         See also:
 
-        - :meth:`get_connection`
+        - :meth:`run_sql`
         """
-        self._connection = self.get_connection()
-        connected = self._connection is not None
-        self.close()
-        return connected
+        result = self.run_sql(self.TEST_QUERY)
+        return result is not None
 
     def get_connection(self) -> Optional[BaseDatabaseWrapper]:
         """
@@ -682,6 +687,33 @@ class SqlConnection(ConnectionBase):
         )
         return call
 
+    def run_sql(self, sql: str) -> Optional[ToolCallResult]:
+        """
+        Run SQL with the tool runner, and report with signals whether the database was reached.
+
+        Sets :attr:`connected`.
+
+        :param sql: The final SQL.
+        :returns: The result, the query's rows or the database's error, or None if the database
+            couldn't be reached or refused the login.
+        """
+        self.connected = None
+        sql_connection_attempted.send(sender=self.__class__, connection=self)
+        try:
+            call = self.tool_call(sql)
+        except SmarterValueError as e:
+            self.connected = False
+            sql_connection_failed.send(sender=self.__class__, connection=self, error=str(e))
+            return None
+        result = get_tool_runner().run(call)
+        if result.failure is not None:
+            self.connected = False
+            sql_connection_failed.send(sender=self.__class__, connection=self, error=result.failure)
+            return None
+        self.connected = True
+        sql_connection_success.send(sender=self.__class__, connection=self)
+        return result
+
     def execute_query(self, sql: str, limit: Optional[int] = None) -> Union[str, bool]:
         """
         Execute a SQL query and return the results as a JSON string.
@@ -714,21 +746,9 @@ class SqlConnection(ConnectionBase):
         if limit is not None:
             sql = sql.rstrip(";")  # Remove any trailing semicolon
             sql += f" LIMIT {limit};"
-        self.connected = None
-        sql_connection_attempted.send(sender=self.__class__, connection=self)
-        try:
-            call = self.tool_call(sql)
-        except SmarterValueError as e:
-            self.connected = False
-            sql_connection_failed.send(sender=self.__class__, connection=self, error=str(e))
+        result = self.run_sql(sql)
+        if result is None:
             return False
-        result = get_tool_runner().run(call)
-        if result.failure is not None:
-            self.connected = False
-            sql_connection_failed.send(sender=self.__class__, connection=self, error=result.failure)
-            return False
-        self.connected = True
-        sql_connection_success.send(sender=self.__class__, connection=self)
         sql_connection_query_attempted.send(sender=self.__class__, connection=self, sql=sql, limit=limit)
         if result.is_error:
             sql_connection_query_failed.send(
@@ -803,6 +823,10 @@ class SqlConnection(ConnectionBase):
         :rtype: bool
         """
         super().validate()
+        # the certificates are PEM content, never paths of the platform's own files (#1195).
+        for field, value in (("sslCa", self.ssl_ca), ("sslCert", self.ssl_cert), ("sslKey", self.ssl_key)):
+            if not is_pem(value):
+                raise SmarterValueError(pem_error(field))
         retval = self.test_connection()
         sql_connection_validated.send(sender=self.__class__, connection=self)
         return retval

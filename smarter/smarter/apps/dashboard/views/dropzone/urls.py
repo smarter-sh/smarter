@@ -14,7 +14,7 @@ Attributes:
         ``False``.
 
 Classes:
-    PassthroughReverseNames: Convenience class that centralises the
+    DropzoneReverseNames: Convenience class that centralises the
         ``reverse()`` name strings used by this URL configuration.
 
 Example:

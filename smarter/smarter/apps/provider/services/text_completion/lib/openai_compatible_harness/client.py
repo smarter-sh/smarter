@@ -23,13 +23,17 @@ from smarter.apps.guardrail.services import (
     GuardrailBlockedError,
 )
 from smarter.apps.llmtool.plugin.base import PluginBase
+from smarter.apps.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.signals import (
     chat_response_failure,
     prompt_finished,
     prompt_started,
 )
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
+from smarter.apps.provider.egress import configure_openai_module
+from smarter.apps.provider.services.text_completion.lib.budgets import (
+    prompt_budget_resources,
+)
 from smarter.apps.provider.services.text_completion.lib.exception_map import (
     exception_status_and_message,
     provider_error_status_and_message,
@@ -39,6 +43,9 @@ from smarter.apps.provider.services.text_completion.lib.internal_keys import (
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions import (
     CompletionsMixin,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
+    ConfirmationsMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     OPENAI_TOOL_CHOICE,
@@ -50,16 +57,17 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.request_response import (
     RequestResponseMixin,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.tool_calls import (
-    ToolCallsMixin,
-)
 from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     PromptCacheHit,
 )
 from smarter.apps.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    tool_rounds_since_user,
+)
 from smarter.apps.provider.services.text_completion.utils import (
+    get_content_for_role,
     http_response_factory,
 )
 from smarter.common.conf import smarter_settings
@@ -67,15 +75,21 @@ from smarter.common.exceptions import (
     SmarterConfigurationError,
     SmarterValueError,
 )
-from smarter.lib import logging
+from smarter.lib import json, logging
+from smarter.lib.drf.models import SmarterAuthToken
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    reply_message,
+    user_message,
+)
 from smarter.lib.typing import SmarterDictType, required
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
-class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
+class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
     """
     The harness that runs prompts against OpenAI-compatible text completion APIs.
 
@@ -120,18 +134,16 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         workbench, the person who is prompting.
 
         :raises SmarterBudgetExceededError: if a budget's resource lock forbids charges to the provider,
-            the llmclient, the user, or their account.
+            the llmclient, the user, their account, or the Smarter API key that authenticated the prompt.
         """
-        billed_user_profile = self.billed_user_profile
-        resources = [
-            getattr(self, "provider", None),
-            getattr(self.prompt, "llmclient", None),
-            billed_user_profile,
-            getattr(billed_user_profile, "account", None),
-        ]
-        charge_authorization(
-            [resource.record_locator for resource in resources if resource is not None], self.__class__.__name__
+        resources = prompt_budget_resources(
+            provider=getattr(self, "provider", None),
+            llmclient=getattr(self.prompt, "llmclient", None),
+            billed_user_profile=self.billed_user_profile,
+            smarter_api_key=self.smarter_api_key,
         )
+        locators = [resource.record_locator for resource in resources]
+        charge_authorization(locators, self.__class__.__name__)
 
     def begin_prompt(
         self,
@@ -140,6 +152,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         data: Union[SmarterDictType, list],
         plugins: Optional[list[PluginBase]],
         prompting_user_profile: Optional[UserProfile],
+        smarter_api_key: Optional[SmarterAuthToken] = None,
     ) -> None:
         """
         Reset the client's state for a new prompt, and send the ``prompt_started`` signal.
@@ -169,28 +182,29 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             )
         # the owner pays, except for a prompt from the workbench, whose user pays.
         self.prompting_user_profile = prompting_user_profile
+        # the key that authenticated the prompt, if any, is charged too.
+        self.smarter_api_key = smarter_api_key
         self.data = data  # type: ignore[assignment]
         self.plugins = plugins
         self.prompt_cache_key = None
         self.prompt_cacheable = False
+        self.confirmation = None
 
         prompt_started.send(sender=self.harness, prompt=self.prompt, data=self.data)
         self.iteration = 1
-        openai.api_key = self.api_key
-        openai.base_url = self.base_url
+        # a custom Provider's host is called through the tool worker (ADR-038): see smarter.apps.provider.egress.
+        configure_openai_module(self.base_url, self.api_key)
 
         if not isinstance(self.prompt, Prompt):
             raise SmarterValueError(
                 f"{self.formatted_class_name}: prompt must be an instance of Prompt, got {type(self.prompt)}"
             )
 
-    def prepare_prompt(self) -> None:
+    def prepare_settings(self) -> None:
         """
-        Prepare the prompt's first request: its settings, its messages, its guardrails and its tools.
+        Check the prompt's budgets, and read its LLMClient's model settings.
 
         :raises SmarterBudgetExceededError: If a budget forbids charges to the prompt.
-        :raises GuardrailBlockedError: If an input guardrail blocks the user's message.
-        :raises PromptCacheHit: If the answer to the conversation's first message is cached.
         :raises SmarterValueError: If the request has no data.
         """
         self.validate()
@@ -205,7 +219,19 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         self.max_completion_tokens = llmclient.default_max_tokens or self.default_max_tokens
         if not self.data:
             raise SmarterValueError(f"{self.formatted_class_name}: data is required")
-        self.input_text = self.get_input_text_prompt(data=self.data)
+
+    def prepare_prompt(self) -> None:
+        """
+        Prepare the prompt's first request: its settings, its messages, its guardrails and its tools.
+
+        :raises SmarterBudgetExceededError: If a budget forbids charges to the prompt.
+        :raises GuardrailBlockedError: If an input guardrail blocks the user's message.
+        :raises PromptCacheHit: If the answer to the conversation's first message is cached.
+        :raises SmarterValueError: If the request has no data.
+        """
+        self.prepare_settings()
+        data = required(self.data, "data")
+        self.input_text = self.get_input_text_prompt(data=data)
         self.request_meta_data = self.request_meta_data_factory()
 
         # initialize the message history from the persisted
@@ -218,14 +244,16 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         # original form and order.
         self.messages = self.db_message_history  # type: ignore[assignment]
         if self.messages:
-            self.append_message(role=OpenAIMessageKeys.USER_MESSAGE_KEY, content=self.input_text)
+            # a new message answers the tool calls that wait for the user: they are declined.
+            self.decline_pending_tool_calls()
+            self.append_message(user_message(self.input_text))
         else:
             # new thread with no history, so we initialize it with the
             # llmclient's system role and introduction, and the client's
             # latest user message. A system message, or earlier turns, that
             # the client sent are dropped: the guardrails scan only the
             # latest user message. See get_message_thread().
-            self.messages = self.get_message_thread(data=self.data)
+            self.messages = self.get_message_thread(data=data)
 
         # run the llmclient's input guardrails on the user's message. A block raises
         # GuardrailBlockedError, which harness() answers with the guardrail's message.
@@ -235,6 +263,30 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         # PromptCacheHit, which harness() answers with the cached answer.
         self.handle_prompt_cache_lookup()
 
+        self.prepare_tools()
+
+    def prepare_resumed_prompt(self) -> None:
+        """
+        Prepare a prompt that answers the tool call that the session's last prompt paused for.
+
+        The thread is the session's stored history, which ends with the call. Its last user message,
+        which the input guardrails screened when it was sent, selects the plugins again.
+
+        :raises SmarterBudgetExceededError: If a budget forbids charges to the prompt.
+        :raises SmarterValueError: If the session has no history.
+        """
+        self.prepare_settings()
+        history = self.db_message_history
+        if not history:
+            raise SmarterValueError("Nothing waits for your confirmation in this session.")
+        self.messages = history  # type: ignore[assignment]
+        thread = required(self.messages, "messages")
+        self.input_text = get_content_for_role(thread, OpenAIMessageKeys.USER_MESSAGE_KEY) or ""
+        self.request_meta_data = self.request_meta_data_factory()
+        self.prepare_tools()
+
+    def prepare_tools(self) -> None:
+        """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions and Vectorsearches."""
         # add plugins to the prompt if any are selected
         if self.plugins:
             user_profile = required(self.user_profile, "user_profile")
@@ -336,7 +388,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
                 f"{self.formatted_class_name}: max_completion_tokens must be an int, got {type(self.max_completion_tokens)}"
             )
 
-    def run_tool_rounds(self, tool_calls: list[ChatCompletionMessageToolCallUnion]) -> None:
+    def run_tool_rounds(self, tool_calls: list[ChatCompletionMessageToolCallUnion], tool_rounds: int = 1) -> None:
         """
         Answer the LLM's tool calls, and send their results back, until the LLM answers without calling a tool.
 
@@ -344,7 +396,12 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         until ``smarter_settings.max_tool_rounds`` requests have offered them. The last request
         doesn't offer them, so that the LLM answers.
 
-        :param tool_calls: The tool calls of the first response.
+        A call that waits for the user to allow it pauses the prompt (see
+        :class:`~.confirmations.ConfirmationsMixin`), and the session's next prompt continues it.
+
+        :param tool_calls: The tool calls of the first response, or none, for a prompt that continues
+            a paused one, whose calls are answered.
+        :param tool_rounds: How many requests offered tools so far.
         :raises SmarterValueError: If a response is not a ChatCompletion.
         """
         logger.debug(
@@ -352,12 +409,14 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             len(tool_calls),
         )
         self.iteration = 2
-        self.serialized_tool_calls = []
-        tool_rounds = 1
+        if self.serialized_tool_calls is None:
+            self.serialized_tool_calls = []
 
         while True:
-            for tool_call in tool_calls or []:
-                self.process_tool_call(tool_call)
+            answered = self.answer_tool_calls(tool_calls or [])
+            if not answered:
+                # a call waits for the user, so the prompt pauses.
+                return
 
             self.prep_second_request()
             self.check_request_settings()
@@ -394,6 +453,25 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             self.handle_response()
             break
 
+    def continue_prompt(self, decision: PromptChatApiToolDecision) -> None:
+        """
+        Continue the prompt that the session's last prompt paused, with the user's answer to its tool call.
+
+        :param decision: The user's answer.
+        """
+        answered = self.resume_tool_round(decision)
+        if answered:
+            # the LLM's request for tools was sent and charged by the paused prompt.
+            thread = required(self.messages, "messages")
+            tool_rounds = tool_rounds_since_user(thread)
+            self.run_tool_rounds([], tool_rounds=max(tool_rounds, 1))
+            return
+        # another call of the round waits, and the LLM was not called: the response says so.
+        content = "Waiting for you to allow or deny a tool call."
+        paused = self.local_completion("confirmation_required", content, "stop")
+        self.first_response = paused
+        self.first_iteration[_InternalKeys.RESPONSE_KEY] = json.loads(paused.model_dump_json())
+
     def final_response(self) -> Optional[ChatCompletion]:
         """
         Return the prompt's last response: the first, or the last tool round's.
@@ -419,7 +497,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         :returns: The response.
         """
         created_time = int(time.time())
-        message = ChatCompletionMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content=content)
+        message = reply_message(content)
         choice = Choice(message=message, finish_reason=finish_reason, index=0)
         usage = CompletionUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
         completion = ChatCompletion(
@@ -514,6 +592,7 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         data: Union[SmarterDictType, list],
         plugins: Optional[list[PluginBase]] = None,
         prompting_user_profile: Optional[UserProfile] = None,
+        smarter_api_key: Optional[SmarterAuthToken] = None,
     ) -> SmarterChatCompletionResponseType:
         """
         Process a prompt prompt request and invoke the appropriate OpenAI-compatible API endpoint.
@@ -560,6 +639,9 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
             workbench, who is charged for it and whose budgets it must respect. None for any other
             prompt, which is charged to the LLMClient's owner. See :attr:`billed_user_profile`.
         :type prompting_user_profile: Optional[UserProfile]
+        :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged
+            too, and whose budgets it must respect. None for a prompt that no key authenticated.
+        :type smarter_api_key: Optional[SmarterAuthToken]
 
         :returns: An HTTP response dictionary (or list) containing the LLM's output, tool call results, and metadata.
         :rtype: SmarterChatCompletionResponseType
@@ -576,7 +658,6 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
         .. seealso::
 
             :class:`_InternalKeys`
-            :class:`OpenAIMessageKeys`
             :class:`PluginBase`
             :class:`ChatCompletion`
             :class:`ChatCompletionMessageToolCall`
@@ -590,15 +671,21 @@ class OpenAICompatibleHarness(ToolCallsMixin, RequestResponseMixin, CompletionsM
                 user_profile=current_user
             )
         """
-        self.begin_prompt(user_profile, prompt, data, plugins, prompting_user_profile)
+        self.begin_prompt(user_profile, prompt, data, plugins, prompting_user_profile, smarter_api_key)
         # the status and the message of an error, e.g. a 400 from the LLM provider, if any.
         error_status: Optional[int] = None
         error_message: Optional[str] = None
         try:
-            self.prepare_prompt()
-            response_message = self.send_first_request()
-            if response_message.tool_calls is not None:
-                self.run_tool_rounds(response_message.tool_calls)
+            decision = self.requested_decision()
+            if decision is None:
+                self.prepare_prompt()
+                response_message = self.send_first_request()
+                if response_message.tool_calls is not None:
+                    self.run_tool_rounds(response_message.tool_calls)
+            else:
+                # the user answered the tool call that the session's last prompt paused for.
+                self.prepare_resumed_prompt()
+                self.continue_prompt(decision)
             self.handle_prompt_cache_store(self.final_response())
 
         # the answer to the first message of the conversation is cached, so the LLM is not called

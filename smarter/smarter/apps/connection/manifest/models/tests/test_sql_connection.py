@@ -697,9 +697,13 @@ class TestSqlConnectionLegacy(TestConnectionBase):
         self.assertEqual(self.model.spec.connection.database, "smarter")
         self.assertEqual(self.model.spec.connection.timeout, 30)
         self.assertEqual(self.model.spec.connection.useSsl, True)
-        self.assertEqual(self.model.spec.connection.sslCert, "/path/to/cert.pem")
-        self.assertEqual(self.model.spec.connection.sslKey, "/path/to/key.pem")
-        self.assertEqual(self.model.spec.connection.sslCa, "/path/to/ca.pem")
+        # PEM content, never file paths (#1195).
+        assert self.model.spec.connection.sslCert is not None
+        assert self.model.spec.connection.sslKey is not None
+        assert self.model.spec.connection.sslCa is not None
+        self.assertTrue(self.model.spec.connection.sslCert.startswith("-----BEGIN CERTIFICATE-----"))
+        self.assertTrue(self.model.spec.connection.sslKey.startswith("-----BEGIN TEST KEY-----"))
+        self.assertTrue(self.model.spec.connection.sslCa.startswith("-----BEGIN CERTIFICATE-----"))
         self.assertEqual(self.model.spec.connection.authenticationMethod, "tcpip")
 
     def test_django_orm_tcpip_ssl(self):

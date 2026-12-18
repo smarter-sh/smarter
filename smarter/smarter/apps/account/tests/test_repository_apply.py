@@ -51,6 +51,7 @@ from smarter.lib.annotation.const import (
     SOURCE_COMMIT_ANNOTATION,
     SOURCE_REPOSITORY_ANNOTATION,
 )
+from smarter.lib.manifest.broker import SAMBrokerPermissionError
 
 URL = "https://github.com/smarter-sh/no-such-repo"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -176,6 +177,14 @@ class TestRepositoryApply(TestAccountMixin, TestAccountQueuedTasksMixin):
         with patch.object(repository_apply.subprocess, "run", side_effect=timeout):
             with self.assertRaisesRegex(SmarterValueError, "longer than"):
                 loader.clone_repo(CLONE)
+
+    def test_a_users_error_is_logged_at_info(self):
+        """A manifest that a user's batch apply fails by their own error is INFO: the Apply page shows it (#1196)."""
+        loader = RepositoryApplyLoader(URL, self.user_profile)
+        refused = SAMBrokerPermissionError(message="Only superusers can apply Account manifests.", thing="Account")
+        with self.assertLogs("smarter.apps.account.repositories.loader", level="DEBUG") as logs:
+            loader.log_failure("org/accounts/account.yaml", refused)
+        self.assertEqual([record.levelname for record in logs.records], ["INFO"])
 
     # running
     # ---------------------------------------------------------------------------------------------

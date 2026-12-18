@@ -151,6 +151,20 @@ def serialize_body(request: HttpRequest) -> JsonValue:
     :returns: The body, None if there is none or it can't be read, or ``{"size": n}``.
     """
     body = read_body(request)
+    retval = serialize_body_bytes(body)
+    return retval
+
+
+def serialize_body_bytes(body: bytes) -> JsonValue:
+    """
+    Return a body, parsed and redacted, for the journal, as :func:`serialize_body` does for a request's.
+
+    It also serializes bodies that are not a Django request's, e.g. those that a Proxy forwards and
+    the provider's responses.
+
+    :param body: The body.
+    :returns: The body, None if it is empty, or ``{"size": n}``.
+    """
     if not body:
         return None
     if len(body) > MAX_SERIALIZED_BODY_SIZE:

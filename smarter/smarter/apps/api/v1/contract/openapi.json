@@ -259,6 +259,11 @@
             "description": "TimestampedModel.updated_at.",
             "title": "Updatedat"
           },
+          "useSharedResources": {
+            "description": "Account.use_shared_resources: whether it may use what other accounts share.",
+            "title": "Usesharedresources",
+            "type": "boolean"
+          },
           "version": {
             "anyOf": [
               {
@@ -279,6 +284,7 @@
           "name",
           "isDefaultAccount",
           "companyName",
+          "useSharedResources",
           "isActive"
         ],
         "title": "AccountApiAccountDetail",
@@ -2469,7 +2475,7 @@
               }
             ],
             "default": null,
-            "description": "The Certificate Authority (CA) certificate for verifying the server.",
+            "description": "The Certificate Authority (CA) certificate that verifies the server: PEM content, beginning with -----BEGIN, never a file path. Without it, the server is verified against the system's CAs.",
             "title": "Sslca"
           },
           "sslCert": {
@@ -2482,7 +2488,7 @@
               }
             ],
             "default": null,
-            "description": "The SSL certificate for the connection, if required.",
+            "description": "The client's SSL certificate, if the server requires one: PEM content, beginning with -----BEGIN, never a file path.",
             "title": "Sslcert"
           },
           "sslKey": {
@@ -2495,7 +2501,7 @@
               }
             ],
             "default": null,
-            "description": "The SSL key for the connection, if required.",
+            "description": "The client certificate's key: PEM content, beginning with -----BEGIN, never a file path.",
             "title": "Sslkey"
           },
           "timeout": {
@@ -2734,7 +2740,7 @@
           },
           "error": {
             "default": "",
-            "description": "The last error from loading the extension or running its lifecycle hooks.",
+            "description": "The last error from installing the extension.",
             "title": "Error",
             "type": "string"
           },
@@ -3157,7 +3163,7 @@
           },
           "error": {
             "default": "",
-            "description": "The last error from loading the extension or running its lifecycle hooks.",
+            "description": "The last error from installing the extension.",
             "title": "Error",
             "type": "string"
           },
@@ -3383,10 +3389,13 @@
         "properties": {
           "stage": {
             "default": "input",
-            "description": "Whether the text is the user's message (input) or the LLM's reply (output).",
+            "description": "Whether the text is the user's message (input), the LLM's reply (output), a tool's result (tool), the description of an MCP server's tool (definition) or an argument of a tool call (arguments).",
             "enum": [
               "input",
-              "output"
+              "output",
+              "tool",
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -3468,7 +3477,10 @@
           "stage": {
             "enum": [
               "input",
-              "output"
+              "output",
+              "tool",
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -3640,6 +3652,19 @@
             "title": "Mode",
             "type": "string"
           },
+          "proxy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Proxy whose relayed request, or its answer, triggered it.",
+            "title": "Proxy"
+          },
           "rationale": {
             "anyOf": [
               {
@@ -3677,11 +3702,15 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Where it triggered: the user's message, or the LLM's reply.",
+            "description": "Where it triggered: the user's message, the LLM's reply, a tool's result, an MCP definition or a tool call's arguments.",
             "enum": [
               "input",
               "output",
-              "both"
+              "tool",
+              "both",
+              "all",
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -4022,7 +4051,11 @@
             "enum": [
               "input",
               "output",
-              "both"
+              "tool",
+              "both",
+              "all",
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -4401,7 +4434,7 @@
       "JsonValue": {},
       "LLMClientApiCustomDomain": {
         "additionalProperties": false,
-        "description": "A custom domain of an LLMClient: a :class:`smarter.apps.llmclient.models.LLMClientCustomDomain`.",
+        "description": "A custom domain of an LLMClient: a :class:`smarter.apps.customdomain.models.CustomDomain`.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -6881,6 +6914,19 @@
             "title": "Authtype",
             "type": "string"
           },
+          "authorizeUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For an oauth2 MCPClient, the console url that authorizes it: it redirects the browser to the MCP server's authorization server, and back to the MCPClient's manifest page.",
+            "title": "Authorizeurl"
+          },
           "cacheTtl": {
             "description": "Seconds to cache the server's catalog.",
             "minimum": 0,
@@ -6904,6 +6950,11 @@
             "default": null,
             "description": "The command of a stdio server.",
             "title": "Command"
+          },
+          "confirmDestructive": {
+            "description": "Whether the user is also asked before each call of a tool that isn't marked read-only.",
+            "title": "Confirmdestructive",
+            "type": "boolean"
           },
           "createdAt": {
             "anyOf": [
@@ -7044,6 +7095,15 @@
             "title": "Name",
             "type": "string"
           },
+          "oauth": {
+            "$ref": "#/components/schemas/MCPClientApiOAuth",
+            "description": "An oauth2 MCPClient's OAuth settings, and its authorization server once it is authorized."
+          },
+          "pinTools": {
+            "description": "Whether the LLM is offered only approved definitions of the tools and instructions.",
+            "title": "Pintools",
+            "type": "boolean"
+          },
           "priority": {
             "description": "The order of an LLMClient's MCPClients. Lower runs first.",
             "minimum": 0,
@@ -7067,6 +7127,22 @@
             "description": "Whether the MCPClient is configured completely.",
             "title": "Ready",
             "type": "boolean"
+          },
+          "requireConfirmation": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Glob patterns of the tools that run only after the user allows each call.",
+            "title": "Requireconfirmation"
           },
           "rfc1034CompliantName": {
             "anyOf": [
@@ -7166,6 +7242,11 @@
             "description": "The MCP transport.",
             "title": "Transport"
           },
+          "trustNextCatalog": {
+            "description": "Whether the definitions of the next catalog read from the server are approved on sight: true for a new MCPClient, and after its connection settings change.",
+            "title": "Trustnextcatalog",
+            "type": "boolean"
+          },
           "updatedAt": {
             "anyOf": [
               {
@@ -7210,12 +7291,315 @@
           "authType",
           "apiKeyHeader",
           "includeInstructions",
+          "pinTools",
+          "confirmDestructive",
+          "trustNextCatalog",
           "cacheTtl",
           "isActive",
           "status",
           "priority"
         ],
         "title": "MCPClientApiMCPClient",
+        "type": "object"
+      },
+      "MCPClientApiOAuth": {
+        "additionalProperties": false,
+        "description": "An MCPClient's ``oauth`` field: its manifest's settings, and its authorization server once it is authorized.\n\nIt is stored as this model dumps it, and never holds a token: see :mod:`smarter.apps.mcpclient.oauth`.",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/MCPClientApiOAuthConfig"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MCPClientApiOAuthServer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "MCPClientApiOAuth",
+        "type": "object"
+      },
+      "MCPClientApiOAuthConfig": {
+        "additionalProperties": false,
+        "description": "An oauth2 MCPClient's OAuth settings, from its manifest's ``spec.config.oauth``.",
+        "properties": {
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The client id that the authorization server issued to Smarter, for a server without Dynamic Client Registration. By default, Smarter registers itself.",
+            "title": "Clientid"
+          },
+          "clientSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Smarter Secret that holds the client secret of client_id, if it has one.",
+            "title": "Clientsecret"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The scopes to request, separated by spaces. By default, those the MCP server asks for.",
+            "title": "Scope"
+          }
+        },
+        "title": "MCPClientApiOAuthConfig",
+        "type": "object"
+      },
+      "MCPClientApiOAuthServer": {
+        "additionalProperties": false,
+        "description": "What Smarter learned when an MCPClient was authorized: its authorization server, and its client there.",
+        "properties": {
+          "authorizationEndpoint": {
+            "description": "The authorization server's authorization endpoint.",
+            "title": "Authorizationendpoint",
+            "type": "string"
+          },
+          "clientId": {
+            "description": "Smarter's client id at the authorization server.",
+            "title": "Clientid",
+            "type": "string"
+          },
+          "clientSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The name of the Smarter Secret that holds the client secret, if the client has one.",
+            "title": "Clientsecret"
+          },
+          "issParameterSupported": {
+            "default": false,
+            "description": "Whether the authorization server sends iss in its redirect (RFC 9207), which is then required.",
+            "title": "Issparametersupported",
+            "type": "boolean"
+          },
+          "issuer": {
+            "description": "The authorization server's issuer.",
+            "title": "Issuer",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The resource that the tokens are bound to (RFC 8707).",
+            "title": "Resource",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The scopes that were requested.",
+            "title": "Scope"
+          },
+          "tokenEndpoint": {
+            "description": "The authorization server's token endpoint.",
+            "title": "Tokenendpoint",
+            "type": "string"
+          },
+          "tokenEndpointAuthMethod": {
+            "default": "none",
+            "description": "How Smarter authenticates at the token endpoint: none, client_secret_post or client_secret_basic.",
+            "title": "Tokenendpointauthmethod",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "issuer",
+          "authorizationEndpoint",
+          "tokenEndpoint",
+          "clientId"
+        ],
+        "title": "MCPClientApiOAuthServer",
+        "type": "object"
+      },
+      "MCPClientApiPin": {
+        "additionalProperties": false,
+        "description": "One definition of an MCP server's tool, or of its instructions, and whether the LLM may be offered it.",
+        "properties": {
+          "createdAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When Smarter first read the definition.",
+            "title": "Createdat"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it was approved or rejected.",
+            "title": "Decidedat"
+          },
+          "decidedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The username of who approved or rejected it, or null if it was approved on first sight.",
+            "title": "Decidedby"
+          },
+          "definition": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "What the server said, as the LLM would read it.",
+            "title": "Definition",
+            "type": "object"
+          },
+          "fingerprint": {
+            "description": "The SHA-256 of the definition's canonical JSON.",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "id": {
+            "description": "The pin's id, which approve and reject take.",
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "What the definition is of: a tool, or the instructions.",
+            "enum": [
+              "tool",
+              "instructions"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "The tool's name, as the server reports it. Empty for instructions.",
+            "title": "Name",
+            "type": "string"
+          },
+          "previousDefinition": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The newest other approved definition of the same tool or instructions, to compare with.",
+            "title": "Previousdefinition"
+          },
+          "state": {
+            "description": "approved, pending (awaits a decision) or rejected.",
+            "enum": [
+              "approved",
+              "pending",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "fingerprint",
+          "definition",
+          "state"
+        ],
+        "title": "MCPClientApiPin",
+        "type": "object"
+      },
+      "MCPClientApiPins": {
+        "additionalProperties": false,
+        "description": "An MCPClient's pinned definitions: the approved ones, and those that await a decision or were rejected.",
+        "properties": {
+          "name": {
+            "description": "The MCPClient's name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "pending": {
+            "description": "How many of the MCPClient's definitions await a decision.",
+            "minimum": 0,
+            "title": "Pending",
+            "type": "integer"
+          },
+          "pinTools": {
+            "description": "Whether the LLM is offered only approved definitions. If false, nothing is pinned.",
+            "title": "Pintools",
+            "type": "boolean"
+          },
+          "pins": {
+            "description": "The pins, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/MCPClientApiPin"
+            },
+            "title": "Pins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "pinTools",
+          "pending",
+          "pins"
+        ],
+        "title": "MCPClientApiPins",
         "type": "object"
       },
       "MCPClientApiStatus": {
@@ -7657,6 +8041,7 @@
           "parallel",
           "supervisor",
           "router",
+          "semantic_router",
           "voting",
           "debate"
         ],
@@ -7774,6 +8159,7 @@
               "parallel",
               "supervisor",
               "router",
+              "semantic_router",
               "voting",
               "debate"
             ],
@@ -9998,6 +10384,18 @@
         "additionalProperties": true,
         "description": "The prompt api's request body: the chat thread, with only the roles that LLMs accept.",
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptChatApiToolDecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The answer to the tool call that the session's last prompt paused for. A prompt with an answer continues that prompt, and its messages are ignored. A prompt without one declines every call that waits."
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/PromptChatApiMessage"
@@ -10099,6 +10497,18 @@
             ],
             "default": null,
             "description": "The LLM's chat completion, in the format of the OpenAI api: its choices and usage."
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptChatApiToolConfirmation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The tool call that the prompt paused for, until the user allows or denies it. The prompt's completion is then the LLM's request for tools, and the session's next prompt answers it."
           },
           "contract": {
             "const": 2,
@@ -10818,6 +11228,65 @@
           "function"
         ],
         "title": "PromptChatApiToolCall",
+        "type": "object"
+      },
+      "PromptChatApiToolConfirmation": {
+        "additionalProperties": true,
+        "description": "A tool call that waits for the user to allow or deny it, before it runs.\n\nAn MCPClient's ``requireConfirmation`` and ``confirmDestructive`` say which of its tools wait.\nThe client answers with :class:`PromptChatApiToolDecision`, in the session's next prompt.",
+        "properties": {
+          "arguments": {
+            "$ref": "#/components/schemas/JsonValue",
+            "default": null,
+            "description": "The arguments that the LLM called it with."
+          },
+          "server": {
+            "description": "The name of the MCPClient whose tool the LLM called.",
+            "title": "Server",
+            "type": "string"
+          },
+          "tool": {
+            "description": "The tool's name, as the MCP server names it.",
+            "title": "Tool",
+            "type": "string"
+          },
+          "toolCallId": {
+            "description": "The id of the LLM's tool call.",
+            "title": "Toolcallid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "server",
+          "tool"
+        ],
+        "title": "PromptChatApiToolConfirmation",
+        "type": "object"
+      },
+      "PromptChatApiToolDecision": {
+        "additionalProperties": true,
+        "description": "The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.\n\nThe call is :attr:`PromptChatApiPromptResult.confirmation`'s. Whoever can send the session's\nnext prompt may answer it.",
+        "properties": {
+          "decision": {
+            "description": "allow runs the call. deny tells the LLM that the user declined it.",
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "toolCallId": {
+            "description": "The id of the tool call that waits: the confirmation's toolCallId.",
+            "title": "Toolcallid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "decision"
+        ],
+        "title": "PromptChatApiToolDecision",
         "type": "object"
       },
       "PromptChatApiUsage": {
@@ -11820,6 +12289,19 @@
             "title": "Allowedpaths",
             "type": "array"
           },
+          "customUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The Proxy's url on its custom domain, e.g. https://openai.llm.example.com/, which works as the url does. None if it has no verified custom domain.",
+            "title": "Customurl"
+          },
           "description": {
             "anyOf": [
               {
@@ -12449,6 +12931,12 @@
             "description": "Account.spec.configuration.timezone[str]. The primary IANA timezone for the Account. Default: America/New_York.",
             "title": "Timezone",
             "type": "string"
+          },
+          "useSharedResources": {
+            "default": true,
+            "description": "Account.spec.configuration.useSharedResources[bool]. Optional. Whether this Account, and every one under it, may use what accounts outside its own subtree share. The Smarter account's resources, e.g. its Providers, are always shared. Omitted means yes.",
+            "title": "Usesharedresources",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12917,7 +13405,8 @@
                   "SqlPlugin",
                   "StaticPlugin",
                   "WebsearchPlugin",
-                  "ImageSearchPlugin"
+                  "ImageSearchPlugin",
+                  "SmarterAuthToken"
                 ],
                 "type": "string"
               },
@@ -13491,7 +13980,7 @@
           },
           "verificationStatus": {
             "default": "Not Verified",
-            "description": "CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is Verified when its NS records are delegated to its hosted zone, and its TLS certificate is issued. Read only.",
+            "description": "CustomDomain.status.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is Verified when its NS records are delegated to its hosted zone, and its certificate issuer is ready. Read only.",
             "title": "Verificationstatus",
             "type": "string"
           },
@@ -13744,7 +14233,7 @@
                 "type": "null"
               }
             ],
-            "description": "Guardrail.spec.config.detectors[list]: the detector strategy's detectors. Any of: ['credit_card', 'us_ssn', 'email', 'phone_number', 'ip_address', 'iban', 'aws_access_key', 'private_key', 'api_key', 'jwt', 'password_assignment'].",
+            "description": "Guardrail.spec.config.detectors[list]: the detector strategy's detectors. Any of: ['credit_card', 'us_ssn', 'email', 'phone_number', 'ip_address', 'iban', 'aws_access_key', 'private_key', 'api_key', 'jwt', 'password_assignment', 'nested_encoding'].",
             "title": "Detectors"
           },
           "failClosed": {
@@ -13838,6 +14327,12 @@
             "description": "Guardrail.spec.config.model[str]: the model of the semantic, moderation and llm_judge strategies.",
             "title": "Model"
           },
+          "normalize": {
+            "default": true,
+            "description": "Guardrail.spec.config.normalize[bool]: whether the regex, keyword and detector strategies also match the text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded. Defaults to true.",
+            "title": "Normalize",
+            "type": "boolean"
+          },
           "pattern": {
             "anyOf": [
               {
@@ -13908,11 +14403,15 @@
             "type": "integer"
           },
           "stage": {
-            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'both'].",
+            "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition', 'arguments'].",
             "enum": [
               "input",
               "output",
-              "both"
+              "tool",
+              "both",
+              "all",
+              "definition",
+              "arguments"
             ],
             "title": "Stage",
             "type": "string"
@@ -14161,7 +14660,10 @@
               "validate",
               "whoami",
               "resources",
-              "documents"
+              "documents",
+              "passthrough",
+              "approve",
+              "reject"
             ],
             "title": "Command",
             "type": "string"
@@ -14281,7 +14783,10 @@
               "validate",
               "whoami",
               "resources",
-              "documents"
+              "documents",
+              "passthrough",
+              "approve",
+              "reject"
             ],
             "title": "Command",
             "type": "string"
@@ -17382,6 +17887,52 @@
         "title": "SAMMCPClientMetadata",
         "type": "object"
       },
+      "SAMMCPClientOAuthConfig": {
+        "description": "Smarter API MCPClient Manifest MCPClient.spec.config.oauth: how Smarter authorizes an oauth2 MCPClient.\n\nThe console's Authorize action runs the MCP authorization specification's flow: OAuth 2.1 with PKCE, the\nserver's protected resource metadata (RFC 9728) and its authorization server's metadata (RFC 8414), and tokens\nbound to the server (RFC 8707). Smarter registers itself as a client (RFC 7591) unless ``clientId`` is set. See\n:mod:`smarter.apps.mcpclient.oauth`.",
+        "properties": {
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth.clientId[str]: the client id that the authorization server issued to Smarter, for a server without Dynamic Client Registration. By default, Smarter registers itself.",
+            "title": "Clientid"
+          },
+          "clientSecret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth.clientSecret[str]: the name of the Smarter Secret that holds clientId's client secret, if it has one.",
+            "title": "Clientsecret"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth.scope[str]: the scopes to request, separated by spaces. By default, those that the MCP server asks for.",
+            "title": "Scope"
+          }
+        },
+        "title": "SAMMCPClientOAuthConfig",
+        "type": "object"
+      },
       "SAMMCPClientSpec": {
         "description": "Smarter API MCPClient Manifest MCPClient.spec.",
         "properties": {
@@ -17444,7 +17995,7 @@
           },
           "authType": {
             "default": "none",
-            "description": "MCPClient.spec.config.authType[str]: how to authenticate with the MCP server. One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token, obtained elsewhere, as a bearer token.",
+            "description": "MCPClient.spec.config.authType[str]: how to authenticate with the MCP server. One of: ['none', 'api_key', 'bearer_token', 'oauth2']. oauth2 sends an OAuth access token as a bearer token: one that Smarter obtains and refreshes when the owner authorizes the MCPClient in the console, or one that the credentials Secret holds.",
             "enum": [
               "none",
               "api_key",
@@ -17461,6 +18012,12 @@
             "minimum": 0,
             "title": "Cachettl",
             "type": "integer"
+          },
+          "confirmDestructive": {
+            "default": true,
+            "description": "MCPClient.spec.config.confirmDestructive[bool]: also ask the user before each call of a tool that the server doesn't mark read-only (readOnlyHint), or marks destructive (destructiveHint). The hints come from the server, so they can only add tools to requireConfirmation, never remove one.",
+            "title": "Confirmdestructive",
+            "type": "boolean"
           },
           "credentials": {
             "anyOf": [
@@ -17507,12 +18064,45 @@
             "title": "Isactive",
             "type": "boolean"
           },
+          "oauth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMMCPClientOAuthConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "MCPClient.spec.config.oauth[object]: for authType oauth2, how Smarter authorizes the MCPClient when its owner chooses Authorize in the console. Optional: without it, Smarter registers itself and requests the scopes that the server asks for."
+          },
+          "pinTools": {
+            "default": true,
+            "description": "MCPClient.spec.config.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a definition that was approved. The first definitions that Smarter reads are approved on sight; a tool whose description, schema or hints change later, or a new tool, waits for the owner's approval.",
+            "title": "Pintools",
+            "type": "boolean"
+          },
           "priority": {
             "default": 100,
             "description": "MCPClient.spec.config.priority[int]: the order in which an LLMClient's MCPClients are offered to the LLM. Lower runs first.",
             "minimum": 0,
             "title": "Priority",
             "type": "integer"
+          },
+          "requireConfirmation": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "MCPClient.spec.config.requireConfirmation[list]: glob patterns of the tool names that run only after the user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs.",
+            "title": "Requireconfirmation"
           },
           "timeout": {
             "default": 30,
@@ -17863,7 +18453,7 @@
           },
           "config": {
             "additionalProperties": true,
-            "description": "Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist).",
+            "description": "Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist). In the semantic_router strategy, it is also the LLMClient's route: utterances, a list of example prompts that it answers; threshold, the similarity to one of them that an objective must reach, from 0 to 1, 0.3 by default; and fallback, true for the one LLMClient that answers the objectives that match no route.",
             "title": "Config",
             "type": "object"
           },
@@ -18016,7 +18606,7 @@
           "strategy": {
             "$ref": "#/components/schemas/OrchestrationStrategy",
             "default": "sequential",
-            "description": "How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, voting or debate. Supervisor needs a harness with role planner, router one with role router, and voting and debate at least two harnesses."
+            "description": "How the Orchestrator coordinates its LLMClients: sequential, parallel, supervisor, router, semantic_router, voting or debate. Supervisor needs a harness with role planner, router one with role router, semantic_router example prompts in each harness's config, and voting and debate at least two harnesses."
           }
         },
         "required": [
@@ -19183,6 +19773,35 @@
             "description": "Proxy.spec.baseUrl[str]: the base URL of the provider's API, e.g. https://api.openai.com/v1/. Defaults to the Provider's base URL.",
             "title": "Baseurl"
           },
+          "customDomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Proxy.spec.customDomain[str]: the name of a CustomDomain of the owner's account, e.g. llm_example_com, on which the Proxy is also served once the domain is verified, at https://<name>.<domain>/, e.g. https://openai.llm.example.com/, whose root is the provider's base URL. Several Proxies may share a domain. Leave it out to serve the Proxy only at /api/v1/proxy/<name>/.",
+            "title": "Customdomain"
+          },
+          "guardrails": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Proxy.spec.guardrails[list]. Optional. The names of the Guardrails that screen the requests that the Proxy relays, and the provider's answers. Example: ['pii_redaction_input']. Each must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. Input guardrails run on the caller's latest message before it is sent to the provider: a block is refused, in the provider API's own error format, and never reaches the provider. Output guardrails run on the answer before it is returned, streamed or not: a streamed answer is then read whole before any of it is returned. Only the conversation APIs are screened: chat/completions, completions, responses, messages and Gemini's generateContent.",
+            "title": "Guardrails"
+          },
           "headers": {
             "additionalProperties": {
               "type": "string"
@@ -19195,6 +19814,12 @@
             "default": true,
             "description": "Proxy.spec.isActive[bool]: inactive Proxy refuse every request.",
             "title": "Isactive",
+            "type": "boolean"
+          },
+          "journalBodies": {
+            "default": true,
+            "description": "Proxy.spec.journalBodies[bool]: whether the journal entry of each forwarded request keeps the request's and the response's bodies, i.e. the prompts and the completions, with their credentials redacted. Set it to false to keep only the method, path, status and token usage.",
+            "title": "Journalbodies",
             "type": "boolean"
           },
           "provider": {
@@ -19321,7 +19946,7 @@
               }
             ],
             "default": null,
-            "description": "Proxy.status.url: The URL of the Proxy's passthrough endpoint, to use as the base URL of the provider's SDK. Read only.",
+            "description": "Proxy.status.url: The URL of the Proxy's passthrough endpoint, to use as the base URL of the provider's SDK: https://<name>.<domain>/ once spec.customDomain is verified, else /api/v1/proxy/<name>/ on the platform. Read only.",
             "title": "Url"
           },
           "username": {
@@ -19781,6 +20406,20 @@
       "SAMSmarterAuthTokenSpecConfig": {
         "description": "Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.config.",
         "properties": {
+          "allowedNetworks": {
+            "description": "SmarterAuthToken.spec.configuration.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.",
+            "examples": [
+              [
+                "203.0.113.0/24",
+                "2001:db8::/32"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowednetworks",
+            "type": "array"
+          },
           "isActive": {
             "default": false,
             "description": "SmarterAuthToken.spec.configuration.isActive[bool]. Required. Whether the SmarterAuthToken is activated.",
@@ -26568,7 +27207,7 @@
     },
     "/llm-clients/{id}/provider-request/": {
       "post": {
-        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or to the Prompt Passthrough api. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
+        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or through an OpenAI-compatible Proxy. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
         "operationId": "llmclient_provider_request",
         "parameters": [
           {
@@ -27214,6 +27853,148 @@
           }
         },
         "summary": "An MCPClient",
+        "tags": [
+          "mcpclients"
+        ]
+      }
+    },
+    "/mcpclients/{id}/pins/": {
+      "get": {
+        "description": "The definitions of the MCPClient's tools, and of its server's instructions, that Smarter has read, newest first, each approved, pending or rejected, with the approved definition that a pending one would replace. The LLM is offered only approved definitions. Requires an api key. The response includes only what the user may read: their account's resources, and the platform's built-in ones.",
+        "operationId": "mcpclient_pins",
+        "parameters": [
+          {
+            "description": "The MCPClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the pins in this state.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "approved",
+                "pending",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPClientApiPins"
+                }
+              }
+            },
+            "description": "The pins."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 400 for an unknown state, or 404 for an MCPClient that the user may not read."
+          }
+        },
+        "summary": "An MCPClient's pinned tool definitions",
+        "tags": [
+          "mcpclients"
+        ]
+      }
+    },
+    "/mcpclients/{id}/pins/{pin_id}/{decision}/": {
+      "post": {
+        "description": "Approve a definition, so that the LLM is offered the tool, or the instructions, in it, or reject it. Only the MCPClient's owner may decide, and the decision is journaled, with the command approve or reject.",
+        "operationId": "mcpclient_pin_decision",
+        "parameters": [
+          {
+            "description": "The MCPClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The pin's id.",
+            "in": "path",
+            "name": "pin_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "approve or reject.",
+            "in": "path",
+            "name": "decision",
+            "required": true,
+            "schema": {
+              "enum": [
+                "approve",
+                "reject"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SAMJournalApiEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/MCPClientApiPin"
+                        },
+                        "message": {
+                          "description": "A human-readable summary of the result.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ],
+                  "description": "The pin, journaled."
+                }
+              }
+            },
+            "description": "The pin, with its decision."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a pin, or an MCPClient, that the user does not own."
+          }
+        },
+        "summary": "Approve or reject a definition of an MCPClient's tool",
         "tags": [
           "mcpclients"
         ]
@@ -28977,7 +29758,7 @@
       "name": "secrets"
     },
     {
-      "description": "The MCPClients' REST reads, their reconnection, and tool calls.",
+      "description": "The MCPClients' REST reads, their reconnection, tool calls, and the approval of changed tool definitions.",
       "name": "mcpclients"
     },
     {

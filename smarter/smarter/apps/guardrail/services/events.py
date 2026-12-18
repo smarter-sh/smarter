@@ -7,12 +7,17 @@ four characters, and secrets only their length.
 """
 
 from typing import TYPE_CHECKING, Optional
+from uuid import UUID
+
+from django.db.models import QuerySet
+from django.utils import timezone
 
 from smarter.apps.guardrail.models import (
     Guardrail,
     GuardrailCategory,
     GuardrailEvent,
 )
+from smarter.apps.guardrail.services.visibility import reviewable_events
 from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailFinding,
     GuardrailStage,
@@ -21,7 +26,9 @@ from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 
 if TYPE_CHECKING:
+    from smarter.apps.account.models import Account, User
     from smarter.apps.llmclient.models import LLMClient
+    from smarter.apps.proxy.models import Proxy
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
@@ -73,8 +80,16 @@ def excerpt(finding: GuardrailFinding, segment_text: Optional[str]) -> Optional[
 
 
 def stage_name(stage: GuardrailStage) -> str:
-    """Return the Guardrail stage of a pipeline stage: input or output."""
-    return "input" if stage == GuardrailStage.PRE else "output"
+    """Return the Guardrail stage of a pipeline stage: input, output, tool, definition or arguments."""
+    if stage == GuardrailStage.PRE:
+        return "input"
+    if stage == GuardrailStage.TOOL:
+        return "tool"
+    if stage == GuardrailStage.DEFINITION:
+        return "definition"
+    if stage == GuardrailStage.ARGUMENTS:
+        return "arguments"
+    return "output"
 
 
 def record_event(  # pylint: disable=too-many-arguments
@@ -87,12 +102,26 @@ def record_event(  # pylint: disable=too-many-arguments
     error: Optional[str] = None,
     llmclient: Optional["LLMClient"] = None,
     session_key: Optional[str] = None,
+    proxy: Optional["Proxy"] = None,
+    account: Optional["Account"] = None,
+    key_id: Optional[UUID] = None,
 ) -> Optional[GuardrailEvent]:
     """
     Record a guardrail event.
 
     A failure to record is logged, and does not fail the prompt.
 
+    :param guardrail: The guardrail.
+    :param stage: Which side of the model call it ran on.
+    :param disposition: What it did.
+    :param finding: What it found, or None for a failure.
+    :param segment_text: The text of the segment that the finding is about, for the excerpt.
+    :param error: Why it failed to run, if it did.
+    :param llmclient: The LLMClient of the prompt, if any.
+    :param session_key: The session key of the prompt, if any.
+    :param proxy: The Proxy that relayed the request, if any.
+    :param account: The account of the Proxy's caller.
+    :param key_id: The key_id of the Smarter API key that sent the Proxy's request, or None.
     :returns: The event, or ``None`` if it could not be recorded.
     """
     try:
@@ -101,6 +130,9 @@ def record_event(  # pylint: disable=too-many-arguments
             guardrail_name=guardrail.name,
             llmclient=llmclient if getattr(llmclient, "pk", None) else None,
             session_key=session_key,
+            proxy=proxy if getattr(proxy, "pk", None) else None,
+            account=account if getattr(account, "pk", None) else None,
+            key_id=key_id,
             stage=stage_name(stage),
             category=guardrail.category,
             strategy=guardrail.strategy,
@@ -118,4 +150,23 @@ def record_event(  # pylint: disable=too-many-arguments
         return None
 
 
-__all__ = ["excerpt", "mask", "record_event", "stage_name"]
+def review_events(events: QuerySet[GuardrailEvent], user: "User") -> int:
+    """
+    Mark events as reviewed, with who reviewed them, and when.
+
+    Only the events that the user may review are marked
+    (:func:`~smarter.apps.guardrail.services.visibility.reviewable_events`): those of an account that they
+    administer, or any for a superuser. An event that was already reviewed keeps its first reviewer. The rows are
+    updated in the database, so no model signals are sent.
+
+    :param events: The events. The others are left as they are.
+    :param user: Who reviewed them.
+    :returns: The number of events that were not reviewed yet, and now are.
+    """
+    unreviewed = reviewable_events(user, events).filter(reviewed=False)
+    retval = unreviewed.update(reviewed=True, reviewed_by=user, reviewed_at=timezone.now())
+    logger.info("user %s marked %s guardrail event(s) as reviewed.", user.pk, retval)
+    return retval
+
+
+__all__ = ["excerpt", "mask", "record_event", "review_events", "stage_name"]

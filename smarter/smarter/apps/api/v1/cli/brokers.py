@@ -30,8 +30,10 @@ from smarter.apps.connection.manifest.brokers.api_connection import (
 from smarter.apps.connection.manifest.brokers.sql_connection import (
     SAMSqlConnectionBroker,
 )
+from smarter.apps.customdomain.manifest.brokers.custom_domain import (
+    SAMCustomDomainBroker,
+)
 from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
-from smarter.apps.llmclient.manifest.brokers.custom_domain import SAMCustomDomainBroker
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmhost.manifest.brokers.llmhost import SAMLLMHostBroker
 from smarter.apps.llmhost.manifest.brokers.llmhost_compute import (

@@ -3,7 +3,7 @@ The one place that queues the llmclient app's Celery tasks.
 
 Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
 ``<task>.apply_async()`` anywhere else: not by the receivers that see an LLMClient's state change, the
-custom-domain broker, the REST api, the management commands or other apps, and not by the tasks themselves when
+REST api, the management commands or other apps, and not by the tasks themselves when
 one continues another, or checks again later (issue #1098, as :mod:`smarter.apps.llmhost.tasks.queue` does). So
 this module is where to look for what queues a task, and the one place that a test patches so that nothing
 reaches a real worker, which holds real credentials.
@@ -27,15 +27,12 @@ from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
-from .create_custom_domain_dns_record import create_custom_domain_dns_record
 from .create_llmclient_request import create_llmclient_request
 from .delete_default_api import delete_default_api
 from .deploy_custom_api import deploy_custom_api
 from .deploy_default_api import continue_default_api_deployment, deploy_default_api
 from .destroy_domain_a_record import destroy_domain_A_record
-from .register_custom_domain import register_custom_domain
 from .undeploy_default_api import undeploy_default_api
-from .verify_custom_domain import verify_custom_domain
 from .verify_domain import verify_domain
 
 logger = logging.getSmarterLogger(
@@ -130,8 +127,8 @@ def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     An LLMClient is served on its custom host when it is deployed and its custom domain is verified, which is when
     it has a :attr:`~smarter.apps.llmclient.models.LLMClient.custom_host`. Otherwise nothing is queued. The
     ``llmclient_deployed`` receiver calls it once an LLMClient is deployed, the api view that gives an LLMClient a
-    custom domain, and :func:`~smarter.apps.llmclient.tasks.verify_custom_domain.verify_custom_domain` once it
-    verifies one.
+    custom domain, and the ``custom_domain_verified`` receiver once the domain
+    verifies.
 
     :param llmclient: The LLMClient.
     :returns: True if the task was queued, False if the LLMClient isn't deployed or has no verified custom domain.
@@ -146,87 +143,6 @@ def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     llmclient_id = llmclient.pk
     transaction.on_commit(lambda: deploy_custom_api.delay(llmclient_id=llmclient_id))
     return True
-
-
-def queue_register_custom_domain(account_id: int, domain_name: str, attempt: int = 1, countdown: float = 0) -> None:
-    """
-    Queue :func:`~smarter.apps.llmclient.tasks.register_custom_domain.register_custom_domain`,.
-
-    which registers a custom domain in the cloud's DNS.
-
-    The custom-domain broker's ``deploy`` calls it, and the task, to try again later.
-
-    :param account_id: The id of the account that owns the domain.
-    :param domain_name: The domain, e.g. ``example.com``.
-    :param attempt: Which try this is.
-    :param countdown: Seconds to wait before it runs, or 0 to run as soon as a worker is free.
-    """
-    kwargs = {"account_id": account_id, "domain_name": domain_name, "attempt": attempt}
-    transaction.on_commit(lambda: register_custom_domain.apply_async(kwargs=kwargs, countdown=countdown))
-
-
-def queue_verify_custom_domain(
-    hosted_zone_id: Optional[str],
-    sleep_interval: Optional[int] = None,
-    max_attempts: Optional[int] = None,
-    attempt: int = 0,
-    task_id: Optional[str] = None,
-    countdown: float = 0,
-) -> None:
-    """
-    Queue :func:`~smarter.apps.llmclient.tasks.verify_custom_domain.verify_custom_domain`, which checks a custom domain's NS records.
-
-    :func:`~smarter.apps.llmclient.tasks.register_custom_domain.register_custom_domain` calls it once the domain
-    is registered, ``manage.py verify_custom_domain`` calls it, and the task, to check again later.
-
-    :param hosted_zone_id: The id of the domain's hosted zone.
-    :param sleep_interval: Seconds between two checks, or None for the task's default.
-    :param max_attempts: How many checks before it gives up, or None for the task's default.
-    :param attempt: How many checks came before.
-    :param task_id: The id of the first check's task, for the log.
-    :param countdown: Seconds to wait before it runs, or 0 to run as soon as a worker is free.
-    """
-    kwargs = {
-        "hosted_zone_id": hosted_zone_id,
-        "sleep_interval": sleep_interval,
-        "max_attempts": max_attempts,
-        "attempt": attempt,
-        "task_id": task_id,
-    }
-    transaction.on_commit(lambda: verify_custom_domain.apply_async(kwargs=kwargs, countdown=countdown))
-
-
-def queue_create_custom_domain_dns_record(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    llmclient_custom_domain_id: int,
-    record_name: str,
-    record_type: str,
-    record_value: str,
-    record_ttl: int,
-    attempt: int,
-    countdown: float,
-) -> None:
-    """
-    Queue :func:`~smarter.apps.llmclient.tasks.create_custom_domain_dns_record.create_custom_domain_dns_record`, to wait for a record again.
-
-    The task calls it while the cloud's DNS hasn't confirmed the record yet.
-
-    :param llmclient_custom_domain_id: The id of the custom domain whose zone holds the record.
-    :param record_name: The record's name.
-    :param record_type: The record's type, e.g. ``CNAME``.
-    :param record_value: The record's value.
-    :param record_ttl: The record's TTL, in seconds.
-    :param attempt: Which try this is.
-    :param countdown: Seconds to wait before it runs.
-    """
-    kwargs = {
-        "llmclient_custom_domain_id": llmclient_custom_domain_id,
-        "record_name": record_name,
-        "record_type": record_type,
-        "record_value": record_value,
-        "record_ttl": record_ttl,
-        "attempt": attempt,
-    }
-    transaction.on_commit(lambda: create_custom_domain_dns_record.apply_async(kwargs=kwargs, countdown=countdown))
 
 
 def queue_verify_domain(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -299,14 +215,11 @@ def queue_llmclient_request(llmclient: LLMClient, request_data: Optional[Smarter
 
 __all__ = [
     "queue_continue_default_api_deployment",
-    "queue_create_custom_domain_dns_record",
     "queue_delete_default_api",
     "queue_deploy_custom_api",
     "queue_deploy_default_api",
     "queue_destroy_domain_A_record",
     "queue_llmclient_request",
-    "queue_register_custom_domain",
     "queue_undeploy_default_api",
-    "queue_verify_custom_domain",
     "queue_verify_domain",
 ]

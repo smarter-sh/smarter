@@ -69,13 +69,9 @@ SAM_APPS: tuple[SamApp, ...] = (
         "Connection",
         (SAMKinds.API_CONNECTION.value, SAMKinds.SQL_CONNECTION.value),
     ),
+    SamApp("customdomain", "app_customdomain_enable", "CustomDomain", (SAMKinds.CUSTOM_DOMAIN.value,)),
     SamApp("guardrail", "app_guardrail_enable", "Guardrail", (SAMKinds.GUARDRAIL.value,)),
-    SamApp(
-        "llmclient",
-        "app_llmclient_enable",
-        "LLMClient",
-        (SAMKinds.LLM_CLIENT.value, SAMKinds.CUSTOM_DOMAIN.value),
-    ),
+    SamApp("llmclient", "app_llmclient_enable", "LLMClient", (SAMKinds.LLM_CLIENT.value,)),
     SamApp(
         "llmhost",
         "app_llmhost_enable",

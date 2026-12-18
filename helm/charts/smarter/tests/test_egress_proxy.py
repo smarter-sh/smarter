@@ -13,8 +13,10 @@ They render the chart with helm. Run them from the repository's root:
     python -m unittest discover -s helm/charts/smarter/tests
 """
 
+import ast
 import re
 import unittest
+from urllib.parse import urlparse
 
 from chart_render import (
     APP_NAME,
@@ -28,8 +30,15 @@ from chart_render import (
     workloads,
 )
 
+VALUES_PATH = CHART_PATH / "values.yaml"
 ACTION_PATH = CHART_PATH.parent.parent.parent / ".github" / "actions" / "deploy" / "action.yml"
-WORKFLOW_PATH = CHART_PATH.parent.parent.parent / ".github" / "workflows" / "deploy.yml"
+PROVIDER_CONST_PATH = CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "provider" / "const.py"
+STATUS_FEEDS_PATH = (
+    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "mcpserver" / "services" / "status" / "feeds.py"
+)
+LLM_PRICES_PATH = (
+    CHART_PATH.parent.parent.parent / "smarter" / "smarter" / "apps" / "account" / "data" / "llm_prices.yaml"
+)
 
 PROXY_NAME = f"{APP_NAME}-egress-proxy"
 PROXY_URL = f"http://{PROXY_NAME}.{NAMESPACE}.svc.cluster.local:4750"
@@ -70,6 +79,62 @@ def config_file(configmap: str, name: str) -> str:
 
 
 @needs_helm
+def builtin_provider_hosts() -> list[str]:
+    """Return BUILTIN_PROVIDER_HOSTS, read from the provider app's const.py without importing it."""
+    tree = ast.parse(PROVIDER_CONST_PATH.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+        if "BUILTIN_PROVIDER_HOSTS" not in names:
+            continue
+        hosts = []
+        for constant in ast.walk(node.value):
+            if isinstance(constant, ast.Constant) and isinstance(constant.value, str):
+                hosts.append(constant.value)
+        return sorted(hosts)
+    raise AssertionError(f"BUILTIN_PROVIDER_HOSTS is not in {PROVIDER_CONST_PATH}")
+
+
+def status_page_hosts() -> list[str]:
+    """Return the hosts of STATUS_PAGES, read from the MCP server's status feeds module without importing it."""
+    tree = ast.parse(STATUS_FEEDS_PATH.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.AnnAssign):
+            continue
+        if not isinstance(node.target, ast.Name):
+            continue
+        if node.target.id != "STATUS_PAGES":
+            continue
+        if node.value is None:
+            break
+        hosts = set()
+        for constant in ast.walk(node.value):
+            if not isinstance(constant, ast.Constant):
+                continue
+            if not isinstance(constant.value, str):
+                continue
+            if not constant.value.startswith("https://"):
+                continue
+            host = urlparse(constant.value).hostname
+            if host:
+                hosts.add(host)
+        return sorted(hosts)
+    raise AssertionError(f"STATUS_PAGES is not in {STATUS_FEEDS_PATH}")
+
+
+def llm_price_source_hosts() -> list[str]:
+    """Return the hosts of the price catalog's source pages, read from llm_prices.yaml without importing Django."""
+    text = LLM_PRICES_PATH.read_text(encoding="utf-8")
+    urls = re.findall(r"^\s+source:\s*(https://\S+)", text, re.MULTILINE)
+    hosts = set()
+    for url in urls:
+        host = urlparse(url).hostname
+        if host:
+            hosts.add(host)
+    return sorted(hosts)
+
+
 class TestEgressProxyDisabled(unittest.TestCase):
     """Off by default, the chart renders no proxy, and no pod's requests go through one."""
 
@@ -151,8 +216,75 @@ class TestEgressProxy(unittest.TestCase):
             "raw.githubusercontent.com",
             "sts.us-east-1.amazonaws.com",
             "api.am.example.com",
+            "cdn.example.com",
         ):
             self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_fixed_hosts_of_stage_1(self):
+        """The built-in providers, plugins and Jobs whose hosts stage 1's log found unlisted (#1085)."""
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in (
+            "api.meta.ai",
+            "api.search.brave.com",
+            "api.tavily.com",
+            "wikimedia.org",
+            "www.wikidata.org",
+            "status.aws.amazon.com",
+            "release-assets.githubusercontent.com",
+            "files.slack.com",
+            "deb.debian.org",
+            "awscli.amazonaws.com",
+            "huggingface.co",
+        ):
+            self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_builtin_providers(self):
+        """
+        Every built-in Provider's host, which the app calls itself, is allowed.
+
+        A custom Provider's host is called through the tool worker (ADR-038, decision 1), so the app's list holds only
+        smarter.apps.provider.const.BUILTIN_PROVIDER_HOSTS. The test reads that constant from its source: these tests
+        run without Django.
+        """
+        acl = config_file(self.configmap, "acl.yaml")
+        for host in builtin_provider_hosts():
+            with self.subTest(host=host):
+                self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_status_pages(self):
+        """
+        Every AI provider's status page that the MCP server's platform_status tool reads is allowed (#1253).
+
+        They are smarter.apps.mcpserver.services.status.feeds.STATUS_PAGES, which the test reads from its source:
+        these tests run without Django.
+        """
+        acl = config_file(self.configmap, "acl.yaml")
+        hosts = status_page_hosts()
+        self.assertNotEqual(hosts, [])
+        for host in hosts:
+            with self.subTest(host=host):
+                self.assertIn(f'- "{host}"', acl)
+
+    def test_lists_the_price_checkers_pages(self):
+        """
+        Every pricing page that the LLM Price Checker reads is allowed (#1284).
+
+        They are the source pages of smarter/smarter/apps/account/data/llm_prices.yaml, which the
+        weekly check_llm_prices task fetches. The test reads them from the file: these tests run
+        without Django.
+        """
+        acl = config_file(self.configmap, "acl.yaml")
+        hosts = llm_price_source_hosts()
+        self.assertNotEqual(hosts, [])
+        for host in hosts:
+            with self.subTest(host=host):
+                self.assertIn(f'- "{host}"', acl)
+
+    def test_alloy_collects_its_log(self):
+        """Alloy ships the proxy's log to Loki, with the client pods' addresses, which name the kind of each pod."""
+        values = VALUES_PATH.read_text(encoding="utf-8")
+        self.assertIn("{{ .Values.global.appName }}-egress-proxy,mariadb)", values)
+        self.assertIn('component!=\\"{{ .Values.global.appName }}-egress-proxy\\"', values)
 
     def test_platform_pods_use_the_proxy(self):
         """Every container of each proxied kind sends its requests through the proxy."""
@@ -289,7 +421,7 @@ class TestEgressProxyValues(unittest.TestCase):
 
 
 class TestDeployAction(unittest.TestCase):
-    """The deploy action turns the proxy on from its input, which the deploy workflow reads from a repository variable."""
+    """The deploy action turns the proxy on from its input, which each environment's settings in smarter-deploy set."""
 
     def test_action_sets_the_value(self):
         """EgressProxy.enabled follows egress-proxy-enabled, which is off by default."""
@@ -300,11 +432,15 @@ class TestDeployAction(unittest.TestCase):
         assert match is not None
         self.assertIn('default: "false"', match.group(0))
 
-    def test_workflow_reads_the_variable(self):
-        """The deploy workflow turns the proxy on, from its env EGRESS_PROXY_ENABLED."""
-        workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
-        self.assertIn("egress-proxy-enabled: ${{ env.EGRESS_PROXY_ENABLED }}", workflow)
-        self.assertIn('\n  EGRESS_PROXY_ENABLED: "true"\n', workflow)
+    def test_action_sets_the_action(self):
+        """EgressProxy.action follows egress-proxy-action: report by default, and unless it is exactly enforce."""
+        action = ACTION_PATH.read_text(encoding="utf-8")
+        expression = "inputs.egress-proxy-action == 'enforce' && 'enforce' || 'report'"
+        self.assertIn(f"--set egressProxy.action=${{{{ {expression} }}}}", action)
+        match = re.search(r"\n  egress-proxy-action:\n(?:    .*\n)+", action)
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertIn('default: "report"', match.group(0))
 
 
 if __name__ == "__main__":

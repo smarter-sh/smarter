@@ -29,7 +29,6 @@ from smarter.apps.prompt.signals import (
     chat_plugin_called,
     chat_tool_called,
 )
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -42,6 +41,9 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    tool_result_message,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
     SmarterConfigurationError,
@@ -51,6 +53,7 @@ from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.logging.redis_log_handler import request_id_context
+from smarter.lib.openai.messages import tool_message
 from smarter.lib.typing import SmarterDictType
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -194,6 +197,8 @@ class ToolCallsMixin(PromptCacheMixin):
                         "version": extension.installed_version.version if extension.installed_version else None,
                         "tool": self.extension_toolkit.tool_name_for(function_name),
                     }
+                    # charged to the extension, as an MCPClient's call is, for its usage reports.
+                    extra_resource_locators.append(extension.record_locator)
 
             elif self.mcp_toolkit is not None and self.mcp_toolkit.is_mcp_function(function_name):
                 mcpclient = self.mcp_toolkit.mcpclient_for(function_name)
@@ -254,17 +259,14 @@ class ToolCallsMixin(PromptCacheMixin):
         if budget_refusal is not None or not self.tool_call_is_cacheable(function_name, function_response, plugin):
             # the prompt used something that may change, so its answer is not cached.
             self.prompt_cacheable = False
-        tool_call_message = {
-            OpenAIMessageKeys.TOOL_CALL_ID: tool_call.id,
-            OpenAIMessageKeys.MESSAGE_NAME_KEY: function_name,
-        }
         if not isinstance(function_response, str):
             # a tool message's content is text, so any other JSON value, e.g. an extension
             # tool's number, is sent as its JSON.
             function_response = json.dumps(function_response)
-        self.append_message(
-            role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content=function_response, message=tool_call_message
-        )
+        # what a tool returns may carry instructions meant for the LLM, so the tool guardrails screen it first.
+        result_message = tool_message(function_response, tool_call_id=tool_call.id)
+        function_response = self.handle_tool_guardrails(tool_name, result_message)
+        self.append_message(tool_result_message(function_response, tool_call_id=tool_call.id, name=function_name))
         if not isinstance(self.serialized_tool_calls, list):
             raise SmarterValueError(
                 f"{self.formatted_class_name}: serialized_tool_calls must be a list, got {type(self.serialized_tool_calls)}"

@@ -31,6 +31,9 @@ _generated_fernet_encryption_key: Optional[SecretStr] = None
 DATABASE_UNAVAILABLE_VARIABLE = "SMARTER_DATABASE_UNAVAILABLE"
 """The environment variable of ``database_unavailable``, which the Helm chart sets for the tool worker only."""
 
+SERVICE_TYPE_VARIABLE = "SERVICE_TYPE"
+"""The environment variable of ``service_type``, the kind of pod, which the Helm chart sets on every pod."""
+
 
 def is_tool_worker() -> bool:
     """
@@ -45,19 +48,59 @@ def is_tool_worker() -> bool:
     return tool_worker
 
 
+def pod_kind() -> Optional[str]:
+    """
+    Return the kind of pod that this process runs in, from ``SERVICE_TYPE``, trimmed and in lower case, or None.
+
+    The keys' defaults are made while the settings are validated, before ``service_type`` has a value, so its
+    environment variable is read directly. It isn't validated here: ``service_type``'s validator does that.
+
+    :returns: The kind, e.g. ``beat``, or None if ``SERVICE_TYPE`` is not set.
+    """
+    value = get_env(SERVICE_TYPE_VARIABLE, None)
+    if value is None:
+        return None
+    kind = str(value).strip().lower()
+    if not kind:
+        return None
+    return kind
+
+
+def is_given_key(holders: List[str]) -> bool:
+    """
+    Whether this process is a kind of pod that the Helm chart gives a key to, so that a missing key deserves a warning.
+
+    Since ADR-038, each key is given only to the kinds of pod in its :class:`SmarterPodCapabilities` list. The
+    others, e.g. Celery Beat, start with a random key of their own, by design. The tool worker
+    (:func:`is_tool_worker`) never holds a key. A process of no known kind (``SERVICE_TYPE`` unset, e.g. a local
+    script or a ``manage.py shell``) is assumed to hold it.
+
+    :param holders: The kinds of pod that hold the key, e.g. :attr:`SmarterPodCapabilities.signing`.
+    :returns: True if this process should have been given the key.
+    """
+    if is_tool_worker():
+        return False
+    kind = pod_kind()
+    if kind is None:
+        return True
+    given = kind in holders
+    return given
+
+
 def generated_django_secret_key() -> SecretStr:
     """
     Return a random Django secret key, the same one for the life of the process: the default of ``django_secret_key``.
 
     It is generated, with a warning, the first time a ``django_secret_key`` isn't configured. Outside of the
     local environment, Smarter refuses to start with it: see :meth:`SecuritySettings.django_secret_key_is_set`.
-    The tool worker (:func:`is_tool_worker`) is never given the key, so it generates one without a warning.
+    The kinds of pod that are never given the key (:func:`is_given_key`), e.g. Celery Beat and the tool worker,
+    generate one without a warning.
 
     :returns: The key.
     """
     global _generated_django_secret_key  # pylint: disable=global-statement
     if _generated_django_secret_key is None:
-        if not is_tool_worker():
+        if is_given_key(SmarterPodCapabilities.signing):
             warnings.warn(
                 "DJANGO_SECRET_KEY is not set. A new secret key will be generated. "
                 "This may cause existing sessions and other cryptographic operations to become invalid. "
@@ -75,14 +118,15 @@ def generated_fernet_encryption_key() -> SecretStr:
     Return a new Fernet key, the same one for the life of the process: the default of ``platform_fernet_encryption_key``.
 
     It is generated, with a warning, the first time the key isn't configured. Secrets encrypted with
-    it can't be read by another process, or after a restart. The tool worker (:func:`is_tool_worker`) is
-    never given the key, and decrypts nothing, so it generates one without a warning.
+    it can't be read by another process, or after a restart. The kinds of pod that are never given the key
+    (:func:`is_given_key`), e.g. Celery Beat and the tool worker, decrypt nothing, so they generate one without
+    a warning.
 
     :returns: The key.
     """
     global _generated_fernet_encryption_key  # pylint: disable=global-statement
     if _generated_fernet_encryption_key is None:
-        if not is_tool_worker():
+        if is_given_key(SmarterPodCapabilities.smarter_secrets):
             warnings.warn(
                 "PLATFORM_FERNET_ENCRYPTION_KEY is not set. "
                 "A new encryption key will be generated. This may cause existing encrypted data to become inaccessible. "
@@ -92,6 +136,56 @@ def generated_fernet_encryption_key() -> SecretStr:
         new_key = generate_fernet_encryption_key()
         _generated_fernet_encryption_key = SecretStr(new_key)
     return _generated_fernet_encryption_key
+
+
+def check_fernet_key(key: str, position: int, name: str) -> None:
+    """
+    Check that one key is a Fernet key: 32 bytes, in URL-safe base64.
+
+    :param key: The key.
+    :param position: Its position in the setting, from 1, for the error message.
+    :param name: The setting's name, for the error message.
+    :raises SmarterConfigurationError: If it is not a Fernet key. The message never holds the key.
+    """
+    try:
+        decoded_key = base64.urlsafe_b64decode(key)
+    except (TypeError, ValueError, binascii.Error) as e:
+        # never put the key itself in the message: it is a secret, and errors are logged.
+        raise SmarterConfigurationError(f"{name}: key {position} is not URL-safe base64.") from e
+    if len(decoded_key) != 32:
+        raise SmarterConfigurationError(f"{name}: key {position} is not 32 bytes when decoded.")
+
+
+def validated_fernet_keys(v: Optional[object], name: str) -> Optional[SecretStr]:
+    """
+    Validate a list of Fernet keys, separated by commas, as the tool-call encryption keys hold them.
+
+    The first key encrypts, and every key decrypts (:class:`cryptography.fernet.MultiFernet`), so a key is
+    rotated by putting a new one first, and removing the old one once no message encrypted with it is left.
+
+    :param v: The keys, as a string or a ``SecretStr``, or empty.
+    :param name: The setting's name, for the error message.
+    :returns: The keys, with the spaces around each one removed, or None if there are none.
+    :raises SmarterConfigurationError: If a key is not a Fernet key. The message never holds a key.
+    """
+    if v in THE_EMPTY_SET:
+        return None
+    if isinstance(v, SecretStr):
+        v = v.get_secret_value()
+    if not isinstance(v, str):
+        raise SmarterConfigurationError(f"{name} of type {type(v)} is not a string.")
+    keys = []
+    for part in v.split(","):
+        key = part.strip()
+        if key:
+            keys.append(key)
+    if not keys:
+        return None
+    for position, key in enumerate(keys, start=1):
+        check_fernet_key(key, position, name)
+    joined = ",".join(keys)
+    retval = SecretStr(joined)
+    return retval
 
 
 class SecuritySettings(BaseModel):
@@ -214,6 +308,83 @@ class SecuritySettings(BaseModel):
 
         return v
 
+    app_llmtool_tool_call_encryption_keys: Annotated[
+        Optional[SecretStr], HeldBy(*SmarterPodCapabilities.tool_calls)
+    ] = Field(
+        None,
+        description=(
+            "The Fernet keys that encrypt the tool calls that the tool worker runs, and their results, in Redis. "
+            "Comma-separated: the first encrypts, every one decrypts."
+        ),
+        examples=["key2,key1"],
+        title="Tool Call Encryption Keys",
+    )
+    """
+    The Fernet keys that encrypt each tool call that the tool worker, ``smarter-worker-tools``, runs, and its result.
+
+    A remote tool call travels through Redis as a Celery message that holds the call's endpoint, its headers, with
+    the decrypted credential, and its arguments, and its result comes back the same way. Encrypted with these keys,
+    Redis, its backups and replicas, Celery and Flower see only ciphertext (issue #1293). They are not the
+    platform's Fernet key, which the tool worker never holds: it holds these, and nothing else but its Redis
+    password. See :mod:`smarter.apps.llmtool.runner.encryption`.
+
+    Separated by commas: the first key encrypts, and every one decrypts, so a key is rotated by putting a new one
+    first, then removing the old one once the queue holds nothing encrypted with it. smarter-infrastructure
+    generates the key once per environment, and ``make`` writes one into ``.env`` locally.
+
+    Set it with ``SMARTER_APP_LLMTOOL_TOOL_CALL_ENCRYPTION_KEYS``.
+
+    :type: Optional[SecretStr]
+    :default: None: the tool worker refuses to start, and a remote tool call fails, without it.
+    :raises SmarterConfigurationError: If a key is not a Fernet key.
+    """
+
+    @before_field_validator("app_llmtool_tool_call_encryption_keys")
+    def validate_app_llmtool_tool_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
+        """
+        Validate ``app_llmtool_tool_call_encryption_keys``.
+
+        :param v: The keys, separated by commas.
+        :returns: The keys, or None.
+        """
+        retval = validated_fernet_keys(v, "app_llmtool_tool_call_encryption_keys")
+        return retval
+
+    app_llmtool_extension_call_encryption_keys: Annotated[
+        Optional[SecretStr], HeldBy(*SmarterPodCapabilities.extension_calls)
+    ] = Field(
+        None,
+        description=(
+            "The Fernet keys that encrypt the Extensions' tool calls that the Extension worker runs, and their "
+            "results, in Redis. Comma-separated: the first encrypts, every one decrypts."
+        ),
+        examples=["key2,key1"],
+        title="Extension Call Encryption Keys",
+    )
+    """
+    The Fernet keys that encrypt each Extension's tool call that the Extension worker, ``smarter-worker-extensions``, runs, and its result.
+
+    The same as :attr:`app_llmtool_tool_call_encryption_keys`, for the Extensions' queue, with keys of their own, so
+    that neither restricted worker can read the other's calls (issue #1077).
+
+    Set it with ``SMARTER_APP_LLMTOOL_EXTENSION_CALL_ENCRYPTION_KEYS``.
+
+    :type: Optional[SecretStr]
+    :default: None: the Extension worker refuses to start, and a remote Extension call fails, without it.
+    :raises SmarterConfigurationError: If a key is not a Fernet key.
+    """
+
+    @before_field_validator("app_llmtool_extension_call_encryption_keys")
+    def validate_app_llmtool_extension_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
+        """
+        Validate ``app_llmtool_extension_call_encryption_keys``.
+
+        :param v: The keys, separated by commas.
+        :returns: The keys, or None.
+        """
+        retval = validated_fernet_keys(v, "app_llmtool_extension_call_encryption_keys")
+        return retval
+
     platform_internal_ip_prefixes: List[str] = Field(
         ["192.168."],
         description="A list of internal IP prefixes used for security and middleware features.",
@@ -236,6 +407,60 @@ class SecuritySettings(BaseModel):
     :type: List[str]
     :default: ``["192.168."]``
     :raises SmarterConfigurationError: If the value is not a list of strings
+    """
+
+    platform_trusted_proxy_depth: int = Field(
+        0,
+        ge=0,
+        description="How many trusted proxies, e.g. a CDN, forward requests to the platform's load balancer. 1 behind CloudFront.",
+        title="Trusted Proxy Depth",
+    )
+    """
+    How many trusted proxies, e.g. a CDN, forward requests to the platform's load balancer.
+
+    The client's address is read from the ``X-Forwarded-For`` header. Traefik discards that header
+    from any sender it doesn't trust, then appends the address that connected to it. So with no
+    proxy in front, the header holds one address, the client's. Behind a CDN that Traefik trusts,
+    e.g. CloudFront, the CDN appends the address it saw, after whatever the client sent itself,
+    and Traefik appends the CDN's. The client's own address is then the second from the right, and
+    everything to its left is whatever the client chose to write.
+
+    :meth:`~smarter.common.mixins.SmarterMiddlewareMixin.get_client_ip` reads the entry this many
+    places left of the rightmost, or the leftmost when the header is shorter, which is a request
+    that didn't come through the proxy. Set it with smarter-infrastructure's ``client_ip_depth``,
+    before the platform's DNS points at the CDN: until then, a 0 here behind CloudFront would read
+    CloudFront's address, and every client of one edge location would share its rate limits.
+
+    :type: int
+    :default: ``0``
+    :raises SmarterConfigurationError: If the value is not a non-negative integer.
+    """
+
+    platform_edge_origin_secrets: Annotated[Optional[SecretStr], HeldBy(*SmarterPodCapabilities.edge_origin)] = Field(
+        None,
+        description=(
+            "The secret that CloudFront sends in the X-Smarter-Edge header. When set, a request for the platform or "
+            "api host without it is refused. Comma-separated: every one is accepted, for a rotation."
+        ),
+        examples=["new-secret,old-secret"],
+        title="Edge Origin Secrets",
+    )
+    """
+    The secret that CloudFront sends to the platform in the ``X-Smarter-Edge`` header (issue #1301).
+
+    When CloudFront and AWS WAF front the platform and api hosts, the load balancer behind them is still
+    on the internet, and serves the deployed chatbots. A client that sent those two host names straight
+    to it would skip the WAF. So CloudFront adds this secret to every request it forwards, and
+    :class:`~smarter.lib.django.middleware.edge_origin.SmarterEdgeOriginMiddleware` refuses, with a 403,
+    a request from the internet for either host that doesn't carry it. smarter-infrastructure generates
+    the secret, sets it on the distribution, and stores it in the Secret ``smarter-edge-origin``, which
+    the Helm chart reads. None, the default, turns the check off.
+
+    To rotate it, put the new secret first, deploy, then change the distribution's header, then remove
+    the old one.
+
+    :type: Optional[SecretStr]
+    :default: ``None``
     """
 
     @before_field_validator("platform_internal_ip_prefixes")
@@ -385,5 +610,7 @@ __all__ = [
     "SecuritySettings",
     "generated_fernet_encryption_key",
     "generated_django_secret_key",
+    "is_given_key",
     "is_tool_worker",
+    "pod_kind",
 ]

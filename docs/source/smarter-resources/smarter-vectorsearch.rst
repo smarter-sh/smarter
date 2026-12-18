@@ -69,6 +69,10 @@ answer that searched a Vectorstore is never served from the cache of first answe
 documents can change. A Vectorsearch that an LLMClient uses can't be deleted until the LLMClient no
 longer lists it.
 
+Like any tool, a Vectorsearch reports how often LLMs called it, in which prompts, from which LLMClient, and what those
+calls cost, on the web console's Reports page: see :doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. A search that is
+run from the REST api calls no LLM, so it isn't counted.
+
 .. toctree::
    :maxdepth: 1
    :caption: Technical Reference
@@ -78,6 +82,7 @@ longer lists it.
    smarter-vectorsearch/management
    smarter-vectorsearch/manifest
    smarter-vectorsearch/models
+   smarter-vectorsearch/reports
    smarter-vectorsearch/run
    smarter-vectorsearch/serializers
    smarter-vectorsearch/signals

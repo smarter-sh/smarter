@@ -8,6 +8,7 @@ exception, e.g. a TypeError or an AttributeError, is a bug in the validator.
 """
 
 import inspect
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Optional
@@ -181,6 +182,16 @@ class TestSettingsValidators(SmarterTestBase):
         # a field that is required has no default, but most do.
         self.assertLess(len(failures), len(field_validators()), failures)
 
+    def test_email_backend(self):
+        """Test that the email backend is smtp or ses, in any case, defaults to smtp, and rejects anything else."""
+        validator = Settings.validate_subsystem_email_backend
+        self.assertEqual(call(validator, " SES ", {}), "ses")
+        self.assertEqual(call(validator, "smtp", {}), "smtp")
+        self.assertEqual(call(validator, "", {}), "smtp")
+        for value in ("sendgrid", 25):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
     def test_database_read_timeout(self):
         """Test that the database read timeout parses seconds, defaults to no timeout, and rejects text."""
         validator = Settings.parse_database_read_timeout
@@ -209,6 +220,30 @@ class TestSettingsValidators(SmarterTestBase):
         for value in ("forever", "0", "-1"):
             with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
                 call(validator, value, {})
+
+    def test_platform_journal_retention_months(self):
+        """Test that the journal's retention parses months, defaults to 12, and rejects text and less than a month."""
+        validator = Settings.parse_platform_journal_retention_months
+        self.assertEqual(call(validator, "6", {}), 6)
+        self.assertEqual(call(validator, 24, {}), 24)
+        self.assertEqual(call(validator, "1", {}), 1)
+        self.assertEqual(call(validator, "", {}), 12)
+        self.assertEqual(call(validator, None, {}), 12)
+        for value in ("a year", "0", "-1"):
+            with self.subTest(value=value), self.assertRaises(SmarterConfigurationError):
+                call(validator, value, {})
+
+    def test_platform_journal_retention_months_from_the_environment(self):
+        """Test that SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS sets the journal's retention, and 12 without it."""
+        environment = dict(os.environ)
+        environment["SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS"] = "3"
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 3)
+        environment.pop("SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS")
+        with patch.dict(os.environ, environment, clear=True):
+            settings = Settings()
+        self.assertEqual(settings.platform_journal_retention_months, 12)
 
     def test_sql_port(self):
         """Test that the database port parses an environment variable's string, defaults, and rejects non-ports."""
@@ -269,6 +304,23 @@ class TestSettingsMethods(SmarterTestBase):
         ):
             self.assertFalse(settings.ready())
         self.assertEqual(mock_print.call_count, 2)
+
+    def test_email_is_configured(self):
+        """Test that ses needs a From address and a region, and smtp what smtp_is_configured says."""
+        cases = (
+            ({"subsystem_email_backend": "ses", "subsystem_smtp_from_email": "smarter@example.com"}, True),
+            ({"subsystem_email_backend": "ses", "subsystem_smtp_from_email": None}, False),
+            ({"subsystem_email_backend": "smtp", "subsystem_smtp_host": None}, False),
+        )
+        for update, expected in cases:
+            settings = smarter_settings.model_copy(update={"aws_region": "ca-central-1", **update})
+            # model_copy copies the cached properties' values too.
+            cached_values = vars(settings)
+            for name in ("email_is_configured", "smtp_is_configured"):
+                if name in cached_values:
+                    delattr(settings, name)
+            with self.subTest(**update):
+                self.assertEqual(settings.email_is_configured, expected)
 
     def test_ready_needs_neither_smtp_nor_a_root_domain_locally(self):
         """Test that SMTP is never needed, and the default root domain is fine in the local environment."""
@@ -751,6 +803,23 @@ class TestAwsCredentialsWork(SmarterTestBase):
             with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
                 settings = Settings(service_type=kind)
                 self.assertFalse(settings.sends_email)
+
+    def test_pods_that_connect_to_the_platform_database(self):
+        """The kinds in SmarterKubernetesPodKinds.platform_database_users, and a process of no known kind, connect to it."""
+        for kind in ("api", "worker", "worker-infrastructure", "beat", "job-init", "job-migrate", ""):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertTrue(settings.connects_to_platform_database)
+
+    def test_pods_that_do_not_connect_to_the_platform_database(self):
+        """The backup Job and the bastion hold no credentials for the platform's database user (#1169)."""
+        for kind in ("job-backup", "bastion"):
+            with self.subTest(kind=kind), patch(f"{self.MODULE}.aws_credentials_work", return_value=True):
+                settings = Settings(service_type=kind)
+                self.assertFalse(settings.connects_to_platform_database)
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
+            self.assertFalse(settings.connects_to_platform_database)
 
     def test_restricted_workers_send_no_email(self):
         """The restricted workers send no email (ADR-038)."""

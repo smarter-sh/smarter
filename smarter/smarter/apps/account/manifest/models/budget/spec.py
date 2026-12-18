@@ -67,8 +67,12 @@ RESOURCE_KINDS = (
     "StaticPlugin",
     "WebsearchPlugin",
     "ImageSearchPlugin",
+    "SmarterAuthToken",
 )
-"""The kinds of resource that a budget can be attached to by kind and name."""
+"""The kinds of resource that a budget can be attached to by kind and name.
+
+A SmarterAuthToken is an API key.
+"""
 
 
 class SAMBudgetSpecConfig(SmarterBasePydanticModel):

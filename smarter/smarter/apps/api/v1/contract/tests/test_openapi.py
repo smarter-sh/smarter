@@ -67,6 +67,7 @@ from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.const import PROJECT_ROOT
 from smarter.lib import json
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list, json_object
 
@@ -124,6 +125,10 @@ class TestOpenApiDocument(ApiV1CliTestBase):
         with open(OPENAPI_PATH, encoding="utf-8") as file:
             committed = file.read()
         self.assertEqual(committed, openapi_json(), f"openapi.json is out of date. {REGENERATE}")
+
+    def test_document_is_built_once(self):
+        """The generated document is cached for the process, so every contract test reads the same one."""
+        self.assertIs(openapi_document(), openapi_document())
 
     def test_document_is_a_valid_model(self):
         document = OpenApiDocument.model_validate(committed_document())
@@ -566,7 +571,7 @@ class TestOpenApiResponses(
         self.assertValid("PromptChatApiConfigResponse", config)
         session_key = config["data"]["session_key"]
 
-        messages = [{"role": "user", "content": "Say hello in two words."}]
+        messages = [user_message("Say hello in two words.")]
         status, response = self.chat_post(
             f"llm-clients/{llmclient.hashed_id}/prompt/", {"session_key": session_key, "messages": messages}
         )

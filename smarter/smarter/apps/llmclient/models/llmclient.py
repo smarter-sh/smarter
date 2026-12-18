@@ -19,6 +19,7 @@ from smarter.apps.account.models import (
     UserProfile,
 )
 from smarter.apps.account.utils import is_platform_staff
+from smarter.apps.customdomain.models import CustomDomain, CustomDomainDNS
 from smarter.apps.llmclient.signals import (
     llmclient_deploy,
     llmclient_deploy_failed,
@@ -38,9 +39,6 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OPENAI_REASONING_EFFORTS
-
-from .llmclient_custom_domain import LLMClientCustomDomain
-from .llmclient_custom_domain_dns import LLMClientCustomDomainDNS
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
@@ -79,7 +77,7 @@ class LLMClient(MetaDataWithOwnershipModel):
     **Key Features**
 
     - Associates each llmclient with a customer :class:`Account`.
-    - Supports custom domains and DNS verification via :class:`LLMClientCustomDomain`.
+    - Supports custom domains and DNS verification via :class:`CustomDomain`.
     - Tracks deployment status, TLS certificate issuance, and DNS verification.
     - Configures default provider, model, system role, temperature, and max tokens.
     - Provides properties for generating RFC 1034-compliant names, hosts, and URLs.
@@ -101,8 +99,8 @@ class LLMClient(MetaDataWithOwnershipModel):
 
     **See Also**
 
-    - :class:`LLMClientCustomDomain`
-    - :class:`LLMClientCustomDomainDNS`
+    - :class:`CustomDomain`
+    - :class:`CustomDomainDNS`
     - :class:`LLMClientPlugin`
     - :class:`LLMClientAPIKey`
     - :class:`LLMClientExtensions`
@@ -165,12 +163,12 @@ class LLMClient(MetaDataWithOwnershipModel):
     # objects: MetaDataWithOwnershipModelManager["LLMClient"] = MetaDataWithOwnershipModelManager()
 
     #: The subdomain DNS record associated with this LLMClient.
-    #: Example: LLMClientCustomDomainDNS(id=1, domain="my-llmclient.example.com")
-    subdomain = models.OneToOneField(LLMClientCustomDomainDNS, on_delete=models.CASCADE, blank=True, null=True)
+    #: Example: CustomDomainDNS(id=1, domain="my-llmclient.example.com")
+    subdomain = models.OneToOneField(CustomDomainDNS, on_delete=models.CASCADE, blank=True, null=True)
 
     #: The custom domain associated with this LLMClient.
-    #: Example: LLMClientCustomDomain(id=1, domain="example.com")
-    custom_domain = models.OneToOneField(LLMClientCustomDomain, on_delete=models.CASCADE, blank=True, null=True)
+    #: Example: CustomDomain(id=1, domain="example.com")
+    custom_domain = models.OneToOneField(CustomDomain, on_delete=models.CASCADE, blank=True, null=True)
 
     #: Indicates whether the LLMClient is deployed and accessible via its custom or default domain.
     #: Modifying this value triggers asynchronous deployment or undeployment processes.
@@ -751,6 +749,10 @@ class LLMClient(MetaDataWithOwnershipModel):
         - has a verified DNS A record
         - has a valid, issued tls certificate.
 
+        Reading it is not an event: a new LLMClient is never ready until it is deployed, and web console pages
+        read it on every request. So it logs why it is False at DEBUG only. A caller for whom "not ready" is a
+        failure, e.g. a request to a deployed host, logs it at the level that fits.
+
         :returns: readiness status
         :rtype: bool
         """
@@ -758,7 +760,7 @@ class LLMClient(MetaDataWithOwnershipModel):
             return True
 
         if self.dns_verification_status != self.DnsVerificationStatusChoices.VERIFIED:
-            logger.warning(
+            logger.debug(
                 "LLMClient %s is not ready. DNS verification status is %s",
                 self.rfc1034_compliant_name,
                 self.dns_verification_status,
@@ -766,7 +768,7 @@ class LLMClient(MetaDataWithOwnershipModel):
             return False
 
         if self.tls_certificate_issuance_status != self.TlsCertificateIssuanceStatusChoices.ISSUED:
-            logger.warning(
+            logger.debug(
                 "LLMClient %s is not ready. TLS certificate issuance status is %s",
                 self.rfc1034_compliant_name,
                 self.tls_certificate_issuance_status,
@@ -774,7 +776,7 @@ class LLMClient(MetaDataWithOwnershipModel):
             return False
 
         if not self.deployed:
-            logger.warning("LLMClient %s is not ready. It is not deployed.", self.rfc1034_compliant_name)
+            logger.debug("LLMClient %s is not ready. It is not deployed.", self.rfc1034_compliant_name)
             return False
 
         return True

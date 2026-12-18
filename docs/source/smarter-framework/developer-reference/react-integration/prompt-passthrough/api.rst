@@ -1,7 +1,7 @@
-API - Providers
+API - Proxies and Passthrough
 ================================
 
-.. automodule:: smarter.apps.dashboard.views.passthrough.api.providers
+.. automodule:: smarter.apps.proxy.api.web.passthrough
    :members:
    :undoc-members:
    :show-inheritance:

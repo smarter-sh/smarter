@@ -3,11 +3,13 @@
 
 from typing import Annotated, Optional, Union
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 
 from smarter.common.conf.const import THE_EMPTY_SET
 from smarter.common.conf.credentials import HeldBy
 from smarter.common.conf.env import is_missing_value
+from smarter.common.conf.settings.platform import PlatformSettings
+from smarter.common.conf.settings.security import is_tool_worker
 from smarter.common.conf.util import (
     before_field_validator,
     field_default,
@@ -24,8 +26,13 @@ from smarter.common.const import (
 from smarter.common.exceptions import SmarterConfigurationError
 
 
-class DatabaseSettings(BaseModel):
-    """The platform's MySQL (MariaDB) database."""
+class DatabaseSettings(PlatformSettings):
+    """
+    The platform's MySQL (MariaDB) database.
+
+    It extends :class:`~smarter.common.conf.settings.platform.PlatformSettings` for ``service_type``, the kind of
+    pod, which says whether this process connects to the database (:attr:`connects_to_platform_database`).
+    """
 
     subsystem_sql_root_username: str = Field(
         "root",
@@ -304,12 +311,15 @@ class DatabaseSettings(BaseModel):
         Derive the local environment's database password, unless it is set.
 
         In the local environment, the password is docker-compose.yml's smarter-mariadb service's,
-        ``smarter``. Elsewhere there is no default.
+        ``smarter``. Elsewhere there is no default. Nor is there one in a worker without a database, which runs
+        third-party code: it never learns the password.
 
         :param data: The values to validate: the constructor's and the environment's.
         :returns: The values, with the derived default added in the local environment.
         """
         if not has_field(cls, "environment"):
+            return data
+        if is_tool_worker():
             return data
         environment = input_value(cls, data, "environment")
         if environment != SmarterEnvironments.LOCAL:
@@ -363,6 +373,27 @@ class DatabaseSettings(BaseModel):
     :type: bool
     :default: False
     """
+
+    @property
+    def connects_to_platform_database(self) -> bool:
+        """
+        Whether this kind of pod's Django connects to the platform's database, as the platform's own user.
+
+        The kinds in :attr:`SmarterKubernetesPodKinds.platform_database_users
+        <smarter.common.const.SmarterKubernetesPodKinds.platform_database_users>` do. The restricted workers
+        (:attr:`database_unavailable`) have no database, and the backup Job and the bastion reach it only as its
+        administrator or the backup account, outside Django: there, every waffle switch is off, without a query
+        (issue #1169). A process of no known kind (``SERVICE_TYPE`` unset, e.g. a ``manage.py shell``) is assumed
+        to, as before.
+
+        :type: bool
+        """
+        if self.database_unavailable:
+            return False
+        kind = self.service_type
+        if kind is None:
+            return True
+        return kind in SmarterKubernetesPodKinds.platform_database_users
 
     @before_field_validator("database_read_timeout")
     def parse_database_read_timeout(cls, v: Optional[Union[int, str]]) -> int:

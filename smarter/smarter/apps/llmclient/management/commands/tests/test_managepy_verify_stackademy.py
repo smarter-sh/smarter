@@ -10,6 +10,7 @@ pre-commit hooks validate each one against its kind's JSON Schema.
 import io
 from contextlib import redirect_stdout
 from http import HTTPStatus
+from typing import cast
 from unittest import mock
 
 from django.core.management import CommandError, call_command
@@ -17,14 +18,26 @@ from django.core.management import CommandError, call_command
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.management.commands import verify_stackademy
 from smarter.apps.prompt.contract.models import PromptChatApiMessage
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    note_message,
+    tool_result_message,
+)
 from smarter.lib.drf.models import SmarterAuthToken
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message
 
 MODULE = "smarter.apps.llmclient.management.commands.verify_stackademy"
 UNKNOWN_ACCOUNT_NUMBER = "9999-9999-9999"
 UNKNOWN_LLMCLIENT_NAME = "test_verify_stackademy_no_such_llmclient"
-TOOL_CALL = {"role": "smarter", "content": "openai called this tool: a_plugin()"}
-ANSWER = {"role": "assistant", "content": "Yes, we offer CS210, Artificial Intelligence."}
+TOOL_CALL = note_message("openai called this tool: a_plugin()")
+ANSWER = assistant_message("Yes, we offer CS210, Artificial Intelligence.")
+
+
+def plugin_result(content: str) -> SmarterThreadMessage:
+    """Return the tool message of a_plugin's result, as the LLMClient's thread holds it."""
+    message = tool_result_message(content, tool_call_id="call_1", name="a_plugin")
+    return message
 
 
 class TestVerifyStackademy(TestAccountMixin):
@@ -76,7 +89,7 @@ class TestVerifyStackademy(TestAccountMixin):
         )
         self.assertFalse(SmarterAuthToken.objects.filter(name="verify_stackademy").exists())
 
-    def verify(self, *messages: SmarterDictType, status: int = HTTPStatus.OK) -> str:
+    def verify(self, *messages: SmarterThreadMessage, status: int = HTTPStatus.OK) -> str:
         """
         Verify an LLMClient whose chat api answers the prompt with ``messages``.
 
@@ -99,16 +112,16 @@ class TestVerifyStackademy(TestAccountMixin):
 
     def test_verify_llmclient(self):
         """Test that an LLMClient works when its plugin returns data and the LLM answers."""
-        tool = {"role": "tool", "name": "a_plugin", "content": '[{"course_code": "CS210"}]'}
+        tool = plugin_result('[{"course_code": "CS210"}]')
         output = self.verify(TOOL_CALL, tool, ANSWER)
         self.assertIn("LLMClient stackademy_api works", output)
 
     def test_verify_llmclient_failures(self):
         """Test that an LLMClient doesn't work without a tool call, its data, or an answer."""
-        cases = [([ANSWER], "did not call its plugin")]
+        cases: list[tuple[list[SmarterThreadMessage], str]] = [([ANSWER], "did not call its plugin")]
         for content in ("", '""', "[]", " "):
-            cases.append(([TOOL_CALL, {"role": "tool", "name": "a_plugin", "content": content}, ANSWER], "no data"))
-        cases.append(([TOOL_CALL, {"role": "tool", "name": "a_plugin", "content": "not json"}], "did not answer"))
+            cases.append(([TOOL_CALL, plugin_result(content), ANSWER], "no data"))
+        cases.append(([TOOL_CALL, plugin_result("not json")], "did not answer"))
         for messages, error in cases:
             with self.subTest(messages=messages):
                 with self.assertRaisesRegex(CommandError, error):
@@ -119,7 +132,8 @@ class TestVerifyStackademy(TestAccountMixin):
         with self.assertRaisesRegex(CommandError, "failed with status 401"):
             self.verify(status=HTTPStatus.UNAUTHORIZED)
         with self.assertRaisesRegex(CommandError, "invalid prompt response"):
-            self.verify({"content": "a message without a role"})
+            # deliberately invalid: a message without a role.
+            self.verify(cast(SmarterThreadMessage, {"content": "a message without a role"}))
 
     def test_verify_llmclient_does_not_exist(self):
         """Test that verify_llmclient fails for an LLMClient that does not exist."""
@@ -130,5 +144,11 @@ class TestVerifyStackademy(TestAccountMixin):
     def test_is_empty_tool_result(self):
         """Test that a tool message whose content is a list of parts is empty only when it has none."""
         is_empty = verify_stackademy.Command.is_empty_tool_result
-        self.assertTrue(is_empty(PromptChatApiMessage(role="tool", content=None)))
-        self.assertFalse(is_empty(PromptChatApiMessage(role="tool", content=[{"type": "text", "text": "data"}])))
+        self.assertTrue(is_empty(PromptChatApiMessage(role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content=None)))
+        self.assertFalse(
+            is_empty(
+                PromptChatApiMessage(
+                    role=OpenAIMessageKeys.TOOL_MESSAGE_KEY, content=[{"type": "text", "text": "data"}]
+                )
+            )
+        )

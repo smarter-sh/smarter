@@ -157,6 +157,51 @@ class TestSmarterMCPClientBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTask
                 broker.apply(self.request, **self.kwargs)
         self.assertFalse(MCPClient.objects.filter(name="test_mcpclient_bearer").exists())
 
+    def test_apply_oauth(self):
+        """Spec.config.oauth is saved in the oauth field, and describe() renders it again."""
+        self.broker_for("mcpclient-oauth.yaml").apply(self.request, **self.kwargs)
+        mcpclient = MCPClient.objects.get(user_profile=self.user_profile, name="test_mcpclient_oauth")
+        self.assertEqual(
+            mcpclient.oauth,
+            {"config": {"scope": "read write", "clientId": None, "clientSecret": None}, "server": None},
+        )
+        response = self.broker_for("mcpclient-oauth.yaml").describe(self.request, **self.kwargs)
+        data = json.loads(response.content)["data"]
+        self.assertEqual(
+            data["spec"]["config"]["oauth"], {"scope": "read write", "clientId": None, "clientSecret": None}
+        )
+
+    def test_apply_keeps_an_authorization(self):
+        """Applying the same OAuth settings keeps what an authorization learned; new settings forget it."""
+        self.broker_for("mcpclient-oauth.yaml").apply(self.request, **self.kwargs)
+        mcpclient = MCPClient.objects.get(user_profile=self.user_profile, name="test_mcpclient_oauth")
+        server = {
+            "resource": "https://mcp.example.com/mcp",
+            "issuer": "https://auth.example.com/",
+            "authorizationEndpoint": "https://auth.example.com/authorize",
+            "tokenEndpoint": "https://auth.example.com/token",
+            "clientId": "registered-client",
+        }
+        oauth = {**mcpclient.oauth, "server": server}
+        MCPClient.objects.filter(pk=mcpclient.pk).update(oauth=oauth)
+        self.broker_for("mcpclient-oauth.yaml").apply(self.request, **self.kwargs)
+        mcpclient.refresh_from_db()
+        self.assertEqual(mcpclient.oauth["server"]["clientId"], "registered-client")
+        # the saved settings differ from the manifest's, as after an edit of spec.config.oauth.scope.
+        other_settings = {"config": {"scope": "read", "clientId": None, "clientSecret": None}, "server": server}
+        MCPClient.objects.filter(pk=mcpclient.pk).update(oauth=other_settings)
+        self.broker_for("mcpclient-oauth.yaml").apply(self.request, **self.kwargs)
+        mcpclient.refresh_from_db()
+        self.assertIsNone(mcpclient.oauth["server"])
+        self.assertEqual(mcpclient.oauth["config"]["scope"], "read write")
+
+    def test_describe_without_oauth(self):
+        """An MCPClient without OAuth settings describes no spec.config.oauth."""
+        self.broker_for("mcpclient-bearer.yaml").apply(self.request, **self.kwargs)
+        response = self.broker_for("mcpclient-bearer.yaml").describe(self.request, **self.kwargs)
+        data = json.loads(response.content)["data"]
+        self.assertIsNone(data["spec"]["config"]["oauth"])
+
     def test_describe(self):
         """Test that describe() renders the MCPClient, with the credentials Secret's name, never its value."""
         self.broker_for("mcpclient-bearer.yaml").apply(self.request, **self.kwargs)

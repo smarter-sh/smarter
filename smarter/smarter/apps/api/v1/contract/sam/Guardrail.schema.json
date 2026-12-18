@@ -180,7 +180,7 @@
               "type": "null"
             }
           ],
-          "description": "Guardrail.spec.config.detectors[list]: the detector strategy's detectors. Any of: ['credit_card', 'us_ssn', 'email', 'phone_number', 'ip_address', 'iban', 'aws_access_key', 'private_key', 'api_key', 'jwt', 'password_assignment'].",
+          "description": "Guardrail.spec.config.detectors[list]: the detector strategy's detectors. Any of: ['credit_card', 'us_ssn', 'email', 'phone_number', 'ip_address', 'iban', 'aws_access_key', 'private_key', 'api_key', 'jwt', 'password_assignment', 'nested_encoding'].",
           "title": "Detectors"
         },
         "failClosed": {
@@ -274,6 +274,12 @@
           "description": "Guardrail.spec.config.model[str]: the model of the semantic, moderation and llm_judge strategies.",
           "title": "Model"
         },
+        "normalize": {
+          "default": true,
+          "description": "Guardrail.spec.config.normalize[bool]: whether the regex, keyword and detector strategies also match the text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, percent-encoding and base64 decoded. Defaults to true.",
+          "title": "Normalize",
+          "type": "boolean"
+        },
         "pattern": {
           "anyOf": [
             {
@@ -344,11 +350,15 @@
           "type": "integer"
         },
         "stage": {
-          "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'both'].",
+          "description": "Guardrail.spec.config.stage[str]: when the guardrail runs. One of: ['input', 'output', 'tool', 'both', 'all', 'definition', 'arguments'].",
           "enum": [
             "input",
             "output",
-            "both"
+            "tool",
+            "both",
+            "all",
+            "definition",
+            "arguments"
           ],
           "title": "Stage",
           "type": "string"

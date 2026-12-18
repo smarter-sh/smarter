@@ -8,3 +8,4 @@ Views
    views/api
    views/listview
    views/detailview
+   views/oauth

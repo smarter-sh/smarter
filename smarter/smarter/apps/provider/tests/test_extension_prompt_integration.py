@@ -11,7 +11,6 @@ import time
 from unittest import mock
 
 from openai.types.chat.chat_completion import ChatCompletion, Choice
-from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     Function,
@@ -25,14 +24,25 @@ from smarter.apps.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.provider.models import Provider
-from smarter.apps.provider.services.text_completion.const import OpenAIMessageKeys
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
 )
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    content_of,
+    role_of,
+    tool_call_id_of,
+)
 from smarter.common.conf import smarter_settings
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    content_text,
+    reply_message,
+    system_message,
+    user_message,
+)
 
 PROVIDER_SETTINGS_PATCH = (
     "smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.client.smarter_settings"
@@ -65,7 +75,7 @@ def completion(content: str = "", tool_calls=None) -> ChatCompletion:
         model="gpt-6-luna",
         choices=[
             Choice(
-                message=ChatCompletionMessage(role="assistant", content=content or None, tool_calls=tool_calls),
+                message=reply_message(content or None, tool_calls=tool_calls),
                 finish_reason="tool_calls" if tool_calls else "stop",
                 index=0,
             )
@@ -124,7 +134,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         """Return the request body of a prompt."""
         return {
             "session_key": self.prompt.session_key,
-            "messages": [{"role": "system", "content": SYSTEM_ROLE}, {"role": "user", "content": text}],
+            "messages": [system_message(SYSTEM_ROLE), user_message(text)],
         }
 
     def test_tool_call(self):
@@ -142,8 +152,8 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         offered = [tool["function"]["name"] for tool in create.call_args_list[0].kwargs["tools"]]
         self.assertIn("ext_echo_echo", offered)
         second_request = create.call_args_list[1].kwargs["messages"]
-        tool_messages = [m for m in second_request if m.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == "tool"]
-        self.assertIn("hello banana", tool_messages[0][OpenAIMessageKeys.MESSAGE_CONTENT_KEY])
+        tool_messages = [m for m in second_request if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY]
+        self.assertIn("hello banana", content_text(content_of(tool_messages[0])))
         serialized = provider.serialized_tool_calls[0]  # type: ignore[index]
         self.assertEqual(
             serialized[_InternalKeys.SMARTER_EXTENSION_KEY],
@@ -153,7 +163,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         provider_messages = provider.messages
         assert provider_messages is not None
         smarter_messages = [
-            m.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) for m in provider_messages if m.get("role") == "smarter"
+            content_of(m) for m in provider_messages if role_of(m) == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
         ]
         self.assertTrue(any("tools of these extensions: echo" in str(m) for m in smarter_messages))
 
@@ -181,7 +191,9 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         second = create.call_args_list[1].kwargs
         self.assertIn("tools", second)
         tool_ids = [
-            m.get("tool_call_id") for m in create.call_args_list[2].kwargs["messages"] if m.get("role") == "tool"
+            tool_call_id_of(m)
+            for m in create.call_args_list[2].kwargs["messages"]
+            if role_of(m) == OpenAIMessageKeys.TOOL_MESSAGE_KEY
         ]
         self.assertEqual(tool_ids, ["call_1", "call_2"])
         self.assertEqual(len(provider.serialized_tool_calls), 2)  # type: ignore[arg-type]
@@ -189,9 +201,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         # every response is charged.
         provider_messages = provider.messages
         assert provider_messages is not None
-        charges = [
-            m for m in provider_messages if "prompt charges" in str(m.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY))
-        ]
+        charges = [m for m in provider_messages if "prompt charges" in str(content_of(m))]
         self.assertEqual(len(charges), 3)
 
     def test_tool_rounds_are_limited(self):
@@ -234,9 +244,7 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         self.assertNotIn("tools", create.call_args.kwargs)
         provider_messages = provider.messages
         assert provider_messages is not None
-        errors = [
-            m.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY) for m in provider_messages if m.get("role") == "smarter_error"
-        ]
+        errors = [content_of(m) for m in provider_messages if role_of(m) == OpenAIMessageKeys.SMARTER_ERROR_KEY]
         self.assertTrue(any("could not use the echo extension: the extension is disabled" in str(m) for m in errors))
 
     def test_no_extensions(self):

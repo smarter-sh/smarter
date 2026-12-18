@@ -2,7 +2,7 @@
 """The email settings: SMTP, the administrator's address, and the mailing list."""
 
 from functools import cached_property
-from typing import Annotated, Optional, Union
+from typing import Annotated, Literal, Optional, Union
 
 from pydantic import EmailStr, Field, SecretStr, model_validator
 
@@ -105,6 +105,10 @@ class EmailSettings(AwsSettings, PlatformSettings):
         sender = f"admin@{root_domain}"
         data = with_derived_default(data, "subsystem_smtp_sender", sender)
         subdomain = input_value(cls, data, "platform_subdomain")
+        region_subdomain = input_value(cls, data, "platform_region_subdomain")
+        if not is_missing_value(region_subdomain):
+            # the platform's domain, whose SES identity smarter-infrastructure verifies
+            subdomain = f"{region_subdomain}.{subdomain}"
         from_email = f"no-reply@{subdomain}.{root_domain}"
         data = with_derived_default(data, "subsystem_smtp_from_email", from_email)
         aws_region = input_value(cls, data, "aws_region")
@@ -112,6 +116,46 @@ class EmailSettings(AwsSettings, PlatformSettings):
             return data
         host = f"email-smtp.{aws_region}.amazonaws.com"
         return with_derived_default(data, "subsystem_smtp_host", host)
+
+    subsystem_email_backend: Literal["smtp", "ses"] = Field(
+        "smtp",
+        description="How the platform sends email: smtp, to any SMTP server, or ses, with AWS Simple Email Service's HTTPS api.",
+        examples=["smtp", "ses"],
+        title="Email Backend",
+    )
+    """
+    How the platform sends email: ``SMARTER_SUBSYSTEM_EMAIL_BACKEND``.
+
+    - ``smtp``, the default: to any SMTP server, with the ``subsystem_smtp_*`` settings, e.g. on a laptop or off AWS.
+    - ``ses``: AWS Simple Email Service's HTTPS api, with the pod's own IAM role, so no password is held and no port
+      but 443 is used. The Helm chart sets it: the egress proxy's stage 2 closes port 587 (ADR-038, decision 2,
+      issue #1085). Each pod that sends email needs ``ses:SendRawEmail`` on its role, and the From address's domain
+      must be a verified SES identity.
+
+    The From address is ``subsystem_smtp_from_email`` for both.
+
+    :type: Literal["smtp", "ses"]
+    :default: ``smtp``
+    :raises SmarterConfigurationError: If the value is neither.
+    """
+
+    @before_field_validator("subsystem_email_backend")
+    def validate_subsystem_email_backend(cls, v: Optional[str]) -> str:
+        """
+        Validate the email backend: empty for the default, else ``smtp`` or ``ses``, in any case.
+
+        :param v: The value.
+        :returns: The backend, in lower case.
+        :raises SmarterConfigurationError: If the value is not one of them.
+        """
+        if v in THE_EMPTY_SET:
+            return field_default(cls, "subsystem_email_backend")
+        if not isinstance(v, str):
+            raise SmarterConfigurationError(f"email_backend of type {type(v)} is not a str.")
+        backend = v.strip().lower()
+        if backend not in ("smtp", "ses"):
+            raise SmarterConfigurationError(f"email_backend must be smtp or ses, not {backend!r}.")
+        return backend
 
     subsystem_smtp_from_email: Optional[str] = Field(
         None,
@@ -322,6 +366,21 @@ class EmailSettings(AwsSettings, PlatformSettings):
         if is_missing_value(v):
             return None
         return v
+
+    @cached_property
+    def email_is_configured(self) -> bool:
+        """
+        Return True if the platform can send email with its :attr:`subsystem_email_backend`.
+
+        With ``smtp``, :attr:`smtp_is_configured`. With ``ses``, a From address and an AWS region: the
+        credentials are the pod's IAM role, which only a call to SES can test.
+
+        :type: bool
+        """
+        if self.subsystem_email_backend == "ses":
+            required_fields = [self.subsystem_smtp_from_email, self.aws_region]
+            return not any(is_missing_value(field) for field in required_fields)
+        return self.smtp_is_configured
 
     @cached_property
     def smtp_is_configured(self) -> bool:

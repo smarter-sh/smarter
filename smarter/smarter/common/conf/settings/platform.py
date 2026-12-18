@@ -1,15 +1,23 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
 """The settings that identify a Smarter platform: its environment, root domain and subdomain."""
 
+import re
 from functools import cached_property
 from typing import Optional, Union
 
 from pydantic import BaseModel, Field
 
 from smarter.common.conf.const import THE_EMPTY_SET
-from smarter.common.conf.util import before_field_validator, field_default
+from smarter.common.conf.util import (
+    before_field_validator,
+    field_default,
+    parse_int_setting,
+)
 from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError
+
+# One DNS label: lowercase letters, digits and hyphens, neither first nor last a hyphen.
+DNS_LABEL_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
 
 class PlatformSettings(BaseModel):
@@ -172,6 +180,87 @@ class PlatformSettings(BaseModel):
         examples=["platform", "ubc"],
         title="Platform Subdomain",
     )
+
+    platform_region_subdomain: Optional[str] = Field(
+        None,
+        description=(
+            "The AWS region in front of the platform's subdomain, for a regional installation: "
+            "ca-central-1 puts the platform at ca-central-1.console.example.com. Empty: none."
+        ),
+        examples=["ca-central-1", "us-east-2", "eu-central-2"],
+        title="Platform Region Subdomain",
+    )
+    """
+    The AWS region in front of :attr:`platform_subdomain` in the platform's domain.
+
+    A multi-tenant installation runs in several AWS regions, one per region, after the AWS
+    console's own convention: ``ca-central-1.console.smarter.sh``,
+    ``us-east-2.console.smarter.sh``. Each of them sets ``platform_subdomain`` to ``console`` and
+    this setting to its region. The region is part of every host name the platform derives from
+    its domain (the web console, the api, the CDN, deployed LLMClients, the email sender), but not
+    of the Kubernetes namespace, which stays ``smarter-console-prod``. Set it with
+    ``SMARTER_PLATFORM_REGION_SUBDOMAIN``.
+
+    :type: Optional[str]
+    :default: ``None``: the platform is at ``<platform_subdomain>.<platform_root_domain>``
+    :raises SmarterConfigurationError: If the value is not a DNS label, e.g. ``us-east-2``.
+    """
+
+    @before_field_validator("platform_region_subdomain")
+    def validate_platform_region_subdomain(cls, v: Optional[str]) -> Optional[str]:
+        """
+        Validate the region subdomain: empty, or one DNS label.
+
+        :param v: The value to validate.
+        :returns: The region subdomain, or ``None`` when it is empty.
+        :raises SmarterConfigurationError: If the value is not a lowercase DNS label.
+        """
+        if v in THE_EMPTY_SET:
+            return None
+        if not isinstance(v, str):
+            raise SmarterConfigurationError(f"platform_region_subdomain of type {type(v)} is not a str: {v}")
+        is_dns_label = DNS_LABEL_PATTERN.fullmatch(v) is not None
+        if not is_dns_label:
+            raise SmarterConfigurationError(
+                f"platform_region_subdomain is not a lowercase DNS label, such as us-east-2: {v}"
+            )
+        return v
+
+    platform_journal_retention_months: int = Field(
+        12,
+        ge=1,
+        description="How many months the SAM journal keeps an entry, and the token charges of its request.",
+        examples=[12],
+        title="Journal Retention Months",
+    )
+    """
+    How many months the SAM journal keeps an entry, and the token charges of its request.
+
+    Celery Beat runs :func:`smarter.lib.journal.tasks.retention.prune_journal_entries` every day. It deletes the
+    journal entries that are older than this, and the :class:`~smarter.apps.account.models.Charge` rows of their
+    requests, which the usage reports of Providers and Proxies join to the journal. A charge without a journal entry,
+    e.g. while the journal is off, is aggregated and deleted every hour, as it always was. Read from
+    ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``.
+
+    :type: int
+    :default: ``12``
+    :raises SmarterConfigurationError: If the value is not a positive integer.
+    """
+
+    @before_field_validator("platform_journal_retention_months")
+    def parse_platform_journal_retention_months(cls, v: Optional[Union[int, str]]) -> int:
+        """
+        Validate ``platform_journal_retention_months``.
+
+        :param v: The number of months, or a string of it. Empty means the default.
+        :returns: The number of months.
+        """
+        return parse_int_setting(
+            "platform_journal_retention_months",
+            v,
+            field_default(cls, "platform_journal_retention_months"),
+            minimum=1,
+        )
 
     platform_root_domain: str = Field(
         "example.com",

@@ -38,8 +38,10 @@ EKS module) if your policies require it.
 Ingress: one load balancer, Traefik and TLS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Every request from the internet arrives through one AWS **Network Load Balancer**, on ports 80 and
-443 only, and goes to the **Traefik** ingress controller, in its own ``traefik`` namespace:
+Every request from the internet reaches the cluster through one AWS **Network Load Balancer**, on
+ports 80 and 443 only, and goes to the **Traefik** ingress controller, in its own ``traefik``
+namespace. With the web application firewall on (below), requests for the platform and API hosts pass
+through it first.
 
 - **TLS terminates at Traefik**, with a certificate per host that cert-manager obtains from Let's
   Encrypt, by DNS-01 challenge against Route53. Traefik forwards the request to the app as plain
@@ -60,10 +62,27 @@ Every request from the internet arrives through one AWS **Network Load Balancer*
         style="width: 100%; height: auto; display: block; margin: 0 0 1.5em 0; border-radius: 0;"
         alt="Smarter AWS Route53 Hosted Zone for Deployed LLMClients"/>
 
+Web application firewall: CloudFront and AWS WAF
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+smarter-infrastructure can put a web application firewall (WAF), Amazon CloudFront with **AWS WAF**,
+in front of the platform and API hosts, which serve the web console, the REST API and the MCP server.
+It checks each request against AWS's managed rules, for common web attacks, SQL injection, addresses
+with a bad reputation and bots, and limits how many requests one address may send. Deployed
+LLMClients, LLMHosts and custom domains go straight to the load balancer, where Traefik's and
+Smarter's own rules protect them.
+
+It is off by default. Turn it on with the Terraform setting ``edge_waf_enabled``. At first it only
+counts and logs the requests that it would have blocked, because a legitimate request, such as a chat
+prompt with code in it, can look like an attack. Read the log, turn off any rule that matches
+legitimate traffic, then set ``edge_waf_mode`` to ``block``. Deploy Smarter right after you turn the
+firewall on or off, so that the app knows whether to expect it. See "Cluster Prerequisites" in
+:doc:`/smarter-framework/smarter-on-kubernetes` for the settings that go with it.
+
 Node security groups
 ~~~~~~~~~~~~~~~~~~~~
 
-With ``enable_enhanced_security`` (on, in smarter-infrastructure's ``aws/stack/stack.hcl``), the
+With ``enable_enhanced_security`` (on, in smarter-infrastructure's ``aws/regions/<aws region>/stack/stack.hcl``), the
 nodes' security group replaces the EKS module's recommended rules with a narrower set:
 
 - **Ingress:** traffic from inside the VPC (the load balancer, the control plane's kubelet calls on
@@ -91,9 +110,12 @@ the platform's namespace:
 - **MariaDB** accepts connections on 3306, and **Redis** on 6379, only from the application's pods
   and the tool workers.
 - **Egress from the application's pods** only to MariaDB, Redis and Loki in the namespace, the egress
-  proxy on 4750, DNS in ``kube-system``, and to the internet on HTTPS (443), HTTP (80, for API
-  plugins), SMTP (587, to SES) and MySQL (3306, for SQL plugins' remote databases).
-- **The bastion pod** may also reach the internet on 80 and 443, for package updates.
+  proxy on 4750, DNS in ``kube-system``, and the Kubernetes api in the VPC. They reach the internet
+  only through the egress proxy where smarter-infrastructure's ``close_direct_egress`` is ``true``.
+  Where it is ``false``, the default, they may also connect directly to any address on HTTPS (443),
+  HTTP (80), SMTP (587) and MySQL (3306).
+- **The bastion pod** may also reach the internet on 80 and 443, for package updates, and the
+  **Slack bot** its public addresses on 443. Neither uses the egress proxy.
 - **The tool workers** (application-group ``smarter-tools``: ``smarter-worker-tools`` and
   ``smarter-worker-extensions``) may reach Redis, MariaDB's port, DNS, and the internet's public
   addresses on 443, 80, 3306 and 6333 (Qdrant Cloud), but no private or link-local address. Nothing
@@ -106,7 +128,7 @@ the platform's namespace:
    :alt: In the platform's namespace, default-deny-all blocks all traffic. Traefik may reach the application's pods
          on port 8000 only. The application's pods (smarter-api, the Celery workers, beat, the Jobs and the bastion)
          may reach each other, MariaDB on 3306, Redis on 6379, Loki on 3100 and 9095, the egress proxy on 4750,
-         DNS in kube-system, and the internet on 443, 80, 587 and 3306. The egress proxy, off until it is
+         DNS in kube-system, and, unless close_direct_egress is true, the internet on 443, 80, 587 and 3306. The egress proxy, off until it is
          enabled, may reach DNS and the internet's public addresses on 443 and 80. The tool workers may reach
          Redis, MariaDB's port, DNS and the internet's public addresses on 443, 80, 3306 and 6333, and nothing
          may connect to them. A pod in another namespace, or without the chart's labels, can reach nothing.
@@ -118,9 +140,9 @@ so keep them on any pod that you add. The policies are created for the namespace
 smarter-infrastructure's ``stack.hcl`` (the ``prod`` environment's); add the same policies to any
 other environment's namespace that needs them.
 
-Because the application's pods may reach any address on port 443, the policies limit movement inside
-the cluster, but they don't stop code from sending data out over HTTPS, until the egress proxy enforces
-its allowlist. See
+The policies limit movement inside the cluster. They stop code from sending data out over HTTPS only
+together with the egress proxy: ``close_direct_egress`` leaves the proxy as the only way out, and the
+proxy refuses the hosts that aren't on its allowlist once its action is ``enforce``. See
 :doc:`supply-chain`.
 
 
@@ -169,7 +191,7 @@ node groups.
   each have their own IRSA role too.
 
 Two IAM users with access keys remain, each with one narrow job: the environment's **deploy user**,
-whose key the GitHub Actions Deploy workflow uses to push the image to ECR and run ``helm`` in that
+whose key the GitHub Actions Deploy workflow uses to run ``helm`` in that
 environment's namespace only, and the **SMTP user**, which may only send email through SES. The pods
 send the platform's email with the SMTP user's SES SMTP password, which smarter-infrastructure puts in
 the Kubernetes Secret ``aws-ses-config``; it is the one AWS credential that the pods hold. Both
@@ -209,8 +231,9 @@ Pods and Containers
   in a Kubernetes Secret that every pod reads with ``envFrom``, so they aren't written into pod
   specs. The database, administrator and Django credentials come from Secrets that
   smarter-infrastructure generates in the namespace.
-- **Images.** Each environment's ECR repository scans every pushed image for vulnerabilities. The
-  cluster pulls third-party images through an ECR pull-through cache. Each release's Smarter image
+- **Images.** Every installation runs the same Smarter image, from Docker Hub. The cluster pulls it,
+  and every third-party image, through an ECR pull-through cache, which scans Docker Hub's images for
+  vulnerabilities. Each release's Smarter image
   and Helm chart are signed with Cosign, and the image carries a software bill of materials. See
   "Verifying a release" in :doc:`supply-chain`.
 - **The bastion pod** is the one place for a shell with the platform's environment, reached with
@@ -226,8 +249,7 @@ What Smarter Doesn't Provide
 Smarter and smarter-infrastructure don't set up the following. Add them with your own AWS account's
 tools if your policies require them:
 
-- **A web application firewall** (AWS WAF, or Shield Advanced). The Network Load Balancer passes TCP;
-  Traefik's middlewares and Smarter's rate limits are the application's only filters.
+- **AWS Shield Advanced**, Amazon's paid protection against large denial-of-service attacks.
 - **Threat detection and account auditing:** GuardDuty, CloudTrail, Security Hub.
 - **Malware scanning** of uploaded files.
 - **Encryption at rest with your own KMS keys**, for Kubernetes Secrets and the database's volume

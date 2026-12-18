@@ -91,7 +91,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        Assignment 1.
    * - 2
      - Lecture 4
-     - **Infrastructure.** Fixed and variable costs, the baseline cost of a cluster (about $350
+     - **Infrastructure.** Fixed and variable costs, the baseline cost of a cluster (about $450
        USD a month for Smarter), and the marginal cost per user.
    * - 2
      - Lecture 5

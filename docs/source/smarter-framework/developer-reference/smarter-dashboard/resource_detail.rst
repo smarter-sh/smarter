@@ -13,7 +13,8 @@ api's rows: ``/api/web/dashboard/resource/<kind>/<record locator>/``.
   resource that it uses, recursively, drawn as the Prompt Engineer's Workbench's Architecture tab
   draws an LLMClient's.
 - **Dependencies** is :meth:`~smarter.lib.manifest.broker.AbstractBroker.dependents`: the
-  resources that use it, which keep it from being deleted.
+  resources that use it, which keep it from being deleted. Above them, a picture of what a change to the
+  resource reaches follows them further, to what uses those in turn: see :doc:`diagrams`.
 
 Who may read a resource is its model's rule: its manager's ``with_read_permission_for()``, for an
 owned resource, or the instance's ``is_readable_by()``, e.g. a Budget's, which a superuser may read,

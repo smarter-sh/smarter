@@ -132,7 +132,7 @@ test containers' ``.env``. The unit tests do not call Tavily: they serve the
 Tavily API from a fake web host, and create a test Secret, so they pass without the GitHub
 secret.
 
-**Deployments (.github/workflows/deploy.yml).** The workflow passes the GitHub secret to the
+**Deployments (smarter-deploy's .github/workflows/deploy.yml).** The workflow passes the GitHub secret to the
 ``tavily-api-key`` input of ``.github/actions/deploy``, which sets the Helm value
 ``bootstrapSecrets.tavily_api_key``. The chart puts it in the Kubernetes Secret
 ``smarter-bootstrap-secrets``, which only the init Job mounts. The init Job,

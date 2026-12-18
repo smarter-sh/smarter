@@ -27,6 +27,7 @@ A user may run one at a time, and :data:`REPOSITORY_APPLIES_PER_DAY` a day.
 """
 
 import io
+import logging as std_logging
 import os
 import re
 import shutil
@@ -153,6 +154,12 @@ class RepositoryApplyLoader(RepositoryLoader):
 
     applied: bool = False
     """Whether the last manifest was applied: :meth:`apply` sets it."""
+
+    client_error_log_level: int = std_logging.INFO
+    """A manifest that the user's batch apply fails by their own error is logged at INFO: the Apply page shows it to.
+
+    them, and it needs nothing of an operator.
+    """
 
     def __init__(self, url: str, user_profile: UserProfile):
         super().__init__(no_color=True)

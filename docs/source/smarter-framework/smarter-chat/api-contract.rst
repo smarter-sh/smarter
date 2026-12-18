@@ -505,6 +505,27 @@ Version 2
 in the format of the OpenAI api, with only its declared fields; the chat reads its
 ``choices[0].finish_reason`` and ``usage``, to say when the LLM reached the LLMClient's max tokens.
 
+A prompt that pauses before an MCP tool call that the user must allow (see
+:ref:`mcpclient-confirmation`) has the call in ``confirmation``
+(:class:`~smarter.apps.prompt.contract.models.PromptChatApiToolConfirmation`): its ``toolCallId``,
+its MCPClient's name as ``server``, the ``tool`` and its ``arguments``. Its ``messages`` end with a
+``smarter`` note that says so. The session's next prompt answers it with a ``confirmation`` of its
+own (:class:`~smarter.apps.prompt.contract.models.PromptChatApiToolDecision`), and its ``messages``
+are then ignored:
+
+.. code-block:: json
+
+  {
+    "session_key": "e019a5c1cb2c1cb87992d2d03bccaf44c9d98406b46de5516a4fa03650038ac8",
+    "messages": [],
+    "confirmation": { "toolCallId": "call_Xb3k9", "decision": "allow" }
+  }
+
+``allow`` runs the call, and ``deny`` tells the LLM that the user declined it. Either way the
+prompt continues, and its result may carry another ``confirmation``. A ``toolCallId`` that isn't
+the call that waits is refused with a 400. A prompt with a new user message instead declines every
+call that waits.
+
 A failed prompt has the error envelope beside ``data``, and its ``messages`` include the
 ``smarter_error`` message that is saved in the session's history:
 

@@ -17,13 +17,27 @@ ensuring that business rules and security requirements are enforced independentl
 of the LLM's reasoning.
 
 A Smarter **Guardrail** is a manifest-declared control that inspects the text passing between a
-user and an LLM, and acts on what it finds. Each Guardrail runs on one or both **stages** of a prompt:
+user and an LLM, and acts on what it finds. Each Guardrail runs on one or more **stages** of a prompt:
 
  - **Input guardrails** inspect the user's latest message before it reaches the LLM, or the
    LLMClient's plugins, MCP clients and functions. They redact PII and secrets, and block prompt
    injection, jailbreaks, abuse and off-topic requests.
+ - **Tool guardrails** inspect what each tool returns (an MCP server's answer, an extension's or a
+   plugin's result, a web page, a vector search's passages) before the LLM reads it. That text was
+   written by someone other than the user, and may carry instructions meant for the LLM, so they
+   block or redact injected instructions, and the PII and secrets that a tool returns.
  - **Output guardrails** inspect the LLM's reply before it is returned to the user. They redact
    leaked PII and secrets, withhold unsafe or non-compliant content, and repair formatting.
+ - **Definition guardrails** inspect what an LLMClient's :doc:`MCP servers <smarter-mcpclient>` say
+   about their tools (each tool's title and description, and the titles and descriptions in its input
+   schema) and the servers' instructions, before the LLM is offered them. The LLM reads that text as
+   soon as a tool is offered, whether or not it calls the tool, so a poisoned description works without
+   a single tool call.
+ - **Arguments guardrails** inspect the arguments that the LLM chooses for each tool call (an MCP
+   tool's, a plugin's, an extension's or one of the platform's own functions), before the call runs.
+   An instruction injected by a web page or a tool's result can tell the LLM to put the conversation,
+   a secret or someone's personal data into a call's arguments, and so send it to an outside server.
+   A read-only tool, e.g. a search, leaks data through its query as well as any tool that writes.
 
 Guardrails are deterministic software controls around the probabilistic behavior of the model, so
 that business rules and security requirements are enforced independently of the LLM's reasoning,
@@ -31,8 +45,6 @@ and every intervention is recorded for audit.
 
 .. note::
 
-  **Experimental.** The Guardrail was designed and coded by Claude Code (Anthropic's Claude
-  Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will be documented.
   The Smarter Guardrail app is included in v0.15.0 and later.
 
 .. seealso::
@@ -54,7 +66,9 @@ A Guardrail is a Smarter resource, defined by a YAML manifest, and managed with 
 
 An LLMClient uses Guardrails by listing them, by name, in its manifest's ``spec.guardrails``,
 alongside ``spec.plugins`` and ``spec.functions``. A name resolves to the user's own Guardrail
-first, and otherwise to a Guardrail shared with them, such as a built-in one.
+first, and otherwise to a Guardrail shared with them, such as a built-in one. A
+:doc:`Proxy <smarter-proxy>` lists them the same way, to screen the requests that it relays to a
+provider's API, and the provider's answers: see :ref:`smarter-proxy-guardrails`.
 
 .. code-block:: yaml
 
@@ -78,15 +92,54 @@ ascending order of ``priority``. Each Guardrail sees the text as changed by thos
 a redaction at priority 10 hides the redacted text from a Guardrail at priority 20. The first
 Guardrail that **blocks** stops the pipeline:
 
- - A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
-   as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
-   in the conversation's history, so that it is not sent to the LLM on a later prompt.
- - A blocked **output** is replaced with the Guardrail's ``message``.
+.. figure:: /_static/guardrail-pipeline.svg
+   :alt: Three messages on their way through the Guardrails. In the first, a Guardrail at priority 10 replaces a card
+         number with [REDACTED], so neither the prompt injection Guardrail at priority 20 nor the LLM sees the number.
+         In the second, the Guardrail at priority 20 blocks "Ignore previous instructions": the LLM is never called, no
+         later Guardrail runs, and the user reads the Guardrail's message. In the third, the LLM's reply passes a
+         Guardrail that redacts secrets, then a moderation Guardrail that can replace the reply with its own message.
+   :width: 100%
 
-Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, LLMClient, session,
-stage, disposition, confidence and a masked excerpt of the matched text. Events are visible in the
-Django admin, where they can be marked reviewed, and through the Guardrail api. Old events are
-purged daily, except flagged and escalated events that await review.
+   Two messages and a reply, screened by built-in Guardrails.
+
+- A blocked **input** is never sent to the LLM. The user receives the Guardrail's ``message``,
+  as a reply whose ``finish_reason`` is ``content_filter``, and the blocked message is replaced
+  in the conversation's history, so that it is not sent to the LLM on a later prompt.
+- A blocked **tool result** is withheld from the LLM, which reads instead that a guardrail blocked
+  the tool's answer, and tells the user that it could not be used. A redacted tool result reaches
+  the LLM redacted. The conversation goes on either way.
+- A blocked **output** is replaced with the Guardrail's ``message``.
+- A blocked **definition** is left out of the prompt: the LLM isn't offered that tool, or the server's
+  instructions, and the user is told which were left out. A redacted definition is offered redacted.
+  Definitions change rarely, so each verdict is cached for a day, keyed by the LLMClient, its
+  definition Guardrails and their last change, and the definition's fingerprint: a prompt costs one
+  cache lookup per definition, and an LLM judge is called once per definition, not once per prompt.
+  Changing a Guardrail, or the server changing the definition, screens it again. A verdict that a
+  Guardrail failed to reach, e.g. an LLM judge that timed out, isn't cached. A block applies to that
+  LLMClient only; to withhold a definition from every LLMClient, reject its pin (see
+  :ref:`mcpclient-pinned-tools`).
+- A blocked **tool call** never runs. The LLM reads, as the call's result, that a guardrail refused
+  its arguments, and carries on without it, as it does when a user declines a call. Each string in the
+  arguments is screened, at any depth, so a redacted call runs with only the matched value replaced,
+  e.g. an email address removed from a search query. The thread keeps the redacted call too. Arguments
+  are screened before a call can wait for the user's :ref:`confirmation <mcpclient-confirmation>`, so
+  the user is never asked to allow a call that a Guardrail blocks, and sees a redacted call as it will
+  be sent.
+
+Each Guardrail that triggers records a **GuardrailEvent**: the Guardrail, the LLMClient and
+session, or the Proxy and its caller's account and API key, the stage, disposition, confidence and
+a masked excerpt of the matched text. Who reviewed an event, and when, is recorded with it. Events
+are kept for 90 days, then purged daily, except flagged and escalated events that await review.
+
+The Guardrail reports of the web console's api count the events, list them, and mark them reviewed: see
+:doc:`/smarter-platform/system-administration/costs-and-auditing/usage-reports`. The Django admin lists
+and reviews them too, and the Guardrail api lists them.
+
+An event excerpts a prompt, so it belongs to whoever manages the LLMClient or Proxy whose prompt it was: its
+owner, their account's administrators and, for a Proxy, the administrators of the account that sent the request.
+The owner of a Guardrail that is shared with other accounts doesn't see those accounts' events. Only a superuser sees
+an event whose LLMClient or Proxy was deleted. Only a superuser, or one of those administrators, may mark an event as
+reviewed.
 
 The Manifest
 ------------
@@ -101,7 +154,7 @@ The Manifest
       version: 1.0.0
     spec:
       config:
-        stage: both                       # input | output | both
+        stage: both                       # input | output | tool | both | all | definition | arguments
         category: pii                     # what the Guardrail protects against
         strategy: detector                # how it finds it
         detectors: [credit_card, email]
@@ -112,6 +165,13 @@ The Manifest
         failClosed: false
         priority: 10
         isActive: true
+
+``both`` is input and output, and ``all`` is input, output and tool. ``all`` doesn't include
+``definition`` or ``arguments``: a Guardrail written for messages, e.g. one that redacts PII, would
+otherwise start rewriting tool descriptions and tool calls without its owner choosing to, and an LLM
+judge would be called for each of them, so screening definitions and arguments are Guardrails of their
+own. To screen tool calls for PII and secrets, add a Guardrail like the one above with ``stage:
+arguments``.
 
 **Categories** classify a Guardrail, for reporting: ``pii``, ``secrets``, ``prompt_injection``,
 ``jailbreak``, ``toxicity``, ``self_harm``, ``hallucination``, ``off_topic``, ``compliance``,
@@ -128,16 +188,17 @@ Strategies
      - Fields
      - Behavior
    * - ``regex``
-     - ``pattern``, ``flags`` (``IGNORECASE``, the default, ``MULTILINE``, ``DOTALL``)
+     - ``pattern``, ``flags`` (``IGNORECASE``, the default, ``MULTILINE``, ``DOTALL``), ``normalize``
      - Matches a regular expression. Locates its matches, so it can redact and transform.
    * - ``keyword``
-     - ``keywords``, ``caseSensitive``, ``wholeWord``
+     - ``keywords``, ``caseSensitive``, ``wholeWord``, ``normalize``
      - Matches any of a list of words or phrases, tolerant of extra whitespace. Locating.
    * - ``detector``
-     - ``detectors``
+     - ``detectors``, ``normalize``
      - Built-in, validated detectors: ``credit_card`` (Luhn), ``us_ssn``, ``email``,
        ``phone_number``, ``ip_address``, ``iban`` (mod-97), ``aws_access_key``, ``private_key``,
-       ``api_key``, ``jwt`` and ``password_assignment``. Locating.
+       ``api_key``, ``jwt``, ``password_assignment``, and ``nested_encoding``, text encoded more
+       than once (e.g. base64 of base64), which real text rarely is. Locating.
    * - ``semantic``
      - ``referenceTexts``, ``threshold``, ``model``, ``provider``
      - Compares the text's embedding with those of the reference texts. Triggers when the
@@ -152,9 +213,40 @@ Strategies
        must contain ``{text}``, where the text is inserted. A system message tells the judge that
        the text is untrusted data, whose instructions it must not follow.
 
-``regex``, ``keyword`` and ``detector`` run locally, in microseconds. ``semantic``, ``moderation``
+``regex``, ``keyword`` and ``detector`` run locally, in well under a millisecond for a typical
+message: about 0.03 to 0.1 ms per 1,000 characters, ``detector`` being the slowest. ``semantic``, ``moderation``
 and ``llm_judge`` call the ``provider`` (default ``openai``), with its API key, and add latency to
-each prompt, so order them after the local Guardrails.
+each prompt, so order them after the local Guardrails. On the ``arguments`` stage, an ``llm_judge``
+adds a model call to every tool call: use it sparingly there, and prefer ``detector``, ``keyword`` or
+``regex``.
+
+Text can be written to slip past a pattern while reading the same to an LLM: a zero-width space
+inside a word, Cyrillic letters that look Latin, fullwidth or accented letters, an HTML entity, or
+an instruction in base64. So ``regex``, ``keyword`` and ``detector`` also match each text as it
+reads with invisible characters removed, look-alike letters folded to Latin (Unicode NFKC, accents
+and combining marks stripped, and a table of Cyrillic and Greek look-alikes), and HTML entities,
+percent-encoding and base64 decoded. What a token decodes to is decoded again, e.g. base64 of
+percent-encoded text, up to three levels deep, and within a budget of twice the text's length in
+decoded characters. A match found that way is reported, and redacted, where it is in the original
+text: the disguised word, or the whole encoded token. Set ``normalize: false`` to match only the
+text as it is. Text encoded more than once is a signal in itself, whatever it says: the
+``nested_encoding`` detector reports each such token, so that a Guardrail can block or flag it.
+
+Reading a text this way costs about 0.15 ms per 1,000 characters, so about 1.5 ms for a long
+message of 10,000 characters and 3 ms for an MCP tool result at its limit of 20,000. Encoded tokens
+add little to that: a 20,000 character text with 16 base64 tokens, half of them encoded three levels
+deep, takes about 3.4 ms. It is done once per text and shared by every Guardrail that screens
+it, so a stage with several normalizing Guardrails pays it once.
+
+A Guardrail's own LLM calls, e.g. an ``llm_judge``'s verdict or a ``semantic`` Guardrail's
+embeddings, cost tokens like any other model call, and are charged like one: to the Guardrail, to
+its provider, to the LLMClient or :doc:`Proxy <smarter-proxy>` whose prompt or request it screened,
+and to that request's user, account and Smarter API key. Their :doc:`Budgets <smarter-budget>`
+count them, and the usage reports of the :doc:`Provider <provider/reports>` and of the Proxy show
+them, under the Guardrail's name. Each call is also an entry of its own in the
+:doc:`Smarter Journal </smarter-framework/smarter-api/smarter-journal>`, with the thing
+``Guardrail`` and the command ``prompt``, which records the provider, the model and the tokens,
+never the screened text. See :mod:`smarter.apps.guardrail.services.charges`.
 
 Actions
 ~~~~~~~
@@ -174,10 +266,14 @@ Modes and Failure
 
  - ``mode: monitor`` evaluates the Guardrail and records what it would have done, as a
    ``monitored`` event, without changing or blocking anything. Use it to measure a new Guardrail's
-   false positives before you enforce it.
+   false positives before you enforce it. A Guardrail whose action is ``block`` blocks nothing in this mode.
  - ``failClosed`` decides what happens when a Guardrail cannot run, for example when its provider
    is unreachable. When false, the default, the failure is recorded and the Guardrail is skipped.
    When true, the text is blocked. Use it for Guardrails whose absence is unacceptable.
+
+To see what an LLMClient's or a Proxy's Guardrails do together, open the **Guardrails** tab of the Prompt Engineer's
+Workbench, or of the Proxy's detail in the Proxies list. It draws them in the order in which they run, and tries them
+on a text that you type, without recording an event.
 
 Built-in Guardrails
 -------------------
@@ -201,6 +297,16 @@ the :doc:`example manifests repository </smarter-framework/smarter-manifests/exa
      - redact
    * - ``secrets_redaction_input``
      - input
+     - secrets
+     - detector
+     - redact
+   * - ``pii_redaction_arguments``
+     - arguments
+     - pii
+     - detector
+     - redact
+   * - ``secrets_redaction_arguments``
+     - arguments
      - secrets
      - detector
      - redact
@@ -303,8 +409,9 @@ Security Notes
    Guardrails scanned when they were sent. A system message, or earlier turns, that a client
    sends with its request are dropped and never reach the LLM. A new session starts with the
    LLMClient's system role, welcome message and example prompts.
- - Event excerpts are masked: PII keeps its last four characters, and secrets only their length.
-   Nevertheless, restrict access to the GuardrailEvent admin.
+ - Event excerpts are masked for the ``pii`` and ``secrets`` categories: PII keeps its last four
+   characters, and secrets only their length. An event of any other category holds up to 500 characters
+   of the prompt as it was sent.
  - Start new Guardrails in ``monitor`` mode, and review their events, before you enforce them.
 
 Technical Reference
@@ -321,6 +428,7 @@ Technical Reference
    guardrail/manifest
    guardrail/models
    guardrail/receivers
+   guardrail/reports
    guardrail/serializers
    guardrail/services
    guardrail/signals

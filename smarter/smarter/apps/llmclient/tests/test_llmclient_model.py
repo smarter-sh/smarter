@@ -107,6 +107,27 @@ class TestLLMClientModel(TestAccountMixin):
             llmclient.deployed = True
             self.assertTrue(llmclient.ready)
 
+    def test_ready_logs_no_warning(self):
+        """Reading ready on an LLMClient that isn't deployed yet is not a problem: it logs nothing at WARNING (#1197)."""
+        llmclient = self.llmclient
+        with patch.object(LLMClient, "mode", return_value=LLMClient.Modes.DEFAULT):
+            for dns, tls in (
+                (
+                    LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED,
+                    LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED,
+                ),
+                (
+                    LLMClient.DnsVerificationStatusChoices.VERIFIED,
+                    LLMClient.TlsCertificateIssuanceStatusChoices.NO_CERTIFICATE,
+                ),
+                (LLMClient.DnsVerificationStatusChoices.VERIFIED, LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED),
+            ):
+                llmclient.dns_verification_status = dns
+                llmclient.tls_certificate_issuance_status = tls
+                llmclient.deployed = False
+                with self.assertNoLogs("smarter.apps.llmclient.models.llmclient", level="WARNING"):
+                    self.assertFalse(llmclient.ready)
+
     def test_urls_on_a_deployed_llmclient_host(self):
         """The console urls build while a deployed LLMClient's urlconf is active, e.g. for its endpoints page."""
         expected = self.console_urls()
@@ -231,6 +252,21 @@ class TestLLMClientSaveDeploys(TestAccountMixin, TestLLMClientQueuedTasksMixin):
         self.assertIsNotNone(llmclient.pk)
         deploy_default_api = self.llmclient_tasks["deploy_default_api"]
         deploy_default_api.delay.assert_called_once_with(llmclient_id=llmclient.pk)
+
+    def test_a_clone_of_a_deployed_llmclient_is_deployed_with_its_id(self):
+        """Cloning a deployed LLMClient, as the web console does, queues deploy_default_api with the clone's pk."""
+        original = LLMClient.objects.create(
+            name=f"test_llmclient_clone_deploys_{self.hash_suffix}", user_profile=self.user_profile, deployed=True
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=original.pk).delete)
+        deploy_default_api = self.llmclient_tasks["deploy_default_api"]
+        deploy_default_api.delay.reset_mock()
+
+        clone = original.clone(new_name=f"test_llmclient_clone_deploys_{self.hash_suffix}_clone")
+        self.addCleanup(LLMClient.objects.filter(pk=clone.pk).delete)
+
+        self.assertTrue(clone.deployed)
+        deploy_default_api.delay.assert_called_once_with(llmclient_id=clone.pk)
 
 
 class TestLLMClientStaffOnly(TestAccountMixin):

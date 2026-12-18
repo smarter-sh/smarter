@@ -61,7 +61,7 @@ change to a row would not change what it records:
 - **LLMClient Custom Domain DNS** rows record the DNS records of a Custom
   Domain's hosted zone, which the platform writes when it registers the domain.
 - **Infrastructure resources** are the ledger of the platform's cloud resources
-  (see :doc:`../../../smarter-framework/smarter-on-kubernetes/operations`).
+  (see :doc:`/smarter-platform/system-administration/operations/operating-at-scale`).
 
 Exporting manifests
 -------------------
