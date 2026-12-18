@@ -449,6 +449,7 @@ reference implementations.
 | Url patterns, url names, `reverse()`, `*_url` properties         | `smarter-url-names`                    |
 | Text the web console shows, .po catalogs, adding a language      | `smarter-translations`                 |
 | Type annotations, `Any`, the `smarter.lib.typing` aliases        | `smarter-python-typing`                |
+| Any prose that people will read: articles, docs, courses         | `smarter-writing`                      |
 | Sphinx pages                                                     | `smarter-sphinx-docs`                  |
 | Lint, format, pre-commit                                         | `smarter-code-quality`                 |
 | Writing a commit message                                         | `smarter-git-commits`                  |
