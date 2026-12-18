@@ -481,9 +481,18 @@ Phase 4, the egress proxy (Helm chart, smarter-infrastructure)
    action, so ``NO_PROXY`` sends the cluster's services, its api and the metadata service around it.
    :doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy` describes it.
 
-   Stage 2's allowlists are per workload, and Smokescreen tells its clients apart only by their TLS
-   client certificates. Either the pods present one, or each kind of pod gets a proxy of its own. The
-   week of stage 1's log decides how much the lists differ, and so which.
+   The way around the proxy closes with ``close_direct_egress`` in smarter-infrastructure, which removes
+   the internet rules from the platform's pods' network policy. It doesn't depend on stage 2. A
+   SqlConnection's connection test runs in the tool worker, like its queries, so that nothing in the app
+   connects to an outside database.
+
+   Stage 2 enforces one allowlist, which every proxied pod shares. Decided after nine days of stage 1's
+   log (17,796 decisions, December 2026): every host that the platform needs is on the list, so
+   enforcing it now stops a stolen credential's way out to any other host. The lists do differ:
+   ``smarter-worker-infrastructure`` contacts only AWS's endpoints, while the app also calls the LLM
+   providers. An allowlist per workload would therefore narrow it further, but Smokescreen tells its
+   clients apart only by their TLS client certificates, so either the pods present one, or each kind of
+   pod gets a proxy of its own. That is a later step, and enforcing doesn't wait for it.
 
 Decisions for the maintainers
 -----------------------------
