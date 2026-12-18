@@ -170,9 +170,12 @@ def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exc
     """
     Log that one of a provider model's checks failed.
 
-    A provider's http error (an :class:`~openai.APIStatusError`, such as a 404 for a retired model) is an
-    expected answer, so it is logged without a traceback, and described by :func:`describe_provider_error`,
-    never with the provider's own text. Any other exception gets
+    A provider's http error (an :class:`~openai.APIStatusError`, such as a 404 for a retired model, or a 400 for
+    a listed image or video model that can't chat) is the provider's expected answer about the model, which
+    verification deactivates, so it is a WARNING without a traceback, described by :func:`describe_provider_error`,
+    never with the provider's own text (#1299). An error about the account or the provider never gets here: see
+    :func:`raise_if_inconclusive`. Any other exception is an ERROR with its traceback, since it may be a bug in
+    the check itself. Any other exception gets
     the traceback, since it may be a bug in the check itself.
 
     :param check: The check that failed, e.g. :func:`verify_model_text_input`.
@@ -182,7 +185,7 @@ def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exc
     check_name = check.__name__ + "()"
     if isinstance(error, APIStatusError):
         description = describe_provider_error(error)
-        logger.error(
+        logger.warning(
             "provider model %s failed %s. The provider answered %s.", provider_model.name, check_name, description
         )
         return

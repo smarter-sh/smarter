@@ -4,6 +4,7 @@ Test :mod:`smarter.apps.provider.verification`: the checks that verify a Provide
 The openai client, the provider's connectivity test and the web page test are mocked, so no request leaves the test.
 """
 
+import logging
 import os
 from datetime import timedelta
 from types import SimpleNamespace
@@ -383,7 +384,7 @@ class TestProviderModelVerification(ProviderTestBase):
         )
         cases = [
             (rate_limited, "WARNING", "429 RateLimitError (code=429)"),
-            (retired, "ERROR", "404 NotFoundError (type=not_found_error)"),
+            (retired, "WARNING", "404 NotFoundError (type=not_found_error)"),
         ]
         for error, level, description in cases:
             with self.subTest(error=type(error).__name__):
@@ -416,6 +417,8 @@ class TestProviderModelVerification(ProviderTestBase):
             api_error(NotFoundError, 404, "models/gemini-2.5-flash is no longer available to new users."),
             api_error(BadRequestError, 400, "This model only supports Interactions API."),
             api_error(PermissionDeniedError, 403, "You do not have access to this model."),
+            # a listed image or video model, e.g. Meta's muse-video-2.0, can't chat (#1299).
+            api_error(BadRequestError, 400, "this model does not support chat completions or responses"),
         ]
         for error in errors:
             with self.subTest(error=str(error)):
@@ -425,16 +428,24 @@ class TestProviderModelVerification(ProviderTestBase):
                 # the failed check is logged where it failed, and the model's failure by the
                 # model_verification_failure receiver.
                 with (
-                    self.assertLogs(model_checks.__name__, "ERROR") as logs,
-                    self.assertLogs(provider_receivers.__name__, "ERROR") as receiver_logs,
+                    self.assertLogs(model_checks.__name__, "INFO") as logs,
+                    self.assertLogs(provider_receivers.__name__, "INFO") as receiver_logs,
                 ):
                     model_checks.verify_provider_model(self.model.id)
-                # a provider's http error is an expected answer: logged with its origin, without a traceback.
-                for log_record in logs.records:
+                # a provider's http error is an expected answer about the model, which is deactivated:
+                # a WARNING where the check failed, without a traceback, and no ERROR anywhere (#1299).
+                for log_record in logs.records + receiver_logs.records:
                     self.assertIsNone(log_record.exc_info)
-                output = "\n".join(logs.output)
-                self.assertIn("verify_model_text_input()", output)
-                self.assertIn("handle_model_verification_failure()", "\n".join(receiver_logs.output))
+                    self.assertLess(log_record.levelno, logging.ERROR)
+                failed_check = [record.getMessage() for record in logs.records if record.levelno == logging.WARNING]
+                self.assertTrue(any("verify_model_text_input()" in message for message in failed_check))
+                # set_model_verification is replaced by record(), which sends no signal, so the
+                # receiver logs only the model's own failure here.
+                receiver_levels = {record.levelno for record in receiver_logs.records}
+                self.assertEqual(receiver_levels, {logging.INFO})
+                receiver_output = "\n".join(receiver_logs.output)
+                self.assertIn("handle_model_verification_failure()", receiver_output)
+                self.assertIn("so it is deactivated", receiver_output)
                 self.assertFalse(ProviderModel.objects.get(pk=self.model.pk).is_active)
                 self.assertFalse(
                     ProviderModelVerification.objects.get(
@@ -505,6 +516,10 @@ class TestVerificationSignals(ProviderTestBase):
 
         model = ProviderModel.objects.create(provider=self.provider, name="test-signals-model")
         verification = get_model_verification_for_type(model, ProviderModelVerificationTypes.TOOLS)
-        set_model_verification(provider_model_verification=verification, is_successful=False)
+        with self.assertLogs(provider_receivers.__name__, "WARNING") as logs:
+            set_model_verification(provider_model_verification=verification, is_successful=False)
+        # a failed check is the provider's answer about the model, not an error (#1299).
+        self.assertEqual([record.levelno for record in logs.records], [logging.WARNING])
+        self.assertIn("with verification: tools", logs.output[0])
         set_model_verification(provider_model_verification=verification, is_successful=True)
         self.assertTrue(ProviderModelVerification.objects.get(pk=verification.pk).is_successful)
