@@ -32,6 +32,12 @@ probing attacks, including:
 - path traversal and encoding bypass attempts
 - automated vulnerability scanners
 
+On AWS, the ingress answers the most common probes first: each environment's Traefik routes refuse
+``/.env``, ``/.git/``, ``*.php`` and ``wp-*`` on the platform host, the api host and the deployed
+chatbots' hosts with a 403, before they reach a pod (smarter-infrastructure,
+``aws/terraform/smarter/edge-probe-paths.tf``). This middleware remains the complete list, and the
+defence for the hosts the ingress doesn't cover, such as a Proxy's custom host or a Custom Domain.
+
 Behavior
 ========
 

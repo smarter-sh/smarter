@@ -309,5 +309,12 @@ are stored. The Loki has no Service outside the cluster, and only Alloy may reac
 administrators read it with ``kubectl port-forward``, as the project's intrusion reports do. Probes
 that the WAF blocks never reach Traefik, and so are not in it.
 
+The commonest probes, for ``/.env``, ``/.git/``, ``*.php`` and ``wp-*``, don't need to reach a pod at
+all. The Terraform modules' ``enable_edge_probe_block`` gives each environment Traefik routes that
+refuse them with Traefik's own 403, on that environment's platform host, API host and deployed
+LLMClients' hosts only, never on another site that shares the cluster. Smarter's
+:mod:`~smarter.lib.django.middleware.sensitive_files` middleware still answers everything else,
+including probes for a Proxy's custom host or a Custom Domain.
+
 The `Smarter Terraform modules <https://github.com/smarter-sh/smarter-infrastructure>`__ build this
 infrastructure on AWS. See :doc:`Production Deployment <../smarter-platform/installation/production-deployment>`.
