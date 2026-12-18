@@ -231,6 +231,7 @@ jobs:
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "::notice::No OPENAI_API_KEY secret, so the comment goes out without AI suggestions."
+            echo "status=no-key" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           jq -n --arg model "$MODEL" --arg system "$SYSTEM_PROMPT" --rawfile user prompt.txt \
@@ -387,3 +388,94 @@ jobs:
       #        An AI suggests these messages (check them before you use them):
       #        $AI_SUGGESTIONS
       #------------------------------------------------------------------------
+      # Generate a quality report for maintainers.
+      - name: Generate commit quality report
+        if: ${{ !cancelled() }}
+        env:
+          LINT_RESULT: ${{ steps.lint.outcome }}
+        run: |
+          {
+            echo "## Commitlint Quality Report"
+            echo ""
+            echo "| Control | Result |"
+            echo "| --- | --- |"
+            echo "| Commit validation | ${LINT_RESULT:-not run} |"
+            echo ""
+            if [ "$LINT_RESULT" = "success" ]; then
+              echo "All commit messages passed validation."
+            elif [ "$LINT_RESULT" = "failure" ]; then
+              echo "Validation failed. Author review and correction required."
+            else
+              echo "Validation did not complete. Review the workflow logs."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Report commit validation statistics.
+      - name: Generate validation statistics
+        if: ${{ !cancelled() && (steps.lint.outcome == 'success' || steps.lint.outcome == 'failure') }}
+        shell: bash
+        env:
+          FIRST: ${{ github.event.pull_request.base.sha }}
+          LAST: ${{ github.event.pull_request.head.sha }}
+        run: |
+          total=0
+          passed=0
+          failed=0
+          commits=$(git rev-list "$FIRST..$LAST")
+
+          while IFS= read -r sha; do
+            [ -n "$sha" ] || continue
+            total=$((total + 1))
+            if git log -1 --format=%B "$sha" | npx --no-install commitlint > /dev/null 2>&1; then
+              passed=$((passed + 1))
+            else
+              failed=$((failed + 1))
+            fi
+          done <<< "$commits"
+
+          rate="N/A"
+          if [ "$total" -gt 0 ]; then
+            rate="$((passed * 100 / total))%"
+          fi
+
+          {
+            echo "### Validation Statistics"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| --- | ---: |"
+            echo "| Commits Reviewed | $total |"
+            echo "| Passed | $passed |"
+            echo "| Failed | $failed |"
+            echo "| Compliance Rate | $rate |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Report AI execution status without exposing secrets.
+      - name: Generate AI execution report
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LINT_RESULT: ${{ steps.lint.outcome }}
+          AI_RESULT: ${{ steps.ai.outcome }}
+          AI_STATUS: ${{ steps.ai.outputs.status }}
+          HAS_RESPONSE: ${{ steps.ai.outputs.response != '' && steps.ai.outputs.response != 'null' }}
+        run: |
+          if [ "$LINT_RESULT" = "success" ]; then
+            status="Not required - all commits passed"
+          elif [ "$AI_RESULT" = "failure" ]; then
+            status="Failed - review workflow logs"
+          elif [ "$AI_STATUS" = "no-key" ]; then
+            status="Skipped - API key unavailable"
+          elif [ "$AI_RESULT" = "success" ] && [ "$HAS_RESPONSE" = "true" ]; then
+            status="Suggestions generated - human review required"
+          else
+            status="Not completed - no usable suggestions"
+          fi
+
+          {
+            echo ""
+            echo "### AI Execution Transparency"
+            echo ""
+            echo "| Control | Status |"
+            echo "| --- | --- |"
+            echo "| AI Assistance | $status |"
+            echo "| Decision Authority | Human reviewer |"
+            echo "| Automatic Code Modification | Disabled |"
+          } >> "$GITHUB_STEP_SUMMARY"
