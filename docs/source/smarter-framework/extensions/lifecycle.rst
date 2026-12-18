@@ -2,9 +2,9 @@ The Extension Lifecycle
 =======================
 
 An Extension is installed, configured, enabled, updated, rolled back, disabled and uninstalled by
-a platform administrator. Most of what an Extension needs at each step is declared, and the
-platform does it: settings, waffle switches, and SAM resources. For anything else, an Extension
-has lifecycle hooks.
+a platform administrator. An Extension declares what it needs, and the platform does the work at each
+step: settings, waffle switches, and SAM resources. None of an Extension's own code runs at these steps,
+except to list its tools.
 
 Waffle Switches
 ---------------
@@ -28,87 +28,37 @@ SAM Resources
 
 An Extension can create Smarter resources, such as a Secret or a Plugin, by shipping their
 manifests in its package's ``manifests/`` directory. They are applied, in filename order, through
-the same brokers as ``smarter apply``, and owned by the platform's administrator. Prefix their
-names with the Extension's slug, so that they don't collide with anyone else's.
+the same brokers as ``smarter apply``, and owned by the platform's administrator. Because they are
+applied with the administrator's permissions, the platform limits what they may do, and refuses to
+install an Extension that breaks one of these rules:
+
+- **Their kinds** are Secrets, ApiConnections, SqlConnections, and any kind of plugin. An Extension can't create
+  a User, an Account, an api key or an LLMClient, for example.
+- **Their names** are in snake case. Prefix them with the Extension's slug, because an Extension can't change
+  a resource that it didn't create: if another one already has the name, the install is refused.
+- **What they refer to** ships in the same archive. A connection names a Secret, and a plugin names a
+  connection, that is also in the Extension's ``manifests/`` directory. For an api key that the administrator
+  supplies, declare a secret setting instead.
 
 Smarter records each resource it creates. Uninstalling the Extension deletes them; an update
 applies the new version's SAM manifests, and deletes the resources that the new version no longer
 ships.
 
-Hooks
------
-
-For anything that isn't declared, name a subclass of
-:class:`~smarter.apps.llmtool.extension.lifecycle.SmarterExtensionLifecycle` in ``pyproject.toml``:
-
-.. code-block:: toml
-
-    [tool.smarter]
-    lifecycle = "weather.lifecycle:Lifecycle"
-
-and override the hooks you need. Every hook does nothing by default:
-
-.. code-block:: python
-    :caption: weather/lifecycle.py
-
-    """The weather extension's lifecycle hooks."""
-
-    from smarter.apps.llmtool.extension import LifecycleContext, SmarterExtensionLifecycle
-
-
-    class Lifecycle(SmarterExtensionLifecycle):
-        """Warn when the forecast api changes between versions."""
-
-        def pre_upgrade(self, context: LifecycleContext) -> None:
-            if context.previous_version and context.previous_version.startswith("0."):
-                context.logger.warning("weather 1.0 uses the Open-Meteo v1 api: check weather_api_url")
-
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-
-   * - Hook
-     - When it runs
-   * - ``pre_install``
-     - Before a new Extension is saved. Raise to cancel the install.
-   * - ``post_install``
-     - After it is installed, its switches created and its SAM manifests applied.
-   * - ``pre_upgrade``
-     - From the new version's code, before it replaces ``context.previous_version``, on an update
-       or a rollback. Raise to cancel.
-   * - ``post_upgrade``
-     - From the new version's code, after it replaced ``context.previous_version``.
-   * - ``on_enable``
-     - When an administrator enables it. Raise to keep it disabled.
-   * - ``on_disable``
-     - When an administrator disables it.
-   * - ``pre_uninstall``
-     - Before it is uninstalled. Raise to cancel the uninstall.
-   * - ``post_uninstall``
-     - After its resources and switches are deleted, just before its rows are.
-
-Each hook receives a :class:`~smarter.apps.llmtool.extension.lifecycle.LifecycleContext`, with the
-Extension, its version and previous version, its settings, the platform administrator's profile,
-which owns what it creates, and a logger. ``context.apply_manifest(yaml)`` applies a SAM manifest
-and records it, so that uninstalling deletes it, and ``context.delete_resource(kind, name)``
-deletes one.
-
-The Rules
-~~~~~~~~~
-
-- Hooks run once per cluster, in the process that carries out the administrator's action, not in
-  every pod.
-- A ``pre_*`` hook that raises cancels the action, and nothing changes.
-- A ``post_*`` hook that raises leaves the Extension installed but disabled, with the error shown
-  on its admin page.
-- ``on_disable`` and ``post_uninstall`` can't cancel anything: their errors are logged.
-
 How Code Is Loaded
 ------------------
 
-The platform runs in many processes, in many pods, which start and stop. An installed version's
-archive is stored in the database, and each process extracts and imports it the first time it
-needs it. Each version is imported under a name of its own, so an update imports the new version
-beside the old one, and tool calls that are running finish on the old code. This is why an
-Extension's modules must import each other with relative imports, and why they should do no work
-when they are imported.
+The Extension worker imports an Extension's code, so that the app doesn't. An installed version's archive is stored in the database,
+and the app publishes it in the cache, where the Extension worker reads it:
+
+- **When it is installed**, the worker imports the code, and returns each tool's name, description,
+  parameters and cache time. The app checks them, and saves them with the version. Every prompt is then
+  built from what was saved, so a tool's description can't change from one prompt to the next.
+- **When an LLM calls a tool**, the worker imports the code again, in a new process, checks the
+  arguments with the tool's model, and runs the call.
+
+A platform that doesn't run the worker runs only Official Extensions, and runs them in the app. See
+:doc:`../../smarter-platform/system-administration/llm-providers-and-extensions/extensions`.
+
+Each version is imported under a name of its own, so tool calls that are running during an update finish on
+the old code. This is why an Extension's modules must import each other with relative imports. They
+should do no work when they are imported, because the worker imports them for every call.

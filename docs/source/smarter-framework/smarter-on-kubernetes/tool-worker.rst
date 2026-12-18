@@ -33,6 +33,8 @@ apart, in the Extension worker, ``smarter-worker-extensions`` (issue #1077):
   parent and discarded after the call, so nothing an Extension leaves behind reaches a later call;
 - its Redis user is ``extensions``, which reaches only its own queue, the results and Extensions' archives:
   not the tools queue, where API, SQL and MCP calls wait;
+- it also imports an Extension when an administrator installs it, to list its tools for the app, which saves
+  them and so never imports the code itself (:mod:`smarter.apps.llmtool.extension.inspection`);
 - each worker refuses a call of the other's kind, which only something other than the app could have put on
   its queue, e.g. an Extension that pushes an API call onto the Extensions queue.
 
@@ -145,7 +147,7 @@ What Changes for Tool Calls
 - **Waffle switches** read as off in the tool worker, which has no database. Extensions receive their
   switches with each call, read in the app.
 - **Extensions' code** reaches the tool worker through the cache: the app publishes an installed
-  version's archive there, keyed by its sha256, when it sends a call, and the tool worker checks the
+  version's archive there, keyed by its sha256, when it installs it or sends a call, and the tool worker checks the
   sha256 before it loads the code. An archive that isn't in the cache, e.g. right after
   ``manage.py reset_cache``, is published again by the next call.
 - **The log.** The tool worker logs one line per call: its kind, its task id, its outcome

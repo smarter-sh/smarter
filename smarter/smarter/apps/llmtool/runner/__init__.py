@@ -8,6 +8,7 @@ See :mod:`smarter.apps.llmtool.runner.models` and :mod:`smarter.apps.llmtool.run
 from .models import ToolCall, ToolCallLabel, ToolCallResult
 from .runner import (
     EXTENSION_KIND,
+    EXTENSION_KINDS,
     TOOL_CALL_MODELS,
     TOOL_EXECUTORS,
     InProcessToolRunner,
@@ -27,6 +28,7 @@ from .runner import (
 
 __all__ = [
     "EXTENSION_KIND",
+    "EXTENSION_KINDS",
     "TOOL_CALL_MODELS",
     "TOOL_EXECUTORS",
     "InProcessToolRunner",

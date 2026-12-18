@@ -2740,7 +2740,7 @@
           },
           "error": {
             "default": "",
-            "description": "The last error from loading the extension or running its lifecycle hooks.",
+            "description": "The last error from installing the extension.",
             "title": "Error",
             "type": "string"
           },
@@ -3163,7 +3163,7 @@
           },
           "error": {
             "default": "",
-            "description": "The last error from loading the extension or running its lifecycle hooks.",
+            "description": "The last error from installing the extension.",
             "title": "Error",
             "type": "string"
           },

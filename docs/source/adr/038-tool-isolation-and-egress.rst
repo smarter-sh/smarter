@@ -324,8 +324,8 @@ Phase 1, the boundary (smarter)
    failure to connect is a ``failure``, and a query the database rejects is ``is_error``, so the app can
    still tell them apart. The SSH tunnel, which was broken, now works, and pins the SSH server's host key
    to ``sshKnownHosts`` instead of writing an unknown key to the database mid-connection, which a worker
-   couldn't do. Extensions are the ``extension`` kind: ``ExtensionToolCall`` carries the validated
-   arguments, the settings with their secrets decrypted, the Extension's switches, read from waffle in
+   couldn't do. Extensions are the ``extension`` kind: ``ExtensionToolCall`` carries the LLM's
+   arguments, which the Extension's own model checks where the tool runs, the settings with their secrets decrypted, the Extension's switches, read from waffle in
    the app, and who called, as plain identifiers (``ExtensionCaller``: account number, user id,
    LLMClient name), which replace the ``account``, ``user_profile`` and ``llmclient`` database objects
    that an Extension's context used to hold. ``execute_extension_call()`` runs the tool in its thread,
@@ -395,6 +395,14 @@ Phase 2, the tool worker (smarter, Helm chart)
    the call's id. Stealing a call therefore breaks it rather than reading it quietly. An Extension lives
    for its own call alone, so it would have to guess another call's id, a random UUID, while that call
    waits. What remains is that race, which a stolen call always shows in the log.
+
+   Running the calls in the worker was not enough, because the app still imported each Extension to read its
+   tools' definitions, and ran its lifecycle hooks, with every credential in reach. The app no longer does
+   either. The ``extension_inspection`` kind has the Extension worker import the code and return the
+   definitions, which the app checks and saves with the installed version, and the hooks are gone. An
+   Extension's manifests, which are applied as the platform's administrator, may create only plugins,
+   connections and Secrets, refer only to those that it ships, and never change another resource. Where
+   there is no worker, only Official Extensions run, in the app.
 
 Phase 3, credentials by workload (Helm chart, smarter-infrastructure)
    A ServiceAccount, IAM role and Secret per workload, from the phase 0 table. The Kubernetes Role

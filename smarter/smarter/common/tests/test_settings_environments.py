@@ -361,6 +361,14 @@ class TestDerivedDefaults(SmarterTestBase):
         prod = make_settings(environment=SmarterEnvironments.PROD, subsystem_sql_password="")
         self.assertIsNone(prod.subsystem_sql_password)
 
+    def test_no_database_password_in_the_tool_worker(self):
+        """A worker without a database never learns the local database's default password."""
+        with as_restricted_worker(), patch.dict(os.environ, {"SMARTER_DATABASE_UNAVAILABLE": "true"}):
+            worker = make_settings(
+                environment=SmarterEnvironments.LOCAL, service_type="worker-tools", subsystem_sql_password=""
+            )
+        self.assertIsNone(worker.subsystem_sql_password)
+
     def test_log_level(self):
         """A level's name or its number; derived from debug_mode unless it is set."""
         self.assertEqual(make_settings(log_level="warning").log_level, 30)

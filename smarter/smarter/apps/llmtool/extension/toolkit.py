@@ -6,13 +6,16 @@ chat completion needs:
 
 - **tools**: one function tool per extension tool, named ``ext_<slug>_<tool name>``, with
   the tool's description and its arguments model's JSON schema;
-- **tool calls**: :meth:`ExtensionToolkit.call` validates the LLM's arguments, runs the
-  tool with a timeout, and returns its result. Errors are returned to the LLM as
+- **tool calls**: :meth:`ExtensionToolkit.call` sends the call to the tool runner, which validates
+  the LLM's arguments and runs the tool with a timeout, and returns its result. Errors are returned to the LLM as
   ``{"error": ...}``, so that it can recover, rather than failing the prompt. A tool that
   sets :attr:`~.protocol.SmarterExtensionTool.cache_ttl` has its results cached.
 
-An extension that is disabled, not available to the LLMClient's account, or whose code does
-not load, is skipped and reported in :attr:`ExtensionToolkit.errors`, so that one broken
+The toolkit never imports an extension's code: it offers the tools that were saved when the version was
+installed (:func:`~.inspection.tool_specs_for`).
+
+An extension that is disabled, not available to the LLMClient's account, may not run on this
+platform, or whose tools could not be read, is skipped and reported in :attr:`ExtensionToolkit.errors`, so that one broken
 extension does not fail the prompt.
 """
 
@@ -22,7 +25,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional, Union
 
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 
 from smarter.apps.llmtool.runner import get_tool_runner
 from smarter.common.conf import smarter_settings
@@ -39,14 +42,14 @@ from ..signals import (
 )
 from .exceptions import SmarterExtensionLoadError
 from .execution import ExtensionToolCall
-from .loader import LoadedExtension, load_version, publish_archive
-from .manifest import describe_validation_errors
-from .protocol import SmarterExtensionTool
+from .inspection import ExtensionToolSpec, sandbox_problem, tool_specs_for
+from .loader import publish_archive
+from .manifest import ExtensionManifest
 from .settings import resolve_settings, resolve_switches, settings_values
 
 if TYPE_CHECKING:
     from smarter.apps.account.models import Account, UserProfile
-    from smarter.apps.llmtool.models import Extension
+    from smarter.apps.llmtool.models import Extension, ExtensionVersion
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.EXTENSION_LOGGING])
 
@@ -71,8 +74,9 @@ class ExtensionFunction:
 
     name: str
     extension: "Extension"
-    loaded: LoadedExtension
-    tool: type[SmarterExtensionTool]
+    version: "ExtensionVersion"
+    manifest: ExtensionManifest
+    tool: ExtensionToolSpec
 
 
 class ExtensionToolkit:
@@ -130,7 +134,7 @@ class ExtensionToolkit:
 
     def load(self) -> "ExtensionToolkit":
         """
-        Load each enabled extension's code, if this process has not already, and build its tools.
+        Build the tools of each enabled extension, from those that were saved when it was installed.
 
         :returns: This toolkit.
         """
@@ -141,16 +145,27 @@ class ExtensionToolkit:
             if not extension.is_available_to(self.account):
                 self.errors[extension.slug] = "the extension is not available to this account"
                 continue
+            version = extension.installed_version
+            problem = sandbox_problem(extension.trust_badge)
+            if problem:
+                self.errors[extension.slug] = problem
+                logger.warning("skipping extension %s: %s", extension.slug, problem)
+                continue
             try:
-                loaded = load_version(extension.installed_version)
+                specs = tool_specs_for(version)
             except SmarterExtensionLoadError as e:
                 self.errors[extension.slug] = e.message
                 logger.warning("skipping extension %s: %s", extension.slug, e)
                 continue
             self.loaded.append(extension)
-            for tool in loaded.tools.values():
+            manifest = version.parsed_manifest
+            for tool in specs:
                 function = ExtensionFunction(
-                    name=self.function_name(extension.slug, tool.name), extension=extension, loaded=loaded, tool=tool
+                    name=self.function_name(extension.slug, tool.name),
+                    extension=extension,
+                    version=version,
+                    manifest=manifest,
+                    tool=tool,
                 )
                 self.functions[function.name] = function
                 self.tools.append(
@@ -158,8 +173,8 @@ class ExtensionToolkit:
                         "type": "function",
                         "function": {
                             "name": function.name,
-                            "description": tool.tool_description(),
-                            "parameters": tool.parameters(),
+                            "description": tool.description,
+                            "parameters": tool.parameters,
                         },
                     }
                 )
@@ -208,7 +223,7 @@ class ExtensionToolkit:
             extension_tool_completed.send(
                 sender=self.__class__,
                 slug=function.extension.slug,
-                version=function.loaded.version,
+                version=function.version.version,
                 tool_name=function.tool.name,
                 success=success,
                 duration=time.monotonic() - start_time,
@@ -224,7 +239,7 @@ class ExtensionToolkit:
         :raises ExtensionToolCallError: If the arguments are invalid, or the tool fails, times out,
             or returns a result that is not JSON.
         """
-        slug, version, tool_name = function.extension.slug, function.loaded.version, function.tool.name
+        slug, version, tool_name = function.extension.slug, function.version.version, function.tool.name
         if isinstance(arguments, str):
             try:
                 arguments = json.loads(arguments) if arguments.strip() else {}
@@ -234,27 +249,23 @@ class ExtensionToolkit:
         extension_tool_called.send(
             sender=self.__class__, slug=slug, version=version, tool_name=tool_name, arguments=arguments
         )
-        try:
-            validated = function.tool.arguments_model.model_validate(arguments)
-        except ValidationError as e:
-            problems = describe_validation_errors(e, whole_location="arguments")
-            raise ExtensionToolCallError(f"Invalid arguments: {problems}") from e
-        settings = resolve_settings(function.extension, function.loaded.manifest)
-        if smarter_settings.app_llmtool_tool_runner == "remote" and function.extension.installed_version:
+        settings = resolve_settings(function.extension, function.manifest)
+        if smarter_settings.app_llmtool_tool_runner == "remote":
             # the tool worker has no database: it loads the extension's code from the cache.
-            publish_archive(function.extension.installed_version)
+            publish_archive(function.version)
+        # the executor validates the arguments, with the model that the extension's code defines.
         call = ExtensionToolCall(
             slug=slug,
             version=version,
-            sha256=function.loaded.sha256,
+            sha256=function.version.sha256,
             tool_name=tool_name,
-            arguments=validated.model_dump(mode="json"),
+            arguments=arguments,
             settings=settings_values(settings),
-            switches=resolve_switches(slug, function.loaded.manifest),
+            switches=resolve_switches(slug, function.manifest),
             account_number=self.account.account_number if self.account else None,
             user_id=self.user_profile.user_id if self.user_profile else None,  # type: ignore[attr-defined]
             llmclient_name=getattr(self.llmclient, "name", None),
-            timeout=function.loaded.manifest.smarter.timeout,
+            timeout=function.manifest.smarter.timeout,
         )
         # a hash of the settings, so that changing one invalidates the tool's cached results. A
         # secret setting is hashed as SecretStr dumps it, masked, so no secret is part of the key.
@@ -262,7 +273,7 @@ class ExtensionToolkit:
         result = cached_tool_call(
             TOOL_CACHE_NAMESPACE,
             (function.extension.pk, version, tool_name, settings_hash),
-            validated,
+            arguments,
             function.tool.cache_ttl,
             lambda: self.execute(call),
         )
@@ -280,7 +291,7 @@ class ExtensionToolkit:
         """
         Run a resolved tool call with the tool runner (:mod:`smarter.apps.llmtool.runner`).
 
-        :param call: The call, with its validated arguments, settings, switches and caller.
+        :param call: The call, with its arguments, settings, switches and caller.
         :returns: The tool's result.
         :raises ExtensionToolCallError: If the tool fails, times out, or returns a result that is not
             JSON. Raised, rather than returned, so that an error is never cached.
@@ -303,7 +314,7 @@ class ExtensionToolkit:
         extension_tool_failed.send(
             sender=self.__class__,
             slug=function.extension.slug,
-            version=function.loaded.version,
+            version=function.version.version,
             tool_name=function.tool.name,
             error=error,
         )

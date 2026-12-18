@@ -23,8 +23,7 @@ satisfy. To find out what a platform has, read its ``requirements`` files, or ru
 ``pip list`` in its container.
 
 An Extension does not define Django models, migrations, URL routes or Celery tasks. To store
-data, it can create SAM resources, such as Secrets, from its lifecycle hooks: see
-:doc:`lifecycle`.
+data, it can ship the manifests of SAM resources, such as Secrets: see :doc:`lifecycle`.
 
 .. _extension-tool-protocol:
 

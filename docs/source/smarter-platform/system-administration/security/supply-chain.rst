@@ -183,11 +183,13 @@ Each pod still holds its own credentials
 The platform's credentials are split by workload, but a dependency compromised in a pod still reaches
 that pod's own: the app's include the database password and the Fernet key.
 
-This includes Extensions. An Extension's code is third-party Python. The app imports it into its
-own process, and runs its install hooks there, where it can read the app's credentials. The tool worker
-sandboxes the Extension's tool calls, not this. See
-:doc:`../llm-providers-and-extensions/extensions`. The registry's signature says who published an Extension, not what its code does. Install
-only Extensions whose code you have read.
+Extensions are the exception. An Extension's code is third-party Python, so the Extension worker, which holds
+no credentials, imports it rather than the app, both to list its tools and to run them. A platform that
+doesn't run the worker refuses every Extension but the *Official* ones, which the Smarter team writes, and
+runs those in the app. The
+registry's signature says who published an Extension, not what its code does, and its tools see what the LLM
+sends them. Install only Extensions whose code you have read. See
+:doc:`../llm-providers-and-extensions/extensions`.
 
 **Plan:** run tool calls, Extensions included, in the tool worker above, which holds no credentials
 (``workerTools.enabled``; smarter-sh's own deploy does). With the egress proxy enforcing, what a
