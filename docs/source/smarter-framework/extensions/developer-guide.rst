@@ -10,10 +10,10 @@ services that may fail, and a result that is too big to return unstructured.
 What an Extension Can Use
 -------------------------
 
-An Extension runs inside the platform, so it can import:
+An Extension runs in the platform's own Python environment, so it can import:
 
 - the Python standard library;
-- Smarter itself: ``smarter.common``, ``smarter.lib`` and ``smarter.apps``;
+- the Extension framework, ``smarter.apps.llmtool.extension``;
 - every library that the platform already installs, such as Pydantic, requests, NumPy,
   Pint, ``googlemaps`` and ``openmeteo_requests``.
 
@@ -25,60 +25,8 @@ satisfy. To find out what a platform has, read its ``requirements`` files, or ru
 An Extension does not define Django models, migrations, URL routes or Celery tasks. To store
 data, it can ship the manifests of SAM resources, such as Secrets: see :doc:`lifecycle`.
 
-.. _extension-tool-protocol:
-
-The Tool Protocol
------------------
-
-Every tool, in every Extension, implements the same protocol: it is a subclass of
-:class:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool` that declares four things.
-
-``name``
-    The tool's name, unique within its Extension: letters, digits and underscores, starting with a
-    letter, at most 48 characters. The LLM sees it as ``ext_<slug>_<name>``.
-
-``arguments_model``
-    A Pydantic model of the tool's arguments. Its JSON Schema is the ``parameters`` of the tool
-    definition offered to the LLM, and the platform validates the LLM's arguments with it.
-
-The class docstring
-    The tool's description for the LLM. A tool can set ``description`` instead.
-
-``cache_ttl``, optionally
-    Seconds to cache the tool's results, by its arguments and the Extension's settings, so that
-    the same call, from any LLMClient, is answered without running the tool again. The default, 0,
-    caches nothing. Set it only for a tool that changes nothing and whose result doesn't depend on
-    who calls it, such as a weather forecast (``cache_ttl = 3600``). Errors are never cached. A
-    first message whose answer used only cacheable tools can have its whole answer cached too: see
-    :doc:`/smarter-framework/developer-reference/lib/caching`.
-
-``call(self, arguments, context) -> JsonValue``
-    Does the work. ``arguments`` is an instance of ``arguments_model``, already validated, and
-    ``context`` is an :class:`~smarter.apps.llmtool.extension.protocol.ExtensionContext`: the
-    Extension's settings, who called the tool, and a logger. It returns any JSON value, which is
-    the result that the LLM reads, or raises
-    :class:`~smarter.apps.llmtool.extension.protocol.ExtensionToolError` to tell the LLM why it
-    could not do what was asked.
-
-In return, the platform does everything else. It builds the OpenAI tool definition from the class,
-validates the arguments and returns validation errors to the LLM, creates a new instance of the tool
-for each call, enforces the ``timeout`` from ``pyproject.toml``, turns exceptions into
-``{"error": ...}`` results that the LLM can recover from, and sends the ``llm_tool_presented``,
-``llm_tool_requested`` and ``llm_tool_responded`` signals.
-
-The platform checks the protocol when it loads an Extension. A class listed in ``tools`` that is not
-a ``SmarterExtensionTool`` subclass, has an invalid name, has no ``arguments_model``, does not
-implement ``call()`` or has no description makes the Extension fail to load, with a message that
-names the problem. Each tool's
-:meth:`~smarter.apps.llmtool.extension.protocol.SmarterExtensionTool.problems` gives the same
-answer, so a unit test can assert that it's empty before the Extension is ever installed: see
-:doc:`testing`.
-
-The protocol is a base class, not a :class:`typing.Protocol`, because the base class does part of
-the work. The tool definition and the validation of the LLM's arguments both come from the same
-Pydantic model, so what the LLM is told the tool accepts can never disagree with what it actually
-accepts. Writing a tool means filling in four declarations, not keeping a hand-written JSON
-definition in step with the code. The complete API is in :doc:`reference/protocol`.
+The rules that every Extension follows, what it contains, what its tools declare, receive and return, and
+what its code may do, are the :doc:`protocol`. This guide puts them to work.
 
 1. The Layout
 -------------
@@ -329,7 +277,8 @@ Errors
 Raise :class:`~smarter.apps.llmtool.extension.protocol.ExtensionToolError` when the tool can't do
 what was asked. Its message is returned to the LLM as ``{"error": "..."}``, so write it for the
 LLM, which can then ask the user for a better location, or apologize. Any other exception is
-logged with its traceback, and the LLM is told only that the tool failed. Invalid arguments never
+logged with its traceback, and the LLM is told its type and its message, so catch one whose message
+might hold something private. Invalid arguments never
 reach ``call()``: the LLM is told what was wrong with them.
 
 A call that runs longer than the ``timeout`` in ``pyproject.toml`` is abandoned, and the LLM is told so.
@@ -338,9 +287,9 @@ A call that runs longer than the ``timeout`` in ``pyproject.toml`` is abandoned,
 ---------------
 
 Keep the calls to third-party services out of the tool, so that each can be tested alone, and do
-any setup when it's first needed, not when the module is imported. Importing happens when the
-platform loads the Extension, in every process, and an import that fails or blocks makes the
-Extension fail to load.
+any setup when it's first needed, not when the module is imported. The platform imports the Extension
+when it installs it, and again for each call, and an import that fails or blocks makes the Extension
+fail to load.
 
 .. code-block:: python
     :caption: weather/services.py

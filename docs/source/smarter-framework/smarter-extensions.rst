@@ -48,13 +48,14 @@ Smarter does the rest: it offers the tool to the LLM as ``ext_weather_get_weathe
 the LLM's arguments, runs the tool with the administrator's settings and a timeout, returns the
 result, or an error that the LLM can recover from, and sends the signals that Smarter's logs,
 progress messages and history record. Every tool follows this
-:ref:`tool protocol <extension-tool-protocol>`, which the platform checks when it loads the
+:doc:`Smarter Extension Protocol <extensions/protocol>`, which the platform checks when it installs the
 Extension.
 
 .. toctree::
    :maxdepth: 1
    :caption: Developer Guide
 
+   extensions/protocol
    extensions/developer-guide
    extensions/pyproject-reference
    extensions/lifecycle
