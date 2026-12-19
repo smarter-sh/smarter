@@ -96,17 +96,18 @@ Sensitive resource detection supports:
 
 Examples of protected resources include:
 
-- ``.env``
+- ``.env``, and its copies (``.env1``, ``.env_copy``)
 - ``wp-config.php``
 - ``settings.py``
 - ``.git/``
 - ``id_rsa``
 - ``credentials.json``, ``.netrc``, ``.pypirc`` and ``.dev.vars``
 - ``requirements.txt``
-- ``composer.json``
+- ``composer.json``, and package managers' folders (``.composer``, ``node_modules``)
 - any ``*.php``, and WordPress's and Laravel's paths (``wp-admin``, ``livewire``)
 - VPN appliances' login pages (``global-protect``, ``+CSCOE+``, ``dana-na``)
-- database dumps and archives (``*.sql``, ``*.zip``, ``*.tar.gz``), and editors' ``~`` backup copies
+- database dumps and archives (``*.sql``, ``*.zip``, ``*.tar.gz``), and backup copies (``~``, ``*.old``,
+  ``*.save``, ``*.orig``)
 - credentials in dotfiles (``.git-credentials``, ``.bash_history``, gcloud's ``.config``), and Spring
   Boot's ``actuator``
 
@@ -425,6 +426,15 @@ SENSITIVE_FILES = frozenset(
         # Spring Boot's actuator, whose heapdump holds a process's memory.
         "actuator",
         "heapdump",
+        # copies of .env, e.g. /.env1, /.env_copy, and admins' backup copies, e.g. /phpinfo.php.old
+        # (issue #1314).
+        ".env*",
+        "*.old",
+        "*.save",
+        "*.orig",
+        # package managers' folders: Composer's registry tokens (auth.json), and installed npm packages.
+        ".composer",
+        "node_modules",
     }
 )
 
