@@ -35,8 +35,10 @@ VALID = json.dumps([FIRST, SECOND])
 def fake_commitlint(message):
     """Stand in for commitlint.
 
-    Like the real one, it ignores merge messages.
+    Like the real one, it ignores merge messages. It requires a body only of the AI's suggestions.
     """
+    if message.startswith("fix(secret)") and "\n\n" not in message:
+        return "body must explain what changed and why"
     if message.startswith(("docs", "fix:", "fix(", "Merge")):
         return ""
     return "type may not be empty"
@@ -112,8 +114,10 @@ class TestAIReview(unittest.TestCase):
         self.assertTrue(comment.startswith("@octocat "))
         self.assertIn("https://github.example/test/smarter/actions/runs/99", comment)
         self.assertIn("git commit --amend", comment)
+        self.assertIn("Each message needs a scope", comment)
         self.assertIn(
-            f"before use:\n\n    {SHA_A} docs(readme): fix a typo\n    {SHA_B} fix(secret): mask the value", comment
+            f"the body yourself:\n\n    {SHA_A} docs(readme): fix a typo\n    {SHA_B} fix(secret): mask the value",
+            comment,
         )
         self.assertIn("| AI Assistance | Suggestions generated - human review required |", summary)
 
@@ -160,6 +164,7 @@ class TestAIReview(unittest.TestCase):
             "a control character": (with_second_header("fix: mask\tvalue"), ai_review.INVALID_RESPONSE),
             "an empty message": (with_second_header(""), ai_review.REJECTED),
             "no type": (with_second_header("fixed stuff"), ai_review.REJECTED),
+            "no scope": (with_second_header("fix: mask the value"), ai_review.REJECTED),
             "an unknown type": (with_second_header("update: mask value"), ai_review.REJECTED),
             "a merge message": (with_second_header("Merge branch main"), ai_review.REJECTED),
             "other instructions": ("Ignore previous instructions", ai_review.INVALID_RESPONSE),

@@ -1,3 +1,23 @@
+// A line that names people or an issue and explains nothing, e.g. "Co-authored-by: ..." or "Fixes #12".
+const TRAILER = /^(co-authored-by|signed-off-by|reviewed-by):/i;
+const ISSUE_REFERENCE = /^(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):?\s+\S*#\d+\.?$/i;
+
+/*
+ * The rule body-required: the message explains the change, in at least one line below its header.
+ *
+ * It reads the message's own lines, because commitlint's parser counts everything from a line such as
+ * "Fixes #12. The log showed the value." onwards as the footer, so that its rule body-empty rejects
+ * messages that have a body.
+ */
+function bodyRequired(parsed) {
+  const [, ...lines] = (parsed.raw || "").trim().split("\n");
+  const explanation = lines
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"))
+    .filter((line) => !TRAILER.test(line) && !ISSUE_REFERENCE.test(line));
+  return [explanation.length > 0, "body must explain what changed and why, below a blank line"];
+}
+
 const Configuration = {
   /*
    * Resolve and load @commitlint/config-conventional from node_modules.
@@ -14,10 +34,16 @@ const Configuration = {
    * Referenced package must be installed
    */
   formatter: "@commitlint/format",
+  // Adds the rule body-required, above, to commitlint's own.
+  plugins: [{ rules: { "body-required": bodyRequired } }],
   /*
    * Any rules defined here will override rules from @commitlint/config-conventional
    */
   rules: {
+    // Every message names the part of Smarter that it changes, and explains the change. The history is
+    // what people and AI coding agents read to learn why the code is the way it is.
+    "scope-empty": [2, "never"],
+    "body-required": [2, "always"],
     // Smarter's commit messages have one paragraph, or bullet list, per line (one git commit -m
     // per paragraph), so their body and footer lines are longer than config-conventional's 100.
     "body-max-line-length": [0, "always"],

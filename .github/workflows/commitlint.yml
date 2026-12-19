@@ -2,16 +2,42 @@
 #------------------------------------------------------------------------------
 # Commitlint:      checks that every commit in a pull request has a
 #                  Conventional Commits message, e.g. "fix(secret): mask the
-#                  value in the log", and tells the pull request's author
-#                  when one doesn't.
+#                  value in the log", with a body that explains the change,
+#                  and tells the pull request's author when one doesn't.
 #
-# Why: semantic-release reads the commit messages to choose Smarter's next
-# version number and to write changelogs/CHANGELOG.md. A commit whose message
-# it can't parse, e.g. "fixed stuff", is silently left out of both. The rules
-# are in commitlint.config.js. The commit-msg hook in .pre-commit-config.yaml
-# checks them on the contributor's computer, but only when they installed it
-# (make pre-commit-init), and pre-commit.ci skips it. This workflow checks
-# them on every pull request, whoever wrote it.
+# Why:
+#
+#   1. AI coding agents work from the project's history. The code shows an
+#      agent what Smarter does today; the commit messages tell it what changed,
+#      in which part of Smarter, and why. An agent that runs git log or git
+#      blame on a line it is about to change learns the motivation behind that
+#      line from the messages, so every commit has to carry a minimum of
+#      context, in a form that the agent can rely on. This workflow sets that
+#      minimum: the type of change, its scope (the part of Smarter that it
+#      changes), a subject, and a body that explains it.
+#
+#   2. Commit messages are one part of a storyboard, told in three places:
+#
+#        GitHub issue     the problem or the request (.github/ISSUE_TEMPLATE/)
+#        pull request     the solution, how it was tested, and the issue that it
+#                         resolves (.github/PULL_REQUEST_TEMPLATE.md)
+#        commit messages  each change, and the reason for it (this workflow)
+#
+#      Each part has a structured, predictable format, so that an agent can
+#      piece together the broader story of a change. It can read the issue
+#      to understand the problem, read the pull request to understand the
+#      solution, and read the commit message to follow a line of code to
+#      its commit, its pull request and its issue, and
+#      know where to find what it needs for the coding task at hand.
+#
+#   3. semantic-release reads the commit messages to choose Smarter's next
+#      version number and to write changelogs/CHANGELOG.md. A commit whose
+#      message it can't parse, e.g. "fixed stuff", is silently left out of both.
+#
+# The rules are in commitlint.config.js. The commit-msg hook in
+# .pre-commit-config.yaml checks them on the contributor's computer, but only
+# when they installed it (make pre-commit-init), and pre-commit.ci skips it.
+# This workflow checks them on every pull request, whoever wrote it.
 #
 # Credits: built by students of the University of British Columbia course
 # DAP20, AI Workflow Automation 2, in December 2026, as their capstone project.

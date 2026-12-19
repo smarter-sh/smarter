@@ -110,5 +110,7 @@ jobs:
           git add .pre-commit-config.yaml
           # No CI skip tag: this commit can become the head of the pull
           # request from alpha to main, whose Tests would then never start.
-          git commit -m "chore: [gh] version bumps in .pre-commit-config.yaml"
+          git commit \
+            -m "chore(pre-commit): update the pre-commit hooks" \
+            -m "The Pre-commit Version Bumps workflow ran pre-commit autoupdate, which moved the hooks in .pre-commit-config.yaml to their latest releases."
           git push https://${{ secrets.PAT }}@github.com/${{ github.repository }}.git HEAD:alpha
