@@ -8,17 +8,21 @@ leaves the test.
 import datetime
 import os
 from unittest.mock import patch
+from urllib.parse import quote
 
 from django.utils import timezone
 
 from smarter.apps.doodle import trends
 from smarter.apps.doodle.editor import has_blocked_word
+from smarter.apps.doodle.regions import DoodleRegion
 from smarter.apps.doodle.trends import (
+    MAX_TITLES_QUERY_BYTES,
     REGION_PROJECTS,
     is_a_person,
     is_an_occasion,
     pageviews_day,
     region_trends,
+    title_batches,
     top_articles,
     wiki_site,
 )
@@ -27,6 +31,9 @@ from smarter.lib import json
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "wikimedia")
+
+THAI_WORLD_CUP = "ฟุตบอลโลก"
+"""Thai for World Cup: 9 letters, each 9 characters once it is percent-encoded."""
 
 
 def read(name: str) -> dict:
@@ -40,6 +47,21 @@ def wikimedia(url: str, params=None) -> dict:
     if "pageviews" in url:
         return read("top-es.json")
     return read("entities-es.json")
+
+
+def long_thai_titles() -> tuple[str, ...]:
+    """Return 25 long Thai titles, like those that made Wikidata answer 414 (issue #1316)."""
+    titles = []
+    for index in range(25):
+        title = f"{index}_" + THAI_WORLD_CUP * 4
+        titles.append(title)
+    return tuple(titles)
+
+
+def encoded_length(names: str) -> int:
+    """Return the length of a ``titles`` parameter once it is percent-encoded."""
+    encoded = quote(names, safe="")
+    return len(encoded)
 
 
 class TestTrends(SmarterTestBase):
@@ -147,6 +169,56 @@ class TestTrends(SmarterTestBase):
         with patch.object(trends, "get_json", side_effect=answer):
             found = region_trends("us", self.day, has_blocked_word)
         self.assertEqual([(trend.title, trend.views) for trend in found], [("2026 Formula One World Championship", 9)])
+
+    def test_title_batches(self):
+        titles = long_thai_titles()
+        batches = title_batches(titles)
+        self.assertGreater(len(batches), 1)
+        rejoined: list[str] = []
+        for batch in batches:
+            names = "|".join(title.replace("_", " ") for title in batch)
+            self.assertLessEqual(encoded_length(names), MAX_TITLES_QUERY_BYTES)
+            rejoined.extend(batch)
+        self.assertEqual(tuple(rejoined), titles)
+        short = ("F1_2026", "Formula_1_2026", "2_November")
+        self.assertEqual(title_batches(short), [short])
+        self.assertEqual(title_batches(()), [])
+
+    def test_region_trends_asks_wikidata_in_batches(self):
+        titles = long_thai_titles()
+        articles = []
+        for title in titles:
+            articles.append({"article": title, "views": 1})
+        top = {"items": [{"articles": articles}]}
+        last = titles[-1]
+        entities = {
+            "entities": {
+                "Q1": {
+                    "labels": {"en": {"value": "FIFA World Cup"}},
+                    "descriptions": {"en": {"value": "international association football tournament"}},
+                    "sitelinks": {
+                        "thwiki": {"title": last.replace("_", " "), "url": "https://th.wikipedia.org/wiki/x"}
+                    },
+                },
+            }
+        }
+        asked: list[str] = []
+
+        def answer(url, params=None):
+            if "pageviews" in url:
+                return top
+            asked.append(params["titles"])
+            if params["sites"] == "thwiki" and last.replace("_", " ") in params["titles"]:
+                return entities
+            return {"entities": {}}
+
+        with patch.object(trends, "get_json", side_effect=answer):
+            found = region_trends(DoodleRegion.SOUTHEAST_ASIA, self.day, has_blocked_word)
+        projects = REGION_PROJECTS[DoodleRegion.SOUTHEAST_ASIA]
+        self.assertGreater(len(asked), len(projects))
+        for names in asked:
+            self.assertLessEqual(encoded_length(names), MAX_TITLES_QUERY_BYTES)
+        self.assertEqual([trend.id for trend in found], [f"th:{last}"])
 
     def test_is_a_person(self):
         for description in [

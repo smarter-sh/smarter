@@ -339,7 +339,7 @@ cache-results. The user publishes; publish yourself only when asked.
 after `build.yml` releases it, signed in to AWS through GitHub's OIDC token as
 the `smarter-docs-publisher` role (`terraform/docs/github_actions.tf`), in the
 `docs` environment. Its build is incremental: it caches `docs/build`
-and the venv, and `scripts/sphinx_cache_mtimes.py` sets the files that haven't
+and the venv, and `scripts/.github/workflows/publish/sphinx_cache_mtimes.py` sets the files that haven't
 changed (by git blob id) to an old time, so that Sphinx reads only the changed
 pages again. Keep anything that changes from build to build out of the config
 values that Sphinx re-reads every page for (`release`, `version`,

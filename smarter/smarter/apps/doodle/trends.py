@@ -12,7 +12,8 @@ death, a crime or the news. So a trend reaches the editor only if:
 
 - it is an article, not the main page or a special page;
 - it has a Wikidata item, whose English label and description it is judged by, whatever the
-  edition's language (one ``wbgetentities`` request for all of an edition's top articles);
+  edition's language (``wbgetentities`` requests for an edition's top articles, in batches short
+  enough for a url, see :func:`title_batches`);
 - its title, English label and English description have none of the editor's
   :data:`~smarter.apps.doodle.editor.BLOCKED_WORDS`, by the same language matching;
 - its description isn't a person's: no years of life, e.g. ``(1950–2026)``, and none of
@@ -89,6 +90,7 @@ import datetime
 import re
 from functools import lru_cache
 from typing import Optional
+from urllib.parse import quote
 
 from cache_results import cache_results
 from django.utils import timezone
@@ -116,6 +118,14 @@ TRENDS_CACHE_TIMEOUT = 60 * 60 * 12
 
 TOP_ARTICLES_SCANNED = 25
 """How many of an edition's top articles are considered."""
+
+MAX_TITLES_QUERY_BYTES = 2000
+"""
+The longest percent-encoded ``titles`` parameter of one ``wbgetentities`` request.
+
+A letter of a non-Latin script, e.g. Thai, is 9 characters once it is percent-encoded, so 25 long
+titles in one url made Wikidata answer HTTP 414 URI Too Long (issue #1316).
+"""
 
 MAX_TRENDS_PER_REGION = 8
 """How many trends of a region the editor is told about, at most."""
@@ -351,13 +361,48 @@ def wiki_site(project: str) -> str:
     return f"{language.replace('-', '_')}wiki"
 
 
+def title_batches(titles: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """
+    Split articles' titles into batches that each fit in one ``wbgetentities`` url.
+
+    A batch's titles, joined with ``|`` and percent-encoded, as :func:`article_entities` sends
+    them, are at most :data:`MAX_TITLES_QUERY_BYTES` long. Each separator counts as ``%7C`` and
+    each space as ``%20``, which is never shorter than what is sent. A single title longer than
+    the limit is a batch of its own.
+
+    :param titles: The articles' titles, with underscores.
+    :returns: The titles, in order, in batches. None for no titles.
+    :rtype: list[tuple[str, ...]]
+    """
+    separator_length = len(quote("|", safe=""))
+    batches: list[tuple[str, ...]] = []
+    batch: list[str] = []
+    batch_length = 0
+    for title in titles:
+        name = title.replace("_", " ")
+        length = len(quote(name, safe=""))
+        if batch:
+            length += separator_length
+        if batch and batch_length + length > MAX_TITLES_QUERY_BYTES:
+            batches.append(tuple(batch))
+            batch = []
+            length -= separator_length
+            batch_length = 0
+        batch.append(title)
+        batch_length += length
+    if batch:
+        batches.append(tuple(batch))
+    return batches
+
+
 @cache_results(timeout=TRENDS_CACHE_TIMEOUT)
 def article_entities(project: str, titles: tuple[str, ...]) -> dict[str, tuple[str, str, str]]:
     """
     Return the English label, English description and url of articles, from their Wikidata items.
 
     :param project: The edition, e.g. ``es.wikipedia.org``.
-    :param titles: The articles' titles, with underscores, at most 50.
+    :param titles: The articles' titles, with underscores, at most 50, and short enough for one
+        url: a batch of :func:`title_batches`.
     :returns: Each title's English label, English description and article url. A title without
         a Wikidata item, or without an English description, is left out.
     :rtype: dict[str, tuple[str, str, str]]
@@ -443,7 +488,10 @@ def region_trends(region: str, day: datetime.date, refuse) -> list[DoodleTrend]:
         try:
             articles = latest_top_articles(project, pageviews_day(day))
             titles = tuple(title for title, _ in articles)
-            entities = article_entities(project, titles) if titles else {}
+            entities: dict[str, tuple[str, str, str]] = {}
+            for batch in title_batches(titles):
+                batch_entities = article_entities(project, batch)
+                entities.update(batch_entities)
         except SafeHttpError as e:
             logger.warning("the trends of %s failed: %s", project, e)
             continue
@@ -480,10 +528,12 @@ def region_trends(region: str, day: datetime.date, refuse) -> list[DoodleTrend]:
 
 __all__ = [
     "DoodleTrend",
+    "MAX_TITLES_QUERY_BYTES",
     "REGION_PROJECTS",
     "article_entities",
     "is_a_person",
     "is_an_occasion",
     "region_trends",
+    "title_batches",
     "top_articles",
 ]

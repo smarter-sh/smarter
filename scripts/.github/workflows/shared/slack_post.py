@@ -3,10 +3,10 @@
 
 Usage::
 
-    echo "*Build #42 passed*" | python3 -I scripts/slack_post.py --channel smarter [--dry-run]
+    echo "*Build #42 passed*" | python3 -I scripts/.github/workflows/shared/slack_post.py --channel smarter [--dry-run]
 
 The workflows' Slack messages (test.yml and build.yml here, deploy.yml in smarter-deploy) are written by their steps, or by
-scripts/slack_test_report.py, in Slack's mrkdwn, and piped into this script, which is the one
+scripts/.github/workflows/test/slack_test_report.py, in Slack's mrkdwn, and piped into this script, which is the one
 place that talks to Slack. It posts with ``chat.postMessage`` and the bot token in
 ``SLACK_BOT_TOKEN``, which is read from the environment, never from an argument, and is never
 printed. The bot must be a member of the channel, with the chat:write scope.

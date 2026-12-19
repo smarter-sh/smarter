@@ -1,5 +1,5 @@
 """
-Tests of scripts/suite_fingerprints.py, which tells the Tests workflow which suites a change touches.
+Tests of scripts/.github/workflows/test/suite_fingerprints.py, which tells the Tests workflow which suites a change touches.
 
 They need only the standard library. git is faked, except in the last test, which reads this
 repository's own HEAD. Run them from the repository's root:
@@ -15,7 +15,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-SCRIPT_PATH = Path(__file__).resolve().parent.parent / "suite_fingerprints.py"
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "test" / "suite_fingerprints.py"
 spec = importlib.util.spec_from_file_location("suite_fingerprints", SCRIPT_PATH)
 fingerprints = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fingerprints)

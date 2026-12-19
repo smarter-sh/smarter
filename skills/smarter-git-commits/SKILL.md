@@ -158,8 +158,9 @@ semantic-release (`release.config.js`) to version the release.
     window: reworking an existing app, even into one that does much more, is
     not a new feature.
 - **scope:** the Django app or area that the change centers on, in lower case:
-  `llmclient`, `guardrail`, `plugin`, `passthrough`, `react`, `api`, ... You
-  can omit it for changes that span the whole repository.
+  `llmclient`, `guardrail`, `plugin`, `passthrough`, `react`, `api`, ... It is
+  required: commitlint rejects a header without one. A change that spans the
+  whole repository takes the scope `repo`.
 - **subject:** imperative mood, lower case, no trailing period.
 - **length:** the whole header, type and scope included, must be **72
   characters or fewer** (config-angular's `header-max-length`). This is a hard
@@ -187,6 +188,9 @@ semantic-release (`release.config.js`) to version the release.
   anywhere in the message. From 1.0.0 on, mark it with both.
 
 ## Body
+
+commitlint requires a body (the rule `body-required` in `commitlint.config.js`).
+Trailers such as `Co-authored-by:` and a bare `Fixes #12` don't count as one.
 
 Write the body for a reader with no context, such as a reviewer six months from
 now. A terse four-bullet body has been rejected as "too brief".
