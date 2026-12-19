@@ -109,6 +109,15 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/.config/gcloud/application_default_credentials.json",
             "/actuator/heapdump",
             "/wp-config.php~",
+            # issue #1314: copies of .env, .old, .save and .orig backups, package managers' folders.
+            "/.env1",
+            "/.env2",
+            "/.env_copy",
+            "/phpinfo.php.old",
+            "/phpinfo.php.save",
+            "/config.php.orig",
+            "/.composer/auth.json",
+            "/node_modules/.package-lock.json",
         ]:
             with self.subTest(sensitive=sensitive):
                 req = self.make_request(sensitive)
@@ -400,6 +409,14 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             ".bash_history",
             "history",
             "wp-config.php~",
+            ".env1",
+            ".env_copy",
+            "environment",
+            "phpinfo.php.old",
+            "phpinfo.php.save",
+            "config.php.orig",
+            "old",
+            "hold",
         ]
         for sample in samples:
             expected = any(fnmatch.fnmatch(sample, pattern) for pattern in GLOB_MATCHES)
@@ -418,6 +435,10 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/credentials/",
             "/backups/",
             "/api/v1/prompt/history/prompt/",
+            "/environment/",
+            "/old/",
+            "/save/",
+            "/hold/",
         ):
             with self.subTest(path=path):
                 self.assertFalse(is_sensitive_path(path))
