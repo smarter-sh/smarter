@@ -3,7 +3,7 @@
 
 Usage::
 
-    python3 -I scripts/required_checks.py --branch main --allow python-report
+    python3 -I scripts/.github/workflows/test/required_checks.py --branch main --allow python-report
 
 The Tests workflow (test.yml) skips its eight Python shards when a pull request leaves the suite's
 files unchanged. A skipped matrix job reports one check named after its template,

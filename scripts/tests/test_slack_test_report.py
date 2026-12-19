@@ -1,5 +1,5 @@
 """
-Tests of scripts/slack_test_report.py, which posts the Tests workflow's results to Slack.
+Tests of scripts/.github/workflows/test/slack_test_report.py, which posts the Tests workflow's results to Slack.
 
 They need only the standard library. Run them from the repository's root:
 
@@ -14,7 +14,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-SCRIPT_PATH = Path(__file__).resolve().parent.parent / "slack_test_report.py"
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "test" / "slack_test_report.py"
 spec = importlib.util.spec_from_file_location("slack_test_report", SCRIPT_PATH)
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)

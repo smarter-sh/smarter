@@ -104,7 +104,7 @@ def announce(post: dict, dry_run: bool = False) -> None:
         return
     channel = "SLACK_ANNOUNCEMENTS_CHANNEL" if ANNOUNCEMENTS_CATEGORY in post["categories"] else "SLACK_BLOG_CHANNEL"
     values = settings("SLACK_BOT_TOKEN", channel)
-    sys.path.insert(0, str(REPO / "scripts"))
+    sys.path.insert(0, str(REPO / "scripts" / ".github" / "workflows" / "shared"))
     from slack_post import post as slack_post  # pylint: disable=import-outside-toplevel
 
     try:

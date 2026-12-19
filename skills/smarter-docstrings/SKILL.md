@@ -78,6 +78,13 @@ def deploy_custom_api(llmclient_id: int) -> Optional[str]:
 - Be accurate. A docstring that describes old behavior is worse than none. When
   you change behavior, update the docstring in the same edit.
 
+## Scripts that take command-line parameters
+
+The docstring of a script's `main()` documents its command line: the exact format in a literal block
+(`::`), then every parameter, what it means, and whether it is required. Write the format out in full,
+never as "e.g.". See `main()` in `scripts/.github/workflows/commitlint/ai_review.py`. The line that
+reads `sys.argv` gets its own comment too (`smarter-development`, "Comments").
+
 ## reST inside docstrings
 
 - `double backticks` for literals: field names, values, commands, and file

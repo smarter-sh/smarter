@@ -49,7 +49,7 @@ The **Tests** workflow (`.github/workflows/test.yml`, on pull requests to `main`
 | `python-report`         | Fails whenever any shard failed. Never the cause: find the shard that failed.  |
 
 `python-report` also fails, before anything else, with `Ruleset <id> of main requires the status check
-'<name>'`, when a ruleset requires a check other than itself (`scripts/required_checks.py`). It must be
+'<name>'`, when a ruleset requires a check other than itself (`scripts/.github/workflows/test/required_checks.py`). It must be
 main's only required check. When the shards are skipped (the `fingerprint` job found the suite's files
 unchanged, or passed before), the matrix reports one check named `python (shard ${{ matrix.shard }} of 8)`,
 never the eight real names, so a ruleset that requires `python (shard 1 of 8)` leaves the pull request

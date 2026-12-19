@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.11.4](https://github.com/smarter-sh/smarter/compare/v1.11.3...v1.11.4) (2026-12-19)
+
+### Bug Fixes
+
+* **doodle:** ask Wikidata for an edition's top articles in batches ([955862a](https://github.com/smarter-sh/smarter/commit/955862a5a7549efddd2019d773b4aab42d83b4e5)), closes [#1316](https://github.com/smarter-sh/smarter/issues/1316)
+* **llmclient:** deploy a new, deployed LLMClient after it is saved, with its id ([7293173](https://github.com/smarter-sh/smarter/commit/72931737b4e6302ba65485af9a3992fdce65881b)), closes [#1167](https://github.com/smarter-sh/smarter/issues/1167)
+* **security:** recognize .env copies, .old/.save/.orig backups, .composer and node_modules as sensitive paths ([79c05fd](https://github.com/smarter-sh/smarter/commit/79c05fdc5a345bba3fe2d195de5afaf968af2f80)), closes [#1314](https://github.com/smarter-sh/smarter/issues/1314)
+
 ## [1.11.3](https://github.com/smarter-sh/smarter/compare/v1.11.2...v1.11.3) (2026-12-18)
 
 ### Bug Fixes

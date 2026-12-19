@@ -3,8 +3,8 @@
 
 Usage, from the repository's root::
 
-    python3 -I scripts/suite_fingerprints.py                      # fingerprints of HEAD
-    python3 -I scripts/suite_fingerprints.py --base HEAD^1        # ... and whether they differ from HEAD^1
+    python3 -I scripts/.github/workflows/test/suite_fingerprints.py                      # fingerprints of HEAD
+    python3 -I scripts/.github/workflows/test/suite_fingerprints.py --base HEAD^1        # ... and whether they differ from HEAD^1
 
 It prints ``key=value`` lines for ``$GITHUB_OUTPUT``, one pair per suite::
 
@@ -52,7 +52,7 @@ SUITES: dict[str, tuple[str, ...]] = {
         ".env.example",
         "package.json",
         ".github/workflows/test.yml",
-        "scripts/suite_fingerprints.py",
+        "scripts/.github/workflows/test/suite_fingerprints.py",
     ),
 }
 """Each suite's files: a file, a folder (with everything in it), or a glob whose ``*`` may match ``/``, as in git's pathspecs."""

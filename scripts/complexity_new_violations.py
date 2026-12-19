@@ -5,7 +5,7 @@ Usage, from the repository's root::
 
     python3 -I scripts/complexity_new_violations.py                  # the Python files changed since HEAD
     python3 -I scripts/complexity_new_violations.py --base alpha     # ... since another commit
-    python3 -I scripts/complexity_new_violations.py scripts/slack_post.py ...
+    python3 -I scripts/complexity_new_violations.py scripts/.github/workflows/shared/slack_post.py ...
 
 The complexity is mccabe's cyclomatic complexity, which flake8 reports as C901 for a function
 above ``max-complexity`` in ``.flake8``. Smarter has a backlog of functions above that limit, so
