@@ -445,7 +445,25 @@ def main(arguments: list[str]) -> int:
     """
     Review the pull request's commit messages.
 
-    :param arguments: The command line's arguments.
+    The command line has a fixed format, four options that are all required, each followed by its value::
+
+        --first-commit <sha> --last-commit <sha> --pull-request <number> --notify <username>
+
+    - ``--first-commit``: the commit that the pull request starts from, which is left out of the review;
+    - ``--last-commit``: the pull request's newest commit;
+    - ``--pull-request``: the pull request's number;
+    - ``--notify``: the GitHub username that the comment mentions.
+
+    Python passes it as a list of eight strings::
+
+        [
+            "--first-commit", "<sha>",
+            "--last-commit", "<sha>",
+            "--pull-request", "<number>",
+            "--notify", "<username>",
+        ]
+
+    :param arguments: The command line's arguments, in the format above.
     :returns: The exit code: 1 when the AI request or the comment failed, so that the step shows as failed.
     """
     args = parse_arguments(arguments)
@@ -473,4 +491,16 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # sys.argv is the list of command-line parameters that Python passes to this script:
+    #
+    #   sys.argv[0]               scripts/.github/workflows/commitlint/ai_review.py
+    #   sys.argv[1] sys.argv[2]   --first-commit <sha>
+    #   sys.argv[3] sys.argv[4]   --last-commit <sha>
+    #   sys.argv[5] sys.argv[6]   --pull-request <number>
+    #   sys.argv[7] sys.argv[8]   --notify <username>
+    #
+    # sys.argv[1:] means "from item 1 to the end": the parameters, without the script's name.
+    command_line_arguments = sys.argv[1:]
+    exit_code = main(command_line_arguments)
+    # GitHub Actions shows the step as failed when the exit code isn't 0.
+    sys.exit(exit_code)

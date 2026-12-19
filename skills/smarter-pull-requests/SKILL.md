@@ -57,9 +57,9 @@ commitlint check. If one fails, say so before opening the pull request, and writ
 fix it, as `smarter-git-commits` ("Commits made on GitHub") describes. Describe an Autofix commit
 in the description like any other, from what its diff does.
 
-The commitlint workflow is live, whatever its header comment says: that still calls it a scaffold
-that passes without checking anything, but its steps are un-commented. A commit that fails the local
-command turns the pull request's commitlint check red. That doesn't block the merge unless main's
+The commitlint workflow checks every commit of the pull request, by the rules of
+`commitlint.config.js`: a type, a scope, a header of 72 characters or fewer, and a body that explains
+the change. A commit that fails the local command turns the pull request's commitlint check red. That doesn't block the merge unless main's
 rules require the check, which `gh api repos/smarter-sh/smarter/rules/branches/main` lists (only
 `python-report` on 2026-12-13). Tell the user both things, and let them choose between ignoring it and
 rewriting `alpha`.

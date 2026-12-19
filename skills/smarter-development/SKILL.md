@@ -188,6 +188,38 @@ for container in spec.get("containers", []):
 Longer code that a newcomer reads once beats short code that an expert reads twice. Black wraps
 long lines, but it doesn't make them simpler: that is your job.
 
+## Comments
+
+Comments are for the same reader: someone who is learning Python, and has never seen the idiom in
+front of them. Smarter's code is used for teaching, so an unexplained line is a defect.
+
+- **Explain a cryptic line right above it**: an index or slice with a meaning (`sys.argv[1:]`), a
+  regular expression, a bit of shell, a flag such as `python3 -I`. Say what the thing is, what it
+  contains, and what the syntax does.
+- **Give the explanation there.** Don't send the reader to another function's docstring for it.
+- **Write out a fixed format exactly**, item by item. "e.g." is for one example of many, never for
+  something that is always the same.
+- **Use the correct term**: a script has command-line parameters, not "words".
+- **Say what the code does**, affirmatively, not what it doesn't do.
+- **Leave plain code alone.** A comment that repeats a clear line is noise. Rename a variable or split
+  the line first, then comment on what is still unclear.
+
+```python
+if __name__ == "__main__":
+    # sys.argv is the list of command-line parameters that Python passes to this script:
+    #
+    #   sys.argv[0]               scripts/resize.py
+    #   sys.argv[1] sys.argv[2]   --width <pixels>
+    #
+    # sys.argv[1:] means "from item 1 to the end": the parameters, without the script's name.
+    command_line_arguments = sys.argv[1:]
+    exit_code = main(command_line_arguments)
+    sys.exit(exit_code)
+```
+
+When the user objects to a comment, work out what its reader needs to know and rewrite it for that,
+rather than changing only the words they quoted.
+
 ## Imports
 
 **No parent-relative imports.** Never write `from ..module import x` or `from ...module import x`.
