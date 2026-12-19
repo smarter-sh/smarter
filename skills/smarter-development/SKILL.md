@@ -252,11 +252,11 @@ puts it back beside the new `tasks/` package, and mypy's Django plugin crashes.
 ## GitHub Actions workflows
 
 Keep a workflow's syntax and complexity to a minimum. Its YAML lists steps and passes
-inputs; any logic goes in a Python module in `scripts/`, with tests in `scripts/tests` (which
-`test.yml` runs). One Python module is always better than 100 lines of shell, `jq` and JSON
+inputs; any logic goes in a Python module in `scripts/.github/workflows/<workflow>/` (`shared/` when several
+workflows use it), with tests in `scripts/tests` (which `test.yml` runs). One Python module is always better than 100 lines of shell, `jq` and JSON
 manipulation inside `run:` blocks. Those scripts use only the standard library and run with
 `python3 -I` (the runner has no virtual environment). Slack messages go through
-`scripts/slack_post.py`. Scheduled (cron) jobs don't live here: they are in smarter-sh/automation
+`scripts/.github/workflows/shared/slack_post.py`. Scheduled (cron) jobs don't live here: they are in smarter-sh/automation
 (local checkout `../automation`), e.g. the API Contract Sync, Did You Know? and Pod Log Review jobs.
 
 ## Slack workspace

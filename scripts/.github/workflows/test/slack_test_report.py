@@ -3,11 +3,11 @@
 
 Usage::
 
-    python3 -I scripts/slack_test_report.py --title "Tests #160" \\
+    python3 -I scripts/.github/workflows/test/slack_test_report.py --title "Tests #160" \\
         --python-result success --python-results shards --python-coverage coverage.json \\
         --slack-bot-result success [--python-passed-before] \\
         [--repo smarter-sh/smarter] [--ref alpha] [--actor someone] [--pr-title "..."] [--pr-url URL] [--run-url URL] \\
-        | python3 -I scripts/slack_post.py --channel smarter
+        | python3 -I scripts/.github/workflows/shared/slack_post.py --channel smarter
 
 The GitHub app for Slack only says whether a run succeeded. This message also gives what the
 run's job summaries show: the Python tests (the shards' JUnit XML reports), their coverage, and the
@@ -19,7 +19,7 @@ that failed early writes none. ``--python-passed-before`` says that the suite wa
 files are unchanged from the base branch, or passed in an earlier run (see the workflow's
 fingerprint job).
 
-The message, in Slack's mrkdwn, is printed. scripts/slack_post.py posts it.
+The message, in Slack's mrkdwn, is printed. scripts/.github/workflows/shared/slack_post.py posts it.
 """
 
 import argparse
@@ -74,6 +74,22 @@ def read_json(path: str | None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def count_case(report: SuiteReport, case: ET.Element) -> None:
+    """
+    Count one test of a JUnit XML report as passed, failed or skipped.
+
+    :param report: The suite's report, which is updated.
+    :param case: The test's ``testcase`` element.
+    """
+    if case.find("failure") is not None or case.find("error") is not None:
+        report.failed += 1
+        report.failures.append(f"{case.get('classname', '')}.{case.get('name', '')}")
+    elif case.find("skipped") is not None:
+        report.skipped += 1
+    else:
+        report.passed += 1
+
+
 def junit_report(results_dir: str | None, coverage_path: str | None) -> SuiteReport | None:
     """
     Return the Python suite's report, from the shards' JUnit XML reports and the combined coverage.
@@ -95,13 +111,7 @@ def junit_report(results_dir: str | None, coverage_path: str | None) -> SuiteRep
             continue
         found = True
         for case in root.iter("testcase"):
-            if case.find("failure") is not None or case.find("error") is not None:
-                report.failed += 1
-                report.failures.append(f"{case.get('classname', '')}.{case.get('name', '')}")
-            elif case.find("skipped") is not None:
-                report.skipped += 1
-            else:
-                report.passed += 1
+            count_case(report, case)
     if not found:
         return None
     coverage = read_json(coverage_path)

@@ -13,8 +13,8 @@ old, fixed time, so that only the files that did change are newer than the build
 
 Usage, from the repository's root::
 
-    python scripts/sphinx_cache_mtimes.py restore docs/build/source-blobs.json   # before the build
-    python scripts/sphinx_cache_mtimes.py save docs/build/source-blobs.json      # after it succeeds
+    python scripts/.github/workflows/publish/sphinx_cache_mtimes.py restore docs/build/source-blobs.json   # before the build
+    python scripts/.github/workflows/publish/sphinx_cache_mtimes.py save docs/build/source-blobs.json      # after it succeeds
 """
 
 import argparse
