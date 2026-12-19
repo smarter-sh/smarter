@@ -604,7 +604,7 @@ jobs:
   # with every tag, and the Helm chart. A run that built no image (a push to
   # alpha or beta, which only makes a prerelease, or a push that released
   # nothing) posts nothing, unless its release failed. A Slack outage doesn't
-  # fail the build. scripts/slack_post.py posts the message, with the
+  # fail the build. scripts/.github/workflows/shared/slack_post.py posts the message, with the
   # SLACK_BOT_TOKEN secret; without it, nothing is posted.
   #----------------------------------------------------------------------------
   notify:
@@ -656,7 +656,7 @@ jobs:
             fi
             [ "$RELEASE" = "success" ] || echo "• Release: ${RELEASE}"
             echo "<${RUN_URL}|View the run>"
-          } | python3 -I scripts/slack_post.py --channel "$SLACK_CHANNEL"
+          } | python3 -I scripts/.github/workflows/shared/slack_post.py --channel "$SLACK_CHANNEL"
 
   #----------------------------------------------------------------------------
   # Hand the release's tag on, from main: to publish.yml, which starts when
