@@ -126,11 +126,17 @@ ci:
   # for more information, see https://pre-commit.ci
   # Conventional Commits messages, so that the Commitlint workflow passes
   # pre-commit.ci's own commits, and semantic-release can read them. style and
-  # chore never start a release.
-  autofix_commit_msg: "style(pre-commit): apply the automatic fixes of the pre-commit hooks"
+  # chore never start a release. commitlint.config.js requires a scope and a body.
+  autofix_commit_msg: |
+    style(pre-commit): apply the automatic fixes of the pre-commit hooks
+
+    pre-commit.ci ran the hooks of .pre-commit-config.yaml on this pull request, and committed the changes that they made to its files.
   autofix_prs: true
   autoupdate_branch: ""
-  autoupdate_commit_msg: "chore(pre-commit): update the pre-commit hooks"
+  autoupdate_commit_msg: |
+    chore(pre-commit): update the pre-commit hooks
+
+    pre-commit.ci's weekly update moved the hooks in .pre-commit-config.yaml to their latest releases.
   autoupdate_schedule: weekly
   skip: [helmlint, shellcheck, markdown-link-check, commitlint, pyright-new-errors]
   submodules: false

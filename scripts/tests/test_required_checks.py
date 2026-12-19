@@ -1,5 +1,5 @@
 """
-Tests of scripts/required_checks.py, which fails when a ruleset requires a check the Tests may never report.
+Tests of scripts/.github/workflows/test/required_checks.py, which fails when a ruleset requires a check the Tests may never report.
 
 They need only the standard library, and never call GitHub. Run them from the repository's root:
 
@@ -15,7 +15,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github" / "workflows" / "test"))
 
 import required_checks  # noqa: E402  pylint: disable=wrong-import-position
 

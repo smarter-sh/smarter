@@ -25,7 +25,7 @@
 # Three things keep that cache usable:
 #
 # - Sphinx compares modification times, and a fresh checkout makes every file
-#   new. scripts/sphinx_cache_mtimes.py records the git blob id of every
+#   new. scripts/.github/workflows/publish/sphinx_cache_mtimes.py records the git blob id of every
 #   tracked file after a build, and before the next one sets the files that
 #   haven't changed to an old, fixed time.
 # - About a third of the pages also depend on files in the venv (autodoc
@@ -222,7 +222,7 @@ jobs:
       - name: Restore the times of unchanged files
         shell: bash
         run: |
-          python scripts/sphinx_cache_mtimes.py restore "$BLOB_MANIFEST"
+          python scripts/.github/workflows/publish/sphinx_cache_mtimes.py restore "$BLOB_MANIFEST"
 
       #========================================================================
       # The same options as `make sphinx-docs`, through docs/Makefile. The
@@ -242,7 +242,7 @@ jobs:
       - name: Record the blob ids of this build's sources
         shell: bash
         run: |
-          python scripts/sphinx_cache_mtimes.py save "$BLOB_MANIFEST"
+          python scripts/.github/workflows/publish/sphinx_cache_mtimes.py save "$BLOB_MANIFEST"
 
       - name: Save this build
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0

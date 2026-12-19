@@ -50,7 +50,7 @@
 #                  log redaction (helm/charts/smarter/tests) and of the
 #                  workflows' scripts (scripts/tests).
 #   notify         Posts the results to Slack: the job summaries' test counts,
-#                  coverage and failed tests (scripts/slack_test_report.py).
+#                  coverage and failed tests (scripts/.github/workflows/test/slack_test_report.py).
 #
 # How a shard builds the platform
 #
@@ -100,7 +100,7 @@ name: Tests
 # ruleset. When the shards are skipped (see fingerprint), the matrix reports
 # one check named after its template, never the eight real names, and a pull
 # request that requires them waits forever. python-report fails, and names
-# the ruleset, when one does (scripts/required_checks.py).
+# the ruleset, when one does (scripts/.github/workflows/test/required_checks.py).
 # A new push to the pull request cancels the run in progress.
 #
 # A pull request whose head commit's message contains a CI skip tag, such as
@@ -137,7 +137,7 @@ jobs:
   #----------------------------------------------------------------------------
   # Skip the suite when a pull request doesn't change its files.
   #
-  # scripts/suite_fingerprints.py lists the files the Python suite depends on,
+  # scripts/.github/workflows/test/suite_fingerprints.py lists the files the Python suite depends on,
   # and hashes them. The suite is skipped, and python-report still reports
   # success, when either:
   #
@@ -187,7 +187,7 @@ jobs:
         run: |
           args=()
           [ -n "$BASE" ] && args+=(--base "$BASE")
-          python3 -I scripts/suite_fingerprints.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+          python3 -I scripts/.github/workflows/test/suite_fingerprints.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Look for a python pass
         id: python
@@ -805,7 +805,7 @@ jobs:
   # - It fails when any shard failed, so that it can stand for all of them as
   #   a required status check.
   # - It fails first when a ruleset of the base branch requires any other
-  #   status check, e.g. a shard by name (scripts/required_checks.py).
+  #   status check, e.g. a shard by name (scripts/.github/workflows/test/required_checks.py).
   # - When every shard passed, it saves the pass marker (see fingerprint).
   #   When the shards were skipped because these files passed before, it
   #   says so, and passes.
@@ -829,7 +829,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || 'main' }}
-        run: python3 -I scripts/required_checks.py --branch "$BRANCH" --allow python-report
+        run: python3 -I scripts/.github/workflows/test/required_checks.py --branch "$BRANCH" --allow python-report
 
       - name: Passed before
         if: needs.fingerprint.outputs.python-passed == 'true'
@@ -940,8 +940,8 @@ jobs:
   #----------------------------------------------------------------------------
   # Post the run's results to Slack: what the job summaries show (the Python
   # test counts, coverage, and the tests that failed), which the
-  # GitHub app for Slack leaves out. scripts/slack_test_report.py writes the
-  # message, and scripts/slack_post.py posts it. A Slack outage doesn't fail
+  # GitHub app for Slack leaves out. scripts/.github/workflows/test/slack_test_report.py writes the
+  # message, and scripts/.github/workflows/shared/slack_post.py posts it. A Slack outage doesn't fail
   # the run.
   #
   # Runs after every run that wasn't cancelled. A cancelled run, e.g. one
@@ -986,7 +986,7 @@ jobs:
         run: |
           args=()
           [ "$PYTHON_PASSED_BEFORE" = "true" ] && args+=(--python-passed-before)
-          python3 -I scripts/slack_test_report.py \
+          python3 -I scripts/.github/workflows/test/slack_test_report.py \
             --title "$TITLE" \
             --repo "$REPO" \
             --ref "$REF" \
@@ -999,4 +999,4 @@ jobs:
             --python-coverage results/python-coverage/coverage.json \
             --slack-bot-result "$SLACK_BOT_RESULT" \
             "${args[@]}" \
-            | python3 -I scripts/slack_post.py --channel "$SLACK_CHANNEL"
+            | python3 -I scripts/.github/workflows/shared/slack_post.py --channel "$SLACK_CHANNEL"

@@ -1,5 +1,5 @@
 """
-Tests of scripts/slack_post.py, which posts the workflows' messages to Slack.
+Tests of scripts/.github/workflows/shared/slack_post.py, which posts the workflows' messages to Slack.
 
 They need only the standard library, and never call Slack. Run them from the repository's root:
 
@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-SCRIPT_PATH = Path(__file__).resolve().parent.parent / "slack_post.py"
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "shared" / "slack_post.py"
 spec = importlib.util.spec_from_file_location("slack_post", SCRIPT_PATH)
 slack_post = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(slack_post)

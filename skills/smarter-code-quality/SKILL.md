@@ -164,7 +164,7 @@ how many old errors the change fixed.
 
 ## Principles
 
-- Match the surrounding code: its naming, comment density, logging style
+- Match the surrounding code: its naming, logging style
   (`logger = logging.getSmarterLogger(__name__, any_switches=[...])`), and
   error types.
 - Fix the cause of a finding. Suppress a finding only with a narrow, commented
