@@ -10,6 +10,9 @@ from smarter.apps.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
+from smarter.apps.llmclient.manifest.models.llmclient.feedback import (
+    SAMLLMClientSpecConfigFeedback,
+)
 from smarter.apps.llmclient.manifest.models.llmclient.styles import (
     SAMLLMClientSpecConfigStyles,
 )
@@ -210,8 +213,9 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
     """
     Smarter API LLMClient Manifest LLMClient.spec.config.
 
-    ``prompt``, which is required, configures the LLMClient. ``styles`` is the look of its chat, and
-    ``authentication`` how it recognizes the users of the application that embeds it. Both are optional.
+    ``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,
+    ``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say
+    whether they like its answers.
 
     Manifests written before the split have their settings directly in ``spec.config``. Apply
     rejects them, with an error that says where each setting belongs now. See
@@ -241,6 +245,13 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.authentication[object]. Optional. How the deployed LLMClient recognizes the users of "
             "the application that embeds its chat, so that each has chat sessions of their own. Without it, every "
             "chat session is anonymous."
+        ),
+    )
+    feedback: Optional[SAMLLMClientSpecConfigFeedback] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.feedback[object]. Optional. How the people who chat with the LLMClient say whether "
+            "they like an answer. Without it, the chat doesn't ask."
         ),
     )
 

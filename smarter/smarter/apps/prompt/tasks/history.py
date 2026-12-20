@@ -7,7 +7,7 @@ Celery workers in order to avoid blocking the main app thread. Each is queued by
 :mod:`smarter.apps.prompt.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
 
 - :func:`purge_prompt_history` deletes the prompt history (PromptHistory, PromptToolCall,
-  PromptPluginUsage, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
+  PromptPluginUsage, Feedback, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
   days. Celery Beat runs it daily.
 """
 
@@ -21,6 +21,7 @@ from django.utils import timezone
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.prompt.const import TASK_NAME_PREFIX
 from smarter.apps.prompt.models import (
+    Feedback,
     Prompt,
     PromptHistory,
     PromptPluginUsage,
@@ -103,7 +104,17 @@ def aggregate_prompt_history():
     max_retries=smarter_settings.app_llmclient_tasks_celery_max_retries,
     queue=smarter_settings.app_llmclient_tasks_celery_task_queue,
 )
-def create_prompt_tool_call_history(prompt_id, plugin_meta_id, function_name, function_args, request, response):
+def create_prompt_tool_call_history(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    prompt_id,
+    plugin_meta_id,
+    function_name,
+    function_args,
+    request,
+    response,
+    message_id="",
+    resource_locator="",
+    output="",
+):
     """
     Celery task: save a PromptToolCall row for a tool call made during a prompt.
 
@@ -112,7 +123,10 @@ def create_prompt_tool_call_history(prompt_id, plugin_meta_id, function_name, fu
     :param function_name: The called function's name.
     :param function_args: The function's arguments.
     :param request: The tool call's request.
-    :param response: The tool's response.
+    :param response: The LLM's response, which made the tool call.
+    :param message_id: The id of the LLM's message that made the call.
+    :param resource_locator: The record locator of the resource that answered it, e.g. a plugin or an MCPClient.
+    :param output: What the tool returned.
     :raises SmarterValueError: when the Prompt, or a given PluginMeta, does not exist.
     """
     logger.debug("called")
@@ -137,6 +151,9 @@ def create_prompt_tool_call_history(prompt_id, plugin_meta_id, function_name, fu
         function_args=function_args,
         request=request,
         response=response,
+        message_id=message_id,
+        resource_locator=resource_locator,
+        output=output,
     )
 
 
@@ -214,8 +231,8 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     """
     Delete the prompt history older than ``days``.
 
-    Celery Beat runs it daily. It deletes the PromptHistory, PromptToolCall and
-    PromptPluginUsage rows older than ``days``, then the Prompts (the chat sessions) that
+    Celery Beat runs it daily. It deletes the PromptHistory, PromptToolCall,
+    PromptPluginUsage and Feedback rows older than ``days``, then the Prompts (the chat sessions) that
     are older than ``days`` and have none of these rows left. A session that is still in use
     is kept, with its recent rows. A Prompt is deleted with :meth:`Prompt.delete`, which
     clears its cached lookup, and its OrchestrationSteps are deleted with it.
@@ -230,7 +247,7 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     cutoff = timezone.now() - datetime.timedelta(days=days)
 
     deleted: dict[str, int] = {}
-    for model in (PromptHistory, PromptToolCall, PromptPluginUsage):
+    for model in (PromptHistory, PromptToolCall, PromptPluginUsage, Feedback):
         expired_rows = model.objects.filter(created_at__lt=cutoff)
         deleted[model.__name__] = delete_in_batches(expired_rows)
 
@@ -239,6 +256,7 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
         prompthistory__isnull=True,
         prompttoolcall__isnull=True,
         promptpluginusage__isnull=True,
+        feedback__isnull=True,
     )
     deleted_prompts = 0
     for prompt in idle_prompts.iterator():

@@ -42,6 +42,7 @@ from smarter.apps.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
+    calling_message_id,
     tool_result_message,
 )
 from smarter.common.conf import smarter_settings
@@ -75,8 +76,14 @@ class ToolCallsMixin(PromptCacheMixin):
     The class that uses this mixin defines it.
     """
 
-    def handle_tool_called(
-        self, function_name: str, function_args: str, extra_resource_locators: Optional[list[str]] = None
+    def handle_tool_called(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        function_name: str,
+        function_args: str,
+        extra_resource_locators: Optional[list[str]] = None,
+        tool_call_id: str = "",
+        plugin: Optional[PluginBase] = None,
+        output: str = "",
     ) -> None:
         """
         Handle a tool call by a function, an MCP server or an extension.
@@ -90,6 +97,12 @@ class ToolCallsMixin(PromptCacheMixin):
         :param extra_resource_locators: The record locators of any other resources that the tool
             call used, e.g. an MCPClient, to include in the charge.
         :type extra_resource_locators: Optional[list[str]]
+        :param tool_call_id: The id of the tool call, by which the LLM's message that made it is found.
+        :type tool_call_id: str
+        :param plugin: The plugin that the call used, if any.
+        :type plugin: Optional[PluginBase]
+        :param output: What the tool returned, as the LLM receives it.
+        :type output: str
 
         :returns: None
         :rtype: None
@@ -112,8 +125,21 @@ class ToolCallsMixin(PromptCacheMixin):
         resource_locators = list(extra_resource_locators or [])
         if resource_locators:
             self._create_charge_by_type(resource_locators, ChargeTypes.TOOL.value, charge_user=False)
+        # the record says which resource answered the call, and which of the LLM's messages made it, so that a
+        # person's feedback on the answer can be traced to the tools and the arguments that it came from.
+        answered_by = ""
+        if plugin is not None:
+            answered_by = str(plugin.plugin_meta.record_locator)  # type: ignore[union-attr]
+        elif resource_locators:
+            answered_by = resource_locators[0]
         self.db_create_chat_tool_call_record(
-            function_name=function_name, function_args=function_args, request=request, response=response
+            function_name=function_name,
+            function_args=function_args,
+            request=request,
+            response=response,
+            message_id=calling_message_id(self.messages or [], tool_call_id),
+            resource_locator=answered_by,
+            output=output,
         )
 
     def handle_plugin_called(self, plugin: PluginBase) -> None:
@@ -276,6 +302,9 @@ class ToolCallsMixin(PromptCacheMixin):
             function_name=function_name,
             function_args=function_args,
             extra_resource_locators=extra_resource_locators,
+            tool_call_id=tool_call.id,
+            plugin=plugin,
+            output=function_response,
         )
         llm_tool_responded.send(
             sender=self.process_tool_call,

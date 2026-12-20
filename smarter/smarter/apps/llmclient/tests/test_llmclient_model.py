@@ -44,6 +44,21 @@ class TestLLMClientModel(TestAccountMixin):
     def test_is_billable_resource(self):
         self.assertTrue(self.llmclient.is_billable_resource)
 
+    def test_save_invalidates_cache(self):
+        """The cached lookups, by id, by owner and by account, find the LLMClient as it was last saved."""
+        lookups = (
+            {"pk": self.llmclient.pk},
+            {"name": self.llmclient.name, "user_profile": self.user_profile},
+            {"name": self.llmclient.name, "account": self.account},
+        )
+        for lookup in lookups:
+            self.assertNotEqual(LLMClient.get_cached_object(**lookup).app_name, "Changed")
+        self.llmclient.app_name = "Changed"
+        self.llmclient.save()
+        for lookup in lookups:
+            with self.subTest(lookup=list(lookup)):
+                self.assertEqual(LLMClient.get_cached_object(**lookup).app_name, "Changed")
+
     def test_base_api_domain_in_aws(self):
         """
         The base api domain is the environment's api domain as it exists in DNS.
@@ -53,7 +68,7 @@ class TestLLMClientModel(TestAccountMixin):
         LLMClient's A record use the same zone.
         """
         settings = MagicMock(environment_api_dns_domain="alpha.api.example.com")
-        with patch("smarter.apps.llmclient.models.llmclient.smarter_settings", settings):
+        with patch("smarter.apps.llmclient.models.llmclient.hosts.smarter_settings", settings):
             self.assertEqual(self.llmclient.base_api_domain, "alpha.api.example.com")
 
     def test_default_url_is_on_the_platforms_api_domain(self):
@@ -79,7 +94,10 @@ class TestLLMClientModel(TestAccountMixin):
             environment_api_domain="alpha.api.example.com",
             environment_api_dns_domain="alpha.api.example.com",
         )
-        with patch("smarter.apps.llmclient.models.llmclient.smarter_settings", settings):
+        with (
+            patch("smarter.apps.llmclient.models.llmclient.hosts.smarter_settings", settings),
+            patch("smarter.apps.llmclient.models.llmclient.urls.smarter_settings", settings),
+        ):
             self.assertEqual(self.llmclient.default_url_host, self.llmclient.default_host)
             self.assertEqual(urlparse(self.llmclient.default_url).netloc, self.llmclient.default_host)
             self.assertTrue(self.llmclient.default_url.startswith("https://"))

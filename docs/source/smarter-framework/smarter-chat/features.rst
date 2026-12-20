@@ -31,6 +31,15 @@ has an attach button, which sends the text of a ``.py``, ``.txt``, ``.md``, ``.j
 ``.yml`` or ``.csv`` file as a message.
 
 
+Likes and Dislikes
+------------------
+
+If the LLMClient takes feedback (``spec.config.feedback`` in its manifest), each of the LLM's answers can be liked or
+disliked: with the two buttons beneath it, or by dragging it to the right or to the left with a finger. The pressed
+button shows the vote, and pressing it again withdraws it. Votes are saved at once, and restored with the conversation.
+The welcome message and the example prompts, which the LLM didn't write, take no votes.
+
+
 Prompt Progress
 ---------------
 

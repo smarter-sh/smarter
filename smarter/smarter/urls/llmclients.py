@@ -15,6 +15,8 @@ Endpoints
      - Named llmclient configuration view
    * - /prompt/
      - Default llmclient API view
+   * - /feedback/
+     - A person's like or dislike of one of the LLM's messages
    * - /jsi18n/
      - The message catalog of the page that a browser sees at the endpoints, in the browser's language
 
@@ -35,7 +37,7 @@ from django.views.i18n import JavaScriptCatalog
 
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
 from smarter.apps.llmclient.views.endpoints import browser_friendly
-from smarter.apps.prompt.views.detailviews import PromptConfigView
+from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.http import error_handlers
 from smarter.lib.manifest.sam_apps import get_sam_app
@@ -64,6 +66,7 @@ if llmclients_enabled:
         path("", config_view, name="console_home"),
         path("config/", config_view, name="llmclient_named_config"),
         path("prompt/", browser_friendly(DefaultLLMClientApiView.as_view()), name="llmclient_named_chat"),
+        path("feedback/", browser_friendly(PromptFeedbackView.as_view()), name="llmclient_named_feedback"),
     ]
 else:
     # a disabled llmclient app serves no LLMClients. See smarter.lib.manifest.sam_apps. The error pages

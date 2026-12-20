@@ -6,7 +6,13 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import httpx
 import openai
-from openai.types.chat import ChatCompletion
+from openai.types.chat import (
+    ChatCompletion,
+    ChatCompletionMessageFunctionToolCallParam,
+)
+from openai.types.chat.chat_completion_message_function_tool_call_param import (
+    Function as FunctionParam,
+)
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCall,
     Function,
@@ -31,7 +37,9 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
+    identified,
     marked,
+    message_id_of,
     note_message,
     role_of,
 )
@@ -360,6 +368,32 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
             self.client.handle_tool_called("plugin_tool", "{}")
             insert_charge.assert_not_called()
         self.assertEqual(insert_tool_call.call_count, 2)
+
+    def test_a_tool_call_record_says_where_it_came_from(self):
+        """The record names the resource that answered, the LLM's message that made the call, and the tool's output."""
+        self.client.first_iteration = defaultdict(lambda: None)
+        plugin = MagicMock()
+        plugin.plugin_meta.record_locator = "pluginmeta-test"
+        call = ChatCompletionMessageFunctionToolCallParam(
+            id="call_1", type="function", function=FunctionParam(name="f", arguments="{}")
+        )
+        calling = identified(assistant_message(None, tool_calls=[call]))
+        with (
+            patch.object(tool_calls, "chat_tool_called"),
+            patch.object(OpenAICompatibleHarness, "prompt", new_callable=PropertyMock, return_value=MagicMock()),
+            patch.object(OpenAICompatibleHarness, "db_create_chat_tool_call_record") as record,
+            patch.object(OpenAICompatibleHarness, "_create_charge_by_type"),
+            patch.object(self.client, "_messages", [calling]),
+        ):
+            self.client.handle_tool_called("f", "{}", ["mcpclient-test"], tool_call_id="call_1", output="sunny")
+            from_mcp = record.call_args.kwargs
+            self.client.handle_tool_called("f", "{}", tool_call_id="call_2", plugin=plugin)
+            from_plugin = record.call_args.kwargs
+        self.assertEqual(from_mcp["resource_locator"], "mcpclient-test")
+        self.assertEqual(from_mcp["message_id"], message_id_of(calling))
+        self.assertEqual(from_mcp["output"], "sunny")
+        self.assertEqual(from_plugin["resource_locator"], "pluginmeta-test")
+        self.assertEqual(from_plugin["message_id"], "")
 
     def test_tool_display_name_of_unknown_tools(self):
         """Unknown functions, and plugins that can't be found, keep their function names."""

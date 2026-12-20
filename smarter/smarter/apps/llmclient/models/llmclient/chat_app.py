@@ -1,0 +1,80 @@
+"""The look and behavior of an LLMClient's chat: what Smarter Chat displays, and which web pages may embed it."""
+
+from django.db import models
+
+from smarter.apps.account.models import MetaDataWithOwnershipModel
+from smarter.lib import json
+
+
+class LLMClientChatApp(MetaDataWithOwnershipModel):
+    """The LLMClient's texts, styles and file attachments, how it takes feedback, and the origins of the pages that embed it."""
+
+    # pylint: disable=C0115
+    class Meta:
+        abstract = True
+
+    #: The LLMClient UI configuration fields. Appears in the title bar of the Smarter React LLMClient component.
+    #: Example: "Stackademy Support Bot"
+    app_name = models.CharField(default="llmclient", max_length=255, blank=True, null=True)
+
+    #: The LLMClient UI configuration fields. Appears in the text input area placeholder.
+    #: Example: "Stan"
+    app_assistant = models.CharField(default="Smarter", max_length=255, blank=True, null=True)
+
+    #: The LLMClient UI configuration fields. Appears in the welcome message area of the Smarter React LLMClient component.
+    #: Example: "Welcome to Stackademy!"
+    app_welcome_message = models.CharField(default="Welcome to the llmclient!", max_length=255, blank=True, null=True)
+
+    #: The LLMClient UI configuration fields. Example prompts shown to the user in the Smarter React LLMClient component.
+    #: Example: ["What AI courses do you offer?", "Is your program free?"]
+    app_example_prompts = models.JSONField(
+        default=list,
+        blank=True,
+        null=True,
+        encoder=json.SmarterJSONEncoder,
+    )
+
+    #: The LLMClient UI configuration fields. Placeholder text in the prompt input area.
+    #: Example: "Ask me anything about Stackademy..."
+    app_placeholder = models.CharField(default="Type something here...", max_length=255, blank=True, null=True)
+
+    #: The LLMClient UI configuration fields. URL to the app information button in the top-right
+    #: of the Smarter React LLMClient component.
+    #: Example: "https://smarter.sh"
+    app_info_url = models.URLField(default="https://smarter.sh", blank=True, null=True)
+
+    #: The LLMClient UI configuration fields. Enables or disables file attachment feature in the Smarter React LLMClient component.
+    #: Example: True
+    app_file_attachment = models.BooleanField(default=False, blank=True, null=True)
+
+    #: The look of the LLMClient's chat: its manifest's ``spec.config.styles``, validated by
+    #: :class:`~smarter.apps.llmclient.manifest.models.llmclient.styles.SAMLLMClientSpecConfigStyles`,
+    #: with its camelCase keys, and without the settings that the manifest leaves out.
+    #: Example: {"appLogoUrl": "https://cdn.smarter.sh/images/logo/smarter-crop.png",
+    #: "conversationHeader": {"backgroundColor": "#1b1f3b"}}
+    styles = models.JSONField(
+        default=dict,
+        blank=True,
+        null=True,
+        encoder=json.SmarterJSONEncoder,
+    )
+
+    #: The origins of the web pages that may call the LLMClient from a browser, with the @smarter.sh/ui-chat
+    #: React component, in addition to those that the platform's CORS settings allow. See
+    #: :mod:`smarter.apps.llmclient.cors`.
+    #: Example: ["https://www.example.com"]
+    allowed_origins = models.JSONField(
+        default=list,
+        blank=True,
+        encoder=json.SmarterJSONEncoder,
+    )
+
+    #: Whether the chat shows a like and a dislike button beneath each of the LLM's messages. See
+    #: :class:`~smarter.apps.prompt.models.Feedback`.
+    feedback_buttons = models.BooleanField(default=False)
+
+    #: Whether a person can drag one of the LLM's messages to the right to like it, or to the left to dislike it.
+    feedback_swipe = models.BooleanField(default=False)
+
+
+__all__ = ["LLMClientChatApp"]

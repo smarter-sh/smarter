@@ -55,7 +55,7 @@ class TestPromptQueue(TestPromptQueuedTasksMixin, QueueConventionTests):
         with run_on_commit_now():
             queue.queue_create_prompt_tool_call_history(7, 3, "search", "{}", {"q": 1}, {"r": 2})
         self.prompt_tasks["create_prompt_tool_call_history"].delay.assert_called_once_with(
-            7, 3, "search", "{}", {"q": 1}, {"r": 2}
+            7, 3, "search", "{}", {"q": 1}, {"r": 2}, message_id="", resource_locator="", output=""
         )
 
     def test_plugin_usage(self):

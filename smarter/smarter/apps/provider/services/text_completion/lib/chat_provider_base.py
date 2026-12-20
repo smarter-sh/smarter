@@ -41,6 +41,7 @@ from .mixins import ChatDbMixin
 from .thread import (
     SmarterThreadMessage,
     content_of,
+    identified,
     marked,
     note_message,
     role_of,
@@ -788,13 +789,16 @@ class SmarterChatProviderBase(ChatDbMixin):
         """
         Append a message to the thread, marked as added by the current prompt.
 
+        The LLM's messages get an id, which a person's like or dislike of one names.
+
         :param message: The message: an OpenAI message, e.g. a tool's result, or a note or error of Smarter's own.
         :type message: SmarterThreadMessage
         :returns: None
         :rtype: None
         """
         if isinstance(self.messages, list):
-            self.messages.append(marked(message, True))
+            new_message = identified(message)
+            self.messages.append(marked(new_message, True))
 
     def append_note(self, content: str) -> None:
         """

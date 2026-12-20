@@ -6,6 +6,7 @@
           "content": "content",
           "name": "name",
           "role": "role",
+          "smarter_message_id": "smarter_message_id",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
             {
@@ -62,6 +63,7 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_message_id": "smarter_message_id",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -73,6 +75,14 @@
                 "type": "function"
               }
             ]
+          }
+        ],
+        "feedback": [
+          {
+            "smarter_feedback": {
+              "smarter_message_id": "smarter_message_id",
+              "vote": "like"
+            }
           }
         ],
         "llmclient_request_history": [
@@ -91,6 +101,7 @@
                   "content": "content",
                   "name": "name",
                   "role": "role",
+                  "smarter_message_id": "smarter_message_id",
                   "tool_call_id": "tool_call_id",
                   "tool_calls": [
                     {
@@ -119,6 +130,7 @@
                 "content": "content",
                 "name": "name",
                 "role": "role",
+                "smarter_message_id": "smarter_message_id",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
                   {
@@ -154,9 +166,12 @@
             "function_args": "function_args",
             "function_name": "function_name",
             "id": 0,
+            "message_id": "",
+            "output": "",
             "plugin": 0,
             "prompt": 0,
             "request": "value",
+            "resource_locator": "",
             "response": "value",
             "updated_at": "2026-01-01T00:00:00Z"
           }
@@ -175,6 +190,10 @@
         "default_model": "default_model",
         "default_system_role": "default_system_role",
         "deployed": false,
+        "feedback": {
+          "buttons": false,
+          "swipe": false
+        },
         "id": 0,
         "name": "name",
         "provider": "provider",
@@ -327,6 +346,10 @@
         "default_model": "default_model",
         "default_system_role": "default_system_role",
         "deployed": false,
+        "feedback": {
+          "buttons": false,
+          "swipe": false
+        },
         "id": 0,
         "name": "name",
         "provider": "provider",
@@ -444,6 +467,7 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_message_id": "smarter_message_id",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -473,6 +497,7 @@
                   "content": "content",
                   "name": "name",
                   "role": "role",
+                  "smarter_message_id": "smarter_message_id",
                   "tool_call_id": "tool_call_id",
                   "tool_calls": [
                     {
@@ -492,6 +517,14 @@
             "updated_at": "2026-01-01T00:00:00Z"
           }
         ],
+        "feedback": [
+          {
+            "smarter_feedback": {
+              "smarter_message_id": "smarter_message_id",
+              "vote": "like"
+            }
+          }
+        ],
         "plugin_selector_history": [
           {
             "created_at": "2026-01-01T00:00:00Z",
@@ -501,6 +534,7 @@
                 "content": "content",
                 "name": "name",
                 "role": "role",
+                "smarter_message_id": "smarter_message_id",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
                   {
@@ -536,9 +570,12 @@
             "function_args": "function_args",
             "function_name": "function_name",
             "id": 0,
+            "message_id": "",
+            "output": "",
             "plugin": 0,
             "prompt": 0,
             "request": "value",
+            "resource_locator": "",
             "response": "value",
             "updated_at": "2026-01-01T00:00:00Z"
           }
@@ -619,6 +656,7 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_message_id": "smarter_message_id",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -641,10 +679,31 @@
       }
     }
   },
+  "PromptChatApiFeedbackRequest": {
+    "session_key": "session_key",
+    "smarter_feedback": {
+      "smarter_message_id": "smarter_message_id",
+      "vote": "like"
+    }
+  },
+  "PromptChatApiFeedbackResponse": {
+    "api": "api",
+    "data": {
+      "smarter_feedback": {
+        "smarter_message_id": "smarter_message_id",
+        "vote": "like"
+      }
+    },
+    "metadata": {
+      "command": "command",
+      "thing": "thing"
+    }
+  },
   "PromptChatApiMessage": {
     "content": "content",
     "name": "name",
     "role": "role",
+    "smarter_message_id": "smarter_message_id",
     "tool_call_id": "tool_call_id",
     "tool_calls": [
       {
@@ -674,6 +733,7 @@
                 "content": "content",
                 "name": "name",
                 "role": "role",
+                "smarter_message_id": "smarter_message_id",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
                   {
@@ -722,6 +782,7 @@
             "content": "content",
             "name": "name",
             "role": "role",
+            "smarter_message_id": "smarter_message_id",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -765,6 +826,7 @@
         "content": "content",
         "name": "name",
         "role": "role",
+        "smarter_message_id": "smarter_message_id",
         "tool_call_id": "tool_call_id",
         "tool_calls": [
           {
@@ -792,6 +854,7 @@
               "content": "content",
               "name": "name",
               "role": "role",
+              "smarter_message_id": "smarter_message_id",
               "tool_call_id": "tool_call_id",
               "tool_calls": [
                 {
@@ -840,6 +903,7 @@
           "content": "content",
           "name": "name",
           "role": "role",
+          "smarter_message_id": "smarter_message_id",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
             {
@@ -895,6 +959,7 @@
           "content": "content",
           "name": "name",
           "role": "role",
+          "smarter_message_id": "smarter_message_id",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
             {

@@ -242,6 +242,34 @@ every setting, with a crash course in colors, sizes, fonts and images, and a cas
 
    llmclient/styles
 
+Likes and Dislikes
+------------------
+
+People tell you which answers work, if you ask them while the answer is in front of them. With
+``spec.config.feedback``, the chat does:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      feedback:
+        buttons: true
+        swipe: true
+
+``buttons`` puts a like and a dislike button beneath each answer. ``swipe`` lets people drag an answer with a finger,
+to the right to like it and to the left to dislike it. A mouse's drag selects text, so on a computer ``swipe`` shows
+the buttons instead. Both are off by default.
+
+A person can change or withdraw a vote, and the chat shows it again when they return. Smarter keeps each vote with the
+chat session that it belongs to, for as long as it keeps the session's history
+(:py:attr:`smarter_settings.prompt_history_max_age <smarter.common.conf.settings.llm.LLMSettings.prompt_history_max_age>`).
+It also records which of the LLM's messages called each tool, with the tool's arguments and its output, so a vote can be
+traced to the plugin, MCPClient, Extension or Vectorsearch that the answer came from. The
+:doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` has every vote, withdrawn ones included.
+
+An application with a chat of its own can send votes too. See
+:doc:`The Chat API Contract </smarter-framework/smarter-chat/api-contract>`.
+
 Recognizing Your Application's Users
 ------------------------------------
 

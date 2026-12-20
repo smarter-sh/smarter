@@ -24,6 +24,8 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiConfigRequest,
     PromptChatApiConfigResponse,
     PromptChatApiErrorResponse,
+    PromptChatApiFeedbackRequest,
+    PromptChatApiFeedbackResponse,
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
     PromptChatApiPromptRequest,
@@ -186,9 +188,31 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
             ),
         },
     )
+    feedback = OpenApiOperation(
+        operationId=family.operation_id("feedback"),
+        summary="Like or dislike one of the LLM's messages",
+        description="Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. "
+        "The message is one of the chat session's, whose smarter_message_id the prompt's response and the "
+        f"configuration return. The {family.resource}'s manifest turns feedback on, in spec.config.feedback. "
+        "Otherwise the response is a 403. Nothing is sent to the LLM.",
+        tags=[TAG_CHAT],
+        parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
+        requestBody=OpenApiRequestBody(
+            required=True,
+            content={"application/json": OpenApiMediaType(schema_=ref(PromptChatApiFeedbackRequest.__name__))},
+        ),
+        responses={
+            "200": json_response("The vote, as it was saved.", PromptChatApiFeedbackResponse.__name__),
+            "default": json_response(
+                "An error, e.g. 404 for a chat session or a message that does not exist, or is somebody else's.",
+                PromptChatApiErrorResponse.__name__,
+            ),
+        },
+    )
     return {
         family.path("{id}/config/"): OpenApiPathItem(post=config),
         family.path("{id}/prompt/"): OpenApiPathItem(post=prompt),
+        family.path("{id}/feedback/"): OpenApiPathItem(post=feedback),
         family.path("{id}/provider-request/"): OpenApiPathItem(post=provider_request),
     }
 

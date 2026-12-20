@@ -21,6 +21,9 @@ from smarter.apps.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
+from smarter.apps.llmclient.manifest.models.llmclient.feedback import (
+    SAMLLMClientSpecConfigFeedback,
+)
 from smarter.apps.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
 )
@@ -437,6 +440,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             **metadata,
             **config_dump,
             **self.authentication_to_django_orm(),
+            **self.feedback_to_django_orm(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -520,6 +524,34 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             issuer=llmclient.authentication_issuer or None,
             audience=llmclient.authentication_audience or None,
         )
+
+    def feedback_to_django_orm(self) -> SmarterDictType:
+        """
+        Return the LLMClient's fields for the manifest's ``spec.config.feedback``.
+
+        A manifest without it turns feedback off.
+
+        :returns: The fields, by name.
+        """
+        feedback = self.manifest.spec.config.feedback if self.manifest else None
+        if feedback is None:
+            feedback = SAMLLMClientSpecConfigFeedback()
+        return {
+            "feedback_buttons": feedback.buttons,
+            "feedback_swipe": feedback.swipe,
+        }
+
+    @staticmethod
+    def feedback_to_manifest(llmclient: LLMClient) -> Optional[SAMLLMClientSpecConfigFeedback]:
+        """
+        Return the manifest's ``spec.config.feedback`` for an LLMClient.
+
+        :param llmclient: The LLMClient.
+        :returns: The settings, or None if the chat doesn't ask for feedback.
+        """
+        if not llmclient.feedback_buttons and not llmclient.feedback_swipe:
+            return None
+        return SAMLLMClientSpecConfigFeedback(buttons=llmclient.feedback_buttons, swipe=llmclient.feedback_swipe)
 
     # the return value is a Pydantic model_dump(), whose keys are already camelCase. It is
     # not passed through @camel_case(), which would also convert the names in lists, e.g.
@@ -619,6 +651,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             prompt=SAMLLMClientSpecConfigPrompt(**llmclient_dict),
             styles=SAMLLMClientSpecConfigStyles(**styles) if styles else None,
             authentication=self.authentication_to_manifest(self.llmclient),
+            feedback=self.feedback_to_manifest(self.llmclient),
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]
@@ -916,7 +949,8 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             typingIndicator=None,
         )
         authentication = SAMLLMClientSpecConfigAuthentication(mode="anonymous")
-        config = SAMLLMClientSpecConfig(prompt=prompt, styles=styles, authentication=authentication)
+        feedback = SAMLLMClientSpecConfigFeedback(buttons=True, swipe=False)
+        config = SAMLLMClientSpecConfig(prompt=prompt, styles=styles, authentication=authentication, feedback=feedback)
 
         spec = SAMLLMClientSpec(
             config=config,

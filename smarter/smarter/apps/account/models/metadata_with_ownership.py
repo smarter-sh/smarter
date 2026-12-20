@@ -999,6 +999,22 @@ class MetaDataWithOwnershipModel(MetaDataModel):
 
         return super().get_cached_objects(invalidate=invalidate, **kwargs)  # type: ignore[return-value]
 
+    @classmethod
+    def has_concrete_parent(cls) -> bool:
+        """
+        Whether the model extends another model that has a table, e.g. a proxy model, or ``SqlConnection``.
+
+        Abstract parents don't count: they only hold parts of the model, as ``LLMClient``'s do.
+
+        :returns: True if one of the model's parents isn't abstract.
+        """
+        # cls.__mro__ lists the class itself, then every class that it extends. [1:] skips the class itself.
+        for parent in cls.__mro__[1:]:
+            options = getattr(parent, "_meta", None)
+            if options is not None and not options.abstract:
+                return True
+        return False
+
     def save(self, *args, **kwargs):
         """
         Override save method to invalidate cache for this instance upon saving.
@@ -1018,7 +1034,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         if is_new and self.sharing == "":
             self.sharing = self.default_sharing(self.user_profile)
         super().save(*args, **kwargs)
-        if not is_new and type(self).__bases__[0] == MetaDataWithOwnershipModel:
+        if not is_new and not self.has_concrete_parent():
             self.__class__.get_cached_object(pk=self.pk, class_name=self.__class__.__name__, invalidate=True)
             try:
                 self.__class__.get_cached_object(

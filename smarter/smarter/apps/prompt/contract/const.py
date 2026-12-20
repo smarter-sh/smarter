@@ -77,6 +77,7 @@ PUBLIC_LLMCLIENT_FIELDS = (
     "app_file_attachment",
     "total_tools",
     "styles",
+    "feedback",
     "url_llmclient",
 )
 """

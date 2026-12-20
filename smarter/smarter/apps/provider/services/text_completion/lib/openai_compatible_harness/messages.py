@@ -64,7 +64,7 @@ def provider_messages(messages: Sequence[SmarterThreadMessage]) -> list[ChatComp
 
     - only the messages whose role is one of the OpenAI protocol's are kept, so the ``smarter``
       and ``smarter_error`` messages are left out.
-    - the ``smarter_is_new`` field is removed.
+    - the ``smarter_is_new`` and ``smarter_message_id`` fields are removed.
     - :data:`MARKDOWN_SYSTEM_PROMPT` is added to the system prompt.
     - the oldest turns are left out of a long conversation (:data:`MAX_HISTORY_CHARACTERS`).
     - every tool call is paired with its reply.

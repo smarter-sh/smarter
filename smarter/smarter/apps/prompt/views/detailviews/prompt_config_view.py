@@ -13,7 +13,7 @@ from django.http import (
 from pydantic import ValidationError
 
 from smarter.apps.account.models import get_resolved_user
-from smarter.apps.llmclient.end_users import authenticate_end_user
+from smarter.apps.llmclient.end_users import EndUser, authenticate_end_user
 from smarter.apps.llmclient.models import (
     LLMClient,
     LLMClientExtensions,
@@ -46,6 +46,8 @@ from smarter.apps.prompt.contract.const import (
 from smarter.apps.prompt.contract.models import (
     PromptChatApiConfig,
     PromptChatApiExtensionList,
+    PromptChatApiFeedback,
+    PromptChatApiFeedbackSettings,
     PromptChatApiHistory,
     PromptChatApiListMetaData,
     PromptChatApiLLMClient,
@@ -57,9 +59,10 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiPluginSelection,
     PromptChatApiPromptPluginUsage,
     PromptChatApiPromptToolCall,
+    PromptChatApiSmarterFeedback,
 )
 from smarter.apps.prompt.journal import chat_history_source
-from smarter.apps.prompt.models import PromptHistory
+from smarter.apps.prompt.models import Feedback, PromptHistory
 from smarter.apps.prompt.signals import prompt_config_invoked
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
@@ -428,6 +431,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
         llmclient = self.to_snake_case(llmclient_serializer.data) if llmclient_serializer else {}
         llmclient["url_llmclient"] = self.prompt_url(llmclient.get("url_llmclient"))
+        llmclient["feedback"] = self.feedback_settings()
 
         return PromptChatApiConfig(
             contract=CHAT_CONTRACT_V2,
@@ -451,11 +455,41 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             ),
         )
 
+    def feedback_settings(self) -> PromptChatApiFeedbackSettings:
+        """
+        Whether, and how, the chat asks people if they like the LLM's messages.
+
+        :returns: The LLMClient's ``spec.config.feedback``.
+        """
+        if self.llmclient is None:
+            return PromptChatApiFeedbackSettings(buttons=False, swipe=False)
+        return PromptChatApiFeedbackSettings(
+            buttons=self.llmclient.feedback_buttons, swipe=self.llmclient.feedback_swipe
+        )
+
+    def chat_feedback(self) -> list[PromptChatApiSmarterFeedback]:
+        """
+        The person's likes and dislikes of the session's messages, which the chat displays.
+
+        :returns: The votes, or none, without a query, if the LLMClient takes no feedback.
+        """
+        settings = self.feedback_settings()
+        prompt = self.session.prompt if self.session is not None else None
+        if prompt is None or not (settings.buttons or settings.swipe):
+            return []
+        votes = []
+        for row in Feedback.objects.filter(prompt=prompt).order_by("id"):
+            feedback = PromptChatApiFeedback(smarter_message_id=row.message_id, vote=row.vote)  # type: ignore[arg-type]
+            vote = PromptChatApiSmarterFeedback(smarter_feedback=feedback)
+            votes.append(vote)
+        return votes
+
     def chat_history(self) -> PromptChatApiHistory:
         """
         The chat session's history, from its rows.
 
         - ``chat_history``, the session's messages, which restore the chat thread, always.
+        - ``feedback``, the person's likes and dislikes of them, always.
         - ``prompt_tool_call_history``, the session's tool calls, if :attr:`verbose`.
         - ``prompt_plugin_usage_history``, ``plugin_selector_history`` and ``llmclient_request_history``
           for the cli only (:attr:`include_diagnostics`). Smarter Chat doesn't display them, and the
@@ -475,6 +509,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         messages = row.prompt_history if row is not None else []
         history = PromptChatApiHistory(
             chat_history=messages or [],  # type: ignore[arg-type]
+            feedback=self.chat_feedback(),
         )
         if self.verbose:
             history.prompt_tool_call_history = [
@@ -617,13 +652,13 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         finally:
             session_key_context.reset(scope)
 
-    def start_session(self, request: HttpRequest, llmclient: Optional[LLMClient]) -> SmarterPromptSession:
+    def authorize(self, request: HttpRequest, llmclient: Optional[LLMClient]) -> Optional[EndUser]:
         """
-        Start, or continue, the chat session of the request's user.
+        Check that the request's user may chat with the LLMClient, and find out who they are.
 
         :param request: The incoming HTTP request.
         :param llmclient: The LLMClient, or None if the request's url names none.
-        :returns: The session.
+        :returns: The user of the application that embeds the chat, or None for an anonymous session.
         :raises PromptChatApiError: If the user may not chat with the LLMClient: the error response to return.
         """
         if llmclient is None:
@@ -636,6 +671,18 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             # a host that isn't a workbench or platform api url serves deployed LLMClients only.
             raise PromptChatApiNotFoundError("LLMClient not found.")
         end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
+        return end_user
+
+    def start_session(self, request: HttpRequest, llmclient: Optional[LLMClient]) -> SmarterPromptSession:
+        """
+        Start, or continue, the chat session of the request's user.
+
+        :param request: The incoming HTTP request.
+        :param llmclient: The LLMClient, or None if the request's url names none.
+        :returns: The session.
+        :raises PromptChatApiError: If the user may not chat with the LLMClient: the error response to return.
+        """
+        end_user = self.authorize(request, llmclient)
         session_key = self.session_key
         if self.new_session_requested:
             # whatever session the request's key, e.g. a cookie, names.

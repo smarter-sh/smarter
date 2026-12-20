@@ -8,12 +8,14 @@ from .prompt_deployment_view import (
     LLMClientDeploymentApiKeyDetachView,
     LLMClientDeploymentView,
 )
+from .prompt_feedback_view import PromptFeedbackView
 from .prompt_manifest_view import LLMClientDetailView, LLMClientManifestEditorView
 from .prompt_sandbox_view import PromptSandboxView
 from .prompt_workbench_view import PromptWorkbenchView, SmarterPromptSession
 
 __all__ = [
     "PromptConfigView",
+    "PromptFeedbackView",
     "PromptWorkbenchView",
     "LLMClientArchitectureView",
     "LLMClientDetailView",

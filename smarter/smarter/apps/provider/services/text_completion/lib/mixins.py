@@ -512,6 +512,12 @@ class ChatDbMixin(AccountMixin):
             The request payload (default: None).
         response : dict or str, optional
             The response payload (default: None).
+        message_id : str, optional
+            The id of the LLM's message that made the call (default: empty).
+        resource_locator : str, optional
+            The record locator of the resource that answered the call (default: empty).
+        output : str, optional
+            What the tool returned (default: empty).
 
         Example
         -------
@@ -534,7 +540,17 @@ class ChatDbMixin(AccountMixin):
         function_args = kwargs.get("function_args", None)
         request = kwargs.get("request", None)
         response = kwargs.get("response", None)
-        queue_create_prompt_tool_call_history(prompt_id, plugin_id, function_name, function_args, request, response)
+        queue_create_prompt_tool_call_history(
+            prompt_id,
+            plugin_id,
+            function_name,
+            function_args,
+            request,
+            response,
+            message_id=kwargs.get("message_id", ""),
+            resource_locator=kwargs.get("resource_locator", ""),
+            output=kwargs.get("output", ""),
+        )
 
     def db_create_chat_plugin_usage_record(self, *args, **kwargs):
         """

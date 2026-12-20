@@ -60,7 +60,7 @@ from smarter.apps.orchestrator import urls as orchestrator_urls
 from smarter.apps.orchestrator.const import namespace as orchestrator_namespace
 from smarter.apps.prompt import urls as prompt_urls
 from smarter.apps.prompt.const import namespace as prompt_workbench_namespace
-from smarter.apps.prompt.views.detailviews import PromptConfigView
+from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
 from smarter.apps.provider import urls as provider_urls
 from smarter.apps.provider.const import namespace as provider_namespace
 from smarter.apps.proxy import urls as proxy_urls
@@ -304,6 +304,7 @@ if get_sam_app("app_llmclient_enable").is_enabled(smarter_settings):
     urlpatterns += [
         path("prompt/", browser_friendly(DefaultLLMClientApiView.as_view()), name=f"{name_prefix}_chat"),
         path("config/", browser_friendly(PromptConfigView.as_view()), name=f"{name_prefix}_config"),
+        path("feedback/", browser_friendly(PromptFeedbackView.as_view()), name=f"{name_prefix}_feedback"),
     ]
 
 # mcdaniel 2026-01-20: converting static() to list(static(...)) to fix

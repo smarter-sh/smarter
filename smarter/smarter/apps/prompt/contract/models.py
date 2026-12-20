@@ -65,6 +65,9 @@ PromptChatApiProgressEventType = Literal[
 See :class:`smarter.apps.prompt.progress.PromptProgressEvents`.
 """
 
+PromptChatApiVote = Literal["like", "dislike"]
+"""A person's vote on one of the LLM's messages: the choices of ``Feedback.vote``."""
+
 PromptChatApiPluginClass = Literal["api", "skill", "sql", "static", "websearch", "imagesearch"]
 """A plugin's class: the choices of ``PluginMeta.plugin_class``.
 
@@ -228,6 +231,10 @@ class PromptChatApiMessage(PromptChatApiModel):
     )
     tool_call_id: Optional[str] = Field(default=None, description="The tool call that a tool message answers.")
     name: Optional[str] = Field(default=None, description="The name of a tool message's function.")
+    smarter_message_id: Optional[str] = Field(
+        default=None,
+        description="The id that Smarter gave the LLM's message, which the feedback api takes. Other messages have none.",
+    )
 
 
 class PromptChatApiJournalMetadata(PromptChatApiModel):
@@ -311,6 +318,13 @@ class PromptChatApiStyles(PromptChatApiModel):
     typing_indicator: Optional[PromptChatApiStyleSection] = None
 
 
+class PromptChatApiFeedbackSettings(PromptChatApiModel):
+    """How people say whether they like one of the LLM's messages: the manifest's ``spec.config.feedback``."""
+
+    buttons: bool = Field(default=False, description="Show a like and a dislike button beneath each of them.")
+    swipe: bool = Field(default=False, description="Dragging one to the right likes it, and to the left dislikes it.")
+
+
 class PromptChatApiLLMClientBase(PromptChatApiModel):
     """The LLMClient fields of the configuration that Smarter Chat reads."""
 
@@ -333,6 +347,9 @@ class PromptChatApiLLMClientBase(PromptChatApiModel):
     )
     styles: Optional[PromptChatApiStyles] = Field(
         default=None, description="The look of the chat: the manifest's spec.config.styles, with snake_case keys."
+    )
+    feedback: Optional[PromptChatApiFeedbackSettings] = Field(
+        default=None, description="Whether, and how, the chat asks people if they like the LLM's messages."
     )
 
 
@@ -539,6 +556,15 @@ class PromptChatApiPromptToolCall(PromptChatApiOrmModel):
     plugin: Optional[int] = Field(default=None, description="PromptToolCall.plugin: the PluginMeta's id, for a plugin.")
     function_name: Optional[str] = Field(default=None, max_length=255, description="PromptToolCall.function_name.")
     function_args: Optional[str] = Field(default=None, description="PromptToolCall.function_args.")
+    message_id: str = Field(
+        default="", description="PromptToolCall.message_id: the smarter_message_id of the LLM's message that made it."
+    )
+    resource_locator: str = Field(
+        default="",
+        description="PromptToolCall.resource_locator: the record locator of the plugin, MCPClient, Extension or "
+        "Vectorsearch that answered it.",
+    )
+    output: str = Field(default="", description="PromptToolCall.output: what the tool returned.")
     request: Optional[PromptChatApiJson] = Field(default=None, description="PromptToolCall.request: the tool's input.")
     response: Optional[PromptChatApiJson] = Field(
         default=None, description="PromptToolCall.response: the tool's result."
@@ -562,6 +588,9 @@ class PromptChatApiPromptToolCall(PromptChatApiOrmModel):
             plugin=row.plugin_id,  # type: ignore[attr-defined]
             function_name=row.function_name,
             function_args=row.function_args,
+            message_id=row.message_id,
+            resource_locator=row.resource_locator,
+            output=row.output,
             request=row.request,
             response=row.response,
         )
@@ -623,6 +652,28 @@ class PromptChatApiPluginSelection(PromptChatApiOrmModel):
         )
 
 
+class PromptChatApiFeedback(PromptChatApiModel):
+    """A person's like or dislike of one of the LLM's messages: the value of a ``smarter_feedback`` key."""
+
+    smarter_message_id: str = Field(
+        ..., min_length=1, max_length=64, description="The message's id, which the message has under the same key."
+    )
+    vote: Optional[PromptChatApiVote] = Field(
+        ..., description="like or dislike, or null when the person withdraws their vote."
+    )
+
+
+class PromptChatApiSmarterFeedback(PromptChatApiModel):
+    """
+    A person's feedback, wherever the api sends or returns it.
+
+    The ``smarter_feedback`` key says what the object is, as ``smarter_plugin`` does in a tool call's meta data, so
+    that a reader needn't work it out from the other keys.
+    """
+
+    smarter_feedback: PromptChatApiFeedback
+
+
 class PromptChatApiHistoryBase(BaseModel):
     """The chat session's history.
 
@@ -633,6 +684,10 @@ class PromptChatApiHistoryBase(BaseModel):
 
     chat_history: list[PromptChatApiMessage] = Field(
         default_factory=list, description="The session's messages, which restore the chat thread."
+    )
+    feedback: list[PromptChatApiSmarterFeedback] = Field(
+        default_factory=list,
+        description="The person's likes and dislikes of the session's messages, if the LLMClient takes them.",
     )
     prompt_tool_call_history: Optional[list[PromptChatApiPromptToolCall]] = None
     prompt_plugin_usage_history: Optional[list[PromptChatApiPromptPluginUsage]] = None
@@ -783,7 +838,7 @@ class PromptChatApiConfig(PromptChatApiConfigBase):
             llmclient=PromptChatApiLLMClient(
                 **{key: llmclient[key] for key in PUBLIC_LLMCLIENT_FIELDS if key in llmclient}
             ),
-            history=PromptChatApiHistory(chat_history=self.history.chat_history),
+            history=PromptChatApiHistory(chat_history=self.history.chat_history, feedback=self.history.feedback),
             meta_data=PromptChatApiMetaData(
                 **{key: meta_data[key] for key in PUBLIC_META_DATA_FIELDS if key in meta_data}
             ),
@@ -998,6 +1053,25 @@ class PromptChatApiPromptResponseV1(PromptChatApiEnvelope):
 
 
 # ------------------------------------------------------------------------------
+# the feedback api
+# ------------------------------------------------------------------------------
+
+
+class PromptChatApiFeedbackRequest(PromptChatApiSmarterFeedback):
+    """The feedback api's request body: a person's vote on one of the LLM's messages, which replaces their last."""
+
+    session_key: Optional[str] = Field(
+        default=None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+
+
+class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
+    """The feedback api's response: the vote, as it was saved."""
+
+    data: PromptChatApiSmarterFeedback
+
+
+# ------------------------------------------------------------------------------
 # the provider request api
 # ------------------------------------------------------------------------------
 
@@ -1072,6 +1146,8 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
     PromptChatApiProviderRequestResponse,
+    PromptChatApiFeedbackRequest,
+    PromptChatApiFeedbackResponse,
 )
 """The models whose JSON Schema is exported.
 
@@ -1091,6 +1167,11 @@ __all__ = [
     "PromptChatApiConfigV1",
     "PromptChatApiErrorBody",
     "PromptChatApiErrorResponse",
+    "PromptChatApiFeedback",
+    "PromptChatApiFeedbackRequest",
+    "PromptChatApiFeedbackResponse",
+    "PromptChatApiFeedbackSettings",
+    "PromptChatApiSmarterFeedback",
     "PromptChatApiHistory",
     "PromptChatApiHistoryV1",
     "PromptChatApiMessage",

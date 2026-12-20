@@ -7,6 +7,7 @@ import smarter_types.messages
 from smarter.apps.provider.services.text_completion.lib import thread
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message, user_message
 
 
 class TestThreadTypes(TestCase):
@@ -45,3 +46,21 @@ class TestNoteMessage(TestCase):
         """An OpenAI role is not one of Smarter's own, so it is refused."""
         with self.assertRaises(SmarterValueError):
             thread.note_message("hi", role=OpenAIMessageKeys.USER_MESSAGE_KEY)
+
+
+class TestMessageIds(TestCase):
+    """Test the ids of the LLM's messages, which a person's feedback names."""
+
+    def test_only_the_llms_messages_get_an_id(self):
+        question = user_message("hi")
+        self.assertIs(thread.identified(question), question)
+        self.assertEqual(thread.message_id_of(question), "")
+        first = thread.identified(assistant_message("hello"))
+        second = thread.identified(assistant_message("hello"))
+        self.assertRegex(thread.message_id_of(first), "^[0-9a-f]{32}$")
+        self.assertNotEqual(thread.message_id_of(first), thread.message_id_of(second))
+        self.assertIs(thread.identified(first), first)
+
+    def test_the_llm_never_sees_it(self):
+        message = thread.marked(thread.identified(assistant_message("hello")), True)
+        self.assertEqual(thread.without_bookkeeping(message), assistant_message("hello"))

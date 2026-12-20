@@ -25,6 +25,10 @@
         "mode": "anonymous",
         "secret": null
       },
+      "feedback": {
+        "buttons": true,
+        "swipe": false
+      },
       "prompt": {
         "allowedOrigins": [],
         "appAssistant": "Example Assistant",

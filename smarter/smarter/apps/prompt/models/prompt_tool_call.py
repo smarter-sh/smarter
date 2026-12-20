@@ -24,6 +24,13 @@ class PromptToolCall(TimestampedModel):
     prompt = models.ForeignKey(Prompt, on_delete=models.CASCADE)
     plugin = models.ForeignKey(PluginMeta, on_delete=models.CASCADE, blank=True, null=True)
     function_name = models.CharField(max_length=255, blank=True, null=True)
+    # The smarter_message_id of the LLM's message that made the call, or empty for a call that is older than the ids.
+    message_id = models.CharField(max_length=64, default="", blank=True)
+    # The record locator of the plugin, MCPClient, Extension or Vectorsearch that answered the call, or empty if a
+    # budget refused it.
+    resource_locator = models.CharField(max_length=255, default="", blank=True)
+    # What the tool returned, as the LLM received it. The response, below, is the LLM's.
+    output = models.TextField(default="", blank=True)
     # The tool call's arguments, as the LLM sent them. Unbounded: a web search
     # query or a list of URLs is routinely longer than 255 characters.
     function_args = models.TextField(blank=True, null=True)

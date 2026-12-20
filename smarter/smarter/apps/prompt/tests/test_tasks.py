@@ -17,6 +17,7 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.prompt.models import (
+    Feedback,
     Prompt,
     PromptHistory,
     PromptPluginUsage,
@@ -95,6 +96,14 @@ class TestPromptTasks(TestAccountMixin):
         self.assertIsNone(tool_call.plugin)
         self.assertEqual(tool_call.function_name, "get_weather")
         self.assertEqual(tool_call.response, {"a": 2})
+
+    def test_create_prompt_tool_call_history_says_what_answered_the_call(self):
+        create_prompt_tool_call_history(
+            self.prompt.id, None, "get_weather", "{}", {}, {}, message_id="m1", resource_locator="rMQx", output="sunny"
+        )
+        tool_call = PromptToolCall.objects.filter(prompt=self.prompt).latest("id")
+        self.addCleanup(tool_call.delete)
+        self.assertEqual((tool_call.message_id, tool_call.resource_locator, tool_call.output), ("m1", "rMQx", "sunny"))
 
     def test_create_prompt_tool_call_history_long_arguments(self):
         """Arguments longer than 255 characters, e.g. an MCP web search, are saved in full."""
@@ -241,6 +250,17 @@ class TestPurgePromptHistory(TestAccountMixin):
 
         self.assertGreaterEqual(deleted["Prompt"], 2)
         self.assertFalse(Prompt.objects.filter(pk__in=[prompt.pk, empty.pk]).exists())
+
+    def test_feedback(self):
+        """A vote is deleted at the same age as its session's other rows, and a recent one keeps the session."""
+        prompt = self.session(KEEP_DAYS + 2)
+        recent = Feedback.objects.create(prompt=prompt, message_id="recent", vote=Feedback.Votes.LIKE)
+        old = Feedback.objects.create(prompt=prompt, message_id="old", vote=Feedback.Votes.DISLIKE)
+        self.backdate(Feedback, recent.pk, KEEP_DAYS - 1)
+        self.backdate(Feedback, old.pk, KEEP_DAYS + 1)
+        deleted = purge_prompt_history(days=KEEP_DAYS)
+        self.assertGreaterEqual(deleted["Feedback"], 1)
+        self.assertEqual(self.ids(Feedback.objects.filter(prompt=prompt)), {recent.pk})
 
     def test_new_session_without_history(self):
         """A session newer than the cutoff is kept, even before its first prompt."""

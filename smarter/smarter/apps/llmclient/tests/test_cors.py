@@ -33,7 +33,7 @@ class TestLLMClientCors(TestAccountMixin):
 
     def test_llmclient_for_platform_api_paths(self):
         with patch(f"{MODULE}.LLMClient.get_cached_object", return_value=self.llmclient) as get:
-            for path in ("prompt/", "config/", "prompt/config/"):
+            for path in ("prompt/", "config/", "feedback/", "prompt/config/"):
                 with self.subTest(path=path):
                     self.assertEqual(llmclient_for_cors(self.api_request(path)), self.llmclient)
             get.assert_called_with(pk=self.llmclient.id)
@@ -48,7 +48,7 @@ class TestLLMClientCors(TestAccountMixin):
     def test_llmclient_for_a_deployed_host(self):
         host = f"cors.{self.account.account_number}.api.example.com"
         with patch(f"{MODULE}.get_cached_llmclient_by_request", return_value=self.llmclient):
-            for path in ("/", "/config/", "/prompt/"):
+            for path in ("/", "/config/", "/prompt/", "/feedback/"):
                 with self.subTest(path=path):
                     request = self.factory.post(path, HTTP_HOST=host)
                     with override_settings(ALLOWED_HOSTS=["*"]):

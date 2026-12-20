@@ -191,7 +191,7 @@ class TestChatConfigTransformations(SmarterTestBase):
         self.assertNotIn("default_temperature", data["llmclient"])
         self.assertEqual(data["llmclient"]["total_tools"], 3)
         self.assertEqual(data["llmclient"]["url_llmclient"], complete_config().llmclient.url_llmclient)
-        self.assertEqual(data["history"], {"chat_history": [user_message("hi")]})
+        self.assertEqual(data["history"], {"chat_history": [user_message("hi")], "feedback": []})
         self.assertEqual(data["meta_data"], {"ready": True, "is_deployed": True})
         self.assertEqual(data["plugins"], {"meta_data": {"total_plugins": 2, "plugins_returned": 2}, "plugins": []})
         self.assertEqual(data["extensions"]["extensions"], [])
@@ -351,6 +351,9 @@ class TestStrictTypes(SmarterTestBase):
             function_args="{}",
             request={"expression": "1+1"},
             response=[{"result": 2}],
+            message_id="m1",
+            resource_locator="extension-rMQx",
+            output="2",
         )
         self.assertEqual(PromptChatApiPromptToolCall.from_model(tool_call).response, [{"result": 2}])
         usage = MagicMock(pk=1, created_at=now, updated_at=now, prompt_id=2, plugin_id=16, input_text="hi")

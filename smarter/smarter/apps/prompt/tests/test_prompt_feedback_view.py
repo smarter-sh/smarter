@@ -1,0 +1,251 @@
+"""
+Test the feedback api: a person's like or dislike of one of the LLM's messages.
+
+See :mod:`smarter.apps.prompt.views.detailviews.prompt_feedback_view`.
+"""
+
+import secrets
+from http import HTTPStatus
+from typing import Optional
+from unittest.mock import patch
+
+from django.contrib.auth.models import AnonymousUser
+from django.http import HttpResponse
+from django.test import Client, RequestFactory, override_settings
+
+from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.llmclient.api.v1.urls import LLMClientApiV1ReverseViews
+from smarter.apps.llmclient.end_users import EndUser
+from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.prompt.contract.models import (
+    PromptChatApiErrorResponse,
+    PromptChatApiFeedbackResponse,
+)
+from smarter.apps.prompt.models import Feedback, Prompt, PromptHistory
+from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
+from smarter.apps.prompt.views.detailviews.prompt_feedback_view import has_message
+from smarter.apps.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    identified,
+    marked,
+    message_id_of,
+)
+from smarter.common.conf import smarter_settings
+from smarter.lib import json
+from smarter.lib.django.shortcuts import reverse
+from smarter.lib.journal.enum import SmarterJournalCliCommands
+from smarter.lib.journal.http import SmarterJournaledJsonResponse
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import assistant_message, user_message
+from smarter.lib.typing import SmarterDictType
+
+CONFIG_VIEW = "smarter.apps.prompt.views.detailviews.prompt_config_view"
+LIKE = Feedback.Votes.LIKE.value
+DISLIKE = Feedback.Votes.DISLIKE.value
+
+
+class TestPromptFeedbackView(TestAccountMixin):
+    """Test the feedback api, as the deployed chat and the workbench call it."""
+
+    def setUp(self):
+        super().setUp()
+        self.llmclient = LLMClient.objects.create(
+            name=f"test_feedback_view_{self.hash_suffix}", user_profile=self.user_profile, deployed=True
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).delete)
+        self.addCleanup(Prompt.objects.filter(llmclient=self.llmclient).delete)
+        self.take_feedback(buttons=True)
+        answer = identified(assistant_message("hi"))
+        self.message_id = message_id_of(answer)
+        self.thread = [marked(user_message("hello"), False), marked(answer, True)]
+        self.prompt = self.create_prompt()
+
+    def take_feedback(self, buttons: bool = False, swipe: bool = False) -> None:
+        """Set the LLMClient's spec.config.feedback."""
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(feedback_buttons=buttons, feedback_swipe=swipe)
+        self.llmclient.refresh_from_db()
+
+    def create_prompt(self, end_user: str = "") -> Prompt:
+        """A chat session with one answer."""
+        prompt = Prompt.objects.create(
+            session_key=secrets.token_hex(32),
+            user_profile=self.user_profile,
+            llmclient=self.llmclient,
+            end_user=end_user,
+            ip_address="192.1.1.1",
+            user_agent="unit test",
+            url="https://www.example.com",
+        )
+        PromptHistory.objects.create(prompt=prompt, request={}, response={}, messages=self.thread)
+        return prompt
+
+    def post(
+        self, data: SmarterDictType, path: str = "/feedback/", view: type[PromptConfigView] = PromptFeedbackView
+    ) -> HttpResponse:
+        """POST to a deployed LLMClient's own host, as an anonymous visitor."""
+        host = f"test.{self.account.account_number}.{smarter_settings.environment_api_domain}"
+        request = RequestFactory().post(path, data=data, content_type="application/json", HTTP_HOST=host)
+        request.user = AnonymousUser()
+        with (
+            override_settings(ALLOWED_HOSTS=["*"]),
+            patch(f"{CONFIG_VIEW}.get_cached_llmclient_by_request", return_value=self.llmclient),
+        ):
+            response = view.as_view()(request)
+        assert isinstance(response, HttpResponse)
+        return response
+
+    def feedback(self, vote: Optional[str], message_id: Optional[str] = None) -> SmarterDictType:
+        """The api's smarter_feedback object, for the session's answer by default."""
+        if message_id is None:
+            message_id = self.message_id
+        return {
+            _InternalKeys.SMARTER_FEEDBACK_KEY: {
+                OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY: message_id,
+                "vote": vote,
+            }
+        }
+
+    def vote(
+        self, vote: Optional[str], session_key: Optional[str] = None, message_id: Optional[str] = None
+    ) -> HttpResponse:
+        """Vote in the session, or in another one."""
+        data = {"session_key": session_key or self.prompt.session_key, **self.feedback(vote, message_id)}
+        return self.post(data)
+
+    def votes(self) -> list[tuple[str, str]]:
+        """The saved votes of the session."""
+        return list(Feedback.objects.filter(prompt=self.prompt).values_list("message_id", "vote"))
+
+    def assertError(self, response: HttpResponse, status: HTTPStatus, text: str) -> None:
+        """The response is the chat contract's error, with this status and text, and nothing was saved."""
+        self.assertEqual(response.status_code, status, response.content[:500])
+        error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
+        self.assertIn(text, error.description)
+        self.assertFalse(Feedback.objects.filter(prompt__llmclient=self.llmclient).exists())
+
+    def test_like_dislike_and_withdraw(self):
+        """A message has one vote, which the person can change, and withdraw."""
+        for vote, saved in (
+            (LIKE, [(self.message_id, LIKE)]),
+            (LIKE, [(self.message_id, LIKE)]),
+            (DISLIKE, [(self.message_id, DISLIKE)]),
+            (None, []),
+            (None, []),
+        ):
+            with self.subTest(vote=vote):
+                response = self.vote(vote)
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+                payload = json.loads(response.content)
+                PromptChatApiFeedbackResponse.model_validate(payload)
+                self.assertEqual(payload["data"], self.feedback(vote))
+                self.assertEqual(self.votes(), saved)
+
+    def test_swipe_alone_takes_feedback(self):
+        self.take_feedback(swipe=True)
+        self.assertEqual(self.vote(LIKE).status_code, HTTPStatus.OK)
+
+    def test_an_llmclient_that_takes_no_feedback(self):
+        self.take_feedback()
+        self.assertError(self.vote(LIKE), HTTPStatus.FORBIDDEN, "takes no feedback")
+
+    def test_invalid_requests(self):
+        """The error names the field, and never repeats its value."""
+        response = self.vote("adore")
+        self.assertError(response, HTTPStatus.BAD_REQUEST, "Check: smarter_feedback.vote")
+        self.assertNotIn(b"adore", response.content)
+        self.assertError(self.vote(LIKE, message_id=""), HTTPStatus.BAD_REQUEST, "smarter_feedback.smarter_message_id")
+        without_the_key = self.post({"session_key": self.prompt.session_key, "vote": LIKE})
+        self.assertError(without_the_key, HTTPStatus.BAD_REQUEST, "Check: smarter_feedback.")
+
+    def test_an_unknown_message(self):
+        self.assertError(self.vote(LIKE, message_id="nothing"), HTTPStatus.NOT_FOUND, "Message not found")
+
+    def test_an_unknown_session_is_not_started(self):
+        before = Prompt.objects.filter(llmclient=self.llmclient).count()
+        response = self.vote(LIKE, session_key=secrets.token_hex(32))
+        self.assertError(response, HTTPStatus.NOT_FOUND, "Chat session not found")
+        response = self.post(self.feedback(LIKE))
+        self.assertError(response, HTTPStatus.NOT_FOUND, "Chat session not found")
+        self.assertEqual(Prompt.objects.filter(llmclient=self.llmclient).count(), before)
+
+    def test_another_llmclients_session(self):
+        other = LLMClient.objects.create(
+            name=f"test_other_feedback_{self.hash_suffix}", user_profile=self.user_profile, feedback_buttons=True
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=other.pk).delete)
+        Prompt.objects.filter(pk=self.prompt.pk).update(llmclient=other)
+        self.addCleanup(Prompt.objects.filter(pk=self.prompt.pk).delete)
+        self.assertError(self.vote(LIKE), HTTPStatus.NOT_FOUND, "Chat session not found")
+
+    def test_a_signed_in_users_session(self):
+        """Only the user who started a session may vote in it."""
+        key = secrets.token_hex(32)
+        session = self.create_prompt(end_user=key)
+        self.assertError(
+            self.vote(LIKE, session_key=session.session_key), HTTPStatus.NOT_FOUND, "Chat session not found"
+        )
+        with patch(f"{CONFIG_VIEW}.authenticate_end_user", return_value=EndUser(user_id="ada", key=key)):
+            self.assertEqual(self.vote(LIKE, session_key=session.session_key).status_code, HTTPStatus.OK)
+            self.assertFalse(Feedback.objects.filter(prompt=self.prompt).exists())
+            self.assertTrue(Feedback.objects.filter(prompt=session).exists())
+            # nor may they vote in an anonymous one.
+            self.assertEqual(self.vote(LIKE).status_code, HTTPStatus.NOT_FOUND)
+
+    def test_get_is_not_allowed(self):
+        client = Client()
+        client.force_login(self.admin_user)
+        url = f"{self.api_url(by_id=False)}?session_key={self.prompt.session_key}"
+        self.assertEqual(client.get(url).status_code, HTTPStatus.METHOD_NOT_ALLOWED)
+
+    def api_url(self, by_id: bool) -> str:
+        """The platform api's url."""
+        name = LLMClientApiV1ReverseViews.feedback_view_by_hashed_id
+        kwargs: SmarterDictType = {"hashed_id": self.llmclient.hashed_id}
+        if by_id:
+            name = LLMClientApiV1ReverseViews.feedback_view_by_id
+            kwargs = {"llmclient_id": self.llmclient.pk}
+        return reverse(f"{LLMClientApiV1ReverseViews.namespace}:{name}", kwargs=kwargs)
+
+    def test_the_platform_api(self):
+        """The workbench votes by the LLMClient's id, with the session key in the url, as its other requests have it."""
+        client = Client()
+        client.force_login(self.admin_user)
+        data = json.dumps(self.feedback(LIKE))
+        for by_id in (False, True):
+            with self.subTest(by_id=by_id):
+                Feedback.objects.filter(prompt=self.prompt).delete()
+                url = f"{self.api_url(by_id)}?session_key={self.prompt.session_key}"
+                response = client.post(url, data=data, content_type="application/json")
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+                self.assertEqual(self.votes(), [(self.message_id, LIKE)])
+
+    def test_the_configuration_returns_the_votes(self):
+        """A page that is reloaded shows the buttons that the person pressed."""
+        self.vote(DISLIKE)
+        body = {"session_key": self.prompt.session_key}
+        data = json.loads(self.post(body, path="/config/", view=PromptConfigView).content)["data"]
+        self.assertEqual(data["llmclient"]["feedback"], {"buttons": True, "swipe": False})
+        self.assertEqual(data["history"]["feedback"], [self.feedback(DISLIKE)])
+        self.assertEqual(data["history"]["chat_history"][1][OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY], self.message_id)
+        # an LLMClient that stops taking feedback stops returning it.
+        self.take_feedback()
+        data = json.loads(self.post(body, path="/config/", view=PromptConfigView).content)["data"]
+        self.assertEqual(data["llmclient"]["feedback"], {"buttons": False, "swipe": False})
+        self.assertEqual(data["history"]["feedback"], [])
+
+    def test_the_journal_never_counts_a_vote_as_a_prompt(self):
+        """The usage reports count the journal's prompt commands."""
+        module = "smarter.apps.prompt.views.detailviews.prompt_feedback_view"
+        with patch(f"{module}.SmarterJournaledJsonResponse", wraps=SmarterJournaledJsonResponse) as journaled:
+            self.vote(LIKE)
+        self.assertEqual(journaled.call_args.kwargs["command"], SmarterJournalCliCommands.PROMPT_CONFIG)
+
+    def test_has_message_without_a_prompt(self):
+        self.assertFalse(has_message(None, self.message_id))
+        self.assertFalse(has_message(PromptHistory(messages=None), self.message_id))
+
+    def test_str(self):
+        feedback = Feedback(prompt=self.prompt, message_id="m", vote=LIKE)
+        self.assertEqual(str(feedback), f"{self.prompt.pk} - m - like")

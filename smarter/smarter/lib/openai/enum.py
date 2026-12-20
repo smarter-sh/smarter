@@ -105,9 +105,11 @@ class OpenAIMessageKeys:
     SMARTER_ERROR_KEY: Final = SMARTER_ERROR_ROLE
     """A failed prompt's error, which Smarter Chat displays."""
 
-    # Smarter's own key, which is never sent to an LLM, nor to a client.
+    # Smarter's own keys, which are never sent to an LLM.
     SMARTER_IS_NEW_KEY: Final = "smarter_is_new"
     """Whether the current prompt added the message to the thread."""
+    SMARTER_MESSAGE_ID_KEY: Final = "smarter_message_id"
+    """The id of an assistant message, which a person's like or dislike of it names."""
 
     all_openai_roles: Final = frozenset(get_args(ChatCompletionRole))
     """Every role of the OpenAI protocol, as the openai package defines them in ``ChatCompletionRole``."""

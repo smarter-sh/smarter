@@ -109,6 +109,7 @@ class TestApiCliV1ChatConfig(ApiV1CliTestBase):
             set(data["history"]),
             {
                 "chat_history",
+                "feedback",
                 "prompt_tool_call_history",
                 "prompt_plugin_usage_history",
                 "plugin_selector_history",

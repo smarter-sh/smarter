@@ -13,6 +13,8 @@ from smarter.apps.account.models.metadata_with_ownership import (
     SmarterQuerySetWithPermissions,
 )
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.connection.models import SqlConnection
+from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.secret.models import Secret, SecretQuerySet
 from smarter.common.exceptions import SmarterValueError
 
@@ -139,6 +141,15 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         self.mine.description = "changed"
         self.mine.save()
         self.assertEqual(Secret.get_cached_object(pk=self.mine.pk).description, "changed")
+
+    def test_has_concrete_parent(self):
+        """A model that combines abstract ones has no concrete parent.
+
+        A model that extends another's table has.
+        """
+        self.assertFalse(Secret.has_concrete_parent())
+        self.assertFalse(LLMClient.has_concrete_parent())
+        self.assertTrue(SqlConnection.has_concrete_parent())
 
     def test_save_a_name_that_another_user_of_the_account_owns(self):
         """Names are unique per user profile, so two users of one account may each own one, and save it (#1132)."""

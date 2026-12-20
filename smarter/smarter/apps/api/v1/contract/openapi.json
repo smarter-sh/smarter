@@ -5155,6 +5155,16 @@
             "title": "Extensions",
             "type": "array"
           },
+          "feedbackButtons": {
+            "description": "LLMClient.feedback_buttons: whether the chat shows like and dislike buttons.",
+            "title": "Feedbackbuttons",
+            "type": "boolean"
+          },
+          "feedbackSwipe": {
+            "description": "LLMClient.feedback_swipe: whether dragging a message likes or dislikes it.",
+            "title": "Feedbackswipe",
+            "type": "boolean"
+          },
           "guardrails": {
             "description": "The LLMClient's guardrails.",
             "items": {
@@ -5473,7 +5483,9 @@
           "staffOnly",
           "authenticationMode",
           "authenticationIssuer",
-          "authenticationAudience"
+          "authenticationAudience",
+          "feedbackButtons",
+          "feedbackSwipe"
         ],
         "title": "LLMClientApiLLMClient",
         "type": "object"
@@ -9179,6 +9191,112 @@
         "title": "PromptChatApiExtensionList",
         "type": "object"
       },
+      "PromptChatApiFeedback": {
+        "additionalProperties": true,
+        "description": "A person's like or dislike of one of the LLM's messages: the value of a ``smarter_feedback`` key.",
+        "properties": {
+          "smarter_message_id": {
+            "description": "The message's id, which the message has under the same key.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Smarter Message Id",
+            "type": "string"
+          },
+          "vote": {
+            "anyOf": [
+              {
+                "enum": [
+                  "like",
+                  "dislike"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "like or dislike, or null when the person withdraws their vote.",
+            "title": "Vote"
+          }
+        },
+        "required": [
+          "smarter_message_id",
+          "vote"
+        ],
+        "title": "PromptChatApiFeedback",
+        "type": "object"
+      },
+      "PromptChatApiFeedbackRequest": {
+        "additionalProperties": true,
+        "description": "The feedback api's request body: a person's vote on one of the LLM's messages, which replaces their last.",
+        "properties": {
+          "session_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The chat session's key, unless the session_key query parameter has it.",
+            "title": "Session Key"
+          },
+          "smarter_feedback": {
+            "$ref": "#/components/schemas/PromptChatApiFeedback"
+          }
+        },
+        "required": [
+          "smarter_feedback"
+        ],
+        "title": "PromptChatApiFeedbackRequest",
+        "type": "object"
+      },
+      "PromptChatApiFeedbackResponse": {
+        "additionalProperties": true,
+        "description": "The feedback api's response: the vote, as it was saved.",
+        "properties": {
+          "api": {
+            "description": "The api version, e.g. \"smarter.sh/v1\".",
+            "title": "Api",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PromptChatApiSmarterFeedback"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PromptChatApiJournalMetadata",
+            "description": "The journal's command and thing."
+          }
+        },
+        "required": [
+          "api",
+          "data"
+        ],
+        "title": "PromptChatApiFeedbackResponse",
+        "type": "object"
+      },
+      "PromptChatApiFeedbackSettings": {
+        "additionalProperties": true,
+        "description": "How people say whether they like one of the LLM's messages: the manifest's ``spec.config.feedback``.",
+        "properties": {
+          "buttons": {
+            "default": false,
+            "description": "Show a like and a dislike button beneath each of them.",
+            "title": "Buttons",
+            "type": "boolean"
+          },
+          "swipe": {
+            "default": false,
+            "description": "Dragging one to the right likes it, and to the left dislikes it.",
+            "title": "Swipe",
+            "type": "boolean"
+          }
+        },
+        "title": "PromptChatApiFeedbackSettings",
+        "type": "object"
+      },
       "PromptChatApiFilePart": {
         "additionalProperties": true,
         "description": "A message's file part.",
@@ -9274,6 +9392,14 @@
               "$ref": "#/components/schemas/PromptChatApiMessage"
             },
             "title": "Chat History",
+            "type": "array"
+          },
+          "feedback": {
+            "description": "The person's likes and dislikes of the session's messages, if the LLMClient takes them.",
+            "items": {
+              "$ref": "#/components/schemas/PromptChatApiSmarterFeedback"
+            },
+            "title": "Feedback",
             "type": "array"
           },
           "llmclient_request_history": {
@@ -9577,6 +9703,18 @@
             ],
             "default": null,
             "title": "Deployed"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptChatApiFeedbackSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Whether, and how, the chat asks people if they like the LLM's messages."
           },
           "id": {
             "title": "Id",
@@ -10029,6 +10167,19 @@
             "description": "system, assistant, user, tool, smarter or smarter_error.",
             "title": "Role",
             "type": "string"
+          },
+          "smarter_message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The id that Smarter gave the LLM's message, which the feedback api takes. Other messages have none.",
+            "title": "Smarter Message Id"
           },
           "tool_call_id": {
             "anyOf": [
@@ -10720,6 +10871,18 @@
             "title": "Id",
             "type": "integer"
           },
+          "message_id": {
+            "default": "",
+            "description": "PromptToolCall.message_id: the smarter_message_id of the LLM's message that made it.",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "output": {
+            "default": "",
+            "description": "PromptToolCall.output: what the tool returned.",
+            "title": "Output",
+            "type": "string"
+          },
           "plugin": {
             "anyOf": [
               {
@@ -10749,6 +10912,12 @@
             ],
             "default": null,
             "description": "PromptToolCall.request: the tool's input."
+          },
+          "resource_locator": {
+            "default": "",
+            "description": "PromptToolCall.resource_locator: the record locator of the plugin, MCPClient, Extension or Vectorsearch that answered it.",
+            "title": "Resource Locator",
+            "type": "string"
           },
           "response": {
             "anyOf": [
@@ -10955,6 +11124,20 @@
           }
         },
         "title": "PromptChatApiSmarterCompletionV1",
+        "type": "object"
+      },
+      "PromptChatApiSmarterFeedback": {
+        "additionalProperties": true,
+        "description": "A person's feedback, wherever the api sends or returns it.\n\nThe ``smarter_feedback`` key says what the object is, as ``smarter_plugin`` does in a tool call's meta data, so\nthat a reader needn't work it out from the other keys.",
+        "properties": {
+          "smarter_feedback": {
+            "$ref": "#/components/schemas/PromptChatApiFeedback"
+          }
+        },
+        "required": [
+          "smarter_feedback"
+        ],
+        "title": "PromptChatApiSmarterFeedback",
         "type": "object"
       },
       "PromptChatApiStyleSection": {
@@ -11727,6 +11910,18 @@
             "title": "Id",
             "type": "integer"
           },
+          "message_id": {
+            "default": "",
+            "description": "PromptToolCall.message_id: the smarter_message_id of the LLM's message that made the call.",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "output": {
+            "default": "",
+            "description": "PromptToolCall.output: what the tool returned.",
+            "title": "Output",
+            "type": "string"
+          },
           "plugin": {
             "anyOf": [
               {
@@ -11755,6 +11950,12 @@
             ],
             "default": null,
             "description": "PromptToolCall.request: the tool's input."
+          },
+          "resource_locator": {
+            "default": "",
+            "description": "PromptToolCall.resource_locator: the record locator of the plugin, MCPClient, Extension or Vectorsearch that answered the call.",
+            "title": "Resource Locator",
+            "type": "string"
           },
           "response": {
             "anyOf": [
@@ -15562,7 +15763,7 @@
         "type": "object"
       },
       "SAMLLMClientSpecConfig": {
-        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. ``styles`` is the look of its chat, and\n``authentication`` how it recognizes the users of the application that embeds it. Both are optional.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
         "properties": {
           "authentication": {
             "anyOf": [
@@ -15575,6 +15776,18 @@
             ],
             "default": null,
             "description": "LLMClient.spec.configuration.authentication[object]. Optional. How the deployed LLMClient recognizes the users of the application that embeds its chat, so that each has chat sessions of their own. Without it, every chat session is anonymous."
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.configuration.feedback[object]. Optional. How the people who chat with the LLMClient say whether they like an answer. Without it, the chat doesn't ask."
           },
           "prompt": {
             "$ref": "#/components/schemas/SAMLLMClientSpecConfigPrompt",
@@ -15654,6 +15867,25 @@
           }
         },
         "title": "SAMLLMClientSpecConfigAuthentication",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigFeedback": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.feedback.\n\nExample::\n\n    feedback:\n      buttons: true\n      swipe: true",
+        "properties": {
+          "buttons": {
+            "default": false,
+            "description": "LLMClient.spec.config.feedback.buttons[bool]. Optional. Shows a like and a dislike button beneath each of the LLM's answers. False by default. Example: true.",
+            "title": "Buttons",
+            "type": "boolean"
+          },
+          "swipe": {
+            "default": false,
+            "description": "LLMClient.spec.config.feedback.swipe[bool]. Optional. Lets people drag one of the LLM's answers to the right to like it, or to the left to dislike it, with a finger or a pen. A mouse's drag selects text, so a device whose main pointer is a mouse shows the buttons instead. Turn on buttons too, for the people who use a screen reader on a phone. False by default. Example: true.",
+            "title": "Swipe",
+            "type": "boolean"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigFeedback",
         "type": "object"
       },
       "SAMLLMClientSpecConfigPrompt": {
@@ -27596,6 +27828,78 @@
         "summary": "An extension of an LLMClient",
         "tags": [
           "llmclients"
+        ]
+      }
+    },
+    "/llm-clients/{id}/feedback/": {
+      "post": {
+        "description": "Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. The message is one of the chat session's, whose smarter_message_id the prompt's response and the configuration return. The LLMClient's manifest turns feedback on, in spec.config.feedback. Otherwise the response is a 403. Nothing is sent to the LLM.",
+        "operationId": "llmclient_feedback",
+        "parameters": [
+          {
+            "description": "The LLMClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The chat session's key. The platform looks for it in this parameter, then in the request body, a header and a cookie, in that order.",
+            "in": "query",
+            "name": "session_key",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The JSON Web Token of the user who is chatting: a user of the application that embeds the chat. The application's backend, or its identity provider, issues it, and its sub claim is the user's id. See spec.config.authentication in the LLMClient's manifest, which may require it. A missing one is then a 401, and so is one that isn't valid.",
+            "in": "header",
+            "name": "X-Smarter-User-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptChatApiFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptChatApiFeedbackResponse"
+                }
+              }
+            },
+            "description": "The vote, as it was saved."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptChatApiErrorResponse"
+                }
+              }
+            },
+            "description": "An error, e.g. 404 for a chat session or a message that does not exist, or is somebody else's."
+          }
+        },
+        "summary": "Like or dislike one of the LLM's messages",
+        "tags": [
+          "chat"
         ]
       }
     },

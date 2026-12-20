@@ -24,6 +24,8 @@ class _InternalKeys:
     SMARTER_MCPCLIENT_KEY = SMARTER_SYSTEM_KEY_PREFIX + "mcpclient"
     SMARTER_EXTENSION_KEY = SMARTER_SYSTEM_KEY_PREFIX + "extension"
     SMARTER_VECTORSEARCH_KEY = SMARTER_SYSTEM_KEY_PREFIX + "vectorsearch"
+    SMARTER_FEEDBACK_KEY = SMARTER_SYSTEM_KEY_PREFIX + "feedback"
+    """A person's like or dislike of one of the LLM's messages, in the Smarter Chat api."""
     SMARTER_RESPONSE_KEY = "smarter"
     """A chat completion's Smarter section: the conversation's new messages, plugins and tools."""
 

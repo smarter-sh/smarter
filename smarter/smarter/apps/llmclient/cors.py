@@ -10,9 +10,9 @@ True allows the request's origin, for preflight requests and for the requests th
 
 Only the apis that Smarter Chat calls are considered:
 
-- a deployed LLMClient's own host (or custom domain): ``/``, ``/config/`` and ``/prompt/``,
-- the platform api: ``/api/v1/llm-clients/<hashed_id or id>/config/``, ``.../prompt/`` and
-  ``.../prompt/config/``.
+- a deployed LLMClient's own host (or custom domain): ``/``, ``/config/``, ``/prompt/`` and ``/feedback/``,
+- the platform api: ``/api/v1/llm-clients/<hashed_id or id>/config/``, ``.../prompt/``,
+  ``.../feedback/`` and ``.../prompt/config/``.
 """
 
 import re
@@ -33,8 +33,10 @@ logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING, SmarterWaffleSwitches.MIDDLEWARE_LOGGING]
 )
 
-API_PATH_PATTERN = re.compile(r"^/api/v1/llm-clients/(?P<identifier>[\w-]+)/(?:config/|prompt/|prompt/config/)$")
-"""The platform api paths of an LLMClient's configuration and prompt apis."""
+API_PATH_PATTERN = re.compile(
+    r"^/api/v1/llm-clients/(?P<identifier>[\w-]+)/(?:config/|prompt/|feedback/|prompt/config/)$"
+)
+"""The platform api paths of an LLMClient's configuration, prompt and feedback apis."""
 
 
 def _host(request: HttpRequest) -> str:

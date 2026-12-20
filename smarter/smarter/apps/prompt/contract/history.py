@@ -91,6 +91,15 @@ class PromptHistoryApiToolCall(PromptHistoryApiModel):
     plugin: Optional[int] = Field(None, description="PromptToolCall.plugin: the PluginMeta's id, for a plugin.")
     function_name: Optional[str] = Field(None, max_length=255, description="PromptToolCall.function_name.")
     function_args: Optional[str] = Field(None, description="PromptToolCall.function_args.")
+    message_id: str = Field(
+        "", description="PromptToolCall.message_id: the smarter_message_id of the LLM's message that made the call."
+    )
+    resource_locator: str = Field(
+        "",
+        description="PromptToolCall.resource_locator: the record locator of the plugin, MCPClient, Extension or "
+        "Vectorsearch that answered the call.",
+    )
+    output: str = Field("", description="PromptToolCall.output: what the tool returned.")
     request: Optional[JsonValue] = Field(None, description="PromptToolCall.request: the tool's input.")
     response: Optional[JsonValue] = Field(None, description="PromptToolCall.response: the tool's result.")
 
@@ -112,6 +121,9 @@ class PromptHistoryApiToolCall(PromptHistoryApiModel):
             plugin=row.plugin_id,  # type: ignore[attr-defined]
             function_name=row.function_name,
             function_args=row.function_args,
+            message_id=row.message_id,
+            resource_locator=row.resource_locator,
+            output=row.output,
             request=row.request,
             response=row.response,
         )

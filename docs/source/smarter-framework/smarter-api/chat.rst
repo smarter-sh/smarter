@@ -35,6 +35,15 @@ PromptProviderRequestView Class Reference
     :show-inheritance:
     :no-index:
 
+PromptFeedbackView Class Reference
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: smarter.apps.prompt.views.detailviews.prompt_feedback_view
+    :members:
+    :undoc-members:
+    :show-inheritance:
+    :no-index:
+
 DefaultLLMClientApiView Class Reference
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 .. automodule:: smarter.apps.llmclient.api.v1.views.default

@@ -79,7 +79,7 @@ netloc_pattern_named_url = re.compile(
 )
 
 
-NAMED_URL_PATHS = ("", "/config", "/prompt", "/jsi18n")
+NAMED_URL_PATHS = ("", "/config", "/prompt", "/feedback", "/jsi18n")
 """The paths, without a trailing slash, that a deployed LLMClient's own host serves.
 
 ``/jsi18n`` is the message catalog of the endpoints page that a browser sees there (issue #962).
@@ -1380,8 +1380,8 @@ class SmarterRequestMixin(AccountMixin):
         if not (self.url_path_parts[3].isnumeric() or TimestampedModel.hash_regex().fullmatch(self.url_path_parts[3])):
             # expecting <int:pk> or <str:hashed_id>: ['api', 'v1', 'llm-clients', '<int:pk>', 'prompt']
             return False
-        if self.url_path_parts[4] not in ["prompt", "config"]:
-            # expecting 'prompt' or 'config' at the end of the path_parts: ['api', 'v1', 'workbench', '<int:pk>', 'prompt']
+        if self.url_path_parts[4] not in ["prompt", "config", "feedback"]:
+            # expecting 'prompt', 'config' or 'feedback' at the end of the path_parts: ['api', 'v1', 'workbench', '<int:pk>', 'prompt']
             return False
 
         return True

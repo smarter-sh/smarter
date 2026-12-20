@@ -175,6 +175,11 @@ Endpoints
        else ``https://<platform>/api/v1/llm-clients/<hashed_id>/prompt/`` (``LLMClient.url_llmclient``)
      - :py:class:`~smarter.apps.llmclient.api.v1.views.default.DefaultLLMClientApiView`, a
        :py:class:`~smarter.apps.llmclient.api.v1.views.base.LLMClientApiBaseViewSet`
+   * - Feedback
+     - ``<apiUrl>feedback/``: ``/feedback/`` on a deployed LLMClient's own host or custom domain, and
+       ``https://<platform>/api/v1/llm-clients/<hashed_id>/feedback/`` in the workbench. See
+       `Likes and Dislikes`_
+     - :py:class:`~smarter.apps.prompt.views.detailviews.prompt_feedback_view.PromptFeedbackView`
    * - Provider request, workbench only
      - ``<apiUrl>provider-request/?session_key=<key>``, i.e.
        ``https://<platform>/api/v1/llm-clients/<hashed_id>/provider-request/``. Sandbox mode's
@@ -211,9 +216,9 @@ A page that embeds the chat therefore calls one host only: its LLMClient's.
 
   ``smarter.hosts`` routes a deployed LLMClient's default host,
   ``<name>.<account-number>.[<environment>.]api.<domain>``, to ``smarter.urls.llmclients``, which
-  serves ``/``, ``/config/`` and ``/prompt/`` only. A custom domain matches no host pattern, so it
+  serves ``/``, ``/config/``, ``/prompt/`` and ``/feedback/`` only. A custom domain matches no host pattern, so it
   falls through to the default host's ``smarter.urls.console``, whose root ``config/`` and
-  ``prompt/`` routes serve it.
+  ``prompt/`` routes, and its ``feedback/`` route, serve it.
 
 
 Requests
@@ -638,6 +643,41 @@ Older versions of the chat display any event's ``message``, so new types are bac
 
 Streaming needs Smarter's ASGI server (uvicorn), and any proxy in front of it must not buffer the
 response. The stream sends ``X-Accel-Buffering: no`` for nginx.
+
+
+Likes and Dislikes
+------------------
+
+A person's vote on one of the LLM's messages is a ``smarter_feedback`` object. The key says what the object is, as
+``smarter_plugin`` does for the plugin of a tool call, so a program that meets one in a request, a response, a
+conversation or a journal entry can recognize it without looking inside:
+
+.. code-block:: json
+
+  {
+    "smarter_feedback": {
+      "smarter_message_id": "f6a82dd1dc2544fcb9eebf56e6a13d53",
+      "vote": "like"
+    }
+  }
+
+``vote`` is ``like``, ``dislike``, or null, which withdraws the vote. ``smarter_message_id`` is the id of the message:
+each of the LLM's messages has one, under the same key, in the prompt's result and in the configuration's
+``chat_history``. Send the messages back with their ids in the next prompt, as Smarter Chat does, so that they keep them.
+
+The chat POSTs the object with its session's key:
+
+.. code-block:: text
+
+  POST <apiUrl>feedback/
+       {"session_key": "<key>", "smarter_feedback": {"smarter_message_id": "...", "vote": "like"}}
+
+and the response's ``data`` is the object, as it was saved. A message has one vote per session, so a second one replaces
+the first. The configuration's ``llmclient.feedback`` says how the chat should ask (``buttons``, ``swipe``), and its
+``history.feedback`` is the list of the session's ``smarter_feedback`` objects.
+
+An LLMClient whose manifest turns on neither setting answers 403. A session or a message that doesn't exist, or that
+belongs to another user, is a 404, and nothing is saved.
 
 
 Errors

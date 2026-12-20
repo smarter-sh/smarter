@@ -53,6 +53,9 @@ def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments
     function_args: Optional[Union[str, SmarterDictType]],
     request: Optional[SmarterDictType],
     response: Optional[SmarterDictType],
+    message_id: str = "",
+    resource_locator: str = "",
+    output: str = "",
 ) -> None:
     """
     Queue :func:`~smarter.apps.prompt.tasks.history.create_prompt_tool_call_history`, which records a tool call of a prompt.
@@ -64,11 +67,22 @@ def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments
     :param function_name: The tool's name.
     :param function_args: The tool's arguments, as JSON text or a dict.
     :param request: The request that the tool call was part of.
-    :param response: The tool's response.
+    :param response: The LLM's response, which made the tool call.
+    :param message_id: The id of the LLM's message that made the call.
+    :param resource_locator: The record locator of the resource that answered it, e.g. a plugin or an MCPClient.
+    :param output: What the tool returned.
     """
     transaction.on_commit(
         lambda: create_prompt_tool_call_history.delay(
-            prompt_id, plugin_meta_id, function_name, function_args, request, response
+            prompt_id,
+            plugin_meta_id,
+            function_name,
+            function_args,
+            request,
+            response,
+            message_id=message_id,
+            resource_locator=resource_locator,
+            output=output,
         )
     )
 

@@ -12,14 +12,17 @@ Python SDK, and are re-exported here:
   :class:`~smarter_types.messages.SmarterErrorMessageParam`, built by :func:`note_message`.
 - the ``name`` of a tool message, the tool that Smarter Chat displays:
   :class:`~smarter_types.messages.SmarterToolMessageParam`.
-- a bookkeeping field on every message, ``smarter_is_new``, which says whether the message was
-  added by the current prompt. Only this module reads or writes it: :func:`is_new`, :func:`marked`
-  and :func:`without_bookkeeping`.
+- two bookkeeping fields, which only this module reads or writes, and which
+  :func:`without_bookkeeping` removes: ``smarter_is_new``, on every message, which says whether the
+  message was added by the current prompt (:func:`is_new`, :func:`marked`), and
+  ``smarter_message_id``, on each of the LLM's messages, which names it in a person's feedback
+  (:func:`message_id_of`, :func:`identified`).
 
 :func:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`
 turns a thread into the messages that are sent to an LLM provider.
 """
 
+import uuid
 from collections.abc import Mapping
 from typing import Optional, Union, cast
 
@@ -295,15 +298,63 @@ def with_content(message: SmarterThreadMessage, content: str) -> SmarterThreadMe
     return copy
 
 
+def message_id_of(message: SmarterThreadMessage) -> str:
+    """
+    Return the id that Smarter gave one of the LLM's messages.
+
+    :param message: The message.
+    :returns: The id, or an empty string for a message without one: anybody else's, the LLMClient's introduction, and
+        the messages of sessions that are older than the ids.
+    """
+    fields = cast(Mapping[str, object], message)
+    value = fields.get(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY)
+    if isinstance(value, str):
+        return value
+    return ""
+
+
+def identified(message: SmarterThreadMessage) -> SmarterThreadMessage:
+    """
+    Return a copy of one of the LLM's messages with a new id, or anybody else's message as it is.
+
+    :param message: The message.
+    :returns: The copy, or the message itself if it isn't the LLM's, or has an id.
+    """
+    if role_of(message) != OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
+        return message
+    if message_id_of(message):
+        return message
+    fields = dict(cast(Mapping[str, object], message))
+    fields[OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY] = uuid.uuid4().hex
+    copy = cast(SmarterThreadMessage, fields)
+    return copy
+
+
+def calling_message_id(messages: list[SmarterThreadMessage], tool_call_id: str) -> str:
+    """
+    Return the id of the LLM's message that made a tool call.
+
+    :param messages: The thread.
+    :param tool_call_id: The tool call's id.
+    :returns: The message's id, or an empty string if no message made the call, or the message has no id.
+    """
+    for message in reversed(messages):
+        for tool_call in tool_calls_of(message):
+            if tool_call[OpenAIMessageKeys.TOOL_CALL_ID_KEY] == tool_call_id:
+                return message_id_of(message)
+    return ""
+
+
 def without_bookkeeping(message: SmarterThreadMessage) -> SmarterThreadMessage:
     """
-    Return a copy of a message without Smarter's bookkeeping field, as an LLM provider expects it.
+    Return a copy of a message without Smarter's bookkeeping fields, as an LLM provider expects it.
 
     :param message: The message.
     :returns: The copy.
     """
     fields = dict(cast(Mapping[str, object], message))
     fields.pop(OpenAIMessageKeys.SMARTER_IS_NEW_KEY, None)
+    fields.pop(OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY, None)
     copy = cast(SmarterThreadMessage, fields)
     return copy
 
@@ -313,9 +364,12 @@ __all__ = [
     "SmarterNoteMessageParam",
     "SmarterThreadMessage",
     "SmarterToolMessageParam",
+    "calling_message_id",
     "content_of",
+    "identified",
     "is_new",
     "marked",
+    "message_id_of",
     "note_message",
     "pending_tool_calls",
     "role_of",
