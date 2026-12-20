@@ -658,7 +658,7 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.broker
         with (
             patch(
-                "smarter.apps.account.manifest.brokers.account.AccountSerializer",
+                "smarter.apps.account.manifest.brokers.account.commands.AccountSerializer",
                 side_effect=[MagicMock(), RuntimeError("bad")],
             ),
             patch.object(SAMAccountBroker, "get_model_titles", return_value=[]),

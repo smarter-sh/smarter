@@ -620,7 +620,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
     def test_get_failures(self):
         """A user profile without a user, or a user that can't be serialized, fails the get."""
         broker = self.broker
-        module = "smarter.apps.account.manifest.brokers.user"
+        module = "smarter.apps.account.manifest.brokers.user.commands"
         with patch(f"{module}.UserProfile.objects.filter", return_value=[MagicMock(cached_user="not a user")]):
             with self.assertRaises(SAMUserBrokerError):
                 broker.get(self.request)
@@ -643,7 +643,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         with (
             patch.object(User.objects, "get", return_value=self.admin_user),
             patch(
-                "smarter.apps.account.manifest.brokers.user.UserProfile.get_cached_object",
+                "smarter.apps.account.manifest.brokers.user.commands.UserProfile.get_cached_object",
                 side_effect=UserProfile.DoesNotExist,
             ),
         ):
@@ -651,7 +651,7 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
                 broker.describe(self.request)
         with (
             patch.object(User.objects, "get", return_value=self.admin_user),
-            patch("smarter.apps.account.manifest.brokers.user.UserProfile.get_cached_object"),
+            patch("smarter.apps.account.manifest.brokers.user.commands.UserProfile.get_cached_object"),
             patch.object(SAMUser, "model_dump", side_effect=RuntimeError("bad manifest")),
         ):
             with self.assertRaises(SAMUserBrokerError):
