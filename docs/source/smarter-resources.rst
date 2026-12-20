@@ -111,6 +111,7 @@ toward different parts of the stack, without needing to understand the whole thi
    smarter-resources/smarter-connection
    smarter-resources/smarter-custom-domain
    smarter-resources/smarter-guardrail
+   smarter-resources/smarter-interview
    smarter-resources/smarter-llmclient
    smarter-resources/smarter-llmhost
    smarter-resources/smarter-mcpclient
