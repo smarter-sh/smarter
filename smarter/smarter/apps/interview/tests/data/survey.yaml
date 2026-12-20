@@ -1,0 +1,33 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: course_finder
+  description: Asks what a person wants to learn.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: survey
+  steps:
+    - name: welcome
+      type: content
+      prompt: A few questions will help us to suggest a course.
+    - name: style
+      type: pair
+      prompt: Which one appeals to you more?
+      options: [A live classroom, A course at my own pace]
+    - name: topics
+      type: multipleChoice
+      prompt: What would you like to learn?
+      options: [Python, Databases, Prompt engineering]
+      maxPicks: 2
+      allowOther: true
+    - name: experience
+      type: rating
+      prompt: How much programming have you done?
+      next:
+        - when: [1, 2]
+          goTo: end
+    - name: projects
+      type: text
+      prompt: What have you built?

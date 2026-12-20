@@ -1,0 +1,91 @@
+{
+  "apiVersion": "smarter.sh/v1",
+  "kind": "Interview",
+  "metadata": {
+    "annotations": {
+      "smarter.sh/interview/purpose": "example"
+    },
+    "description": "Checks the basic Python skills that a course requires.",
+    "name": "example_interview",
+    "tags": [
+      "example",
+      "quiz"
+    ],
+    "version": "1.0.0"
+  },
+  "spec": {
+    "mode": "quiz",
+    "quiz": {
+      "maxAttempts": 3,
+      "passingScore": 70,
+      "showAnswers": "atEnd",
+      "timeLimitMinutes": 20
+    },
+    "sharing": null,
+    "start": null,
+    "steps": [
+      {
+        "allowOther": false,
+        "correct": [
+          "3"
+        ],
+        "maxPicks": null,
+        "name": "lists",
+        "next": [
+          {
+            "goTo": "explain_loop",
+            "when": [
+              "correct"
+            ]
+          },
+          {
+            "goTo": "lists_easier",
+            "when": null
+          }
+        ],
+        "options": [
+          "2",
+          "3",
+          "4"
+        ],
+        "points": null,
+        "prompt": "What does len([1, 2, 3]) return?",
+        "rubric": null,
+        "scale": null,
+        "type": "multipleChoice"
+      },
+      {
+        "allowOther": false,
+        "correct": [
+          "[1, 2]"
+        ],
+        "maxPicks": null,
+        "name": "lists_easier",
+        "next": [],
+        "options": [
+          "[1, 2]",
+          "(1, 2)",
+          "{1, 2}"
+        ],
+        "points": null,
+        "prompt": "Which of these is a list?",
+        "rubric": null,
+        "scale": null,
+        "type": "multipleChoice"
+      },
+      {
+        "allowOther": false,
+        "correct": null,
+        "maxPicks": null,
+        "name": "explain_loop",
+        "next": [],
+        "options": null,
+        "points": 2,
+        "prompt": "In your own words, what does a for loop do?",
+        "rubric": "Says that it repeats code once for each item.",
+        "scale": null,
+        "type": "text"
+      }
+    ]
+  }
+}

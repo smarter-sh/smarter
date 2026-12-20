@@ -46,6 +46,7 @@ SAMJournalApiThing = Literal[
     "CustomDomain",
     "Guardrail",
     "ImageSearchPlugin",
+    "Interview",
     "LLMClient",
     "MCPClient",
     "Orchestrator",
@@ -90,6 +91,7 @@ SAMJournalApiCommand = Literal[
     "passthrough",
     "approve",
     "reject",
+    "feedback",
 ]
 """A journal entry's ``command``: the choices of ``SAMJournal.command``.
 

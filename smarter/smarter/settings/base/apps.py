@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "smarter.apps.doodle",
     "smarter.apps.guardrail",
     "smarter.apps.infrastructure",
+    "smarter.apps.interview",
     "smarter.apps.llmclient",
     "smarter.apps.llmhost",
     "smarter.apps.mcpclient",

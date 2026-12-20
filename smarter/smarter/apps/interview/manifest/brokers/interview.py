@@ -1,0 +1,464 @@
+# pylint: disable=W0718
+"""Smarter API Interview Manifest handler."""
+
+import datetime
+from typing import List, Optional, Type
+
+from django.db import transaction
+from django.http import HttpRequest
+from rest_framework.serializers import ModelSerializer
+
+from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.interview.manifest.enum import (
+    SAMInterviewMode,
+    SAMInterviewShowAnswers,
+    SAMInterviewStepType,
+)
+from smarter.apps.interview.manifest.models.interview.const import MANIFEST_KIND
+from smarter.apps.interview.manifest.models.interview.metadata import (
+    SAMInterviewMetadata,
+)
+from smarter.apps.interview.manifest.models.interview.model import SAMInterview
+from smarter.apps.interview.manifest.models.interview.spec import (
+    SAMInterviewSpec,
+    SAMInterviewSpecQuiz,
+    SAMInterviewSpecRule,
+    SAMInterviewSpecStep,
+)
+from smarter.apps.interview.manifest.models.interview.status import SAMInterviewStatus
+from smarter.apps.interview.models import Interview
+from smarter.apps.interview.serializers import InterviewSerializer
+from smarter.apps.llmtool.signals import broker_ready
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.journal.enum import SmarterJournalCliCommands
+from smarter.lib.journal.http import SmarterJournaledJsonResponse
+from smarter.lib.manifest.broker import (
+    AbstractBroker,
+    SAMBrokerError,
+    SAMBrokerNotFoundError,
+    SAMBrokerNotImplementedError,
+    SAMBrokerNotReadyError,
+    SAMDependency,
+    SAMDependents,
+    memoized_dependencies,
+)
+from smarter.lib.manifest.enum import (
+    SAMKeys,
+    SAMMetadataKeys,
+    SCLIResponseGet,
+    SCLIResponseGetData,
+)
+from smarter.lib.typing import SmarterDictType, required
+
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MANIFEST_LOGGING])
+
+MAX_RESULTS = 1000
+
+
+class SAMInterviewBrokerError(SAMBrokerError):
+    """Base exception for Smarter API Interview Broker handling."""
+
+    @property
+    def get_formatted_err_message(self):
+        """The heading of this error's message."""
+        return "Smarter API Interview Manifest Broker Error"
+
+
+class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
+    """
+    Broker for :py:class:`SAM <smarter.lib.manifest.models.AbstractSAMMetadataBase>` Interview manifests.
+
+    The broker converts between Interview manifests and the :class:`~smarter.apps.interview.models.Interview` Django
+    ORM model, and implements the ``smarter`` CLI commands for Interviews: ``apply``, ``describe``, ``get``,
+    ``delete`` and ``example_manifest``. Interviews are not deployed, so ``deploy`` and ``undeploy`` are not
+    implemented.
+    """
+
+    _manifest: Optional[SAMInterview] = None
+    _pydantic_model: Type[SAMInterview] = SAMInterview
+    _interview: Optional[Interview] = None
+    _name: Optional[str] = None
+    _ready: bool = False
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        logger.debug("broker for %s %s is %s.", self.kind, self.name, self.ready_state)
+
+    @property
+    def SerializerClass(self) -> Type[ModelSerializer]:
+        """The Django ORM model serializer class for the Interview."""
+        return InterviewSerializer
+
+    @property
+    def ready(self) -> bool:
+        """A broker is ready if it has a manifest, or an account."""
+        if self._ready:
+            return self._ready
+        if not super().ready:
+            return False
+        if self.manifest is not None or self.account is not None:
+            self._ready = True
+            self.send_broker_ready(broker_ready)
+        return self._ready
+
+    @property
+    def interview(self) -> Optional[Interview]:
+        """The user's Interview with the broker's name, if it exists.
+
+        It is never created here: :meth:`apply` does that.
+        """
+        if self._interview:
+            return self._interview
+        if not self.user_profile or not self.name:
+            return None
+        self._interview = Interview.objects.filter(user_profile=self.user_profile, name=self.name).first()
+        return self._interview
+
+    def manifest_to_django_orm(self) -> SmarterDictType:
+        """
+        Convert the manifest into a dict of Django ORM Interview fields.
+
+        ``quiz`` and ``steps`` are stored with their manifest names, and only with the fields that the manifest sets, so
+        that :meth:`django_orm_to_manifest_dict` returns the manifest as it was written, and a field that was left out
+        follows its default, even one that a later release changes.
+
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
+        """
+        if not self.manifest:
+            raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
+        spec = self.manifest.spec
+        quiz = None
+        if spec.quiz is not None:
+            quiz = spec.quiz.model_dump(mode="json", exclude_unset=True)
+        steps = []
+        for step in spec.steps:
+            steps.append(step.model_dump(mode="json", exclude_unset=True))
+        retval = {**super().manifest_to_django_orm()}
+        retval["mode"] = spec.mode
+        retval["start"] = spec.start or ""
+        retval["quiz"] = quiz
+        retval["steps"] = steps
+        return retval
+
+    def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
+        """Convert the Interview into a manifest dict, with its status."""
+        if not self.account or not self.user_profile:
+            raise SAMBrokerNotReadyError(
+                f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
+            )
+        interview = self.interview
+        if not interview:
+            return None
+        meta = SAMInterviewMetadata(
+            name=interview.name,
+            description=interview.description,
+            version=interview.version,
+            tags=interview.tags_list,
+            annotations=interview.annotations,
+        )
+        quiz = None
+        if interview.quiz is not None:
+            quiz = SAMInterviewSpecQuiz(**interview.quiz_settings)
+        spec = SAMInterviewSpec(
+            sharing=interview.sharing,  # type: ignore[arg-type]
+            mode=interview.mode,
+            start=interview.start or None,
+            quiz=quiz,
+            steps=interview.steps,  # type: ignore[arg-type]
+        )
+        status = SAMInterviewStatus(
+            accountNumber=required(self.account.account_number, "account.account_number"),
+            username=self.user_profile.user.username,
+            recordLocator=interview.record_locator,
+            created=required(interview.created_at, "interview.created_at"),
+            modified=required(interview.updated_at, "interview.updated_at"),
+        )
+        model = SAMInterview(apiVersion=self.api_version, kind=self.kind, metadata=meta, spec=spec, status=status)
+        return model.model_dump()
+
+    ###########################################################################
+    # Smarter abstract property implementations
+    ###########################################################################
+    @property
+    def formatted_class_name(self) -> str:
+        """The class name, for logging."""
+        return self.formatted_text(f"{SAMInterviewBroker.__name__}[{id(self)}]")
+
+    @property
+    def kind(self) -> str:
+        """The manifest kind: Interview."""
+        return MANIFEST_KIND
+
+    @property
+    def manifest(self) -> Optional[SAMInterview]:
+        """The Interview manifest, as a Pydantic model, from the client's manifest data."""
+        if self._manifest:
+            if not isinstance(self._manifest, SAMInterview):
+                raise SAMInterviewBrokerError("Cached manifest is not a SAMInterview instance", thing=self.kind)
+            return self._manifest
+        if self.manifest_data is not None:
+            self._manifest = SAMInterview.model_validate(self.manifest_sections)
+        return self._manifest
+
+    ###########################################################################
+    # Smarter manifest abstract method implementations
+    ###########################################################################
+    def cache_invalidations(self) -> None:
+        """Invalidate the cached Interview, and the user's cached Interview lists."""
+        if self.interview:
+            Interview.get_cached_object(pk=self.interview.pk, invalidate=True)
+        if self.user_profile:
+            Interview.get_cached_objects(user_profile=self.user_profile, invalidate=True)
+        return super().cache_invalidations()
+
+    @property
+    def ORMMetaModelClass(self) -> Type[Interview]:
+        """The Django model that holds an Interview's metadata: :class:`~smarter.apps.interview.models.Interview`."""
+        return Interview
+
+    @property
+    def ORMModelClass(self) -> Type[Interview]:
+        """The Django model of an Interview: :class:`~smarter.apps.interview.models.Interview`."""
+        return Interview
+
+    def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """Return an example Interview manifest: a short quiz that asks an easier question after a wrong answer."""
+        command = SmarterJournalCliCommands(self.example_manifest.__name__)
+        meta_data = SAMInterviewMetadata(
+            name="example_interview",
+            description="Checks the basic Python skills that a course requires.",
+            version="1.0.0",
+            tags=["example", "quiz"],
+            annotations={"smarter.sh/interview/purpose": "example"},
+        )
+        multiple_choice = SAMInterviewStepType.MULTIPLE_CHOICE.value
+        steps = [
+            SAMInterviewSpecStep(
+                name="lists",
+                type=multiple_choice,
+                prompt="What does len([1, 2, 3]) return?",
+                options=["2", "3", "4"],
+                correct=["3"],
+                next=[
+                    SAMInterviewSpecRule(when=["correct"], goTo="explain_loop"),
+                    SAMInterviewSpecRule(goTo="lists_easier"),
+                ],
+            ),
+            SAMInterviewSpecStep(
+                name="lists_easier",
+                type=multiple_choice,
+                prompt="Which of these is a list?",
+                options=["[1, 2]", "(1, 2)", "{1, 2}"],
+                correct=["[1, 2]"],
+            ),
+            SAMInterviewSpecStep(
+                name="explain_loop",
+                type=SAMInterviewStepType.TEXT.value,
+                prompt="In your own words, what does a for loop do?",
+                rubric="Says that it repeats code once for each item.",
+                points=2,
+            ),
+        ]
+        quiz = SAMInterviewSpecQuiz(
+            passingScore=70,
+            showAnswers=SAMInterviewShowAnswers.AT_END.value,
+            maxAttempts=3,
+            timeLimitMinutes=20,
+        )
+        status = SAMInterviewStatus(
+            accountNumber=required(
+                smarter_cached_objects.smarter_account.account_number, "smarter_account.account_number"
+            ),
+            username=smarter_cached_objects.smarter_admin.username,
+            recordLocator="abc123def456",
+            created=datetime.datetime.now(),
+            modified=datetime.datetime.now(),
+        )
+        model = SAMInterview(
+            apiVersion=self.api_version,
+            kind=self.kind,
+            metadata=meta_data,
+            spec=SAMInterviewSpec(mode=SAMInterviewMode.QUIZ.value, quiz=quiz, steps=steps),
+            status=status,
+        )
+        return self.json_response_ok(command=command, data=model.model_dump())
+
+    def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """Return the Interviews that the user may read, optionally filtered by name."""
+        command = SmarterJournalCliCommands(self.get.__name__)
+        name = self.clean_cli_param(
+            param=kwargs.get(SAMMetadataKeys.NAME.value, None),
+            param_name="name",
+            url=self.smarter_build_absolute_uri(request),
+        )
+        if self.user_profile is None:
+            raise SAMBrokerNotReadyError("user_profile is not set.")
+        interviews = Interview.objects.with_read_permission_for(self.user_profile.user)  # type: ignore[attr-defined]
+        if name:
+            interviews = interviews.filter(name=name)
+        interviews = self.filter_by_annotation_selector(interviews, kwargs)
+        items = []
+        for interview in interviews.order_by("name")[:MAX_RESULTS]:
+            item = self.to_camel_case(InterviewSerializer(interview).data)
+            items.append(item)
+        data = {
+            SAMKeys.APIVERSION.value: self.api_version,
+            SAMKeys.KIND.value: self.kind,
+            SAMMetadataKeys.NAME.value: name,
+            SAMKeys.METADATA.value: {"count": len(items)},
+            SCLIResponseGet.KWARGS.value: kwargs,
+            SCLIResponseGet.DATA.value: {
+                SCLIResponseGetData.TITLES.value: self.get_model_titles(serializer=InterviewSerializer()),
+                SCLIResponseGetData.ITEMS.value: items,
+            },
+        }
+        return self.json_response_ok(command=command, data=data)
+
+    def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Create or update the Interview from the manifest.
+
+        .. note::
+
+            tags are handled separately because they are of type TaggableManager and
+            require a different method to set them.
+        """
+        command = SmarterJournalCliCommands(self.apply.__name__)
+        if not self.ready or not self.manifest:
+            raise SAMBrokerNotReadyError(
+                f"{self.kind} {self.name} broker is not ready", thing=self.kind, command=command
+            )
+        data = self.manifest_to_django_orm()
+        tags = data.pop("tags", None) or []
+        for field in ("id", "created_at", "updated_at"):
+            data.pop(field, None)
+        with transaction.atomic():
+            interview = self.interview
+            if interview is None:
+                interview = Interview(**data)
+                changed = True
+            else:
+                changed = bool(self.assign_changed_fields(interview, data))
+            changed = changed or self.tags_changed(interview, tags)
+            try:
+                # an unchanged interview is not saved again: see assign_changed_fields().
+                if changed:
+                    interview.save()
+                    interview.tags.set(tags)
+            except Exception as e:
+                raise SAMInterviewBrokerError(
+                    f"Failed to apply {self.kind} {self.manifest.metadata.name}: {e}", thing=self.kind, command=command
+                ) from e
+        self._interview = interview
+        if changed:
+            self.cache_invalidations()
+        return self.json_response_ok(command=command, data=self.command_result())
+
+    def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Refuse the ``prompt`` command: Interviews cannot be prompted.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :raises SAMBrokerNotImplementedError: always.
+        """
+        command = SmarterJournalCliCommands(self.prompt.__name__)
+        raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
+
+    def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """Return the Interview as a manifest, with its status."""
+        command = SmarterJournalCliCommands(self.describe.__name__)
+        if self.name is None:
+            raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+        self._interview = self.readable_by_name(Interview, self.interview)  # type: ignore[assignment]
+        if not self._interview:
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        try:
+            data = self.django_orm_to_manifest_dict()
+        except Exception as e:
+            raise SAMInterviewBrokerError(
+                f"Failed to describe {self.kind} {self.name}: {e}", thing=self.kind, command=command
+            ) from e
+        return self.json_response_ok(command=command, data=data)
+
+    @classmethod
+    def dependents(cls, instance: Interview) -> SAMDependents:
+        """Return the resources that use an Interview.
+
+        No kind refers to an Interview yet. The LLMClients that hold one will.
+
+        :param instance: The Interview.
+        :type instance: Interview
+        :return: An empty list.
+        :rtype: SAMDependents
+        """
+        return []
+
+    @memoized_dependencies
+    def dependencies(self) -> List[SAMDependency]:
+        """Return brokers for the resources that use this Interview.
+
+        :return: A broker for each of :meth:`dependents`.
+        :rtype: List[SAMDependency]
+        """
+        return self.dependency_brokers_for(self.interview)
+
+    def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """Delete the Interview.
+
+        Refused while other resources use it.
+        """
+        command = SmarterJournalCliCommands(self.delete.__name__)
+        if self.name is None or not self.interview:
+            raise SAMBrokerNotFoundError(f"{self.kind} {self.name} not found", thing=self.kind, command=command)
+        self.verify_no_dependencies(command)
+        try:
+            self.cache_invalidations()
+            self.interview.delete()
+            self._interview = None
+        except Exception as e:
+            raise SAMInterviewBrokerError(
+                f"Failed to delete {self.kind} {self.name}", thing=self.kind, command=command
+            ) from e
+        return self.json_response_ok(command=command, data={})
+
+    def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Refuse the ``deploy`` command: Interviews are not deployed.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :raises SAMBrokerNotImplementedError: always.
+        """
+        command = SmarterJournalCliCommands(self.deploy.__name__)
+        raise SAMBrokerNotImplementedError(
+            message=f"{self.kind} {self.name} deploy() is not implemented.", thing=self.kind, command=command
+        )
+
+    def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Refuse the ``undeploy`` command: Interviews are not deployed.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :raises SAMBrokerNotImplementedError: always.
+        """
+        command = SmarterJournalCliCommands(self.undeploy.__name__)
+        raise SAMBrokerNotImplementedError(
+            message=f"{self.kind} {self.name} undeploy() is not implemented.", thing=self.kind, command=command
+        )
+
+    def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
+        """
+        Return a ``logs`` response whose logs are empty: Interviews have no logs.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An ok response with empty logs.
+        """
+        return self.json_response_logs()

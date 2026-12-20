@@ -183,7 +183,8 @@
             "documents",
             "passthrough",
             "approve",
-            "reject"
+            "reject",
+            "feedback"
           ],
           "title": "Command",
           "type": "string"
@@ -255,6 +256,7 @@
             "CustomDomain",
             "Guardrail",
             "ImageSearchPlugin",
+            "Interview",
             "LLMClient",
             "MCPClient",
             "Orchestrator",

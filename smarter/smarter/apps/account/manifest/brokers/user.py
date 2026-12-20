@@ -1273,6 +1273,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
         from smarter.apps.connection.models import ApiConnection, SqlConnection
         from smarter.apps.customdomain.models import CustomDomain
         from smarter.apps.guardrail.models import Guardrail
+        from smarter.apps.interview.models import Interview
         from smarter.apps.llmclient.models import LLMClient
         from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
         from smarter.apps.llmtool.models import PluginMeta
@@ -1292,6 +1293,7 @@ class SAMUserBroker(AbstractBroker[User, User]):
                 (SAMKinds.SQL_CONNECTION, SqlConnection),
                 (SAMKinds.CUSTOM_DOMAIN, CustomDomain),
                 (SAMKinds.GUARDRAIL, Guardrail),
+                (SAMKinds.INTERVIEW, Interview),
                 (SAMKinds.LLM_CLIENT, LLMClient),
                 (SAMKinds.LLM_HOST, LLMHost),
                 (SAMKinds.LLM_HOST_COMPUTE, LLMHostCompute),

@@ -140,6 +140,7 @@
         "SMARTER_APP_DASHBOARD_WEB_CONSOLE_TERMINAL_ENABLE": { "type": "boolean" },
         "SMARTER_APP_GUARDRAIL_ENABLE": { "type": "boolean" },
         "SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE": { "type": "string" },
+        "SMARTER_APP_INTERVIEW_ENABLE": { "type": "boolean" },
         "SMARTER_APP_LLMCLIENT_ENABLE": { "type": "boolean" },
         "SMARTER_APP_LLMCLIENT_TASKS_CELERY_MAX_RETRIES": { "type": "string" },
         "SMARTER_APP_LLMCLIENT_TASKS_CELERY_RETRY_BACKOFF": { "type": "string" },

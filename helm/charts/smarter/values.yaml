@@ -223,6 +223,9 @@ env:
   # tasks use too.
   SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE: "infrastructure_celery_task_queue"
 
+  # interview: surveys and quizzes, which LLMClients hold.
+  SMARTER_APP_INTERVIEW_ENABLE: true
+
   # the tool worker's queue (workerTools). SMARTER_APP_LLMTOOL_TOOL_RUNNER, which sends the app's tool
   # calls there, is derived from workerTools.enabled (smarter.env in templates/_helpers.tpl).
   SMARTER_APP_TOOLS_TASKS_CELERY_TASK_QUEUE: "tools_celery_task_queue"

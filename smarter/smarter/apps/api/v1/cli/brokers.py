@@ -34,6 +34,7 @@ from smarter.apps.customdomain.manifest.brokers.custom_domain import (
     SAMCustomDomainBroker,
 )
 from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
+from smarter.apps.interview.manifest.brokers.interview import SAMInterviewBroker
 from smarter.apps.llmclient.manifest.brokers.llmclient import SAMLLMClientBroker
 from smarter.apps.llmhost.manifest.brokers.llmhost import SAMLLMHostBroker
 from smarter.apps.llmhost.manifest.brokers.llmhost_compute import (
@@ -125,6 +126,7 @@ class Brokers:
         SAMKinds.BUDGET.value: SAMBudgetBroker,
         SAMKinds.CUSTOM_DOMAIN.value: SAMCustomDomainBroker,
         SAMKinds.GUARDRAIL.value: SAMGuardrailBroker,
+        SAMKinds.INTERVIEW.value: SAMInterviewBroker,
         SAMKinds.LLM_CLIENT.value: SAMLLMClientBroker,
         SAMKinds.LLM_HOST.value: SAMLLMHostBroker,
         SAMKinds.LLM_HOST_COMPUTE.value: SAMLLMHostComputeBroker,

@@ -184,6 +184,17 @@ class FeatureSettings(BaseModel):
     :default: True unless ``SMARTER_APP_GUARDRAIL_ENABLE`` is false.
     """
 
+    app_interview_enable: bool = Field(
+        True,
+        description="True if the web console serves the Interview pages. Set with SMARTER_APP_INTERVIEW_ENABLE.",
+        title="Enable Interview",
+    )
+    """True if the web console serves the Interview pages, under ``/interview/``.
+
+    :type: bool
+    :default: True unless ``SMARTER_APP_INTERVIEW_ENABLE`` is false.
+    """
+
     app_llmclient_enable: bool = Field(
         True,
         description="True if the web console serves the LLMClient pages. Set with SMARTER_APP_LLMCLIENT_ENABLE.",
@@ -319,6 +330,7 @@ class FeatureSettings(BaseModel):
         "app_connection_enable",
         "app_customdomain_enable",
         "app_guardrail_enable",
+        "app_interview_enable",
         "app_llmclient_enable",
         "app_llmhost_enable",
         "app_llmtool_enable",

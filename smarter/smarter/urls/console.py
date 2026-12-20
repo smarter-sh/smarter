@@ -47,6 +47,8 @@ from smarter.apps.guardrail import urls as guardrail_urls
 from smarter.apps.guardrail.const import namespace as guardrail_namespace
 from smarter.apps.infrastructure import urls as infrastructure_urls
 from smarter.apps.infrastructure.const import namespace as infrastructure_namespace
+from smarter.apps.interview import urls as interview_urls
+from smarter.apps.interview.const import namespace as interview_namespace
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
 from smarter.apps.llmclient.views.endpoints import browser_friendly
 from smarter.apps.llmhost import urls as llmhost_urls
@@ -278,6 +280,7 @@ SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
     SamAppUrls("app_connection_enable", "Connection", "connection/", connection_urls, connection_namespace),
     SamAppUrls("app_customdomain_enable", "CustomDomain", "customdomain/", customdomain_urls, customdomain_namespace),
     SamAppUrls("app_guardrail_enable", "Guardrail", "guardrail/", guardrail_urls, guardrail_namespace),
+    SamAppUrls("app_interview_enable", "Interview", "interview/", interview_urls, interview_namespace),
     SamAppUrls("app_llmhost_enable", "LLMHost", "llmhost/", llmhost_urls, llmhost_namespace),
     SamAppUrls("app_llmtool_enable", "LLMTool", "llm-tools/", llmtool_urls, llmtool_namespace),
     SamAppUrls("app_llmtool_enable", "Extension", "extensions/", extension_urls, extension_urls.namespace),

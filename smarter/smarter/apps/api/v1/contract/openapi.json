@@ -15242,6 +15242,488 @@
         "title": "SAMImageSearchPluginSpec",
         "type": "object"
       },
+      "SAMInterview": {
+        "description": "Smarter API Manifest - Interview.",
+        "properties": {
+          "apiVersion": {
+            "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+            "title": "Apiversion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "Interview",
+            "description": "kind[String]: Required. The kind of resource described by the manifest.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SAMInterviewMetadata",
+            "description": "Interview.metadata[obj]: Required, the Interview metadata."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/SAMInterviewSpec",
+            "description": "Interview.spec[obj]: Required, the Interview specification."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.status[obj]: Optional, Read-only. Stateful status information about the Interview."
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "metadata",
+          "spec"
+        ],
+        "title": "SAMInterview",
+        "type": "object"
+      },
+      "SAMInterviewMetadata": {
+        "description": "Smarter API Interview Manifest - Metadata class.",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+            "examples": [
+              {
+                "acme.com/crm-account-id": "A-10042",
+                "smarter.sh/llmclient/use-case": "customer support"
+              }
+            ],
+            "title": "Annotations"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+            "title": "Description"
+          },
+          "name": {
+            "description": "The camelCase name of the manifest resource",
+            "title": "Name",
+            "type": "string"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+            "title": "Tags"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The semantic version of the manifest. Example: 0.1.0",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "version"
+        ],
+        "title": "SAMInterviewMetadata",
+        "type": "object"
+      },
+      "SAMInterviewSpec": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.",
+        "properties": {
+          "mode": {
+            "description": "Interview.spec.mode[str]: what the Interview is for. One of: ['survey', 'quiz'].",
+            "enum": [
+              "survey",
+              "quiz"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "quiz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewSpecQuiz"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.quiz[object]: the rules of a quiz. Only for mode: quiz."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.start[str]: the name of the first step. Defaults to the first one of steps.",
+            "title": "Start"
+          },
+          "steps": {
+            "description": "Interview.spec.steps[list]: what the Interview shows and asks. At most 200.",
+            "items": {
+              "$ref": "#/components/schemas/SAMInterviewSpecStep"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "steps"
+        ],
+        "title": "SAMInterviewSpec",
+        "type": "object"
+      },
+      "SAMInterviewSpecQuiz": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.quiz.",
+        "properties": {
+          "maxAttempts": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.quiz.maxAttempts[int]: how often a person may take the quiz. Defaults to any number.",
+            "title": "Maxattempts"
+          },
+          "passingScore": {
+            "default": 70,
+            "description": "Interview.spec.quiz.passingScore[int]: the percentage of the points that passes the quiz. Defaults to 70.",
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Passingscore",
+            "type": "integer"
+          },
+          "showAnswers": {
+            "default": "atEnd",
+            "description": "Interview.spec.quiz.showAnswers[str]: when the quiz shows the right answers. One of: ['never', 'afterEach', 'atEnd']. Defaults to atEnd.",
+            "enum": [
+              "never",
+              "afterEach",
+              "atEnd"
+            ],
+            "title": "Showanswers",
+            "type": "string"
+          },
+          "timeLimitMinutes": {
+            "anyOf": [
+              {
+                "maximum": 1440,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.quiz.timeLimitMinutes[int]: the minutes to finish the quiz in. Defaults to no limit.",
+            "title": "Timelimitminutes"
+          }
+        },
+        "title": "SAMInterviewSpecQuiz",
+        "type": "object"
+      },
+      "SAMInterviewSpecRule": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.steps[].next[].",
+        "properties": {
+          "goTo": {
+            "description": "Interview.spec.steps.next.goTo[str]: the name of the step that comes next, or end to finish.",
+            "title": "Goto",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.next.when[str or list]: the answers that the rule applies to: an option's text, a rating, or one of ['correct', 'incorrect', 'both', 'neither']. Without it, the rule applies to every answer.",
+            "title": "When"
+          }
+        },
+        "required": [
+          "goTo"
+        ],
+        "title": "SAMInterviewSpecRule",
+        "type": "object"
+      },
+      "SAMInterviewSpecStep": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.steps[].",
+        "properties": {
+          "allowOther": {
+            "default": false,
+            "description": "Interview.spec.steps.allowOther[bool]: whether the person may write an answer of their own to a multipleChoice. Defaults to false.",
+            "title": "Allowother",
+            "type": "boolean"
+          },
+          "correct": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.correct[list]: the right options of a quiz's multipleChoice. The answer is right if it picks all of them and no other.",
+            "title": "Correct"
+          },
+          "maxPicks": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.maxPicks[int]: how many options of a multipleChoice the person may pick. Defaults to 1, or to all of them if the step has several correct options.",
+            "title": "Maxpicks"
+          },
+          "name": {
+            "description": "Interview.spec.steps.name[str]: the step's name, in snake_case, which goTo refers to. Unique.",
+            "maxLength": 50,
+            "title": "Name",
+            "type": "string"
+          },
+          "next": {
+            "description": "Interview.spec.steps.next[list]: the rules that choose the next step, the first that matches the answer first. Without one that matches, the following step of the list comes next.",
+            "items": {
+              "$ref": "#/components/schemas/SAMInterviewSpecRule"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.options[list]: the options of a pair (exactly 2) or a multipleChoice (2 to 20), in Markdown.",
+            "title": "Options"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.points[int]: what the right answer earns, for a step with correct or rubric. Defaults to 1.",
+            "title": "Points"
+          },
+          "prompt": {
+            "description": "Interview.spec.steps.prompt[str]: the question, or the content to show, in Markdown.",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "rubric": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.rubric[str]: what a good answer to a quiz's text says. The LLM grades the answer by it.",
+            "title": "Rubric"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 2,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.scale[int]: the highest number of a rating. Defaults to 5.",
+            "title": "Scale"
+          },
+          "type": {
+            "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text'].",
+            "enum": [
+              "content",
+              "pair",
+              "multipleChoice",
+              "rating",
+              "text"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "prompt"
+        ],
+        "title": "SAMInterviewSpecStep",
+        "type": "object"
+      },
+      "SAMInterviewStatus": {
+        "description": "Smarter API Interview Manifest - Status class.\n\nRead only. The LLMClients that use the Interview are reported in ``dependencies``.",
+        "properties": {
+          "accountNumber": {
+            "description": "Interview.status.account_number: The account owner of this Interview. Read only.",
+            "title": "Accountnumber",
+            "type": "string"
+          },
+          "created": {
+            "description": "The date in which this resource was created. Read only.",
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "dependencies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SAMDependency"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+            "title": "Dependencies"
+          },
+          "modified": {
+            "description": "The date in which this resource was most recently changed. Read only.",
+            "format": "date-time",
+            "title": "Modified",
+            "type": "string"
+          },
+          "recordLocator": {
+            "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+            "title": "Recordlocator",
+            "type": "string"
+          },
+          "username": {
+            "description": "Interview.status.username: The Smarter user who created this Interview. Read only.",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordLocator",
+          "created",
+          "modified",
+          "accountNumber",
+          "username"
+        ],
+        "title": "SAMInterviewStatus",
+        "type": "object"
+      },
       "SAMJournalApiEntry": {
         "additionalProperties": false,
         "description": "A journal entry, as the journal's REST api returns it by its key: with its request and response documents.\n\nIt is the output of :class:`smarter.lib.journal.serializers.SAMJournalSerializer`, in camelCase.\nThe request document holds the request's url, an allowlist of its headers, and its body, with its\ncredentials redacted: never the caller's cookies or api key. See\n:class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`.",
@@ -15269,7 +15751,8 @@
               "documents",
               "passthrough",
               "approve",
-              "reject"
+              "reject",
+              "feedback"
             ],
             "title": "Command",
             "type": "string"
@@ -15320,6 +15803,7 @@
               "CustomDomain",
               "Guardrail",
               "ImageSearchPlugin",
+              "Interview",
               "LLMClient",
               "MCPClient",
               "Orchestrator",
@@ -15392,7 +15876,8 @@
               "documents",
               "passthrough",
               "approve",
-              "reject"
+              "reject",
+              "feedback"
             ],
             "title": "Command",
             "type": "string"
@@ -15435,6 +15920,7 @@
               "CustomDomain",
               "Guardrail",
               "ImageSearchPlugin",
+              "Interview",
               "LLMClient",
               "MCPClient",
               "Orchestrator",
@@ -15660,6 +16146,7 @@
           "CustomDomain",
           "Guardrail",
           "ImageSearchPlugin",
+          "Interview",
           "LLMClient",
           "LLMHost",
           "LLMHostCompute",
@@ -19072,6 +19559,7 @@
             "CustomDomain": "#/components/schemas/SAMCustomDomain",
             "Guardrail": "#/components/schemas/SAMGuardrail",
             "ImageSearchPlugin": "#/components/schemas/SAMImageSearchPlugin",
+            "Interview": "#/components/schemas/SAMInterview",
             "LLMClient": "#/components/schemas/SAMLLMClient",
             "LLMHost": "#/components/schemas/SAMLLMHost",
             "LLMHostCompute": "#/components/schemas/SAMLLMHostCompute",
@@ -19114,6 +19602,9 @@
           },
           {
             "$ref": "#/components/schemas/SAMImageSearchPlugin"
+          },
+          {
+            "$ref": "#/components/schemas/SAMInterview"
           },
           {
             "$ref": "#/components/schemas/SAMLLMClient"

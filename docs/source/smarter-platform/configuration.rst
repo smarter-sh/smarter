@@ -165,6 +165,8 @@ students see only the resources that it teaches. Every flag defaults to true.
      - CustomDomain
    * - ``SMARTER_APP_GUARDRAIL_ENABLE``
      - Guardrail
+   * - ``SMARTER_APP_INTERVIEW_ENABLE``
+     - Interview
    * - ``SMARTER_APP_LLMCLIENT_ENABLE``
      - LLMClient
    * - ``SMARTER_APP_LLMHOST_ENABLE``

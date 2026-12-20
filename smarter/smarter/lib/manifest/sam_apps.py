@@ -71,6 +71,7 @@ SAM_APPS: tuple[SamApp, ...] = (
     ),
     SamApp("customdomain", "app_customdomain_enable", "CustomDomain", (SAMKinds.CUSTOM_DOMAIN.value,)),
     SamApp("guardrail", "app_guardrail_enable", "Guardrail", (SAMKinds.GUARDRAIL.value,)),
+    SamApp("interview", "app_interview_enable", "Interview", (SAMKinds.INTERVIEW.value,)),
     SamApp("llmclient", "app_llmclient_enable", "LLMClient", (SAMKinds.LLM_CLIENT.value,)),
     SamApp(
         "llmhost",
