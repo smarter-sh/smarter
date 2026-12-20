@@ -50,6 +50,25 @@ one. ``goTo: end`` finishes it earlier.
 
 Every step must be reachable from ``start``, and no path may lead back to a step that it has passed, so
 that every Interview finishes.
+
+**Steps that the LLM fills in.** A ``pair``, a ``multipleChoice`` or a ``content`` step may have ``generate``,
+whose ``instructions`` tell the LLM how to fill it in when the person reaches it: a pair's two options, a multiple
+choice's options, or a content's text. The LLM uses the LLMClient's model and tools, e.g. a plugin that looks up the
+options, and sees the conversation so far, so the step can depend on the person's earlier answers.
+
+.. code-block:: yaml
+
+        - name: pick_course
+          type: pair
+          prompt: Which of these suits you better?
+          generate:
+            instructions: >
+              Look up two introductory AI courses with stackademy_sql, and offer them as the two
+              options, with each course's length, price and description.
+
+The step's own ``options``, or a content's ``prompt``, are what it shows if the LLM fails to fill it in. Without them,
+the Interview skips the step. A step with ``generate`` isn't scored, and a rule's ``when`` can't name its options, which
+aren't known until it is shown: a pair's rules may name ``both`` and ``neither``.
 """
 
 import os
@@ -75,6 +94,7 @@ from .const import (
     MANIFEST_KIND,
     MAX_ATTEMPTS,
     MAX_CHOICE_OPTION_LENGTH,
+    MAX_GENERATE_INSTRUCTIONS_LENGTH,
     MAX_NAME_LENGTH,
     MAX_OPTION_LENGTH,
     MAX_OPTIONS,
@@ -94,6 +114,7 @@ PAIR = SAMInterviewStepType.PAIR.value
 MULTIPLE_CHOICE = SAMInterviewStepType.MULTIPLE_CHOICE.value
 RATING = SAMInterviewStepType.RATING.value
 TEXT = SAMInterviewStepType.TEXT.value
+CONTENT = SAMInterviewStepType.CONTENT.value
 
 CORRECT = SAMInterviewCondition.CORRECT.value
 INCORRECT = SAMInterviewCondition.INCORRECT.value
@@ -208,6 +229,22 @@ class SAMInterviewSpecRule(SAMInterviewSpecPart):
         return texts
 
 
+class SAMInterviewSpecGenerate(SAMInterviewSpecPart):
+    """Smarter API Interview Manifest Interview.spec.steps[].generate."""
+
+    class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".steps.generate"
+
+    instructions: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_GENERATE_INSTRUCTIONS_LENGTH,
+        description=(
+            f"{class_identifier}.instructions[str]: how the LLM fills the step in when the person reaches it, e.g. "
+            "which tool to look the options up with."
+        ),
+    )
+
+
 class SAMInterviewSpecStep(SAMInterviewSpecPart):
     """Smarter API Interview Manifest Interview.spec.steps[]."""
 
@@ -278,6 +315,13 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         description=(
             f"{class_identifier}.points[int]: what the right answer earns, for a step with correct or rubric. "
             f"Defaults to {DEFAULT_POINTS}."
+        ),
+    )
+    generate: Optional[SAMInterviewSpecGenerate] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.generate[object]: how the LLM fills in a {PAIR}'s or a {MULTIPLE_CHOICE}'s options, or "
+            f"a {CONTENT}'s text, when the person reaches the step. The step's own are shown if it fails."
         ),
     )
     next: list[SAMInterviewSpecRule] = Field(
@@ -377,12 +421,15 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
             "correct": (MULTIPLE_CHOICE,),
             "scale": (RATING,),
             "rubric": (TEXT,),
+            "generate": (PAIR, MULTIPLE_CHOICE, CONTENT),
         }
         for field, types in types_of_field.items():
             if getattr(self, field) and self.type not in types:
                 raise self.error(f"{field} is only for {' and '.join(types)} steps, not {self.type}.")
         if self.points and not self.is_scored:
             raise self.error("points need correct, for a multipleChoice, or rubric, for a text.")
+        if self.generate and self.is_scored:
+            raise self.error("generate is not for a scored step: the LLM would choose its right answer.")
         return self
 
     @model_validator(mode="after")
@@ -395,6 +442,11 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
             word, or the right ones or the number of picks are wrong (see :meth:`validate_picks`).
         """
         if self.type not in (PAIR, MULTIPLE_CHOICE):
+            return self
+        if self.generate and self.options is None:
+            # the LLM fills the options in, and a step without them of its own is skipped if it fails.
+            if self.maxPicks and self.maxPicks > MAX_OPTIONS:
+                raise self.error(f"maxPicks is more than {MAX_OPTIONS}, the most options that the LLM can fill in.")
             return self
         options = self.options or []
         if self.type == PAIR and len(options) != 2:
@@ -467,9 +519,12 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         """
         Return the answers that a rule's ``when`` may name.
 
-        :returns: The options, the ratings, and the conditions that the step's answer can meet.
+        :returns: The options, the ratings, and the conditions that the step's answer can meet. A step that the LLM
+            fills in has none of its options, which aren't known until it is shown.
         """
-        answers = list(self.options or [])
+        answers = []
+        if not self.generate:
+            answers.extend(self.options or [])
         if self.type == PAIR:
             answers.extend([BOTH, NEITHER])
         if self.type == RATING:

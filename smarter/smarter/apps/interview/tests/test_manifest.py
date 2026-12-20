@@ -172,6 +172,28 @@ class TestInterviewManifest(SmarterTestBase):
         pair = {"name": "two", "type": "pair", "prompt": "Which?", "options": ["red", "blue"]}
         self.survey({**pair, "next": [{"when": ["both", "neither"], "goTo": "end"}]}, content("more"))
 
+    def test_generate(self):
+        """Test the steps that the LLM fills in, which have no options of their own, or have them for a failure."""
+        generate = {"instructions": "Look two courses up."}
+        pair = {"name": "two", "type": "pair", "prompt": "Which?", "generate": generate}
+        step = SAMInterviewSpecStep(**pair)
+        self.assertIsNone(step.options)
+        self.assertEqual(step.possible_answers(), ["both", "neither"])
+        self.survey({**pair, "next": [{"when": "neither", "goTo": "end"}]}, content("more"))
+        self.assertSurveyInvalid("'red' is not an answer", {**pair, "next": [{"when": "red", "goTo": "end"}]})
+        # its own options are what it shows if the LLM fails, so they are checked, but rules can't name them.
+        with_options = SAMInterviewSpecStep(**{**pair, "options": ["red", "blue"]})
+        self.assertNotIn("red", with_options.possible_answers())
+        self.assertStepInvalid("a pair has exactly 2 options", type="pair", options=["red"], generate=generate)
+        self.assertStepInvalid("'red' is not an answer", generate=generate, next=[{"when": "red", "goTo": "end"}])
+        self.step(options=None, generate=generate, maxPicks=3)
+        self.assertStepInvalid("maxPicks is more than 10", options=None, generate=generate, maxPicks=11)
+        SAMInterviewSpecStep(**{**content("welcome"), "generate": generate})
+        self.assertStepInvalid("generate is only for", type="rating", options=None, generate=generate)
+        self.assertStepInvalid("generate is not for a scored step", correct=["red"], generate=generate)
+        self.assertStepInvalid("generate.instructions", options=None, generate={"instructions": ""})
+        self.assertStepInvalid("Extra inputs", options=None, generate={"instructions": "x", "model": "gpt"})
+
     def test_unknown_step(self):
         """Test that start and goTo name steps."""
         self.assertSurveyInvalid("start: there is no step named nope", content("a"), start="nope")

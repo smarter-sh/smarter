@@ -171,6 +171,24 @@
       "title": "SAMInterviewSpec",
       "type": "object"
     },
+    "SAMInterviewSpecGenerate": {
+      "additionalProperties": false,
+      "description": "Smarter API Interview Manifest Interview.spec.steps[].generate.",
+      "properties": {
+        "instructions": {
+          "description": "Interview.spec.steps.generate.instructions[str]: how the LLM fills the step in when the person reaches it, e.g. which tool to look the options up with.",
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Instructions",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instructions"
+      ],
+      "title": "SAMInterviewSpecGenerate",
+      "type": "object"
+    },
     "SAMInterviewSpecQuiz": {
       "additionalProperties": false,
       "description": "Smarter API Interview Manifest Interview.spec.quiz.",
@@ -285,6 +303,18 @@
           "default": null,
           "description": "Interview.spec.steps.correct[list]: the right options of a quiz's multipleChoice. The answer is right if it picks all of them and no other.",
           "title": "Correct"
+        },
+        "generate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMInterviewSpecGenerate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interview.spec.steps.generate[object]: how the LLM fills in a pair's or a multipleChoice's options, or a content's text, when the person reaches the step. The step's own are shown if it fails."
         },
         "maxPicks": {
           "anyOf": [

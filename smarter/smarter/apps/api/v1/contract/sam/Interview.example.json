@@ -29,6 +29,7 @@
         "correct": [
           "3"
         ],
+        "generate": null,
         "maxPicks": null,
         "name": "lists",
         "next": [
@@ -59,6 +60,7 @@
         "correct": [
           "[1, 2]"
         ],
+        "generate": null,
         "maxPicks": null,
         "name": "lists_easier",
         "next": [],
@@ -76,6 +78,7 @@
       {
         "allowOther": false,
         "correct": null,
+        "generate": null,
         "maxPicks": null,
         "name": "explain_loop",
         "next": [],

@@ -39,6 +39,7 @@ from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message
+from smarter.lib.typing import required
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -114,6 +115,31 @@ class ToolkitsMixin(GuardrailsMixin):
                 return function_name
             return (plugin_meta.name if plugin_meta else None) or function_name
         return function_name
+
+    def offer_resource_tools(self, input_text: str) -> None:
+        """
+        Offer the LLM the tools of the LLMClient's resources: its plugins, MCP servers, extensions and Vectorsearches.
+
+        :param input_text: The text that the plugins are selected by, e.g. the user's message.
+        """
+        # add plugins to the prompt if any are selected
+        if self.plugins:
+            user_profile = required(self.user_profile, "user_profile")
+            for plugin in self.plugins:
+                if plugin.uses_end_user and current_end_user() is None:
+                    # see report_signed_in_only_tools().
+                    continue
+                if plugin.selected(user=user_profile.user, input_text=input_text, messages=self.messages):
+                    self.handle_plugin_selected(plugin=plugin)
+
+        # add the tools and instructions of the llmclient's MCP servers
+        self.handle_mcp_clients()
+
+        # add the tools of the llmclient's extensions
+        self.handle_extensions()
+
+        # add a search tool for each of the llmclient's vectorsearches
+        self.handle_vectorsearches()
 
     def handle_plugin_selected(self, plugin: PluginBase) -> None:
         """

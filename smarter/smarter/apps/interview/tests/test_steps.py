@@ -8,6 +8,7 @@ from smarter.apps.interview.steps import (
     content_choice_for,
     feedback_text,
     format_points,
+    step_as_shown,
     step_text,
 )
 from smarter.apps.interview.tests.helpers import interview_of
@@ -70,6 +71,27 @@ class TestSteps(SmarterTestBase):
         projects = content_choice_for(self.step("projects"), MESSAGE_ID)
         self.assertEqual((projects.kind, projects.allow_other, projects.options), ("text", True, []))
         self.assertEqual(projects.smarter_message_id, MESSAGE_ID)
+
+    def test_a_step_as_shown(self):
+        style = self.step("style")
+        # a step that the LLM doesn't fill in is shown as its manifest declares it.
+        self.assertIs(step_as_shown(style, self.row("style")), style)
+        generate = {"generate": {"instructions": "Offer two styles."}}
+        generated = style.model_copy(update=generate)
+        row = self.row("style")
+        row.question = "Which style?"
+        row.options = [{"title": "Option 1", "content": "Video"}, {"title": "Option 2", "content": "Books"}]
+        shown = step_as_shown(generated, row)
+        self.assertEqual((shown.prompt, shown.options, shown.generate), ("Which style?", ["Video", "Books"], None))
+        topics = self.step("topics").model_copy(update=generate)
+        row = self.row("topics")
+        row.options = [{"title": "Go", "content": ""}, {"title": "Rust", "content": ""}]
+        self.assertEqual(step_as_shown(topics, row).options, ["Go", "Rust"])
+        welcome = self.step("welcome").model_copy(update=generate)
+        row = self.row("welcome")
+        row.question = "Hello, Sam."
+        shown = step_as_shown(welcome, row)
+        self.assertEqual((shown.prompt, shown.options), ("Hello, Sam.", None))
 
     def test_text_for_a_chat_that_shows_questions(self):
         self.assertEqual(step_text(self.step("topics"), shown=True), "What would you like to learn?")

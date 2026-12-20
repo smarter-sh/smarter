@@ -11,6 +11,8 @@ from smarter.apps.interview.notes import (
     answered_note,
     asked_note,
     ended_note,
+    generated_note,
+    generation_failed_note,
     graded_note,
     next_step_note,
     no_attempts_note,
@@ -59,6 +61,22 @@ class TestNotes(SmarterTestBase):
         )
         self.assertEqual(
             answered_note(self.lists, "", Outcome()), "Smarter saved the answer to step lists: nothing to answer."
+        )
+
+    def test_generated(self):
+        self.assertEqual(generated_note(self.lists, [], 80), "The LLM filled in step lists (80 tokens).")
+        self.assertEqual(
+            generated_note(self.lists, ["stackademy_sql", "search"], 80),
+            "The LLM filled in step lists (80 tokens), after calling stackademy_sql, search.",
+        )
+        self.assertEqual(
+            generation_failed_note(self.lists, "the LLM didn't fill in the step.", True),
+            "The LLM failed to fill in step lists: the LLM didn't fill in the step. Smarter shows the step as its "
+            "manifest declares it.",
+        )
+        self.assertEqual(
+            generation_failed_note(self.lists, "timed out", False),
+            "The LLM failed to fill in step lists: timed out. Smarter skips the step.",
         )
 
     def test_graded(self):

@@ -58,6 +58,41 @@ def asked_note(step: SAMInterviewSpecStep) -> str:
     return f"Smarter asked step {step.name}, a {step.type} step."
 
 
+def generated_note(step: SAMInterviewSpecStep, tools_called: list[str], tokens: int) -> str:
+    """
+    Return the note that the LLM filled in a step, with its ``generate``.
+
+    :param step: The step.
+    :param tools_called: The names of the tools that the LLM called first, in order.
+    :param tokens: The tokens of its requests.
+    :returns: The note.
+    """
+    note = f"The LLM filled in step {step.name} ({tokens} tokens)"
+    if tools_called:
+        note += f", after calling {', '.join(tools_called)}"
+    note += "."
+    return note
+
+
+def generation_failed_note(step: SAMInterviewSpecStep, reason: str, has_fallback: bool) -> str:
+    """
+    Return the note that the LLM failed to fill in a step.
+
+    :param step: The step.
+    :param reason: Why it failed.
+    :param has_fallback: Whether the step shows its own options, or its own text, instead of being skipped.
+    :returns: The note.
+    """
+    note = f"The LLM failed to fill in step {step.name}: {reason}"
+    if not note.endswith("."):
+        note += "."
+    if has_fallback:
+        note += " Smarter shows the step as its manifest declares it."
+    else:
+        note += " Smarter skips the step."
+    return note
+
+
 def unanswered_note(step: SAMInterviewSpecStep, is_survey: bool) -> str:
     """
     Return the note that a message doesn't answer the step that waits.

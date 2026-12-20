@@ -103,6 +103,32 @@ def content_choice_for(step: SAMInterviewSpecStep, message_id: str) -> PromptCha
     return choice
 
 
+def step_as_shown(step: SAMInterviewSpecStep, row: ContentChoice) -> SAMInterviewSpecStep:
+    """
+    Return a step as its question showed it, so that its answer is read against what the person saw.
+
+    A step that the LLM filled in (``generate``) showed the LLM's options, or a content's text, which its question
+    holds. Any other step showed what its manifest says.
+
+    :param step: The step, as the manifest has it.
+    :param row: The question that showed it.
+    :returns: The step, with the options and the text that it showed, and without ``generate``.
+    """
+    if not step.generate:
+        return step
+    options = None
+    if step.type == SAMInterviewStepType.PAIR.value:
+        options = []
+        for option in row.options:
+            options.append(option["content"])
+    if step.type == SAMInterviewStepType.MULTIPLE_CHOICE.value:
+        options = []
+        for option in row.options:
+            options.append(option["title"])
+    shown = step.model_copy(update={"prompt": row.question, "options": options, "generate": None})
+    return shown
+
+
 def step_text(step: SAMInterviewSpecStep, shown: bool) -> str:
     """
     Return the text of the message that shows a step.
@@ -400,5 +426,6 @@ __all__ = [
     "progress_of",
     "result_text",
     "score_of",
+    "step_as_shown",
     "step_text",
 ]

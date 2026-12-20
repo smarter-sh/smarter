@@ -52,8 +52,8 @@ from smarter.lib.openai.messages import reply, user_message
 from smarter.lib.typing import SmarterDictType, required
 
 
-class TestInterviewsPrompt(TestAccountMixin):
-    """Test a survey and a quiz from their first message to their result."""
+class InterviewPromptTestBase(TestAccountMixin):
+    """A chat session of an LLMClient with an Interview, and the helpers that send its messages, as the harness does."""
 
     def setUp(self):
         super().setUp()
@@ -181,6 +181,10 @@ class TestInterviewsPrompt(TestAccountMixin):
         return mock.patch.object(
             completions_module.openai.chat.completions, "create", return_value=reply([f'{{"points": {points}}}'])
         )
+
+
+class TestInterviewsPrompt(InterviewPromptTestBase):
+    """Test a survey and a quiz from their first message to their result."""
 
     def test_a_survey_from_start_to_finish(self):
         provider, turn = self.send("Hello")

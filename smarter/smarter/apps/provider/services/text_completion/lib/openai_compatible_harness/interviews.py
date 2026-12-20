@@ -4,8 +4,9 @@ Hold the LLMClient's Interview, a survey or a quiz, with each person, before the
 An LLMClient whose manifest names an Interview (``spec.config.interview``) starts it with the first message of each
 chat session. From then on, Smarter answers each prompt itself, without calling the LLM: it saves the answer to the
 step that waits, decides which step follows (:mod:`smarter.apps.interview.engine`), and replies with that step, which
-the chat shows as a question (:mod:`smarter.apps.interview.steps`). The only call to the LLM grades the answer to a
-quiz's ``text`` step against its rubric (:mod:`smarter.apps.interview.grading`), and it is charged as the prompt.
+the chat shows as a question (:mod:`smarter.apps.interview.steps`). The LLM is called only to grade the answer to a
+quiz's ``text`` step against its rubric (:mod:`smarter.apps.interview.grading`), and to fill in a step with ``generate``
+when the person reaches it (:mod:`.interview_generation`). Its tokens are charged as the prompt.
 
 Once the run is over, finished or out of time, the chat is the LLMClient's ordinary chat: the LLM reads the steps, the
 answers and the result in the thread. In a survey, a message that doesn't answer the step that waits goes to the LLM
@@ -38,6 +39,7 @@ from smarter.apps.interview.engine import (
     rating_outcome,
     step_named,
 )
+from smarter.apps.interview.generation import fallback_step
 from smarter.apps.interview.grading import grading_messages, points_from
 from smarter.apps.interview.manifest.enum import (
     SAMInterviewMode,
@@ -54,6 +56,8 @@ from smarter.apps.interview.notes import (
     answered_note,
     asked_note,
     ended_note,
+    generated_note,
+    generation_failed_note,
     graded_note,
     next_step_note,
     no_attempts_note,
@@ -71,6 +75,7 @@ from smarter.apps.interview.steps import (
     progress_of,
     result_text,
     score_of,
+    step_as_shown,
     step_text,
 )
 from smarter.apps.prompt.content_choices import content_choices_shown
@@ -86,14 +91,14 @@ from smarter.apps.provider.services.text_completion.lib.internal_keys import (
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions import (
     CompletionsMixin,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
-    ConfirmationsMixin,
-)
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     should_log,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
     NOTHING_WAITS,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_generation import (
+    InterviewGenerationMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import message_id_of
 from smarter.common.exceptions import SmarterValueError
@@ -125,7 +130,7 @@ class InterviewTurn(Exception):
         self.response = response
 
 
-class InterviewsMixin(ConfirmationsMixin):
+class InterviewsMixin(InterviewGenerationMixin):
     """
     Run the LLMClient's Interview in its chat sessions.
 
@@ -140,9 +145,6 @@ class InterviewsMixin(ConfirmationsMixin):
 
     interview_progress: Optional[PromptChatApiInterviewProgress] = None
     """How far the person is through the run, for the prompt's response."""
-
-    grading_usage: Optional[CompletionUsage] = None
-    """The tokens of the LLM's grading, which Smarter's reply is charged with."""
 
     def append_interview_note(self, content: str) -> None:
         """
@@ -172,7 +174,7 @@ class InterviewsMixin(ConfirmationsMixin):
         self.interview_run = None
         self.interview_step = None
         self.interview_progress = None
-        self.grading_usage = None
+        self.interview_usage = None
         interview = self.interview_of_prompt()
         if interview is None:
             return False
@@ -216,7 +218,9 @@ class InterviewsMixin(ConfirmationsMixin):
             reason = f"step {run.current_step} is no longer in its manifest"
             self.finish_interview(run, InterviewSession.Statuses.FINISHED, [], reason)
             return
-        self.answer_step(run, step, row, answer)
+        # a step that the LLM filled in is answered against what it showed.
+        shown = step_as_shown(step, row)
+        self.answer_step(run, shown, row, answer)
 
     def answer_step(
         self,
@@ -301,7 +305,7 @@ class InterviewsMixin(ConfirmationsMixin):
         """
         Have the LLMClient's model grade an answer against the step's rubric.
 
-        Its tokens are charged with Smarter's reply: see :attr:`grading_usage`.
+        Its tokens are charged with Smarter's reply: see :attr:`interview_usage`.
 
         :param step: A quiz's text step.
         :param answer: The person's answer.
@@ -315,7 +319,7 @@ class InterviewsMixin(ConfirmationsMixin):
         # method resolution order: see OpenAICompatibleHarness. cast() says so to the type checker.
         harness = cast(CompletionsMixin, self)
         response = harness.create_completion(completions_kwargs)
-        self.grading_usage = response.usage
+        self.add_interview_usage(response.usage)
         reply = ""
         if response.choices:
             reply = response.choices[0].message.content or ""
@@ -360,21 +364,67 @@ class InterviewsMixin(ConfirmationsMixin):
 
     def ask_step(self, run: InterviewSession, step: SAMInterviewSpecStep, lines: list[str]) -> None:
         """
-        Reply with a step.
+        Reply with a step, which the LLM fills in first if it has ``generate``.
 
         :param run: The run.
         :param step: The step to show.
         :param lines: What the reply says first, e.g. whether the last answer was right.
-        :raises InterviewTurn: With the step.
+        :raises InterviewTurn: With the step, or with the step after it, or the result, if the LLM fails to fill it in
+            and it has no options of its own.
         """
         if run.current_step != step.name:
             run.current_step = step.name
             run.save(update_fields=["current_step", "updated_at"])
+        if step.generate:
+            shown = self.shown_step(step)
+            if shown is None:
+                self.skip_step(run, step, lines)
+                return
+            step = shown
         self.interview_step = step
         self.append_interview_note(asked_note(step))
         texts = list(lines)
         texts.append(step_text(step, content_choices_shown()))
         raise self.interview_turn("\n\n".join(texts))
+
+    def shown_step(self, step: SAMInterviewSpecStep) -> Optional[SAMInterviewSpecStep]:
+        """
+        Return a step with ``generate`` as the LLM filled it in, or as its manifest declares it if the LLM failed.
+
+        :param step: The step.
+        :returns: The step to show, or None if the LLM failed, and the step has no options of its own.
+        """
+        tokens_before = 0
+        if self.interview_usage is not None:
+            tokens_before = self.interview_usage.total_tokens
+        shown, tools_called, reason = self.generate_step(step)
+        if shown is not None:
+            tokens = 0
+            if self.interview_usage is not None:
+                tokens = self.interview_usage.total_tokens - tokens_before
+            self.append_interview_note(generated_note(step, tools_called, tokens))
+            return shown
+        fallback = fallback_step(step)
+        self.append_interview_note(generation_failed_note(step, reason, fallback is not None))
+        return fallback
+
+    def skip_step(self, run: InterviewSession, step: SAMInterviewSpecStep, lines: list[str]) -> None:
+        """
+        Go on past a step that can't be shown, as though it was answered with nothing.
+
+        :param run: The run.
+        :param step: The step.
+        :param lines: What the reply says first.
+        :raises InterviewTurn: With the step that follows, or the result.
+        """
+        outcome = Outcome()
+        following = next_step_name(run.interview, step, outcome)
+        rule = matching_rule(step, outcome)
+        self.append_interview_note(next_step_note(step, rule, following))
+        if following == END:
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, f"step {step.name} was skipped")
+            return
+        self.ask_step(run, step_named(run.interview, following), lines)
 
     def finish_interview(self, run: InterviewSession, status: str, lines: list[str], reason: str) -> None:
         """
@@ -406,7 +456,7 @@ class InterviewsMixin(ConfirmationsMixin):
         """
         Return the exception that answers the prompt with Smarter's reply.
 
-        The reply is charged with the tokens of the LLM's grading, if it graded an answer.
+        The reply is charged with the tokens of the LLM's requests, if it graded an answer or filled in a step.
 
         :param content: The reply.
         :returns: The exception, to raise.
@@ -415,7 +465,7 @@ class InterviewsMixin(ConfirmationsMixin):
         self.prompt_cacheable = False
         if self.interview_run is not None:
             self.interview_progress = progress_of(self.interview_run)
-        usage = self.grading_usage
+        usage = self.interview_usage
         if usage is None:
             usage = CompletionUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
         created_time = int(time.time())

@@ -22,7 +22,6 @@ from smarter.apps.account.models import (
 from smarter.apps.guardrail.services import (
     GuardrailBlockedError,
 )
-from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.prompt.models import Prompt
@@ -318,24 +317,7 @@ class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, Completions
 
     def prepare_tools(self) -> None:
         """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions, Vectorsearches and questions."""
-        # add plugins to the prompt if any are selected
-        if self.plugins:
-            user_profile = required(self.user_profile, "user_profile")
-            for plugin in self.plugins:
-                if plugin.uses_end_user and current_end_user() is None:
-                    # see report_signed_in_only_tools().
-                    continue
-                if plugin.selected(user=user_profile.user, input_text=self.input_text, messages=self.messages):
-                    self.handle_plugin_selected(plugin=plugin)
-
-        # add the tools and instructions of the llmclient's MCP servers
-        self.handle_mcp_clients()
-
-        # add the tools of the llmclient's extensions
-        self.handle_extensions()
-
-        # add a search tool for each of the llmclient's vectorsearches
-        self.handle_vectorsearches()
+        self.offer_resource_tools(self.input_text or "")
 
         # add the tools with which the LLM asks the user to pick from options
         self.handle_content_choices()
