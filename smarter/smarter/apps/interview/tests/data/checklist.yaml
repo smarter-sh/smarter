@@ -1,0 +1,22 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: lab_safety
+  description: Checks a lab before class.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: checklist
+  submit:
+    tool: file_report
+  steps:
+    - name: exits
+      type: check
+      prompt: The fire exits are clear.
+      next:
+        - when: [fail]
+          goTo: extinguisher
+    - name: extinguisher
+      type: check
+      prompt: The extinguisher is charged.

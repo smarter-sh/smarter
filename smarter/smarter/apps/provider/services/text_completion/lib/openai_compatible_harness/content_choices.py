@@ -243,7 +243,8 @@ class ContentChoicesMixin(ToolCallsMixin):
             tool_call_id=tool_call.id,
             kind=choice.kind,
             question=choice.question,
-            options=[option.model_dump(mode="json") for option in choice.options],
+            # an option keeps only the fields that it sets: an order's item has a price, and other options don't.
+            options=[option.model_dump(mode="json", exclude_none=True) for option in choice.options],
             min_picks=choice.min_picks,
             max_picks=choice.max_picks,
             allow_other=choice.allow_other,

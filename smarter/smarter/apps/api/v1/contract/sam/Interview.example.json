@@ -15,6 +15,8 @@
   },
   "spec": {
     "mode": "quiz",
+    "order": null,
+    "poll": null,
     "quiz": {
       "maxAttempts": 3,
       "passingScore": 70,
@@ -29,8 +31,11 @@
         "correct": [
           "3"
         ],
+        "format": null,
         "generate": null,
         "maxPicks": null,
+        "maxValue": null,
+        "minValue": null,
         "name": "lists",
         "next": [
           {
@@ -49,8 +54,11 @@
           "3",
           "4"
         ],
+        "pattern": null,
         "points": null,
         "prompt": "What does len([1, 2, 3]) return?",
+        "required": null,
+        "route": null,
         "rubric": null,
         "scale": null,
         "type": "multipleChoice"
@@ -60,8 +68,11 @@
         "correct": [
           "[1, 2]"
         ],
+        "format": null,
         "generate": null,
         "maxPicks": null,
+        "maxValue": null,
+        "minValue": null,
         "name": "lists_easier",
         "next": [],
         "options": [
@@ -69,8 +80,11 @@
           "(1, 2)",
           "{1, 2}"
         ],
+        "pattern": null,
         "points": null,
         "prompt": "Which of these is a list?",
+        "required": null,
+        "route": null,
         "rubric": null,
         "scale": null,
         "type": "multipleChoice"
@@ -78,17 +92,24 @@
       {
         "allowOther": false,
         "correct": null,
+        "format": null,
         "generate": null,
         "maxPicks": null,
+        "maxValue": null,
+        "minValue": null,
         "name": "explain_loop",
         "next": [],
         "options": null,
+        "pattern": null,
         "points": 2,
         "prompt": "In your own words, what does a for loop do?",
+        "required": null,
+        "route": null,
         "rubric": "Says that it repeats code once for each item.",
         "scale": null,
         "type": "text"
       }
-    ]
+    ],
+    "submit": null
   }
 }

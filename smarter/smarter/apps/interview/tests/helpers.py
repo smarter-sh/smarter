@@ -1,11 +1,13 @@
 """Helpers of the Interview app's tests."""
 
 import os
+from typing import Optional
 
 from smarter.apps.interview.const import HERE
 from smarter.apps.interview.manifest.models.interview.model import SAMInterview
 from smarter.apps.interview.models import Interview
 from smarter.common.utils import get_readonly_yaml_file
+from smarter.lib.typing import SmarterDictType
 
 DATA_PATH = os.path.join(HERE, "tests", "data")
 
@@ -23,6 +25,12 @@ def interview_of(filename: str) -> Interview:
     quiz = None
     if spec.quiz is not None:
         quiz = spec.quiz.model_dump(mode="json", exclude_unset=True)
+    sections: dict[str, Optional[SmarterDictType]] = {}
+    for name in ("order", "poll", "submit"):
+        section = getattr(spec, name)
+        sections[name] = None
+        if section is not None:
+            sections[name] = section.model_dump(mode="json", exclude_unset=True)
     steps = []
     for step in spec.steps:
         steps.append(step.model_dump(mode="json", exclude_unset=True))
@@ -33,6 +41,9 @@ def interview_of(filename: str) -> Interview:
         mode=spec.mode,
         start=spec.start or "",
         quiz=quiz,
+        order=sections["order"],
+        poll=sections["poll"],
+        submit=sections["submit"],
         steps=steps,
     )
     return interview

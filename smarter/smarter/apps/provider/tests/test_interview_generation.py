@@ -17,8 +17,9 @@ from openai.types.chat.chat_completion_message_tool_call import (
     Function,
 )
 from openai.types.completion_usage import CompletionUsage
+from pydantic import ValidationError
 
-from smarter.apps.interview.generation import FILL_STEP
+from smarter.apps.interview.generation import FILL_STEP, FilledOptions
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.content_choices import OFFER_PAIR
 from smarter.apps.prompt.contract.models import PromptChatApiContentChoice
@@ -38,6 +39,8 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_generation import (
     FILLED_TEXT,
     REFUSED_TOOL_TEXT,
+    StepGenerationError,
+    failure_reason,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     content_of,
@@ -51,6 +54,7 @@ from smarter.apps.provider.tests.test_interviews_prompt import (
     InterviewPromptTestBase,
 )
 from smarter.lib import json
+from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, reply, reply_message
 from smarter.lib.typing import SmarterDictType, required
@@ -95,6 +99,10 @@ def offer_lookup(provider: OpenAICompatibleHarness, input_text: str) -> None:
 
 def run_lookup(provider: OpenAICompatibleHarness, tool_call: ChatCompletionMessageToolCall) -> None:
     """A stand-in for process_tool_call, which answers the lookup with the courses."""
+    # the real one charges the tool the tokens of the response that called it, which must be known by now.
+    assert provider.total_tokens == TOKENS, "a tool call has no tokens to be charged"
+    # and it records the call in this list.
+    assert isinstance(provider.serialized_tool_calls, list), "a tool call has nowhere to be recorded"
     provider.append_message(tool_result_message("; ".join(COURSES), tool_call.id, tool_call.function.name))
 
 
@@ -109,10 +117,16 @@ class TestInterviewGeneration(InterviewPromptTestBase):
         # cleanups run last first: this one lets the LLMClient go of the Interview before the Interview is deleted.
         self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).update, interview=self.survey)
 
+    def provider(self) -> OpenAICompatibleHarness:
+        """A harness for the session, without the list of tool calls that a prompt's own tool rounds start."""
+        provider = super().provider()
+        provider.serialized_tool_calls = None
+        return provider
+
     def faked(self, *responses: object, max_tool_rounds: Optional[int] = None) -> ExitStack:
         """The fakes of the LLM, which returns the responses given in order, and of the LLMClient's tool."""
         stack = ExitStack()
-        stack.enter_context(
+        self.offer = stack.enter_context(
             mock.patch.object(OpenAICompatibleHarness, "offer_resource_tools", autospec=True, side_effect=offer_lookup)
         )
         stack.enter_context(
@@ -169,6 +183,10 @@ class TestInterviewGeneration(InterviewPromptTestBase):
             _, turn = self.send("Option 1", picks=[1])
         self.assertEqual(self.reply_text(turn), "What would you like to learn next?")
         self.assertIn("Smarter saved the answer to step pick_course: option 1.", self.notes())
+        # the LLM that fills in the next step reads which course the person preferred, in words.
+        next_request = str(self.request(0)[_InternalKeys.MESSAGES_KEY])
+        self.assertIn(f"Option 1: {COURSES[0]}", next_request)
+        self.assertIn("The user prefers option 1.", next_request)
         self.assertEqual(self.row("topics").max_picks, 2)
 
         with self.faked(fills({"text": "Thank you. Enjoy **SQL 101**."})):
@@ -193,6 +211,9 @@ class TestInterviewGeneration(InterviewPromptTestBase):
             _, turn = self.send("Hello")
         self.assertEqual(self.reply_text(turn), "What would you like to learn next?")
         self.assertFalse(ContentChoice.objects.filter(prompt=self.prompt, step="pick_course").exists())
+        # the prompt filled in two steps, and offered the LLMClient's tools once.
+        self.assertEqual(self.offer.call_count, 1)
+        self.assertEqual(len(self.request(1)[_InternalKeys.TOOLS_KEY]), 2)
         notes = self.notes()
         failed = [note for note in notes if note.startswith("The LLM failed to fill in step pick_course")]
         self.assertEqual(len(failed), 1)
@@ -207,7 +228,11 @@ class TestInterviewGeneration(InterviewPromptTestBase):
             self.send("Hello")
             self.send("Option 2", picks=[2])
         self.assertEqual([option["title"] for option in self.row("topics").options], ["Python", "Databases"])
-        self.assertTrue(self.notes()[-2].endswith("Smarter shows the step as its manifest declares it."))
+        self.assertEqual(
+            self.notes()[-2],
+            "The LLM failed to fill in step topics: the LLM provider failed (APIConnectionError). "
+            "Smarter shows the step as its manifest declares it.",
+        )
         with self.faked(reply(["Here are some topics."])):
             _, turn = self.send("Python", picks=[1])
         # an answer that fills nothing in is a failure too, and a content step shows its own text.
@@ -273,3 +298,16 @@ class TestInterviewGeneration(InterviewPromptTestBase):
         # a blocked pair has no options of its own, so it is skipped.
         self.assertEqual(self.reply_text(turn), "What would you like to learn next?")
         self.assertIn("a Guardrail blocked what the LLM filled in", " ".join(self.notes()))
+
+    def test_failure_reasons(self):
+        self.assertEqual(
+            failure_reason(StepGenerationError("the LLM didn't fill in the step.")), "the LLM didn't fill in the step."
+        )
+        reason = failure_reason(SAMValidationError("a pair has exactly 2 options."))
+        self.assertTrue(reason.startswith("what it filled in doesn't fit the step: "))
+        self.assertIn("a pair has exactly 2 options.", reason)
+        try:
+            FilledOptions.model_validate({})
+        except ValidationError as error:
+            self.assertEqual(failure_reason(error), "what it filled in doesn't have the shape that the step needs.")
+        self.assertEqual(failure_reason(KeyError("options")), "KeyError.")

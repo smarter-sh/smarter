@@ -22,6 +22,7 @@ from typing import Optional, cast
 import openai
 from openai.types.chat import ChatCompletionMessageToolCall
 from openai.types.completion_usage import CompletionUsage
+from pydantic import ValidationError
 
 from smarter.apps.interview.generation import (
     FILL_STEP,
@@ -58,6 +59,7 @@ from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.openai.messages import assistant_message_of, system_message
 from smarter.lib.typing import SmarterDictType, required
 
@@ -75,6 +77,24 @@ class StepGenerationError(SmarterException):
     """The LLM didn't fill in a step of an Interview."""
 
 
+def failure_reason(error: Exception) -> str:
+    """
+    Return why the LLM failed to fill in a step, for the prompt engineer's note.
+
+    :param error: What :meth:`InterviewGenerationMixin.fill_in` raised.
+    :returns: The reason, as a clause, without the platform's internal details.
+    """
+    if isinstance(error, StepGenerationError):
+        return error.message
+    if isinstance(error, SAMValidationError):
+        return f"what it filled in doesn't fit the step: {error.message}"
+    if isinstance(error, ValidationError):
+        return "what it filled in doesn't have the shape that the step needs."
+    if isinstance(error, openai.OpenAIError):
+        return f"the LLM provider failed ({type(error).__name__})."
+    return f"{type(error).__name__}."
+
+
 class InterviewGenerationMixin(ConfirmationsMixin):
     """
     Have the LLM fill in a step of the LLMClient's Interview.
@@ -84,6 +104,9 @@ class InterviewGenerationMixin(ConfirmationsMixin):
 
     interview_usage: Optional[CompletionUsage] = None
     """The tokens of the LLM's requests for the Interview, which Smarter's reply is charged with."""
+
+    resource_tools_offered: bool = False
+    """Whether the LLMClient's tools are offered already, once for each prompt, which may fill in several steps."""
 
     def add_interview_usage(self, usage: Optional[CompletionUsage]) -> None:
         """
@@ -121,7 +144,7 @@ class InterviewGenerationMixin(ConfirmationsMixin):
                 step.name,
                 type(error).__name__,
             )
-            return None, tools_called, str(error)
+            return None, tools_called, failure_reason(error)
         return shown, tools_called, ""
 
     def fill_in(self, step: SAMInterviewSpecStep, tools_called: list[str]) -> SAMInterviewSpecStep:
@@ -136,10 +159,17 @@ class InterviewGenerationMixin(ConfirmationsMixin):
         :raises openai.OpenAIError: If the LLM provider fails.
         """
         generate = required(step.generate, "generate")
-        self.offer_resource_tools(generate.instructions)
+        if not self.resource_tools_offered:
+            # a prompt that skips a step fills in the next one too: its tools, and its plugins' instructions in the
+            # thread, are added once. The first step's instructions select the plugins.
+            self.offer_resource_tools(generate.instructions)
+            self.resource_tools_offered = True
         tools = list(self.tools or [])
         tools.append(fill_tool(step))
         instructions = system_message(generation_instructions(step))
+        # process_tool_call() records each call that it runs, as the prompt's own tool rounds do.
+        if self.serialized_tool_calls is None:
+            self.serialized_tool_calls = []
         named_fill = {"type": "function", "function": {"name": FILL_STEP}}
         # the harness that this mixin is part of also sends requests with CompletionsMixin, which comes later in its
         # method resolution order: see OpenAICompatibleHarness. cast() says so to the type checker.
@@ -162,6 +192,12 @@ class InterviewGenerationMixin(ConfirmationsMixin):
             }
             response = harness.create_completion(completions_kwargs)
             self.add_interview_usage(response.usage)
+            if response.usage is not None:
+                # a tool call is charged the tokens of the response that made it, as an ordinary prompt's is: see
+                # handle_response(). Smarter's reply sets them to the Interview's tokens again.
+                self.prompt_tokens = response.usage.prompt_tokens
+                self.completion_tokens = response.usage.completion_tokens
+                self.total_tokens = response.usage.total_tokens
             message = None
             if response.choices:
                 message = response.choices[0].message
@@ -251,4 +287,4 @@ def step_of_screened(step: SAMInterviewSpecStep, choice: PromptChatApiContentCho
     return redacted
 
 
-__all__ = ["InterviewGenerationMixin", "StepGenerationError", "step_of_screened"]
+__all__ = ["InterviewGenerationMixin", "StepGenerationError", "failure_reason", "step_of_screened"]

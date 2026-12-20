@@ -31,7 +31,9 @@ def started_note(run: InterviewSession) -> str:
     :returns: The note.
     """
     interview = run.interview
-    note = f"Smarter started the Interview {interview.name}, a {interview.mode}: attempt {run.attempt}."
+    # "an attestation", "an order" and "an application", and "a survey" and the other modes.
+    article = "an" if interview.mode[0] in "aeiou" else "a"
+    note = f"Smarter started the Interview {interview.name}, {article} {interview.mode}: attempt {run.attempt}."
     if run.deadline is not None:
         note += f" It ends at {run.deadline.isoformat(timespec='seconds')}."
     return note

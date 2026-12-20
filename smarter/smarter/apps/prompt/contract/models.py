@@ -527,6 +527,19 @@ class PromptChatApiContentChoiceOption(PromptChatApiModel):
         max_length=20_000,
         description="One of a pair, in full, in Markdown. Empty for a multiple choice question.",
     )
+    price: Optional[float] = Field(
+        default=None, ge=0, description="What one of it costs, in currency: an order's item. Null for anything else."
+    )
+    currency: Optional[str] = Field(
+        default=None, description="The ISO 4217 code of the price's currency, e.g. USD. Null without a price."
+    )
+    max_quantity: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description=(
+            "How many of it the person may pick, by picking its number that many times: an order's item. " "Null for 1."
+        ),
+    )
 
 
 class PromptChatApiContentChoiceAnswer(PromptChatApiModel):
@@ -587,7 +600,7 @@ class PromptChatApiInterviewProgress(PromptChatApiModel):
     """
 
     name: str = Field(..., description="The Interview's name.")
-    mode: Literal["survey", "quiz"]
+    mode: Literal["survey", "quiz", "order", "booking", "application", "triage", "attestation", "poll", "checklist"]
     status: PromptChatApiInterviewStatus
     answered: int = Field(..., description="The steps that the person has answered.")
     steps: int = Field(..., description="The steps of the Interview.")

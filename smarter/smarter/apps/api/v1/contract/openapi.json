@@ -9259,6 +9259,47 @@
             "title": "Content",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The ISO 4217 code of the price's currency, e.g. USD. Null without a price.",
+            "title": "Currency"
+          },
+          "max_quantity": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How many of it the person may pick, by picking its number that many times: an order's item. Null for 1.",
+            "title": "Max Quantity"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What one of it costs, in currency: an order's item. Null for anything else.",
+            "title": "Price"
+          },
           "title": {
             "description": "The option's short name.",
             "maxLength": 200,
@@ -9768,7 +9809,14 @@
           "mode": {
             "enum": [
               "survey",
-              "quiz"
+              "quiz",
+              "order",
+              "booking",
+              "application",
+              "triage",
+              "attestation",
+              "poll",
+              "checklist"
             ],
             "title": "Mode",
             "type": "string"
@@ -15533,13 +15581,44 @@
         "description": "Smarter API Interview Manifest Interview.spec.",
         "properties": {
           "mode": {
-            "description": "Interview.spec.mode[str]: what the Interview is for. One of: ['survey', 'quiz'].",
+            "description": "Interview.spec.mode[str]: what the Interview is for. One of: ['survey', 'quiz', 'order', 'booking', 'application', 'triage', 'attestation', 'poll', 'checklist'].",
             "enum": [
               "survey",
-              "quiz"
+              "quiz",
+              "order",
+              "booking",
+              "application",
+              "triage",
+              "attestation",
+              "poll",
+              "checklist"
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewSpecOrder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.order[object]: the currency of an order. Only for mode: order."
+          },
+          "poll": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewSpecPoll"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.poll[object]: when a poll shows its totals. Only for mode: poll."
           },
           "quiz": {
             "anyOf": [
@@ -15592,6 +15671,18 @@
             "minItems": 1,
             "title": "Steps",
             "type": "array"
+          },
+          "submit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewSpecSubmit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.submit[object]: the tool that receives the record when the person finishes. Only for modes order, booking, application, triage, checklist. Without it, the record is only saved."
           }
         },
         "required": [
@@ -15617,6 +15708,92 @@
           "instructions"
         ],
         "title": "SAMInterviewSpecGenerate",
+        "type": "object"
+      },
+      "SAMInterviewSpecOption": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.steps[].options[], written as an object, with a price.",
+        "properties": {
+          "maxQuantity": {
+            "anyOf": [
+              {
+                "maximum": 99,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.options.maxQuantity[int]: how many of it the person may order. Defaults to 1. Only for mode: order.",
+            "title": "Maxquantity"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "maximum": 1000000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.options.price[float]: what one of it costs, in order.currency. Only for mode: order.",
+            "title": "Price"
+          },
+          "text": {
+            "description": "Interview.spec.steps.options.text[str]: the option.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SAMInterviewSpecOption",
+        "type": "object"
+      },
+      "SAMInterviewSpecOrder": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.order.",
+        "properties": {
+          "currency": {
+            "default": "USD",
+            "description": "Interview.spec.order.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. Defaults to USD.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "title": "SAMInterviewSpecOrder",
+        "type": "object"
+      },
+      "SAMInterviewSpecPoll": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.poll.",
+        "properties": {
+          "anonymous": {
+            "default": false,
+            "description": "Interview.spec.poll.anonymous[bool]: whether the record of each vote leaves out who voted. Defaults to false.",
+            "title": "Anonymous",
+            "type": "boolean"
+          },
+          "showResults": {
+            "default": "afterVote",
+            "description": "Interview.spec.poll.showResults[str]: when the person sees the totals. One of: ['afterVote', 'atEnd', 'never']. Defaults to afterVote.",
+            "enum": [
+              "afterVote",
+              "atEnd",
+              "never"
+            ],
+            "title": "Showresults",
+            "type": "string"
+          }
+        },
+        "title": "SAMInterviewSpecPoll",
         "type": "object"
       },
       "SAMInterviewSpecQuiz": {
@@ -15734,6 +15911,27 @@
             "description": "Interview.spec.steps.correct[list]: the right options of a quiz's multipleChoice. The answer is right if it picks all of them and no other.",
             "title": "Correct"
           },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "email",
+                  "phone",
+                  "date",
+                  "number",
+                  "url"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.format[str]: the format of a field's answer, which Smarter checks. One of: ['text', 'email', 'phone', 'date', 'number', 'url']. Defaults to text.",
+            "title": "Format"
+          },
           "generate": {
             "anyOf": [
               {
@@ -15760,6 +15958,32 @@
             "description": "Interview.spec.steps.maxPicks[int]: how many options of a multipleChoice the person may pick. Defaults to 1, or to all of them if the step has several correct options.",
             "title": "Maxpicks"
           },
+          "maxValue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.maxValue[float]: the largest answer to a field whose format is number.",
+            "title": "Maxvalue"
+          },
+          "minValue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.minValue[float]: the smallest answer to a field whose format is number.",
+            "title": "Minvalue"
+          },
           "name": {
             "description": "Interview.spec.steps.name[str]: the step's name, in snake_case, which goTo refers to. Unique.",
             "maxLength": 50,
@@ -15778,7 +16002,14 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SAMInterviewSpecOption"
+                    }
+                  ]
                 },
                 "type": "array"
               },
@@ -15787,8 +16018,22 @@
               }
             ],
             "default": null,
-            "description": "Interview.spec.steps.options[list]: the options of a pair (exactly 2, each at most 2000 characters of Markdown) or a multipleChoice (2 to 10, each at most 200 characters).",
+            "description": "Interview.spec.steps.options[list]: the options of a pair (exactly 2, each at most 2000 characters of Markdown) or a multipleChoice (2 to 10, each at most 200 characters). An order's option may be an object, with its text, price and maxQuantity.",
             "title": "Options"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.pattern[str]: a regular expression that the whole of a field's text answer must match.",
+            "title": "Pattern"
           },
           "points": {
             "anyOf": [
@@ -15811,6 +16056,33 @@
             "minLength": 1,
             "title": "Prompt",
             "type": "string"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.required[bool]: whether a field must be answered. Defaults to true. The person skips a field that isn't required by sending a message that says so, e.g. skip.",
+            "title": "Required"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.route[str]: where a triage's outcome sends the record, e.g. billing. It is saved with the record, and submit.tool receives it.",
+            "title": "Route"
           },
           "rubric": {
             "anyOf": [
@@ -15842,13 +16114,17 @@
             "title": "Scale"
           },
           "type": {
-            "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text'].",
+            "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text', 'field', 'check', 'outcome', 'attest'].",
             "enum": [
               "content",
               "pair",
               "multipleChoice",
               "rating",
-              "text"
+              "text",
+              "field",
+              "check",
+              "outcome",
+              "attest"
             ],
             "title": "Type",
             "type": "string"
@@ -15860,6 +16136,24 @@
           "prompt"
         ],
         "title": "SAMInterviewSpecStep",
+        "type": "object"
+      },
+      "SAMInterviewSpecSubmit": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.submit.",
+        "properties": {
+          "tool": {
+            "description": "Interview.spec.submit.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's tool or an extension's tool, which Smarter calls with the run's record as JSON once the person finishes. If its result is a JSON object whose status is rejected, the submission failed, and its reason is shown.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "SAMInterviewSpecSubmit",
         "type": "object"
       },
       "SAMInterviewStatus": {

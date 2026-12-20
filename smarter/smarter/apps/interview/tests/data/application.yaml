@@ -1,0 +1,40 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: bootcamp_application
+  description: Applies to a bootcamp.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: application
+  submit:
+    tool: save_application
+  steps:
+    - name: email
+      type: field
+      format: email
+      prompt: What is your email address?
+    - name: age
+      type: field
+      format: number
+      minValue: 16
+      maxValue: 120
+      prompt: How old are you?
+    - name: start
+      type: field
+      format: date
+      prompt: When could you start?
+    - name: website
+      type: field
+      format: url
+      required: false
+      prompt: Do you have a website?
+    - name: phone
+      type: field
+      format: phone
+      prompt: What is your phone number?
+    - name: code
+      type: field
+      pattern: "[A-Z]{3}-[0-9]{3}"
+      prompt: What is your referral code?

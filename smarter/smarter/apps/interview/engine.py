@@ -90,7 +90,7 @@ def picked_options(step: SAMInterviewSpecStep, picks: list[int]) -> list[str]:
     :param picks: The numbers of the options, from 1.
     :returns: Their texts, in the order of the picks.
     """
-    options = step.options or []
+    options = step.option_texts
     texts = []
     for number in picks:
         texts.append(options[number - 1])
@@ -112,7 +112,7 @@ def choice_outcome(step: SAMInterviewSpecStep, picks: list[int], other: str) -> 
     texts = picked_options(step, picks)
     outcome = Outcome(answers=list(texts))
     if step.type == SAMInterviewStepType.PAIR.value:
-        if len(picks) == len(step.options or []):
+        if len(picks) == len(step.option_texts):
             outcome.answers = [SAMInterviewCondition.BOTH.value]
         elif not picks:
             outcome.answers = [SAMInterviewCondition.NEITHER.value]

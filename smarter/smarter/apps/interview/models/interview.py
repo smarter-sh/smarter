@@ -11,18 +11,28 @@ from smarter.lib.typing import SmarterDictType
 
 
 class InterviewMode(models.TextChoices):
-    """What an Interview is for."""
+    """What an Interview is for.
+
+    See :class:`~smarter.apps.interview.manifest.enum.SAMInterviewMode`.
+    """
 
     SURVEY = "survey", "Survey"
     QUIZ = "quiz", "Quiz"
+    ORDER = "order", "Order"
+    BOOKING = "booking", "Booking"
+    APPLICATION = "application", "Application"
+    TRIAGE = "triage", "Triage"
+    ATTESTATION = "attestation", "Attestation"
+    POLL = "poll", "Poll"
+    CHECKLIST = "checklist", "Checklist"
 
 
 class Interview(MetaDataWithOwnershipModel):
     """
-    A survey or a quiz, that an LLMClient holds with a person in its chat.
+    A survey, a quiz, an order or another of the modes, that an LLMClient holds with a person in its chat.
 
-    The fields are set by the Interview manifest's ``spec``. ``quiz`` and ``steps`` hold the manifest's sections as
-    they were applied, with their manifest names, e.g. ``passingScore`` and ``goTo``, without the fields that were
+    The fields are set by the Interview manifest's ``spec``. ``quiz``, ``order``, ``poll``, ``submit`` and ``steps``
+    hold the manifest's sections as they were applied, with their manifest names, e.g. ``passingScore`` and ``goTo``, without the fields that were
     left out.
     """
 
@@ -42,12 +52,37 @@ class Interview(MetaDataWithOwnershipModel):
         null=True,
         help_text="The rules of a quiz: passingScore, showAnswers, maxAttempts and timeLimitMinutes. Null for a survey.",
     )
+    order = models.JSONField(blank=True, null=True, help_text="The currency of an order. Null for any other mode.")
+    poll = models.JSONField(
+        blank=True, null=True, help_text="When a poll shows its totals, and whether it is anonymous. Null otherwise."
+    )
+    submit = models.JSONField(
+        blank=True, null=True, help_text="The tool that receives each run's record. Null to only save the record."
+    )
     steps = models.JSONField(default=list, help_text="The steps, in the order of the manifest.")
 
     @property
     def quiz_settings(self) -> SmarterDictType:
         """The rules of a quiz, from ``quiz``: an empty dict for a survey."""
         return self.quiz if isinstance(self.quiz, dict) else {}
+
+    @property
+    def order_settings(self) -> SmarterDictType:
+        """The currency of an order, from ``order``: an empty dict for any other mode."""
+        return self.order if isinstance(self.order, dict) else {}
+
+    @property
+    def poll_settings(self) -> SmarterDictType:
+        """When a poll shows its totals, from ``poll``: an empty dict for any other mode."""
+        return self.poll if isinstance(self.poll, dict) else {}
+
+    @property
+    def submit_tool(self) -> str:
+        """The name of the tool that receives each run's record, or empty."""
+        if not isinstance(self.submit, dict):
+            return ""
+        tool = self.submit.get("tool") or ""
+        return str(tool)
 
 
 __all__ = ["Interview", "InterviewMode"]

@@ -2,6 +2,7 @@
 
 from smarter.apps.interview.engine import step_named
 from smarter.apps.interview.steps import (
+    answer_for_llm,
     answer_from_text,
     answer_summary,
     check_step_answer,
@@ -92,6 +93,22 @@ class TestSteps(SmarterTestBase):
         row.question = "Hello, Sam."
         shown = step_as_shown(welcome, row)
         self.assertEqual((shown.prompt, shown.options), ("Hello, Sam.", None))
+
+    def test_answers_for_the_llm(self):
+        style = self.step("style")
+        self.assertEqual(
+            answer_for_llm(style, [2], ""),
+            'The user answered step style of the Interview, "Which one appeals to you more?".\n'
+            "Option 1: A live classroom\nOption 2: A course at my own pace\nThe user prefers option 2.",
+        )
+        self.assertTrue(answer_for_llm(style, [], "").endswith("The user likes neither option."))
+        self.assertTrue(answer_for_llm(style, [1, 2], "").endswith("The user likes both options."))
+        topics = answer_for_llm(self.step("topics"), [1, 3], "French")
+        self.assertIn("The user picked: Python; Prompt engineering.", topics)
+        self.assertIn("an answer of their own, which is their message.", topics)
+        self.assertTrue(answer_for_llm(self.step("experience"), [4], "").endswith("The user's rating: 4 out of 5."))
+        self.assertEqual(answer_for_llm(self.step("projects"), [], "A game."), "")
+        self.assertEqual(answer_for_llm(self.step("welcome"), [], ""), "")
 
     def test_text_for_a_chat_that_shows_questions(self):
         self.assertEqual(step_text(self.step("topics"), shown=True), "What would you like to learn?")

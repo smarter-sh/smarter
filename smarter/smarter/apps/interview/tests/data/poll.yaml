@@ -1,0 +1,17 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: next_course
+  description: Votes for the next course.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: poll
+  poll:
+    showResults: afterVote
+  steps:
+    - name: course
+      type: multipleChoice
+      prompt: Which course should we teach next?
+      options: [Rust, Go, Kotlin]

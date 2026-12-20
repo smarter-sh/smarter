@@ -4,8 +4,8 @@ An example JSON of each model of the Smarter Chat api contract, generated from i
 ``manage.py export_chat_contract_example`` writes it to ``chat-contract.example.json``, beside this
 module, and a test fails if the committed file is out of date. Every example validates against its
 model. Each declares all of its model's fields, including the optional ones, so that it shows the
-model's complete shape. Its values are placeholders: a string is its field's name, a number is 0, and
-a choice is the first one.
+model's complete shape. Its values are placeholders: a string is its field's name, a number is its minimum,
+or 0, and a choice is the first one.
 """
 
 from smarter.lib import json
@@ -68,9 +68,10 @@ def _example_value(schema: SmarterDictType, defs: SmarterDictType, name: str) ->
             return EXAMPLE_SESSION_KEY
         return name
     if value_type == "integer":
-        return 0
+        # the smallest value that the field allows, e.g. 1 for an order item's max_quantity.
+        return schema.get("minimum", 0)
     if value_type == "number":
-        return 0.0
+        return float(schema.get("minimum", 0.0))
     if value_type == "boolean":
         return False
     return EXAMPLE_JSON_VALUE

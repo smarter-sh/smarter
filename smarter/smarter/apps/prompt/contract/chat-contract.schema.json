@@ -718,6 +718,47 @@
           "title": "Content",
           "type": "string"
         },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The ISO 4217 code of the price's currency, e.g. USD. Null without a price.",
+          "title": "Currency"
+        },
+        "max_quantity": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many of it the person may pick, by picking its number that many times: an order's item. Null for 1.",
+          "title": "Max Quantity"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What one of it costs, in currency: an order's item. Null for anything else.",
+          "title": "Price"
+        },
         "title": {
           "description": "The option's short name.",
           "maxLength": 200,
@@ -1373,7 +1414,14 @@
         "mode": {
           "enum": [
             "survey",
-            "quiz"
+            "quiz",
+            "order",
+            "booking",
+            "application",
+            "triage",
+            "attestation",
+            "poll",
+            "checklist"
           ],
           "title": "Mode",
           "type": "string"

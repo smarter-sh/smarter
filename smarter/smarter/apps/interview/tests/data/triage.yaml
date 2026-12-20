@@ -1,0 +1,29 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: support_triage
+  description: Sends a request to the right team.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: triage
+  submit:
+    tool: open_ticket
+  steps:
+    - name: kind
+      type: multipleChoice
+      prompt: What is your question about?
+      options: [A bill, A course]
+      next:
+        - when: [A bill]
+          goTo: billing
+        - goTo: courses
+    - name: billing
+      type: outcome
+      prompt: Our billing team will write to you within a day.
+      route: billing
+    - name: courses
+      type: outcome
+      prompt: An instructor will answer you in the course's forum.
+      route: instructors

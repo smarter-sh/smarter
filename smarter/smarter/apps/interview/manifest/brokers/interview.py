@@ -119,7 +119,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         """
         Convert the manifest into a dict of Django ORM Interview fields.
 
-        ``quiz`` and ``steps`` are stored with their manifest names, and only with the fields that the manifest sets, so
+        ``quiz``, ``order``, ``poll``, ``submit`` and ``steps`` are stored with their manifest names, and only with the fields that the manifest sets, so
         that :meth:`django_orm_to_manifest_dict` returns the manifest as it was written, and a field that was left out
         follows its default, even one that a later release changes.
 
@@ -131,6 +131,12 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         quiz = None
         if spec.quiz is not None:
             quiz = spec.quiz.model_dump(mode="json", exclude_unset=True)
+        sections: dict[str, Optional[SmarterDictType]] = {}
+        for name in ("order", "poll", "submit"):
+            section = getattr(spec, name)
+            sections[name] = None
+            if section is not None:
+                sections[name] = section.model_dump(mode="json", exclude_unset=True)
         steps = []
         for step in spec.steps:
             steps.append(step.model_dump(mode="json", exclude_unset=True))
@@ -138,6 +144,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         retval["mode"] = spec.mode
         retval["start"] = spec.start or ""
         retval["quiz"] = quiz
+        retval.update(sections)
         retval["steps"] = steps
         return retval
 
@@ -165,6 +172,9 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
             mode=interview.mode,
             start=interview.start or None,
             quiz=quiz,
+            order=interview.order,  # type: ignore[arg-type]
+            poll=interview.poll,  # type: ignore[arg-type]
+            submit=interview.submit,  # type: ignore[arg-type]
             steps=interview.steps,  # type: ignore[arg-type]
         )
         status = SAMInterviewStatus(

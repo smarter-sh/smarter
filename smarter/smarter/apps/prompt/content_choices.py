@@ -309,14 +309,19 @@ def check_answer(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer
 
     :param choice: The question.
     :param answer: The person's answer.
-    :raises SmarterValueError: If it picks an option that doesn't exist, the same one twice, too few or too many, or
-        has an answer of the person's own that the question doesn't allow.
+    :raises SmarterValueError: If it picks an option that doesn't exist, one more often than its ``max_quantity``
+        allows (once, without one), too few or too many, or has an answer of the person's own that the question
+        doesn't allow.
     """
-    if len(set(answer.picks)) != len(answer.picks):
-        raise SmarterValueError("The answer picks the same option twice.")
     for number in answer.picks:
         if number < 1 or number > len(choice.options):
             raise SmarterValueError(f"The question has no option {number}.")
+        # an order's item may be picked as often as its quantity allows, and any other option once.
+        allowed = choice.options[number - 1].get("max_quantity") or 1
+        if answer.picks.count(number) > allowed:
+            if allowed == 1:
+                raise SmarterValueError("The answer picks the same option twice.")
+            raise SmarterValueError(f"The answer picks option {number} more than {allowed} times.")
     if answer.other and not choice.allow_other:
         raise SmarterValueError("The question takes only its own options.")
     count = len(answer.picks)

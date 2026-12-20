@@ -4,10 +4,11 @@ Smarter Interview
 Overview
 --------
 
-A **Smarter Interview** is a survey or a quiz that an :doc:`LLMClient <smarter-llmclient>` holds with each person
-in its chat, before the chat is handed over to the LLM. A university can check the Python skills that a course
-requires, a training team can quiz employees at the end of a module, and an admissions office can ask each applicant
-the same questions in the same order.
+A **Smarter Interview** is a structured conversation that an :doc:`LLMClient <smarter-llmclient>` holds with each
+person in its chat, before the chat is handed over to the LLM: a survey, a quiz, an order, a booking, an application,
+a triage, an attestation, a poll or a checklist. A university can check the Python skills that a course requires, a
+training team can quiz employees at the end of a module, an admissions office can ask each applicant the same
+questions in the same order, and a pizzeria can take an order whose total is never a matter of the LLM's opinion.
 
 An LLM can be told to run a quiz in its system prompt, and it will do a creditable job, but it decides for itself which
 question comes next, whether an answer is right, and what the score is, and it decides a little differently each time.
@@ -90,7 +91,8 @@ course:
          type: text
          prompt: What have you built?
 
-``spec.mode`` is ``survey`` or ``quiz``, and ``spec.start`` names the first step, which is the first one of the list
+``spec.mode`` says what the Interview is for, ``survey`` or ``quiz`` here, or one of the modes in `Orders, Bookings
+and Other Modes`_, and ``spec.start`` names the first step, which is the first one of the list
 by default. Each step has a ``name``, a ``type`` and a ``prompt``, which is its question, or the text that a ``content``
 step shows. Prompts and options are Markdown, so a step can show an image or a link.
 
@@ -106,6 +108,13 @@ Each type of step asks for a different kind of answer:
   than one, and ``allowOther: true`` lets them write an answer of their own.
 - ``rating`` asks for a number from 1 to ``scale``, which is 5 by default and at most 10.
 - ``text`` asks for an answer in the person's own words.
+- ``field`` asks for one value, which Smarter checks against its ``format``: ``text`` (the default), ``email``,
+  ``phone``, ``date`` (year-month-day), ``number`` or ``url``. A number may have a ``minValue`` and a ``maxValue``,
+  and any field a ``pattern``, a regular expression that the whole answer must match. ``required: false`` lets the
+  person say ``skip``. A value that doesn't fit is asked for again, with what to fix.
+
+Three more types belong to one mode each: ``outcome`` to a triage, ``attest`` to an attestation and ``check`` to a
+checklist, described with their modes below.
 
 The Order of the Steps
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -117,7 +126,8 @@ after the last one. In the survey above, a person who rates their programming 1 
 question is about what they've built.
 
 ``when`` names one answer, or a list of answers, any of which matches: an option's text, a pair's ``both`` or
-``neither``, a rating's number, or, for a scored step, ``correct`` or ``incorrect``. Every step must be reachable from
+``neither``, a rating's number, a check's ``pass``, ``fail`` or ``na``, or, for a scored step, ``correct`` or
+``incorrect``. Every step must be reachable from
 the first one, and no path may lead back to a step that it has passed, so every Interview finishes. ``smarter apply``
 refuses a manifest that breaks either rule, or a rule that names an answer that its step can't have.
 
@@ -163,6 +173,85 @@ At the end, the person sees their score, whether they passed, and, unless ``show
 answers. ``maxAttempts`` counts the attempts of each signed-in person, and an anonymous person can start the quiz again
 in a new chat session. When ``timeLimitMinutes`` runs out, the next message ends the quiz: the step that waited scores
 nothing, and the score counts only the steps that the person was asked. The tokens of the LLM's grading are charged to the chat's prompt, as an ordinary reply's are.
+
+Orders, Bookings and Other Modes
+--------------------------------
+
+A survey and a quiz end with their answers. Most structured conversations end with something done: a pizza is ordered,
+a session is booked, a ticket is opened. Each of the other modes is a pattern of steps that does one of those jobs,
+with the rules that make it safe to hand to a chat, and each ends with a **record**: the answers, by step, and what the
+mode adds, such as an order's lines and total. Smarter saves the record with the run, and sends it to
+``submit.tool``, the name of one of the LLMClient's tools, as its users know it: a plugin's name, or an MCP server's
+or an extension's tool.
+
+.. code-block:: yaml
+
+   spec:
+     mode: order
+     order:
+       currency: EUR          # the ISO 4217 code of the prices. Defaults to USD
+     submit:
+       tool: place_order      # called with the record, once the person confirms
+     steps:
+       - name: pizzas
+         type: multipleChoice
+         prompt: Which pizzas would you like?
+         options:
+           - text: Margherita
+             price: 12.5
+             maxQuantity: 5   # how many of it the person may order. Defaults to 1
+           - text: Pepperoni
+             price: 14
+             maxQuantity: 5
+       - name: address
+         type: field
+         prompt: Where should we deliver it?
+
+Smarter calls the tool as though the LLM had, so the call takes the path of every tool call: the LLMClient's
+Guardrails screen the record first, the call is charged and journaled, and the call and its result join the
+conversation, where the workbench shows them and the LLM reads them. A result that is a JSON object with ``"status":
+"rejected"`` refuses the record, for its ``reason``. Any other result accepts it, and a ``message`` in the result is
+shown to the person, which is how an order's reply carries its final price or a booking its reference. A run that
+runs out of time sends nothing, and an Interview without ``submit`` only saves its record.
+
+``order``
+   Priced options turn a multiple choice into a menu. The person picks an item once for each one they want, up to its
+   ``maxQuantity``, and no item is required. At the end, Smarter shows the lines and the total, the sum of each price
+   times its quantity, and asks the person to confirm. **Change** goes back to the first step, and the new answers
+   replace the old ones. Only **Confirm** sends the record. Payment is the receiving tool's job, so the chat asks
+   only for what the steps declare, and card details stay out of the conversation.
+
+``booking``
+   A booking's times usually come from a ``multipleChoice`` with ``generate``, whose instructions tell the LLM to look
+   up the free times with the LLMClient's tools. The person confirms the time, and ``submit.tool`` books it. A time
+   stays free for others while the person decides, so it can be taken in the meantime: when the tool refuses the
+   booking, Smarter says why and shows the step again, which the LLM fills in with fresh times.
+
+``application``
+   An application is a form: ``field`` steps, each checked as it is answered, then ``submit.tool`` with the values.
+
+``triage``
+   A triage's rules lead each answer to an ``outcome`` step, whose ``prompt`` tells the person what happens next, and
+   whose ``route`` names where the record goes, for example ``billing``. Reaching an outcome ends the run.
+
+``attestation``
+   An ``attest`` step is a statement, which a signed-in person agrees to by typing their full name. The record keeps the
+   statement as it was shown, the name, the Interview's version and the time, and is never changed. Signing takes a
+   signed-in person, because the record must say who agreed, so an anonymous chat session is asked to sign in.
+
+``poll``
+   A poll takes one vote from each signed-in person, and one from each anonymous chat session. ``poll.showResults``
+   shows the totals after each vote (``afterVote``, the default), once at the end (``atEnd``), or ``never``, and
+   ``poll.anonymous: true`` leaves the voter out of the record.
+
+``checklist``
+   A ``check`` step passes, fails or doesn't apply, and a failure needs a note that says what is wrong. Its rules may
+   name ``pass``, ``fail`` or ``na``, so that a failure can lead to a follow-up check. At the end, Smarter lists the
+   failures, and ``submit.tool`` receives them with the record.
+
+``submit`` belongs to an order, a booking, an application, a triage or a checklist. ``smarter apply`` refuses a
+section or a step type in a mode that doesn't use it, a priced option outside an order, and a triage, an attestation
+or a checklist without the step type that it needs.
 
 Steps That the LLM Fills In
 ---------------------------
@@ -217,8 +306,8 @@ the person had picked nothing: a rule without ``when`` applies, or else the next
 
 Three rules follow from options that aren't known until the step is shown:
 
-- **A generated step isn't scored.** It may not have ``correct``, a ``rubric`` or ``points``, because the LLM would
-  be choosing its own right answers. Use ``generate`` in surveys, and in a quiz's unscored steps.
+- **A generated step has neither a score nor prices.** It may not have ``correct``, a ``rubric`` or ``points``, because the LLM would
+  be choosing its own right answers, and an order's priced options are the manifest's own. Use ``generate`` in surveys, and in a quiz's unscored steps.
 - **Its rules can't name its options.** A rule's ``when`` may name a pair's ``both`` or ``neither``, and a rule
   without ``when`` applies to every answer, but an option's text can't be checked when the manifest is applied.
 - **Its options don't change.** Smarter saves the options that a step showed with the person's answer, and reads the
@@ -248,5 +337,6 @@ Technical Reference
    interview/generation
    interview/manifest
    interview/models
+   interview/modes
    interview/notes
    interview/steps

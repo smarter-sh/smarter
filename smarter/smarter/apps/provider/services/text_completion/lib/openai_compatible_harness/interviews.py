@@ -38,6 +38,7 @@ from smarter.apps.interview.engine import (
     passed,
     rating_outcome,
     step_named,
+    steps_of,
 )
 from smarter.apps.interview.generation import fallback_step
 from smarter.apps.interview.grading import grading_messages, points_from
@@ -46,11 +47,23 @@ from smarter.apps.interview.manifest.enum import (
     SAMInterviewShowAnswers,
     SAMInterviewStepType,
 )
-from smarter.apps.interview.manifest.models.interview.const import END
+from smarter.apps.interview.manifest.models.interview.const import (
+    CONFIRM_STEP,
+    DEFAULT_CURRENCY,
+    END,
+)
 from smarter.apps.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.interview.models import Interview, InterviewSession
+from smarter.apps.interview.modes import (
+    CONFIRM,
+    REJECTED,
+    check_result,
+    confirm_step,
+    confirmation_question,
+    run_record,
+)
 from smarter.apps.interview.notes import (
     NOTE_SOURCE,
     answered_note,
@@ -66,6 +79,7 @@ from smarter.apps.interview.notes import (
 )
 from smarter.apps.interview.steps import (
     PICK_AN_OPTION_TEXT,
+    answer_for_llm,
     answer_from_text,
     answer_summary,
     attempts_left,
@@ -97,15 +111,15 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
     NOTHING_WAITS,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_generation import (
-    InterviewGenerationMixin,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_modes import (
+    InterviewModesMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import message_id_of
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import reply_message
+from smarter.lib.openai.messages import reply_message, system_message
 from smarter.lib.typing import SmarterDictType, required
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -130,7 +144,18 @@ class InterviewTurn(Exception):
         self.response = response
 
 
-class InterviewsMixin(InterviewGenerationMixin):
+NO_OUTCOME_TYPES = (
+    SAMInterviewStepType.CONTENT.value,
+    SAMInterviewStepType.FIELD.value,
+    SAMInterviewStepType.ATTEST.value,
+)
+"""The types of step whose answer no rule can name."""
+
+CONFIRMING_MODES = (SAMInterviewMode.ORDER.value, SAMInterviewMode.BOOKING.value)
+"""The modes that ask the person to confirm their answers before the run ends."""
+
+
+class InterviewsMixin(InterviewModesMixin):
     """
     Run the LLMClient's Interview in its chat sessions.
 
@@ -175,6 +200,7 @@ class InterviewsMixin(InterviewGenerationMixin):
         self.interview_step = None
         self.interview_progress = None
         self.interview_usage = None
+        self.resource_tools_offered = False
         interview = self.interview_of_prompt()
         if interview is None:
             return False
@@ -214,6 +240,8 @@ class InterviewsMixin(InterviewGenerationMixin):
         except KeyError:
             # the Interview's manifest changed, and the step is gone.
             step = None
+        if run.current_step == CONFIRM_STEP and row is not None:
+            step = confirm_step(row.question)
         if row is None or step is None:
             reason = f"step {run.current_step} is no longer in its manifest"
             self.finish_interview(run, InterviewSession.Statuses.FINISHED, [], reason)
@@ -245,20 +273,15 @@ class InterviewsMixin(InterviewGenerationMixin):
         if answer is None:
             answer = answer_from_text(step, row.message_id, message)
         if answer is None:
-            is_survey = run.interview.mode == SAMInterviewMode.SURVEY.value
-            self.append_interview_note(unanswered_note(step, is_survey))
-            if is_survey:
-                # the LLM answers, and the step still waits.
-                self.interview_progress = progress_of(run)
-                return
-            self.ask_step(run, step, [PICK_AN_OPTION_TEXT])
+            self.not_answered(run, step)
             return
         check_step_answer(row, answer)
-        other = answer.other
-        if other and other not in message:
-            # an answer that a Guardrail redacted is saved as the LLM reads it: the redacted message.
-            other = message
-        ContentChoiceAnswer.objects.create(content_choice=row, picks=answer.picks, other=other)
+        error = self.mode_answer_error(step, answer)
+        if error:
+            self.append_interview_note(unanswered_note(step, False))
+            self.ask_step(run, step, [error])
+            return
+        other = self.save_answer(row, answer, message)
         outcome = self.outcome_of(run, step, answer.picks, other)
         row.correct = outcome.correct
         row.points = outcome.points
@@ -266,19 +289,89 @@ class InterviewsMixin(InterviewGenerationMixin):
         logger.info("prompt %s has the answer to step %s of an Interview.", prompt_id(self.prompt), row.pk)
         summary = answer_summary(step, answer.picks, other)
         self.append_interview_note(answered_note(step, summary, outcome))
-        lines = []
+        # the LLM reads the answer in words, which only sandbox mode shows: it sees neither the options nor the buttons.
+        words = answer_for_llm(step, answer.picks, other)
+        if words:
+            self.append_message(system_message(words))
+        lines: list[str] = []
+        if step.name == CONFIRM_STEP:
+            self.answer_confirmation(run, answer.picks, lines)
+            return
         show_answers = run.interview.quiz_settings.get("showAnswers")
         if show_answers == SAMInterviewShowAnswers.AFTER_EACH.value:
             feedback = feedback_text(step, outcome.correct, outcome.points)
             if feedback:
                 lines.append(feedback)
+        lines.extend(self.vote_lines(run, step))
         following = next_step_name(run.interview, step, outcome)
         rule = matching_rule(step, outcome)
         self.append_interview_note(next_step_note(step, rule, following))
         if following == END:
-            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, "its last step is answered")
+            self.end_run(run, lines, "its last step is answered")
             return
         self.ask_step(run, step_named(run.interview, following), lines)
+
+    def not_answered(self, run: InterviewSession, step: SAMInterviewSpecStep) -> None:
+        """
+        Handle a message that doesn't answer the step that waits.
+
+        :param run: The run.
+        :param step: The step that waits.
+        :raises InterviewTurn: With the step again, unless the Interview is a survey, whose LLM answers the message.
+        """
+        is_survey = run.interview.mode == SAMInterviewMode.SURVEY.value
+        self.append_interview_note(unanswered_note(step, is_survey))
+        if is_survey:
+            # the LLM answers, and the step still waits.
+            self.interview_progress = progress_of(run)
+            return
+        self.ask_step(run, step, [PICK_AN_OPTION_TEXT])
+
+    def save_answer(self, row: ContentChoice, answer: PromptChatApiContentChoiceAnswer, message: str) -> str:
+        """
+        Save the answer to a step.
+
+        :param row: The step's question.
+        :param answer: The answer, which fits it.
+        :param message: The person's message, as the input Guardrails left it.
+        :returns: The answer in the person's own words, as it is saved: redacted, if a Guardrail redacted it.
+        """
+        other = answer.other
+        if other and other not in message:
+            # an answer that a Guardrail redacted is saved as the LLM reads it: the redacted message.
+            other = message
+        ContentChoiceAnswer.objects.create(content_choice=row, picks=answer.picks, other=other)
+        return other
+
+    def end_run(self, run: InterviewSession, lines: list[str], reason: str) -> None:
+        """
+        End a run whose last step is answered: an order or a booking asks the person to confirm it first.
+
+        :param run: The run.
+        :param lines: What the reply says first.
+        :param reason: Why it ends, for the prompt engineer's note.
+        :raises InterviewTurn: With the confirmation, or the result.
+        """
+        if run.interview.mode in CONFIRMING_MODES:
+            question = confirmation_question(run)
+            self.ask_step(run, confirm_step(question), lines)
+            return
+        self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, reason)
+
+    def answer_confirmation(self, run: InterviewSession, picks: list[int], lines: list[str]) -> None:
+        """
+        Finish an order or a booking that the person confirmed, or start it again for them to change it.
+
+        :param run: The run.
+        :param picks: The answer's picks: 1 confirms, and 2 changes.
+        :param lines: What the reply says first.
+        :raises InterviewTurn: With the result, or the first step.
+        """
+        if picks == [1]:
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, f"the person chose {CONFIRM}")
+            return
+        # the record keeps the last answer to each step, so the person's new answers replace the old ones.
+        self.ask_step(run, first_step(run.interview), lines)
 
     def outcome_of(self, run: InterviewSession, step: SAMInterviewSpecStep, picks: list[int], other: str) -> Outcome:
         """
@@ -295,8 +388,10 @@ class InterviewsMixin(InterviewGenerationMixin):
                 points = self.grade(step, other)
                 return graded_outcome(step, points)
             return Outcome()
-        if step.type == SAMInterviewStepType.CONTENT.value:
+        if step.type in NO_OUTCOME_TYPES:
             return Outcome()
+        if step.type == SAMInterviewStepType.CHECK.value:
+            return Outcome(answers=[check_result(picks)])
         if step.type == SAMInterviewStepType.RATING.value:
             return rating_outcome(picks[0])
         return choice_outcome(step, picks, other)
@@ -343,6 +438,10 @@ class InterviewsMixin(InterviewGenerationMixin):
         if not attempts_left(interview, llmclient_id, prompt.end_user):
             self.append_interview_note(no_attempts_note(interview))
             raise self.interview_turn(NO_ATTEMPTS_LEFT_TEXT)
+        refusal = self.mode_refusal(interview, prompt)
+        if refusal:
+            self.append_interview_note(f"Interview {interview.name} doesn't start: {refusal}")
+            raise self.interview_turn(refusal)
         attempt = 1
         if prompt.end_user:
             earlier = InterviewSession.objects.filter(
@@ -381,10 +480,18 @@ class InterviewsMixin(InterviewGenerationMixin):
                 self.skip_step(run, step, lines)
                 return
             step = shown
+        if step.type == SAMInterviewStepType.OUTCOME.value:
+            # an outcome answers the person, and ends the run.
+            self.append_interview_note(asked_note(step))
+            texts = list(lines)
+            texts.append(step.prompt)
+            reason = f"it reached outcome {step.name}"
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, texts, reason, outcome=step)
+            return
         self.interview_step = step
         self.append_interview_note(asked_note(step))
         texts = list(lines)
-        texts.append(step_text(step, content_choices_shown()))
+        texts.append(step_text(step, content_choices_shown(), currency_of(run.interview)))
         raise self.interview_turn("\n\n".join(texts))
 
     def shown_step(self, step: SAMInterviewSpecStep) -> Optional[SAMInterviewSpecStep]:
@@ -422,19 +529,29 @@ class InterviewsMixin(InterviewGenerationMixin):
         rule = matching_rule(step, outcome)
         self.append_interview_note(next_step_note(step, rule, following))
         if following == END:
-            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, f"step {step.name} was skipped")
+            self.end_run(run, lines, f"step {step.name} was skipped")
             return
         self.ask_step(run, step_named(run.interview, following), lines)
 
-    def finish_interview(self, run: InterviewSession, status: str, lines: list[str], reason: str) -> None:
+    def finish_interview(
+        self,
+        run: InterviewSession,
+        status: str,
+        lines: list[str],
+        reason: str,
+        outcome: Optional[SAMInterviewSpecStep] = None,
+    ) -> None:
         """
-        End a run, and reply with its result.
+        End a run, save its record, send it to the Interview's ``submit.tool`` if it finished, and reply with its.
+
+        result.
 
         :param run: The run.
         :param status: ``finished``, or ``timed_out``.
         :param lines: What the reply says first, e.g. whether the last answer was right.
         :param reason: Why it ended, as a clause for the prompt engineer's note, e.g. that its time ran out.
-        :raises InterviewTurn: With the result.
+        :param outcome: A triage's outcome step, which ended it.
+        :raises InterviewTurn: With the result, or, if the submit tool refused a booking, with its step again.
         """
         run.status = status
         run.current_step = ""
@@ -444,13 +561,44 @@ class InterviewsMixin(InterviewGenerationMixin):
             run.score = score
             run.max_score = max_score
             run.passed = passed(run.interview, score, max_score)
+        record = run_record(run, outcome)
+        if status == InterviewSession.Statuses.FINISHED:
+            record.submission = self.submit_record(run, record)
+        submission = record.submission
+        if submission is not None and submission.status == REJECTED:
+            self.append_interview_note(f"The submit tool refused the record: {submission.reason}")
+            if run.interview.mode == SAMInterviewMode.BOOKING.value:
+                self.offer_again(run, lines, submission.reason)
+        if submission is not None and submission.status != REJECTED:
+            run.submitted_at = timezone.now()
+        run.result = record.model_dump(mode="json")
         run.save()
         logger.info("prompt %s: Interview run %s is %s.", prompt_id(self.prompt), run.pk, status)
         self.append_interview_note(ended_note(run, reason))
         self.interview_step = None
         texts = list(lines)
         texts.append(result_text(run))
+        texts.extend(self.result_lines(run, record))
         raise self.interview_turn("\n\n".join(texts))
+
+    def offer_again(self, run: InterviewSession, lines: list[str], reason: str) -> None:
+        """
+        Ask a booking's step again, which the LLM fills in afresh, once the submit tool refused the person's choice.
+
+        :param run: The run, which is still under way.
+        :param lines: What the reply says first.
+        :param reason: Why the tool refused it, e.g. that the time was taken.
+        :raises InterviewTurn: With the step: the last one that the LLM fills in, or the first one.
+        """
+        step = first_step(run.interview)
+        for each in steps_of(run.interview):
+            if each.generate is not None:
+                step = each
+        run.status = InterviewSession.Statuses.IN_PROGRESS
+        run.finished_at = None
+        texts = list(lines)
+        texts.append(f"That didn't work: {reason or 'the booking was refused.'} Please choose again.")
+        self.ask_step(run, step, texts)
 
     def interview_turn(self, content: str) -> InterviewTurn:
         """
@@ -496,13 +644,14 @@ class InterviewsMixin(InterviewGenerationMixin):
             if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
                 message_id = message_id_of(message)
                 break
-        choice = content_choice_for(step, message_id)
+        choice = content_choice_for(step, message_id, currency_of(run.interview))
         ContentChoice.objects.create(
             prompt=required(self.prompt, "prompt"),
             message_id=message_id,
             kind=choice.kind,
             question=choice.question,
-            options=[option.model_dump(mode="json") for option in choice.options],
+            # an option keeps only the fields that it sets: an order's item has a price, and other options don't.
+            options=[option.model_dump(mode="json", exclude_none=True) for option in choice.options],
             min_picks=choice.min_picks,
             max_picks=choice.max_picks,
             allow_other=choice.allow_other,
@@ -513,4 +662,15 @@ class InterviewsMixin(InterviewGenerationMixin):
         self.interview_progress = progress_of(run)
 
 
-__all__ = ["INTERVIEW_RESPONSE_ID", "InterviewTurn", "InterviewsMixin", "NO_ATTEMPTS_LEFT_TEXT"]
+def currency_of(interview: Interview) -> str:
+    """
+    Return the currency of an Interview's prices.
+
+    :param interview: The Interview.
+    :returns: Its ``order.currency``, or the default.
+    """
+    currency = interview.order_settings.get("currency") or DEFAULT_CURRENCY
+    return str(currency)
+
+
+__all__ = ["CONFIRMING_MODES", "INTERVIEW_RESPONSE_ID", "InterviewTurn", "InterviewsMixin", "NO_ATTEMPTS_LEFT_TEXT"]

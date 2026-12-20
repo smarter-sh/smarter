@@ -96,6 +96,9 @@
               "options": [
                 {
                   "content": "",
+                  "currency": "currency",
+                  "max_quantity": 1,
+                  "price": 0.0,
                   "title": "title"
                 }
               ],
@@ -592,6 +595,9 @@
               "options": [
                 {
                   "content": "",
+                  "currency": "currency",
+                  "max_quantity": 1,
+                  "price": 0.0,
                   "title": "title"
                 }
               ],
@@ -915,6 +921,9 @@
           "options": [
             {
               "content": "",
+              "currency": "currency",
+              "max_quantity": 1,
+              "price": 0.0,
               "title": "title"
             }
           ],
@@ -1080,6 +1089,9 @@
         "options": [
           {
             "content": "",
+            "currency": "currency",
+            "max_quantity": 1,
+            "price": 0.0,
             "title": "title"
           }
         ],

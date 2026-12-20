@@ -56,6 +56,14 @@ class InterviewSession(TimestampedModel):
     #: Whether a finished quiz was passed. Null for a survey, and for a quiz in progress.
     passed = models.BooleanField(null=True, blank=True)
 
+    #: The run's record, once it is over: the answers by step, and what the mode adds, e.g. an order's lines and
+    #: total, a triage's outcome and route, an attestation's signature, a checklist's failures, and what the submit
+    #: tool answered. An attestation's record is never changed.
+    result = models.JSONField(null=True, blank=True)
+
+    #: When the submit tool accepted the record, or null.
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
     @property
     def is_over(self) -> bool:
         """Whether the run is finished or timed out."""
