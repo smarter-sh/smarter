@@ -1,10 +1,12 @@
 """Smarter API Manifest - Plugin.spec."""
 
 import os
+import re
 from typing import ClassVar, List, Optional
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from smarter.apps.llmtool.end_user import USER_ID_PLACEHOLDER
 from smarter.apps.llmtool.manifest.models.common import Parameter, TestValue
 from smarter.apps.llmtool.manifest.models.common.plugin.spec import SAMPluginCommonSpec
 from smarter.lib import logging
@@ -27,7 +29,11 @@ class SqlData(SmarterBasePydanticModel):
 
     sqlQuery: str = Field(
         ...,
-        description="The SQL query that this plugin will execute when invoked by the user prompt.",
+        description=(
+            "The SQL query that this plugin will execute when invoked by the user prompt. {name} stands for the value "
+            "of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A "
+            "plugin that uses it is offered to the LLM only in authenticated sessions."
+        ),
     )
     parameters: Optional[List[Parameter]] = Field(
         default=None,
@@ -42,6 +48,23 @@ class SqlData(SmarterBasePydanticModel):
         gt=0,
         description="The maximum number of rows to return from the query. Must be a non-negative integer.",
     )
+
+    @field_validator("sqlQuery")
+    def validate_user_id_is_not_quoted(cls, v):
+        """
+        Check that no string of the query contains ``{smarter_user_id}``, which Smarter replaces with a quoted string.
+
+        :param v: The query.
+        :returns: The query.
+        :raises SAMValidationError: If one does.
+        """
+        # '[^']*' means "a quote, anything but quotes, and a quote": a string of the query.
+        for text in re.findall(r"'[^']*'", v):
+            if USER_ID_PLACEHOLDER in text:
+                raise SAMValidationError(
+                    f"sqlQuery: write {USER_ID_PLACEHOLDER} without quotes around it. Smarter adds them."
+                )
+        return v
 
 
 class SAMSqlPluginSpec(SAMPluginCommonSpec):

@@ -4,6 +4,7 @@ from abc import abstractmethod
 from functools import cached_property
 from typing import Any, Optional, Union
 
+from smarter.apps.llmtool.end_user import EndUser, current_end_user
 from smarter.apps.llmtool.plugin.base.common import SmarterPluginError
 from smarter.apps.llmtool.plugin.base.readiness import PluginReadiness
 from smarter.common.conf import smarter_settings
@@ -14,6 +15,33 @@ from smarter.lib.typing import SmarterDictType
 
 class PluginTools(PluginReadiness):
     """A plugin's tool definition for OpenAI function calling, its parameters, and the call itself."""
+
+    @property
+    def uses_end_user(self) -> bool:
+        """
+        Whether the plugin needs the id of the chat's signed-in user.
+
+        Such a plugin is offered to the LLM only in an authenticated session. See
+        :mod:`smarter.apps.llmtool.end_user`.
+
+        :returns: False, unless the kind of plugin says otherwise.
+        """
+        return False
+
+    def required_end_user(self) -> Optional[EndUser]:
+        """
+        Return the chat's signed-in user, for a plugin that needs to know.
+
+        :returns: The user, or None for a plugin that doesn't, whose results are the same for everyone.
+        :raises SmarterPluginError: If the plugin needs the user, and the session is anonymous. The LLM was never
+            offered the plugin, so this is a bug in its caller.
+        """
+        if not self.uses_end_user:
+            return None
+        user = current_end_user()
+        if user is None:
+            raise SmarterPluginError(f"{self.name} needs the chat's signed-in user, and the session is anonymous.")
+        return user
 
     @cached_property
     def custom_tool(self) -> SmarterDictType:

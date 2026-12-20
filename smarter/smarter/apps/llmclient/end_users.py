@@ -13,12 +13,12 @@ application signs them in, and its backend gives the chat a short-lived JSON Web
 A chat session is either anonymous or one user's, never both. It is bound to its user when it starts
 (:attr:`~smarter.apps.prompt.models.Prompt.end_user`), so that a session's key alone never opens an authenticated
 session. Only a keyed hash of the user's id is stored, with a different value for each LLMClient. The id itself is kept
-for the length of the request, and names, email addresses and other claims are ignored.
+for the length of the request, for the tools that need it (:mod:`smarter.apps.llmtool.end_user`), and names, email
+addresses and other claims are ignored.
 
 This has nothing to do with Smarter's own users and api keys, which authenticate as before.
 """
 
-from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import Any, Optional
 
@@ -29,6 +29,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmtool.end_user import EndUser
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError, fetch
 from smarter.apps.prompt.contract.builders import PromptChatApiError
 from smarter.lib import logging
@@ -93,20 +94,6 @@ class PromptChatApiUnauthorizedError(PromptChatApiError):
     """
 
     status = HTTPStatus.UNAUTHORIZED.value
-
-
-@dataclass(frozen=True)
-class EndUser:
-    """
-    The user of the application that embeds an LLMClient's chat.
-
-    :ivar user_id: The user's id in that application, the token's ``sub`` claim. It is never stored or logged, so it is
-        left out of the object's representation.
-    :ivar key: The hash that stands for the user in the database: see :func:`end_user_key`.
-    """
-
-    user_id: str = field(repr=False)
-    key: str
 
 
 def end_user_key(llmclient_id: int, user_id: str) -> str:

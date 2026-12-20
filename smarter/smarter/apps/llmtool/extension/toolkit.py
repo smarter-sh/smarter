@@ -27,6 +27,11 @@ from typing import TYPE_CHECKING, Optional, Union
 
 from pydantic import JsonValue
 
+from smarter.apps.llmtool.end_user import (
+    current_end_user,
+    current_end_user_key,
+    redact_user_id,
+)
 from smarter.apps.llmtool.runner import get_tool_runner
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
@@ -112,6 +117,8 @@ class ExtensionToolkit:
         self.functions: dict[str, ExtensionFunction] = {}
         self.errors: dict[str, str] = {}
         self.loaded: list["Extension"] = []
+        self.signed_in_only: list[str] = []
+        """The names of the tools that were left out because they need to know the user, and the session is anonymous."""
 
     def function_name(self, slug: str, tool_name: str) -> str:
         """
@@ -160,6 +167,9 @@ class ExtensionToolkit:
             self.loaded.append(extension)
             manifest = version.parsed_manifest
             for tool in specs:
+                if tool.requires_end_user and current_end_user() is None:
+                    self.signed_in_only.append(tool.name)
+                    continue
                 function = ExtensionFunction(
                     name=self.function_name(extension.slug, tool.name),
                     extension=extension,
@@ -250,6 +260,7 @@ class ExtensionToolkit:
             sender=self.__class__, slug=slug, version=version, tool_name=tool_name, arguments=arguments
         )
         settings = resolve_settings(function.extension, function.manifest)
+        end_user = current_end_user()
         if smarter_settings.app_llmtool_tool_runner == "remote":
             # the tool worker has no database: it loads the extension's code from the cache.
             publish_archive(function.version)
@@ -265,6 +276,7 @@ class ExtensionToolkit:
             account_number=self.account.account_number if self.account else None,
             user_id=self.user_profile.user_id if self.user_profile else None,  # type: ignore[attr-defined]
             llmclient_name=getattr(self.llmclient, "name", None),
+            end_user_id=end_user.user_id if end_user else None,
             timeout=function.manifest.smarter.timeout,
         )
         # a hash of the settings, so that changing one invalidates the tool's cached results. A
@@ -272,7 +284,8 @@ class ExtensionToolkit:
         settings_hash = hashlib.sha256(settings.model_dump_json().encode()).hexdigest()[:16]
         result = cached_tool_call(
             TOOL_CACHE_NAMESPACE,
-            (function.extension.pk, version, tool_name, settings_hash),
+            # any tool may read the signed-in user's id, so each user's results are cached separately.
+            (function.extension.pk, version, tool_name, settings_hash, current_end_user_key()),
             arguments,
             function.tool.cache_ttl,
             lambda: self.execute(call),
@@ -316,7 +329,8 @@ class ExtensionToolkit:
             slug=function.extension.slug,
             version=function.version.version,
             tool_name=function.tool.name,
-            error=error,
+            # the receivers log it.
+            error=redact_user_id(error),
         )
         return {"error": error}
 

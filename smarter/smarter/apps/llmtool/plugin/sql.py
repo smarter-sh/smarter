@@ -21,13 +21,18 @@ the `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ reposit
 
 import re
 from datetime import datetime
-from typing import Optional, Type, Union
+from typing import Any, Optional, Type, Union
 
 from cache_results import cache_results
 
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.connection.models import SqlConnection
 from smarter.apps.llmtool.const import PluginCacheTtl
+from smarter.apps.llmtool.end_user import (
+    USER_ID_PARAMETER,
+    USER_ID_PLACEHOLDER,
+    mentions_user_id,
+)
 from smarter.apps.llmtool.manifest.enum import (
     SAMPluginCommonMetadataClass,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
@@ -82,6 +87,56 @@ MAX_SQL_QUERY_LENGTH = 1000  # Maximum length of SQL query to prevent excessive 
 
 class SmarterSqlPluginError(SmarterPluginError):
     """Base class for all SQL plugin errors."""
+
+
+def sql_value(val: Any, backslash_escapes: bool) -> str:
+    """
+    Return a value as a SQL literal.
+
+    :param val: The value.
+    :param backslash_escapes: Whether the database treats a backslash in a string as an escape character.
+    :returns: e.g. ``NULL``, ``TRUE``, ``42`` or ``'O''Brien'``.
+    """
+    if val is None:
+        return "NULL"
+    if isinstance(val, bool):
+        return "TRUE" if val else "FALSE"
+    if isinstance(val, (int, float)):
+        return str(val)
+    # everything else is quoted as a string literal. json encode lists and dicts
+    # rather than interpolating their raw python repr into the query.
+    if not isinstance(val, str):
+        val = json.dumps(val)
+    if backslash_escapes:
+        # MySQL and MariaDB treat backslash as an escape character inside string
+        # literals, which would otherwise allow a value to escape its closing quote.
+        val = val.replace("\\", "\\\\")
+    # Escape single quotes for SQL
+    return "'" + val.replace("'", "''") + "'"
+
+
+def interpolate(sql: str, params: SmarterDictType, user_id: Optional[str], backslash_escapes: bool) -> str:
+    """
+    Replace the placeholders of a SQL query, e.g. ``{max_cost}``, with values.
+
+    :param sql: The query, from the plugin's manifest.
+    :param params: The LLM's arguments. One that is missing is ``NULL``.
+    :param user_id: The id of the chat's signed-in user, for ``{smarter_user_id}``, whatever the LLM passed for it. None
+        leaves that placeholder as it is, for a query that is logged or is part of a cache key.
+    :param backslash_escapes: See :func:`sql_value`.
+    :returns: The query.
+    """
+
+    def replacement(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name != USER_ID_PARAMETER:
+            return sql_value(params.get(name), backslash_escapes)
+        if user_id is None:
+            return USER_ID_PLACEHOLDER
+        return sql_value(user_id, backslash_escapes)
+
+    # \{(\w+)\} means "a name of letters, digits and underscores, in braces". group(1) is the name.
+    return re.sub(r"\{(\w+)\}", replacement, sql)
 
 
 class SqlPlugin(PluginBase):
@@ -663,6 +718,16 @@ class SqlPlugin(PluginBase):
 
         return json.loads(sam_sql_plugin.model_dump_json())
 
+    @property
+    def uses_end_user(self) -> bool:
+        """Whether the query contains ``{smarter_user_id}``.
+
+        See :mod:`smarter.apps.llmtool.end_user`.
+        """
+        if not self.plugin_data:
+            return False
+        return mentions_user_id(self.plugin_data.sql_query)
+
     def create(self):
         """
         Create the plugin in the database.
@@ -721,31 +786,6 @@ class SqlPlugin(PluginBase):
             SQL_PLUGIN_REQUEST_SIGNALS, sender=self.__class__, plugin=self, function_args=function_args
         ) as plugin_request:
             logger.debug("called.")
-
-            def sql_value(val, backslash_escapes: bool):
-                if val is None:
-                    return "NULL"
-                if isinstance(val, bool):
-                    return "TRUE" if val else "FALSE"
-                if isinstance(val, (int, float)):
-                    return str(val)
-                # everything else is quoted as a string literal. json encode lists and dicts
-                # rather than interpolating their raw python repr into the query.
-                if not isinstance(val, str):
-                    val = json.dumps(val)
-                if backslash_escapes:
-                    # MySQL and MariaDB treat backslash as an escape character inside string
-                    # literals, which would otherwise allow a value to escape its closing quote.
-                    val = val.replace("\\", "\\\\")
-                # Escape single quotes for SQL
-                return "'" + val.replace("'", "''") + "'"
-
-            def interpolate(sql, params, backslash_escapes: bool):
-                def repl(match):
-                    key = match.group(1)
-                    return sql_value(params.get(key), backslash_escapes)
-
-                return re.sub(r"\{(\w+)\}", repl, sql)
 
             if not self.plugin_data:
                 raise SmarterSqlPluginError(
@@ -814,9 +854,14 @@ class SqlPlugin(PluginBase):
             sql = sql.strip()
             sql = sql.replace("\n", " ")
             sql = re.sub(r"\\.", "", sql)
-            sql = interpolate(sql, params, backslash_escapes="mysql" in str(sql_connection.db_engine).lower())
             if not sql.endswith(";"):
                 sql += ";"
+            user = self.required_end_user()
+            user_id = user.user_id if user else None
+            backslash_escapes = "mysql" in str(sql_connection.db_engine).lower()
+            # what the database runs, and the same query without the user's id, for the logs and the cache key.
+            executable_sql = interpolate(sql, params, user_id, backslash_escapes)
+            sql = interpolate(sql, params, None, backslash_escapes)
 
             logger.debug(
                 "executing remote SQL query: %s",
@@ -830,15 +875,16 @@ class SqlPlugin(PluginBase):
             )
 
             # the cache key must include everything that can alter the result,
-            # including the connection, since identical sql can run against different databases.
+            # including the connection, since identical sql can run against different databases, and
+            # the user whose id the query contains.
             # whether the result came from the database, rather than from the cache.
             executed: list[bool] = []
 
             @cache_results(timeout=PluginCacheTtl.SQL)
-            def get_cached_query_result(connection_id: int, sql: str, limit: int) -> Union[str, bool]:
+            def get_cached_query_result(connection_id: int, sql: str, limit: int, user_key: str) -> Union[str, bool]:
                 executed.append(True)
                 sql_connection.connected = None
-                retval = sql_connection.execute_query(sql=sql, limit=limit)
+                retval = sql_connection.execute_query(sql=executable_sql, limit=limit)
                 if sql_connection.connected is True:
                     plugin_request.authenticated(connection=sql_connection.name)
                 elif sql_connection.connected is False:
@@ -860,7 +906,8 @@ class SqlPlugin(PluginBase):
                 return retval
 
             try:
-                retval = get_cached_query_result(sql_connection.pk, sql, limit)
+                user_key = user.key if user else ""
+                retval = get_cached_query_result(sql_connection.pk, sql, limit, user_key)
             except SmarterSqlPluginError as e:
                 logger.warning("%s. Returning empty string.", e)
                 plugin_request.failed(error=str(e))

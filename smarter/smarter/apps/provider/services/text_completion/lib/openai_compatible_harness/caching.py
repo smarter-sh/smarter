@@ -1,9 +1,10 @@
 """Answer the first message of a conversation from the cache, and cache its answer."""
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from openai.types.chat.chat_completion import ChatCompletion
 
+from smarter.apps.llmtool.end_user import current_end_user_key
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
@@ -26,6 +27,9 @@ from smarter.lib import logging
 from smarter.lib.cache.tool_results import is_error_result
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
+
+if TYPE_CHECKING:
+    from smarter.apps.llmclient.models import LLMClient
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -81,7 +85,36 @@ class PromptCacheMixin(ToolkitsMixin):
             temperature=float(self.temperature or 0),
             max_completion_tokens=int(self.max_completion_tokens or 0),
             message=message_digest(self.input_text),
+            user_key=self.prompt_cache_user_key(llmclient),
         )
+
+    def prompt_cache_user_key(self, llmclient: "LLMClient") -> str:
+        """
+        Return the part of the prompt's cache key that stands for the chat's signed-in user.
+
+        Everyone shares the cached answers of an LLMClient whose tools don't know who the user is. If one may, e.g. it
+        looks up the user's grades, then each signed-in user has cached answers of their own.
+
+        :param llmclient: The prompt's LLMClient.
+        :returns: The user's key, or an empty string for an anonymous session, or an answer that everyone may share.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.llmclient.models import (
+            LLMClientExtensions,
+            LLMClientMCPClients,
+        )
+
+        user_key = current_end_user_key()
+        if not user_key:
+            return ""
+        if any(plugin.uses_end_user for plugin in self.plugins or []):
+            return user_key
+        if any(mcpclient.send_user_id for mcpclient in LLMClientMCPClients.mcpclients_for(llmclient)):
+            return user_key
+        # any Extension's tool can read the user's id.
+        if LLMClientExtensions.extensions_for(llmclient):
+            return user_key
+        return ""
 
     def handle_prompt_cache_lookup(self) -> None:
         """

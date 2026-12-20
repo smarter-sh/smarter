@@ -35,7 +35,12 @@ class ApiData(SmarterBasePydanticModel):
     endpoint: str = Field(
         ...,
         max_length=255,
-        description="The endpoint path for the API. Example: '/v1/weather'.",
+        description=(
+            "The endpoint path for the API. Example: '/v1/weather'. {name} stands for the value of a parameter. Here, "
+            "and in the values of urlParams, headers and body, {smarter_user_id} stands for the id of the chat's "
+            "signed-in user, which Smarter supplies. A plugin that uses it is offered to the LLM only in authenticated "
+            "sessions."
+        ),
     )
     method: str = Field(
         default="GET",

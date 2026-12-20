@@ -21,6 +21,7 @@ and the server's instructions are added to the system prompt.
           clientId: smarter          # only for a server without Dynamic Client Registration
           clientSecret: example_cs   # the name of a Smarter Secret with clientId's client secret, if any
         apiKeyHeader: X-API-Key      # the header that carries an api_key credential
+        sendUserId: false            # tell the server who the chat's signed-in user is
         allowedTools: []             # glob patterns. Empty means all of the server's tools
         allowedResources: []         # glob patterns of resource URIs the LLM may read
         includeInstructions: true    # add the server's instructions to the system prompt
@@ -237,6 +238,15 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     apiKeyHeader: Optional[str] = Field(
         default=DEFAULT_API_KEY_HEADER,
         description=f"{class_identifier}.apiKeyHeader[str]: the HTTP header that carries an api_key credential.",
+    )
+
+    sendUserId: bool = Field(
+        default=False,
+        description=(
+            f"{class_identifier}.sendUserId[bool]: tell the MCP server who the chat's signed-in user is, with the "
+            "X-Smarter-User-ID header of each tool call and resource read. The server's tools are then offered to the "
+            "LLM only in authenticated sessions. Turn it on only for a server that you trust with your users' ids."
+        ),
     )
 
     # --- capability scope ---

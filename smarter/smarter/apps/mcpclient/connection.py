@@ -44,6 +44,7 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, ConfigDict, Field
 
+from smarter.apps.llmtool.end_user import END_USER_ID_HEADER, EndUser, header_value
 from smarter.apps.llmtool.plugin.safe_http import validate_destination_url
 from smarter.apps.mcpserver.services import (
     ACTING_USER_HEADER,
@@ -318,14 +319,23 @@ class MCPServerConnection:
 
     :param mcpclient: The MCPClient.
     :param endpoint: Its resolved endpoint, instead of the MCPClient.
-    :raises SmarterMCPClientConfigurationError: If neither is given.
+    :param end_user: The chat's signed-in user, for a tool call or a resource read. The server learns the user's id if the
+        MCPClient has ``sendUserId``. Leave it out for the catalog, which every user shares.
+    :raises SmarterMCPClientConfigurationError: If neither an MCPClient nor an endpoint is given.
     """
 
-    def __init__(self, mcpclient: Optional[MCPClient] = None, *, endpoint: Optional[MCPEndpoint] = None):
+    def __init__(
+        self,
+        mcpclient: Optional[MCPClient] = None,
+        *,
+        endpoint: Optional[MCPEndpoint] = None,
+        end_user: Optional[EndUser] = None,
+    ):
         if mcpclient is None and endpoint is None:
             raise SmarterMCPClientConfigurationError("An MCPServerConnection needs an MCPClient or an MCPEndpoint.")
         self.mcpclient = mcpclient
         self.resolved_endpoint = endpoint
+        self.end_user = end_user
         # kept now, in the caller's thread: the async calls may run in a thread of their own, which
         # a context variable doesn't follow.
         self.acting_user = current_acting_user()
@@ -430,13 +440,16 @@ class MCPServerConnection:
         acting user, the user who is chatting, from
         :func:`~smarter.apps.mcpserver.services.acting_user.acting_user_headers`. No other server gets it.
 
+        With ``sendUserId``, a tool call carries the id of the chat's signed-in user. See
+        :mod:`smarter.apps.llmtool.end_user`.
+
         :raises SmarterMCPClientConfigurationError: If the credential is missing.
         """
         mcpclient = self.require_mcpclient()
         headers: dict[str, str] = {}
         for name, value in (mcpclient.headers or {}).items():
-            # only the platform sets the acting user, whatever the case of a stored header's name.
-            if str(name).lower() == ACTING_USER_HEADER.lower():
+            # only the platform says who the user is, whatever the case of a stored header's name.
+            if str(name).lower() in (ACTING_USER_HEADER.lower(), END_USER_ID_HEADER.lower()):
                 continue
             headers[str(name)] = str(value)
         headers["User-Agent"] = USER_AGENT
@@ -447,6 +460,8 @@ class MCPServerConnection:
             headers["Authorization"] = f"Bearer {self.credential()}"
         signed = acting_user_headers(mcpclient.endpoint_url, self.acting_user)
         headers.update(signed)
+        if mcpclient.send_user_id and self.end_user is not None:
+            headers[END_USER_ID_HEADER] = header_value(self.end_user.user_id)
         return headers
 
     def server_target(self, http_client: httpx2.AsyncClient) -> Transport:

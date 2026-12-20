@@ -390,7 +390,7 @@
           "title": "Parameters"
         },
         "sqlQuery": {
-          "description": "The SQL query that this plugin will execute when invoked by the user prompt.",
+          "description": "The SQL query that this plugin will execute when invoked by the user prompt. {name} stands for the value of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A plugin that uses it is offered to the LLM only in authenticated sessions.",
           "title": "Sqlquery",
           "type": "string"
         },

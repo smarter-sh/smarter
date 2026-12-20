@@ -20,6 +20,7 @@ the `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ reposit
 """
 
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from http import HTTPStatus
 from typing import Any, Optional, Type, Union
@@ -30,6 +31,14 @@ from cache_results import cache_results
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.connection.models import ApiConnection
 from smarter.apps.llmtool.const import PluginCacheTtl
+from smarter.apps.llmtool.end_user import (
+    USER_ID_PARAMETER,
+    USER_ID_PLACEHOLDER,
+    header_value,
+    mentions_user_id,
+    path_segment,
+    with_user_id,
+)
 from smarter.apps.llmtool.manifest.enum import (
     SAMPluginCommonMetadataClass,
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
@@ -70,7 +79,7 @@ from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMKeys
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.typing import SmarterDictType, required
 
 from .base import PluginBase, SmarterPluginError
 from .request import API_PLUGIN_REQUEST_SIGNALS, PluginRequest
@@ -88,6 +97,39 @@ MAX_API_RESULTS = 1000  # Maximum number of API response rows to return, to prev
 
 class SmarterApiPluginError(SmarterPluginError):
     """Base class for all API plugin errors."""
+
+
+@dataclass(frozen=True)
+class ApiPluginRequest:
+    """
+    An ApiPlugin's request: its manifest, with the LLM's arguments in their places.
+
+    See :meth:`ApiPlugin.resolved_request`.
+    """
+
+    method: str
+    endpoint: str
+    url_params: SmarterDictType
+    headers: dict[str, str]
+    body: Optional[Union[SmarterDictType, list[Any]]]
+
+
+def merge_arguments(static: SmarterDictType, arguments: SmarterDictType) -> SmarterDictType:
+    """
+    Add the LLM's arguments to the static values of a manifest's ``urlParams`` or ``body``.
+
+    :param static: The static values. The arguments replace those of the same name, except one that contains
+        ``{smarter_user_id}``, so that nobody can talk the LLM into asking for another user's data.
+    :param arguments: The LLM's arguments.
+    :returns: A new dict.
+    """
+    merged = dict(static)
+    for name, value in arguments.items():
+        if mentions_user_id(static.get(name)):
+            logger.warning("the LLM's argument %s was dropped: its value is the signed-in user's id", name)
+            continue
+        merged[name] = value
+    return merged
 
 
 class ApiPlugin(PluginBase):
@@ -689,6 +731,126 @@ class ApiPlugin(PluginBase):
 
         return json.loads(sam_api_plugin.model_dump_json())
 
+    @property
+    def uses_end_user(self) -> bool:
+        """
+        Whether the endpoint, or a value of the ``urlParams``, ``headers`` or ``body``, contains ``{smarter_user_id}``.
+
+        See :mod:`smarter.apps.llmtool.end_user`.
+        """
+        data = self.plugin_data
+        if not data:
+            return False
+        return any(mentions_user_id(part) for part in (data.endpoint, data.url_params, data.headers, data.body))
+
+    def permitted_arguments(self, arguments: SmarterDictType) -> SmarterDictType:
+        """
+        Return the LLM's arguments that the request may contain.
+
+        A plugin that asks for the signed-in user's own data ignores any argument that its manifest doesn't declare,
+        which could name somebody else. Any other plugin sends them all.
+
+        :param arguments: The LLM's arguments.
+        :returns: The permitted arguments.
+        """
+        if not self.uses_end_user:
+            return arguments
+        parameters = self.plugin_data.parameters if self.plugin_data else None
+        declared = (parameters or {}).get("properties") or {}
+        return {name: value for name, value in arguments.items() if name in declared}
+
+    def resolved_endpoint(self, arguments: SmarterDictType, user_id: Optional[str]) -> tuple[str, set[str]]:
+        """
+        Replace the placeholders of the endpoint, e.g. ``/v1/weather/{location}/``.
+
+        :param arguments: The LLM's arguments.
+        :param user_id: The signed-in user's id, or None to leave ``{smarter_user_id}`` as it is.
+        :returns: The endpoint, and the names of the arguments that it used.
+        :raises SmarterApiPluginError: If the endpoint isn't a string, an argument is missing, or the user's id can't be
+            part of a path.
+        """
+        endpoint = self.plugin_data.endpoint if self.plugin_data else None
+        if not isinstance(endpoint, str):
+            raise SmarterApiPluginError(
+                f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} endpoint must be a string."
+            )
+        used: set[str] = set()
+
+        def replacement(match: re.Match[str]) -> str:
+            name = match.group(1)
+            if name == USER_ID_PARAMETER:
+                return USER_ID_PLACEHOLDER if user_id is None else path_segment(user_id)
+            if name not in arguments:
+                raise SmarterApiPluginError(
+                    f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} missing a value for endpoint placeholder '{name}'."
+                )
+            used.add(name)
+            return quote(str(arguments[name]), safe="")
+
+        try:
+            # \{(\w+)\} means "a name of letters, digits and underscores, in braces". group(1) is the name.
+            resolved = re.sub(r"\{(\w+)\}", replacement, endpoint)
+        except ValueError as e:
+            raise SmarterApiPluginError(f"{self.name}: {e}") from e
+        return resolved, used
+
+    def resolved_request(self, arguments: SmarterDictType, user_id: Optional[str]) -> ApiPluginRequest:
+        """
+        Build the request from the manifest, the LLM's arguments and the signed-in user's id.
+
+        :param arguments: The LLM's arguments.
+        :param user_id: The user's id, for every ``{smarter_user_id}`` of the manifest, or None to leave it as it is,
+            for a request that is logged or is part of a cache key. The LLM's arguments are never searched for it.
+        :returns: The request.
+        :raises SmarterApiPluginError: If the endpoint can't be resolved.
+        """
+        data = required(self.plugin_data, "plugin_data")
+        arguments = self.permitted_arguments(arguments)
+        endpoint, used = self.resolved_endpoint(arguments, user_id)
+        arguments = {name: value for name, value in arguments.items() if name not in used}
+
+        method = (data.method or SmarterHttpMethods.GET).upper()
+        headers = {str(header["name"]): str(header["value"]) for header in data.headers or []}
+        url_params = {str(url_param["key"]): url_param["value"] for url_param in data.url_params or []}
+        body = data.body
+
+        has_body = method in (SmarterHttpMethods.POST, SmarterHttpMethods.PUT, SmarterHttpMethods.PATCH)
+        if has_body and isinstance(body, (dict, type(None))):
+            body_arguments, url_arguments = arguments, {}
+        else:
+            body_arguments, url_arguments = {}, arguments
+
+        # each static value is compared with the arguments before its {smarter_user_id} is replaced.
+        merged_url_params = merge_arguments(url_params, url_arguments)
+        if body_arguments or isinstance(body, dict):
+            body = merge_arguments(body or {}, body_arguments)
+        if user_id is not None:
+            headers = with_user_id(headers, user_id, encode=header_value)
+            merged_url_params = self.with_static_user_id(merged_url_params, url_params, user_id)
+            if isinstance(body, dict):
+                body = self.with_static_user_id(body, data.body or {}, user_id)
+            else:
+                body = with_user_id(body, user_id)
+        return ApiPluginRequest(
+            method=method, endpoint=endpoint, url_params=merged_url_params, headers=headers, body=body
+        )
+
+    @staticmethod
+    def with_static_user_id(merged: SmarterDictType, static: SmarterDictType, user_id: str) -> SmarterDictType:
+        """
+        Replace ``{smarter_user_id}`` in the values that come from the manifest, and in no argument of the LLM's.
+
+        :param merged: The static values and the LLM's arguments, from :func:`merge_arguments`.
+        :param static: The static values.
+        :param user_id: The user's id.
+        :returns: A new dict.
+        """
+        resolved = dict(merged)
+        for name, value in static.items():
+            if mentions_user_id(value):
+                resolved[name] = with_user_id(value, user_id)
+        return resolved
+
     def create(self):
         """
         Create the plugin in the database.
@@ -807,38 +969,12 @@ class ApiPlugin(PluginBase):
                 params.update(d)
             params = {key: value for key, value in params.items() if value is not None}
 
-            endpoint = self.plugin_data.endpoint
-            if not isinstance(endpoint, str):
-                raise SmarterApiPluginError(
-                    f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} endpoint must be a string."
-                )
-
-            # interpolate path placeholders, e.g. /v1/weather/{location}/
-            path_params: set[str] = set()
-
-            def repl(match):
-                key = match.group(1)
-                if key not in params:
-                    raise SmarterApiPluginError(
-                        f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} missing a value for endpoint placeholder '{key}'."
-                    )
-                path_params.add(key)
-                return quote(str(params[key]), safe="")
-
-            endpoint = re.sub(r"\{(\w+)\}", repl, endpoint)
-            params = {key: value for key, value in params.items() if key not in path_params}
-
-            method = (self.plugin_data.method or SmarterHttpMethods.GET).upper()
-            headers = {str(header["name"]): str(header["value"]) for header in self.plugin_data.headers or []}
-            url_params = {str(url_param["key"]): url_param["value"] for url_param in self.plugin_data.url_params or []}
-            body = self.plugin_data.body
-
-            if method in (SmarterHttpMethods.POST, SmarterHttpMethods.PUT, SmarterHttpMethods.PATCH) and isinstance(
-                body, (dict, type(None))
-            ):
-                body = {**(body or {}), **params}
-            else:
-                url_params.update(params)
+            user = self.required_end_user()
+            # the request, and the same request without the user's id, for the logs and the cache key.
+            request = self.resolved_request(params, user.user_id if user else None)
+            loggable = self.resolved_request(params, None)
+            method = request.method
+            endpoint = loggable.endpoint
 
             limit = (
                 self.plugin_data.limit
@@ -850,7 +986,7 @@ class ApiPlugin(PluginBase):
                 "sending remote API request: %s %s params=%s",
                 method,
                 endpoint,
-                url_params,
+                loggable.url_params,
             )
 
             # whether the response came from the remote API, rather than from the cache.
@@ -860,12 +996,12 @@ class ApiPlugin(PluginBase):
                 executed.append(True)
                 api_connection.last_status_code = None
                 retval = api_connection.execute_query(
-                    endpoint=endpoint,
-                    params=url_params,
+                    endpoint=request.endpoint,
+                    params=request.url_params,
                     limit=limit,
                     method=method,
-                    headers=headers,
-                    body=body,
+                    headers=request.headers,
+                    body=request.body,
                 )
                 status_code = api_connection.last_status_code
                 if status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
@@ -890,7 +1026,7 @@ class ApiPlugin(PluginBase):
 
             @cache_results(timeout=PluginCacheTtl.API)
             def get_cached_api_response(
-                connection_id: int, method: str, endpoint: str, request: str
+                connection_id: int, method: str, endpoint: str, request_json: str, user_key: str
             ) -> Union[SmarterDictType, list[Any]]:
                 retval = execute_request()
                 logger.debug(
@@ -902,9 +1038,13 @@ class ApiPlugin(PluginBase):
 
             try:
                 if method == SmarterHttpMethods.GET:
-                    # the cache key must include everything that can alter the response.
-                    request = json.dumps({"params": url_params, "headers": headers, "limit": limit}, sort_keys=True)
-                    retval = get_cached_api_response(api_connection.pk, method, endpoint, request)
+                    # the cache key must include everything that can alter the response, including the user
+                    # whose id the request contains.
+                    request_json = json.dumps(
+                        {"params": loggable.url_params, "headers": loggable.headers, "limit": limit}, sort_keys=True
+                    )
+                    user_key = user.key if user else ""
+                    retval = get_cached_api_response(api_connection.pk, method, endpoint, request_json, user_key)
                 else:
                     retval = execute_request()
             except SmarterApiPluginError as e:

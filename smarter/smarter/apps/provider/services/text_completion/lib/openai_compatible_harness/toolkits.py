@@ -5,6 +5,7 @@ from typing import Optional
 from smarter.apps.account.models import (
     UserProfile,
 )
+from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
 from smarter.apps.llmtool.plugin.base import PluginBase
@@ -255,6 +256,24 @@ class ToolkitsMixin(GuardrailsMixin):
                 f"A guardrail blocked what the {name} MCP server says about {', '.join(blocked)}, so Smarter left "
                 "them out.",
             )
+
+    def report_signed_in_only_tools(self) -> None:
+        """
+        Say which tools Smarter left out of an anonymous session, because they need to know who the user is.
+
+        The LLM isn't told: the message is for the people who read the chat. See :mod:`smarter.apps.llmtool.end_user`.
+        """
+        if current_end_user() is not None:
+            return
+        left_out = [str(plugin.name) for plugin in self.plugins or [] if plugin.uses_end_user]
+        if self.mcp_toolkit is not None:
+            left_out.extend(self.mcp_toolkit.signed_in_only)
+        if self.extension_toolkit is not None:
+            left_out.extend(self.extension_toolkit.signed_in_only)
+        if not left_out:
+            return
+        names = ", ".join(left_out)
+        self.append_note(f"Smarter left out these tools, which need a signed-in user: {names}")
 
     def handle_extensions(self) -> None:
         """

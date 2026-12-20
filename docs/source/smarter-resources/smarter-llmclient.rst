@@ -297,6 +297,54 @@ any name or email address in the token.
 token, and passing it to the chat. :doc:`Api keys <smarter-authtoken>` work as before, and answer a different
 question: they say which application may call the LLMClient, and a user's token says who is using it.
 
+Tools That Know the User
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+"What are my grades?" has a different answer for every student. In an authenticated session, the LLMClient's
+tools can look up the answer for the user who is asking. Each kind of tool learns the user's id in its own way:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Tool
+     - How it gets the id
+   * - :doc:`SQL plugin <smarter-llmtool>`
+     - ``{smarter_user_id}`` in the ``sqlQuery``. Smarter adds the quotes around it.
+   * - :doc:`API plugin <smarter-llmtool>`
+     - ``{smarter_user_id}`` in the ``endpoint``, or in a value of the ``urlParams``, ``headers`` or ``body``.
+   * - :doc:`MCPClient <smarter-mcpclient>`
+     - ``spec.config.sendUserId: true`` sends it to the MCP server in the ``X-Smarter-User-ID`` header.
+   * - :doc:`Extension </smarter-framework/extensions/protocol>`
+     - The tool reads ``context.caller.end_user_id``.
+
+For example, this SQL plugin returns the grades of the student who is chatting:
+
+.. code-block:: yaml
+
+  spec:
+    connection: stackademy_sql
+    sqlData:
+      sqlQuery: >
+        SELECT course_code, grade
+        FROM grades
+        WHERE student_id = {smarter_user_id} AND term = {term};
+      parameters:
+        - name: term
+          type: string
+          description: The term, for example 2027-winter.
+          required: true
+
+The id is the token's ``sub`` claim, so use the same id in the token that your database or API uses.
+
+Smarter supplies the id itself. The LLM is never asked for it and never sees it, so a visitor who persuades the
+LLM to ask for somebody else's grades still gets their own. This protection covers the id alone: the LLM chooses
+the value of every parameter that you declare, so don't declare one that names a person.
+
+An anonymous visitor's LLM isn't offered a tool that needs the id. That applies to every plugin that uses
+``{smarter_user_id}``, every MCPClient with ``sendUserId``, and every Extension tool that sets
+``requires_end_user``. Results are cached separately for each user.
+
 Example Manifest
 ----------------
 

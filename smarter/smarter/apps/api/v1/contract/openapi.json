@@ -862,7 +862,7 @@
             "title": "Body"
           },
           "endpoint": {
-            "description": "The endpoint path for the API. Example: '/v1/weather'.",
+            "description": "The endpoint path for the API. Example: '/v1/weather'. {name} stands for the value of a parameter. Here, and in the values of urlParams, headers and body, {smarter_user_id} stands for the id of the chat's signed-in user, which Smarter supplies. A plugin that uses it is offered to the LLM only in authenticated sessions.",
             "maxLength": 255,
             "title": "Endpoint",
             "type": "string"
@@ -7233,6 +7233,11 @@
             "description": "The name, as a DNS label.",
             "title": "Rfc1034Compliantname"
           },
+          "sendUserId": {
+            "description": "Whether the id of the chat's signed-in user is sent to the MCP server with each tool call, and its tools are offered only in authenticated sessions.",
+            "title": "Senduserid",
+            "type": "boolean"
+          },
           "serverName": {
             "anyOf": [
               {
@@ -7379,6 +7384,7 @@
           "includeInstructions",
           "pinTools",
           "confirmDestructive",
+          "sendUserId",
           "trustNextCatalog",
           "cacheTtl",
           "isActive",
@@ -18455,6 +18461,12 @@
             "description": "MCPClient.spec.config.requireConfirmation[list]: glob patterns of the tool names that run only after the user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs.",
             "title": "Requireconfirmation"
           },
+          "sendUserId": {
+            "default": false,
+            "description": "MCPClient.spec.config.sendUserId[bool]: tell the MCP server who the chat's signed-in user is, with the X-Smarter-User-ID header of each tool call and resource read. The server's tools are then offered to the LLM only in authenticated sessions. Turn it on only for a server that you trust with your users' ids.",
+            "title": "Senduserid",
+            "type": "boolean"
+          },
           "timeout": {
             "default": 30,
             "description": "MCPClient.spec.config.timeout[int]: seconds to wait for the MCP server to connect and respond.",
@@ -23005,7 +23017,7 @@
             "title": "Parameters"
           },
           "sqlQuery": {
-            "description": "The SQL query that this plugin will execute when invoked by the user prompt.",
+            "description": "The SQL query that this plugin will execute when invoked by the user prompt. {name} stands for the value of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A plugin that uses it is offered to the LLM only in authenticated sessions.",
             "title": "Sqlquery",
             "type": "string"
           },

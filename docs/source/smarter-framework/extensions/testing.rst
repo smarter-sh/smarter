@@ -13,7 +13,8 @@ Testing a Tool
 - :func:`~smarter.apps.llmtool.extension.testing.tool_context` returns a tool call's context, with
   the settings you give it, and, if your tool uses them, a ``caller``
   (an :class:`~smarter.apps.llmtool.extension.protocol.ExtensionCaller`) and ``switches``, e.g.
-  ``tool_context("weather", switches={"verbose": True})``.
+  ``tool_context("weather", switches={"verbose": True})``. To test a tool that knows the chat's
+  signed-in user, pass ``caller=ExtensionCaller(end_user_id="student-1815")``.
 - :func:`~smarter.apps.llmtool.extension.testing.call_tool` calls a tool as the platform does: it
   validates the arguments, and returns an
   :class:`~smarter.apps.llmtool.extension.protocol.ExtensionToolError`, or invalid arguments, as

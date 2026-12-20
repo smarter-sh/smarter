@@ -17,6 +17,7 @@ from smarter.apps.connection.signals import (
     api_connection_query_success,
     api_connection_success,
 )
+from smarter.apps.llmtool.end_user import redact_user_id
 from smarter.apps.llmtool.plugin.safe_http import DEFAULT_TIMEOUT
 from smarter.apps.llmtool.runner import ToolCallResult, get_tool_runner
 from smarter.apps.secret.models import Secret
@@ -305,6 +306,9 @@ class ApiConnection(ConnectionBase):
         """
         status_code = result.status_code
         error = result.failure
+        if error is not None:
+            # it may hold the url, which must not name the user of an authenticated chat session.
+            error = redact_user_id(error)
         if error is None:
             api_connection_success.send(sender=self.__class__, connection=self, status_code=status_code)
             api_connection_query_success.send(sender=self.__class__, connection=self, status_code=status_code)

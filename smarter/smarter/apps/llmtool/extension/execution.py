@@ -59,6 +59,7 @@ class ExtensionToolCall(ToolCall):
     :ivar account_number: The account of the LLMClient that called the tool.
     :ivar user_id: The id of the user whose prompt called the tool.
     :ivar llmclient_name: The name of the LLMClient that called the tool.
+    :ivar end_user_id: The id of the chat's signed-in user, or None. It is excluded from ``repr()``.
     :ivar timeout: Seconds that the tool may run, from the manifest.
     """
 
@@ -73,6 +74,7 @@ class ExtensionToolCall(ToolCall):
     account_number: Optional[str] = None
     user_id: Optional[int] = None
     llmclient_name: Optional[str] = None
+    end_user_id: Optional[str] = Field(default=None, repr=False)
     timeout: float = 30
 
 
@@ -150,6 +152,7 @@ def execute_extension_call(call: ToolCall) -> ToolCallResult:
             account_number=call.account_number,
             user_id=call.user_id,
             llmclient_name=call.llmclient_name,
+            end_user_id=call.end_user_id,
         ),
         switches=dict(call.switches),
     )

@@ -47,6 +47,8 @@ RESERVED_HEADERS = frozenset(
         "upgrade",
         # the platform signs it, for its own MCPServer's staff-only endpoint: see smarter.apps.mcpserver.services.acting_user.
         "x-smarter-acting-user",
+        # the id of the chat's signed-in user, which the platform sends with sendUserId: see smarter.apps.llmtool.end_user.
+        "x-smarter-user-id",
     }
 )
 """

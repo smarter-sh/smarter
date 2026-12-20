@@ -8,8 +8,10 @@ Test :mod:`smarter.apps.mcpclient.toolkit`.
     be documented.
 """
 
+from typing import Optional
 from unittest import mock
 
+from smarter.apps.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.llmtool.plugin.tests.base_classes import capture_signal
 from smarter.apps.llmtool.runner import ToolCallResult
 from smarter.apps.mcpclient.connection import (
@@ -42,6 +44,9 @@ from .base_classes import (
     MCPClientTestBase,
     mock_mcp_server,
 )
+
+ADA = EndUser(user_id="ada-1815", key="a" * 64)
+GRACE = EndUser(user_id="grace-1906", key="b" * 64)
 
 RUNNER_PATCH = "smarter.apps.mcpclient.execution.get_tool_runner"
 
@@ -251,6 +256,43 @@ class TestMCPToolkit(MCPClientTestBase):
         self.assertEqual(call_tool.call_count, 2)
         self.assertEqual(len(called), 3)
         self.assertEqual([signal["cached"] for signal in responded], [False, True, False])
+
+    def test_users_never_share_cached_results(self):
+        """A server that learns who the user is has its results cached for each user, and any other server's are shared."""
+        for send_user_id, expected_calls in ((True, 2), (False, 1)):
+            with self.subTest(send_user_id=send_user_id):
+                mcpclient = self.new_mcpclient(f"test_mcpclient_users_{send_user_id}", send_user_id=send_user_id)
+                with end_user_context(ADA):
+                    toolkit = self.load(mcpclient)
+                connections: list[Optional[str]] = []
+
+                def run(call, sent_to=connections):
+                    """Answer with the id that the server was sent."""
+                    sent_to.append(call.endpoint.headers.get("X-Smarter-User-ID"))
+                    return ToolCallResult(value=f"grades of {sent_to[-1]}")
+
+                runner = mock.MagicMock()
+                runner.run.side_effect = run
+                answers = []
+                with mock.patch(RUNNER_PATCH, return_value=runner):
+                    for user in (ADA, GRACE, ADA, GRACE):
+                        with end_user_context(user):
+                            answers.append(toolkit.call(f"mcp{mcpclient.id}_echo", {"text": "my grades"}))
+                self.assertEqual(len(connections), expected_calls)
+                if send_user_id:
+                    self.assertEqual(answers, ["grades of ada-1815", "grades of grace-1906"] * 2)
+                else:
+                    self.assertEqual(answers, ["grades of None"] * 4)
+
+    def test_a_server_that_learns_the_user_is_not_offered_to_anonymous_visitors(self):
+        """With sendUserId, an anonymous session has none of the server's tools, and doesn't contact it."""
+        mcpclient = self.new_mcpclient("test_mcpclient_signed_in", send_user_id=True)
+        with mock.patch("smarter.apps.mcpclient.toolkit.get_cached_catalog") as get_cached_catalog:
+            toolkit = MCPToolkit([mcpclient]).load()
+        get_cached_catalog.assert_not_called()
+        self.assertEqual(toolkit.tools, [])
+        self.assertEqual(toolkit.errors, {})
+        self.assertEqual(toolkit.signed_in_only, [mcpclient.name])
 
     def test_tool_that_is_not_read_only_is_not_cached(self):
         """Test that a tool that may change something is called every time."""

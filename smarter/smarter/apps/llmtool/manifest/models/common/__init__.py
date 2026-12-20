@@ -5,6 +5,7 @@ from typing import Any, List, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from smarter.apps.llmtool.end_user import USER_ID_PARAMETER, USER_ID_PLACEHOLDER
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.django.validators import SmarterValidator
 
@@ -39,6 +40,9 @@ class UrlParam(BaseModel):
         :raises SmarterValueError: If it is not a clean string.
         """
         v = str(v)
+        if v == USER_ID_PLACEHOLDER:
+            # Smarter replaces it with the id of the chat's signed-in user.
+            return v
         if not SmarterValidator.is_valid_cleanstring(v):
             raise SmarterValueError("Value must be a valid cleanstring.")
         return v
@@ -140,6 +144,22 @@ class Parameter(BaseModel):
         description="A list of allowed values for the parameter. Example: ['Celsius', 'Fahrenheit']",
     )
     default: Any = Field(None, description="The default value of the parameter, if any.")
+
+    @field_validator("name")
+    def validate_name(cls, v):
+        """
+        Check that the parameter isn't the one that Smarter itself supplies.
+
+        :param v: The parameter's name.
+        :returns: The name.
+        :raises SmarterValueError: If it is the reserved ``smarter_user_id``.
+        """
+        if str(v).lower() == USER_ID_PARAMETER:
+            raise SmarterValueError(
+                f"{USER_ID_PARAMETER} is reserved: Smarter supplies the signed-in user's id wherever the manifest says "
+                f"{USER_ID_PLACEHOLDER}. Remove it from parameters, so that the LLM is never asked for it."
+            )
+        return v
 
     @field_validator("default")
     def validate_default(cls, v):

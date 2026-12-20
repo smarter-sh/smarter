@@ -14,11 +14,14 @@ from unittest import mock
 from django.core.cache import cache
 
 from smarter.apps.connection.models import SqlConnection
+from smarter.apps.connection.signals import sql_connection_query_success
+from smarter.apps.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.llmtool.manifest.models.sql_plugin.const import (
     MANIFEST_KIND as SQL_MANIFEST_KIND,
 )
 from smarter.apps.llmtool.manifest.models.sql_plugin.model import SAMSqlPlugin
 from smarter.apps.llmtool.models import PluginDataSql, PluginMeta
+from smarter.apps.llmtool.plugin.base import SmarterPluginError
 from smarter.apps.llmtool.plugin.request import SQL_PLUGIN_REQUEST_SIGNALS
 from smarter.apps.llmtool.plugin.sql import (
     MAX_SQL_QUERY_LENGTH,
@@ -38,8 +41,13 @@ from .base_classes import (
     SQL_QUERY,
     PluginTestBase,
     capture_request_signals,
+    capture_signal,
     roles,
 )
+
+ADA = EndUser(user_id="ada'1815", key="a" * 64)
+GRACE = EndUser(user_id="grace-1906", key="b" * 64)
+USER_SQL_QUERY = "SELECT {smarter_user_id} AS student, {username} AS username;"
 
 
 # pylint: disable=too-many-public-methods
@@ -520,6 +528,76 @@ class TestSqlPlugin(PluginTestBase):
             plugin.plugin_data.limit = 3  # type: ignore[union-attr]
             plugin.tool_call_fetch_plugin_response({"username": "admin"})
         self.assertEqual(execute_query.call_count, 2)
+
+    # =========================================================================
+    # SqlPlugin: the chat's signed-in user
+    # =========================================================================
+    def test_sql_user_id(self):
+        """The query gets the signed-in user's id, quoted and escaped, whatever the LLM passes for it."""
+        self.assertFalse(self.load_sql_plugin().uses_end_user)
+        plugin = self.new_sql_plugin("sql_user_id", sql_query=USER_SQL_QUERY)
+        self.assertTrue(plugin.uses_end_user)
+        self.assertNotIn("smarter_user_id", json.dumps(plugin.custom_tool["function"]["parameters"]))
+        arguments = {"username": "{smarter_user_id}", "smarter_user_id": "somebody-else"}
+        with end_user_context(ADA):
+            rows = self.sql_rows(plugin, arguments)
+        self.assertEqual(rows, [{"student": ADA.user_id, "username": "{smarter_user_id}"}])
+
+    def test_sql_user_id_without_parameters(self):
+        """A plugin whose query needs nothing but the user's id declares no parameters."""
+        name = "sql_user_id_alone"
+        self.addCleanup(self.delete_plugin_by_name, name)
+        manifest = self.sql_manifest_dict(name, sql_query="SELECT {smarter_user_id} AS student;")
+        del manifest["spec"]["sqlData"]["parameters"]
+        del manifest["spec"]["sqlData"]["testValues"]
+        plugin = SqlPlugin(manifest=SAMSqlPlugin(**manifest), user_profile=self.user_profile)
+        with end_user_context(GRACE):
+            self.assertEqual(self.sql_rows(plugin, {}), [{"student": GRACE.user_id}])
+
+    def test_sql_users_never_share_cached_results(self):
+        """Two users who ask the same question each get their own rows, also from the cache."""
+        plugin = self.new_sql_plugin("sql_user_cache", sql_query=USER_SQL_QUERY)
+        with mock.patch.object(
+            SqlConnection, "execute_query", autospec=True, side_effect=SqlConnection.execute_query
+        ) as execute_query:
+            for user in (ADA, GRACE, ADA, GRACE):
+                with end_user_context(user):
+                    self.assertEqual(self.sql_rows(plugin, {"username": "admin"})[0]["student"], user.user_id)
+        self.assertEqual(execute_query.call_count, 2)
+
+    def test_sql_user_id_in_an_anonymous_session(self):
+        """Without a signed-in user, the query never runs."""
+        plugin = self.new_sql_plugin("sql_user_anonymous", sql_query=USER_SQL_QUERY)
+        with mock.patch.object(SqlConnection, "execute_query") as execute_query:
+            with self.assertRaisesRegex(SmarterPluginError, "session is anonymous"):
+                plugin.tool_call_fetch_plugin_response({"username": "admin"})
+        execute_query.assert_not_called()
+
+    def test_sql_user_id_is_not_logged(self):
+        """The signals, whose receivers log the query, carry the placeholder in place of the id."""
+        plugin = self.new_sql_plugin("sql_user_signals", sql_query=USER_SQL_QUERY)
+        with (
+            capture_request_signals(SQL_PLUGIN_REQUEST_SIGNALS) as received,
+            capture_signal(sql_connection_query_success) as queries,
+            end_user_context(GRACE),
+        ):
+            plugin.tool_call_fetch_plugin_response({"username": "admin"})
+        responded = next(kwargs for _, kwargs in received if "sql" in kwargs)
+        self.assertIn("{smarter_user_id}", responded["sql"])
+        self.assertNotIn(GRACE.user_id, responded["sql"])
+        self.assertNotIn(GRACE.user_id, queries[0]["sql"])
+
+    def test_sql_user_id_is_not_quoted_in_the_manifest(self):
+        """A query that quotes the placeholder, which Smarter quotes itself, is refused."""
+        with self.assertRaisesRegex(Exception, "without quotes around it"):
+            self.sql_manifest("sql_user_quoted", sql_query="SELECT '{smarter_user_id}' AS student;")
+
+    def test_sql_user_id_is_not_a_parameter(self):
+        """A manifest can't declare the reserved name as a parameter, which would ask the LLM for it."""
+        manifest = self.sql_manifest_dict("sql_user_parameter")
+        manifest["spec"]["sqlData"]["parameters"][0]["name"] = "smarter_user_id"
+        with self.assertRaisesRegex(Exception, "smarter_user_id is reserved"):
+            SAMSqlPlugin(**manifest)
 
     def test_sql_tool_call_failure_returns_empty_string(self):
         """Test that a failed query returns an empty string."""

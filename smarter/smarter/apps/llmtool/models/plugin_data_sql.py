@@ -9,6 +9,7 @@ from django.db import models
 from pydantic import ValidationError
 
 from smarter.apps.connection.models import SqlConnection
+from smarter.apps.llmtool.end_user import USER_ID_PARAMETER
 from smarter.apps.llmtool.manifest.models.common import TestValue
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
@@ -172,6 +173,9 @@ class PluginDataSql(PluginDataBase):
             placeholders,
         )
         for placeholder in placeholders:
+            if placeholder == USER_ID_PARAMETER:
+                # Smarter itself supplies the id of the chat's signed-in user.
+                continue
             if self.parameters is None or placeholder not in properties:
                 raise SmarterValueError(f"Placeholder '{placeholder}' is not defined in parameters.")
 

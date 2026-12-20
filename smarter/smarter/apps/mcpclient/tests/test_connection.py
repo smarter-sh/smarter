@@ -18,6 +18,7 @@ import httpx2
 import mcp_types
 from mcp.server import MCPServer
 
+from smarter.apps.llmtool.end_user import END_USER_ID_HEADER, EndUser
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError
 from smarter.apps.mcpclient.connection import (
     MAX_RESULT_CHARACTERS,
@@ -294,6 +295,23 @@ class TestMCPServerConnection(MCPClientTestBase):
         self.assertNotIn("x-smarter-acting-user", operations_headers)
         verified = verify_acting_user(operations_headers[ACTING_USER_HEADER])
         self.assertEqual(verified.user_id, self.admin_user.pk)  # type: ignore[union-attr]
+
+    def test_headers_end_user(self):
+        """The signed-in user's id is sent only with sendUserId, to a call that names the user, and is never stored."""
+        stored = {"x-smarter-user-id": "forged"}
+        mcpclient = MCPClient.objects.get(pk=self.mcpclient.pk)
+        mcpclient.headers = stored
+        user = EndUser(user_id="Ada Lovelace\r\nX-Evil: 1", key="a" * 64)
+        for send_user_id, end_user, expected in (
+            (False, user, None),
+            (True, None, None),
+            (True, user, "Ada%20Lovelace%0D%0AX-Evil:%201"),
+        ):
+            with self.subTest(send_user_id=send_user_id, end_user=end_user):
+                mcpclient.send_user_id = send_user_id
+                headers = MCPServerConnection(mcpclient, end_user=end_user).request_headers()
+                self.assertEqual(headers.get(END_USER_ID_HEADER), expected)
+                self.assertNotIn("x-smarter-user-id", headers)
 
     def test_headers_missing_credentials(self):
         """Test that authentication without a Secret is a configuration error."""

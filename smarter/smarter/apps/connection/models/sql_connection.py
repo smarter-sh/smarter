@@ -31,6 +31,7 @@ from smarter.apps.connection.ssh import (
     SshTunnelError,
 )
 from smarter.apps.connection.tls import driver_options, is_pem, pem_error
+from smarter.apps.llmtool.end_user import redact_user_id
 from smarter.apps.llmtool.runner import ToolCallResult, get_tool_runner
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
@@ -749,13 +750,16 @@ class SqlConnection(ConnectionBase):
         result = self.run_sql(sql)
         if result is None:
             return False
-        sql_connection_query_attempted.send(sender=self.__class__, connection=self, sql=sql, limit=limit)
+        # the receivers log the query, which must not name the user of an authenticated chat session.
+        loggable_sql = redact_user_id(sql)
+        sql_connection_query_attempted.send(sender=self.__class__, connection=self, sql=loggable_sql, limit=limit)
         if result.is_error:
+            error = redact_user_id(str(result.value))
             sql_connection_query_failed.send(
-                sender=self.__class__, connection=self, sql=sql, limit=limit, error=str(result.value)
+                sender=self.__class__, connection=self, sql=loggable_sql, limit=limit, error=error
             )
             return False
-        sql_connection_query_success.send(sender=self.__class__, connection=self, sql=sql, limit=limit)
+        sql_connection_query_success.send(sender=self.__class__, connection=self, sql=loggable_sql, limit=limit)
         return str(result.value)
 
     def test_proxy(self) -> bool:

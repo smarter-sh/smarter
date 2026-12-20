@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from waffle.models import Switch
 
+from smarter.apps.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.llmtool.extension import toolkit as toolkit_module
 from smarter.apps.llmtool.extension.exceptions import SmarterExtensionLoadError
 from smarter.apps.llmtool.extension.execution import (
@@ -11,6 +12,7 @@ from smarter.apps.llmtool.extension.execution import (
     ExtensionToolCall,
     execute_extension_call,
 )
+from smarter.apps.llmtool.extension.inspection import tool_specs_for
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.runner import ToolCall, ToolCallResult, executor_for
 from smarter.apps.llmtool.signals import (
@@ -22,6 +24,9 @@ from smarter.apps.llmtool.signals import (
 from smarter.lib.unittest.narrowing import json_object
 
 from .mixins import SANDBOXED, ExtensionTestMixin
+
+ADA = EndUser(user_id="ada-1815", key="a" * 64)
+GRACE = EndUser(user_id="grace-1906", key="b" * 64)
 
 
 class TestExtensionToolkit(ExtensionTestMixin):
@@ -108,6 +113,58 @@ class TestExtensionToolkit(ExtensionTestMixin):
             self.assertIn("error", json_object(self.toolkit.call("ext_echo_fail", None)))
             self.assertIn("error", json_object(self.toolkit.call("ext_echo_fail", None)))
         self.assertEqual(execute.call_count, 2)
+
+    def test_a_tool_learns_who_the_signed_in_user_is(self):
+        """A tool reads the id of the chat's signed-in user from its context, and nothing in an anonymous session."""
+        with end_user_context(ADA):
+            result = json_object(self.toolkit.call("ext_echo_echo", {"text": "who am I"}))
+        self.assertEqual(result["end_user_id"], ADA.user_id)
+        result = json_object(self.toolkit.call("ext_echo_echo", {"text": "who am I"}))
+        self.assertNotIn("end_user_id", result)
+
+    def test_users_never_share_cached_results(self):
+        """Two users who ask the same question each get their own answer, also from the cache."""
+        with (
+            patch.object(self.toolkit.functions["ext_echo_echo"].tool, "cache_ttl", 60),
+            patch.object(ExtensionToolkit, "execute", autospec=True, side_effect=ExtensionToolkit.execute) as execute,
+        ):
+            for user in (ADA, GRACE, ADA, GRACE):
+                with end_user_context(user):
+                    result = json_object(self.toolkit.call("ext_echo_echo", {"text": "my grades"}))
+                self.assertEqual(result["end_user_id"], user.user_id)
+            result = json_object(self.toolkit.call("ext_echo_echo", {"text": "my grades"}))
+            self.assertNotIn("end_user_id", result)
+        self.assertEqual(execute.call_count, 3)
+
+    def test_a_tool_that_requires_a_user_is_not_offered_to_anonymous_visitors(self):
+        """A tool with requires_end_user is offered only in an authenticated session."""
+        specs = [
+            spec.model_copy(update={"requires_end_user": spec.name == "echo"})
+            for spec in tool_specs_for(self.extension.installed_version)  # type: ignore[arg-type]
+        ]
+        with patch.object(toolkit_module, "tool_specs_for", return_value=specs):
+            anonymous = ExtensionToolkit([self.extension], account=self.account).load()
+            with end_user_context(ADA):
+                authenticated = ExtensionToolkit([self.extension], account=self.account).load()
+        self.assertFalse(anonymous.is_extension_function("ext_echo_echo"))
+        self.assertTrue(anonymous.is_extension_function("ext_echo_fail"))
+        self.assertEqual(anonymous.signed_in_only, ["echo"])
+        self.assertTrue(authenticated.is_extension_function("ext_echo_echo"))
+        self.assertEqual(authenticated.signed_in_only, [])
+
+    def test_the_users_id_is_not_logged(self):
+        """The id is left out of the call's representation, and of the error that the receivers log."""
+        runner = MagicMock()
+        runner.run.return_value = ToolCallResult(failure=f"no student {ADA.user_id}")
+        errors = []
+        extension_tool_failed.connect(lambda **kwargs: errors.append(kwargs["error"]), weak=False, dispatch_uid="id")
+        self.addCleanup(extension_tool_failed.disconnect, dispatch_uid="id")
+        with patch.object(toolkit_module, "get_tool_runner", return_value=runner), end_user_context(ADA):
+            self.toolkit.call("ext_echo_echo", {"text": "x"})
+        call = runner.run.call_args.args[0]
+        self.assertEqual(call.end_user_id, ADA.user_id)
+        self.assertNotIn(ADA.user_id, repr(call))
+        self.assertEqual(errors, ["no student {smarter_user_id}"])
 
     def test_call_with_switch(self):
         """A tool reads the extension's own switches."""

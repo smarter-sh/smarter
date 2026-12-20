@@ -133,6 +133,7 @@ class TestMCPClientManifest(SmarterTestBase):
         self.assertEqual(config.allowedResources, [])
         self.assertTrue(config.includeInstructions)
         self.assertTrue(config.isActive)
+        self.assertFalse(config.sendUserId)
 
     def test_transport(self):
         """Test that http and sse are accepted, case insensitively, and stdio is rejected."""
@@ -178,6 +179,7 @@ class TestMCPClientManifest(SmarterTestBase):
             "Mcp-Session-Id",
             "Content-Type",
             "X-Smarter-Acting-User",
+            "X-Smarter-User-ID",
         ):
             with self.subTest(name=name):
                 self.assertInvalid(headers={name: "value"})

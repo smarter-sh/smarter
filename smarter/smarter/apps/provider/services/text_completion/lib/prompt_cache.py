@@ -13,7 +13,8 @@ Later messages are never cached, because their answers depend on the conversatio
 
 The cache key is a :class:`PromptCacheKey`: the LLMClient, when it was last changed, the
 provider, the model and its settings, and a hash of the message, normalized for case,
-whitespace and trailing punctuation. The message itself is not part of the key.
+whitespace and trailing punctuation. The message itself is not part of the key. If one of the LLMClient's
+tools may know who the chat's signed-in user is, the key includes the user too.
 
 An answer is cached only when everything it used can be cached too: a prompt whose LLM
 called a tool that may change something, failed, or was refused by a budget, is not
@@ -64,6 +65,8 @@ class PromptCacheKey(BaseModel):
     :param temperature: The temperature.
     :param max_completion_tokens: The maximum number of completion tokens.
     :param message: A hash of the normalized message. See :func:`message_digest`.
+    :param user_key: Stands for the chat's signed-in user, if one of the LLMClient's tools may know who that is, so that
+        nobody gets an answer about somebody else. Otherwise it is empty, and everyone shares the answer.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -75,6 +78,7 @@ class PromptCacheKey(BaseModel):
     temperature: float
     max_completion_tokens: int
     message: str
+    user_key: str = ""
 
 
 class _PromptResponseNotCached(Exception):

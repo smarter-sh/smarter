@@ -27,6 +27,7 @@ from smarter.apps.llmclient.end_users import EndUser
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
+from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.mcpserver.services import current_acting_user
 from smarter.apps.prompt.contract.models import (
     PromptChatApiErrorResponse,
@@ -334,6 +335,11 @@ class TestLLMClientApiForDeployedHosts(
             f"{smarter_settings.environment_api_domain}"
         )
 
+    @staticmethod
+    def prompt_handler(*args, **kwargs) -> SmarterDictType:  # pylint: disable=unused-argument
+        """Answer a prompt, in place of the harness."""
+        return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
+
     def post(self, user=None, session=None, api_key=None, **headers):
         """POST a prompt to the LLMClient's host, anonymously by default, with a session or an authenticated API key if given."""
         request = RequestFactory().post(
@@ -348,9 +354,7 @@ class TestLLMClientApiForDeployedHosts(
             request.session = session  # type: ignore[assignment]
         if api_key is not None:
             setattr(request, AUTHENTICATED_TOKEN_ATTRIBUTE, (b"token", user, api_key))
-        handler = MagicMock(
-            return_value=TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
-        )
+        handler = MagicMock(side_effect=self.prompt_handler)
         # the request's LLMClientRequests row is written by a Celery task, which TestLLMClientQueuedTasksMixin keeps
         # from the worker, where it would race the LLMClient's deletion in the test's cleanup.
         with (
@@ -392,6 +396,25 @@ class TestLLMClientApiForDeployedHosts(
         verify.assert_called_once_with(self.llmclient, "a-token")
         handler.assert_called_once()
         self.assertEqual(Prompt.objects.get(llmclient=self.llmclient).end_user, end_user.key)
+
+    def test_the_tools_learn_who_the_user_is(self):
+        """The user is known for the length of the prompt, and to no other."""
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(authentication_mode="optional")
+        end_user = EndUser(user_id="ada", key="a" * 64)
+        known = []
+
+        def harness_handler(*args, **kwargs):  # pylint: disable=unused-argument
+            known.append(current_end_user())
+            return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
+
+        with (
+            patch("smarter.apps.llmclient.end_users.verify_end_user_token", return_value=end_user),
+            patch.object(TestLLMClientApiForDeployedHosts, "prompt_handler", side_effect=harness_handler),
+        ):
+            self.post(HTTP_X_SMARTER_USER_TOKEN="a-token")
+            self.post()
+        self.assertEqual(known, [end_user, None])
+        self.assertIsNone(current_end_user())
 
     def test_the_api_key_is_charged(self):
         """A prompt that a Smarter API key authenticated passes the key on, to be charged and budgeted."""

@@ -36,6 +36,7 @@
       "pinTools": true,
       "priority": 100,
       "requireConfirmation": [],
+      "sendUserId": false,
       "timeout": 30,
       "transport": "http"
     },

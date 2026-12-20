@@ -24,6 +24,7 @@ from smarter.apps.llmclient.models import (
     LLMClientPlugin,
 )
 from smarter.apps.llmclient.signals import llmclient_called
+from smarter.apps.llmtool.end_user import end_user_context
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.mcpserver.services import acting_user
 from smarter.apps.prompt.contract.builders import (
@@ -687,12 +688,14 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # the Smarter API key that authenticated the prompt, if any, is charged too, and its budgets apply.
         smarter_api_key = authenticated_api_key(request)
         llmclient_locator = self.llmclient.record_locator
+        end_user = self.end_user
 
         def complete() -> HttpResponse:
             # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
             # usage reports of its Provider join them by. See smarter.lib.journal.context.
             with journal_context(llmclient_locator):
-                with acting_user(prompting_user):
+                # the LLM's tools learn who is chatting in an authenticated session: see smarter.apps.llmtool.end_user.
+                with acting_user(prompting_user), end_user_context(end_user):
                     response = handler(
                         user_profile,
                         prompt,

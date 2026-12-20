@@ -18,6 +18,7 @@ from django.core.cache import cache
 
 from smarter.apps.connection.execution import ApiToolCall
 from smarter.apps.connection.models import ApiConnection, SqlConnection
+from smarter.apps.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.llmtool.manifest.models.api_plugin.const import (
     MANIFEST_KIND as API_MANIFEST_KIND,
 )
@@ -28,6 +29,7 @@ from smarter.apps.llmtool.plugin.api import (
     ApiPlugin,
     SmarterApiPluginError,
 )
+from smarter.apps.llmtool.plugin.base import SmarterPluginError
 from smarter.apps.llmtool.plugin.request import API_PLUGIN_REQUEST_SIGNALS
 from smarter.apps.llmtool.runner import ToolCallResult
 from smarter.apps.llmtool.serializers import PluginApiSerializer
@@ -53,6 +55,9 @@ from .base_classes import (
 )
 
 LIVE_API_AVAILABLE = live_api_is_available()
+
+ADA = EndUser(user_id="ada/1815", key="a" * 64)
+GRACE = EndUser(user_id="grace-1906", key="b" * 64)
 
 
 # pylint: disable=too-many-public-methods
@@ -405,6 +410,83 @@ class TestApiPlugin(PluginTestBase):
         self.assertIsNone(request.call_args.kwargs["json"])
 
     # =========================================================================
+    # ApiPlugin: the chat's signed-in user
+    # =========================================================================
+    def user_plugin(self, name: str, **api_data) -> ApiPlugin:
+        """Create a throwaway ApiPlugin whose apiData has these fields."""
+        self.addCleanup(self.delete_plugin_by_name, name)
+        manifest = self.api_manifest_dict(name)
+        manifest["spec"]["apiData"].update(api_data)
+        return ApiPlugin(manifest=SAMApiPlugin(**manifest), user_profile=self.user_profile)
+
+    def test_api_user_id_everywhere(self):
+        """The id reaches the path, the query string, the headers and the body, encoded for each."""
+        self.assertFalse(self.load_api_plugin().uses_end_user)
+        plugin = self.user_plugin(
+            "api_user_id",
+            endpoint="/students/{smarter_user_id}/{kind}/",
+            method="POST",
+            urlParams=[{"key": "student", "value": "{smarter_user_id}"}],
+            headers=[{"name": "X-Student", "value": "id={smarter_user_id}"}],
+            body={"student": {"id": "{smarter_user_id}"}, "term": "fall"},
+        )
+        self.assertTrue(plugin.uses_end_user)
+        with end_user_context(EndUser(user_id="ada lovelace/1815", key="a" * 64)):
+            _, request = self.api_call(plugin, {"kind": "list", "source": "{smarter_user_id}"})
+        self.assertTrue(request.call_args.args[1].endswith("/students/ada%20lovelace%2F1815/list/"))
+        self.assertEqual(request.call_args.kwargs["params"], {"student": "ada lovelace/1815"})
+        self.assertEqual(request.call_args.kwargs["headers"]["X-Student"], "id=ada%20lovelace/1815")
+        # the LLM's own argument is sent as it is, so it can't be used to learn the id.
+        self.assertEqual(
+            request.call_args.kwargs["json"],
+            {"student": {"id": "ada lovelace/1815"}, "term": "fall", "source": "{smarter_user_id}"},
+        )
+
+    def test_api_the_llm_cannot_name_another_user(self):
+        """The LLM's arguments replace no value that holds the user's id, and add none that the manifest doesn't declare."""
+        plugin = self.user_plugin("api_user_override", urlParams=[{"key": "source", "value": "{smarter_user_id}"}])
+        arguments = {"kind": "list", "source": "somebody-else", "student_id": "somebody-else"}
+        with end_user_context(GRACE):
+            _, request = self.api_call(plugin, arguments)
+        self.assertEqual(request.call_args.kwargs["params"], {"source": GRACE.user_id})
+
+    def test_api_users_never_share_cached_results(self):
+        """Two users who ask the same question each get their own data, also from the cache."""
+        plugin = self.user_plugin("api_user_cache", endpoint="/students/{smarter_user_id}/{kind}/")
+
+        def respond(method, url, **kwargs):  # pylint: disable=unused-argument
+            return mock_response([{"url": url}])
+
+        with mock.patch(API_REQUEST_PATCH, side_effect=respond) as request:
+            for user, segment in ((ADA, "ada%2F1815"), (GRACE, "grace-1906"), (ADA, "ada%2F1815")):
+                with end_user_context(user):
+                    rows = plugin.tool_call_fetch_plugin_response({"kind": "list"})
+                self.assertIn(f"/students/{segment}/", json.dumps(rows))
+        self.assertEqual(request.call_count, 2)
+
+    def test_api_user_id_in_an_anonymous_session(self):
+        """Without a signed-in user, the request is never sent."""
+        plugin = self.user_plugin("api_user_anonymous", endpoint="/students/{smarter_user_id}/{kind}/")
+        with mock.patch(API_REQUEST_PATCH) as request:
+            with self.assertRaisesRegex(SmarterPluginError, "session is anonymous"):
+                plugin.tool_call_fetch_plugin_response({"kind": "list"})
+        request.assert_not_called()
+
+    def test_api_user_id_that_names_another_path(self):
+        """An id that would change the url's path is refused."""
+        plugin = self.user_plugin("api_user_path", endpoint="/students/{smarter_user_id}/{kind}/")
+        with end_user_context(EndUser(user_id="..", key="c" * 64)):
+            with self.assertRaisesRegex(SmarterApiPluginError, "can't be part of a url's path"):
+                self.api_call(plugin, {"kind": "list"})
+
+    def test_api_user_id_is_not_logged(self):
+        """The signals, whose receivers log them, don't carry the id."""
+        plugin = self.user_plugin("api_user_signals", endpoint="/students/{smarter_user_id}/{kind}/")
+        with capture_request_signals(API_PLUGIN_REQUEST_SIGNALS) as received, end_user_context(GRACE):
+            self.api_call(plugin, {"kind": "list"})
+        self.assertNotIn(GRACE.user_id, str([kwargs for _, kwargs in received]))
+
+    # =========================================================================
     # ApiPlugin: tool calls, argument validation
     # =========================================================================
     def test_api_tool_call_invalid_json_string(self):
@@ -452,7 +534,9 @@ class TestApiPlugin(PluginTestBase):
     def test_api_tool_call_endpoint_not_a_string(self):
         """Test that a tool call with a non-string endpoint raises."""
         plugin = self.load_api_plugin()
-        plugin_data = SimpleNamespace(connection=self.api_connection, endpoint=None)
+        plugin_data = SimpleNamespace(
+            connection=self.api_connection, endpoint=None, url_params=None, headers=None, body=None
+        )
         with mock.patch.object(ApiPlugin, "plugin_data", new_callable=mock.PropertyMock, return_value=plugin_data):
             with self.assertRaises(SmarterApiPluginError):
                 plugin.tool_call_fetch_plugin_response({"kind": "list"})

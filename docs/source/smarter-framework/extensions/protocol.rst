@@ -176,9 +176,13 @@ A tool is a subclass of :class:`~smarter.apps.llmtool.extension.protocol.Smarter
    * - ``cache_ttl``
      - No
      - Seconds to cache the tool's results, by its arguments and the Extension's settings. The default, 0, caches
-       nothing. Set it only for a tool that changes nothing, and whose result doesn't depend on who calls it, such
-       as a weather forecast. Errors are never cached. See
-       :doc:`/smarter-framework/developer-reference/lib/caching`.
+       nothing. Set it only for a tool that changes nothing, and whose result doesn't depend on ``context.caller``,
+       such as a weather forecast. The one exception is ``end_user_id``: each signed-in user's results are cached
+       separately. Errors are never cached. See :doc:`/smarter-framework/developer-reference/lib/caching`.
+   * - ``requires_end_user``
+     - No
+     - Whether the tool needs to know the chat's signed-in user, ``context.caller.end_user_id``. ``True`` offers it
+       to the LLM only in authenticated sessions. The default is ``False``.
 
 The LLM sees the tool as ``ext_<slug>_<name>``, with the slug's hyphens as underscores, e.g.
 ``ext_weather_get_weather``. A name longer than 64 characters is shortened, and ends with a hash.
@@ -206,7 +210,10 @@ The platform creates a new instance of the class for each call, and calls ``call
      - One attribute for each setting that the Extension declares. A secret is a :class:`pydantic.SecretStr`, and a
        setting with neither a value nor a default is ``None``.
    * - ``caller``
-     - Who called the tool: ``account_number``, ``user_id`` and ``llmclient_name``. Each may be ``None``.
+     - Who called the tool: ``account_number``, ``user_id``, ``llmclient_name`` and ``end_user_id``. Each may be
+       ``None``. ``user_id`` is a Smarter user. ``end_user_id`` is the id of the chat's signed-in user, in the
+       application that embeds the chat (see :doc:`/smarter-resources/smarter-llmclient`). It is personal data, so
+       never log it.
    * - ``switch_is_active(name)``
      - Whether one of the Extension's own waffle switches was on when the tool was called.
    * - ``slug`` and ``version``

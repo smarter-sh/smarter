@@ -175,6 +175,13 @@ class MCPClient(MetaDataWithOwnershipModel):
             "destructive."
         ),
     )
+    send_user_id = models.BooleanField(
+        default=False,
+        help_text=(
+            "Send the id of the chat's signed-in user to the MCP server with each tool call, and offer its tools only "
+            "in authenticated sessions."
+        ),
+    )
     trust_next_catalog = models.BooleanField(
         default=True,
         help_text=(

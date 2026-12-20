@@ -32,6 +32,8 @@ class Echo(SmarterExtensionTool):
             "has_api_key": api_key is not None,
             "account": context.caller.account_number,
         }
+        if context.caller.end_user_id is not None:
+            result["end_user_id"] = context.caller.end_user_id
         if context.switch_is_active("verbose"):
             result["version"] = context.version
         return result

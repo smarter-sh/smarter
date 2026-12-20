@@ -332,6 +332,12 @@
           "description": "MCPClient.spec.config.requireConfirmation[list]: glob patterns of the tool names that run only after the user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs.",
           "title": "Requireconfirmation"
         },
+        "sendUserId": {
+          "default": false,
+          "description": "MCPClient.spec.config.sendUserId[bool]: tell the MCP server who the chat's signed-in user is, with the X-Smarter-User-ID header of each tool call and resource read. The server's tools are then offered to the LLM only in authenticated sessions. Turn it on only for a server that you trust with your users' ids.",
+          "title": "Senduserid",
+          "type": "boolean"
+        },
         "timeout": {
           "default": 30,
           "description": "MCPClient.spec.config.timeout[int]: seconds to wait for the MCP server to connect and respond.",

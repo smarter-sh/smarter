@@ -75,6 +75,7 @@ class ExtensionToolSpec(BaseModel):
     :ivar description: Its description for the LLM.
     :ivar parameters: The JSON schema of its arguments.
     :ivar cache_ttl: Seconds that its results may be cached, or 0.
+    :ivar requires_end_user: Whether it is offered only in authenticated chat sessions.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -83,6 +84,7 @@ class ExtensionToolSpec(BaseModel):
     description: str = Field(..., min_length=1, max_length=MAX_DESCRIPTION_LENGTH)
     parameters: dict[str, JsonValue]
     cache_ttl: int = Field(0, ge=0)
+    requires_end_user: bool = False
 
 
 TOOL_SPECS: TypeAdapter[list[ExtensionToolSpec]] = TypeAdapter(list[ExtensionToolSpec])
@@ -149,6 +151,7 @@ def load_tool_specs(call: ExtensionInspectionCall) -> list[JsonValue]:
                 description=tool.tool_description(),
                 parameters=tool.parameters(),
                 cache_ttl=tool.cache_ttl,
+                requires_end_user=tool.requires_end_user,
             )
             specs.append(spec.model_dump(mode="json"))
         return specs

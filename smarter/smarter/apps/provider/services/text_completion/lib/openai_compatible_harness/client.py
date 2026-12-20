@@ -22,6 +22,7 @@ from smarter.apps.account.models import (
 from smarter.apps.guardrail.services import (
     GuardrailBlockedError,
 )
+from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.contract.models import PromptChatApiToolDecision
 from smarter.apps.prompt.models import Prompt
@@ -291,6 +292,9 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         if self.plugins:
             user_profile = required(self.user_profile, "user_profile")
             for plugin in self.plugins:
+                if plugin.uses_end_user and current_end_user() is None:
+                    # see report_signed_in_only_tools().
+                    continue
                 if plugin.selected(user=user_profile.user, input_text=self.input_text, messages=self.messages):
                     self.handle_plugin_selected(plugin=plugin)
 
@@ -304,6 +308,9 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         self.handle_vectorsearches()
 
         self.prep_first_request()
+
+        # after prep_first_request(), which marks every earlier message as one that the chat already has.
+        self.report_signed_in_only_tools()
 
     def completion_kwargs(self, offer_tools: bool) -> SmarterDictType:
         """

@@ -26,6 +26,7 @@ from smarter.apps.llmclient.models import (
     LLMClientGuardrails,
     LLMClientMCPClients,
 )
+from smarter.apps.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.mcpclient.connection import MCPServerConnection
 from smarter.apps.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.prompt.models import Prompt
@@ -147,6 +148,37 @@ class TestMCPClientPromptIntegration(MCPClientTestBase):
         self.assertIsNone(provider.mcp_toolkit)
         self.assertIsNone(provider.tools)
         self.assertEqual(content_text(content_of(required(provider.messages, "provider.messages")[0])), SYSTEM_ROLE)
+
+    def test_tools_that_need_a_signed_in_user(self):
+        """An anonymous session has no tool that needs to know the user, and its messages, but not the LLM, say so."""
+        self.mcpclient.send_user_id = True
+        self.mcpclient.save()
+        self.addCleanup(type(self.mcpclient).objects.filter(pk=self.mcpclient.pk).update, send_user_id=False)
+        plugin = mock.MagicMock(uses_end_user=True)
+        plugin.name = "my_grades"
+        function_name = f"mcp{self.mcpclient.id}_echo"
+        for user in (None, EndUser(user_id="ada-1815", key="a" * 64)):
+            provider = self.provider()
+            provider.plugins = [plugin]
+            plugin.selected.reset_mock()
+            with (
+                self.subTest(user=user),
+                mock_mcp_server(),
+                mock.patch.object(OpenAICompatibleHarness, "handle_plugin_selected") as handle_plugin_selected,
+                mock.patch.object(OpenAICompatibleHarness, "user_profile", self.user_profile, create=True),
+                end_user_context(user),
+            ):
+                provider.prepare_tools()
+                offered = [tool["function"]["name"] for tool in provider.tools or []]
+                notes = [
+                    content_text(content_of(message))
+                    for message in required(provider.new_messages, "provider.new_messages")
+                    if role_of(message) == OpenAIMessageKeys.SMARTER_MESSAGE_KEY
+                ]
+                left_out = f"need a signed-in user: my_grades, {self.mcpclient.name}"
+                self.assertEqual(handle_plugin_selected.called, user is not None)
+                self.assertEqual(function_name in offered, user is not None)
+                self.assertEqual(any(left_out in note for note in notes), user is None)
 
     def test_unreachable_server(self):
         """Test that an unreachable MCP server is skipped, and reported in a Smarter error message."""

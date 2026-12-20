@@ -9,7 +9,12 @@ from openai.types.chat import ChatCompletion
 from pydantic import SecretStr
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
-from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmclient.models import (
+    LLMClient,
+    LLMClientExtensions,
+    LLMClientMCPClients,
+)
+from smarter.apps.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib import prompt_cache
@@ -34,6 +39,9 @@ from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 from .test_openai_compatible_harness import CREATE_PATCH, PROMPT_TASK_PATCHES
+
+ADA = EndUser(user_id="ada-1815", key="a" * 64)
+GRACE = EndUser(user_id="grace-1906", key="b" * 64)
 
 
 def chat_completion(content: str = "Sunny, 21 degrees.", finish_reason: str = "stop") -> ChatCompletion:
@@ -112,6 +120,7 @@ class TestPromptCache(SmarterTestBase):
             self.key(llmclient_id=self.llmclient_id, llmclient_updated_at="2026-10-29T00:00:00+00:00"),
             self.key(llmclient_id=self.llmclient_id, model="gpt-other"),
             self.key(llmclient_id=self.llmclient_id, temperature=0.9),
+            self.key(llmclient_id=self.llmclient_id, user_key=ADA.key),
             self.key("What's the weather in London?", llmclient_id=self.llmclient_id),
         ):
             with self.subTest(other=other):
@@ -208,6 +217,35 @@ class TestHandlerPromptCache(TestAccountMixin):
         self.assertIn("Sunny, 21 degrees.", second["body"])
         self.assertIn(CACHED_RESPONSE_ID_PREFIX, second["body"])
 
+    def test_users_never_share_an_answer_that_may_be_about_them(self):
+        """When a tool may know who the user is, two users who open with the same message each get their own answer."""
+        message = f"What are my grades, {self.hash_suffix}?"
+        answers = [chat_completion(text) for text in ("Anonymous", "Ada has an A.", "Grace has an A+.")]
+        with (
+            patch.object(LLMClientMCPClients, "mcpclients_for", return_value=[]),
+            patch.object(LLMClientExtensions, "extensions_for", return_value=[MagicMock(enabled=False)]),
+            patch(CREATE_PATCH, side_effect=answers) as create,
+        ):
+            for user, expected in (
+                (None, "Anonymous"),
+                (ADA, "Ada has an A."),
+                (GRACE, "Grace has an A+."),
+                (ADA, "Ada has an A."),
+                (None, "Anonymous"),
+            ):
+                with self.subTest(user=user), end_user_context(user):
+                    self.assertIn(expected, self.ask(self.prompt(), message)["body"])
+        self.assertEqual(create.call_count, 3)
+
+    def test_users_share_an_answer_that_is_the_same_for_everyone(self):
+        """Without such a tool, everyone shares the cached answer."""
+        message = f"What are your opening hours, {self.hash_suffix}?"
+        with patch(CREATE_PATCH, return_value=chat_completion()) as create:
+            for user in (ADA, GRACE, None):
+                with end_user_context(user):
+                    self.ask(self.prompt(), message)
+        self.assertEqual(create.call_count, 1)
+
     def test_later_messages_call_the_llm(self):
         """A message that follows another in its conversation is never answered from the cache."""
         message = f"Tell me more, {self.hash_suffix}."
@@ -261,6 +299,28 @@ class TestProviderPromptCache(SmarterTestBase):
         self.assertEqual(key.llmclient_id, self.llmclient.pk)  # type: ignore[union-attr]
         self.assertEqual(key.provider, "openai")  # type: ignore[union-attr]
         self.assertEqual(key.message, message_digest("what's the weather in paris"))  # type: ignore[union-attr]
+
+    def test_the_key_names_the_user_only_when_a_tool_may_know_them(self):
+        """A plugin that uses the id, an MCPClient that sends it, or any Extension makes the answer the user's own."""
+        plugin, other_plugin = MagicMock(uses_end_user=True), MagicMock(uses_end_user=False)
+        mcpclient, other_mcpclient = MagicMock(send_user_id=True), MagicMock(send_user_id=False)
+        cases = [
+            ([], [], [], ""),
+            ([other_plugin], [other_mcpclient], [], ""),
+            ([other_plugin, plugin], [], [], ADA.key),
+            ([], [mcpclient], [], ADA.key),
+            ([], [], [MagicMock()], ADA.key),
+        ]
+        for plugins, mcpclients, extensions, expected in cases:
+            self.client.plugins = plugins  # type: ignore[assignment]
+            with (
+                self.subTest(plugins=plugins, mcpclients=mcpclients, extensions=extensions),
+                patch.object(LLMClientMCPClients, "mcpclients_for", return_value=mcpclients),
+                patch.object(LLMClientExtensions, "extensions_for", return_value=extensions),
+            ):
+                with end_user_context(ADA):
+                    self.assertEqual(self.client.prompt_cache_user_key(self.llmclient), expected)
+                self.assertEqual(self.client.prompt_cache_user_key(self.llmclient), "")
 
     def test_later_messages_have_no_cache_key(self):
         """A message that follows another in the conversation is never cached."""

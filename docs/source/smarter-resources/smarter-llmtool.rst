@@ -243,6 +243,7 @@ Technical Reference
    llmtool/api
    llmtool/caching
    llmtool/const
+   llmtool/end-user
    llmtool/how-it-works
    llmtool/how-tools-work
    llmtool/resource-types

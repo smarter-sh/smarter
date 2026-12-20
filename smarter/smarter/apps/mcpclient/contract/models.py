@@ -182,6 +182,13 @@ class MCPClientApiMCPClient(AccountApiModel):
     confirm_destructive: bool = Field(
         ..., description="Whether the user is also asked before each call of a tool that isn't marked read-only."
     )
+    send_user_id: bool = Field(
+        ...,
+        description=(
+            "Whether the id of the chat's signed-in user is sent to the MCP server with each tool call, and its tools "
+            "are offered only in authenticated sessions."
+        ),
+    )
     trust_next_catalog: bool = Field(
         ...,
         description=(
@@ -288,6 +295,7 @@ class MCPClientApiMCPClient(AccountApiModel):
             pin_tools=mcpclient.pin_tools,
             require_confirmation=mcpclient.require_confirmation,
             confirm_destructive=mcpclient.confirm_destructive,
+            send_user_id=mcpclient.send_user_id,
             trust_next_catalog=mcpclient.trust_next_catalog,
             cache_ttl=mcpclient.cache_ttl,
             is_active=mcpclient.is_active,

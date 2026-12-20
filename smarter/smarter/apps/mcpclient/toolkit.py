@@ -34,6 +34,11 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
+from smarter.apps.llmtool.end_user import (
+    current_end_user,
+    current_end_user_key,
+    redact_user_id,
+)
 from smarter.apps.mcpserver.services import is_staff_endpoint_url
 from smarter.apps.provider.services.text_completion.contracts import GuardrailStage
 from smarter.lib import logging
@@ -178,6 +183,8 @@ class MCPToolkit:
         self.instructions: dict[str, str] = {}
         self.errors: dict[str, str] = {}
         self.connected: list[MCPClient] = []
+        self.signed_in_only: list[str] = []
+        """The names of the MCPClients that were left out because they send the user's id, and the session is anonymous."""
         self.withheld: dict[str, list[str]] = {}
         self.blocked: dict[str, list[str]] = {}
         """The names of the tools, and ``instructions``, whose definitions a definition Guardrail blocked, by server."""
@@ -229,6 +236,9 @@ class MCPToolkit:
         :returns: This toolkit.
         """
         for mcpclient in self.mcpclients:
+            if mcpclient.send_user_id and current_end_user() is None:
+                self.signed_in_only.append(mcpclient.name)
+                continue
             try:
                 catalog = get_cached_catalog(mcpclient)
             except SmarterMCPClientException as e:
@@ -390,7 +400,7 @@ class MCPToolkit:
         def run() -> str:
             # resolved here, in the app, only when the cache misses: the credential is read from
             # its Secret, and the permissions checked, before anything leaves for the runner.
-            connection = MCPServerConnection(mcpclient)
+            connection = MCPServerConnection(mcpclient, end_user=current_end_user())
             uri = str(arguments.get("uri", ""))
             if function.kind == READ_RESOURCE:
                 connection.require_allowed_resource(uri)
@@ -414,7 +424,9 @@ class MCPToolkit:
         # the user who is chatting, is never cached. Changing how the MCPClient connects changes its
         # fingerprint, and so the key.
         timeout = mcpclient.cache_ttl if function.cacheable else 0
-        key = (mcpclient.pk, mcpclient.fingerprint, function.kind, target)
+        # a server that learns who the user is may answer each user differently.
+        user_key = current_end_user_key() if mcpclient.send_user_id else ""
+        key = (mcpclient.pk, mcpclient.fingerprint, function.kind, target, user_key)
         try:
             result = cached_tool_call(TOOL_CACHE_NAMESPACE, key, arguments, timeout, run)
         except SmarterMCPClientToolError as e:
@@ -429,7 +441,9 @@ class MCPToolkit:
             )
             return text
         except SmarterMCPClientException as e:
-            mcpclient_tool_failed.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, error=e.message)
+            # the receivers log the error, which must not name the chat's signed-in user.
+            error = redact_user_id(e.message)
+            mcpclient_tool_failed.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, error=error)
             return f"Error: {e.message}"
         text = str(result.value)
         if function.kind == READ_RESOURCE:

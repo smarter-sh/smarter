@@ -99,11 +99,14 @@ class ExtensionCaller:
     :param account_number: The account of the LLMClient that called the tool, e.g. ``1234-5678-9012``.
     :param user_id: The id of the user whose prompt called the tool.
     :param llmclient_name: The name of the LLMClient that called the tool.
+    :param end_user_id: The id of the chat's signed-in user, in the application that embeds the chat, or None in an
+        anonymous session. Smarter verified it, and the LLM never sees it. It is personal data: don't log it.
     """
 
     account_number: Optional[str] = None
     user_id: Optional[int] = None
     llmclient_name: Optional[str] = None
+    end_user_id: Optional[str] = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -118,7 +121,8 @@ class ExtensionContext:
     :param version: The extension's installed version.
     :param settings: The extension's settings, one attribute per setting in its manifest.
         A ``secret`` setting is a :class:`pydantic.SecretStr`; an unset setting is None.
-    :param caller: Who called the tool: the account number, the user's id and the LLMClient's name.
+    :param caller: Who called the tool: the account number, the user's id, the LLMClient's name, and the chat's
+        signed-in user.
     :param switches: The extension's own waffle switches, by their names in the manifest, and whether each is on.
     """
 
@@ -172,10 +176,18 @@ class SmarterExtensionTool:
 
     0, the default, caches nothing.
 
-    Set it only for a tool that changes nothing, and whose result depends only on its arguments
-    and settings, not on who calls it (``context.caller``): a cached result is returned to every
-    LLMClient and user. For example,
-    a weather forecast, ``cache_ttl = 3600``. An error is never cached.
+    Set it only for a tool that changes nothing, and whose result depends only on its arguments, its
+    settings and the chat's signed-in user (``context.caller.end_user_id``), not on the rest of
+    ``context.caller``. For example, a weather forecast, ``cache_ttl = 3600``. Each signed-in user's
+    results are cached separately, and all anonymous sessions, of every LLMClient, share theirs. An
+    error is never cached.
+    """
+
+    requires_end_user: ClassVar[bool] = False
+    """Whether the tool needs ``context.caller.end_user_id``, the chat's signed-in user.
+
+    True offers the tool to the LLM only in an authenticated session. False, the default, offers it
+    in every session, and ``end_user_id`` is None in an anonymous one.
     """
 
     def call(self, arguments: BaseModel, context: ExtensionContext) -> JsonValue:

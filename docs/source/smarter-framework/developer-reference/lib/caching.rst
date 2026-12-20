@@ -94,13 +94,19 @@ may be cached and for how long:
 - **The MCPServer** caches the results of its own public tools for an hour, until a repository is
   indexed again. See :mod:`smarter.apps.mcpserver.protocol.caching`.
 
+In an authenticated chat session, the result of a tool that may know who the user is gets the user's
+hash in its key, so that each user has cached results of their own: a plugin that uses
+``{smarter_user_id}``, an MCPClient with ``sendUserId``, and every Extension's tools. The user's id
+itself is in no key. See :mod:`smarter.apps.llmtool.end_user`.
+
 The LLM's answer to the first message of a conversation is cached too, for
 ``smarter_settings.subsystem_cache_prompt_response_expiration`` seconds (``SMARTER_SUBSYSTEM_CACHE_PROMPT_RESPONSE_EXPIRATION``,
 an hour by default, 0 to disable). A first message has no conversation before it, so the same
 message, sent to the same LLMClient, gets the same answer, and the LLMClient's
 ``appExamplePrompts`` arrive word for word. The key is a hash of the message, normalized for case,
 whitespace and trailing punctuation, with the LLMClient, when it last changed, its provider, model
-and settings. A cached answer is returned without calling the LLM or its tools, and costs no tokens.
+and settings. If any of the LLMClient's tools may know who the user is, the key has the signed-in
+user's hash too. A cached answer is returned without calling the LLM or its tools, and costs no tokens.
 Later messages are never cached, because their answers depend on the conversation, and a first
 message whose LLM called a tool that can't be cached, or failed, isn't either. See
 :mod:`smarter.apps.provider.services.text_completion.lib.prompt_cache`.
