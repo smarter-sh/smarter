@@ -8,7 +8,7 @@ sends a request to OpenAI or Anthropic.
 
 import copy
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Optional, Union
 from unittest.mock import MagicMock, patch
@@ -101,7 +101,7 @@ class FakeBillingApi:
 
 
 @contextmanager
-def fake_billing_api(api: Optional[FakeBillingApi] = None) -> Iterator[FakeBillingApi]:
+def fake_billing_api(api: Optional[FakeBillingApi] = None) -> Generator[FakeBillingApi]:
     """
     Answer every httpx client's requests with a :class:`FakeBillingApi`, within the context.
 

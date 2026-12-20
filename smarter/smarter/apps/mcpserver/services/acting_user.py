@@ -35,8 +35,9 @@ email address.
 """
 
 import contextlib
+from collections.abc import Generator
 from contextvars import ContextVar
-from typing import Iterator, Optional
+from typing import Optional
 from urllib.parse import urljoin, urlparse
 
 from django.conf import settings
@@ -89,7 +90,7 @@ class ActingUser(BaseModel):
 
 
 @contextlib.contextmanager
-def acting_user(user: Optional[object]) -> Iterator[None]:
+def acting_user(user: Optional[object]) -> Generator[None]:
     """
     Make a user the acting user of the MCP server requests that the block makes.
 

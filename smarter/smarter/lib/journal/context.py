@@ -17,7 +17,7 @@ they always were.
 """
 
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Optional
@@ -47,7 +47,7 @@ def journal_is_enabled() -> bool:
 
 
 @contextmanager
-def journal_context(resource_locator: str = "") -> Iterator[Optional[str]]:
+def journal_context(resource_locator: str = "") -> Generator[Optional[str]]:
     """
     Choose the journal entry key of the request being handled, and the resource that it was sent to.
 
@@ -75,7 +75,7 @@ def journal_context(resource_locator: str = "") -> Iterator[Optional[str]]:
 
 
 @contextmanager
-def journal_resource(resource_locator: str) -> Iterator[None]:
+def journal_resource(resource_locator: str) -> Generator[None]:
     """
     Name the resource of the entries journaled inside the context, keeping the current entry key.
 

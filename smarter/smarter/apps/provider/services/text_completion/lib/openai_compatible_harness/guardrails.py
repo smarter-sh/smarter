@@ -1,7 +1,8 @@
 """Run an LLMClient's input, tool and output guardrails on a prompt, and charge their LLM calls."""
 
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Optional
 
 from openai.types.chat import ChatCompletionToolMessageParam
 from openai.types.chat.chat_completion import ChatCompletion
@@ -79,7 +80,7 @@ class GuardrailsMixin(SmarterChatProviderBase):
         self.append_note(content)
 
     @contextmanager
-    def charged_guardrail_calls(self, llmclient_locator: str) -> Iterator[None]:
+    def charged_guardrail_calls(self, llmclient_locator: str) -> Generator[None]:
         """
         Journal and charge the guardrails' LLM calls made within the context, e.g. an LLM judge's.
 

@@ -26,9 +26,10 @@ itself is never stored, logged, or part of a cache key: logs show the placeholde
 import contextlib
 import re
 import string
+from collections.abc import Generator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import quote
 
 USER_ID_PARAMETER = "smarter_user_id"
@@ -67,7 +68,7 @@ _end_user: ContextVar[Optional[EndUser]] = ContextVar("smarter_llmtool_end_user"
 
 
 @contextlib.contextmanager
-def end_user_context(user: Optional[EndUser]) -> Iterator[None]:
+def end_user_context(user: Optional[EndUser]) -> Generator[None]:
     """
     Make a user the one whose prompt the block answers.
 

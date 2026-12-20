@@ -17,8 +17,9 @@ see :mod:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_
 """
 
 import contextlib
+from collections.abc import Generator
 from contextvars import ContextVar
-from typing import Final, Iterator
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -64,7 +65,7 @@ _content_choices_shown: ContextVar[bool] = ContextVar("smarter_prompt_content_ch
 
 
 @contextlib.contextmanager
-def content_choices_context(shown: bool) -> Iterator[None]:
+def content_choices_context(shown: bool) -> Generator[None]:
     """
     Say, for the length of the block, whether the prompt's client can display the LLM's questions.
 

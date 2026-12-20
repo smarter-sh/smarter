@@ -1,9 +1,10 @@
 # pylint: disable=W0718,C0302
 """Smarter Api SqlConnection Manifest handler."""
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, Iterator, List, Optional, Type
+from typing import TYPE_CHECKING, List, Optional, Type
 
 from django.db import transaction
 
@@ -664,7 +665,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         return connection
 
     @contextmanager
-    def forget_connection_on_failure(self) -> Iterator[None]:
+    def forget_connection_on_failure(self) -> Generator[None]:
         """
         Drop the broker's cached `SqlConnection` when the block it wraps raises.
 

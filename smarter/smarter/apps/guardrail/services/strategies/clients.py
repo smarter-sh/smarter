@@ -19,10 +19,11 @@ call, which the pipeline sets with :func:`metering_guardrail`, and the Provider 
 """
 
 import hashlib
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterator, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol
 
 import openai
 from openai.types.chat import (
@@ -98,7 +99,7 @@ _metered_guardrail: ContextVar[str] = ContextVar("metered_guardrail", default=""
 
 
 @contextmanager
-def metering_guardrail(guardrail_locator: str) -> Iterator[None]:
+def metering_guardrail(guardrail_locator: str) -> Generator[None]:
     """
     Name the Guardrail whose LLM provider calls are made within the context, in their :class:`GuardrailUsage`.
 
@@ -112,7 +113,7 @@ def metering_guardrail(guardrail_locator: str) -> Iterator[None]:
 
 
 @contextmanager
-def metered_usage() -> Iterator[list[GuardrailUsage]]:
+def metered_usage() -> Generator[list[GuardrailUsage]]:
     """
     Collect the tokens of the guardrails' LLM provider calls made within the context.
 
@@ -124,7 +125,7 @@ def metered_usage() -> Iterator[list[GuardrailUsage]]:
             charge(usage)
 
     :returns: The meter: a list, to which each call's :class:`GuardrailUsage` is appended.
-    :rtype: Iterator[list[GuardrailUsage]]
+    :rtype: Generator[list[GuardrailUsage]]
     """
     meter: list[GuardrailUsage] = []
     token = _usage_meter.set(meter)
