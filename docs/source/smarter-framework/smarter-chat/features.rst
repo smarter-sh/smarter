@@ -40,6 +40,21 @@ button shows the vote, and pressing it again withdraws it. Votes are saved at on
 The welcome message and the example prompts, which the LLM didn't write, take no votes.
 
 
+Questions With Options
+----------------------
+
+The LLM can ask a question that has options to pick from, when it decides that one helps:
+
+- **A pair** is two things to compare, side by side, or one above the other where the chat is narrow, as on a phone.
+  Liking one, or dragging it to the right, picks it. Disliking one, or dragging it to the left, picks the other.
+  *Both* and *Neither* are answers too. The LLM offers pairs if the LLMClient takes likes and dislikes.
+- **A multiple choice question** lists up to ten options. The chat says how many to pick, and the question may have an
+  *Other* option, with room for an answer in the person's own words.
+
+The answer appears in the conversation as the person's next message, and the question stays above it with their choice
+marked. Typing a message instead skips the question. Questions and answers are restored with the conversation.
+
+
 Prompt Progress
 ---------------
 

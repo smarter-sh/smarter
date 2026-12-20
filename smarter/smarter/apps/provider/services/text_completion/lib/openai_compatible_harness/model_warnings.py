@@ -2,6 +2,7 @@
 
 from typing import Optional
 
+from smarter.apps.prompt.content_choices import CONTENT_CHOICE_FUNCTIONS
 from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
     SmarterChatProviderBase,
 )
@@ -107,6 +108,9 @@ class ModelWarningsMixin(SmarterChatProviderBase):
         """
         Append a smarter message that says the model answered without the tools that it can't use.
 
+        The tools with which the LLM asks questions are Smarter's own, so there is nothing to warn about: the LLM asks
+        in plain text.
+
         :param offered_tools: The tools that the request left out.
         :returns: None
         :rtype: None
@@ -115,8 +119,10 @@ class ModelWarningsMixin(SmarterChatProviderBase):
         for tool in offered_tools:
             function = tool.get("function") or {}
             name = function.get("name")
-            if name:
+            if name and name not in CONTENT_CHOICE_FUNCTIONS:
                 tool_names.append(str(name))
+        if not tool_names:
+            return
         names = ", ".join(tool_names)
         content = (
             f"Warning: model {self.model} can't use function tools in /v1/chat/completions, so it answered "

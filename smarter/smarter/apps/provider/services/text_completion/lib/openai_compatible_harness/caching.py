@@ -6,6 +6,7 @@ from openai.types.chat.chat_completion import ChatCompletion
 
 from smarter.apps.llmtool.end_user import current_end_user_key
 from smarter.apps.llmtool.plugin.base import PluginBase
+from smarter.apps.prompt.content_choices import content_choices_shown
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     should_log,
@@ -86,6 +87,7 @@ class PromptCacheMixin(ToolkitsMixin):
             max_completion_tokens=int(self.max_completion_tokens or 0),
             message=message_digest(self.input_text),
             user_key=self.prompt_cache_user_key(llmclient),
+            content_choices=content_choices_shown(),
         )
 
     def prompt_cache_user_key(self, llmclient: "LLMClient") -> str:

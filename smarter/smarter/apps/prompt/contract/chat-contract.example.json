@@ -77,6 +77,32 @@
             ]
           }
         ],
+        "content_choices": [
+          {
+            "smarter_content_choice": {
+              "allow_other": false,
+              "answer": {
+                "other": "",
+                "picks": [
+                  0
+                ],
+                "smarter_message_id": "smarter_message_id"
+              },
+              "kind": "pair",
+              "max_picks": 0,
+              "min_picks": 0,
+              "options": [
+                {
+                  "content": "",
+                  "title": "title"
+                }
+              ],
+              "question": "question",
+              "smarter_message_id": "smarter_message_id",
+              "status": "waiting"
+            }
+          }
+        ],
         "feedback": [
           {
             "smarter_feedback": {
@@ -115,7 +141,14 @@
                   ]
                 }
               ],
-              "session_key": "session_key"
+              "session_key": "session_key",
+              "smarter_content_choice_answer": {
+                "other": "",
+                "picks": [
+                  0
+                ],
+                "smarter_message_id": "smarter_message_id"
+              }
             },
             "session_key": "session_key",
             "updated_at": "2026-01-01T00:00:00Z"
@@ -511,10 +544,43 @@
                   ]
                 }
               ],
-              "session_key": "session_key"
+              "session_key": "session_key",
+              "smarter_content_choice_answer": {
+                "other": "",
+                "picks": [
+                  0
+                ],
+                "smarter_message_id": "smarter_message_id"
+              }
             },
             "session_key": "session_key",
             "updated_at": "2026-01-01T00:00:00Z"
+          }
+        ],
+        "content_choices": [
+          {
+            "smarter_content_choice": {
+              "allow_other": false,
+              "answer": {
+                "other": "",
+                "picks": [
+                  0
+                ],
+                "smarter_message_id": "smarter_message_id"
+              },
+              "kind": "pair",
+              "max_picks": 0,
+              "min_picks": 0,
+              "options": [
+                {
+                  "content": "",
+                  "title": "title"
+                }
+              ],
+              "question": "question",
+              "smarter_message_id": "smarter_message_id",
+              "status": "waiting"
+            }
           }
         ],
         "feedback": [
@@ -799,6 +865,28 @@
         "plugins": [
           "plugins"
         ],
+        "smarter_content_choice": {
+          "allow_other": false,
+          "answer": {
+            "other": "",
+            "picks": [
+              0
+            ],
+            "smarter_message_id": "smarter_message_id"
+          },
+          "kind": "pair",
+          "max_picks": 0,
+          "min_picks": 0,
+          "options": [
+            {
+              "content": "",
+              "title": "title"
+            }
+          ],
+          "question": "question",
+          "smarter_message_id": "smarter_message_id",
+          "status": "waiting"
+        },
         "status": 0,
         "tools": [
           "tools"
@@ -840,7 +928,14 @@
         ]
       }
     ],
-    "session_key": "session_key"
+    "session_key": "session_key",
+    "smarter_content_choice_answer": {
+      "other": "",
+      "picks": [
+        0
+      ],
+      "smarter_message_id": "smarter_message_id"
+    }
   },
   "PromptChatApiPromptResponse": {
     "api": "api",
@@ -920,6 +1015,28 @@
       "plugins": [
         "plugins"
       ],
+      "smarter_content_choice": {
+        "allow_other": false,
+        "answer": {
+          "other": "",
+          "picks": [
+            0
+          ],
+          "smarter_message_id": "smarter_message_id"
+        },
+        "kind": "pair",
+        "max_picks": 0,
+        "min_picks": 0,
+        "options": [
+          {
+            "content": "",
+            "title": "title"
+          }
+        ],
+        "question": "question",
+        "smarter_message_id": "smarter_message_id",
+        "status": "waiting"
+      },
       "status": 0,
       "tools": [
         "tools"

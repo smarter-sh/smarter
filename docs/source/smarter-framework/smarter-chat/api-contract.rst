@@ -680,6 +680,70 @@ An LLMClient whose manifest turns on neither setting answers 403. A session or a
 belongs to another user, is a 404, and nothing is saved.
 
 
+Questions With Options
+----------------------
+
+The LLM can ask a person to compare a pair of things, or a multiple choice question, when it decides that one helps. It
+offers pairs only if the LLMClient takes likes and dislikes (``spec.config.feedback``). A client that can display the
+questions says so in the header of its prompts:
+
+.. code-block:: text
+
+  X-Smarter-Capabilities: chat-contract-v2, content-choices
+
+Without ``content-choices``, the LLM asks in plain text. With it, a prompt whose ``data`` has a
+``smarter_content_choice`` (:class:`~smarter.apps.prompt.contract.models.PromptChatApiContentChoice`) ended with a
+question, and waits for the answer:
+
+.. code-block:: json
+
+  {
+    "smarter_content_choice": {
+      "smarter_message_id": "93c5b7a1f0d24e0f8d0c6a1be2f4d713",
+      "kind": "pair",
+      "question": "Which slogan do you prefer for a beach holiday?",
+      "options": [
+        {"title": "Slogan A", "content": "Sun, sand and nothing planned."},
+        {"title": "Slogan B", "content": "Leave your shoes at home."}
+      ],
+      "min_picks": 0,
+      "max_picks": 2,
+      "allow_other": false,
+      "status": "waiting",
+      "answer": null
+    }
+  }
+
+``kind`` is ``pair`` or ``multiple_choice``. The ``content`` of a pair's options is Markdown, and a multiple choice
+question's options have titles alone. ``smarter_message_id`` is the id of the LLM's message that asked the question. That
+message only calls a tool, so display the question in its place.
+
+The answer is the session's next prompt. Its last message says in words what the person picked, as if they had typed it,
+and ``smarter_content_choice_answer`` says it exactly:
+
+.. code-block:: text
+
+  POST <llmclient.url_llmclient>
+       {
+         "session_key": "<key>",
+         "messages": [..., {"role": "user", "content": "Slogan A"}],
+         "smarter_content_choice_answer": {
+           "smarter_message_id": "93c5b7a1f0d24e0f8d0c6a1be2f4d713",
+           "picks": [1],
+           "other": ""
+         }
+       }
+
+``picks`` are the numbers of the options, from 1. For a pair, ``[1, 2]`` means both and ``[]`` means neither. ``other`` is
+an answer in the person's own words, if ``allow_other`` is true. It counts as a pick, and the message must contain it,
+because the LLM reads the message.
+
+A prompt without ``smarter_content_choice_answer`` skips the question. An answer that breaks the question's rules, or
+that answers a question which isn't waiting, is a 400, and the question stays as it was. The configuration's
+``history.content_choices`` is the list of the session's ``smarter_content_choice`` objects, each with its ``status``
+(``waiting``, ``answered`` or ``skipped``) and its ``answer``.
+
+
 Errors
 ------
 

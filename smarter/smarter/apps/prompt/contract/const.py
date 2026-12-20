@@ -46,6 +46,12 @@ Its versions that list no contract capability, up to 0.7,
 read version 1 only.
 """
 
+CONTENT_CHOICES_CAPABILITY = "content-choices"
+"""The capability with which a client says that it can display the LLM's questions that have options to pick from.
+
+See :mod:`smarter.apps.prompt.content_choices`.
+"""
+
 CLIENT_HEADER = "HTTP_X_SMARTER_CLIENT"
 """``request.META`` key of the ``X-Smarter-Client`` request header."""
 

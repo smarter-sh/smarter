@@ -7,7 +7,7 @@ Celery workers in order to avoid blocking the main app thread. Each is queued by
 :mod:`smarter.apps.prompt.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
 
 - :func:`purge_prompt_history` deletes the prompt history (PromptHistory, PromptToolCall,
-  PromptPluginUsage, Feedback, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
+  PromptPluginUsage, Feedback, ContentChoice, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
   days. Celery Beat runs it daily.
 """
 
@@ -21,6 +21,7 @@ from django.utils import timezone
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.prompt.const import TASK_NAME_PREFIX
 from smarter.apps.prompt.models import (
+    ContentChoice,
     Feedback,
     Prompt,
     PromptHistory,
@@ -231,10 +232,10 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     """
     Delete the prompt history older than ``days``.
 
-    Celery Beat runs it daily. It deletes the PromptHistory, PromptToolCall,
-    PromptPluginUsage and Feedback rows older than ``days``, then the Prompts (the chat sessions) that
-    are older than ``days`` and have none of these rows left. A session that is still in use
-    is kept, with its recent rows. A Prompt is deleted with :meth:`Prompt.delete`, which
+    Celery Beat runs it daily. It deletes the PromptHistory, PromptToolCall, PromptPluginUsage,
+    Feedback and ContentChoice rows (with their answers) older than ``days``, then the Prompts
+    (the chat sessions) that are older than ``days`` and have none of these rows left. A session
+    that is still in use is kept, with its recent rows. A Prompt is deleted with :meth:`Prompt.delete`, which
     clears its cached lookup, and its OrchestrationSteps are deleted with it.
 
     :param days: The number of days of prompt history to keep. Defaults to
@@ -247,7 +248,7 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     cutoff = timezone.now() - datetime.timedelta(days=days)
 
     deleted: dict[str, int] = {}
-    for model in (PromptHistory, PromptToolCall, PromptPluginUsage, Feedback):
+    for model in (PromptHistory, PromptToolCall, PromptPluginUsage, Feedback, ContentChoice):
         expired_rows = model.objects.filter(created_at__lt=cutoff)
         deleted[model.__name__] = delete_in_batches(expired_rows)
 
@@ -257,6 +258,7 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
         prompttoolcall__isnull=True,
         promptpluginusage__isnull=True,
         feedback__isnull=True,
+        contentchoice__isnull=True,
     )
     deleted_prompts = 0
     for prompt in idle_prompts.iterator():

@@ -5,6 +5,7 @@ from typing import Optional
 import openai
 from openai.types.chat.chat_completion import ChatCompletion
 
+from smarter.apps.prompt.content_choices import CONTENT_CHOICE_FUNCTIONS
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -163,6 +164,10 @@ class CompletionsMixin(ModelWarningsMixin):
         'none' with tools, or rejects tools altogether, is added to that set and the request is
         sent once more without its tools, at the LLMClient's own reasoning effort.
 
+        Other providers, and self-hosted models, reject tools with errors of their own. If the request's only tools are
+        those with which the LLM asks questions, which Smarter adds by itself, it is sent once more without them. See
+        :meth:`retry_without_questions`.
+
         Each request is sent with :meth:`create_completion`.
 
         :param completions_kwargs: The keyword arguments of ``openai.chat.completions.create()``.
@@ -187,6 +192,8 @@ class CompletionsMixin(ModelWarningsMixin):
             if parameter == _InternalKeys.TOOLS_KEY:
                 return self.retry_without_tools(completions_kwargs, offered_tools)
             if parameter != _InternalKeys.REASONING_EFFORT_KEY:
+                if self.offers_questions_alone(offered_tools):
+                    return self.retry_without_questions(completions_kwargs)
                 raise
             reasoning_effort = completions_kwargs.get(_InternalKeys.REASONING_EFFORT_KEY)
             if reasoning_effort == REASONING_EFFORT_NONE:
@@ -194,6 +201,37 @@ class CompletionsMixin(ModelWarningsMixin):
             if not rejects_tools_at_reasoning_effort(e):
                 raise
             return self.retry_with_no_reasoning(completions_kwargs, offered_tools, reasoning_effort)
+
+    def offers_questions_alone(self, offered_tools: list[SmarterDictType]) -> bool:
+        """
+        Return whether a request's only tools are those with which the LLM asks the person a question.
+
+        :param offered_tools: The request's tools.
+        :returns: True if the LLMClient itself has no tools in the request.
+        """
+        for tool in offered_tools:
+            function = tool.get("function") or {}
+            if function.get("name") not in CONTENT_CHOICE_FUNCTIONS:
+                return False
+        return True
+
+    def retry_without_questions(self, completions_kwargs: SmarterDictType) -> ChatCompletion:
+        """
+        Send a rejected request again without the question tools, so that they never break an LLMClient.
+
+        If the model accepts it, the tools were the reason, and the model is added to
+        :data:`TOOLS_UNSUPPORTED_MODELS`, so that it isn't offered them again.
+
+        :param completions_kwargs: The rejected request. Its tools are removed from it.
+        :returns: The LLM's response.
+        :raises openai.APIStatusError: When the provider rejects the request for another reason.
+        """
+        completions_kwargs.pop(_InternalKeys.TOOLS_KEY, None)
+        completions_kwargs.pop(_InternalKeys.TOOL_CHOICE, None)
+        response = self.create_completion(completions_kwargs)
+        base_logger.warning("model %s rejected the tools with which it asks questions.", self.model)
+        TOOLS_UNSUPPORTED_MODELS.add(str(self.model))
+        return response
 
     def retry_with_no_reasoning(
         self,

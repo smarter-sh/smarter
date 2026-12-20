@@ -577,6 +577,145 @@
       "title": "PromptChatApiConfigV1",
       "type": "object"
     },
+    "PromptChatApiContentChoice": {
+      "additionalProperties": true,
+      "description": "A question that the LLM asks, with options to pick from: the value of a ``smarter_content_choice`` key.\n\nA ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question\nhas 2 to 10 options. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the session's next\nprompt.",
+      "properties": {
+        "allow_other": {
+          "default": false,
+          "description": "Whether the person may write an answer of their own.",
+          "title": "Allow Other",
+          "type": "boolean"
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiContentChoiceAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The person's answer, if its status is answered."
+        },
+        "kind": {
+          "enum": [
+            "pair",
+            "multiple_choice"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "max_picks": {
+          "description": "The most options that the person may pick. An answer of their own counts as one.",
+          "title": "Max Picks",
+          "type": "integer"
+        },
+        "min_picks": {
+          "description": "The fewest options that the person may pick.",
+          "title": "Min Picks",
+          "type": "integer"
+        },
+        "options": {
+          "description": "The options, numbered from 1.",
+          "items": {
+            "$ref": "#/$defs/PromptChatApiContentChoiceOption"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "smarter_message_id": {
+          "description": "The id of the LLM's message that asked it, which the message has under the same key.",
+          "title": "Smarter Message Id",
+          "type": "string"
+        },
+        "status": {
+          "default": "waiting",
+          "enum": [
+            "waiting",
+            "answered",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "smarter_message_id",
+        "kind",
+        "question",
+        "options",
+        "min_picks",
+        "max_picks"
+      ],
+      "title": "PromptChatApiContentChoice",
+      "type": "object"
+    },
+    "PromptChatApiContentChoiceAnswer": {
+      "additionalProperties": true,
+      "description": "A person's answer to a question that the LLM asked: the value of a ``smarter_content_choice_answer`` key.",
+      "properties": {
+        "other": {
+          "default": "",
+          "description": "The answer that the person wrote themselves, if the question allows one. The prompt's message must contain it, because that is where the LLM reads it.",
+          "maxLength": 2000,
+          "title": "Other",
+          "type": "string"
+        },
+        "picks": {
+          "description": "The numbers of the options that the person picked, from 1. For a pair, both are [1, 2], and neither is an empty list.",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 10,
+          "title": "Picks",
+          "type": "array"
+        },
+        "smarter_message_id": {
+          "description": "The id of the LLM's message that asked the question.",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Smarter Message Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "smarter_message_id",
+        "picks"
+      ],
+      "title": "PromptChatApiContentChoiceAnswer",
+      "type": "object"
+    },
+    "PromptChatApiContentChoiceOption": {
+      "additionalProperties": true,
+      "description": "One of the options of a question that the LLM asks.",
+      "properties": {
+        "content": {
+          "default": "",
+          "description": "One of a pair, in full, in Markdown. Empty for a multiple choice question.",
+          "maxLength": 20000,
+          "title": "Content",
+          "type": "string"
+        },
+        "title": {
+          "description": "The option's short name.",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "PromptChatApiContentChoiceOption",
+      "type": "object"
+    },
     "PromptChatApiErrorBody": {
       "additionalProperties": true,
       "description": "The error of a failed request: the same shape for every error of the configuration and prompt apis.",
@@ -907,6 +1046,14 @@
           "title": "Chat History",
           "type": "array"
         },
+        "content_choices": {
+          "description": "The questions with options that the LLM asked in the session, and the person's answers.",
+          "items": {
+            "$ref": "#/$defs/PromptChatApiSmarterContentChoice"
+          },
+          "title": "Content Choices",
+          "type": "array"
+        },
         "feedback": {
           "description": "The person's likes and dislikes of the session's messages, if the LLMClient takes them.",
           "items": {
@@ -1006,6 +1153,14 @@
           ],
           "default": null,
           "title": "Chatbot Request History"
+        },
+        "content_choices": {
+          "description": "The questions with options that the LLM asked in the session, and the person's answers.",
+          "items": {
+            "$ref": "#/$defs/PromptChatApiSmarterContentChoice"
+          },
+          "title": "Content Choices",
+          "type": "array"
         },
         "feedback": {
           "description": "The person's likes and dislikes of the session's messages, if the LLMClient takes them.",
@@ -2522,6 +2677,18 @@
           ],
           "default": null,
           "title": "Session Key"
+        },
+        "smarter_content_choice_answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiContentChoiceAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The answer to the question that the session's last prompt ended with. The last of the messages says the same in the person's words, e.g. the title of the option that they picked. A prompt without an answer skips the question."
         }
       },
       "required": [
@@ -2639,6 +2806,18 @@
           },
           "title": "Plugins",
           "type": "array"
+        },
+        "smarter_content_choice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiContentChoice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The question that the LLM asks instead of a reply, if the client lists content-choices in its X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on. The session's next prompt answers it."
         },
         "status": {
           "description": "The prompt's http status: 200, or the LLM provider's error status.",
@@ -2984,6 +3163,20 @@
         }
       },
       "title": "PromptChatApiSmarterCompletionV1",
+      "type": "object"
+    },
+    "PromptChatApiSmarterContentChoice": {
+      "additionalProperties": true,
+      "description": "One of the questions in the session's history, whose ``smarter_content_choice`` key says what it is.",
+      "properties": {
+        "smarter_content_choice": {
+          "$ref": "#/$defs/PromptChatApiContentChoice"
+        }
+      },
+      "required": [
+        "smarter_content_choice"
+      ],
+      "title": "PromptChatApiSmarterContentChoice",
       "type": "object"
     },
     "PromptChatApiSmarterFeedback": {

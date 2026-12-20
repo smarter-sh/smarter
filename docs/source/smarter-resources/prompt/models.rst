@@ -10,3 +10,4 @@ Django ORM
    models/prompt_plugin_usage.rst
    models/prompt_tool_call.rst
    models/feedback.rst
+   models/content_choice.rst

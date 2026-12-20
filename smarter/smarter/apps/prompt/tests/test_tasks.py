@@ -17,6 +17,8 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginMeta
 from smarter.apps.prompt.models import (
+    ContentChoice,
+    ContentChoiceAnswer,
     Feedback,
     Prompt,
     PromptHistory,
@@ -261,6 +263,19 @@ class TestPurgePromptHistory(TestAccountMixin):
         deleted = purge_prompt_history(days=KEEP_DAYS)
         self.assertGreaterEqual(deleted["Feedback"], 1)
         self.assertEqual(self.ids(Feedback.objects.filter(prompt=prompt)), {recent.pk})
+
+    def test_content_choices(self):
+        """A question is deleted at the same age as its session's other rows, with its answer."""
+        prompt = self.session(KEEP_DAYS + 2)
+        recent = ContentChoice.objects.create(prompt=prompt, message_id="recent", kind=ContentChoice.Kinds.PAIR)
+        old = ContentChoice.objects.create(prompt=prompt, message_id="old", kind=ContentChoice.Kinds.PAIR)
+        answer = ContentChoiceAnswer.objects.create(content_choice=old, picks=[1])
+        self.backdate(ContentChoice, recent.pk, KEEP_DAYS - 1)
+        self.backdate(ContentChoice, old.pk, KEEP_DAYS + 1)
+        deleted = purge_prompt_history(days=KEEP_DAYS)
+        self.assertGreaterEqual(deleted["ContentChoice"], 2)
+        self.assertEqual(self.ids(ContentChoice.objects.filter(prompt=prompt)), {recent.pk})
+        self.assertFalse(ContentChoiceAnswer.objects.filter(pk=answer.pk).exists())
 
     def test_new_session_without_history(self):
         """A session newer than the cutoff is kept, even before its first prompt."""

@@ -11,6 +11,8 @@ OpenAI Compatible Harness
    openai_compatible_harness/request_response
    openai_compatible_harness/toolkits
    openai_compatible_harness/tool_calls
+   openai_compatible_harness/confirmations
+   openai_compatible_harness/content_choices
    openai_compatible_harness/caching
    openai_compatible_harness/guardrails
    openai_compatible_harness/completions

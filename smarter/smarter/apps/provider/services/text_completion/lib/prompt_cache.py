@@ -67,6 +67,8 @@ class PromptCacheKey(BaseModel):
     :param message: A hash of the normalized message. See :func:`message_digest`.
     :param user_key: Stands for the chat's signed-in user, if one of the LLMClient's tools may know who that is, so that
         nobody gets an answer about somebody else. Otherwise it is empty, and everyone shares the answer.
+    :param content_choices: Whether the LLM can ask questions that have options, which depends on the client that displays
+        the chat.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -79,6 +81,7 @@ class PromptCacheKey(BaseModel):
     max_completion_tokens: int
     message: str
     user_key: str = ""
+    content_choices: bool = False
 
 
 class _PromptResponseNotCached(Exception):

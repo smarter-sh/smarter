@@ -29,6 +29,7 @@ from smarter.apps.llmclient.serializers import (
 from smarter.apps.llmtool.models import (
     PluginSelectorHistory,
 )
+from smarter.apps.prompt.content_choices import content_choice_from_model
 from smarter.apps.prompt.contract.builders import (
     PromptChatApiError,
     PromptChatApiForbiddenError,
@@ -59,13 +60,18 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiPluginSelection,
     PromptChatApiPromptPluginUsage,
     PromptChatApiPromptToolCall,
+    PromptChatApiSmarterContentChoice,
     PromptChatApiSmarterFeedback,
 )
 from smarter.apps.prompt.journal import chat_history_source
-from smarter.apps.prompt.models import Feedback, PromptHistory
+from smarter.apps.prompt.models import ContentChoice, Feedback, PromptHistory
 from smarter.apps.prompt.signals import prompt_config_invoked
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    pending_tool_calls,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.const import (
@@ -484,12 +490,30 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             votes.append(vote)
         return votes
 
+    def chat_content_choices(self, messages: list[SmarterThreadMessage]) -> list[PromptChatApiSmarterContentChoice]:
+        """
+        The questions with options that the LLM asked in the session, and the person's answers.
+
+        :param messages: The session's thread, which says whether its last question still waits for an answer.
+        :returns: The questions, none if the LLM asked none.
+        """
+        prompt = self.session.prompt if self.session is not None else None
+        if prompt is None or self.llmclient is None:
+            return []
+        pending = {tool_call["id"] for tool_call in pending_tool_calls(messages)}
+        questions = []
+        for row in ContentChoice.objects.filter(prompt=prompt).select_related("answer").order_by("id"):
+            choice = content_choice_from_model(row, waiting=row.tool_call_id in pending)
+            questions.append(PromptChatApiSmarterContentChoice(smarter_content_choice=choice))
+        return questions
+
     def chat_history(self) -> PromptChatApiHistory:
         """
         The chat session's history, from its rows.
 
         - ``chat_history``, the session's messages, which restore the chat thread, always.
         - ``feedback``, the person's likes and dislikes of them, always.
+        - ``content_choices``, the questions with options that the LLM asked, and their answers, always.
         - ``prompt_tool_call_history``, the session's tool calls, if :attr:`verbose`.
         - ``prompt_plugin_usage_history``, ``plugin_selector_history`` and ``llmclient_request_history``
           for the cli only (:attr:`include_diagnostics`). Smarter Chat doesn't display them, and the
@@ -510,6 +534,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         history = PromptChatApiHistory(
             chat_history=messages or [],  # type: ignore[arg-type]
             feedback=self.chat_feedback(),
+            content_choices=self.chat_content_choices(messages or []),  # type: ignore[arg-type]
         )
         if self.verbose:
             history.prompt_tool_call_history = [

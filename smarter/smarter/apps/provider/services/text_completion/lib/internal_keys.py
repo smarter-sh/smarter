@@ -26,6 +26,10 @@ class _InternalKeys:
     SMARTER_VECTORSEARCH_KEY = SMARTER_SYSTEM_KEY_PREFIX + "vectorsearch"
     SMARTER_FEEDBACK_KEY = SMARTER_SYSTEM_KEY_PREFIX + "feedback"
     """A person's like or dislike of one of the LLM's messages, in the Smarter Chat api."""
+    SMARTER_CONTENT_CHOICE_KEY = SMARTER_SYSTEM_KEY_PREFIX + "content_choice"
+    """A question of the LLM's that has options to pick from, in the Smarter Chat api."""
+    SMARTER_CONTENT_CHOICE_ANSWER_KEY = SMARTER_SYSTEM_KEY_PREFIX + "content_choice_answer"
+    """A person's answer to one of them."""
     SMARTER_RESPONSE_KEY = "smarter"
     """A chat completion's Smarter section: the conversation's new messages, plugins and tools."""
 

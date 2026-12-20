@@ -97,6 +97,16 @@ class GuardrailsMixin(SmarterChatProviderBase):
                 if isinstance(billed_user_profile, UserProfile):
                     charge_guardrail_usage(meter, billed_user_profile, llmclient_locator, self._smarter_api_key)
 
+    def load_guardrails(self) -> None:
+        """Load the guardrails of the prompt's LLMClient, those listed in its manifest's ``spec.guardrails``."""
+        self.guardrail_pipeline = None
+        prompt = self.prompt
+        if not isinstance(prompt, Prompt) or prompt.llmclient is None:
+            return
+        pipeline = GuardrailPipeline.for_llmclient(prompt.llmclient, session_key=prompt.session_key)
+        if pipeline.guardrails:
+            self.guardrail_pipeline = pipeline
+
     def handle_input_guardrails(self) -> None:
         """
         Run the LLMClient's input guardrails on the user's message.
@@ -107,16 +117,15 @@ class GuardrailsMixin(SmarterChatProviderBase):
 
         :raises GuardrailBlockedError: If a guardrail blocks the user's message.
         """
-        self.guardrail_pipeline = None
-        llmclient = self.prompt.llmclient if isinstance(self.prompt, Prompt) else None
+        self.load_guardrails()
+        pipeline = self.guardrail_pipeline
         messages = self.messages
-        if llmclient is None or not isinstance(messages, list):
+        if pipeline is None or not isinstance(messages, list):
             return
-        pipeline = GuardrailPipeline.for_llmclient(llmclient, session_key=self.prompt.session_key)  # type: ignore[union-attr]
-        if not pipeline.guardrails:
-            return
-        self.guardrail_pipeline = pipeline
-        with self.charged_guardrail_calls(llmclient.record_locator):
+        llmclient_locator = ""
+        if pipeline.llmclient is not None:
+            llmclient_locator = pipeline.llmclient.record_locator
+        with self.charged_guardrail_calls(llmclient_locator):
             result = pipeline.run_pre(messages)
         if result.disposition in (PipelineDisposition.REDACTED, PipelineDisposition.TRANSFORMED):
             messages = result.messages()

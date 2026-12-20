@@ -27,6 +27,7 @@ from smarter.apps.llmclient.signals import llmclient_called
 from smarter.apps.llmtool.end_user import end_user_context
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.mcpserver.services import acting_user
+from smarter.apps.prompt.content_choices import content_choices_context
 from smarter.apps.prompt.contract.builders import (
     PromptChatApiBadRequestError,
     PromptChatApiError,
@@ -34,6 +35,7 @@ from smarter.apps.prompt.contract.builders import (
     PromptChatApiNotFoundError,
     PromptChatApiNotReadyError,
     chat_error_response,
+    displays_content_choices,
     prompt_result_v2,
     requested_contract,
     without_diagnostics,
@@ -695,7 +697,12 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             # usage reports of its Provider join them by. See smarter.lib.journal.context.
             with journal_context(llmclient_locator):
                 # the LLM's tools learn who is chatting in an authenticated session: see smarter.apps.llmtool.end_user.
-                with acting_user(prompting_user), end_user_context(end_user):
+                # and the LLM may ask questions with options to pick from, if this client can display them.
+                with (
+                    acting_user(prompting_user),
+                    end_user_context(end_user),
+                    content_choices_context(displays_content_choices(request)),
+                ):
                     response = handler(
                         user_profile,
                         prompt,

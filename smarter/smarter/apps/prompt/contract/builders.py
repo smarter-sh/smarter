@@ -27,6 +27,7 @@ from .const import (
     CHAT_CONTRACT_V2,
     CHAT_CONTRACT_V2_CAPABILITY,
     CLIENT_HEADER,
+    CONTENT_CHOICES_CAPABILITY,
     DEFAULT_CHAT_CONTRACT,
     DIAGNOSTIC_COMPLETION_KEYS,
     DIAGNOSTIC_COMPLETION_TOP_KEYS,
@@ -86,6 +87,29 @@ class PromptChatApiInternalError(PromptChatApiError):
     """
 
 
+def requested_capabilities(request: HttpRequest) -> set[str]:
+    """
+    The capabilities that the client lists in its ``X-Smarter-Capabilities`` header.
+
+    :param request: The request.
+    :returns: The capabilities, in lower case.
+    """
+    capabilities = str(request.META.get(CAPABILITIES_HEADER, "") or "")
+    requested = {capability.strip().lower() for capability in capabilities.split(",")}
+    return requested
+
+
+def displays_content_choices(request: HttpRequest) -> bool:
+    """
+    Whether the client can display the LLM's questions that have options to pick from.
+
+    :param request: The prompt api's request.
+    :returns: True if its ``X-Smarter-Capabilities`` header lists ``content-choices``.
+    """
+    capabilities = requested_capabilities(request)
+    return CONTENT_CHOICES_CAPABILITY in capabilities
+
+
 def requested_contract(request: Optional[HttpRequest]) -> int:
     """
     The version of the contract that the client receives.
@@ -99,8 +123,7 @@ def requested_contract(request: Optional[HttpRequest]) -> int:
     """
     if request is None:
         return DEFAULT_CHAT_CONTRACT
-    capabilities = str(request.META.get(CAPABILITIES_HEADER, "") or "")
-    requested = {capability.strip().lower() for capability in capabilities.split(",")}
+    requested = requested_capabilities(request)
     if CHAT_CONTRACT_V2_CAPABILITY in requested:
         return CHAT_CONTRACT_V2
     if CHAT_CONTRACT_V1_CAPABILITY in requested:
@@ -227,6 +250,7 @@ def prompt_result_v2(response: Any) -> tuple[SmarterDictType, Optional[SmarterDi
         plugins=smarter.get("plugins") or [],
         tools=smarter.get("tools") or [],
         confirmation=smarter.get("confirmation"),
+        smarter_content_choice=smarter.get("smarter_content_choice"),
     )
     return result.model_dump(mode="json"), error, status
 

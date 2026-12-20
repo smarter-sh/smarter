@@ -495,6 +495,79 @@ class PromptChatApiToolDecision(PromptChatApiModel):
     )
 
 
+PromptChatApiContentChoiceKind = Literal["pair", "multiple_choice"]
+"""What the LLM asks: the choices of ``ContentChoice.kind``."""
+
+PromptChatApiContentChoiceStatus = Literal["waiting", "answered", "skipped"]
+"""Whether a question waits for the person's answer, has it, or was passed over with another message."""
+
+MAX_CONTENT_CHOICE_OPTIONS = 10
+"""The most options that one of the LLM's questions can have."""
+
+
+class PromptChatApiContentChoiceOption(PromptChatApiModel):
+    """One of the options of a question that the LLM asks."""
+
+    title: str = Field(..., min_length=1, max_length=200, description="The option's short name.")
+    content: str = Field(
+        default="",
+        max_length=20_000,
+        description="One of a pair, in full, in Markdown. Empty for a multiple choice question.",
+    )
+
+
+class PromptChatApiContentChoiceAnswer(PromptChatApiModel):
+    """A person's answer to a question that the LLM asked: the value of a ``smarter_content_choice_answer`` key."""
+
+    smarter_message_id: str = Field(
+        ..., min_length=1, max_length=64, description="The id of the LLM's message that asked the question."
+    )
+    picks: list[int] = Field(
+        ...,
+        max_length=MAX_CONTENT_CHOICE_OPTIONS,
+        description="The numbers of the options that the person picked, from 1. For a pair, both are [1, 2], and "
+        "neither is an empty list.",
+    )
+    other: str = Field(
+        default="",
+        max_length=2_000,
+        description="The answer that the person wrote themselves, if the question allows one. The prompt's message "
+        "must contain it, because that is where the LLM reads it.",
+    )
+
+
+class PromptChatApiContentChoice(PromptChatApiModel):
+    """
+    A question that the LLM asks, with options to pick from: the value of a ``smarter_content_choice`` key.
+
+    A ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question
+    has 2 to 10 options. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the session's next
+    prompt.
+    """
+
+    smarter_message_id: str = Field(
+        ..., description="The id of the LLM's message that asked it, which the message has under the same key."
+    )
+    kind: PromptChatApiContentChoiceKind
+    question: str
+    options: list[PromptChatApiContentChoiceOption] = Field(..., description="The options, numbered from 1.")
+    min_picks: int = Field(..., description="The fewest options that the person may pick.")
+    max_picks: int = Field(
+        ..., description="The most options that the person may pick. An answer of their own counts as one."
+    )
+    allow_other: bool = Field(default=False, description="Whether the person may write an answer of their own.")
+    status: PromptChatApiContentChoiceStatus = "waiting"
+    answer: Optional[PromptChatApiContentChoiceAnswer] = Field(
+        default=None, description="The person's answer, if its status is answered."
+    )
+
+
+class PromptChatApiSmarterContentChoice(PromptChatApiModel):
+    """One of the questions in the session's history, whose ``smarter_content_choice`` key says what it is."""
+
+    smarter_content_choice: PromptChatApiContentChoice
+
+
 class PromptChatApiPromptRequest(PromptChatApiModel):
     """The prompt api's request body: the chat thread, with only the roles that LLMs accept."""
 
@@ -506,6 +579,14 @@ class PromptChatApiPromptRequest(PromptChatApiModel):
             "The answer to the tool call that the session's last prompt paused for. A prompt with an answer "
             "continues that prompt, and its messages are ignored. A prompt without one declines every call "
             "that waits."
+        ),
+    )
+    smarter_content_choice_answer: Optional[PromptChatApiContentChoiceAnswer] = Field(
+        default=None,
+        description=(
+            "The answer to the question that the session's last prompt ended with. The last of the messages says the "
+            "same in the person's words, e.g. the title of the option that they picked. A prompt without an answer "
+            "skips the question."
         ),
     )
 
@@ -689,6 +770,10 @@ class PromptChatApiHistoryBase(BaseModel):
         default_factory=list,
         description="The person's likes and dislikes of the session's messages, if the LLMClient takes them.",
     )
+    content_choices: list[PromptChatApiSmarterContentChoice] = Field(
+        default_factory=list,
+        description="The questions with options that the LLM asked in the session, and the person's answers.",
+    )
     prompt_tool_call_history: Optional[list[PromptChatApiPromptToolCall]] = None
     prompt_plugin_usage_history: Optional[list[PromptChatApiPromptPluginUsage]] = None
     plugin_selector_history: Optional[list[PromptChatApiPluginSelection]] = None
@@ -838,7 +923,11 @@ class PromptChatApiConfig(PromptChatApiConfigBase):
             llmclient=PromptChatApiLLMClient(
                 **{key: llmclient[key] for key in PUBLIC_LLMCLIENT_FIELDS if key in llmclient}
             ),
-            history=PromptChatApiHistory(chat_history=self.history.chat_history, feedback=self.history.feedback),
+            history=PromptChatApiHistory(
+                chat_history=self.history.chat_history,
+                feedback=self.history.feedback,
+                content_choices=self.history.content_choices,
+            ),
             meta_data=PromptChatApiMetaData(
                 **{key: meta_data[key] for key in PUBLIC_META_DATA_FIELDS if key in meta_data}
             ),
@@ -987,6 +1076,14 @@ class PromptChatApiPromptResult(PromptChatApiModel):
         description=(
             "The tool call that the prompt paused for, until the user allows or denies it. The prompt's "
             "completion is then the LLM's request for tools, and the session's next prompt answers it."
+        ),
+    )
+    smarter_content_choice: Optional[PromptChatApiContentChoice] = Field(
+        default=None,
+        description=(
+            "The question that the LLM asks instead of a reply, if the client lists content-choices in its "
+            "X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on. The session's next "
+            "prompt answers it."
         ),
     )
 
@@ -1165,6 +1262,10 @@ __all__ = [
     "PromptChatApiConfigResponse",
     "PromptChatApiConfigResponseV1",
     "PromptChatApiConfigV1",
+    "PromptChatApiContentChoice",
+    "PromptChatApiContentChoiceAnswer",
+    "PromptChatApiContentChoiceOption",
+    "PromptChatApiSmarterContentChoice",
     "PromptChatApiErrorBody",
     "PromptChatApiErrorResponse",
     "PromptChatApiFeedback",

@@ -1,13 +1,23 @@
 # pylint: disable=W0212
 """Django admin configuration for the prompt app."""
 
+from django.contrib import admin
+
 from smarter.apps.account.models import User, get_resolved_user
 from smarter.apps.dashboard.admin import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
 )
 
-from .models import Feedback, Prompt, PromptHistory, PromptPluginUsage, PromptToolCall
+from .models import (
+    ContentChoice,
+    ContentChoiceAnswer,
+    Feedback,
+    Prompt,
+    PromptHistory,
+    PromptPluginUsage,
+    PromptToolCall,
+)
 
 
 class ChatAdmin(SmarterCustomerModelAdmin):
@@ -160,6 +170,47 @@ class FeedbackAdmin(SmarterCustomerModelAdmin):
         return qs.filter(prompt__in=prompts)
 
 
+class ContentChoiceAnswerInline(admin.StackedInline):
+    """The person's answer, on the page of the question."""
+
+    model = ContentChoiceAnswer
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+
+
+class ContentChoiceAdmin(SmarterCustomerModelAdmin):
+    """ContentChoice model admin."""
+
+    model = ContentChoice
+    search_fields = ("message_id", "question", "prompt__llmclient__name")
+
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+    list_display = [field.name for field in ContentChoice._meta.fields]
+    list_filter = ("kind",)
+    date_hierarchy = "created_at"
+    inlines = [ContentChoiceAnswerInline]
+
+    def get_queryset(self, request):
+        """
+        Return the questions of the chat sessions that the request's user may see, or none for a non-user.
+
+        :param request: The admin HTTP request.
+        :returns: The filtered queryset.
+        """
+        user = get_resolved_user(request.user)  # type: ignore
+        qs = super().get_queryset(request)
+        if not isinstance(user, User):
+            return qs.none()
+        prompts = Prompt.objects.with_ownership_permission_for(user=user)
+        return qs.filter(prompt__in=prompts)
+
+
+smarter_restricted_admin_site.register(ContentChoice, ContentChoiceAdmin)
 smarter_restricted_admin_site.register(Feedback, FeedbackAdmin)
 smarter_restricted_admin_site.register(Prompt, ChatAdmin)
 smarter_restricted_admin_site.register(PromptHistory, ChatHistoryAdmin)

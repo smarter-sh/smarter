@@ -11,7 +11,10 @@ from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.mcpclient.models import MCPClient
 from smarter.apps.mcpclient.toolkit import MCP_INSTRUCTIONS_PREFIX, MCPToolkit
-from smarter.apps.prompt.contract.models import PromptChatApiToolConfirmation
+from smarter.apps.prompt.contract.models import (
+    PromptChatApiContentChoice,
+    PromptChatApiToolConfirmation,
+)
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.receivers import (
     llm_tool_presented,
@@ -72,6 +75,12 @@ class ToolkitsMixin(GuardrailsMixin):
     """The MCP tool call that the current prompt paused for, until the user allows or denies it.
 
     See :class:`~.confirmations.ConfirmationsMixin`.
+    """
+
+    content_choice: Optional[PromptChatApiContentChoice] = None
+    """The question that the current prompt paused for, until the user answers or skips it.
+
+    See :class:`~.content_choices.ContentChoicesMixin`.
     """
 
     def tool_display_name(self, function_name: str) -> str:

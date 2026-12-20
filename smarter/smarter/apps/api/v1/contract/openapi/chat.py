@@ -19,7 +19,10 @@ from smarter.apps.api.v1.contract.openapi.families.llmclient import (
     LLMCLIENTS,
 )
 from smarter.apps.llmclient.end_users import END_USER_TOKEN_HEADER
-from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V2_CAPABILITY
+from smarter.apps.prompt.contract.const import (
+    CHAT_CONTRACT_V2_CAPABILITY,
+    CONTENT_CHOICES_CAPABILITY,
+)
 from smarter.apps.prompt.contract.models import (
     PromptChatApiConfigRequest,
     PromptChatApiConfigResponse,
@@ -57,7 +60,8 @@ CAPABILITIES_PARAMETER = OpenApiParameter(
     required=False,
     description=f"A comma-separated list of the client's capabilities. {CHAT_CONTRACT_V2_CAPABILITY} asks for "
     "version 2 of the Smarter Chat api contract, which this document describes, and which is also the "
-    "default. chat-contract-v1 asks for the deprecated version 1.",
+    f"default. chat-contract-v1 asks for the deprecated version 1. {CONTENT_CHOICES_CAPABILITY} says that the client "
+    "can display the LLM's questions that have options to pick from (smarter_content_choice).",
     schema_={"type": "string", "default": CHAT_CONTRACT_V2_CAPABILITY},
 )
 

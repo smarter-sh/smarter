@@ -191,7 +191,7 @@ class TestChatConfigTransformations(SmarterTestBase):
         self.assertNotIn("default_temperature", data["llmclient"])
         self.assertEqual(data["llmclient"]["total_tools"], 3)
         self.assertEqual(data["llmclient"]["url_llmclient"], complete_config().llmclient.url_llmclient)
-        self.assertEqual(data["history"], {"chat_history": [user_message("hi")], "feedback": []})
+        self.assertEqual(data["history"], {"chat_history": [user_message("hi")], "feedback": [], "content_choices": []})
         self.assertEqual(data["meta_data"], {"ready": True, "is_deployed": True})
         self.assertEqual(data["plugins"], {"meta_data": {"total_plugins": 2, "plugins_returned": 2}, "plugins": []})
         self.assertEqual(data["extensions"]["extensions"], [])

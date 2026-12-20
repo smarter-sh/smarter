@@ -270,6 +270,43 @@ traced to the plugin, MCPClient, Extension or Vectorsearch that the answer came 
 An application with a chat of its own can send votes too. See
 :doc:`The Chat API Contract </smarter-framework/smarter-chat/api-contract>`.
 
+Pairs and Multiple Choice Questions
+-----------------------------------
+
+Some questions are easier to answer with a tap than with a sentence. In Smarter Chat, the LLM can ask two kinds:
+
+- **A pair** shows two things side by side, such as two slogans or two drafts of a letter, and asks which one the person
+  prefers. They like one to pick it, or dislike one to pick the other. They can also answer that they like both, or
+  neither.
+- **A multiple choice question** has two to ten options. The LLM decides how many of them a person may pick, and whether
+  they may write an answer of their own.
+
+The LLM decides during the conversation when such a question helps, so there is nothing to declare in the manifest. Your
+system prompt steers it, as it steers everything else that the LLM does:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      prompt:
+        defaultSystemRole: >
+          You help people plan a holiday. Ask which activities they like with a multiple choice
+          question before you recommend anything. When you write a slogan, offer a pair to compare.
+      feedback:
+        buttons: true
+        swipe: true
+
+Pairs need at least one of ``feedback``'s two settings, because likes and dislikes are how people pick one.
+
+The LLM waits for the answer, and then continues the conversation with it. A person who would rather type something else
+skips the question by sending their message. Smarter keeps each question and its answer with the chat session, for as
+long as it keeps the session's history, and the chat shows them again when the person returns.
+
+The LLM asks in plain text in a chat that can't display the questions, such as a Slack bot, and with a model that can't
+use tools. Some reasoning models stop reasoning when they are offered tools. If you set a ``defaultReasoningEffort`` for
+one of them, and the LLMClient has no other tools, it keeps reasoning and asks in plain text. To display the questions in
+a chat of your own, see :doc:`The Chat API Contract </smarter-framework/smarter-chat/api-contract>`.
+
 Recognizing Your Application's Users
 ------------------------------------
 

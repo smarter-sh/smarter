@@ -4,7 +4,7 @@
 import time
 import traceback
 from http import HTTPStatus
-from typing import Literal, Optional, Union
+from typing import Literal, Optional, Union, cast
 
 import openai
 from openai.types.chat.chat_completion import ChatCompletion, Choice
@@ -65,6 +65,8 @@ from smarter.apps.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
+    SmarterThreadMessage,
+    marked,
     tool_rounds_since_user,
 )
 from smarter.apps.provider.services.text_completion.utils import (
@@ -190,6 +192,8 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         self.prompt_cache_key = None
         self.prompt_cacheable = False
         self.confirmation = None
+        self.content_choice = None
+        self.answered_choice = None
 
         prompt_started.send(sender=self.harness, prompt=self.prompt, data=self.data)
         self.iteration = 1
@@ -221,6 +225,19 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         if not self.data:
             raise SmarterValueError(f"{self.formatted_class_name}: data is required")
 
+    def stored_thread(self) -> list[SmarterThreadMessage]:
+        """
+        Return the session's stored thread, whose messages the chat already has.
+
+        They are stored as the last prompt left them, marked as new. Without the marks, a prompt that fails before its
+        first request returns only its own error.
+
+        :returns: The messages, or an empty list for a new session.
+        """
+        history = cast(list[SmarterThreadMessage], self.db_message_history or [])
+        thread = [marked(message, False) for message in history]
+        return thread
+
     def prepare_prompt(self) -> None:
         """
         Prepare the prompt's first request: its settings, its messages, its guardrails and its tools.
@@ -232,6 +249,7 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         """
         self.prepare_settings()
         data = required(self.data, "data")
+        answer = self.requested_answer()
         self.input_text = self.get_input_text_prompt(data=data)
         self.request_meta_data = self.request_meta_data_factory()
 
@@ -243,7 +261,10 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         # provider has a consistent view of the conversation history
         # and that system and meta messages are preserved in their
         # original form and order.
-        self.messages = self.db_message_history  # type: ignore[assignment]
+        self.messages = self.stored_thread()
+        if answer is not None:
+            # the message says in words what the person picked. The LLM's question gets the answer itself.
+            self.answer_content_choice(answer)
         if self.messages:
             # a new message answers the tool calls that wait for the user: they are declined.
             self.decline_pending_tool_calls()
@@ -259,6 +280,8 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         # run the llmclient's input guardrails on the user's message. A block raises
         # GuardrailBlockedError, which harness() answers with the guardrail's message.
         self.handle_input_guardrails()
+        if answer is not None:
+            self.save_content_choice_answer(answer)
 
         # the answer to the first message of a conversation may be cached. A hit raises
         # PromptCacheHit, which harness() answers with the cached answer.
@@ -277,17 +300,18 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         :raises SmarterValueError: If the session has no history.
         """
         self.prepare_settings()
-        history = self.db_message_history
-        if not history:
+        thread = self.stored_thread()
+        if not thread:
             raise SmarterValueError("Nothing waits for your confirmation in this session.")
-        self.messages = history  # type: ignore[assignment]
-        thread = required(self.messages, "messages")
+        self.messages = thread
         self.input_text = get_content_for_role(thread, OpenAIMessageKeys.USER_MESSAGE_KEY) or ""
         self.request_meta_data = self.request_meta_data_factory()
+        # the rest of the round, and the LLM's answer, are screened as they are in any other prompt.
+        self.load_guardrails()
         self.prepare_tools()
 
     def prepare_tools(self) -> None:
-        """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions and Vectorsearches."""
+        """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions, Vectorsearches and questions."""
         # add plugins to the prompt if any are selected
         if self.plugins:
             user_profile = required(self.user_profile, "user_profile")
@@ -306,6 +330,9 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
 
         # add a search tool for each of the llmclient's vectorsearches
         self.handle_vectorsearches()
+
+        # add the tools with which the LLM asks the user to pick from options
+        self.handle_content_choices()
 
         self.prep_first_request()
 
@@ -403,8 +430,9 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         until ``smarter_settings.max_tool_rounds`` requests have offered them. The last request
         doesn't offer them, so that the LLM answers.
 
-        A call that waits for the user to allow it pauses the prompt (see
-        :class:`~.confirmations.ConfirmationsMixin`), and the session's next prompt continues it.
+        A call that waits for the user pauses the prompt: one that they must allow (see
+        :class:`~.confirmations.ConfirmationsMixin`), whose answer continues it, or a question (see
+        :class:`~.content_choices.ContentChoicesMixin`), which their next message answers.
 
         :param tool_calls: The tool calls of the first response, or none, for a prompt that continues
             a paused one, whose calls are answered.
@@ -474,8 +502,11 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
             self.run_tool_rounds([], tool_rounds=max(tool_rounds, 1))
             return
         # another call of the round waits, and the LLM was not called: the response says so.
-        content = "Waiting for you to allow or deny a tool call."
-        paused = self.local_completion("confirmation_required", content, "stop")
+        if self.content_choice is not None:
+            paused = self.local_completion("answer_required", "Waiting for you to answer a question.", "stop")
+        else:
+            content = "Waiting for you to allow or deny a tool call."
+            paused = self.local_completion("confirmation_required", content, "stop")
         self.first_response = paused
         self.first_iteration[_InternalKeys.RESPONSE_KEY] = json.loads(paused.model_dump_json())
 

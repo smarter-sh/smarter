@@ -30,6 +30,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from pydantic import JsonValue, ValidationError
 
+from smarter.apps.prompt.content_choices import SKIPPED_TEXT
 from smarter.apps.prompt.contract.models import (
     PromptChatApiToolConfirmation,
     PromptChatApiToolDecision,
@@ -45,8 +46,8 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     BLOCKED_TOOL_CALL_PLACEHOLDER,
     should_log,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.tool_calls import (
-    ToolCallsMixin,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
+    ContentChoicesMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     pending_tool_calls,
@@ -79,7 +80,7 @@ def declined_text(tool_name: str) -> str:
     return text
 
 
-class ConfirmationsMixin(ToolCallsMixin):
+class ConfirmationsMixin(ContentChoicesMixin):
     """
     Pause a prompt before an MCP tool call that the user must allow, and continue it with the user's answer.
 
@@ -125,11 +126,18 @@ class ConfirmationsMixin(ToolCallsMixin):
         """
         Answer a tool round's calls in order, until one that waits for the user.
 
+        The LLM's questions come last, whatever their order, so that nothing else waits behind one. See
+        :class:`~.content_choices.ContentChoicesMixin`.
+
         :param tool_calls: The calls that no tool message answers yet.
         :returns: True if every call was answered, False if the prompt paused.
         """
+        questions: list[ChatCompletionMessageToolCall] = []
         for tool_call in tool_calls:
             if isinstance(tool_call, ChatCompletionMessageToolCall):
+                if self.is_question(tool_call.function.name):
+                    questions.append(tool_call)
+                    continue
                 screened = self.screen_tool_call(tool_call)
                 if screened is None:
                     # a guardrail blocked it, and the LLM was told so.
@@ -139,7 +147,8 @@ class ConfirmationsMixin(ToolCallsMixin):
                     self.pause_for_confirmation(tool_call)
                     return False
             self.process_tool_call(tool_call)
-        return True
+        waits = self.ask_one_question(questions)
+        return not waits
 
     def screen_tool_call(self, tool_call: ChatCompletionMessageToolCall) -> Optional[ChatCompletionMessageToolCall]:
         """
@@ -237,9 +246,8 @@ class ConfirmationsMixin(ToolCallsMixin):
         :param decision: ``deny``, or :data:`DECLINED` for a call that the user answered with a new message.
         """
         tool_name = self.tool_display_name(function_name)
-        self.append_message(
-            tool_result_message(declined_text(tool_name), tool_call_id=tool_call_id, name=function_name)
-        )
+        text = SKIPPED_TEXT if self.is_question(function_name) else declined_text(tool_name)
+        self.append_message(tool_result_message(text, tool_call_id=tool_call_id, name=function_name))
         llm_tool_confirmation_answered.send(
             sender=self.harness,
             prompt=self.prompt,
@@ -270,10 +278,12 @@ class ConfirmationsMixin(ToolCallsMixin):
         """
         if not self.messages:
             raise SmarterValueError("Nothing waits for your confirmation in this session.")
-        pending = pending_tool_calls(self.messages)
-        if not pending:
+        pending = [ChatCompletionMessageToolCall.model_validate(call) for call in pending_tool_calls(self.messages)]
+        # the LLM's questions are asked after every other call, so the first of the others is the one that waits.
+        confirmable = [call for call in pending if not self.is_question(call.function.name)]
+        if not confirmable:
             raise SmarterValueError("Nothing waits for your confirmation in this session.")
-        waiting = ChatCompletionMessageToolCall.model_validate(pending[0])
+        waiting = confirmable[0]
         if waiting.id != decision.toolCallId:
             raise SmarterValueError("The confirmation's toolCallId is not the tool call that waits.")
         # the user answered, so the call no longer waits, whatever the toolkit says of it.
@@ -292,8 +302,9 @@ class ConfirmationsMixin(ToolCallsMixin):
         else:
             self.decline_tool_call(waiting.id, waiting.function.name, decision.decision)
         rest: list[ChatCompletionMessageToolCallUnion] = []
-        for tool_call in pending[1:]:
-            rest.append(ChatCompletionMessageToolCall.model_validate(tool_call))
+        for tool_call in pending:
+            if tool_call.id != waiting.id:
+                rest.append(tool_call)
         answered = self.answer_tool_calls(rest)
         return answered
 
