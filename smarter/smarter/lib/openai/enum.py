@@ -36,7 +36,12 @@ from openai.types.chat import (
     ChatCompletionToolMessageParam,
     ChatCompletionUserMessageParam,
 )
-from smarter_types.messages import SMARTER_ERROR_ROLE, SMARTER_NOTE_ROLE, SMARTER_ROLES
+from smarter_types.messages import (
+    SMARTER_ERROR_ROLE,
+    SMARTER_NOTE_ROLE,
+    SMARTER_ROLES,
+    SMARTER_SOURCE_KEY,
+)
 
 from smarter.common.enum import SmarterEnumAbstract
 
@@ -110,6 +115,8 @@ class OpenAIMessageKeys:
     """Whether the current prompt added the message to the thread."""
     SMARTER_MESSAGE_ID_KEY: Final = "smarter_message_id"
     """The id of an assistant message, which a person's like or dislike of it names."""
+    SMARTER_SOURCE_KEY: Final = SMARTER_SOURCE_KEY
+    """What wrote a note, e.g. ``interview``, which Smarter Chat displays in a style of its own."""
 
     all_openai_roles: Final = frozenset(get_args(ChatCompletionRole))
     """Every role of the OpenAI protocol, as the openai package defines them in ``ChatCompletionRole``."""

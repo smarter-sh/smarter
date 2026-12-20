@@ -18,6 +18,7 @@ from smarter.apps.interview.manifest.models.interview.const import (
     END,
 )
 from smarter.apps.interview.manifest.models.interview.spec import (
+    SAMInterviewSpecRule,
     SAMInterviewSpecStep,
 )
 from smarter.apps.interview.models import Interview
@@ -167,6 +168,23 @@ def add_correctness(outcome: Outcome, is_correct: bool, points: float) -> None:
         outcome.answers.append(SAMInterviewCondition.INCORRECT.value)
 
 
+def matching_rule(step: SAMInterviewSpecStep, outcome: Outcome) -> Optional[SAMInterviewSpecRule]:
+    """
+    Return the first of a step's rules that matches an answer.
+
+    :param step: The step that was answered.
+    :param outcome: What the answer means.
+    :returns: The rule, or None if none matches.
+    """
+    for rule in step.next:
+        if rule.when is None:
+            return rule
+        for answer in outcome.answers:
+            if answer in rule.when:
+                return rule
+    return None
+
+
 def next_step_name(interview: Interview, step: SAMInterviewSpecStep, outcome: Outcome) -> str:
     """
     Return the name of the step that follows an answer.
@@ -180,12 +198,9 @@ def next_step_name(interview: Interview, step: SAMInterviewSpecStep, outcome: Ou
     :param outcome: What the answer means.
     :returns: The next step's name, or ``end``.
     """
-    for rule in step.next:
-        if rule.when is None:
-            return rule.goTo
-        for answer in outcome.answers:
-            if answer in rule.when:
-                return rule.goTo
+    rule = matching_rule(step, outcome)
+    if rule is not None:
+        return rule.goTo
     names = [each.name for each in steps_of(interview)]
     position = names.index(step.name)
     is_last = position == len(names) - 1
@@ -216,6 +231,7 @@ __all__ = [
     "choice_outcome",
     "first_step",
     "graded_outcome",
+    "matching_rule",
     "next_step_name",
     "passed",
     "picked_options",

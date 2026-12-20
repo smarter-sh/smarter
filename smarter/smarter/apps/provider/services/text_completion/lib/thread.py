@@ -39,6 +39,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from smarter_types.messages import (
     SmarterErrorMessageParam,
     SmarterNoteMessageParam,
+    SmarterNoteSource,
     SmarterThreadMessage,
     SmarterToolMessageParam,
 )
@@ -49,7 +50,7 @@ from smarter.lib.openai.messages import MessageContent, tool_message
 
 
 def note_message(
-    content: str, role: str = OpenAIMessageKeys.SMARTER_MESSAGE_KEY
+    content: str, role: str = OpenAIMessageKeys.SMARTER_MESSAGE_KEY, source: Optional[SmarterNoteSource] = None
 ) -> Union[SmarterNoteMessageParam, SmarterErrorMessageParam]:
     """
     Return a note, or an error, for Smarter Chat to display.
@@ -57,6 +58,8 @@ def note_message(
     :param content: The text.
     :param role: :attr:`OpenAIMessageKeys.SMARTER_MESSAGE_KEY` for a note, :attr:`OpenAIMessageKeys.SMARTER_ERROR_KEY`
         for an error.
+    :param source: What wrote a note, e.g. ``interview``, which Smarter Chat displays in a style of its own, as the
+        note's :attr:`OpenAIMessageKeys.SMARTER_SOURCE_KEY`. None for the platform's own notes.
     :returns: The message: a :class:`~smarter_types.messages.SmarterNoteMessageParam`, or a
         :class:`~smarter_types.messages.SmarterErrorMessageParam` for an error.
     :raises SmarterValueError: If the role is not one of Smarter's own.
@@ -67,6 +70,8 @@ def note_message(
         OpenAIMessageKeys.MESSAGE_ROLE_KEY: role,
         OpenAIMessageKeys.MESSAGE_CONTENT_KEY: content,
     }
+    if source is not None:
+        fields[OpenAIMessageKeys.SMARTER_SOURCE_KEY] = source
     # the roles are read from smarter_types at runtime, so type checkers can't see which one this is.
     if role == OpenAIMessageKeys.SMARTER_ERROR_KEY:
         error = cast(SmarterErrorMessageParam, fields)

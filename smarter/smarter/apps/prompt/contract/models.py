@@ -235,6 +235,13 @@ class PromptChatApiMessage(PromptChatApiModel):
         default=None,
         description="The id that Smarter gave the LLM's message, which the feedback api takes. Other messages have none.",
     )
+    smarter_source: Optional[str] = Field(
+        default=None,
+        description=(
+            "What wrote a smarter note, which Smarter Chat displays in a style of its own: interview, for the notes "
+            "of the LLMClient's Interview. The platform's own notes have none."
+        ),
+    )
 
 
 class PromptChatApiJournalMetadata(PromptChatApiModel):

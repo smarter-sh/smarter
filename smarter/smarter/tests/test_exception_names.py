@@ -25,6 +25,7 @@ ROOTS = frozenset({"BaseException", "Exception"})
 
 CONTROL_FLOW = {
     "DryRunRollback": "account's user merge raises it to roll a dry run's transaction back on purpose.",
+    "InterviewTurn": "the provider's chat raises it to answer with an Interview's step instead of the LLM.",
     "JournalSourceNotReady": "a journal entry's source row isn't written yet, so the task waits and tries again.",
     "PromptCacheHit": "the provider's chat raises it to answer from the prompt cache instead of the LLM.",
     "_ErrorResult": "the tool-result cache raises it inside the cached function, so that an error isn't stored.",

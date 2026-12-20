@@ -14,6 +14,9 @@ too, and the step still waits. A quiz asks for the answer again.
 Each prompt of the run raises :class:`InterviewTurn` with Smarter's reply, which the harness answers as it does a
 cached prompt. It then saves the step that the reply shows, with :meth:`InterviewsMixin.record_interview_step`, once
 the reply has its message id.
+
+Each step of a run also adds a Smarter note to the thread (:mod:`smarter.apps.interview.notes`), which Smarter Chat
+displays in sandbox mode, so that the prompt engineer can follow the run from the chat window.
 """
 
 import time
@@ -29,6 +32,7 @@ from smarter.apps.interview.engine import (
     choice_outcome,
     first_step,
     graded_outcome,
+    matching_rule,
     next_step_name,
     passed,
     rating_outcome,
@@ -45,9 +49,21 @@ from smarter.apps.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.interview.models import Interview, InterviewSession
+from smarter.apps.interview.notes import (
+    NOTE_SOURCE,
+    answered_note,
+    asked_note,
+    ended_note,
+    graded_note,
+    next_step_note,
+    no_attempts_note,
+    started_note,
+    unanswered_note,
+)
 from smarter.apps.interview.steps import (
     PICK_AN_OPTION_TEXT,
     answer_from_text,
+    answer_summary,
     attempts_left,
     check_step_answer,
     content_choice_for,
@@ -128,6 +144,14 @@ class InterviewsMixin(ConfirmationsMixin):
     grading_usage: Optional[CompletionUsage] = None
     """The tokens of the LLM's grading, which Smarter's reply is charged with."""
 
+    def append_interview_note(self, content: str) -> None:
+        """
+        Append a note about what the Interview did, which Smarter Chat displays in the Interview's own style.
+
+        :param content: The note.
+        """
+        self.append_note(content, source=NOTE_SOURCE)
+
     def interview_of_prompt(self) -> Optional[Interview]:
         """
         Return the Interview of the prompt's LLMClient.
@@ -176,7 +200,7 @@ class InterviewsMixin(ConfirmationsMixin):
             self.start_interview()
             return
         if run.deadline is not None and timezone.now() > run.deadline:
-            self.finish_interview(run, InterviewSession.Statuses.TIMED_OUT, [])
+            self.finish_interview(run, InterviewSession.Statuses.TIMED_OUT, [], "its time ran out")
         row = (
             ContentChoice.objects.filter(interview_session=run, step=run.current_step, answer__isnull=True)
             .order_by("-id")
@@ -189,7 +213,8 @@ class InterviewsMixin(ConfirmationsMixin):
             # the Interview's manifest changed, and the step is gone.
             step = None
         if row is None or step is None:
-            self.finish_interview(run, InterviewSession.Statuses.FINISHED, [])
+            reason = f"step {run.current_step} is no longer in its manifest"
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, [], reason)
             return
         self.answer_step(run, step, row, answer)
 
@@ -216,7 +241,9 @@ class InterviewsMixin(ConfirmationsMixin):
         if answer is None:
             answer = answer_from_text(step, row.message_id, message)
         if answer is None:
-            if run.interview.mode == SAMInterviewMode.SURVEY.value:
+            is_survey = run.interview.mode == SAMInterviewMode.SURVEY.value
+            self.append_interview_note(unanswered_note(step, is_survey))
+            if is_survey:
                 # the LLM answers, and the step still waits.
                 self.interview_progress = progress_of(run)
                 return
@@ -233,6 +260,8 @@ class InterviewsMixin(ConfirmationsMixin):
         row.points = outcome.points
         row.save(update_fields=["correct", "points"])
         logger.info("prompt %s has the answer to step %s of an Interview.", prompt_id(self.prompt), row.pk)
+        summary = answer_summary(step, answer.picks, other)
+        self.append_interview_note(answered_note(step, summary, outcome))
         lines = []
         show_answers = run.interview.quiz_settings.get("showAnswers")
         if show_answers == SAMInterviewShowAnswers.AFTER_EACH.value:
@@ -240,8 +269,10 @@ class InterviewsMixin(ConfirmationsMixin):
             if feedback:
                 lines.append(feedback)
         following = next_step_name(run.interview, step, outcome)
+        rule = matching_rule(step, outcome)
+        self.append_interview_note(next_step_note(step, rule, following))
         if following == END:
-            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines)
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, "its last step is answered")
             return
         self.ask_step(run, step_named(run.interview, following), lines)
 
@@ -289,6 +320,10 @@ class InterviewsMixin(ConfirmationsMixin):
         if response.choices:
             reply = response.choices[0].message.content or ""
         points = points_from(reply, step)
+        tokens = 0
+        if response.usage is not None:
+            tokens = response.usage.total_tokens
+        self.append_interview_note(graded_note(step, points, tokens))
         logger.info("prompt %s: the LLM gave an answer %s of %s points.", prompt_id(self.prompt), points, step.score)
         return points
 
@@ -302,6 +337,7 @@ class InterviewsMixin(ConfirmationsMixin):
         interview = required(self.interview_of_prompt(), "interview")
         llmclient_id = prompt.llmclient_id  # type: ignore[attr-defined]
         if not attempts_left(interview, llmclient_id, prompt.end_user):
+            self.append_interview_note(no_attempts_note(interview))
             raise self.interview_turn(NO_ATTEMPTS_LEFT_TEXT)
         attempt = 1
         if prompt.end_user:
@@ -319,6 +355,7 @@ class InterviewsMixin(ConfirmationsMixin):
         )
         self.interview_run = run
         logger.info("prompt %s starts Interview %s, attempt %s.", prompt_id(prompt), interview.pk, attempt)
+        self.append_interview_note(started_note(run))
         self.ask_step(run, step, [])
 
     def ask_step(self, run: InterviewSession, step: SAMInterviewSpecStep, lines: list[str]) -> None:
@@ -334,17 +371,19 @@ class InterviewsMixin(ConfirmationsMixin):
             run.current_step = step.name
             run.save(update_fields=["current_step", "updated_at"])
         self.interview_step = step
+        self.append_interview_note(asked_note(step))
         texts = list(lines)
         texts.append(step_text(step, content_choices_shown()))
         raise self.interview_turn("\n\n".join(texts))
 
-    def finish_interview(self, run: InterviewSession, status: str, lines: list[str]) -> None:
+    def finish_interview(self, run: InterviewSession, status: str, lines: list[str], reason: str) -> None:
         """
         End a run, and reply with its result.
 
         :param run: The run.
         :param status: ``finished``, or ``timed_out``.
         :param lines: What the reply says first, e.g. whether the last answer was right.
+        :param reason: Why it ended, as a clause for the prompt engineer's note, e.g. that its time ran out.
         :raises InterviewTurn: With the result.
         """
         run.status = status
@@ -357,6 +396,7 @@ class InterviewsMixin(ConfirmationsMixin):
             run.passed = passed(run.interview, score, max_score)
         run.save()
         logger.info("prompt %s: Interview run %s is %s.", prompt_id(self.prompt), run.pk, status)
+        self.append_interview_note(ended_note(run, reason))
         self.interview_step = None
         texts = list(lines)
         texts.append(result_text(run))

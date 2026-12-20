@@ -15,6 +15,7 @@ from pydantic import SecretStr
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.interview.models import Interview, InterviewSession
+from smarter.apps.interview.notes import NOTE_SOURCE
 from smarter.apps.interview.steps import PICK_AN_OPTION_TEXT
 from smarter.apps.interview.tests.helpers import interview_of
 from smarter.apps.llmclient.models import LLMClient
@@ -46,6 +47,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     message_id_of,
 )
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import reply, user_message
 from smarter.lib.typing import SmarterDictType, required
 
@@ -147,6 +149,17 @@ class TestInterviewsPrompt(TestAccountMixin):
         """Smarter's reply."""
         response = required(turn, "turn").response
         return response.choices[0].message.content or ""
+
+    def notes(self) -> list[str]:
+        """The texts of the Smarter notes in the thread, which the workbench shows in sandbox mode."""
+        texts = []
+        for message in self.thread:
+            if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) != OpenAIMessageKeys.SMARTER_MESSAGE_KEY:
+                continue
+            # each of them names the Interview as its source, for Smarter Chat's style of the Interview's notes.
+            self.assertEqual(message.get(OpenAIMessageKeys.SMARTER_SOURCE_KEY), NOTE_SOURCE)
+            texts.append(str(message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY)))
+        return texts
 
     def answer_of(self, row: ContentChoice) -> ContentChoiceAnswer:
         """The answer to a question."""
@@ -277,6 +290,26 @@ class TestInterviewsPrompt(TestAccountMixin):
         self.assertEqual([(row.correct, row.points) for row in rows], [(False, 0.0), (True, 1.0), (True, 2.0)])
         progress = required(provider.interview_progress, "progress")
         self.assertEqual((progress.status, progress.score, progress.passed), ("finished", 3.0, True))
+        # the prompt engineer can follow the whole run in the thread's notes.
+        notes = self.notes()
+        self.assertTrue(notes[0].startswith(f"Smarter started the Interview {self.quiz.name}, a quiz: attempt 1."))
+        self.assertEqual(
+            notes[1:],
+            [
+                "Smarter asked step lists, a multipleChoice step.",
+                "Smarter saved the answer to step lists: 2. It is wrong: 0 of 1 points.",
+                "Step lists's rule for every answer says that step lists_easier follows.",
+                "Smarter asked step lists_easier, a multipleChoice step.",
+                "Smarter saved the answer to step lists_easier: [1, 2]. It is right: 1 of 1 points.",
+                "Step lists_easier's rule for every answer says that step explain_loop follows.",
+                "Smarter asked step explain_loop, a text step.",
+                "The LLM graded the answer to step explain_loop against its rubric: 2 of 2 points, "
+                f"{required(turn, 'turn').response.usage.total_tokens} tokens.",  # type: ignore[union-attr]
+                f"Smarter saved the answer to step explain_loop: {answer}. It is right: 2 of 2 points.",
+                "No rule of step explain_loop matches the answer, and it is the last step, so the Interview ends.",
+                f"The Interview {self.quiz.name} ended: its last step is answered. Score 3 of 4: passed.",
+            ],
+        )
 
     def test_a_quiz_that_shows_each_answer(self):
         self.use_quiz(showAnswers="afterEach")

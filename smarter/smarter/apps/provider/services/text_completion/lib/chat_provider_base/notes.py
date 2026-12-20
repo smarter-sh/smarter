@@ -5,6 +5,7 @@ from typing import Optional
 from openai.types.chat.chat_completion_message_tool_call import (
     ChatCompletionMessageToolCallUnion,
 )
+from smarter_types.messages import SmarterNoteSource
 
 from smarter.apps.provider.services.text_completion.lib.chat_provider_base.state import (
     ProviderState,
@@ -37,16 +38,19 @@ class MessageNotes(ProviderState):
             new_message = identified(message)
             self.messages.append(marked(new_message, True))
 
-    def append_note(self, content: str) -> None:
+    def append_note(self, content: str, source: Optional[SmarterNoteSource] = None) -> None:
         """
         Append a note about what Smarter did, which Smarter Chat displays, and which is never sent to an LLM.
 
         :param content: The note.
         :type content: str
+        :param source: What wrote it, e.g. ``interview``, which Smarter Chat displays in a style of its own. None for
+            the platform's own notes.
+        :type source: Optional[SmarterNoteSource]
         :returns: None
         :rtype: None
         """
-        self.append_message(note_message(content))
+        self.append_message(note_message(content, source=source))
 
     def append_error(self, content: str) -> None:
         """

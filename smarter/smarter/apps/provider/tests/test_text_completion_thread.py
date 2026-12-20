@@ -35,6 +35,12 @@ class TestNoteMessage(TestCase):
         message = thread.note_message("Tool called: a")
         self.assertEqual(message[OpenAIMessageKeys.MESSAGE_ROLE_KEY], OpenAIMessageKeys.SMARTER_MESSAGE_KEY)
         self.assertEqual(message[OpenAIMessageKeys.MESSAGE_CONTENT_KEY], "Tool called: a")
+        self.assertNotIn(OpenAIMessageKeys.SMARTER_SOURCE_KEY, message)
+
+    def test_a_note_that_names_its_source(self):
+        """A note may name what wrote it, for Smarter Chat's style of that source's notes."""
+        message = thread.note_message("Smarter asked step lists.", source="interview")
+        self.assertEqual(message.get(OpenAIMessageKeys.SMARTER_SOURCE_KEY), "interview")
 
     def test_an_error(self):
         """With the error role, the message is an error."""

@@ -111,6 +111,7 @@ class TestApiCliV1ChatConfig(ApiV1CliTestBase):
                 "chat_history",
                 "feedback",
                 "content_choices",
+                "interview",
                 "prompt_tool_call_history",
                 "prompt_plugin_usage_history",
                 "plugin_selector_history",

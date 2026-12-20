@@ -7,6 +7,7 @@
           "name": "name",
           "role": "role",
           "smarter_message_id": "smarter_message_id",
+          "smarter_source": "smarter_source",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
             {
@@ -64,6 +65,7 @@
             "name": "name",
             "role": "role",
             "smarter_message_id": "smarter_message_id",
+            "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -140,6 +142,7 @@
                   "name": "name",
                   "role": "role",
                   "smarter_message_id": "smarter_message_id",
+                  "smarter_source": "smarter_source",
                   "tool_call_id": "tool_call_id",
                   "tool_calls": [
                     {
@@ -176,6 +179,7 @@
                 "name": "name",
                 "role": "role",
                 "smarter_message_id": "smarter_message_id",
+                "smarter_source": "smarter_source",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
                   {
@@ -513,6 +517,7 @@
             "name": "name",
             "role": "role",
             "smarter_message_id": "smarter_message_id",
+            "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -543,6 +548,7 @@
                   "name": "name",
                   "role": "role",
                   "smarter_message_id": "smarter_message_id",
+                  "smarter_source": "smarter_source",
                   "tool_call_id": "tool_call_id",
                   "tool_calls": [
                     {
@@ -625,6 +631,7 @@
                 "name": "name",
                 "role": "role",
                 "smarter_message_id": "smarter_message_id",
+                "smarter_source": "smarter_source",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
                   {
@@ -747,6 +754,7 @@
             "name": "name",
             "role": "role",
             "smarter_message_id": "smarter_message_id",
+            "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -794,6 +802,7 @@
     "name": "name",
     "role": "role",
     "smarter_message_id": "smarter_message_id",
+    "smarter_source": "smarter_source",
     "tool_call_id": "tool_call_id",
     "tool_calls": [
       {
@@ -824,6 +833,7 @@
                 "name": "name",
                 "role": "role",
                 "smarter_message_id": "smarter_message_id",
+                "smarter_source": "smarter_source",
                 "tool_call_id": "tool_call_id",
                 "tool_calls": [
                   {
@@ -873,6 +883,7 @@
             "name": "name",
             "role": "role",
             "smarter_message_id": "smarter_message_id",
+            "smarter_source": "smarter_source",
             "tool_call_id": "tool_call_id",
             "tool_calls": [
               {
@@ -951,6 +962,7 @@
         "name": "name",
         "role": "role",
         "smarter_message_id": "smarter_message_id",
+        "smarter_source": "smarter_source",
         "tool_call_id": "tool_call_id",
         "tool_calls": [
           {
@@ -986,6 +998,7 @@
               "name": "name",
               "role": "role",
               "smarter_message_id": "smarter_message_id",
+              "smarter_source": "smarter_source",
               "tool_call_id": "tool_call_id",
               "tool_calls": [
                 {
@@ -1035,6 +1048,7 @@
           "name": "name",
           "role": "role",
           "smarter_message_id": "smarter_message_id",
+          "smarter_source": "smarter_source",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
             {
@@ -1125,6 +1139,7 @@
           "name": "name",
           "role": "role",
           "smarter_message_id": "smarter_message_id",
+          "smarter_source": "smarter_source",
           "tool_call_id": "tool_call_id",
           "tool_calls": [
             {

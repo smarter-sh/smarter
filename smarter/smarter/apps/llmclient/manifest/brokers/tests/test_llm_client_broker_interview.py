@@ -24,12 +24,13 @@ class TestLLMClientBrokerInterview(TestAccountMixin, TestLLMClientQueuedTasksMix
     def setUp(self):
         super().setUp()
         self.name = f"test_interview_{self.hash_suffix}"
-        self.addCleanup(LLMClient.objects.filter(name=self.name).delete)
         self.interview = interview_of("quiz.yaml")
         self.interview.name = f"quiz_{self.hash_suffix}"
         self.interview.user_profile = self.user_profile
         self.interview.save()
+        # cleanups run last in, first out: the LLMClient, which protects its Interview, goes first.
         self.addCleanup(Interview.objects.filter(pk=self.interview.pk).delete)
+        self.addCleanup(LLMClient.objects.filter(name=self.name).delete)
 
     def broker(self, interview: Optional[str]) -> tuple[SAMLLMClientBroker, HttpRequest]:
         """A broker of a manifest that names this Interview, and its request."""

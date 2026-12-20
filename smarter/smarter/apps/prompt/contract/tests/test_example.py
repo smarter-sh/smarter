@@ -39,6 +39,7 @@ class TestChatContractExample(SmarterTestBase):
             OpenAIMessageKeys.TOOL_CALL_ID,
             OpenAIMessageKeys.MESSAGE_NAME_KEY,
             OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY,
+            OpenAIMessageKeys.SMARTER_SOURCE_KEY,
         }
         self.assertEqual(set(message), expected)
         self.assertEqual(message[OpenAIMessageKeys.TOOL_CALLS_KEY][0]["type"], "function")
