@@ -227,7 +227,10 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
             tags=guardrail.tags_list,
             annotations=guardrail.annotations,
         )
-        spec = SAMGuardrailSpec(config=SAMGuardrailSpecConfig(**config_data))
+        spec = SAMGuardrailSpec(
+            sharing=guardrail.sharing,  # type: ignore[arg-type]
+            config=SAMGuardrailSpecConfig(**config_data),
+        )
         status = SAMGuardrailStatus(
             accountNumber=required(self.account.account_number, "account.account_number"),
             username=self.user_profile.user.username,

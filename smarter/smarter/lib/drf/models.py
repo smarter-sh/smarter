@@ -218,6 +218,10 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[d
         verbose_name = "API Key"
         verbose_name_plural = "API Keys"
 
+    #: An api key has no sharing: its account's administrators manage it, whoever owns it. None removes the
+    #: inherited field.
+    sharing = None  # type: ignore[assignment]
+
     key_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     last_used_at = models.DateTimeField(blank=True, null=True)
     is_active = models.BooleanField(default=True)

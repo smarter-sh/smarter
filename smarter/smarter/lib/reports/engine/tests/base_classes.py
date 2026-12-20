@@ -131,6 +131,7 @@ class ResourceReportsTestBase(
         cls.staff_user.save()
         cls.other_user, cls.other_account, cls.other_user_profile = mortal_user_factory()
         cls.secret = Secret.objects.create(
+            sharing="shared",
             user_profile=cls.user_profile,
             name=f"test_reports_{suffix}",
             description="A fake provider's API key, for unit testing.",
@@ -139,16 +140,23 @@ class ResourceReportsTestBase(
         cls.provider = cls.create_provider(f"test_reports_{suffix}")
         cls.judge_provider = cls.create_provider(f"test_reports_judge_{suffix}")
         cls.custom_domain = CustomDomain.objects.create(
-            user_profile=cls.user_profile, name=f"test_reports_{suffix}", domain_name=f"reports-{suffix}.example.org"
+            sharing="shared",
+            user_profile=cls.user_profile,
+            name=f"test_reports_{suffix}",
+            domain_name=f"reports-{suffix}.example.org",
         )
         cls.llmclient = LLMClient.objects.create(
+            sharing="shared",
             name=f"test_reports_{suffix}",
             user_profile=cls.user_profile,
             provider=cls.provider.name,
             custom_domain=cls.custom_domain,
         )
         cls.guardrail = Guardrail.objects.create(
-            name=f"test_reports_{suffix}", user_profile=cls.user_profile, **copy.deepcopy(GUARDRAIL_DEFAULTS)
+            sharing="shared",
+            name=f"test_reports_{suffix}",
+            user_profile=cls.user_profile,
+            **copy.deepcopy(GUARDRAIL_DEFAULTS),
         )
         cls.api_key, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
             user=cls.staff_user,
@@ -157,17 +165,27 @@ class ResourceReportsTestBase(
             description="A Smarter API key, for unit testing.",
         )
         cls.plugin = PluginMeta.objects.create(
-            name=f"test_reports_{suffix}", plugin_class="static", version="1.0.0", user_profile=cls.user_profile
+            sharing="shared",
+            name=f"test_reports_{suffix}",
+            plugin_class="static",
+            version="1.0.0",
+            user_profile=cls.user_profile,
         )
         cls.mcpclient = MCPClient.objects.create(
-            name=f"test_reports_{suffix}", user_profile=cls.user_profile, endpoint_url="https://mcp.example.com/mcp"
+            sharing="shared",
+            name=f"test_reports_{suffix}",
+            user_profile=cls.user_profile,
+            endpoint_url="https://mcp.example.com/mcp",
         )
         cls.extension = Extension.objects.create(slug=f"rpt-{suffix}"[:32], display_name="Test Reports")
         cls.vectorstore = VectorstoreMeta.objects.create(
-            name=f"test_reports_{suffix}", user_profile=cls.user_profile, embeddings_provider=cls.provider
+            sharing="shared",
+            name=f"test_reports_{suffix}",
+            user_profile=cls.user_profile,
+            embeddings_provider=cls.provider,
         )
         cls.vectorsearch = Vectorsearch.objects.create(
-            name=f"test_reports_{suffix}", user_profile=cls.user_profile, vectorstore=cls.vectorstore
+            sharing="shared", name=f"test_reports_{suffix}", user_profile=cls.user_profile, vectorstore=cls.vectorstore
         )
         cls.prompts = []
 
@@ -202,6 +220,7 @@ class ResourceReportsTestBase(
     def create_provider(cls, name: str) -> Provider:
         """A fake OpenAI-compatible Provider, deleted after the class."""
         retval = Provider.objects.create(
+            sharing="shared",
             name=name,
             user_profile=cls.user_profile,
             description="A fake OpenAI-compatible provider, for unit testing.",

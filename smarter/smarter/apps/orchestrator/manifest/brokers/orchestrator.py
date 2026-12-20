@@ -291,12 +291,11 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
                 raise SAMOrchestratorBrokerError(
                     f"LLMClient '{name}' not found for account {self.account}", thing=self.kind
                 ) from e
-        llmclient = LLMClient.objects.filter(user_profile__account__account_number=account_number, name=name).first()
-        readable = False
-        if llmclient is not None and self.user is not None:
-            readable_llmclients = LLMClient.objects.filter(pk=llmclient.pk).with_read_permission_for(self.user)  # type: ignore[attr-defined]
-            readable = readable_llmclients.exists()
-        if not readable:
+        llmclient = None
+        if self.user is not None:
+            named = LLMClient.objects.filter(user_profile__account__account_number=account_number, name=name)
+            llmclient = named.with_read_permission_for(self.user).first()  # type: ignore[attr-defined]
+        if llmclient is None:
             # the same message whether it is missing or not readable: a name in another account is not disclosed.
             raise SAMOrchestratorBrokerError(
                 f"LLMClient '{name}' not found in account {account_number}, or you may not read it", thing=self.kind
@@ -435,7 +434,10 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
             annotations=self.orchestrator.annotations,
         )
         spec_config = SAMOrchestratorSpecConfig(**orchestrator_dict)
-        spec = SAMOrchestratorSpec(config=spec_config)
+        spec = SAMOrchestratorSpec(
+            sharing=self.orchestrator.sharing,  # type: ignore[arg-type]
+            config=spec_config,
+        )
         status = SAMOrchestratorStatus(
             accountNumber=required(self.account.account_number, "account.account_number"),
             username=self.user_profile.user.username,
@@ -641,9 +643,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         else:
             orchestrators = Orchestrator.objects.filter(user_profile__account=self.account)
         orchestrators = self.filter_by_annotation_selector(orchestrators, kwargs)
-        orchestrators = orchestrators.with_ownership_permission_for(self.user_profile.user).order_by("name")[
-            :MAX_RESULTS
-        ]
+        orchestrators = orchestrators.with_read_permission_for(self.user_profile.user).order_by("name")[:MAX_RESULTS]
         logger.debug(
             "found %s Orchestrators for account %s",
             orchestrators.count(),
@@ -789,6 +789,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+        self._orchestrator = self.readable_by_name(Orchestrator, self.orchestrator)  # type: ignore[assignment]
         if self.orchestrator:
             try:
                 data = self.django_orm_to_manifest_dict()

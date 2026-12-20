@@ -29,6 +29,7 @@ from smarter.apps.llmtool.models import (
 )
 from smarter.apps.llmtool.plugin.api import ApiPlugin, SmarterApiPluginError
 from smarter.apps.llmtool.plugin.base import PluginBase, SmarterPluginError
+from smarter.apps.llmtool.plugin.base.lifecycle import name_of_copy
 from smarter.apps.llmtool.plugin.sql import SmarterSqlPluginError, SqlPlugin
 from smarter.apps.llmtool.serializers import (
     PluginMetaSerializer,
@@ -644,8 +645,10 @@ class TestPluginBase(PluginTestBase):
 
         input_text = "Who is the system administrator?"
         with (
-            mock.patch("smarter.apps.llmtool.plugin.base.does_refer_to", side_effect=refers_by_synonym_only) as refer,
-            mock.patch("smarter.apps.llmtool.plugin.base.waffle.switch_is_active", return_value=False),
+            mock.patch(
+                "smarter.apps.llmtool.plugin.base.selection.does_refer_to", side_effect=refers_by_synonym_only
+            ) as refer,
+            mock.patch("smarter.apps.llmtool.plugin.base.selection.waffle.switch_is_active", return_value=False),
         ):
             self.assertFalse(self.load_sql_plugin().selected(user=self.admin_user, input_text=input_text))
         self.assertTrue(all(call.kwargs["use_thesaurus"] is False for call in refer.call_args_list))
@@ -658,8 +661,8 @@ class TestPluginBase(PluginTestBase):
             return bool(use_thesaurus)
 
         with (
-            mock.patch("smarter.apps.llmtool.plugin.base.does_refer_to", side_effect=refers_by_synonym_only),
-            mock.patch("smarter.apps.llmtool.plugin.base.waffle.switch_is_active", return_value=True),
+            mock.patch("smarter.apps.llmtool.plugin.base.selection.does_refer_to", side_effect=refers_by_synonym_only),
+            mock.patch("smarter.apps.llmtool.plugin.base.selection.waffle.switch_is_active", return_value=True),
             capture_signal(plugin_selected) as selected,
         ):
             self.assertTrue(
@@ -1066,6 +1069,24 @@ class TestPluginBase(PluginTestBase):
         clone = PluginMeta.objects.get(id=plugin.clone(new_name="sql_clone_tags_copy"))
         original_tags = {tag.name for tag in plugin.plugin_meta.tags.all()}  # type: ignore[union-attr]
         self.assertSetEqual({tag.name for tag in clone.tags.all()}, original_tags)
+
+    def test_base_clone_of_a_shared_plugin_is_private(self):
+        """Test that a clone is private, and that the shared original stays shared."""
+        plugin = self.new_sql_plugin("sql_clone_shared")
+        self.addCleanup(self.delete_plugin_by_name, "sql_clone_shared_copy")
+        plugin_meta = plugin.plugin_meta
+        assert plugin_meta is not None
+        plugin_meta.sharing = "shared"
+        plugin_meta.save()
+        clone = PluginMeta.objects.get(id=plugin.clone(new_name="sql_clone_shared_copy"))
+        self.assertEqual(clone.sharing, "private")
+        self.assertEqual(PluginMeta.objects.get(id=plugin_meta.id).sharing, "shared")
+
+    def test_base_name_of_copy(self):
+        """Test that the copies of a plugin, and the copies of its copies, are numbered."""
+        self.assertEqual(name_of_copy("weather"), "weather (copy)")
+        self.assertEqual(name_of_copy("weather (copy)"), "weather (copy2)")
+        self.assertEqual(name_of_copy("weather (copy9)"), "weather (copy10)")
 
     def test_base_clone_leaves_original_intact(self):
         """Test that cloning a plugin does not modify the original."""

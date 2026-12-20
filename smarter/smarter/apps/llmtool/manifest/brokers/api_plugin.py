@@ -404,6 +404,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         self._api_plugin_spec = SAMApiPluginSpec(
+            sharing=self.plugin_meta.sharing,  # type: ignore[arg-type]
             selector=selector,
             prompt=prompt,
             connection=(

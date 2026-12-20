@@ -8,14 +8,18 @@ validation, Secret creation errors, and the hooks that subclasses must
 implement, through SAMGuardrailBroker.
 """
 
+import copy
 import os
 from typing import Callable, Optional
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.db import IntegrityError
 
+from smarter.apps.account.caching import get_cached_admin_user_for_account
+from smarter.apps.account.models import UserProfile
 from smarter.apps.guardrail.manifest.brokers.guardrail import SAMGuardrailBroker
 from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
@@ -106,6 +110,29 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
             patch("smarter.lib.manifest.broker.abstract_broker_class.serializers.serialize", return_value="[]"),
         ):
             self.assertIs(broker.orm_instance, found)
+
+    def test_orm_instance_leaves_out_the_account_admins_private_resource(self):
+        """A user's broker finds the account admin's resource of its name only when it is shared."""
+        admin = get_cached_admin_user_for_account(account=self.account)
+        admin_profile = UserProfile.objects.get(user=admin, account=self.account)
+        guardrail = Guardrail.objects.create(
+            name=f"test_guardrail_{self.hash_suffix}", user_profile=admin_profile, **copy.deepcopy(GUARDRAIL_DEFAULTS)
+        )
+        self.addCleanup(Guardrail.objects.filter(pk=guardrail.pk).delete)
+        self.assertEqual(guardrail.sharing, "private")
+        for sharing, expected in (("private", None), ("shared", guardrail)):
+            guardrail.sharing = sharing
+            guardrail.save()
+            broker = self.fresh_broker()
+            with (
+                self.subTest(sharing=sharing),
+                patch.multiple(
+                    SAMGuardrailBroker,
+                    user=PropertyMock(return_value=self.non_admin_user),
+                    user_profile=PropertyMock(return_value=self.non_admin_user_profile),
+                ),
+            ):
+                self.assertEqual(broker.get_owned_object(Guardrail, "test"), expected)
 
     def test_orm_instance_without_user_profile(self):
         broker = self.fresh_broker()

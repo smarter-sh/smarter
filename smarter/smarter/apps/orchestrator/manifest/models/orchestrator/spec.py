@@ -22,7 +22,7 @@ from smarter.apps.orchestrator.manifest.models.orchestrator.const import (
     MAX_UTTERANCE_LENGTH,
     MAX_UTTERANCES,
 )
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase
 from smarter.lib.typing import SmarterDictType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
@@ -216,7 +216,7 @@ class SAMOrchestratorSpecConfig(BaseModel):
         return self
 
 
-class SAMOrchestratorSpec(AbstractSAMSpecBase):
+class SAMOrchestratorSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Orchestrator Manifest Orchestrator.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

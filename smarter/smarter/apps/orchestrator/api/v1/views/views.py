@@ -23,6 +23,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from smarter.apps.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.account.shortcuts import get_visible_or_404
 from smarter.apps.orchestrator.contract.models import (
     OrchestratorApiOrchestrator,
     OrchestratorApiRun,
@@ -116,7 +117,7 @@ class OrchestratorView(ViewBase):
             self.orchestrator_id = kwargs.get("orchestrator_id")
 
         if self.orchestrator_id:
-            self.orchestrator = get_object_or_404(Orchestrator, pk=self.orchestrator_id)
+            self.orchestrator = get_visible_or_404(Orchestrator, request.user, pk=self.orchestrator_id)
             if self.orchestrator.user_profile and self._user_profile != self.orchestrator.user_profile:
                 self._user_profile = self.orchestrator.user_profile
                 self._account = self.orchestrator.user_profile.account

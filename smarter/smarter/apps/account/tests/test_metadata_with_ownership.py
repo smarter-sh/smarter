@@ -27,7 +27,9 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         self.shared = self.secret(self.user_profile, f"{self.name}_shared")
 
     def secret(self, user_profile: UserProfile, name: str) -> Secret:
-        secret = Secret.objects.create(user_profile=user_profile, name=name, encrypted_value=Secret.encrypt("v"))
+        secret = Secret.objects.create(
+            user_profile=user_profile, name=name, encrypted_value=Secret.encrypt("v"), sharing="shared"
+        )
         self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
         return secret
 

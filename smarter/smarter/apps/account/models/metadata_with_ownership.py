@@ -53,6 +53,7 @@ from django.db.models.query import Prefetch
 
 # our stuff
 from smarter.apps.account.models.budget import charge_authorization
+from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.models import MetaDataModel
@@ -294,11 +295,12 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
             qs = qs | _get_for_user_profile(user_profile)
 
         qs_distinct = qs.distinct()
+        restricted = self.model.restrict_manageable(qs_distinct, user)
         logger.debug(
             "final queryset for user: %s",
             user,
         )
-        return qs_distinct
+        return restricted
 
 
 class MetaDataWithOwnershipModelManager(SmarterBaseModelManager[_MT]):
@@ -492,26 +494,112 @@ class MetaDataWithOwnershipModel(MetaDataModel):
 
     objects: MetaDataWithOwnershipModelManager = MetaDataWithOwnershipModelManager()
 
+    class SharingChoices(models.TextChoices):
+        """
+        Who may see a resource.
+
+        The values are those of :data:`~smarter.lib.manifest.enum.SAMSharing`.
+        """
+
+        PRIVATE = "private", "Private"
+        SHARED = "shared", "Shared"
+
     user_profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE)
+
+    #: Who may see the resource: its owner only, or also the members of the owner's account, and of the
+    #: accounts that it shares its resources with. It is empty only until a new resource is saved, which
+    #: sets :meth:`default_sharing`. A model whose rows can't be shared, e.g. Prompt, sets it to None,
+    #: which removes the field.
+    #: Example: "shared"
+    sharing = models.CharField(max_length=16, choices=SharingChoices, default="", blank=True)
+
+    @classmethod
+    def default_sharing(cls, user_profile: UserProfile) -> str:
+        """
+        Return the sharing of a new resource that doesn't say which it has.
+
+        :param user_profile: The new resource's owner.
+        :returns: ``shared`` in the Smarter account, whose resources are for every account, and
+            ``private`` in any other.
+        """
+        if user_profile.account.account_number == SMARTER_ACCOUNT_NUMBER:
+            return cls.SharingChoices.SHARED
+        return cls.SharingChoices.PRIVATE
+
+    @classmethod
+    def exclude_private(
+        cls, queryset: "SmarterQuerySetWithPermissions[Any]", user: User
+    ) -> "SmarterQuerySetWithPermissions[Any]":
+        """
+        Leave out other users' private resources, unless the user is a superuser.
+
+        :param queryset: The resources, of this model.
+        :param user: The user.
+        :returns: The user's own resources, and the shared ones. All of them for a superuser, and for a
+            model that can't be shared, i.e. one that sets ``sharing`` to None.
+        """
+        if cls.sharing is None:
+            return queryset
+        if user.is_superuser:
+            return queryset
+        is_shared = models.Q(sharing=cls.SharingChoices.SHARED)
+        is_own = models.Q(user_profile__user=user)
+        return queryset.filter(is_shared | is_own)
 
     @classmethod
     def restrict_readable(
         cls, queryset: "SmarterQuerySetWithPermissions[Any]", user: User
     ) -> "SmarterQuerySetWithPermissions[Any]":
         """
-        Hide rows that a user may not read, although their owner would let them.
+        Hide other users' private rows from a user.
 
         :meth:`SmarterQuerySetWithPermissions.with_read_permission_for` calls it last, after it has
-        found the rows of the user's own account and of the Smarter account. Most kinds hide
-        nothing, and return the queryset as it is. A kind with rows for some users only overrides
-        it, e.g. :meth:`smarter.apps.llmclient.models.LLMClient.restrict_readable`, which hides an
-        LLMClient that only the platform's staff may use.
+        found the rows of the user's own account and of the Smarter account. A lookup that finds rows
+        by their account, rather than by a user's permissions, calls it itself. A kind with more rules
+        overrides it, e.g. :meth:`smarter.apps.llmclient.models.LLMClient.restrict_readable`, which
+        also hides an LLMClient that only the platform's staff may use.
 
         :param queryset: The rows that the user's account and the Smarter account let them read.
         :param user: The user.
         :returns: The rows that the user may read.
         """
-        return queryset
+        return cls.exclude_private(queryset, user)
+
+    @classmethod
+    def restrict_manageable(
+        cls, queryset: "SmarterQuerySetWithPermissions[Any]", user: User
+    ) -> "SmarterQuerySetWithPermissions[Any]":
+        """
+        Hide the private rows of an account's members from the account's administrators.
+
+        :meth:`SmarterQuerySetWithPermissions.with_ownership_permission_for` calls it last.
+
+        :param queryset: The rows that the user owns, or administers.
+        :param user: The user.
+        :returns: The rows that the user may manage.
+        """
+        return cls.exclude_private(queryset, user)
+
+    def is_visible_to(self, user: Optional[object]) -> bool:
+        """
+        Return whether a resource that was found by its owner or account may be shown to a user.
+
+        It applies :meth:`restrict_readable` to one resource. The caller has already checked that the
+        user's account may read it.
+
+        **Side effects:** a database query, unless the resource is the user's own.
+
+        :param user: The user, or an anonymous user.
+        :returns: False for another user's private resource, unless the user is a superuser.
+        """
+        if not isinstance(user, User):
+            # sharing is None for a model that can't be shared, e.g. a chat session.
+            return self.sharing in (None, self.SharingChoices.SHARED)
+        if self.user_profile.user_id == user.pk:  # type: ignore[attr-defined]
+            return True
+        rows = type(self).objects.filter(pk=self.pk)
+        visible = type(self).restrict_readable(rows, user)
+        return visible.exists()
 
     def authorize(self) -> None:
         """
@@ -927,6 +1015,8 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         :param kwargs: Keyword arguments for the save method.
         """
         is_new = self.pk is None
+        if is_new and self.sharing == "":
+            self.sharing = self.default_sharing(self.user_profile)
         super().save(*args, **kwargs)
         if not is_new and type(self).__bases__[0] == MetaDataWithOwnershipModel:
             self.__class__.get_cached_object(pk=self.pk, class_name=self.__class__.__name__, invalidate=True)
@@ -963,6 +1053,9 @@ class MetaDataWithOwnershipModel(MetaDataModel):
         """
         Create a clone of this instance with a new name, version, and/or user profile.
 
+        The clone has the sharing of a new resource of its owner, whether or not this one is shared. See
+        :meth:`default_sharing`.
+
         :param new_name: The name for the cloned instance. If not provided, the original name will be suffixed with " (clone)".
         :param new_version: The version for the cloned instance. If not provided, the original version will be used.
         :param user_profile: The user profile for the cloned instance. If not provided, the original user profile will be used.
@@ -998,7 +1091,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
                 field.name: getattr(self, field.name)
                 for field in self._meta.fields
                 if field.name not in clone_kwargs
-                and field.name not in ("id", "pk", "created_at", "updated_at")
+                and field.name not in ("id", "pk", "created_at", "updated_at", "sharing")
                 and not field.auto_created
             }
         )

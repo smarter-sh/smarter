@@ -16,6 +16,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from smarter.apps.account.shortcuts import get_visible_or_404
 from smarter.apps.vectorsearch.contract.models import VectorsearchApiVectorsearch
 from smarter.apps.vectorsearch.models import (
     Vectorsearch,
@@ -101,7 +102,7 @@ class VectorsearchView(ViewBase):
             self.vectorsearch_id = kwargs.get("vectorsearch_id")
 
         if self.vectorsearch_id:
-            self.vectorsearch = get_object_or_404(Vectorsearch, pk=self.vectorsearch_id)
+            self.vectorsearch = get_visible_or_404(Vectorsearch, request.user, pk=self.vectorsearch_id)
             if self.vectorsearch.user_profile and self._user_profile != self.vectorsearch.user_profile:
                 self._user_profile = self.vectorsearch.user_profile
                 self._account = self.vectorsearch.user_profile.account

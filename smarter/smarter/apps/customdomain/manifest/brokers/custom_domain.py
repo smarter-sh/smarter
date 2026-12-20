@@ -159,7 +159,10 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
             tags=custom_domain.tags_list,
             annotations=custom_domain.annotations,
         )
-        spec = SAMCustomDomainSpec(config=SAMCustomDomainSpecConfig(domainName=custom_domain.domain_name))
+        spec = SAMCustomDomainSpec(
+            sharing=custom_domain.sharing,  # type: ignore[arg-type]
+            config=SAMCustomDomainSpecConfig(domainName=custom_domain.domain_name),
+        )
         dns_records = [
             f"{record.record_name} {record.record_ttl} {record.record_type} {record.record_value}"
             for record in CustomDomainDNS.objects.filter(custom_domain=custom_domain).order_by("record_name")

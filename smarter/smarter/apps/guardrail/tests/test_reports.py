@@ -251,7 +251,9 @@ class TestGuardrailReports(GuardrailEventsTestBase):
 
     def test_detail_of_a_deleted_source(self):
         """A superuser's sources have a row for the events of a deleted LLMClient."""
-        llmclient = LLMClient.objects.create(name="test_reports_source", user_profile=self.member_profile)
+        llmclient = LLMClient.objects.create(
+            sharing="shared", name="test_reports_source", user_profile=self.member_profile
+        )
         event = self.trigger(self.shared_guardrail, llmclient=llmclient)
         llmclient.delete()
         report = self.detail(self.admin_user, self.shared_guardrail)

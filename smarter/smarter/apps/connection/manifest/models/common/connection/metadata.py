@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Connection.metadata"""
+"""Smarter API Manifest - Connection.metadata."""
 
 from smarter.lib.manifest.models import AbstractSAMMetadataBase
 

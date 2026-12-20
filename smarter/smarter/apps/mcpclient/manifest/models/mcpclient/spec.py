@@ -51,7 +51,10 @@ from smarter.apps.mcpclient.manifest.enum import (
     SAMMCPClientTransport,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 from .const import (
     DEFAULT_API_KEY_HEADER,
@@ -382,7 +385,7 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         return self
 
 
-class SAMMCPClientSpec(AbstractSAMSpecBase):
+class SAMMCPClientSpec(AbstractSAMOwnedSpecBase):
     """Smarter API MCPClient Manifest MCPClient.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

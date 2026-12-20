@@ -406,6 +406,26 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         return super().get_cached_objects(invalidate=invalidate, user_profile=user_profile, taggit=taggit, **kwargs)  # type: ignore[return-value]
 
     @classmethod
+    def find_in_account(cls, user_profile: UserProfile, name: str) -> Optional["PluginMeta"]:
+        """
+        Return the plugin that a user means by its name, among those of their own account.
+
+        It is the user's own plugin, or else one that a colleague shares. Several users of an account may
+        each own a plugin of the same name, and a colleague's private one is not found.
+
+        :param user_profile: The user.
+        :param name: The plugin's name.
+        :returns: The plugin, or None.
+        """
+        named = cls.objects.filter(name=name, user_profile__account_id=user_profile.account_id)  # type: ignore[attr-defined]
+        own = named.filter(user_profile=user_profile).first()
+        if own is not None:
+            return own
+        visible = cls.restrict_readable(named, user_profile.user)
+        colleagues: Optional[PluginMeta] = visible.order_by("pk").first()
+        return colleagues
+
+    @classmethod
     def get_cached_plugins_for_user_profile_id(
         cls, invalidate: Optional[bool] = False, user_profile_id: Optional[int] = None
     ) -> list["PluginMeta"]:
@@ -507,6 +527,8 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
                     """
 
                     combined_plugins = user_plugins | admin_plugins | smarter_plugins
+                    # the account admin's private plugins are theirs alone.
+                    combined_plugins = PluginMeta.restrict_readable(combined_plugins, user_profile.user)  # type: ignore[arg-type]
                     combined_plugins = (
                         combined_plugins.distinct()
                         .select_related("user_profile", "user_profile__account", "user_profile__user")

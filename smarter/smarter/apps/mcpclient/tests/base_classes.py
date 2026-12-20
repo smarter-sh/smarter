@@ -265,6 +265,7 @@ class MCPClientTestBase(TestAccountMixin, TestMCPClientQueuedTasksMixin):
             "description": "An MCPClient for unit testing.",
             "version": "1.0.0",
             "user_profile": user_profile or cls.user_profile,
+            "sharing": "shared",
             "transport": config["transport"],
             "endpoint_url": config["endpointUrl"],
             "headers": config["headers"],

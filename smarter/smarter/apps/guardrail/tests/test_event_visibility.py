@@ -58,6 +58,17 @@ class TestEventVisibility(GuardrailEventsTestBase):
         self.assertFalse(self.sees(AnonymousUser(), event))
         self.assertFalse(self.sees(None, event))
 
+    def test_events_of_a_private_llmclient(self):
+        """Its owner, a superuser and their account's administrator see them, and not a colleague."""
+        llmclient = LLMClient.objects.create(name="test_events_private", user_profile=self.member_profile)
+        self.addCleanup(llmclient.delete)
+        event = self.trigger(self.shared_guardrail, llmclient=llmclient)
+        for user in (self.member_user, self.dept_admin_user, self.admin_user):
+            self.assertTrue(self.sees(user, event), user)
+        self.assertFalse(self.sees(self.peer_user, event))
+        manageable = LLMClient.objects.filter(pk=llmclient.pk).with_ownership_permission_for(self.dept_admin_user)  # type: ignore[attr-defined]
+        self.assertFalse(manageable.exists())
+
     def test_events_of_a_proxy(self):
         """The Proxy's owner sees them, and so does the administrator of the account that sent the request."""
         event = self.trigger(self.shared_guardrail, proxy=self.proxy, account=self.dept_account)

@@ -33,7 +33,10 @@ from typing import ClassVar, Optional
 
 from pydantic import ConfigDict, Field
 
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 from .const import (
     DEFAULT_CURRENCY,
@@ -136,7 +139,7 @@ class SAMLLMHostComputeCost(LLMHostComputeBaseModel):
     currency: str = Field(default=DEFAULT_CURRENCY, description=f"{class_identifier}.currency[str]: e.g. USD.")
 
 
-class SAMLLMHostComputeSpec(LLMHostComputeBaseModel):
+class SAMLLMHostComputeSpec(LLMHostComputeBaseModel, AbstractSAMOwnedSpecBase):
     """Smarter API LLMHostCompute Manifest LLMHostCompute.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

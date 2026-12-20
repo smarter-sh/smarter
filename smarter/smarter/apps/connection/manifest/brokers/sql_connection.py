@@ -333,6 +333,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                     command=SmarterJournalCliCommands.APPLY,
                 )
             spec = SAMSqlConnectionSpec(
+                sharing=self.connection.sharing,  # type: ignore[arg-type]
                 connection=PydanticSqlConnection(
                     dbEngine=self.connection.db_engine,
                     hostname=self.connection.hostname,
@@ -355,7 +356,7 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
                     poolSize=self.connection.pool_size,
                     maxOverflow=self.connection.max_overflow,
                     authenticationMethod=self.connection.authentication_method,
-                )
+                ),
             )
 
             self._manifest = SAMSqlConnection(

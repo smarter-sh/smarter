@@ -62,6 +62,7 @@ class CustomDomainListSerializer(MetaDataWithOwnershipModelSerializer):
             "description",
             "version",
             "annotations",
+            "sharing",
             "tags",
             "domain_name",
             "aws_hosted_zone_id",

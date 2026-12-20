@@ -50,7 +50,9 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
     # -------------------------------------------------------------------------
     def new_llmclient(self, user_profile, role: str) -> LLMClient:
         """An LLMClient of the profile, deleted after the test."""
-        llmclient = LLMClient.objects.create(name=f"test_harness_{role}_{self.hash_suffix}", user_profile=user_profile)
+        llmclient = LLMClient.objects.create(
+            sharing="shared", name=f"test_harness_{role}_{self.hash_suffix}", user_profile=user_profile
+        )
         self.addCleanup(llmclient.delete)
         return llmclient
 

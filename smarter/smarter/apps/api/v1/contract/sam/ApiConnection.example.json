@@ -26,6 +26,7 @@
       "proxyProtocol": "http",
       "proxyUsername": "proxyuser",
       "timeout": 30
-    }
+    },
+    "sharing": null
   }
 }

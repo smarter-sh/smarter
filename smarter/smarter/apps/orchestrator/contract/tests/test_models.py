@@ -43,10 +43,13 @@ class TestOrchestratorContract(OpenApiResponseMixin, TestAccountMixin):
     def setUpClass(cls):
         super().setUpClass()
         cls.llmclient = LLMClient.objects.create(
-            name=f"test_orchestrator_contract_{cls.hash_suffix}", user_profile=cls.user_profile, deployed=False
+            sharing="shared",
+            name=f"test_orchestrator_contract_{cls.hash_suffix}",
+            user_profile=cls.user_profile,
+            deployed=False,
         )
         cls.orchestrator = Orchestrator.objects.create(
-            name=f"test_orchestrator_contract_{cls.hash_suffix}", user_profile=cls.user_profile
+            sharing="shared", name=f"test_orchestrator_contract_{cls.hash_suffix}", user_profile=cls.user_profile
         )
         cls.orchestrator.llmclients.add(cls.llmclient)
         cls.orchestrator.tags.add("research")
@@ -108,10 +111,10 @@ class TestOrchestrationRunContract(OpenApiResponseMixin, TestAccountMixin, TestO
     def setUpClass(cls):
         super().setUpClass()
         cls.llmclient = LLMClient.objects.create(
-            name=f"test_run_contract_{cls.hash_suffix}", user_profile=cls.user_profile, deployed=False
+            sharing="shared", name=f"test_run_contract_{cls.hash_suffix}", user_profile=cls.user_profile, deployed=False
         )
         cls.orchestrator = Orchestrator.objects.create(
-            name=f"test_run_contract_{cls.hash_suffix}", user_profile=cls.user_profile
+            sharing="shared", name=f"test_run_contract_{cls.hash_suffix}", user_profile=cls.user_profile
         )
         OrchestratorHarness.objects.create(orchestrator=cls.orchestrator, llmclient=cls.llmclient)
 
@@ -213,7 +216,10 @@ class TestOrchestrationRunContract(OpenApiResponseMixin, TestAccountMixin, TestO
         _, department, department_profile = mortal_user_factory()
         self.addCleanup(department.delete)
         hidden = LLMClient.objects.create(
-            name=f"test_run_hidden_{self.hash_suffix}", user_profile=department_profile, deployed=False
+            sharing="shared",
+            name=f"test_run_hidden_{self.hash_suffix}",
+            user_profile=department_profile,
+            deployed=False,
         )
         self.addCleanup(hidden.delete)
         harness = OrchestratorHarness.objects.create(

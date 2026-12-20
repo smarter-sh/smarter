@@ -558,6 +558,7 @@ class SAMImageSearchPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         self._plugin_image_search_spec = SAMImageSearchPluginSpec(
+            sharing=self.plugin_meta.sharing,  # type: ignore[arg-type]
             prompt=prompt,
             selector=selector,
             imageSearchData=data,

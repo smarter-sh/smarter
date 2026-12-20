@@ -10,7 +10,10 @@ from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase, SmarterBasePydanticModel
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    SmarterBasePydanticModel,
+)
 
 from .enum import AuthMethods
 
@@ -178,7 +181,7 @@ class ApiConnection(SmarterBasePydanticModel):
         return v
 
 
-class SAMApiConnectionSpec(AbstractSAMSpecBase):
+class SAMApiConnectionSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Api Connection Manifest ApiConnection.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

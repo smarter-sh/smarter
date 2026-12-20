@@ -11,7 +11,10 @@ from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase, SmarterBasePydanticModel
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    SmarterBasePydanticModel,
+)
 
 from .const import MANIFEST_KIND
 
@@ -233,7 +236,7 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
         raise SAMValidationError(f"Invalid privacy policy URL: {v}. Must be a valid URL.")
 
 
-class SAMProviderSpec(AbstractSAMSpecBase):
+class SAMProviderSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Api Connection Manifest ApiConnection.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

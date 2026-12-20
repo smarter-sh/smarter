@@ -49,7 +49,10 @@ from smarter.apps.proxy.const import (
 )
 from smarter.apps.proxy.manifest.models.proxy.const import MANIFEST_KIND
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -153,7 +156,7 @@ class SAMProxySpecAuth(ProxyBaseModel):
         return v
 
 
-class SAMProxySpec(ProxyBaseModel):
+class SAMProxySpec(ProxyBaseModel, AbstractSAMOwnedSpecBase):
     """Smarter API Proxy Manifest Proxy.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

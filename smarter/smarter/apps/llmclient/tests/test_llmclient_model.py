@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 from django.urls import get_urlconf, set_urlconf
 
+from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.factories import (
     factory_account_teardown,
@@ -283,6 +284,7 @@ class TestLLMClientStaffOnly(TestAccountMixin):
         return LLMClient.objects.with_read_permission_for(user).filter(pk=self.llmclient.pk).exists()
 
     def test_an_llmclient_that_is_not_staff_only(self):
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(sharing=LLMClient.SharingChoices.SHARED)
         self.assertFalse(self.llmclient.staff_only)
         self.assertTrue(self.readable_by(self.admin_user))
         self.assertTrue(self.readable_by(self.non_admin_user))
@@ -297,3 +299,79 @@ class TestLLMClientStaffOnly(TestAccountMixin):
         self.addCleanup(profile.delete)
         self.assertTrue(self.readable_by(self.admin_user))
         self.assertFalse(self.readable_by(self.non_admin_user))
+
+
+class TestLLMClientSharing(TestLLMClientQueuedTasksMixin, TestAccountMixin):
+    """Test who may see, and manage, a private LLMClient and a shared one."""
+
+    def setUp(self):
+        super().setUp()
+        self.owner, _, owner_profile = mortal_user_factory(account=self.account)
+        self.addCleanup(self.owner.delete)
+        self.account_admin, _, admin_profile = mortal_user_factory(account=self.account)
+        self.addCleanup(self.account_admin.delete)
+        admin_profile.is_account_admin = True
+        admin_profile.save()
+        self.llmclient = LLMClient.objects.create(
+            name=f"test_llmclient_sharing_{self.hash_suffix}", user_profile=owner_profile
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=self.llmclient.pk).delete)
+
+    def share(self) -> None:
+        self.llmclient.sharing = LLMClient.SharingChoices.SHARED
+        self.llmclient.save()
+
+    def readable_by(self, user) -> bool:
+        return LLMClient.objects.with_read_permission_for(user).filter(pk=self.llmclient.pk).exists()
+
+    def manageable_by(self, user) -> bool:
+        return LLMClient.objects.with_ownership_permission_for(user).filter(pk=self.llmclient.pk).exists()
+
+    def test_a_new_llmclient_is_private(self):
+        self.assertEqual(self.llmclient.sharing, LLMClient.SharingChoices.PRIVATE)
+
+    def test_private(self):
+        """Only the owner and the platform's superusers see it: not a colleague, nor an account admin."""
+        self.assertTrue(self.admin_user.is_superuser)
+        cases = {self.owner: True, self.admin_user: True, self.non_admin_user: False, self.account_admin: False}
+        for user, expected in cases.items():
+            with self.subTest(user=user):
+                self.assertEqual(self.readable_by(user), expected)
+                self.assertEqual(self.manageable_by(user), expected)
+
+    def test_shared(self):
+        """The account's members see it, and its admins manage it."""
+        self.share()
+        cases = {self.owner: True, self.admin_user: True, self.non_admin_user: False, self.account_admin: True}
+        for user, manageable in cases.items():
+            with self.subTest(user=user):
+                self.assertTrue(self.readable_by(user))
+                self.assertEqual(self.manageable_by(user), manageable)
+
+    def test_is_hidden_from(self):
+        """An undeployed private LLMClient is hidden from whoever may not read it.
+
+        A deployed or shared one isn't.
+        """
+        cases = {self.owner: False, self.admin_user: False, self.non_admin_user: True, None: True}
+        for user, expected in cases.items():
+            with self.subTest(user=user):
+                self.assertEqual(self.llmclient.is_hidden_from(user), expected)
+        self.llmclient.deployed = True
+        self.assertFalse(self.llmclient.is_hidden_from(self.non_admin_user))
+        self.llmclient.deployed = False
+        self.llmclient.sharing = LLMClient.SharingChoices.SHARED
+        self.assertFalse(self.llmclient.is_hidden_from(self.non_admin_user))
+
+    def test_a_clone_of_a_shared_llmclient_is_private(self):
+        self.share()
+        clone = self.llmclient.clone(new_name=f"clone_{self.hash_suffix}", user_profile=self.non_admin_user_profile)
+        self.addCleanup(LLMClient.objects.filter(pk=clone.pk).delete)
+        clone.refresh_from_db()
+        self.assertEqual(clone.sharing, LLMClient.SharingChoices.PRIVATE)
+
+    def test_default_sharing(self):
+        """The Smarter account's LLMClients are shared, and every other account's are private."""
+        smarter_profile = smarter_cached_objects.smarter_admin_user_profile
+        self.assertEqual(LLMClient.default_sharing(smarter_profile), LLMClient.SharingChoices.SHARED)
+        self.assertEqual(LLMClient.default_sharing(self.user_profile), LLMClient.SharingChoices.PRIVATE)

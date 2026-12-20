@@ -61,7 +61,10 @@ from smarter.apps.llmhost.manifest.enum import (
     SAMLLMHostTask,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 from smarter.lib.typing import SmarterDictType
 
 from .const import (
@@ -756,7 +759,7 @@ class SAMLLMHostHealthCheck(LLMHostBaseModel):
 # --- spec ---------------------------------------------------------------------------
 
 
-class SAMLLMHostSpec(LLMHostBaseModel):
+class SAMLLMHostSpec(LLMHostBaseModel, AbstractSAMOwnedSpecBase):
     """Smarter API LLMHost Manifest LLMHost.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

@@ -363,6 +363,7 @@ class TestSmarterStaticPluginBroker(PluginBrokerEdgeCasesMixin, TestSAMBrokerBas
         name = self.plugin_name()
         response = self.broker.apply(self.request, **self.kwargs)
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        PluginMeta.objects.filter(name=name).update(sharing="shared")
         with self.as_non_admin():
             for command in ("apply", "delete"):
                 broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)

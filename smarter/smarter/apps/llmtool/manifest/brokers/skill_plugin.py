@@ -578,6 +578,7 @@ class SAMSkillPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         self._plugin_skill_spec = SAMSkillPluginSpec(
+            sharing=self.plugin_meta.sharing,  # type: ignore[arg-type]
             prompt=prompt,
             selector=selector,
             skillData=data,

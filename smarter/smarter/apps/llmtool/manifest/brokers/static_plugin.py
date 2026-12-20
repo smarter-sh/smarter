@@ -565,6 +565,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         self._plugin_static_spec = SAMPluginStaticSpec(
+            sharing=self.plugin_meta.sharing,  # type: ignore[arg-type]
             prompt=prompt,
             selector=selector,
             data=data,

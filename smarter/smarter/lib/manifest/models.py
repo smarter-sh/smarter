@@ -33,6 +33,7 @@ from smarter.lib.annotation.validation import (
     normalize_annotations,
 )
 from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.manifest.enum import SAMSharing
 from smarter.lib.manifest.exceptions import SAMValidationError
 
 logger = logging.getSmarterLogger(__name__)
@@ -328,6 +329,26 @@ class AbstractSAMSpecBase(SmarterBasePydanticModel, abc.ABC):
 
     Expected to be subclassed by specific manifest classes.
     """
+
+
+class AbstractSAMOwnedSpecBase(AbstractSAMSpecBase, abc.ABC):
+    """
+    The manifest spec of a resource that a user owns, and may share.
+
+    It is the spec of the kinds whose model is a
+    :class:`~smarter.apps.account.models.MetaDataWithOwnershipModel` with a ``sharing`` field.
+    """
+
+    sharing: Optional[SAMSharing] = Field(
+        default=None,
+        description=(
+            "Who may see the resource: private or shared. A private resource is visible to its owner only, not "
+            "even to the admins of the owner's account. A shared resource is also visible to the members of the "
+            "owner's account, and of the accounts that it shares its resources with. Optional. The default is "
+            "private, so applying a manifest without it makes the resource private. Only the Smarter account's "
+            "own resources default to shared. Example: shared."
+        ),
+    )
 
 
 class SAMDependency(SmarterBasePydanticModel):

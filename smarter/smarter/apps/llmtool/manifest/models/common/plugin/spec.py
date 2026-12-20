@@ -17,7 +17,10 @@ from smarter.apps.provider.services.text_completion.const import (
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase, SmarterBasePydanticModel
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    SmarterBasePydanticModel,
+)
 from smarter.lib.manifest.system_role import (
     SMARTER_MAX_SYSTEM_ROLE_LENGTH,
     warn_if_long_system_role,
@@ -223,7 +226,7 @@ class SAMPluginCommonSpecPrompt(SmarterBasePydanticModel):
         )
 
 
-class SAMPluginCommonSpec(AbstractSAMSpecBase):
+class SAMPluginCommonSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Plugin Manifest Plugin.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

@@ -483,6 +483,9 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
         """A user who doesn't administer the account can't apply or delete a SqlConnection that someone else owns."""
         connection = self.apply_connection()
         self.assertEqual(connection.user_profile, self.user_profile)
+        # the user sees the connection, and the Secrets that its manifest names.
+        SqlConnection.objects.filter(pk=connection.pk).update(sharing="shared")
+        Secret.objects.filter(user_profile=self.user_profile).update(sharing="shared")
         with patch.multiple(
             SAMSqlConnectionBroker,
             user=PropertyMock(return_value=self.non_admin_user),

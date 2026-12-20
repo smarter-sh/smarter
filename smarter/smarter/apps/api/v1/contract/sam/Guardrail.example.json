@@ -44,6 +44,7 @@
       "strategy": "detector",
       "threshold": null,
       "wholeWord": true
-    }
+    },
+    "sharing": null
   }
 }

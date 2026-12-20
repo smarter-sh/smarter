@@ -30,6 +30,7 @@ from smarter.apps.vectorstore.manifest.models.vectorstore.status import (
     VectorstoreConditionStatusValue,
     VectorstoreConditionTypeValue,
 )
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.vectorstore.backends.base import SearchResult
@@ -139,6 +140,7 @@ class VectorstoreApiVectorstore(AccountApiModel):
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: AccountApiUserProfile = Field(..., description="The vectorstore's owner.")
     can_delete: bool = Field(
         ...,
@@ -217,6 +219,7 @@ class VectorstoreApiVectorstore(AccountApiModel):
             version=vectorstore.version,
             tags=[tag.name for tag in vectorstore.tags.all()],
             annotations=vectorstore.annotations,
+            sharing=vectorstore.sharing,  # type: ignore[arg-type]
             user_profile=AccountApiUserProfile.from_model(vectorstore.user_profile),
             can_delete=user_can_delete(vectorstore, VECTORSTORE_KIND, user),
             connection=vectorstore.connection.name if vectorstore.connection else None,

@@ -15,6 +15,7 @@
   "spec": {
     "config": {
       "domainName": "llmclients.example.com"
-    }
+    },
+    "sharing": null
   }
 }

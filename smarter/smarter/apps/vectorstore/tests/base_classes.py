@@ -222,6 +222,7 @@ class VectorstoreTestBase(TestAccountMixin, TestVectorstoreQueuedTasksMixin):
         """
         spec = self.spec(**spec_overrides)
         vectorstore = VectorstoreMeta.objects.create(
+            sharing="shared",
             name=f"{name}_{self.hash_suffix}",
             user_profile=user_profile or self.user_profile,
             spec=spec,

@@ -115,6 +115,7 @@ def guardrail_names(proxy: Proxy) -> list[str]:
 def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
     """The spec of a Proxy, as it would be applied: its Secret is named only if it is the Proxy's own."""
     return SAMProxySpec(
+        sharing=proxy.sharing,  # type: ignore[arg-type]
         provider=proxy.provider.name,
         apiKey=proxy.api_key_secret.name if proxy.api_key_secret else None,
         baseUrl=proxy.base_url or None,
@@ -284,11 +285,10 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
         secret = Secret.objects.filter(name=name, user_profile=self.user_profile).first()
         if secret is None:
-            secret = (
-                Secret.objects.filter(name=name, user_profile__account=self.user_profile.account)
-                .order_by("-updated_at")
-                .first()
-            )
+            accounts_secrets = Secret.objects.filter(name=name, user_profile__account=self.user_profile.account)
+            # leave out other users' private Secrets.
+            accounts_secrets = Secret.restrict_readable(accounts_secrets, self.user_profile.user)
+            secret = accounts_secrets.order_by("-updated_at").first()
         if secret is None:
             raise SAMBrokerNotFoundError(
                 f"spec.apiKey: Secret {name} not found in the account of {self.user_profile}. A Proxy may only use "

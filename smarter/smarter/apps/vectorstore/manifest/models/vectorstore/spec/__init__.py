@@ -47,7 +47,10 @@ from smarter.apps.vectorstore.enum import (
     VectorstoreMetric,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase, SmarterBasePydanticModel
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    SmarterBasePydanticModel,
+)
 
 from ..const import (
     DEFAULT_BATCH_SIZE,
@@ -236,7 +239,7 @@ class SAMVectorstoreMaintenance(SmarterBasePydanticModel):
     )
 
 
-class SAMVectorstoreSpec(AbstractSAMSpecBase):
+class SAMVectorstoreSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Vectorstore Manifest Vectorstore.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

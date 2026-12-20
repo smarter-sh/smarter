@@ -165,11 +165,13 @@ class TestSecretQuerySetPermissions(TestAccountMixin):
             encrypted_value=Secret.encrypt("platform-value"),
         )
         cls.admin_secret = Secret.objects.create(
+            sharing="shared",
             name=f"test_qs_admin_secret_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             encrypted_value=Secret.encrypt("admin-value"),
         )
         cls.mortal_secret = Secret.objects.create(
+            sharing="shared",
             name=f"test_qs_mortal_secret_{cls.hash_suffix}",
             user_profile=cls.non_admin_user_profile,
             encrypted_value=Secret.encrypt("mortal-value"),

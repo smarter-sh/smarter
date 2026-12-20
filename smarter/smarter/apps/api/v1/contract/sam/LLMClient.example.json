@@ -97,6 +97,7 @@
       "code_review",
       "image_search"
     ],
+    "sharing": null,
     "vectorsearches": [
       "example_vectorsearch"
     ]

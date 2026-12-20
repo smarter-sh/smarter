@@ -268,6 +268,26 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
         described = required(self.broker_with_prompt().django_orm_to_manifest_dict(), "described")
         self.assertEqual(described["spec"]["config"]["prompt"]["defaultReasoningEffort"], "high")
 
+    def broker_with_sharing(self, sharing: str) -> SAMLLMClientBroker:
+        """A broker of the test manifest, with a spec.sharing."""
+        manifest = copy.deepcopy(required(self.manifest_data, "manifest_data"))
+        manifest["spec"]["sharing"] = sharing
+        return SAMLLMClientBroker(self.request, manifest=parse_manifest(manifest))
+
+    def test_apply_saves_the_sharing(self):
+        """Sharing is saved and described, and a manifest that leaves it out makes the LLMClient private."""
+        self.assertNotIn("sharing", required(self.manifest_data, "manifest_data")["spec"])
+        self.broker.apply(self.request, **self.kwargs)
+        self.assertEqual(LLMClient.objects.get(pk=self.llmclient.pk).sharing, "private")
+
+        self.broker_with_sharing("shared").apply(self.request, **self.kwargs)
+        self.assertEqual(LLMClient.objects.get(pk=self.llmclient.pk).sharing, "shared")
+        described = required(self.broker_with_prompt().django_orm_to_manifest_dict(), "described")
+        self.assertEqual(described["spec"]["sharing"], "shared")
+
+        self.broker_with_prompt().apply(self.request, **self.kwargs)
+        self.assertEqual(LLMClient.objects.get(pk=self.llmclient.pk).sharing, "private")
+
     def test_settings_that_the_model_cant_honor_are_rejected(self):
         """A manifest with settings that its model can never honor is invalid, with the settings to use."""
         with self.assertRaisesRegex(ValidationError, "defaultReasoningEffort: low"):

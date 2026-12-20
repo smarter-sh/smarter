@@ -92,6 +92,7 @@ class DiagramTestBase(GuardrailTestBase, TestAccountQueuedTasksMixin):
             user_profile=cls.user_profile, name=name, description="A fake api key.", value="sk-test-0123456789"
         )
         cls.provider = Provider.objects.create(
+            sharing="shared",
             user_profile=cls.user_profile,
             name=name,
             description="A fake provider.",
@@ -101,9 +102,16 @@ class DiagramTestBase(GuardrailTestBase, TestAccountQueuedTasksMixin):
             is_active=True,
         )
         cls.llmclient = LLMClient.objects.create(
-            name=name, user_profile=cls.user_profile, provider=name, default_model=None, deployed=False
+            sharing="shared",
+            name=name,
+            user_profile=cls.user_profile,
+            provider=name,
+            default_model=None,
+            deployed=False,
         )
-        cls.proxy = Proxy.objects.create(name=name, user_profile=cls.user_profile, provider=cls.provider)
+        cls.proxy = Proxy.objects.create(
+            sharing="shared", name=name, user_profile=cls.user_profile, provider=cls.provider
+        )
 
     @classmethod
     def tearDownClass(cls):

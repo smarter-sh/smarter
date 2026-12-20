@@ -4046,6 +4046,15 @@
             "title": "Severity",
             "type": "integer"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "stage": {
             "description": "What the Guardrail checks: the user's message, the LLM's reply, or both.",
             "enum": [
@@ -4130,6 +4139,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "manifestUrl",
@@ -4499,6 +4509,15 @@
             "title": "Name",
             "type": "string"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "updatedAt": {
             "anyOf": [
               {
@@ -4565,6 +4584,7 @@
         "required": [
           "id",
           "name",
+          "sharing",
           "userProfile",
           "awsHostedZoneId",
           "domainName",
@@ -5229,6 +5249,15 @@
             "description": "The LLMClient's page in the web console's workbench.",
             "title": "Sandboxurl"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "staffOnly": {
             "description": "LLMClient.staff_only: whether only the platform's own staff may see and use it.",
             "title": "Staffonly",
@@ -5394,6 +5423,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "extensions",
@@ -6107,6 +6137,15 @@
             "title": "Servedmodelname",
             "type": "string"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "spec": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -6208,6 +6247,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "manifestUrl",
@@ -7183,6 +7223,15 @@
             "description": "The version that the server reported.",
             "title": "Serverversion"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "status": {
             "description": "The result of the last connection.",
             "enum": [
@@ -7283,6 +7332,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "manifestUrl",
@@ -8152,6 +8202,15 @@
             "title": "Name",
             "type": "string"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "strategy": {
             "description": "Orchestrator.strategy: how its LLMClients collaborate.",
             "enum": [
@@ -8210,6 +8269,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "manifestUrl",
@@ -8646,6 +8706,15 @@
             "title": "Ready",
             "type": "boolean"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "tags": {
             "description": "MetaDataModel.tags, by name.",
             "items": {
@@ -8691,6 +8760,7 @@
           "name",
           "userProfile",
           "pluginClass",
+          "sharing",
           "manifestUrl",
           "ready",
           "kind",
@@ -12107,6 +12177,15 @@
             "description": "The name, as a DNS label.",
             "title": "Rfc1034Compliantname"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "status": {
             "description": "The Provider's verification status.",
             "enum": [
@@ -12244,6 +12323,7 @@
           "name",
           "userProfile",
           "status",
+          "sharing",
           "ready",
           "isDefault",
           "isActive",
@@ -13046,6 +13126,23 @@
           "connection": {
             "$ref": "#/components/schemas/ApiConnection",
             "description": "ApiConnection.spec.connection[obj]: the connection settings of the ApiConnection"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -13117,6 +13214,23 @@
           "selector": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
             "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -13875,6 +13989,23 @@
           "config": {
             "$ref": "#/components/schemas/SAMCustomDomainSpecConfig",
             "description": "CustomDomain.spec.config[object]. Required. The configuration of the CustomDomain."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -14157,6 +14288,23 @@
           "config": {
             "$ref": "#/components/schemas/SAMGuardrailSpecConfig",
             "description": "Guardrail.spec.config[object]. The configuration for the Guardrail."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -14627,6 +14775,23 @@
           "selector": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
             "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -15300,6 +15465,23 @@
             "default": null,
             "description": "LLMClient.spec.plugins[list]. Optional. The names of existing plugins (Plugin, ApiPlugin, SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the LLMClient offers the LLM. Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
             "title": "Plugins"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           },
           "vectorsearches": {
             "anyOf": [
@@ -16619,6 +16801,23 @@
           "nodeGroup": {
             "$ref": "#/components/schemas/SAMLLMHostComputeNodeGroup",
             "description": "LLMHostCompute.spec.nodeGroup[object]: the node group of the nodes."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -17479,6 +17678,23 @@
             "$ref": "#/components/schemas/SAMLLMHostScaling",
             "description": "LLMHost.spec.scaling[object]: replicas."
           },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          },
           "storage": {
             "$ref": "#/components/schemas/SAMLLMHostStorage",
             "description": "LLMHost.spec.storage[object]: the model volume."
@@ -17939,6 +18155,23 @@
           "config": {
             "$ref": "#/components/schemas/SAMMCPClientSpecConfig",
             "description": "MCPClient.spec.config[object]. The configuration for the MCPClient."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -18570,6 +18803,23 @@
           "config": {
             "$ref": "#/components/schemas/SAMOrchestratorSpecConfig",
             "description": "Orchestrator.spec.config[object]. The configuration for the Orchestrator."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -18900,6 +19150,23 @@
           "selector": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
             "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -19291,6 +19558,23 @@
           "provider": {
             "$ref": "#/components/schemas/SAMProviderSpecProvider",
             "description": "Provider.spec.provider[obj]: the spec for the Provider"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -19827,6 +20111,23 @@
             "title": "Provider",
             "type": "string"
           },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          },
           "timeout": {
             "default": 120,
             "description": "Proxy.spec.timeout[int]: the most seconds to wait for the provider's response.",
@@ -20092,6 +20393,23 @@
           "config": {
             "$ref": "#/components/schemas/SAMSecretSpecConfig",
             "description": "Secret.spec.config[object]. The configuration for the Secret."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -20254,6 +20572,23 @@
           "selector": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
             "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           },
           "skillData": {
             "$ref": "#/components/schemas/SkillData",
@@ -20547,6 +20882,23 @@
           "connection": {
             "$ref": "#/components/schemas/Connection",
             "description": "SqlConnection.spec.connection[obj]: the connection settings of the SqlConnection"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -20614,6 +20966,23 @@
           "selector": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
             "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           },
           "sqlData": {
             "$ref": "#/components/schemas/SqlData",
@@ -21108,6 +21477,23 @@
           "config": {
             "$ref": "#/components/schemas/SAMVectorsearchSpecConfig",
             "description": "Vectorsearch.spec.config[object]. The configuration for the Vectorsearch."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -21740,6 +22126,23 @@
             ],
             "default": null,
             "description": "Vectorstore.__init__.selfHosted: self_hosted only."
+          },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
           }
         },
         "required": [
@@ -22055,6 +22458,23 @@
             "$ref": "#/components/schemas/SAMPluginCommonSpecSelector",
             "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
           },
+          "sharing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "shared"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+            "title": "Sharing"
+          },
           "websearchData": {
             "$ref": "#/components/schemas/WebsearchData",
             "description": "WebsearchPlugin.spec.websearchData[obj]: the web search and web fetch configuration of the WebsearchPlugin."
@@ -22189,6 +22609,15 @@
             "title": "Ready",
             "type": "boolean"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "tags": {
             "description": "MetaDataModel.tags, by name.",
             "items": {
@@ -22233,6 +22662,7 @@
           "id",
           "name",
           "userProfile",
+          "sharing",
           "ready",
           "canDelete"
         ],
@@ -22854,6 +23284,15 @@
             "title": "Searchtype",
             "type": "string"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "tags": {
             "description": "MetaDataModel.tags, by name.",
             "items": {
@@ -22903,6 +23342,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "manifestUrl",
@@ -23941,6 +24381,15 @@
             "description": "When a deploy in progress checks again.",
             "title": "Nextretryat"
           },
+          "sharing": {
+            "description": "MetaDataWithOwnershipModel.sharing: who may see it.",
+            "enum": [
+              "private",
+              "shared"
+            ],
+            "title": "Sharing",
+            "type": "string"
+          },
           "snapshotCount": {
             "description": "The number of its snapshots.",
             "minimum": 0,
@@ -24030,6 +24479,7 @@
           "id",
           "hashedId",
           "name",
+          "sharing",
           "userProfile",
           "canDelete",
           "documentCount",

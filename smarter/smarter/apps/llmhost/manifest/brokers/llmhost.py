@@ -93,7 +93,8 @@ def spec_to_django_orm(spec: SAMLLMHostSpec, name: str, compute: Optional[LLMHos
     if compute is not None:
         spec = spec.model_copy(update={"compute": compute.name})
     return {
-        "spec": spec.model_dump(mode="json", exclude_none=True),
+        # sharing is a field of its own.
+        "spec": spec.model_dump(mode="json", exclude_none=True, exclude={"sharing"}),
         "compute": compute,
         "model_source": model.source,
         "model_repository": model.repository,
@@ -252,7 +253,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
             apiVersion=self.api_version,
             kind=self.kind,
             metadata=meta,
-            spec=self.service.spec_of(llmhost),
+            spec=self.service.spec_of(llmhost).model_copy(update={"sharing": llmhost.sharing}),
             status=status,
         )
         return model.model_dump(mode="json", exclude_none=True)

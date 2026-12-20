@@ -13,7 +13,9 @@ class TestResolveSecret(TestAccountMixin):
 
     def secret(self, user_profile: UserProfile) -> Secret:
         """A Secret named after the test, which the test deletes afterwards."""
-        secret = Secret.objects.create(user_profile=user_profile, name=self.name, encrypted_value=Secret.encrypt("v"))
+        secret = Secret.objects.create(
+            user_profile=user_profile, name=self.name, encrypted_value=Secret.encrypt("v"), sharing="shared"
+        )
         self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
         return secret
 

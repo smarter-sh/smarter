@@ -13,7 +13,7 @@ from smarter.apps.account.caching import (
     get_cached_admin_user_for_account,
     smarter_cached_objects,
 )
-from smarter.apps.account.models import UserProfile
+from smarter.apps.account.models import User, UserProfile
 from smarter.apps.llmtool.manifest.controller import PluginController
 from smarter.apps.llmtool.manifest.models.common.plugin.metadata import (
     SAMPluginCommonMetadata,
@@ -242,7 +242,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                     self.name,
                     account_admin_user_profile,
                 )
-                plugin_meta = self.plugin_meta_queryset().get(user_profile=account_admin_user_profile, name=self.name)
+                admins_plugins = self.plugin_meta_queryset().filter(user_profile=account_admin_user_profile)
+                # the admin's private plugin is not found for another user.
+                plugin_meta = admins_plugins.with_read_permission_for(self.user).get(name=self.name)  # type: ignore[attr-defined]
                 self._orm_instance = PluginDataBase.objects.get(plugin=plugin_meta)
                 logger.debug(
                     "retrieved %s for %s owned by %s",
@@ -358,10 +360,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         """
         if not self.user_profile or not self.name:
             return None
-        account = self.user_profile.cached_account
-        plugins = PluginMeta.objects.filter(user_profile__account=account, name=self.name)
-        retval = plugins.first()
-        return retval
+        return PluginMeta.find_in_account(self.user_profile, self.name)
 
     def delete_plugin(self, command: SmarterJournalCliCommands) -> SmarterJournaledJsonResponse:
         """
@@ -1202,6 +1201,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             plugins = self.plugin_meta_queryset().filter(user_profile__account=self.account, name=name)
         else:
             plugins = self.plugin_meta_queryset().filter(user_profile__account=self.account)
+        if isinstance(self.user, User):
+            # another user's private plugin is not listed.
+            plugins = PluginMeta.restrict_readable(plugins, self.user)  # type: ignore[arg-type]
         plugins = self.filter_by_annotation_selector(plugins, kwargs)
         logger.debug(
             "found %s SqlPlugins for account %s",

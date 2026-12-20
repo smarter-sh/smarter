@@ -56,8 +56,12 @@ class TestSharedInUse(TestAccountMixin):
                 username = f"{cls.prefix}_{name}"
                 user = User.objects.create_user(username, email=f"{username}@example.com", is_staff=True)
                 cls.profiles[name] = UserProfile.objects.create(user=user, account=account, is_test=True)
-        cls.guardrail = Guardrail.objects.create(user_profile=cls.profiles["it"], name=f"{cls.prefix}_pii")
-        cls.shared_llmclient = LLMClient.objects.create(user_profile=cls.profiles["it"], name=f"{cls.prefix}_helper")
+        cls.guardrail = Guardrail.objects.create(
+            sharing="shared", user_profile=cls.profiles["it"], name=f"{cls.prefix}_pii"
+        )
+        cls.shared_llmclient = LLMClient.objects.create(
+            sharing="shared", user_profile=cls.profiles["it"], name=f"{cls.prefix}_helper"
+        )
         # shared, but nobody uses it.
         Secret.objects.create(
             user_profile=cls.profiles["it"], name=f"{cls.prefix}_unused", encrypted_value=Secret.encrypt("v")

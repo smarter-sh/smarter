@@ -8,6 +8,7 @@ from django.http import HttpRequest, HttpResponseNotAllowed, JsonResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 
+from smarter.apps.account.models import User
 from smarter.apps.account.models.budget import (
     SmarterBudgetExceededError,
     charge_authorization,
@@ -114,11 +115,15 @@ class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
         if self._orchestrator is None:
             # resolve it lazily from the id or name that dispatch() received
             if self._orchestrator_id:
-                self._orchestrator = Orchestrator.objects.filter(pk=self._orchestrator_id).first()
+                orchestrators = Orchestrator.objects.filter(pk=self._orchestrator_id)
             elif self._name and self.account:
-                self._orchestrator = Orchestrator.objects.filter(
-                    user_profile__account=self.account, name=self._name
-                ).first()
+                orchestrators = Orchestrator.objects.filter(user_profile__account=self.account, name=self._name)
+            else:
+                return None
+            if isinstance(self.user, User):
+                # leave out other users' private Orchestrators.
+                orchestrators = Orchestrator.restrict_readable(orchestrators, self.user)
+            self._orchestrator = orchestrators.first()
         return self._orchestrator
 
     @property

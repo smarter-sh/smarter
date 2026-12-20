@@ -404,7 +404,10 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
             annotations=self.vectorsearch.annotations,
         )
         spec_config = SAMVectorsearchSpecConfig(**vectorsearch_dict)
-        spec = SAMVectorsearchSpec(config=spec_config)
+        spec = SAMVectorsearchSpec(
+            sharing=self.vectorsearch.sharing,  # type: ignore[arg-type]
+            config=spec_config,
+        )
         status = SAMVectorsearchStatus(
             accountNumber=required(self.account.account_number, "account.account_number"),
             username=self.user_profile.user.username,
@@ -626,9 +629,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         else:
             vectorsearches = Vectorsearch.objects.filter(user_profile__account=self.account)
         vectorsearches = self.filter_by_annotation_selector(vectorsearches, kwargs)
-        vectorsearches = vectorsearches.with_ownership_permission_for(self.user_profile.user).order_by("name")[
-            :MAX_RESULTS
-        ]
+        vectorsearches = vectorsearches.with_read_permission_for(self.user_profile.user).order_by("name")[:MAX_RESULTS]
         logger.debug(
             "found %s Vectorsearches for account %s",
             vectorsearches.count(),
@@ -790,6 +791,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+        self._vectorsearch = self.readable_by_name(Vectorsearch, self.vectorsearch)  # type: ignore[assignment]
         if self.vectorsearch:
             try:
                 data = self.django_orm_to_manifest_dict()

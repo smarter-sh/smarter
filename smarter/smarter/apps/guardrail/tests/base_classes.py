@@ -168,7 +168,7 @@ class GuardrailTestBase(TestAccountMixin):
     @classmethod
     def create_guardrail(cls, name: str, user_profile=None, **fields) -> Guardrail:
         """Create a Guardrail, with :data:`GUARDRAIL_DEFAULTS` overridden by ``fields``."""
-        data = {**copy.deepcopy(GUARDRAIL_DEFAULTS), **fields}
+        data = {"sharing": "shared", **copy.deepcopy(GUARDRAIL_DEFAULTS), **fields}
         return Guardrail.objects.create(name=name, user_profile=user_profile or cls.user_profile, **data)
 
     def new_guardrail(self, name: str, user_profile=None, **fields) -> Guardrail:

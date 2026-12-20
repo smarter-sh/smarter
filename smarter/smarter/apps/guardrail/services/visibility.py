@@ -34,6 +34,24 @@ def administered_account_ids(user: User) -> list[int]:
     return retval
 
 
+def events_of_accounts(account_ids: list[int]) -> Q:
+    """
+    The events that the administrators of accounts may see and review, whoever owns the LLMClient or Proxy.
+
+    They include those of a private LLMClient or Proxy, which the administrators may not see or manage, so that
+    nobody avoids the review of their prompts by keeping their LLMClient private.
+
+    :param account_ids: The accounts' ids.
+    :returns: The condition on the events.
+    """
+    of_the_account = Q(llmclient__user_profile__account__in=account_ids) | Q(
+        proxy__user_profile__account__in=account_ids
+    )
+    sent_by_the_account = Q(proxy__isnull=False, account__in=account_ids)
+    retval = of_the_account | sent_by_the_account
+    return retval
+
+
 def visible_events(
     user: Union[AbstractBaseUser, AnonymousUser, None], events: Optional[QuerySet[GuardrailEvent]] = None
 ) -> QuerySet[GuardrailEvent]:
@@ -43,9 +61,9 @@ def visible_events(
     :param user: The user.
     :param events: The events to choose from. Every event by default.
     :returns: Every event for a superuser. For anyone else, the events of the LLMClients and Proxies that they have
-        ownership permission for (their own, and their account's for its administrator), and, for an account's
-        administrator, those of the requests that their account sent to any Proxy. An event whose LLMClient or Proxy
-        was deleted is a superuser's only. None for an anonymous user.
+        ownership permission for, and, for an account's administrator, those of every LLMClient and Proxy of the
+        account, private ones included, and of the requests that their account sent to any Proxy. An event whose
+        LLMClient or Proxy was deleted is a superuser's only. None for an anonymous user.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.llmclient.models import LLMClient
@@ -61,8 +79,7 @@ def visible_events(
     proxies = Proxy.objects.with_ownership_permission_for(user=user).values("id")  # type: ignore[attr-defined]
     account_ids = administered_account_ids(user)
     managed = Q(llmclient__in=llmclients) | Q(proxy__in=proxies)
-    sent_by_the_account = Q(proxy__isnull=False, account__in=account_ids)
-    retval = events.filter(managed | sent_by_the_account)
+    retval = events.filter(managed | events_of_accounts(account_ids))
     return retval
 
 
@@ -85,11 +102,7 @@ def reviewable_events(
     if user.is_superuser:
         return events
     account_ids = administered_account_ids(user)
-    of_the_account = Q(llmclient__user_profile__account__in=account_ids) | Q(
-        proxy__user_profile__account__in=account_ids
-    )
-    sent_by_the_account = Q(proxy__isnull=False, account__in=account_ids)
-    retval = events.filter(of_the_account | sent_by_the_account)
+    retval = events.filter(events_of_accounts(account_ids))
     return retval
 
 

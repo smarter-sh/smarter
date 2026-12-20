@@ -11,7 +11,11 @@ from smarter.apps.llmclient.manifest.models.llmclient.styles import (
     SAMLLMClientSpecConfigStyles,
 )
 from smarter.common.conf import smarter_settings
-from smarter.lib.manifest.models import AbstractSAMSpecBase, is_client_manifest
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+    is_client_manifest,
+)
 from smarter.lib.manifest.system_role import (
     SMARTER_MAX_SYSTEM_ROLE_LENGTH,
     warn_if_long_system_role,
@@ -233,7 +237,7 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
 OPENAI_PROVIDER = "openai"
 
 
-class SAMLLMClientSpec(AbstractSAMSpecBase):
+class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
     """Smarter API LLMClient Manifest LLMClient.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

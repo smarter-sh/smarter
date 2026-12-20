@@ -455,6 +455,21 @@ class TestLLMClientApiForDeployedHosts(
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         handler.assert_called_once()
 
+    def test_private_llmclient(self):
+        """A colleague is told that a private LLMClient doesn't exist, until it is deployed or shared."""
+        private = LLMClient.SharingChoices.PRIVATE
+        shared = LLMClient.SharingChoices.SHARED
+        cases = (
+            (private, False, HTTPStatus.NOT_FOUND),
+            (private, True, HTTPStatus.OK),
+            (shared, False, HTTPStatus.OK),
+        )
+        for sharing, deployed, expected in cases:
+            with self.subTest(sharing=sharing, deployed=deployed):
+                LLMClient.objects.filter(pk=self.llmclient.pk).update(sharing=sharing, deployed=deployed)
+                response, _ = self.post(user=self.non_admin_user)
+                self.assertEqual(response.status_code, expected)
+
     def test_the_prompt_runs_for_its_sender(self):
         """The prompt runs as the LLMClient's owner, but its MCP servers learn who sent it."""
         acting_users = []

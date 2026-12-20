@@ -79,7 +79,9 @@ class GuardrailEventsTestBase(GuardrailTestBase):
             threshold=0.8,
             action="flag",
         )
-        cls.llmclient = LLMClient.objects.create(name="test_events_llmclient", user_profile=cls.member_profile)
+        cls.llmclient = LLMClient.objects.create(
+            sharing="shared", name="test_events_llmclient", user_profile=cls.member_profile
+        )
         cls.provider = Provider.objects.create(
             name=f"test_events_provider_{cls.hash_suffix}",
             user_profile=cls.org_profile,

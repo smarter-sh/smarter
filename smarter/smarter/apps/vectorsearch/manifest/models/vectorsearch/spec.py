@@ -9,7 +9,10 @@ from smarter.apps.vectorsearch.manifest.models.vectorsearch.const import MANIFES
 from smarter.apps.vectorsearch.models import VectorsearchSearchType
 
 # from smarter.common.conf import smarter_settings
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -123,7 +126,7 @@ class SAMVectorsearchSpecConfig(AbstractSAMSpecBase):
         return self
 
 
-class SAMVectorsearchSpec(AbstractSAMSpecBase):
+class SAMVectorsearchSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Vectorsearch Manifest Vectorsearch.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

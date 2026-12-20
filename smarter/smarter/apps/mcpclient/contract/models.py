@@ -24,6 +24,7 @@ from smarter.apps.account.contract.models import (
     MetaDataApiAnnotations,
 )
 from smarter.apps.account.serializers import user_can_delete
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.mcpclient.connection import (
@@ -145,6 +146,7 @@ class MCPClientApiMCPClient(AccountApiModel):
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: AccountApiUserProfile = Field(..., description="The MCPClient's owner.")
     can_delete: bool = Field(
         ...,
@@ -262,6 +264,7 @@ class MCPClientApiMCPClient(AccountApiModel):
             version=mcpclient.version,
             tags=[tag.name for tag in mcpclient.tags.all()],
             annotations=mcpclient.annotations,
+            sharing=mcpclient.sharing,  # type: ignore[arg-type]
             user_profile=AccountApiUserProfile.from_model(mcpclient.user_profile),
             can_delete=user_can_delete(mcpclient, MCPCLIENT_KIND, user),
             credentials=mcpclient.credentials.name if mcpclient.credentials else None,

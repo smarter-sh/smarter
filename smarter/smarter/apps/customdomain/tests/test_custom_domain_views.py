@@ -29,6 +29,7 @@ class TestCustomDomainViews(ResourceViewsTestMixin, TestAccountMixin, TestLLMCli
     @classmethod
     def create_resource(cls, name: str) -> CustomDomain:
         return CustomDomain.objects.create(
+            sharing="shared",
             name=name,
             user_profile=cls.user_profile,
             domain_name=f"{name.replace('_', '-')}.example.com",

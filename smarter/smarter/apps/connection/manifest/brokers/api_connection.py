@@ -284,6 +284,7 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
                 proxyPassword=self.connection.proxy_password.name if self.connection.proxy_password else None,
             )
             spec = SAMApiConnectionSpec(
+                sharing=self.connection.sharing,  # type: ignore[arg-type]
                 connection=connection,
             )
             admin = get_cached_admin_user_for_account(account=self.account)  # type: ignore

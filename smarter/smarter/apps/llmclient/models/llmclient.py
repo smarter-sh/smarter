@@ -309,7 +309,7 @@ class LLMClient(MetaDataWithOwnershipModel):
         cls, queryset: "SmarterQuerySetWithPermissions[LLMClient]", user: User
     ) -> "SmarterQuerySetWithPermissions[LLMClient]":
         """
-        Hide the staff-only LLMClients from a user who is not one of the platform's staff.
+        Hide other users' private LLMClients, and the staff-only ones from all but the platform's staff.
 
         Called last by
         :meth:`~smarter.apps.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_read_permission_for`,
@@ -322,12 +322,39 @@ class LLMClient(MetaDataWithOwnershipModel):
         :param queryset: The LLMClients that the user's account and the Smarter account let them read.
         :param user: The user.
         :returns: The queryset, without the staff-only LLMClients unless the user is one of the
-            platform's staff.
+            platform's staff, and without other users' private LLMClients unless the user is a superuser.
         """
+        visible = super().restrict_readable(queryset, user)
         if is_platform_staff(user):
-            return queryset
-        visible = queryset.exclude(staff_only=True)
-        return visible
+            return visible
+        return visible.exclude(staff_only=True)
+
+    def is_hidden_from(self, user: Optional[object]) -> bool:
+        """
+        Return whether a user who asks to chat with the LLMClient is told that it doesn't exist.
+
+        That is so for a staff-only LLMClient, unless the user is one of the platform's staff, and for a
+        private one that isn't deployed, and that the user may not read. A deployed private LLMClient
+        answers at its own url whoever may use that url, because ``sharing`` is about who sees the LLMClient
+        as a resource, not who chats with it.
+
+        **Side effects:** database queries, unless the LLMClient is shared, deployed or the user's own.
+
+        :param user: The user who sent the request, or an anonymous user.
+        :returns: True if the LLMClient is hidden from the user.
+        """
+        if self.staff_only and not is_platform_staff(user):
+            return True
+        if self.sharing == self.SharingChoices.SHARED:
+            return False
+        if self.deployed:
+            return False
+        if not isinstance(user, User):
+            return True
+        if self.user_profile.user_id == user.pk:  # type: ignore[attr-defined]
+            return False
+        readable = LLMClient.objects.filter(pk=self.pk).with_read_permission_for(user)  # type: ignore[attr-defined]
+        return not readable.exists()
 
     @property
     def is_billable_resource(self) -> bool:

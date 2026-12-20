@@ -91,6 +91,7 @@ class TestSecretViewsRefusePlatformSecrets(TestAccountMixin):
             encrypted_value=Secret.encrypt(cls.platform_value),
         )
         cls.account_secret = Secret.objects.create(
+            sharing="shared",
             name=f"test_account_secret_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             encrypted_value=Secret.encrypt("account-secret-value"),

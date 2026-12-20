@@ -10,7 +10,10 @@ from smarter.apps.connection.models import SqlConnection as SqlConnectionORM
 from smarter.apps.connection.tls import is_pem, pem_error
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase, SmarterBasePydanticModel
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    SmarterBasePydanticModel,
+)
 
 from .enum import DbEngines, DBMSAuthenticationMethods
 
@@ -299,7 +302,7 @@ class Connection(SmarterBasePydanticModel):
         return v
 
 
-class SAMSqlConnectionSpec(AbstractSAMSpecBase):
+class SAMSqlConnectionSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Sql Connection Manifest Connection.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

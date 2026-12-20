@@ -28,6 +28,7 @@
       "score_threshold": null,
       "search_type": "similarity",
       "vectorstore_name": "netflix_writers_embeddings"
-    }
+    },
+    "sharing": null
   }
 }

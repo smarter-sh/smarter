@@ -91,7 +91,10 @@ class TestOrchestrationRuntime(TestAccountMixin, TestAccountQueuedTasksMixin, Te
         cls.llmclients = {}
         for name in ("first", "second", "summary", "planner", "router"):
             cls.llmclients[name] = LLMClient.objects.create(
-                name=f"test_runtime_{name}_{cls.hash_suffix}", user_profile=cls.user_profile, deployed=False
+                sharing="shared",
+                name=f"test_runtime_{name}_{cls.hash_suffix}",
+                user_profile=cls.user_profile,
+                deployed=False,
             )
         cls.orchestrator = Orchestrator.objects.create(
             name=f"test_runtime_{cls.hash_suffix}", user_profile=cls.user_profile, max_iterations=10

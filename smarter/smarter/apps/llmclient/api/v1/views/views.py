@@ -16,6 +16,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from smarter.apps.account.shortcuts import get_visible_or_404
 from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.customdomain.serializers import CustomDomainSerializer
 from smarter.apps.llmclient.contract.models import (
@@ -127,7 +128,7 @@ class LLMClientView(ViewBase):
             self.llmclient_id = kwargs.get("llmclient_id")
 
         if self.llmclient_id:
-            self.llmclient = get_object_or_404(LLMClient, pk=self.llmclient_id)
+            self.llmclient = get_visible_or_404(LLMClient, request.user, pk=self.llmclient_id)
             if self.llmclient.user_profile and self._user_profile != self.llmclient.user_profile:
                 self._user_profile = self.llmclient.user_profile
                 self._account = self.llmclient.user_profile.account
@@ -304,7 +305,9 @@ class LLMClientDeployView(ViewBase):
         :param llmclient_id: The id of the LLMClient.
         :returns: An empty 200 response, or 400 if the save fails.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         try:
             llmclient.deployed = True
             llmclient.save()
@@ -338,7 +341,9 @@ class LLMClientPluginView(ViewBase):
         :param plugin_id: The id of the LLMClientPlugin.
         :returns: The plugin's json, or 404 if the LLMClient or plugin is not found.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         plugin = get_object_or_404(LLMClientPlugin, pk=plugin_id, llmclient=llmclient)
         return Response(
             LLMClientApiPlugin.from_model(plugin, request.user).model_dump(mode="json"), status=HTTPStatus.OK
@@ -352,7 +357,9 @@ class LLMClientPluginView(ViewBase):
         :param llmclient_id: The id of the LLMClient.
         :returns: A redirect to the new LLMClientPlugin, or a 400 response if it could not be loaded.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         try:
             data = request.data
             llmclient_plugin = LLMClientPlugin.load(llmclient, data)
@@ -377,7 +384,9 @@ class LLMClientPluginView(ViewBase):
         :param plugin_id: The id of the LLMClientPlugin.
         :returns: A redirect to the plugin, or a 400 response if the body is invalid.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         llmclient_plugin = get_object_or_404(LLMClientPlugin, pk=plugin_id, llmclient=llmclient)
         try:
             data = json.loads(request.body.decode("utf-8"))
@@ -405,7 +414,9 @@ class LLMClientPluginView(ViewBase):
         :param plugin_id: The id of the LLMClientPlugin.
         :returns: A redirect to the list url, or a 500 response if the delete fails.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         llmclient_plugin = get_object_or_404(LLMClientPlugin, pk=plugin_id, llmclient=llmclient)
         try:
             llmclient_plugin.delete()
@@ -436,7 +447,9 @@ class LLMClientPluginListView(ListViewBase):
         :raises Http404: when the account has no such LLMClient.
         """
         llmclient_id = self.kwargs.get("llmclient_id")
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         return LLMClientPlugin.objects.filter(llmclient=llmclient)
 
     def item(self, row):
@@ -463,7 +476,9 @@ class LLMClientAPIKeyView(ViewBase):
         :param apikey_id: The id of the LLMClientAPIKey.
         :returns: The api key's json, or 404 if the LLMClient or api key is not found.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         api_key = get_object_or_404(LLMClientAPIKey, pk=apikey_id, llmclient=llmclient)
         return Response(LLMClientApiKey.from_model(api_key).model_dump(mode="json"), status=HTTPStatus.OK)
 
@@ -477,7 +492,9 @@ class LLMClientAPIKeyView(ViewBase):
         :returns: A redirect to the new LLMClientAPIKey; 404 if the LLMClient or token is not found;
             400 if the link could not be created.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         api_key = get_object_or_404(SmarterAuthToken, pk=apikey_id)
         try:
             llmclient_api_key = LLMClientAPIKey.objects.create(llmclient=llmclient, api_key=api_key)
@@ -502,7 +519,9 @@ class LLMClientAPIKeyView(ViewBase):
         :param apikey_id: The id of the LLMClientAPIKey.
         :returns: A redirect to the list url, or a 500 response if the delete fails.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         llmclient_api_key = get_object_or_404(LLMClientAPIKey, pk=apikey_id, llmclient=llmclient)
         try:
             llmclient_api_key.delete()
@@ -534,7 +553,9 @@ class LLMClientAPIKeyListView(ListViewBase):
         :raises Http404: when the account has no such LLMClient.
         """
         llmclient_id = self.kwargs.get("llmclient_id")
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         return LLMClientAPIKey.objects.filter(llmclient=llmclient).select_related("api_key")
 
 
@@ -557,7 +578,9 @@ class LLMClientCustomDomainView(ViewBase):
         :param customdomain_id: The id of the CustomDomain.
         :returns: The custom domain's json, or 404 if the LLMClient does not use that domain.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         custom_domain = get_object_or_404(CustomDomain, pk=customdomain_id, llmclient=llmclient)
         return Response(
             LLMClientApiCustomDomain.from_model(custom_domain).model_dump(mode="json"), status=HTTPStatus.OK
@@ -575,7 +598,9 @@ class LLMClientCustomDomainView(ViewBase):
         :param customdomain_id: The id of the CustomDomain.
         :returns: A redirect to the request's url, or a 409 response if another LLMClient uses the domain.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         custom_domain = get_object_or_404(CustomDomain, pk=customdomain_id)
         # LLMClient.custom_domain is one-to-one, so a domain belongs to at most one LLMClient.
         if LLMClient.objects.filter(custom_domain=custom_domain).exclude(pk=llmclient.pk).exists():
@@ -596,7 +621,9 @@ class LLMClientCustomDomainView(ViewBase):
         The domain itself is kept: LLMClient.custom_domain is on_delete=CASCADE, so deleting
         the domain would delete the LLMClient too.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         if llmclient.custom_domain_id != customdomain_id:  # type: ignore[attr-defined]
             return HttpResponseNotFound("Custom domain not found for this LLMClient")
         llmclient.custom_domain = None
@@ -619,7 +646,9 @@ class LLMClientCustomDomainListView(ListViewBase):
         :raises Http404: when the account has no such LLMClient.
         """
         llmclient_id = self.kwargs.get("llmclient_id")
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         return CustomDomain.objects.filter(llmclient=llmclient)
 
 
@@ -642,7 +671,9 @@ class LLMClientExtensionsView(ViewBase):
         :param extension_id: The id of the LLMClientExtensions link row.
         :returns: The extension's json, or 404 if the LLMClient or link is not found.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         link = get_object_or_404(
             LLMClientExtensions.objects.select_related("extension"), pk=extension_id, llmclient=llmclient
         )
@@ -657,7 +688,9 @@ class LLMClientExtensionsView(ViewBase):
         :param extension_id: The id of the LLMClientExtensions link row.
         :returns: A redirect to the list url, or a 500 response if the delete fails.
         """
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         link = get_object_or_404(LLMClientExtensions, pk=extension_id, llmclient=llmclient)
         try:
             link.delete()
@@ -689,7 +722,9 @@ class LLMClientExtensionsListView(ListViewBase):
         :raises Http404: when the account has no such LLMClient.
         """
         llmclient_id = self.kwargs.get("llmclient_id")
-        llmclient = get_object_or_404(LLMClient, pk=llmclient_id, user_profile__account=self.account)
+        llmclient = get_visible_or_404(
+            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
+        )
         return (
             LLMClientExtensions.objects.filter(llmclient=llmclient)
             .select_related("extension")

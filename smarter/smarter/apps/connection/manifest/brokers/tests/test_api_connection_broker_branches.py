@@ -117,6 +117,7 @@ class TestApiConnectionBrokerBranches(TestSmarterConnectionBrokerBase):
         name = self.connection_name()
         response = self.new_broker().apply(self.request)
         self.assertEqual(response.status_code, HTTPStatus.OK)
+        ApiConnection.objects.filter(name=name).update(sharing="shared")
         with self.as_non_admin():
             for command in ("apply", "delete"):
                 with self.subTest(command=command), self.assertRaises(SAMBrokerPermissionError):

@@ -395,6 +395,7 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
             user_profile=cls.user_profile, name=SECRET_NAME, description="A fake provider's API key.", value=API_KEY
         )
         cls.provider = Provider.objects.create(
+            sharing="shared",
             user_profile=cls.user_profile,
             name=PROVIDER_NAME,
             description="A fake OpenAI-compatible provider, for unit testing.",
@@ -448,6 +449,7 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         custom_domain = CustomDomain.objects.create(
             user_profile=user_profile or self.user_profile,
             domain_name=domain_name,
+            sharing="shared",
             aws_hosted_zone_id="ZPROXYTEST",
         )
         self.addCleanup(get_cached_verified_domains.invalidate)
@@ -463,6 +465,7 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         The caller deletes it.
         """
         defaults = {
+            "sharing": "shared",
             "provider": cls.provider,
             "api_key_secret": cls.secret,
             "description": f"{name}, for unit testing.",

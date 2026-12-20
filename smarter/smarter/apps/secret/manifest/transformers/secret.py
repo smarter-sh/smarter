@@ -290,7 +290,10 @@ class SecretTransformer(SmarterHelperMixin):
                 apiVersion=self.api_version,
                 kind=self.kind,
                 metadata=metadata,
-                spec=SAMSecretSpec(config=spec_config),
+                spec=SAMSecretSpec(
+                    sharing=self.secret.sharing,  # type: ignore[arg-type]
+                    config=spec_config,
+                ),
                 status=status,
             )
         return self._manifest
@@ -460,7 +463,7 @@ class SecretTransformer(SmarterHelperMixin):
         if not self.manifest:
             return None
 
-        return {
+        retval: SmarterDictType = {
             "id": self.id,
             "user_profile": self.user_profile,
             "name": self.name,
@@ -471,6 +474,11 @@ class SecretTransformer(SmarterHelperMixin):
             "expires_at": self.expires_at,
             "encrypted_value": self.encrypted_value,
         }
+        # a manifest without sharing means the default, which is private.
+        if self.user_profile is not None:
+            default_sharing = Secret.default_sharing(self.user_profile)
+            retval["sharing"] = self.manifest.spec.sharing or default_sharing
+        return retval
 
     @property
     def user_profile(self) -> Optional[UserProfile]:

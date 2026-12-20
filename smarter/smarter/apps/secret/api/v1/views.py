@@ -37,11 +37,12 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 def secrets_for_user(user) -> QuerySet[Secret]:
-    """The Secrets that belong to any of the user's accounts."""
+    """The Secrets that belong to any of the user's accounts, without other users' private ones."""
     if not isinstance(user, User):
         return Secret.objects.none()
     accounts = UserProfile.objects.filter(user=user).values("account")
-    return Secret.objects.filter(user_profile__account__in=accounts)
+    secrets = Secret.objects.filter(user_profile__account__in=accounts)
+    return Secret.restrict_readable(secrets, user)
 
 
 class SecretView(SmarterAdminAPIView):

@@ -94,12 +94,14 @@ class ProviderUsageTestBase(
         cls.staff_user.save()
         cls.other_user, cls.other_account, cls.other_user_profile = mortal_user_factory()
         cls.provider_secret = Secret.objects.create(
+            sharing="shared",
             user_profile=cls.user_profile,
             name=f"test_provider_usage_key_{cls.hash_suffix}",
             description="A fake provider's API key, for unit testing.",
             encrypted_value=Secret.encrypt("sk-test-provider-usage-not-a-real-key"),
         )
         cls.provider = Provider.objects.create(
+            sharing="shared",
             name=f"test_provider_usage_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             description="A fake OpenAI-compatible provider, for unit testing.",
@@ -107,11 +109,13 @@ class ProviderUsageTestBase(
             api_key=cls.provider_secret,
         )
         cls.llmclient = LLMClient.objects.create(
+            sharing="shared",
             name=f"test_provider_usage_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             deployed=False,
         )
         cls.proxy = Proxy.objects.create(
+            sharing="shared",
             name=f"test_provider_usage_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             provider=cls.provider,
@@ -120,6 +124,7 @@ class ProviderUsageTestBase(
             allowed_paths=["chat/completions"],
         )
         cls.guardrail = Guardrail.objects.create(
+            sharing="shared",
             name=f"test_provider_usage_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             **copy.deepcopy(GUARDRAIL_DEFAULTS),

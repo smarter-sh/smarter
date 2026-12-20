@@ -29,6 +29,7 @@
       "support_email": "support@acme-llm.com",
       "terms_of_service_url": "https://www.acme-llm.com/terms",
       "website_url": "https://www.acme-llm.com"
-    }
+    },
+    "sharing": null
   }
 }

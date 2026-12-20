@@ -79,7 +79,8 @@ def compute_spec_to_django_orm(spec: SAMLLMHostComputeSpec) -> SmarterDictType:
     node = spec.node
     gpu = node.gpu
     return {
-        "spec": spec.model_dump(mode="json", exclude_none=True),
+        # sharing is a field of its own.
+        "spec": spec.model_dump(mode="json", exclude_none=True, exclude={"sharing"}),
         "instance_type": node.instanceType,
         "cpu": node.cpu,
         "memory_gb": node.memoryGb,
@@ -224,7 +225,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
             apiVersion=self.api_version,
             kind=self.kind,
             metadata=meta,
-            spec=SAMLLMHostComputeSpec(**(compute.spec or {})),
+            spec=SAMLLMHostComputeSpec(**{**(compute.spec or {}), "sharing": compute.sharing}),
             status=status,
         )
         return model.model_dump(mode="json", exclude_none=True)

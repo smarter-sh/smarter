@@ -347,10 +347,11 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
                 annotations=self.secret.annotations,
             ),
             spec=SAMSecretSpec(
+                sharing=self.secret.sharing,  # type: ignore[arg-type]
                 config=SAMSecretSpecConfig(
                     value=self.secret.get_secret() or "<- ** missing secret ** ->",
                     expiration_date=self.secret.expires_at,
-                )
+                ),
             ),
             status=self.secret_status(secret=self.secret, account=self.account, user_profile=self.user_profile),
         )
@@ -477,10 +478,11 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
                     annotations=self.secret.annotations,
                 ),
                 spec=SAMSecretSpec(
+                    sharing=self.secret.sharing,  # type: ignore[arg-type]
                     config=SAMSecretSpecConfig(
                         value=self.secret.get_secret() or "<- ** missing secret ** ->",
                         expiration_date=self.secret.expires_at,
-                    )
+                    ),
                 ),
                 status=self.secret_status(secret=self.secret, account=self.account, user_profile=self.user_profile),
             )

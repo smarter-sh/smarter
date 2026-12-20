@@ -14,7 +14,7 @@ from taggit.managers import TaggableManager, _TaggableManager
 
 from smarter.apps.account.caching import smarter_cached_objects
 from smarter.apps.account.models import User
-from smarter.apps.account.utils import is_platform_staff, valid_resource_owners_for_user
+from smarter.apps.account.utils import is_platform_staff
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
@@ -496,6 +496,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         llmclient_dict.pop("name")
         llmclient_dict.pop("description")
         llmclient_dict.pop("version")
+        llmclient_dict.pop("sharing")
 
         plugins = LLMClientPlugin.objects.filter(llmclient=self.llmclient)
         plugin_names = [plugin.plugin_meta.name for plugin in plugins]
@@ -537,6 +538,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             styles=SAMLLMClientSpecConfigStyles(**styles) if styles else None,
         )
         spec = SAMLLMClientSpec(
+            sharing=self.llmclient.sharing,  # type: ignore[arg-type]
             config=spec_config,
             plugins=plugin_names,
             extensions=extension_slugs or None,
@@ -889,8 +891,9 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             llmclients = LLMClient.objects.filter(user_profile__account=self.account, name=name)
         else:
             llmclients = LLMClient.objects.filter(user_profile__account=self.account)
-        valid_owners = valid_resource_owners_for_user(user_profile=self.user_profile)
-        llmclients = self.filter_by_annotation_selector(llmclients.filter(user_profile__in=valid_owners), kwargs)
+        # another user's private llmclient is not listed.
+        llmclients = llmclients.with_read_permission_for(self.user)
+        llmclients = self.filter_by_annotation_selector(llmclients, kwargs)
         llmclients = llmclients.order_by("name")[:MAX_RESULTS]
         logger.debug(
             "found %s LLMClients for account %s",
@@ -1401,6 +1404,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
+        self._llmclient = self.readable_by_name(LLMClient, self.llmclient)  # type: ignore[assignment]
         if self.llmclient:
             try:
                 data = self.django_orm_to_manifest_dict()

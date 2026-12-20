@@ -160,6 +160,7 @@ class TestLLMClientContractModels(TestAccountMixin):
             id=999999,
             name="example_com",
             user_profile=self.user_profile,
+            sharing=CustomDomain.SharingChoices.PRIVATE,
             aws_hosted_zone_id="",
             domain_name="example.com",
             verification_status="Not Verified",

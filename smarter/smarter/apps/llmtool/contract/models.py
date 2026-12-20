@@ -20,6 +20,7 @@ from smarter.apps.account.contract.models import (
     MetaDataApiAnnotations,
 )
 from smarter.apps.account.serializers import user_can_delete
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.llmtool.models import PluginMeta
@@ -44,6 +45,7 @@ class PluginApiPluginMeta(AccountApiModel):
     plugin_class: PluginApiPluginClass = Field(..., description="PluginMeta.plugin_class.")
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     manifest_url: str = Field(..., description="The url of the plugin's manifest in the web console.")
     ready: bool = Field(..., description="Whether the plugin has the data and configuration that it needs.")
@@ -85,6 +87,7 @@ class PluginApiPluginMeta(AccountApiModel):
             plugin_class=plugin_meta.plugin_class,  # type: ignore[arg-type]
             version=plugin_meta.version,
             annotations=plugin_meta.annotations,
+            sharing=plugin_meta.sharing,  # type: ignore[arg-type]
             tags=[tag.name for tag in plugin_meta.tags.all()],
             manifest_url=plugin_meta.manifest_url,
             ready=plugin_meta.ready,

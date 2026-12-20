@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Vectorstore.metadata"""
+"""Smarter API Manifest - Vectorstore.metadata."""
 
 import os
 from typing import ClassVar

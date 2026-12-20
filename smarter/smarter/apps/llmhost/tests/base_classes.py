@@ -451,6 +451,7 @@ class LLMHostTestBase(TestAccountMixin, BuiltinFixturesMixin, InMemoryLLMHostInf
         user_profile = user_profile or cls.user_profile
         return LLMHost.objects.create(
             name=name,
+            sharing="shared",
             description="An LLMHost for unit testing.",
             user_profile=user_profile,
             **spec_to_django_orm(spec, name, resolve_compute(spec, user_profile)),

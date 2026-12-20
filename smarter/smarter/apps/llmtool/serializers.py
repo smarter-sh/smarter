@@ -102,6 +102,7 @@ class PluginMetaSerializer(MetaDataWithOwnershipModelSerializer):
             "plugin_class",
             "version",
             "annotations",
+            "sharing",
             "tags",
             "manifest_url",
             "ready",

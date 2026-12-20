@@ -13,7 +13,6 @@ from django.http import HttpRequest, HttpResponse, HttpResponseNotAllowed
 
 from smarter.apps.account.models import get_resolved_user
 from smarter.apps.account.models.user_profile import UserProfile
-from smarter.apps.account.utils import is_platform_staff
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import (
     LLMClient,
@@ -485,8 +484,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             return self.error_response(
                 request, PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
             )
-        if self.llmclient.staff_only and not is_platform_staff(get_resolved_user(request.user)):
-            # a 404, as for an LLMClient that doesn't exist, so that it can't be discovered.
+        if self.llmclient.is_hidden_from(get_resolved_user(request.user)):
+            # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
             return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
 
         self.plugins = LLMClientPlugin().plugins(llmclient=self.llmclient)

@@ -397,6 +397,7 @@ class SAMSqlPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         self._sql_plugin_spec = SAMSqlPluginSpec(
+            sharing=self.plugin_meta.sharing,  # type: ignore[arg-type]
             selector=selector,
             prompt=prompt,
             connection=(

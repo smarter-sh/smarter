@@ -8,7 +8,7 @@ from urllib.parse import urljoin
 from django.db.models import QuerySet
 from django.http import HttpRequest
 
-from smarter.apps.account.models import UserProfile
+from smarter.apps.account.models import User, UserProfile
 from smarter.apps.account.utils import valid_resource_owners_for_user
 from smarter.apps.provider.manifest.enum import SAMProviderSpecKeys
 from smarter.apps.provider.manifest.models.provider.const import MANIFEST_KIND
@@ -273,7 +273,10 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             docs_url=self.provider.docs_url,
             privacy_policy_url=self.provider.privacy_policy_url,
         )
-        spec = SAMProviderSpec(provider=spec_provider)
+        spec = SAMProviderSpec(
+            sharing=self.provider.sharing,  # type: ignore[arg-type]
+            provider=spec_provider,
+        )
         status = SAMProviderStatus(
             recordLocator=self.provider.record_locator,
             created=required(self.provider.created_at, "provider.created_at"),
@@ -529,6 +532,9 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             queryset = Provider.objects.filter(user_profile__account=self.account, name=name)
         else:
             queryset = Provider.objects.filter(user_profile__account=self.account)
+        if isinstance(self.user, User):
+            # another user's private provider is not listed.
+            queryset = Provider.restrict_readable(queryset, self.user)
         providers = [*self.filter_by_annotation_selector(queryset, kwargs)]
 
         # iterate over the QuerySet and use the manifest controller to create a Pydantic model dump for each Plugin
@@ -697,7 +703,11 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         command = SmarterJournalCliCommands(self.describe.__name__)
 
         name = self.name or kwargs.get("name")
-        owned = Provider.objects.filter(user_profile__account=self.account, name=name).first() if name else None
+        owned = None
+        if name and isinstance(self.user, User):
+            accounts_providers = Provider.objects.filter(user_profile__account=self.account, name=name)
+            # leave out other users' private providers.
+            owned = Provider.restrict_readable(accounts_providers, self.user).first()
         self._provider = self.readable_by_name(Provider, owned, name=name)  # type: ignore[assignment]
         if not self._provider:
             raise SAMBrokerNotFoundError(

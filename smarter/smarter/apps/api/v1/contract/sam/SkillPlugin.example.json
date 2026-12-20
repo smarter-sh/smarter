@@ -32,6 +32,7 @@
         "minutes"
       ]
     },
+    "sharing": null,
     "skillData": {
       "resources": {
         "assets/template.md": "# {Meeting title}\n\n## Summary\n## Decisions\n## Action items\n## Open questions\n"

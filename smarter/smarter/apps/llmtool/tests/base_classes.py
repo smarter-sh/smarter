@@ -238,6 +238,7 @@ class PluginAppTestBase(TestAccountMixin):
         """
         data = copy.deepcopy(cls.static_plugin_yaml)
         data["metadata"]["name"] = name
+        data["spec"]["sharing"] = "shared"
         return SAMStaticPlugin(**data)
 
     def new_static_plugin(self, name: str, user_profile=None) -> StaticPlugin:

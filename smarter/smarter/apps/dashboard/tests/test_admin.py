@@ -116,11 +116,14 @@ class TestDashboardAdmin(TestAccountMixin):
         cls.outsider.is_staff = True
         cls.outsider.save()
         cls.guardrail = Guardrail.objects.create(
+            sharing="shared",
             name=f"test_admin_{cls.hash_suffix}",
             user_profile=cls.user_profile,
             **copy.deepcopy(GUARDRAIL_DEFAULTS),
         )
-        cls.llmclient = LLMClient.objects.create(name=f"test_admin_{cls.hash_suffix}", user_profile=cls.user_profile)
+        cls.llmclient = LLMClient.objects.create(
+            sharing="shared", name=f"test_admin_{cls.hash_suffix}", user_profile=cls.user_profile
+        )
         LLMClientGuardrails.objects.create(llmclient=cls.llmclient, guardrail=cls.guardrail)
 
     @classmethod

@@ -292,7 +292,10 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
             tags=mcpclient.tags_list,
             annotations=mcpclient.annotations,
         )
-        spec = SAMMCPClientSpec(config=SAMMCPClientSpecConfig(**config_data))
+        spec = SAMMCPClientSpec(
+            sharing=mcpclient.sharing,  # type: ignore[arg-type]
+            config=SAMMCPClientSpecConfig(**config_data),
+        )
         status = SAMMCPClientStatus(
             accountNumber=required(self.account.account_number, "account.account_number"),
             username=self.user_profile.user.username,

@@ -25,6 +25,7 @@ from smarter.apps.account.contract.models import (
     MetaDataApiAnnotations,
 )
 from smarter.apps.account.serializers import user_can_delete
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.llmhost.models import LLMHost
@@ -97,6 +98,7 @@ class LLMHostApiLLMHost(AccountApiModel):
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: AccountApiUserProfile = Field(..., description="The LLMHost's owner.")
     can_delete: bool = Field(..., description="Whether the requesting user may delete the LLMHost now.")
     manifest_url: str = Field(..., description="The url of the LLMHost's manifest in the web console.")

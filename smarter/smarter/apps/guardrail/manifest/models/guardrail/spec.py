@@ -67,7 +67,10 @@ from smarter.apps.guardrail.manifest.enum import (
     SAMGuardrailStrategy,
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 from .const import (
     DEFAULT_PRIORITY,
@@ -441,7 +444,7 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
         return self
 
 
-class SAMGuardrailSpec(AbstractSAMSpecBase):
+class SAMGuardrailSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Guardrail Manifest Guardrail.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

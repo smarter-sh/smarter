@@ -29,6 +29,7 @@ from smarter.apps.provider.services.text_completion.contracts import (
     GuardrailMatch,
     PipelineDisposition,
 )
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.guardrail.models import Guardrail, GuardrailEvent
@@ -97,6 +98,7 @@ class GuardrailApiGuardrail(AccountApiModel):
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: AccountApiUserProfile = Field(..., description="The Guardrail's owner.")
     can_delete: bool = Field(
         ...,
@@ -158,6 +160,7 @@ class GuardrailApiGuardrail(AccountApiModel):
             version=guardrail.version,
             tags=[tag.name for tag in guardrail.tags.all()],
             annotations=guardrail.annotations,
+            sharing=guardrail.sharing,  # type: ignore[arg-type]
             user_profile=AccountApiUserProfile.from_model(guardrail.user_profile),
             can_delete=user_can_delete(guardrail, GUARDRAIL_KIND, user),
             detail_url=resource_detail_url(GUARDRAIL_KIND, guardrail.record_locator),

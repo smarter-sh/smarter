@@ -8,7 +8,10 @@ from pydantic import Field, field_serializer, field_validator
 
 from smarter.apps.secret.manifest.models.secret.const import MANIFEST_KIND
 from smarter.common.utils import mask_string
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -58,7 +61,7 @@ class SAMSecretSpecConfig(AbstractSAMSpecBase):
         return mask_string(v)
 
 
-class SAMSecretSpec(AbstractSAMSpecBase):
+class SAMSecretSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Secret Manifest Secret.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

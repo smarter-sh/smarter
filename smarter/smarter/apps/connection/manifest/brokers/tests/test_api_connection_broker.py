@@ -234,7 +234,9 @@ class TestSmarterApiConnectionBroker(TestSmarterConnectionBrokerBase):
     def test_base_class_apply_refuses_another_users_connection(self):
         """Test that the base broker's apply() refuses a connection that the user doesn't own."""
         self.apply_manifest()
-        self.addCleanup(ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile).delete)
+        connections = ApiConnection.objects.filter(name="test_api_connection", user_profile=self.user_profile)
+        self.addCleanup(connections.delete)
+        connections.update(sharing="shared")
         with patch.multiple(
             SAMApiConnectionBroker,
             user=PropertyMock(return_value=self.non_admin_user),

@@ -22,7 +22,10 @@ from pydantic import Field, field_validator
 from smarter.apps.customdomain.manifest.models.custom_domain.const import MANIFEST_KIND
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.exceptions import SAMValidationError
-from smarter.lib.manifest.models import AbstractSAMSpecBase
+from smarter.lib.manifest.models import (
+    AbstractSAMOwnedSpecBase,
+    AbstractSAMSpecBase,
+)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -59,7 +62,7 @@ class SAMCustomDomainSpecConfig(AbstractSAMSpecBase):
         return v
 
 
-class SAMCustomDomainSpec(AbstractSAMSpecBase):
+class SAMCustomDomainSpec(AbstractSAMOwnedSpecBase):
     """Smarter API CustomDomain Manifest - CustomDomain.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

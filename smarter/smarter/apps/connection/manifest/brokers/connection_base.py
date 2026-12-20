@@ -229,8 +229,8 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         self.verify_ownership(self.connection, SmarterJournalCliCommands.APPLY)
 
         # update the common meta fields
-        data = self.manifest.metadata.model_dump() if self.manifest else None
-        data = self.to_snake_case(data) if data else None
+        data = self.manifest.metadata.model_dump()
+        data = self.to_snake_case(data)
         if not isinstance(data, dict):
             raise SAMBrokerNotReadyError(
                 f"Manifest is not ready for {self.kind} broker. Cannot apply because data is not a dict. Got {type(data)}. manifest: {self.manifest.model_dump() if self.manifest else None}",
@@ -238,6 +238,7 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
                 command=SmarterJournalCliCommands.APPLY,
             )
         tags = data.pop("tags", None)
+        data.update(self.manifest_sharing())
 
         if self.connection is None:
             raise SAMBrokerNotReadyError(
@@ -250,11 +251,10 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         # {'name': 'test4818ca5097adb299', 'description': 'new description', 'version': '1.0.0', 'tags': None, 'annotations': None}
         updated = False
         for key, value in data.items():
-            if hasattr(self.connection, key):
-                if getattr(self.connection, key) != value:
-                    setattr(self.connection, key, value)
-                    logger.info("updating %s to %s", key, value)
-                    updated = True
+            if hasattr(self.connection, key) and getattr(self.connection, key) != value:
+                setattr(self.connection, key, value)
+                logger.info("updating %s to %s", key, value)
+                updated = True
         if updated:
             self.connection.save()
             self.cache_invalidations()

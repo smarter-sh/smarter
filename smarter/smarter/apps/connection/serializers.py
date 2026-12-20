@@ -46,6 +46,7 @@ class ConnectionSerializer(MetaDataWithOwnershipModelSerializer):
             "description",
             "version",
             "annotations",
+            "sharing",
             "tags",
             "manifest_url",
             "ready",

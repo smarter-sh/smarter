@@ -93,7 +93,10 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
 
     @classmethod
     def create_resource(cls, name: str) -> LLMClient:
-        return LLMClient.objects.create(name=name, user_profile=cls.user_profile)
+        # shared, as the tests of what a colleague sees expect.
+        return LLMClient.objects.create(
+            name=name, user_profile=cls.user_profile, sharing=LLMClient.SharingChoices.SHARED
+        )
 
     def test_web_api_paths(self):
         """Test that the list page's endpoints are in the web console's api, with the actions beside listview/."""
@@ -580,6 +583,17 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
         self.assertEqual(self.client.post(url).status_code, HTTPStatus.NOT_FOUND)
         profile = platform_staff_profile_factory(self.admin_user)
         self.addCleanup(profile.delete)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
+
+    def test_private(self):
+        """A private LLMClient has no configuration for its owner's colleagues, until it is shared."""
+        private = self.throwaway("private")
+        LLMClient.objects.filter(pk=private.pk).update(sharing=LLMClient.SharingChoices.PRIVATE)
+        url = self.url("config_by_hashed_id", hashed_id=private.hashed_id)
+        self.client.force_login(self.non_admin_user)
+        self.assertEqual(self.client.post(url).status_code, HTTPStatus.NOT_FOUND)
+        LLMClient.objects.filter(pk=private.pk).update(sharing=LLMClient.SharingChoices.SHARED)
         response = self.client.post(url)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
 

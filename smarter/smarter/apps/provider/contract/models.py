@@ -24,6 +24,7 @@ from smarter.apps.account.contract.models import (
 )
 from smarter.apps.account.serializers import user_can_delete
 from smarter.apps.secret.contract.models import SecretApiSecretRef
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.provider.models import Provider, ProviderModel
@@ -48,6 +49,7 @@ class ProviderApiProvider(AccountApiModel):
     description: Optional[str] = Field(None, description="MetaDataModel.description.")
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     manifest_url: Optional[str] = Field(None, description="The url of the Provider's manifest in the web console.")
     detail_url: Optional[str] = Field(
@@ -112,6 +114,7 @@ class ProviderApiProvider(AccountApiModel):
             description=provider.description,
             version=provider.version,
             annotations=provider.annotations,
+            sharing=provider.sharing,  # type: ignore[arg-type]
             tags=[tag.name for tag in provider.tags.all()],
             manifest_url=provider.manifest_url,
             detail_url=resource_detail_url(PROVIDER_KIND, provider.record_locator),

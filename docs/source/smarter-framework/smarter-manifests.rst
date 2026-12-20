@@ -118,6 +118,38 @@ can find the resources that carry a tag:
 Tags answer the question "which resources belong to this group?". They hold no values. Use annotations when you
 need to attach data to a resource.
 
+.. _sam-sharing:
+
+Sharing
+~~~~~~~
+
+Every resource that a user owns is private unless its manifest shares it:
+
+.. code-block:: yaml
+
+    spec:
+      sharing: shared
+
+- ``private``, the default: only its owner sees it. It is in nobody else's lists or searches, and nobody else can
+  name it in a manifest. That includes the administrators of the owner's account. The platform's superusers do see
+  it.
+- ``shared``: the members of the owner's account, and of the accounts that it shares its resources with, see it too,
+  and the account's administrators can manage it. A :doc:`Secret </smarter-resources/smarter-secret>` is stricter:
+  sharing it lets the account's administrators manage it, and the members' web search and image search plugins
+  use it, but the members still don't see it.
+
+Share a resource before you share another one that names it. For example, a colleague who applies a manifest that
+names your SqlConnection needs that connection to be shared, while a colleague who only chats with your shared
+LLMClient doesn't: the LLMClient uses its own resources on their behalf.
+
+``sharing`` is optional, and its default is ``private``. Applying a manifest that leaves it out makes the resource
+private, even if it was shared before, so keep it in the manifest of a resource that you share. A clone is private,
+whoever shared the original. Only the resources of the Smarter account, which are for every account, default to
+``shared``.
+
+Accounts, Users and Budgets aren't owned by a user, and chat sessions and api keys have rules of their own, so
+their manifests have no ``sharing``.
+
 .. _sam-annotations:
 
 Annotations

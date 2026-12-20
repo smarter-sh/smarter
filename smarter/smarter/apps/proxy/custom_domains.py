@@ -43,6 +43,8 @@ def resolve_custom_domain(name: Optional[str], user_profile: UserProfile) -> Opt
     custom_domain = CustomDomain.objects.filter(name=name, user_profile=user_profile).first()
     if custom_domain is None:
         accounts_domains = CustomDomain.objects.filter(name=name, user_profile__account=user_profile.account)
+        # leave out other users' private CustomDomains.
+        accounts_domains = CustomDomain.restrict_readable(accounts_domains, user_profile.user)
         custom_domain = accounts_domains.order_by("-updated_at").first()
     if custom_domain is None:
         raise ProxyCustomDomainNotFoundError(
@@ -60,6 +62,8 @@ def available_custom_domains(user_profile: UserProfile) -> list[CustomDomain]:
     :returns: Their account's CustomDomains, by name: the user's own, else the account's newest of that name.
     """
     accounts_domains = CustomDomain.objects.filter(user_profile__account=user_profile.account)
+    # leave out other users' private CustomDomains.
+    accounts_domains = CustomDomain.restrict_readable(accounts_domains, user_profile.user)
     accounts_domains = accounts_domains.order_by("name", "-updated_at")
     by_name: dict[str, CustomDomain] = {}
     for custom_domain in accounts_domains:

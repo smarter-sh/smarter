@@ -45,6 +45,7 @@
       "memory": "1Gi",
       "storage": "10Gi",
       "storageClass": null
-    }
+    },
+    "sharing": null
   }
 }

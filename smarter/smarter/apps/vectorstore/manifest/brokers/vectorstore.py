@@ -262,7 +262,8 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         retval = {**super().manifest_to_django_orm()}
         retval.update(
             {
-                "spec": spec.model_dump(mode="json"),
+                # sharing is a field of its own.
+                "spec": spec.model_dump(mode="json", exclude={"sharing"}),
                 "backend": spec.backend,
                 "hosting": spec.hosting,
                 "is_active": spec.isActive,
@@ -288,6 +289,7 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
                     "model": vectorstore.embeddings_model,
                 },
             }
+        data["sharing"] = vectorstore.sharing
         return SAMVectorstoreSpec(**data)
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:

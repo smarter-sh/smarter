@@ -20,6 +20,7 @@ from smarter.apps.account.contract.models import (
     MetaDataApiAnnotations,
 )
 from smarter.apps.account.serializers import user_can_delete
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.secret.models import Secret
@@ -36,6 +37,7 @@ class SecretApiSecret(AccountApiModel):
     description: Optional[str] = Field(None, description="MetaDataModel.description.")
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     manifest_url: Optional[str] = Field(None, description="The url of the Secret's manifest in the web console.")
     detail_url: Optional[str] = Field(
@@ -77,6 +79,7 @@ class SecretApiSecret(AccountApiModel):
             description=secret.description,
             version=secret.version,
             annotations=secret.annotations,
+            sharing=secret.sharing,  # type: ignore[arg-type]
             tags=[tag.name for tag in secret.tags.all()],
             manifest_url=secret.manifest_url,
             detail_url=resource_detail_url(SECRET_KIND, secret.record_locator),

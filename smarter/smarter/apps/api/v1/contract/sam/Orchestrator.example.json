@@ -41,6 +41,7 @@
       "isActive": true,
       "maxIterations": 10,
       "strategy": "supervisor"
-    }
+    },
+    "sharing": null
   }
 }

@@ -19,6 +19,7 @@ from smarter.apps.account.contract.models import (
 )
 from smarter.apps.account.serializers import user_can_delete
 from smarter.apps.vectorstore.contract.models import VectorstoreApiSearchResult
+from smarter.lib.manifest.enum import SAMSharing
 
 if TYPE_CHECKING:
     from smarter.apps.vectorsearch.models import Vectorsearch
@@ -39,6 +40,7 @@ class VectorsearchApiVectorsearch(AccountApiModel):
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: AccountApiUserProfile = Field(..., description="The Vectorsearch's owner.")
     can_delete: bool = Field(
         ...,
@@ -89,6 +91,7 @@ class VectorsearchApiVectorsearch(AccountApiModel):
             version=row.version,
             tags=[tag.name for tag in row.tags.all()],
             annotations=row.annotations,
+            sharing=row.sharing,  # type: ignore[arg-type]
             user_profile=AccountApiUserProfile.from_model(row.user_profile),
             can_delete=user_can_delete(row, MANIFEST_KIND, user),
             manifest_url=VectorsearchSerializer().get_manifest_url(row),

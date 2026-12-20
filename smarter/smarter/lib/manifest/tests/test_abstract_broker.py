@@ -117,8 +117,10 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
                 broker.command_result()
 
     def test_orm_instance_account_admin_fallback(self):
-        """Test that a resource of the account's admin is found for another user of the account."""
+        """Test that a shared resource of the account's admin is found for another user of the account."""
         guardrail = self.create_guardrail(self.user_profile)
+        guardrail.sharing = "shared"
+        guardrail.save()
         self.assertEqual(self.orm_broker(self.non_admin_user_profile).orm_instance, guardrail)
 
     def test_orm_instance_platform_fallback(self):

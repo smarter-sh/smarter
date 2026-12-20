@@ -29,6 +29,7 @@ from smarter.apps.account.contract.models import (
 )
 from smarter.apps.account.serializers import user_can_delete
 from smarter.apps.llmtool.contract.models import PluginApiPluginMeta
+from smarter.lib.manifest.enum import SAMSharing
 from smarter.lib.openai.enum import OpenAIReasoningEffort
 
 if TYPE_CHECKING:
@@ -261,6 +262,7 @@ class LLMClientApiCustomDomain(LLMClientApiOrmModel):
     description: Optional[str] = Field(None, description="MetaDataModel.description.")
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: int = Field(..., description="The custom domain's owner: the UserProfile's id.")
     aws_hosted_zone_id: str = Field(..., description="The id of the domain's DNS zone, empty until it has one.")
     domain_name: str = Field(..., description="The domain, e.g. example.com.")
@@ -288,6 +290,7 @@ class LLMClientApiCustomDomain(LLMClientApiOrmModel):
             description=custom_domain.description,
             version=custom_domain.version,
             annotations=custom_domain.annotations,
+            sharing=custom_domain.sharing,  # type: ignore[arg-type]
             user_profile=custom_domain.user_profile_id,  # type: ignore[attr-defined]
             aws_hosted_zone_id=custom_domain.aws_hosted_zone_id,
             domain_name=custom_domain.domain_name,
@@ -312,6 +315,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     version: Optional[str] = Field(None, description="MetaDataModel.version, e.g. 1.0.0.")
     tags: list[str] = Field(default_factory=list, description="MetaDataModel.tags, by name.")
     annotations: MetaDataApiAnnotations = Field(None, description="MetaDataModel.annotations.")
+    sharing: SAMSharing = Field(..., description="MetaDataWithOwnershipModel.sharing: who may see it.")
     user_profile: AccountApiUserProfile = Field(..., description="The LLMClient's owner.")
     can_delete: bool = Field(
         ...,
@@ -466,6 +470,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             version=llmclient.version,
             tags=[tag.name for tag in llmclient.tags.all()],
             annotations=llmclient.annotations,
+            sharing=llmclient.sharing,  # type: ignore[arg-type]
             user_profile=AccountApiUserProfile.from_model(llmclient.user_profile),
             can_delete=user_can_delete(llmclient, LLMCLIENT_KIND, user),
             detail_url=resource_detail_url(LLMCLIENT_KIND, llmclient.record_locator),

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - User.metadata"""
+"""Smarter API Manifest - User.metadata."""
 
 import os
 from typing import ClassVar

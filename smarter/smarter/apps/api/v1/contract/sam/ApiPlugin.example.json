@@ -97,6 +97,7 @@
         "users",
         "admin"
       ]
-    }
+    },
+    "sharing": null
   }
 }

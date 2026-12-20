@@ -36,6 +36,7 @@
       "timeout": 30,
       "useSsl": false,
       "username": "example_user"
-    }
+    },
+    "sharing": null
   }
 }

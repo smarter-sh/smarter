@@ -54,16 +54,19 @@ class TestMetaDataWithOwnershipModelManager(TestAccountMixin):
         cls.other_non_admin_user, cls.other_account, cls.other_non_admin_user_profile = mortal_user_factory()
 
         cls.secret_non_admin_user = Secret.objects.create(
+            sharing="shared",
             name="Test Secret Non-Admin User Account 1",
             encrypted_value=Secret.encrypt("supersecret1"),
             user_profile=cls.non_admin_user_profile,
         )
         cls.secret_other_non_admin_user = Secret.objects.create(
+            sharing="shared",
             name="Test Secret Other Non-Admin User Account 2",
             encrypted_value=Secret.encrypt("supersecret3"),
             user_profile=cls.other_non_admin_user_profile,
         )
         cls.secret_admin_user = Secret.objects.create(
+            sharing="shared",
             name="Test Secret Admin User Account 1",
             encrypted_value=Secret.encrypt("supersecret2"),
             user_profile=cls.user_profile,

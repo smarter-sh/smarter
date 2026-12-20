@@ -119,6 +119,19 @@ has an api key, the page must send one; without api keys, the LLMClient is publi
 are charged to its owner. See
 :doc:`Embedding Smarter Chat <../smarter-framework/smarter-chat/embedding>`.
 
+Sharing
+-------
+
+Like every resource, an LLMClient is private unless its manifest shares it with ``spec.sharing: shared``. See
+:ref:`Sharing <sam-sharing>`. Only its owner sees a private LLMClient in the workbench. The members of the owner's
+account can chat with a shared one there, clone it, and use it in an Orchestrator.
+
+Sharing is about who sees the LLMClient as a resource. Once it is deployed, it answers at its own url, whether it
+is private or shared. To restrict who may chat with it there, give it an api key.
+
+The administrators of the owner's account can't see a private LLMClient, but they do see the events of its
+:doc:`Guardrails <smarter-guardrail>`, which quote the prompt that triggered them, and review them.
+
 Staff-Only LLMClients
 ---------------------
 

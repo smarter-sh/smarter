@@ -28,6 +28,9 @@ class Prompt(MetaDataWithOwnershipModel):
 
     objects = MetaDataWithOwnershipModelManager["Prompt"]()
 
+    #: A chat session has no sharing of its own: None removes the inherited field.
+    sharing = None  # type: ignore[assignment]
+
     session_key = models.CharField(max_length=255, blank=False, null=False, unique=True)
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE, blank=False, null=False)
     ip_address = models.GenericIPAddressField(blank=False, null=False)

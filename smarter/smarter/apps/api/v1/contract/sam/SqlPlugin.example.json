@@ -33,6 +33,7 @@
         "admin"
       ]
     },
+    "sharing": null,
     "sqlData": {
       "limit": 10,
       "parameters": [

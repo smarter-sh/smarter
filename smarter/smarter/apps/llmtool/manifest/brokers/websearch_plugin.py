@@ -559,6 +559,7 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         self._plugin_websearch_spec = SAMWebsearchPluginSpec(
+            sharing=self.plugin_meta.sharing,  # type: ignore[arg-type]
             prompt=prompt,
             selector=selector,
             websearchData=data,

@@ -38,6 +38,7 @@
       "requireConfirmation": [],
       "timeout": 30,
       "transport": "http"
-    }
+    },
+    "sharing": null
   }
 }

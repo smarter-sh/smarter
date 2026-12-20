@@ -73,6 +73,7 @@ from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.keys import unknown_keys
 from smarter.lib.manifest.models import (
     AbstractSAMBase,
+    AbstractSAMOwnedSpecBase,
     SAMDependencyTreeNode,
     client_manifest_validation,
 )
@@ -758,6 +759,24 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
             logger.debug("unable to lazily set name.")
         return self._name
 
+    def manifest_sharing(self) -> dict[str, str]:
+        """
+        Return the ``sharing`` field to save for the manifest's ``spec.sharing``.
+
+        A manifest that leaves it out means the default, which is private, whatever the resource's sharing was:
+        see :meth:`~smarter.apps.account.models.MetaDataWithOwnershipModel.default_sharing`.
+
+        :returns: ``{"sharing": <value>}``, or an empty dict for a kind that can't be shared, e.g. an Account.
+        """
+        if not isinstance(self.manifest, AbstractSAMBase) or self.user_profile is None:
+            return {}
+        spec = self.manifest.spec
+        if not isinstance(spec, AbstractSAMOwnedSpecBase):
+            return {}
+        default = MetaDataWithOwnershipModel.default_sharing(self.user_profile)
+        sharing = spec.sharing or default
+        return {"sharing": sharing}
+
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
         Convert the Smarter API manifest metadata into a dictionary for creating or updating the resource's Django ORM model.
@@ -801,6 +820,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         retval = {
             "user_profile": self.user_profile,
             **metadata,
+            **self.manifest_sharing(),
         }
 
         return retval
@@ -1076,8 +1096,8 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         Return the row of ``model_class`` that has the broker's name, owned by the first owner that has one.
 
         The owners are tried in the order of :meth:`owner_user_profiles`. A row that isn't found is
-        expected, e.g. for a manifest applied for the first time. Several rows for one owner, or an
-        unexpected error, are logged, and end the search.
+        expected, e.g. for a manifest applied for the first time. Another owner's private row counts
+        as not found. Several rows for one owner, or an unexpected error, are logged, and end the search.
 
         :param model_class: The model to look the row up in.
         :param caller: The calling method's name, for log messages.
@@ -1086,6 +1106,10 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         for user_profile in self.owner_user_profiles():
             try:
                 owned_object = model_class.get_cached_object(name=self.name, user_profile=user_profile)
+                is_own = user_profile == self.user_profile
+                if not is_own and isinstance(owned_object, MetaDataWithOwnershipModel):
+                    if not owned_object.is_visible_to(self.user):
+                        continue
                 # get_cached_object() is annotated as returning models.Model, but returns a row of
                 # the class it is called on.
                 return cast(OwnedModelT, owned_object)
