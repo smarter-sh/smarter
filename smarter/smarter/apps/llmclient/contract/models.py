@@ -404,6 +404,9 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     feedback_swipe: bool = Field(
         ..., description="LLMClient.feedback_swipe: whether dragging a message likes or dislikes it."
     )
+    interview: Optional[int] = Field(
+        None, description="LLMClient.interview: the id of the Interview that the chat holds with each person."
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -549,6 +552,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             authentication_audience=llmclient.authentication_audience,
             feedback_buttons=llmclient.feedback_buttons,
             feedback_swipe=llmclient.feedback_swipe,
+            interview=llmclient.interview_id,  # type: ignore[attr-defined]
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]

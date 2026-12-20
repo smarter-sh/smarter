@@ -270,6 +270,19 @@
           "default": null,
           "description": "LLMClient.spec.configuration.feedback[object]. Optional. How the people who chat with the LLMClient say whether they like an answer. Without it, the chat doesn't ask."
         },
+        "interview": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
+          "title": "Interview"
+        },
         "prompt": {
           "$ref": "#/$defs/SAMLLMClientSpecConfigPrompt",
           "description": "LLMClient.spec.configuration.prompt[object]. Required. The LLMClient's LLM provider, model and system prompt, the text of its chat, and where it is published."

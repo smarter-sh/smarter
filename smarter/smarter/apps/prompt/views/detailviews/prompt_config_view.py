@@ -13,6 +13,8 @@ from django.http import (
 from pydantic import ValidationError
 
 from smarter.apps.account.models import get_resolved_user
+from smarter.apps.interview.models import InterviewSession
+from smarter.apps.interview.steps import progress_of
 from smarter.apps.llmclient.end_users import EndUser, authenticate_end_user
 from smarter.apps.llmclient.models import (
     LLMClient,
@@ -50,6 +52,7 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiFeedback,
     PromptChatApiFeedbackSettings,
     PromptChatApiHistory,
+    PromptChatApiInterviewProgress,
     PromptChatApiListMetaData,
     PromptChatApiLLMClient,
     PromptChatApiLLMClientExtension,
@@ -64,7 +67,7 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiSmarterFeedback,
 )
 from smarter.apps.prompt.journal import chat_history_source
-from smarter.apps.prompt.models import ContentChoice, Feedback, PromptHistory
+from smarter.apps.prompt.models import ContentChoice, Feedback, Prompt, PromptHistory
 from smarter.apps.prompt.signals import prompt_config_invoked
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
@@ -492,7 +495,9 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_content_choices(self, messages: list[SmarterThreadMessage]) -> list[PromptChatApiSmarterContentChoice]:
         """
-        The questions with options that the LLM asked in the session, and the person's answers.
+        The questions with options that the LLM asked in the session, and the steps of its Interview, with the person's.
+
+        answers.
 
         :param messages: The session's thread, which says whether its last question still waits for an answer.
         :returns: The questions, none if the LLM asked none.
@@ -501,11 +506,50 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         if prompt is None or self.llmclient is None:
             return []
         pending = {tool_call["id"] for tool_call in pending_tool_calls(messages)}
+        waiting_step = self.waiting_interview_step(prompt)
         questions = []
         for row in ContentChoice.objects.filter(prompt=prompt).select_related("answer").order_by("id"):
-            choice = content_choice_from_model(row, waiting=row.tool_call_id in pending)
+            if row.interview_session_id is None:  # type: ignore[attr-defined]
+                waiting = row.tool_call_id in pending
+            else:
+                waiting = row.pk == waiting_step
+            choice = content_choice_from_model(row, waiting=waiting)
             questions.append(PromptChatApiSmarterContentChoice(smarter_content_choice=choice))
         return questions
+
+    @staticmethod
+    def waiting_interview_step(prompt: Prompt) -> Optional[int]:
+        """
+        The id of the Interview's step that waits for the person's answer in a session.
+
+        :param prompt: The session.
+        :returns: The id of its question, or None if the session's Interview isn't under way.
+        """
+        run = InterviewSession.objects.filter(prompt=prompt, status=InterviewSession.Statuses.IN_PROGRESS).first()
+        if run is None:
+            return None
+        row = (
+            ContentChoice.objects.filter(interview_session=run, step=run.current_step, answer__isnull=True)
+            .order_by("-id")
+            .first()
+        )
+        if row is None:
+            return None
+        return row.pk
+
+    def chat_interview(self) -> Optional[PromptChatApiInterviewProgress]:
+        """
+        How far the person is through the LLMClient's Interview.
+
+        :returns: The progress, or None if the session didn't start one.
+        """
+        prompt = self.session.prompt if self.session is not None else None
+        if prompt is None:
+            return None
+        run = InterviewSession.objects.filter(prompt=prompt).select_related("interview").first()
+        if run is None:
+            return None
+        return progress_of(run)
 
     def chat_history(self) -> PromptChatApiHistory:
         """
@@ -535,6 +579,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             chat_history=messages or [],  # type: ignore[arg-type]
             feedback=self.chat_feedback(),
             content_choices=self.chat_content_choices(messages or []),  # type: ignore[arg-type]
+            interview=self.chat_interview(),
         )
         if self.verbose:
             history.prompt_tool_call_history = [

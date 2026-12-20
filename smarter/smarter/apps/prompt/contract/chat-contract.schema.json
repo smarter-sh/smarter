@@ -579,7 +579,7 @@
     },
     "PromptChatApiContentChoice": {
       "additionalProperties": true,
-      "description": "A question that the LLM asks, with options to pick from: the value of a ``smarter_content_choice`` key.\n\nA ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question\nhas 2 to 10 options. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the session's next\nprompt.",
+      "description": "A question that the LLM or an Interview asks: the value of a ``smarter_content_choice`` key.\n\nA ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question\nhas 2 to 10 options. An Interview's steps also ask for a ``rating``, whose pick is a number from 1 to ``scale``,\nor a ``text``, whose answer is the person's own (``other``), or show ``content``, which is answered with no\npicks once the person has read it. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the\nsession's next prompt.",
       "properties": {
         "allow_other": {
           "default": false,
@@ -602,7 +602,10 @@
         "kind": {
           "enum": [
             "pair",
-            "multiple_choice"
+            "multiple_choice",
+            "rating",
+            "text",
+            "content"
           ],
           "title": "Kind",
           "type": "string"
@@ -628,6 +631,19 @@
         "question": {
           "title": "Question",
           "type": "string"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The highest number of a rating. Null for anything else.",
+          "title": "Scale"
         },
         "smarter_message_id": {
           "description": "The id of the LLM's message that asked it, which the message has under the same key.",
@@ -1047,7 +1063,7 @@
           "type": "array"
         },
         "content_choices": {
-          "description": "The questions with options that the LLM asked in the session, and the person's answers.",
+          "description": "The questions with options that the LLM asked in the session, and the steps of the LLMClient's Interview that it showed, with the person's answers.",
           "items": {
             "$ref": "#/$defs/PromptChatApiSmarterContentChoice"
           },
@@ -1061,6 +1077,18 @@
           },
           "title": "Feedback",
           "type": "array"
+        },
+        "interview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiInterviewProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far the person is through the LLMClient's Interview, if the session started it."
         },
         "llmclient_request_history": {
           "anyOf": [
@@ -1155,7 +1183,7 @@
           "title": "Chatbot Request History"
         },
         "content_choices": {
-          "description": "The questions with options that the LLM asked in the session, and the person's answers.",
+          "description": "The questions with options that the LLM asked in the session, and the steps of the LLMClient's Interview that it showed, with the person's answers.",
           "items": {
             "$ref": "#/$defs/PromptChatApiSmarterContentChoice"
           },
@@ -1169,6 +1197,18 @@
           },
           "title": "Feedback",
           "type": "array"
+        },
+        "interview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiInterviewProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far the person is through the LLMClient's Interview, if the session started it."
         },
         "plugin_selector_history": {
           "anyOf": [
@@ -1293,6 +1333,105 @@
         "format"
       ],
       "title": "PromptChatApiInputAudio",
+      "type": "object"
+    },
+    "PromptChatApiInterviewProgress": {
+      "additionalProperties": true,
+      "description": "How far a person is through the LLMClient's Interview: the value of a ``smarter_interview`` key.\n\nThe chat shows it as a progress bar, and a quiz's time limit and score. The number of steps that remain depends on\nthe answers, so ``steps`` is the most that the Interview has.",
+      "properties": {
+        "answered": {
+          "description": "The steps that the person has answered.",
+          "title": "Answered",
+          "type": "integer"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When a quiz with a time limit must be finished, in ISO 8601, or null.",
+          "title": "Deadline"
+        },
+        "max_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The points of the steps that a quiz asked.",
+          "title": "Max Score"
+        },
+        "mode": {
+          "enum": [
+            "survey",
+            "quiz"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "name": {
+          "description": "The Interview's name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether a finished quiz was passed.",
+          "title": "Passed"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The points that a finished quiz's answers earned.",
+          "title": "Score"
+        },
+        "status": {
+          "enum": [
+            "in_progress",
+            "finished",
+            "timed_out"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "steps": {
+          "description": "The steps of the Interview.",
+          "title": "Steps",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "mode",
+        "status",
+        "answered",
+        "steps"
+      ],
+      "title": "PromptChatApiInterviewProgress",
       "type": "object"
     },
     "PromptChatApiJournalMetadata": {
@@ -2817,7 +2956,19 @@
             }
           ],
           "default": null,
-          "description": "The question that the LLM asks instead of a reply, if the client lists content-choices in its X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on. The session's next prompt answers it."
+          "description": "The question that the LLM asks instead of a reply, if the client lists content-choices in its X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on, or the step of the LLMClient's Interview that waits. The session's next prompt answers it."
+        },
+        "smarter_interview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiInterviewProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far the person is through the LLMClient's Interview, if it has one and the chat started it."
         },
         "status": {
           "description": "The prompt's http status: 200, or the LLM provider's error status.",

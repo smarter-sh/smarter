@@ -385,9 +385,22 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     @classmethod
     def dependents(cls, instance: Interview) -> SAMDependents:
-        """Return the resources that use an Interview.
+        """Return the resources that use an Interview: the LLMClients whose ``spec.config.interview`` names it.
 
-        No kind refers to an Interview yet. The LLMClients that hold one will.
+        :param instance: The Interview.
+        :type instance: Interview
+        :return: The LLMClients.
+        :rtype: SAMDependents
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.api.v1.manifests.enum import SAMKinds
+        from smarter.apps.llmclient.models import LLMClient
+
+        return [(SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(interview=instance))]
+
+    @classmethod
+    def references(cls, instance: Interview) -> SAMDependents:
+        """Return the resources that an Interview uses: none.
 
         :param instance: The Interview.
         :type instance: Interview

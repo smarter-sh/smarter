@@ -17,6 +17,7 @@ from smarter.apps.account.models import User
 from smarter.apps.account.utils import is_platform_staff
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.interview.models import Interview
 from smarter.apps.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
@@ -441,6 +442,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             **config_dump,
             **self.authentication_to_django_orm(),
             **self.feedback_to_django_orm(),
+            "interview": self.resolve_interview(self.manifest.spec.config.interview),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -652,6 +654,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             styles=SAMLLMClientSpecConfigStyles(**styles) if styles else None,
             authentication=self.authentication_to_manifest(self.llmclient),
             feedback=self.feedback_to_manifest(self.llmclient),
+            interview=self.llmclient.interview.name if self.llmclient.interview else None,
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]
@@ -1427,6 +1430,32 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         )
         return retval
 
+    def resolve_interview(self, name: Optional[str]) -> Optional[Interview]:
+        """
+        Return the Interview that ``spec.config.interview`` names, the nearest that this broker's user may use.
+
+        See :meth:`resolve_guardrail`.
+
+        :param name: The Interview's name, or None.
+        :returns: The Interview, or None without a name.
+        :raises SAMBrokerNotFoundError: If the user may use no Interview by that name.
+        """
+        if not name:
+            return None
+        if not self.user_profile:
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
+        interview: Optional[Interview] = resolve_by_name_or_none(
+            Interview.objects, name, self.user_profile  # type: ignore[arg-type]
+        )
+        if interview is None:
+            raise SAMBrokerNotFoundError(
+                f"spec.config.interview: Interview {name} not found in the account of {self.user_profile}, "
+                "or not yours to use.",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
+        return interview
+
     def resolve_mcpclient(self, name: str) -> Optional[MCPClient]:
         """
         Return the MCPClient named ``name`` that this broker's user may use, the nearest.
@@ -1604,6 +1633,10 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             (
                 SAMKinds.SECRET.value,
                 rows_with_pk(Secret.objects, instance.authentication_secret_id),  # type: ignore[attr-defined]
+            ),
+            (
+                SAMKinds.INTERVIEW.value,
+                rows_with_pk(Interview.objects, instance.interview_id),  # type: ignore[attr-defined]
             ),
         ]
 

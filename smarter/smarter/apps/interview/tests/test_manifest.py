@@ -1,11 +1,9 @@
 """Test the Interview Pydantic manifest: :mod:`smarter.apps.interview.manifest.models.interview`."""
 
-import os
 from typing import Any, cast
 
 from pydantic import ValidationError
 
-from smarter.apps.interview.const import HERE
 from smarter.apps.interview.manifest.models.interview.graph import (
     find_loop,
     following_steps,
@@ -17,18 +15,11 @@ from smarter.apps.interview.manifest.models.interview.spec import (
     SAMInterviewSpecQuiz,
     SAMInterviewSpecStep,
 )
-from smarter.common.utils import get_readonly_yaml_file
+from smarter.apps.interview.tests.helpers import get_manifest
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-DATA_PATH = os.path.join(HERE, "tests", "data")
 INVALID = (SAMValidationError, ValidationError)
-
-
-def get_manifest(filename: str) -> SAMInterview:
-    """Return a test manifest."""
-    data = get_readonly_yaml_file(os.path.join(DATA_PATH, filename))
-    return SAMInterview(**data)
 
 
 def content(name: str, *rules: dict[str, Any]) -> dict[str, Any]:
@@ -133,11 +124,15 @@ class TestInterviewManifest(SmarterTestBase):
 
     def test_options(self):
         """Test the number and the texts of the options."""
-        self.assertStepInvalid("2 to 20 options", options=["red"])
-        self.assertStepInvalid("2 to 20 options", options=None)
+        self.assertStepInvalid("2 to 10 options", options=["red"])
+        self.assertStepInvalid("2 to 10 options", options=None)
+        self.assertStepInvalid("2 to 10 options", options=[str(number) for number in range(11)])
         self.assertStepInvalid("differ", options=["red", " red "])
         self.assertStepInvalid("blank", options=["red", " "])
-        self.assertStepInvalid("longer than", options=["red", "x" * 2001])
+        self.assertStepInvalid("longer than 200", options=["red", "x" * 201])
+        # a pair's options are shown in full, so they may be longer.
+        self.assertStepInvalid("longer than 2000", type="pair", options=["red", "x" * 2001])
+        self.assertEqual(len(self.step(type="pair", options=["red", "x" * 2000]).options or []), 2)
         self.assertStepInvalid("meaning of its own", options=["both", "red"])
         self.assertStepInvalid("exactly 2", type="pair")
         self.assertEqual(self.step(options=[2, 3.5]).options, ["2", "3.5"])

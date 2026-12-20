@@ -1,0 +1,151 @@
+"""Test how the chat shows an Interview's steps and reads their answers: :mod:`smarter.apps.interview.steps`."""
+
+from smarter.apps.interview.engine import step_named
+from smarter.apps.interview.steps import (
+    answer_from_text,
+    answer_summary,
+    check_step_answer,
+    content_choice_for,
+    feedback_text,
+    format_points,
+    step_text,
+)
+from smarter.apps.interview.tests.helpers import interview_of
+from smarter.apps.prompt.contract.models import PromptChatApiContentChoiceAnswer
+from smarter.apps.prompt.models import ContentChoice
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.typing import required
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+MESSAGE_ID = "m1"
+
+
+def answer(picks: list[int], other: str = "") -> PromptChatApiContentChoiceAnswer:
+    """An answer to the message MESSAGE_ID."""
+    return PromptChatApiContentChoiceAnswer(smarter_message_id=MESSAGE_ID, picks=picks, other=other)
+
+
+class TestSteps(SmarterTestBase):
+    """Test the questions that show each type of step, their texts, and the answers that fit them."""
+
+    def setUp(self):
+        super().setUp()
+        self.quiz = interview_of("quiz.yaml")
+        self.survey = interview_of("survey.yaml")
+
+    def step(self, name: str):
+        """A step of the survey, or of the quiz."""
+        for interview in (self.survey, self.quiz):
+            for each in interview.steps:
+                if each["name"] == name:
+                    return step_named(interview, name)
+        raise KeyError(name)
+
+    def row(self, name: str) -> ContentChoice:
+        """An unsaved question that shows a step."""
+        choice = content_choice_for(self.step(name), MESSAGE_ID)
+        return ContentChoice(
+            message_id=MESSAGE_ID,
+            kind=choice.kind,
+            question=choice.question,
+            options=[option.model_dump(mode="json") for option in choice.options],
+            min_picks=choice.min_picks,
+            max_picks=choice.max_picks,
+            allow_other=choice.allow_other,
+        )
+
+    def test_questions(self):
+        welcome = content_choice_for(self.step("welcome"), MESSAGE_ID)
+        self.assertEqual((welcome.kind, welcome.options, welcome.max_picks), ("content", [], 0))
+        style = content_choice_for(self.step("style"), MESSAGE_ID)
+        self.assertEqual([option.title for option in style.options], ["Option 1", "Option 2"])
+        self.assertEqual(style.options[0].content, "A live classroom")
+        self.assertEqual((style.kind, style.min_picks, style.max_picks), ("pair", 0, 2))
+        topics = content_choice_for(self.step("topics"), MESSAGE_ID)
+        self.assertEqual((topics.kind, topics.max_picks, topics.allow_other), ("multiple_choice", 2, True))
+        self.assertEqual(topics.options[0].title, "Python")
+        experience = content_choice_for(self.step("experience"), MESSAGE_ID)
+        self.assertEqual((experience.kind, experience.scale), ("rating", 5))
+        self.assertEqual([option.title for option in experience.options], ["1", "2", "3", "4", "5"])
+        projects = content_choice_for(self.step("projects"), MESSAGE_ID)
+        self.assertEqual((projects.kind, projects.allow_other, projects.options), ("text", True, []))
+        self.assertEqual(projects.smarter_message_id, MESSAGE_ID)
+
+    def test_text_for_a_chat_that_shows_questions(self):
+        self.assertEqual(step_text(self.step("topics"), shown=True), "What would you like to learn?")
+
+    def test_text_for_any_other_chat(self):
+        self.assertIn("1. Python\n2. Databases", step_text(self.step("topics"), shown=False))
+        self.assertIn("both or neither", step_text(self.step("style"), shown=False))
+        self.assertIn("from 1 to 5", step_text(self.step("experience"), shown=False))
+        self.assertIn("continue", step_text(self.step("welcome"), shown=False))
+        self.assertEqual(step_text(self.step("projects"), shown=False), "What have you built?")
+
+    def test_answers_from_words(self):
+        for name, words, picks in (
+            ("topics", "2", [2]),
+            ("topics", " python ", [1]),
+            ("topics", "7", None),
+            ("topics", "French", None),
+            ("style", "both", [1, 2]),
+            ("style", "Neither", []),
+            ("style", "1", [1]),
+            ("experience", "4", [4]),
+            ("experience", "6", None),
+            ("experience", "four", None),
+            # the option "3" is option number 2.
+            ("lists", "3", [2]),
+            ("lists", "1", [1]),
+        ):
+            with self.subTest(name=name, words=words):
+                result = answer_from_text(self.step(name), MESSAGE_ID, words)
+                if picks is None:
+                    self.assertIsNone(result)
+                else:
+                    self.assertEqual(required(result, "answer").picks, picks)
+
+    def test_a_text_and_a_content_from_words(self):
+        text = required(answer_from_text(self.step("projects"), MESSAGE_ID, "A game."), "answer")
+        self.assertEqual((text.picks, text.other), ([], "A game."))
+        self.assertIsNone(answer_from_text(self.step("projects"), MESSAGE_ID, "  "))
+        read = required(answer_from_text(self.step("welcome"), MESSAGE_ID, "ok"), "answer")
+        self.assertEqual((read.picks, read.other), ([], ""))
+
+    def test_answers_that_fit(self):
+        check_step_answer(self.row("experience"), answer([5]))
+        check_step_answer(self.row("projects"), answer([], "A game."))
+        check_step_answer(self.row("welcome"), answer([]))
+        check_step_answer(self.row("topics"), answer([1], "French"))
+
+    def test_answers_that_do_not_fit(self):
+        for name, wrong in (
+            ("experience", answer([6])),
+            ("experience", answer([1, 2])),
+            ("projects", answer([1], "A game.")),
+            ("projects", answer([], " ")),
+            ("welcome", answer([1])),
+            ("welcome", answer([], "hi")),
+            ("topics", answer([1, 2, 3])),
+        ):
+            with self.subTest(name=name, wrong=wrong):
+                with self.assertRaises(SmarterValueError):
+                    check_step_answer(self.row(name), wrong)
+
+    def test_summaries(self):
+        self.assertEqual(answer_summary(self.step("topics"), [1, 2], "French"), "Python, Databases, French")
+        self.assertEqual(answer_summary(self.step("style"), [2], ""), "option 2")
+        self.assertEqual(answer_summary(self.step("style"), [], ""), "neither")
+        self.assertEqual(answer_summary(self.step("experience"), [3], ""), "3")
+        self.assertEqual(answer_summary(self.step("experience"), [], ""), "")
+        self.assertEqual(answer_summary(self.step("projects"), [], "A game."), "A game.")
+
+    def test_feedback(self):
+        lists = self.step("lists")
+        self.assertEqual(feedback_text(lists, True, 1), "That's right.")
+        self.assertEqual(feedback_text(lists, False, 0), "Not quite. The right answer is: 3.")
+        self.assertEqual(feedback_text(self.step("explain_loop"), False, 1.5), "That answer earned 1.5 of 2 points.")
+        self.assertEqual(feedback_text(self.step("topics"), None, None), "")
+
+    def test_points_as_people_write_them(self):
+        self.assertEqual(format_points(2.0), "2")
+        self.assertEqual(format_points(1.5), "1.5")

@@ -29,6 +29,7 @@
         "buttons": true,
         "swipe": false
       },
+      "interview": null,
       "prompt": {
         "allowedOrigins": [],
         "appAssistant": "Example Assistant",

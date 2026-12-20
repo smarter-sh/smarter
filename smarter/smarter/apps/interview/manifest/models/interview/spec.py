@@ -74,6 +74,7 @@ from .const import (
     END,
     MANIFEST_KIND,
     MAX_ATTEMPTS,
+    MAX_CHOICE_OPTION_LENGTH,
     MAX_NAME_LENGTH,
     MAX_OPTION_LENGTH,
     MAX_OPTIONS,
@@ -230,8 +231,9 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
     options: Optional[list[str]] = Field(
         default=None,
         description=(
-            f"{class_identifier}.options[list]: the options of a {PAIR} (exactly 2) or a {MULTIPLE_CHOICE} "
-            f"(2 to {MAX_OPTIONS}), in Markdown."
+            f"{class_identifier}.options[list]: the options of a {PAIR} (exactly 2, each at most {MAX_OPTION_LENGTH} "
+            f"characters of Markdown) or a {MULTIPLE_CHOICE} (2 to {MAX_OPTIONS}, each at most "
+            f"{MAX_CHOICE_OPTION_LENGTH} characters)."
         ),
     )
     maxPicks: Optional[int] = Field(
@@ -434,8 +436,11 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         """
         if not option:
             raise self.error("an option is blank.")
-        if len(option) > MAX_OPTION_LENGTH:
-            raise self.error(f"an option is longer than {MAX_OPTION_LENGTH} characters.")
+        longest = MAX_OPTION_LENGTH
+        if self.type == MULTIPLE_CHOICE:
+            longest = MAX_CHOICE_OPTION_LENGTH
+        if len(option) > longest:
+            raise self.error(f"an option is longer than {longest} characters.")
         if option in SAMInterviewCondition.all():
             raise self.error(f"'{option}' can't be an option, because it has a meaning of its own in when.")
 

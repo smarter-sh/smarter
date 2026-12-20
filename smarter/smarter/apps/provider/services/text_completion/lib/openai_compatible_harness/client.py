@@ -45,15 +45,16 @@ from smarter.apps.provider.services.text_completion.lib.internal_keys import (
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions import (
     CompletionsMixin,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
-    ConfirmationsMixin,
-)
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     OPENAI_TOOL_CHOICE,
     should_log,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.guardrails import (
     GuardrailsMixin,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
+    InterviewsMixin,
+    InterviewTurn,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.request_response import (
     RequestResponseMixin,
@@ -92,7 +93,7 @@ base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
-class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
+class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
     """
     The harness that runs prompts against OpenAI-compatible text completion APIs.
 
@@ -262,7 +263,9 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         # and that system and meta messages are preserved in their
         # original form and order.
         self.messages = self.stored_thread()
-        if answer is not None:
+        # an Interview's step that waits is answered by Smarter, not by the LLM: see handle_interview().
+        interviewing = self.interview_waits()
+        if answer is not None and not interviewing:
             # the message says in words what the person picked. The LLM's question gets the answer itself.
             self.answer_content_choice(answer)
         if self.messages:
@@ -280,7 +283,10 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         # run the llmclient's input guardrails on the user's message. A block raises
         # GuardrailBlockedError, which harness() answers with the guardrail's message.
         self.handle_input_guardrails()
-        if answer is not None:
+        if interviewing:
+            # raises InterviewTurn, which harness() answers with Smarter's reply, unless the LLM answers.
+            self.handle_interview(answer)
+        elif answer is not None:
             self.save_content_choice_answer(answer)
 
         # the answer to the first message of a conversation may be cached. A hit raises
@@ -729,6 +735,11 @@ class OpenAICompatibleHarness(ConfirmationsMixin, RequestResponseMixin, Completi
         # the answer to the first message of the conversation is cached, so the LLM is not called
         except PromptCacheHit as hit:
             self.answer_without_llm(hit.response)
+
+        # the LLMClient's Interview answers the prompt with its next step, or its result
+        except InterviewTurn as turn:
+            self.answer_without_llm(turn.response)
+            self.record_interview_step()
 
         # an input guardrail blocked the user's message, so the LLM is not called
         except GuardrailBlockedError as blocked:

@@ -495,14 +495,20 @@ class PromptChatApiToolDecision(PromptChatApiModel):
     )
 
 
-PromptChatApiContentChoiceKind = Literal["pair", "multiple_choice"]
-"""What the LLM asks: the choices of ``ContentChoice.kind``."""
+PromptChatApiContentChoiceKind = Literal["pair", "multiple_choice", "rating", "text", "content"]
+"""What the LLM or an Interview asks: the choices of ``ContentChoice.kind``.
+
+Only an Interview's steps are ratings, texts and contents.
+"""
 
 PromptChatApiContentChoiceStatus = Literal["waiting", "answered", "skipped"]
 """Whether a question waits for the person's answer, has it, or was passed over with another message."""
 
 MAX_CONTENT_CHOICE_OPTIONS = 10
-"""The most options that one of the LLM's questions can have."""
+"""The most options that one of the LLM's questions, or an Interview's steps, can have."""
+
+PromptChatApiInterviewStatus = Literal["in_progress", "finished", "timed_out"]
+"""Where a run through an Interview is: the choices of ``InterviewSession.status``."""
 
 
 class PromptChatApiContentChoiceOption(PromptChatApiModel):
@@ -538,11 +544,13 @@ class PromptChatApiContentChoiceAnswer(PromptChatApiModel):
 
 class PromptChatApiContentChoice(PromptChatApiModel):
     """
-    A question that the LLM asks, with options to pick from: the value of a ``smarter_content_choice`` key.
+    A question that the LLM or an Interview asks: the value of a ``smarter_content_choice`` key.
 
     A ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question
-    has 2 to 10 options. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the session's next
-    prompt.
+    has 2 to 10 options. An Interview's steps also ask for a ``rating``, whose pick is a number from 1 to ``scale``,
+    or a ``text``, whose answer is the person's own (``other``), or show ``content``, which is answered with no
+    picks once the person has read it. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the
+    session's next prompt.
     """
 
     smarter_message_id: str = Field(
@@ -556,10 +564,32 @@ class PromptChatApiContentChoice(PromptChatApiModel):
         ..., description="The most options that the person may pick. An answer of their own counts as one."
     )
     allow_other: bool = Field(default=False, description="Whether the person may write an answer of their own.")
+    scale: Optional[int] = Field(default=None, description="The highest number of a rating. Null for anything else.")
     status: PromptChatApiContentChoiceStatus = "waiting"
     answer: Optional[PromptChatApiContentChoiceAnswer] = Field(
         default=None, description="The person's answer, if its status is answered."
     )
+
+
+class PromptChatApiInterviewProgress(PromptChatApiModel):
+    """
+    How far a person is through the LLMClient's Interview: the value of a ``smarter_interview`` key.
+
+    The chat shows it as a progress bar, and a quiz's time limit and score. The number of steps that remain depends on
+    the answers, so ``steps`` is the most that the Interview has.
+    """
+
+    name: str = Field(..., description="The Interview's name.")
+    mode: Literal["survey", "quiz"]
+    status: PromptChatApiInterviewStatus
+    answered: int = Field(..., description="The steps that the person has answered.")
+    steps: int = Field(..., description="The steps of the Interview.")
+    deadline: Optional[str] = Field(
+        default=None, description="When a quiz with a time limit must be finished, in ISO 8601, or null."
+    )
+    score: Optional[float] = Field(default=None, description="The points that a finished quiz's answers earned.")
+    max_score: Optional[float] = Field(default=None, description="The points of the steps that a quiz asked.")
+    passed: Optional[bool] = Field(default=None, description="Whether a finished quiz was passed.")
 
 
 class PromptChatApiSmarterContentChoice(PromptChatApiModel):
@@ -772,7 +802,14 @@ class PromptChatApiHistoryBase(BaseModel):
     )
     content_choices: list[PromptChatApiSmarterContentChoice] = Field(
         default_factory=list,
-        description="The questions with options that the LLM asked in the session, and the person's answers.",
+        description=(
+            "The questions with options that the LLM asked in the session, and the steps of the LLMClient's Interview "
+            "that it showed, with the person's answers."
+        ),
+    )
+    interview: Optional[PromptChatApiInterviewProgress] = Field(
+        default=None,
+        description="How far the person is through the LLMClient's Interview, if the session started it.",
     )
     prompt_tool_call_history: Optional[list[PromptChatApiPromptToolCall]] = None
     prompt_plugin_usage_history: Optional[list[PromptChatApiPromptPluginUsage]] = None
@@ -927,6 +964,7 @@ class PromptChatApiConfig(PromptChatApiConfigBase):
                 chat_history=self.history.chat_history,
                 feedback=self.history.feedback,
                 content_choices=self.history.content_choices,
+                interview=self.history.interview,
             ),
             meta_data=PromptChatApiMetaData(
                 **{key: meta_data[key] for key in PUBLIC_META_DATA_FIELDS if key in meta_data}
@@ -1082,9 +1120,13 @@ class PromptChatApiPromptResult(PromptChatApiModel):
         default=None,
         description=(
             "The question that the LLM asks instead of a reply, if the client lists content-choices in its "
-            "X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on. The session's next "
-            "prompt answers it."
+            "X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on, or the step of the "
+            "LLMClient's Interview that waits. The session's next prompt answers it."
         ),
+    )
+    smarter_interview: Optional[PromptChatApiInterviewProgress] = Field(
+        default=None,
+        description="How far the person is through the LLMClient's Interview, if it has one and the chat started it.",
     )
 
 
@@ -1266,6 +1308,8 @@ __all__ = [
     "PromptChatApiContentChoiceAnswer",
     "PromptChatApiContentChoiceOption",
     "PromptChatApiSmarterContentChoice",
+    "PromptChatApiInterviewProgress",
+    "PromptChatApiInterviewStatus",
     "PromptChatApiErrorBody",
     "PromptChatApiErrorResponse",
     "PromptChatApiFeedback",

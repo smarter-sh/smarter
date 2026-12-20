@@ -327,7 +327,7 @@
             }
           ],
           "default": null,
-          "description": "Interview.spec.steps.options[list]: the options of a pair (exactly 2) or a multipleChoice (2 to 20), in Markdown.",
+          "description": "Interview.spec.steps.options[list]: the options of a pair (exactly 2, each at most 2000 characters of Markdown) or a multipleChoice (2 to 10, each at most 200 characters).",
           "title": "Options"
         },
         "points": {

@@ -283,6 +283,10 @@ def content_choice_from_model(row: ContentChoice, waiting: bool) -> PromptChatAp
         )
     elif waiting:
         status = "waiting"
+    scale = None
+    if row.kind == ContentChoice.Kinds.RATING:
+        # a rating's options are its numbers: see smarter.apps.interview.steps.content_choice_for().
+        scale = len(row.options)
     choice = PromptChatApiContentChoice(
         smarter_message_id=row.message_id,
         kind=row.kind,  # type: ignore[arg-type]
@@ -291,6 +295,7 @@ def content_choice_from_model(row: ContentChoice, waiting: bool) -> PromptChatAp
         min_picks=row.min_picks,
         max_picks=row.max_picks,
         allow_other=row.allow_other,
+        scale=scale,
         status=status,  # type: ignore[arg-type]
         answer=answer,
     )

@@ -98,6 +98,7 @@
                 }
               ],
               "question": "question",
+              "scale": 0,
               "smarter_message_id": "smarter_message_id",
               "status": "waiting"
             }
@@ -111,6 +112,17 @@
             }
           }
         ],
+        "interview": {
+          "answered": 0,
+          "deadline": "deadline",
+          "max_score": 0.0,
+          "mode": "survey",
+          "name": "name",
+          "passed": false,
+          "score": 0.0,
+          "status": "in_progress",
+          "steps": 0
+        },
         "llmclient_request_history": [
           {
             "created_at": "2026-01-01T00:00:00Z",
@@ -578,6 +590,7 @@
                 }
               ],
               "question": "question",
+              "scale": 0,
               "smarter_message_id": "smarter_message_id",
               "status": "waiting"
             }
@@ -591,6 +604,17 @@
             }
           }
         ],
+        "interview": {
+          "answered": 0,
+          "deadline": "deadline",
+          "max_score": 0.0,
+          "mode": "survey",
+          "name": "name",
+          "passed": false,
+          "score": 0.0,
+          "status": "in_progress",
+          "steps": 0
+        },
         "plugin_selector_history": [
           {
             "created_at": "2026-01-01T00:00:00Z",
@@ -884,8 +908,20 @@
             }
           ],
           "question": "question",
+          "scale": 0,
           "smarter_message_id": "smarter_message_id",
           "status": "waiting"
+        },
+        "smarter_interview": {
+          "answered": 0,
+          "deadline": "deadline",
+          "max_score": 0.0,
+          "mode": "survey",
+          "name": "name",
+          "passed": false,
+          "score": 0.0,
+          "status": "in_progress",
+          "steps": 0
         },
         "status": 0,
         "tools": [
@@ -1034,8 +1070,20 @@
           }
         ],
         "question": "question",
+        "scale": 0,
         "smarter_message_id": "smarter_message_id",
         "status": "waiting"
+      },
+      "smarter_interview": {
+        "answered": 0,
+        "deadline": "deadline",
+        "max_score": 0.0,
+        "mode": "survey",
+        "name": "name",
+        "passed": false,
+        "score": 0.0,
+        "status": "in_progress",
+        "steps": 0
       },
       "status": 0,
       "tools": [

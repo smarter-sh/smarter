@@ -1,0 +1,426 @@
+"""
+Hold the LLMClient's Interview, a survey or a quiz, with each person, before the LLM chats with them.
+
+An LLMClient whose manifest names an Interview (``spec.config.interview``) starts it with the first message of each
+chat session. From then on, Smarter answers each prompt itself, without calling the LLM: it saves the answer to the
+step that waits, decides which step follows (:mod:`smarter.apps.interview.engine`), and replies with that step, which
+the chat shows as a question (:mod:`smarter.apps.interview.steps`). The only call to the LLM grades the answer to a
+quiz's ``text`` step against its rubric (:mod:`smarter.apps.interview.grading`), and it is charged as the prompt.
+
+Once the run is over, finished or out of time, the chat is the LLMClient's ordinary chat: the LLM reads the steps, the
+answers and the result in the thread. In a survey, a message that doesn't answer the step that waits goes to the LLM
+too, and the step still waits. A quiz asks for the answer again.
+
+Each prompt of the run raises :class:`InterviewTurn` with Smarter's reply, which the harness answers as it does a
+cached prompt. It then saves the step that the reply shows, with :meth:`InterviewsMixin.record_interview_step`, once
+the reply has its message id.
+"""
+
+import time
+from datetime import timedelta
+from typing import Optional, cast
+
+from django.utils import timezone
+from openai.types.chat.chat_completion import ChatCompletion, Choice
+from openai.types.completion_usage import CompletionUsage
+
+from smarter.apps.interview.engine import (
+    Outcome,
+    choice_outcome,
+    first_step,
+    graded_outcome,
+    next_step_name,
+    passed,
+    rating_outcome,
+    step_named,
+)
+from smarter.apps.interview.grading import grading_messages, points_from
+from smarter.apps.interview.manifest.enum import (
+    SAMInterviewMode,
+    SAMInterviewShowAnswers,
+    SAMInterviewStepType,
+)
+from smarter.apps.interview.manifest.models.interview.const import END
+from smarter.apps.interview.manifest.models.interview.spec import (
+    SAMInterviewSpecStep,
+)
+from smarter.apps.interview.models import Interview, InterviewSession
+from smarter.apps.interview.steps import (
+    PICK_AN_OPTION_TEXT,
+    answer_from_text,
+    attempts_left,
+    check_step_answer,
+    content_choice_for,
+    feedback_text,
+    progress_of,
+    result_text,
+    score_of,
+    step_text,
+)
+from smarter.apps.prompt.content_choices import content_choices_shown
+from smarter.apps.prompt.contract.models import (
+    PromptChatApiContentChoiceAnswer,
+    PromptChatApiInterviewProgress,
+)
+from smarter.apps.prompt.models import ContentChoice, ContentChoiceAnswer, Prompt
+from smarter.apps.prompt.receivers import prompt_id
+from smarter.apps.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.completions import (
+    CompletionsMixin,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
+    ConfirmationsMixin,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
+    should_log,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
+    NOTHING_WAITS,
+)
+from smarter.apps.provider.services.text_completion.lib.thread import message_id_of
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib import logging
+from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import reply_message
+from smarter.lib.typing import SmarterDictType, required
+
+base_logger = logging.getSmarterLogger(__name__)
+logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+
+INTERVIEW_RESPONSE_ID = "interview"
+"""The id of a response that Smarter writes for an Interview."""
+
+NO_ATTEMPTS_LEFT_TEXT = "You have taken this quiz as often as it allows."
+"""What a quiz says to a user who has used up its ``maxAttempts``."""
+
+
+class InterviewTurn(Exception):
+    """
+    Raised when Smarter answers a prompt with an Interview's step or result, so that the LLM is not called.
+
+    :param response: Smarter's reply.
+    """
+
+    def __init__(self, response: ChatCompletion):
+        super().__init__(response.id)
+        self.response = response
+
+
+class InterviewsMixin(ConfirmationsMixin):
+    """
+    Run the LLMClient's Interview in its chat sessions.
+
+    See the module's docstring.
+    """
+
+    interview_run: Optional[InterviewSession] = None
+    """The session's run through the Interview, once it started."""
+
+    interview_step: Optional[SAMInterviewSpecStep] = None
+    """The step that Smarter's reply shows, which :meth:`record_interview_step` saves."""
+
+    interview_progress: Optional[PromptChatApiInterviewProgress] = None
+    """How far the person is through the run, for the prompt's response."""
+
+    grading_usage: Optional[CompletionUsage] = None
+    """The tokens of the LLM's grading, which Smarter's reply is charged with."""
+
+    def interview_of_prompt(self) -> Optional[Interview]:
+        """
+        Return the Interview of the prompt's LLMClient.
+
+        :returns: The Interview, or None for an LLMClient without one.
+        """
+        if not isinstance(self.prompt, Prompt):
+            return None
+        interview: Optional[Interview] = self.prompt.llmclient.interview
+        return interview
+
+    def interview_waits(self) -> bool:
+        """
+        Return whether the session's Interview has yet to start, or is under way.
+
+        :returns: False for an LLMClient without an Interview, and once the session's run is over.
+        """
+        self.interview_run = None
+        self.interview_step = None
+        self.interview_progress = None
+        self.grading_usage = None
+        interview = self.interview_of_prompt()
+        if interview is None:
+            return False
+        run = InterviewSession.objects.filter(prompt=self.prompt).select_related("interview").first()
+        if run is None:
+            return True
+        self.interview_run = run
+        if run.is_over:
+            return False
+        return True
+
+    def handle_interview(self, answer: Optional[PromptChatApiContentChoiceAnswer]) -> None:
+        """
+        Answer the prompt with the Interview's next step, or its result.
+
+        This runs once the input Guardrails have screened the person's message.
+
+        :param answer: The request's answer to the step that waits, if it has one. Without one, the message's words
+            are read as the answer.
+        :raises InterviewTurn: With Smarter's reply, unless a survey lets the LLM answer a message that answers nothing.
+        :raises SmarterValueError: If the answer is for another question, or doesn't fit the step.
+        """
+        run = self.interview_run
+        if run is None:
+            self.start_interview()
+            return
+        if run.deadline is not None and timezone.now() > run.deadline:
+            self.finish_interview(run, InterviewSession.Statuses.TIMED_OUT, [])
+        row = (
+            ContentChoice.objects.filter(interview_session=run, step=run.current_step, answer__isnull=True)
+            .order_by("-id")
+            .first()
+        )
+        step: Optional[SAMInterviewSpecStep] = None
+        try:
+            step = step_named(run.interview, run.current_step)
+        except KeyError:
+            # the Interview's manifest changed, and the step is gone.
+            step = None
+        if row is None or step is None:
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, [])
+            return
+        self.answer_step(run, step, row, answer)
+
+    def answer_step(
+        self,
+        run: InterviewSession,
+        step: SAMInterviewSpecStep,
+        row: ContentChoice,
+        answer: Optional[PromptChatApiContentChoiceAnswer],
+    ) -> None:
+        """
+        Save the answer to the step that waits, and reply with the step that follows, or the result.
+
+        :param run: The run.
+        :param step: The step that waits.
+        :param row: Its question.
+        :param answer: The request's answer, if it has one.
+        :raises InterviewTurn: With Smarter's reply, unless a survey's step isn't answered.
+        :raises SmarterValueError: If the answer is for another question, or doesn't fit the step.
+        """
+        message = self.input_text or ""
+        if answer is not None and answer.smarter_message_id != row.message_id:
+            raise SmarterValueError(NOTHING_WAITS)
+        if answer is None:
+            answer = answer_from_text(step, row.message_id, message)
+        if answer is None:
+            if run.interview.mode == SAMInterviewMode.SURVEY.value:
+                # the LLM answers, and the step still waits.
+                self.interview_progress = progress_of(run)
+                return
+            self.ask_step(run, step, [PICK_AN_OPTION_TEXT])
+            return
+        check_step_answer(row, answer)
+        other = answer.other
+        if other and other not in message:
+            # an answer that a Guardrail redacted is saved as the LLM reads it: the redacted message.
+            other = message
+        ContentChoiceAnswer.objects.create(content_choice=row, picks=answer.picks, other=other)
+        outcome = self.outcome_of(run, step, answer.picks, other)
+        row.correct = outcome.correct
+        row.points = outcome.points
+        row.save(update_fields=["correct", "points"])
+        logger.info("prompt %s has the answer to step %s of an Interview.", prompt_id(self.prompt), row.pk)
+        lines = []
+        show_answers = run.interview.quiz_settings.get("showAnswers")
+        if show_answers == SAMInterviewShowAnswers.AFTER_EACH.value:
+            feedback = feedback_text(step, outcome.correct, outcome.points)
+            if feedback:
+                lines.append(feedback)
+        following = next_step_name(run.interview, step, outcome)
+        if following == END:
+            self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines)
+            return
+        self.ask_step(run, step_named(run.interview, following), lines)
+
+    def outcome_of(self, run: InterviewSession, step: SAMInterviewSpecStep, picks: list[int], other: str) -> Outcome:
+        """
+        Return what an answer means, once the LLM has graded a quiz's text answer.
+
+        :param run: The run.
+        :param step: The step.
+        :param picks: The answer's picks.
+        :param other: The answer of the person's own.
+        :returns: The outcome.
+        """
+        if step.type == SAMInterviewStepType.TEXT.value:
+            if run.interview.mode == SAMInterviewMode.QUIZ.value and step.rubric:
+                points = self.grade(step, other)
+                return graded_outcome(step, points)
+            return Outcome()
+        if step.type == SAMInterviewStepType.CONTENT.value:
+            return Outcome()
+        if step.type == SAMInterviewStepType.RATING.value:
+            return rating_outcome(picks[0])
+        return choice_outcome(step, picks, other)
+
+    def grade(self, step: SAMInterviewSpecStep, answer: str) -> float:
+        """
+        Have the LLMClient's model grade an answer against the step's rubric.
+
+        Its tokens are charged with Smarter's reply: see :attr:`grading_usage`.
+
+        :param step: A quiz's text step.
+        :param answer: The person's answer.
+        :returns: The points that it earned.
+        """
+        completions_kwargs: SmarterDictType = {
+            _InternalKeys.MODEL_KEY: self.model,
+            _InternalKeys.MESSAGES_KEY: grading_messages(step, answer),
+        }
+        # the harness that this mixin is part of also sends requests with CompletionsMixin, which comes later in its
+        # method resolution order: see OpenAICompatibleHarness. cast() says so to the type checker.
+        harness = cast(CompletionsMixin, self)
+        response = harness.create_completion(completions_kwargs)
+        self.grading_usage = response.usage
+        reply = ""
+        if response.choices:
+            reply = response.choices[0].message.content or ""
+        points = points_from(reply, step)
+        logger.info("prompt %s: the LLM gave an answer %s of %s points.", prompt_id(self.prompt), points, step.score)
+        return points
+
+    def start_interview(self) -> None:
+        """
+        Start the Interview, and reply with its first step.
+
+        :raises InterviewTurn: With the first step, or with the reason why a quiz can't be taken again.
+        """
+        prompt = required(self.prompt, "prompt")
+        interview = required(self.interview_of_prompt(), "interview")
+        llmclient_id = prompt.llmclient_id  # type: ignore[attr-defined]
+        if not attempts_left(interview, llmclient_id, prompt.end_user):
+            raise self.interview_turn(NO_ATTEMPTS_LEFT_TEXT)
+        attempt = 1
+        if prompt.end_user:
+            earlier = InterviewSession.objects.filter(
+                interview=interview, prompt__llmclient_id=llmclient_id, prompt__end_user=prompt.end_user
+            ).count()
+            attempt = earlier + 1
+        deadline = None
+        minutes = interview.quiz_settings.get("timeLimitMinutes")
+        if minutes:
+            deadline = timezone.now() + timedelta(minutes=minutes)
+        step = first_step(interview)
+        run = InterviewSession.objects.create(
+            prompt=prompt, interview=interview, attempt=attempt, current_step=step.name, deadline=deadline
+        )
+        self.interview_run = run
+        logger.info("prompt %s starts Interview %s, attempt %s.", prompt_id(prompt), interview.pk, attempt)
+        self.ask_step(run, step, [])
+
+    def ask_step(self, run: InterviewSession, step: SAMInterviewSpecStep, lines: list[str]) -> None:
+        """
+        Reply with a step.
+
+        :param run: The run.
+        :param step: The step to show.
+        :param lines: What the reply says first, e.g. whether the last answer was right.
+        :raises InterviewTurn: With the step.
+        """
+        if run.current_step != step.name:
+            run.current_step = step.name
+            run.save(update_fields=["current_step", "updated_at"])
+        self.interview_step = step
+        texts = list(lines)
+        texts.append(step_text(step, content_choices_shown()))
+        raise self.interview_turn("\n\n".join(texts))
+
+    def finish_interview(self, run: InterviewSession, status: str, lines: list[str]) -> None:
+        """
+        End a run, and reply with its result.
+
+        :param run: The run.
+        :param status: ``finished``, or ``timed_out``.
+        :param lines: What the reply says first, e.g. whether the last answer was right.
+        :raises InterviewTurn: With the result.
+        """
+        run.status = status
+        run.current_step = ""
+        run.finished_at = timezone.now()
+        if run.interview.mode == SAMInterviewMode.QUIZ.value:
+            score, max_score = score_of(run)
+            run.score = score
+            run.max_score = max_score
+            run.passed = passed(run.interview, score, max_score)
+        run.save()
+        logger.info("prompt %s: Interview run %s is %s.", prompt_id(self.prompt), run.pk, status)
+        self.interview_step = None
+        texts = list(lines)
+        texts.append(result_text(run))
+        raise self.interview_turn("\n\n".join(texts))
+
+    def interview_turn(self, content: str) -> InterviewTurn:
+        """
+        Return the exception that answers the prompt with Smarter's reply.
+
+        The reply is charged with the tokens of the LLM's grading, if it graded an answer.
+
+        :param content: The reply.
+        :returns: The exception, to raise.
+        """
+        # what a person is asked depends on their answers, so it is never cached.
+        self.prompt_cacheable = False
+        if self.interview_run is not None:
+            self.interview_progress = progress_of(self.interview_run)
+        usage = self.grading_usage
+        if usage is None:
+            usage = CompletionUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+        created_time = int(time.time())
+        choice = Choice(message=reply_message(content), finish_reason="stop", index=0)
+        response = ChatCompletion(
+            id=INTERVIEW_RESPONSE_ID,
+            model=self.model or "unknown",
+            choices=[choice],
+            usage=usage,
+            system_fingerprint=f"{INTERVIEW_RESPONSE_ID}_{created_time}",
+            created=created_time,
+            object="chat.completion",
+        )
+        return InterviewTurn(response)
+
+    def record_interview_step(self) -> None:
+        """
+        Save the step that Smarter's reply shows, as a question that waits for its answer.
+
+        This runs once the reply is in the thread, with its message id.
+        """
+        step = self.interview_step
+        run = self.interview_run
+        if step is None or run is None:
+            return
+        message_id = ""
+        for message in reversed(self.messages or []):
+            if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
+                message_id = message_id_of(message)
+                break
+        choice = content_choice_for(step, message_id)
+        ContentChoice.objects.create(
+            prompt=required(self.prompt, "prompt"),
+            message_id=message_id,
+            kind=choice.kind,
+            question=choice.question,
+            options=[option.model_dump(mode="json") for option in choice.options],
+            min_picks=choice.min_picks,
+            max_picks=choice.max_picks,
+            allow_other=choice.allow_other,
+            interview_session=run,
+            step=step.name,
+        )
+        self.content_choice = choice
+        self.interview_progress = progress_of(run)
+
+
+__all__ = ["INTERVIEW_RESPONSE_ID", "InterviewTurn", "InterviewsMixin", "NO_ATTEMPTS_LEFT_TEXT"]

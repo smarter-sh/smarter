@@ -522,6 +522,10 @@ class RequestResponseMixin(ToolkitsMixin):
         if self.content_choice is not None:
             # the prompt paused for the user to answer a question.
             smarter_message[_InternalKeys.SMARTER_CONTENT_CHOICE_KEY] = self.content_choice.model_dump(mode="json")
+        interview_progress = getattr(self, "interview_progress", None)
+        if interview_progress is not None:
+            # how far the person is through the LLMClient's Interview.
+            smarter_message[_InternalKeys.SMARTER_INTERVIEW_KEY] = interview_progress.model_dump(mode="json")
         response[_InternalKeys.SMARTER_RESPONSE_KEY] = smarter_message
         return response
 

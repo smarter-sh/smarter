@@ -76,5 +76,11 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
     #: Whether a person can drag one of the LLM's messages to the right to like it, or to the left to dislike it.
     feedback_swipe = models.BooleanField(default=False)
 
+    #: The survey or quiz that the chat holds with each person before it chats freely, or null. See
+    #: :mod:`smarter.apps.interview.engine`.
+    interview = models.ForeignKey(
+        "interview.Interview", on_delete=models.PROTECT, null=True, blank=True, related_name="llmclients"
+    )
+
 
 __all__ = ["LLMClientChatApp"]

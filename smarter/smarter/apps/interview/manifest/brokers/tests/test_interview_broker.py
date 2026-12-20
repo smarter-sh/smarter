@@ -7,8 +7,10 @@ from unittest.mock import patch
 from smarter.apps.interview.manifest.brokers.interview import SAMInterviewBroker
 from smarter.apps.interview.manifest.models.interview.model import SAMInterview
 from smarter.apps.interview.models import Interview
+from smarter.apps.llmclient.models import LLMClient
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
+    SAMBrokerDependenciesError,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
@@ -176,11 +178,20 @@ class TestSmarterInterviewBroker(TestSAMBrokerBaseClass):
         with self.assertRaises(SAMBrokerNotFoundError):
             self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
 
-    def test_dependencies_none(self):
-        """Test that nothing depends on an Interview yet."""
+    def test_dependencies(self):
+        """Test that the LLMClients that hold an Interview depend on it, and that it uses nothing."""
         self.broker.apply(self.request, **self.kwargs)
+        interview = self.interview()
         self.assertEqual(self.broker_for(self.manifest_text()).dependencies(), [])
-        self.assertFalse(SAMInterviewBroker.has_dependents(self.interview()))
+        self.assertFalse(SAMInterviewBroker.has_dependents(interview))
+        self.assertEqual(SAMInterviewBroker.references(interview), [])
+        llmclient = LLMClient.objects.create(
+            name=f"test_interview_{self.hash_suffix}", user_profile=self.user_profile, interview=interview
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
+        self.assertTrue(SAMInterviewBroker.has_dependents(interview))
+        with self.assertRaises(SAMBrokerDependenciesError):
+            self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
 
     def test_not_implemented(self):
         """Test that deploy, undeploy and prompt are not implemented, and that logs are empty."""

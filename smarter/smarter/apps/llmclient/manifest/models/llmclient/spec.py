@@ -254,6 +254,13 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             "they like an answer. Without it, the chat doesn't ask."
         ),
     )
+    interview: Optional[str] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat "
+            "holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over."
+        ),
+    )
 
 
 OPENAI_PROVIDER = "openai"

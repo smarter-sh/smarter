@@ -21,6 +21,9 @@ class ContentChoice(TimestampedModel):
 
         PAIR = "pair", "Pair"
         MULTIPLE_CHOICE = "multiple_choice", "Multiple choice"
+        RATING = "rating", "Rating"
+        TEXT = "text", "Text"
+        CONTENT = "content", "Content"
 
     # pylint: disable=C0115
     class Meta:
@@ -34,8 +37,8 @@ class ContentChoice(TimestampedModel):
     #: The ``smarter_message_id`` of the LLM's message that asked it, in the session's history.
     message_id = models.CharField(max_length=64)
 
-    #: The id of the LLM's tool call that asked it, which the answer answers.
-    tool_call_id = models.CharField(max_length=255)
+    #: The id of the LLM's tool call that asked it, which the answer answers, or empty for an Interview's step.
+    tool_call_id = models.CharField(max_length=255, blank=True, default="")
 
     kind = models.CharField(max_length=32, choices=Kinds)
 
@@ -50,6 +53,18 @@ class ContentChoice(TimestampedModel):
 
     #: Whether the person may write an answer of their own.
     allow_other = models.BooleanField(default=False)
+
+    #: The Interview run that asked it, or null for a question of the LLM's.
+    interview_session = models.ForeignKey(
+        "interview.InterviewSession", on_delete=models.CASCADE, null=True, blank=True, related_name="content_choices"
+    )
+
+    #: The name of the Interview's step that it asks, or empty.
+    step = models.CharField(max_length=50, blank=True, default="")
+
+    #: Whether the answer to a quiz's step earned all of its points, and what it earned. Null for anything else.
+    correct = models.BooleanField(null=True, blank=True)
+    points = models.FloatField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"{self.prompt.pk} - {self.message_id} - {self.kind}"
