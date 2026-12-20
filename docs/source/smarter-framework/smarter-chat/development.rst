@@ -145,8 +145,9 @@ Source layout
    * - Path
      - Responsibility
    * - ``src/components/SmarterChat/``
-     - The chat: state, the api calls' orchestration, the header, the thread and the message box.
-       ``HeaderButton.tsx`` is a button of the header, for a page's ``headerActions``, and
+     - The chat. ``Component.tsx`` puts its parts together, and has the message box. Its state and the api calls'
+       orchestration are in hooks, one for each concern (see `State`_). ``ChatHeader.tsx`` is the header, and
+       ``ChatThread.tsx`` the thread. ``HeaderButton.tsx`` is a button of the header, for a page's ``headerActions``, and
        ``icons.tsx`` has the toolbar's svg icons.
    * - ``src/components/AppTitle/``
      - The title, with its valid and deployed icons.
@@ -221,7 +222,31 @@ See :doc:`The Chat API Contract <api-contract>` for the requests and responses t
 State
 ~~~~~
 
-``SmarterChat`` holds all of the chat's state, with plain ``useState``; there is no store.
+The chat's state is in the hooks of ``src/components/SmarterChat/``, with plain ``useState``; there is no store.
+``Component.tsx`` calls them, and passes each one those that it needs.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Hook
+     - Responsibility
+   * - ``useConfiguration``
+     - Fetches the configuration, and holds what every request needs: the cookies, the context, the session and its user.
+   * - ``useThread``
+     - The messages, the mode, and the question or tool call that waits for the person.
+   * - ``useFeedback``
+     - The person's likes and dislikes.
+   * - ``useChatSession``
+     - Starts, restores and leaves a session.
+   * - ``usePrompt``
+     - Sends prompts and answers, with ``runPrompt()``, and follows their progress.
+   * - ``useProviderRequest``
+     - Downloads the conversation as the LLM provider's request.
+   * - ``useChatElement``
+     - Handles the clicks on the messages' buttons, broken images and diagrams, because messages are html strings.
+
+Their main state:
 
 .. list-table::
    :header-rows: 1
