@@ -11,8 +11,8 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 MODULE = "smarter.apps.prompt.models.prompt_helper"
 
 
-class TestPromptHelperGetCachedChatOtherLLMClient(SmarterTestBase):
-    """Test the warning that ``get_cached_chat()`` logs for another llmclient's session key."""
+class TestPromptHelperExistingSessionOtherLLMClient(SmarterTestBase):
+    """Test the warning that ``existing_session()`` logs for another llmclient's session key."""
 
     def test_the_session_key_is_logged_masked(self):
         """The other llmclient's session key, a credential for its chat, is logged masked (issue #1000)."""
@@ -26,10 +26,9 @@ class TestPromptHelperGetCachedChatOtherLLMClient(SmarterTestBase):
         )
         with (
             patch(f"{MODULE}.get_cached_prompt_by_session_key", return_value=other_llmclients_prompt),
-            patch.object(Prompt, "objects"),
             patch.object(prompt_helper, "logger") as mock_logger,
         ):
-            PromptHelper.get_cached_chat(helper)
+            PromptHelper.existing_session(helper)
         mock_logger.warning.assert_called_once()
         logged = str(mock_logger.warning.call_args)
         self.assertNotIn(session_key, logged)
@@ -68,11 +67,9 @@ class TestPromptHelperGetCachedChatUserAgent(SmarterTestBase):
             session_key="session-key",
             url="http://example.com/config/",
             user_agent=user_agent,
+            existing_session=MagicMock(return_value=None),
         )
-        with (
-            patch(f"{MODULE}.get_cached_prompt_by_session_key", side_effect=Prompt.DoesNotExist),
-            patch.object(Prompt, "objects") as objects,
-        ):
+        with (patch.object(Prompt, "objects") as objects,):
             PromptHelper.get_cached_chat(helper)
         objects.create.assert_called_once()
         return objects.create.call_args.kwargs["user_agent"]

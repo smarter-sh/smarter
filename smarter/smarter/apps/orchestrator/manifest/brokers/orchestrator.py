@@ -620,7 +620,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return the Orchestrators of the user's account that the user owns, as a ``get`` cli response.
+        Return the Orchestrators of the user's account that the user may read, as a ``get`` cli response.
 
         Filtered by the ``name`` kwarg when given, and by the request's annotation selector; at
         most ``MAX_RESULTS``, ordered by name.

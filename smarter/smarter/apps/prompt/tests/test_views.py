@@ -5,12 +5,15 @@ See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
 """
 
 import secrets
+import time
 from http import HTTPStatus
 from unittest.mock import MagicMock, PropertyMock, call, patch
 from urllib.parse import urlparse
 
+import jwt
 import yaml
 from django.contrib.auth.models import AnonymousUser
+from django.http import HttpResponse
 from django.test import RequestFactory, override_settings
 
 from smarter.apps.account.tests.factories import (
@@ -24,6 +27,7 @@ from smarter.apps.guardrail.urls import GuardrailReverseNames
 from smarter.apps.llmclient.caching import (
     invalidate_all_cached_llmclients_for_user_profile,
 )
+from smarter.apps.llmclient.end_users import end_user_key
 from smarter.apps.llmclient.models import (
     LLMClient,
     LLMClientAPIKey,
@@ -61,6 +65,8 @@ from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterChatappViewError,
     SmarterPromptSession,
 )
+from smarter.apps.secret.models import Secret
+from smarter.apps.secret.tests.factories import secret_factory
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
@@ -819,12 +825,13 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         # update(), rather than save(), whose signals would deploy it.
         LLMClient.objects.filter(pk=self.llmclient.pk).update(deployed=True)
         self.llmclient.refresh_from_db()
+        self.signing_secret = ""
         self.host = f"public-config-{self.hash_suffix}.{self.account.account_number}.api.example.com"
 
-    def post(self, user=None, **headers):
+    def post(self, user=None, data=None, **headers):
         """POST /config/ to the LLMClient's host, anonymously by default."""
         request = RequestFactory().post(
-            "/config/", data={}, content_type="application/json", HTTP_HOST=self.host, **headers
+            "/config/", data=data or {}, content_type="application/json", HTTP_HOST=self.host, **headers
         )
         request.user = user or AnonymousUser()
         with (
@@ -835,6 +842,7 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
             ),
         ):
             response = PromptConfigView.as_view()(request)
+        assert isinstance(response, HttpResponse)
         self.addCleanup(Prompt.objects.filter(llmclient=self.llmclient).delete)
         return response
 
@@ -926,6 +934,76 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         first = json.loads(self.post().content)["data"]["session_key"]
         second = json.loads(self.post(HTTP_COOKIE=f"session_key={first}").content)["data"]["session_key"]
         self.assertEqual(second, first)
+
+    def config_as(self, user_id: str = "", session_key: str = "", new_session: bool = False) -> HttpResponse:
+        """POST /config/ as a user of the application that embeds the chat, or anonymously."""
+        headers = {}
+        if session_key:
+            headers["HTTP_COOKIE"] = f"session_key={session_key}"
+        if user_id:
+            claims = {"sub": user_id, "exp": int(time.time()) + 300}
+            headers["HTTP_X_SMARTER_USER_TOKEN"] = jwt.encode(claims, self.signing_secret, algorithm="HS256")
+        return self.post(data={"new_session": new_session}, **headers)
+
+    def session_of(self, *args, **kwargs) -> str:
+        """The session key that config_as() returns."""
+        response = self.config_as(*args, **kwargs)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        return json.loads(response.content)["data"]["session_key"]
+
+    def recognize_users(self, mode: str):
+        """Set the LLMClient's authentication mode, with a Secret that signs its users' tokens."""
+        self.signing_secret = secrets.token_hex(32)
+        secret = secret_factory(
+            user_profile=self.user_profile,
+            name=f"test_config_secret_{self.hash_suffix}",
+            description="For unit testing.",
+            value=self.signing_secret,
+        )
+        self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(authentication_mode=mode, authentication_secret=secret)
+        self.llmclient.refresh_from_db()
+
+    def test_a_user_continues_their_session_on_another_device(self):
+        """Test that a user without a session key, as on a new device, gets their latest session."""
+        self.recognize_users("optional")
+        session = self.session_of("ada")
+        self.assertEqual(self.session_of("ada"), session)
+        self.assertEqual(self.session_of("ada", session_key=session), session)
+        # the New chat button's session is the latest one from then on.
+        new_session = self.session_of("ada", session_key=session, new_session=True)
+        self.assertNotEqual(new_session, session)
+        self.assertEqual(self.session_of("ada"), new_session)
+
+    def test_sessions_belong_to_their_users(self):
+        """Test that a session key opens its session only for the user who started it."""
+        self.recognize_users("optional")
+        anonymous = self.session_of()
+        ada = self.session_of("ada")
+        bob = self.session_of("bob")
+        self.assertEqual(len({anonymous, ada, bob}), 3)
+        # signing in, signing out, and switching users never open the session that came before.
+        self.assertEqual(self.session_of("ada", session_key=anonymous), ada)
+        self.assertEqual(self.session_of("bob", session_key=ada), bob)
+        self.assertNotIn(self.session_of(session_key=ada), {anonymous, ada, bob})
+        # an anonymous session continues with its key, and never without it.
+        self.assertEqual(self.session_of(session_key=anonymous), anonymous)
+        self.assertNotEqual(self.session_of(), anonymous)
+
+    def test_the_users_id_is_not_stored(self):
+        self.recognize_users("optional")
+        prompt = Prompt.objects.get(session_key=self.session_of("ada"))
+        self.assertEqual(prompt.end_user, end_user_key(self.llmclient.pk, "ada"))
+        self.assertEqual(Prompt.objects.get(session_key=self.session_of()).end_user, "")
+
+    def test_a_required_user(self):
+        self.recognize_users("required")
+        response = self.config_as()
+        self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED, response.content[:500])
+        error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
+        self.assertEqual(error.errorClass, "PromptChatApiUnauthorizedError")
+        self.assertFalse(Prompt.objects.filter(llmclient=self.llmclient).exists())
+        self.session_of("ada")
 
     def test_prompt_url_is_on_the_same_host(self):
         """Test that the configuration sends the page's prompts to the host that served it."""

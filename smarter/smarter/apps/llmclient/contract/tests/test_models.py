@@ -12,6 +12,7 @@ from smarter.apps.guardrail.manifest.models.guardrail.const import (
     MANIFEST_KIND as GUARDRAIL_KIND,
 )
 from smarter.apps.llmclient.contract.models import (
+    LLMClientApiAuthenticationMode,
     LLMClientApiCustomDomain,
     LLMClientApiDnsVerificationStatus,
     LLMClientApiExtension,
@@ -101,6 +102,7 @@ class TestLLMClientContractModels(TestAccountMixin):
         """The Literals are the model fields' choices."""
         cases = [
             (LLMClientApiDnsVerificationStatus, LLMClient, "dns_verification_status"),
+            (LLMClientApiAuthenticationMode, LLMClient, "authentication_mode"),
             (LLMClientApiTlsCertificateIssuanceStatus, LLMClient, "tls_certificate_issuance_status"),
             (LLMClientApiVerificationStatus, CustomDomain, "verification_status"),
         ]

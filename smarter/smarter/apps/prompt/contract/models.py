@@ -822,7 +822,16 @@ class PromptChatApiConfigV1(PromptChatApiConfigBase):
 class PromptChatApiConfigRequest(PromptChatApiModel):
     """The configuration api's request body."""
 
-    session_key: Optional[str] = Field(default=None, description="The chat session's key, or empty for a new session.")
+    session_key: Optional[str] = Field(
+        default=None,
+        description=(
+            "The chat session's key. Without one, an authenticated user's latest session continues, and anyone else "
+            "starts a new one."
+        ),
+    )
+    new_session: bool = Field(
+        default=False, description="Start a new session, rather than continue an authenticated user's latest one."
+    )
 
 
 class PromptChatApiConfigResponse(PromptChatApiEnvelope):

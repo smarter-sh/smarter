@@ -18,6 +18,7 @@ from smarter.apps.api.v1.contract.openapi.families.llmclient import (
     LLMCLIENT_ID_PARAMETER,
     LLMCLIENTS,
 )
+from smarter.apps.llmclient.end_users import END_USER_TOKEN_HEADER
 from smarter.apps.prompt.contract.const import CHAT_CONTRACT_V2_CAPABILITY
 from smarter.apps.prompt.contract.models import (
     PromptChatApiConfigRequest,
@@ -59,6 +60,18 @@ CAPABILITIES_PARAMETER = OpenApiParameter(
 )
 
 
+END_USER_TOKEN_PARAMETER = OpenApiParameter(
+    name=END_USER_TOKEN_HEADER,
+    in_="header",
+    required=False,
+    description="The JSON Web Token of the user who is chatting: a user of the application that embeds the chat. "
+    "The application's backend, or its identity provider, issues it, and its sub claim is the user's id. See "
+    "spec.config.authentication in the LLMClient's manifest, which may require it. A missing one is then a 401, "
+    "and so is one that isn't valid.",
+    schema_={"type": "string"},
+)
+
+
 VERBOSE_CONFIG_PARAMETER = OpenApiParameter(
     name="verbose",
     in_="query",
@@ -95,7 +108,7 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
     :rtype: dict[str, OpenApiPathItem]
     """
     family = LLMCLIENTS
-    parameters = [LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, CAPABILITIES_PARAMETER]
+    parameters = [LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, CAPABILITIES_PARAMETER, END_USER_TOKEN_PARAMETER]
     config = OpenApiOperation(
         operationId=family.operation_id("config"),
         summary=f"{family.a_capitalized}'s chat configuration",
@@ -160,7 +173,7 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
         f"OpenAI-compatible Proxy. Only a user who may read the {family.resource} receives it, never a deployed "
         f"{family.resource}'s own host.",
         tags=[TAG_CHAT],
-        parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER],
+        parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
         requestBody=OpenApiRequestBody(
             required=False,
             content={"application/json": OpenApiMediaType(schema_=ref(PromptChatApiConfigRequest.__name__))},

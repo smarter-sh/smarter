@@ -30,6 +30,7 @@ from smarter.apps.llmclient.signals import (
     llmclient_dns_verified,
     llmclient_undeploy,
 )
+from smarter.apps.secret.models import Secret
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.helpers.llm import get_date_time_string
@@ -160,6 +161,17 @@ class LLMClient(MetaDataWithOwnershipModel):
         ISSUED = "Issued", "Issued"
         FAILED = "Failed", "Failed"
 
+    class AuthenticationModes(models.TextChoices):
+        """
+        Whether the LLMClient's chat sessions have known users.
+
+        See :mod:`smarter.apps.llmclient.end_users`.
+        """
+
+        ANONYMOUS = "anonymous", "Anonymous"
+        OPTIONAL = "optional", "Optional"
+        REQUIRED = "required", "Required"
+
     # objects: MetaDataWithOwnershipModelManager["LLMClient"] = MetaDataWithOwnershipModelManager()
 
     #: The subdomain DNS record associated with this LLMClient.
@@ -272,6 +284,24 @@ class LLMClient(MetaDataWithOwnershipModel):
     #: :func:`~smarter.apps.account.utils.is_platform_staff` and :meth:`restrict_readable`.
     #: Example: True
     staff_only = models.BooleanField(default=False)
+
+    #: Whether a chat session may have, or must have, a known user: a user of the application that embeds the
+    #: chat, which identifies them with a signed token. See :mod:`smarter.apps.llmclient.end_users`.
+    #: Example: "optional"
+    authentication_mode = models.CharField(
+        max_length=16, choices=AuthenticationModes, default=AuthenticationModes.ANONYMOUS
+    )
+
+    #: The Secret that the application signs its users' tokens with. Without it, no such token is valid.
+    authentication_secret = models.ForeignKey(Secret, on_delete=models.SET_NULL, blank=True, null=True)
+
+    #: The url of the identity provider that issues the users' tokens, instead of a Secret.
+    #: Example: "https://login.example.com/"
+    authentication_issuer = models.URLField(max_length=255, default="", blank=True)
+
+    #: The audience that the users' tokens must name.
+    #: Example: "my-application"
+    authentication_audience = models.CharField(max_length=255, default="", blank=True)
 
     # : The DNS verification status of the LLMClient's custom domain. This is part of the deployment process and is managed by
     # : the asynchronous LLMClient deployment workflow.

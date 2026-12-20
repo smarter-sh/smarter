@@ -436,6 +436,12 @@
       "additionalProperties": true,
       "description": "The configuration api's request body.",
       "properties": {
+        "new_session": {
+          "default": false,
+          "description": "Start a new session, rather than continue an authenticated user's latest one.",
+          "title": "New Session",
+          "type": "boolean"
+        },
         "session_key": {
           "anyOf": [
             {
@@ -446,7 +452,7 @@
             }
           ],
           "default": null,
-          "description": "The chat session's key, or empty for a new session.",
+          "description": "The chat session's key. Without one, an authenticated user's latest session continues, and anyone else starts a new one.",
           "title": "Session Key"
         }
       },

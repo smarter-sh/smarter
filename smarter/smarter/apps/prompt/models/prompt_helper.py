@@ -126,6 +126,8 @@ class PromptHelper(SmarterRequestMixin):
         session_key: Optional[str],
         *args,
         llmclient: Optional[LLMClient] = None,
+        end_user: str = "",
+        resume: bool = False,
         **kwargs,
     ) -> None:
         """
@@ -137,6 +139,10 @@ class PromptHelper(SmarterRequestMixin):
         :type session_key: Optional[str]
         :param llmclient: An optional LLMClient instance to associate with the prompt session.
         :type llmclient: Optional[LLMClient]
+        :param end_user: The hash of the user whose session it is, :attr:`Prompt.end_user`, or empty for an
+            anonymous session.
+        :param resume: Whether a user without a session of this key continues their latest one, e.g. on another
+            device, instead of starting a new one.
         :param args: Additional positional arguments.
         :param kwargs: Additional keyword arguments.
 
@@ -148,6 +154,8 @@ class PromptHelper(SmarterRequestMixin):
         super().__init__(request, session_key=session_key, **kwargs)
         self._chat = None
         self._llmclient = llmclient
+        self.end_user = end_user
+        self.resume = resume
         self._prompt_tool_call = None
         self._prompt_plugin_usage = None
         self._history = None
@@ -340,22 +348,28 @@ class PromptHelper(SmarterRequestMixin):
         }
         return self._history
 
-    def get_cached_chat(self) -> Optional[Prompt]:
+    def latest_session(self) -> Optional[Prompt]:
         """
-        Get the prompt instance for the current request.
+        Return the user's latest chat session with the LLMClient, whatever device they started it on.
 
-        This method retrieves the Prompt instance associated with the current session key
-        from the cache. If the Prompt instance is not found in the cache, it attempts to
-        retrieve it from the database. If it still cannot be found, a new Prompt instance
-        is created using the provided LLMClient and request metadata.
-
-        :returns: The Prompt instance associated with the current session, or ``None`` if not found.
+        :returns: The session, or None for an anonymous user, or a user's first chat.
         :rtype: Optional[Prompt]
         """
-        if not self.smarter_request:
-            logger.error("request object is required for PromptHelper.")
+        if not self.end_user or not self.llmclient:
             return None
+        sessions = Prompt.objects.filter(llmclient=self.llmclient, end_user=self.end_user)
+        return sessions.select_related("llmclient").order_by("-created_at").first()
 
+    def existing_session(self) -> Optional[Prompt]:
+        """
+        Return the chat session that the request continues.
+
+        That is the session key's, if it is this LLMClient's and this user's. Otherwise the helper gets a new session
+        key, or, with :attr:`resume`, the user's latest session.
+
+        :returns: The session, or None to start a new one, with :attr:`session_key`.
+        :rtype: Optional[Prompt]
+        """
         prompt: Optional[Prompt] = None
         if self.session_key:
             try:
@@ -378,6 +392,38 @@ class PromptHelper(SmarterRequestMixin):
             prompt = None
             self._session_key = self.generate_session_key()
 
+        if prompt and prompt.end_user != self.end_user:
+            # A session is one user's, or anonymous, from its start to its end. The key of another user's session,
+            # or of an anonymous one, e.g. the cookie from before the user signed in, doesn't open it.
+            masked_session_key = mask_identifier(self.session_key)
+            logger.info("session_key %s belongs to another user, or to nobody. Not opening it.", masked_session_key)
+            prompt = None
+            self._session_key = self.generate_session_key()
+
+        if not prompt and self.resume:
+            prompt = self.latest_session()
+            if prompt:
+                self._session_key = prompt.session_key
+
+        return prompt
+
+    def get_cached_chat(self) -> Optional[Prompt]:
+        """
+        Get the prompt instance for the current request.
+
+        This method retrieves the Prompt instance associated with the current session key
+        from the cache. If the Prompt instance is not found in the cache, it attempts to
+        retrieve it from the database. If it still cannot be found, a new Prompt instance
+        is created using the provided LLMClient and request metadata.
+
+        :returns: The Prompt instance associated with the current session, or ``None`` if not found.
+        :rtype: Optional[Prompt]
+        """
+        if not self.smarter_request:
+            logger.error("request object is required for PromptHelper.")
+            return None
+
+        prompt = self.existing_session()
         if not prompt:
             if not self.llmclient:
                 raise SmarterValueError(
@@ -418,6 +464,7 @@ class PromptHelper(SmarterRequestMixin):
                     ip_address=self.ip_address,
                     user_agent=user_agent,
                     url=django_friendly_url,
+                    end_user=self.end_user,
                 )
                 prompt = new_prompt
             except IntegrityError as e:

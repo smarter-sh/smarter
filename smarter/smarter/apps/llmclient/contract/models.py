@@ -49,6 +49,12 @@ REASONING_EFFORT: TypeAdapter[Optional[OpenAIReasoningEffort]] = TypeAdapter(Opt
 """Validates ``LLMClient.default_reasoning_effort``, a CharField, as an :data:`OpenAIReasoningEffort`."""
 
 
+LLMClientApiAuthenticationMode = Literal["anonymous", "optional", "required"]
+"""The choices of ``LLMClient.authentication_mode``.
+
+A test fails if the two differ.
+"""
+
 LLMClientApiDnsVerificationStatus = Literal["Verifying", "Not Verified", "Verified", "Failed"]
 """The choices of ``LLMClient.dns_verification_status``.
 
@@ -380,6 +386,18 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     staff_only: bool = Field(
         ..., description="LLMClient.staff_only: whether only the platform's own staff may see and use it."
     )
+    authentication_mode: LLMClientApiAuthenticationMode = Field(
+        ..., description="LLMClient.authentication_mode: whether a chat session may or must have a known user."
+    )
+    authentication_secret: Optional[int] = Field(
+        None, description="LLMClient.authentication_secret: the id of the Secret that signs the users' tokens."
+    )
+    authentication_issuer: str = Field(
+        ..., description="LLMClient.authentication_issuer: the url of the identity provider of the users' tokens."
+    )
+    authentication_audience: str = Field(
+        ..., description="LLMClient.authentication_audience: the audience of the users' tokens."
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -519,6 +537,10 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             styles=llmclient.styles,
             allowed_origins=llmclient.allowed_origins,
             staff_only=llmclient.staff_only,
+            authentication_mode=llmclient.authentication_mode,  # type: ignore[arg-type]
+            authentication_secret=llmclient.authentication_secret_id,  # type: ignore[attr-defined]
+            authentication_issuer=llmclient.authentication_issuer,
+            authentication_audience=llmclient.authentication_audience,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]
@@ -540,6 +562,7 @@ Their dependencies are included with them.
 
 __all__ = [
     "LLMCLIENT_API_MODELS",
+    "LLMClientApiAuthenticationMode",
     "LLMClientApiCustomDomain",
     "LLMClientApiDnsVerificationStatus",
     "LLMClientApiExtension",

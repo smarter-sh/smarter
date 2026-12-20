@@ -13,6 +13,10 @@ from django.http import HttpRequest, HttpResponse, HttpResponseNotAllowed
 
 from smarter.apps.account.models import get_resolved_user
 from smarter.apps.account.models.user_profile import UserProfile
+from smarter.apps.llmclient.end_users import (
+    EndUser,
+    authenticate_end_user,
+)
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import (
     LLMClient,
@@ -122,6 +126,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
 
     http_method_names: list[str] = ["get", "post", "options"]
     plugins: Optional[List[PluginBase]] = None
+    end_user: Optional[EndUser] = None
+    """The user of the application that embeds the chat, or None for an anonymous session."""
     include_diagnostics: bool = False
     """
     Return the complete requests to and responses from the LLM, and the stack traces of errors.
@@ -187,7 +193,10 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
 
         if self.session_key or self.llmclient:
             self._chat_helper = PromptHelper(
-                request=self.smarter_request, session_key=self.session_key, llmclient=self.llmclient
+                request=self.smarter_request,
+                session_key=self.session_key,
+                llmclient=self.llmclient,
+                end_user=self.end_user.key if self.end_user else "",
             )
             # PromptHelper starts a new session when the key belongs to another llmclient's session.
             self._session_key = self._chat_helper.session_key
@@ -395,6 +404,33 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         """
         super().setup(request, *args, **kwargs)
 
+    def authorize(
+        self, request: HttpRequest, llmclient: LLMClient, llmclient_helper: LLMClientHelper, is_platform_url: bool
+    ) -> None:
+        """
+        Check that the request may prompt the LLMClient, and set :attr:`end_user`, whose chat session it is.
+
+        It must run before :attr:`chat_helper`, which opens the session.
+
+        :param request: The prompt's request.
+        :param llmclient: The LLMClient.
+        :param llmclient_helper: Its helper.
+        :param is_platform_url: Whether the request is to the platform's own api, rather than a deployed LLMClient's host.
+        :raises PromptChatApiError: If it may not: the error response to return.
+        """
+        is_authenticated = is_authenticated_request(request)
+        if not is_authenticated and not llmclient.deployed:
+            # anonymous clients may prompt deployed LLMClients only. Their prompts run, and are
+            # charged, as the LLMClient's owner. See dispatch()'s first lines.
+            raise PromptChatApiNotFoundError("LLMClient not found.")
+        if llmclient_helper.is_authentication_required and not is_authenticated:
+            raise PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
+        if llmclient.is_hidden_from(get_resolved_user(request.user)):
+            # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
+            raise PromptChatApiNotFoundError("LLMClient not found.")
+        is_platform_request = is_platform_url and is_authenticated
+        self.end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
+
     def dispatch(self, request: HttpRequest, *args, name: Optional[str] = None, **kwargs):
         """
         Dispatch method for the LLMClient API base viewset.
@@ -449,6 +485,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         - LLMClientHelper and PromptHelper for llmclient and prompt session logic.
         """
         self._llmclient_id = kwargs.get("llmclient_id")
+        # a url with an id is the platform's own api. A deployed LLMClient's host finds it by its host name.
+        is_platform_url = bool(self._llmclient_id) or self.include_diagnostics
         if self._llmclient_id:
             kwargs.pop("llmclient_id")
         if self.llmclient and self.llmclient.user_profile:
@@ -475,18 +513,10 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             )
         if not self.llmclient_helper.ready:
             return self.error_response(request, PromptChatApiNotReadyError("Could not initialize LLMClient object."))
-        is_authenticated = is_authenticated_request(request)
-        if not is_authenticated and not self.llmclient.deployed:
-            # anonymous clients may prompt deployed LLMClients only. Their prompts run, and are
-            # charged, as the LLMClient's owner. See dispatch()'s first lines.
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
-        if self.llmclient_helper.is_authentication_required and not is_authenticated:
-            return self.error_response(
-                request, PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
-            )
-        if self.llmclient.is_hidden_from(get_resolved_user(request.user)):
-            # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
+        try:
+            self.authorize(request, self.llmclient, self.llmclient_helper, is_platform_url=is_platform_url)
+        except PromptChatApiError as e:
+            return self.error_response(request, e)
 
         self.plugins = LLMClientPlugin().plugins(llmclient=self.llmclient)
 

@@ -17,6 +17,9 @@ from smarter.apps.account.models import User
 from smarter.apps.account.utils import is_platform_staff
 from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.guardrail.models import Guardrail
+from smarter.apps.llmclient.manifest.models.llmclient.authentication import (
+    SAMLLMClientSpecConfigAuthentication,
+)
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
 from smarter.apps.llmclient.manifest.models.llmclient.metadata import (
     SAMLLMClientMetadata,
@@ -45,6 +48,8 @@ from smarter.apps.llmclient.models import (
 from smarter.apps.llmtool.models import Extension, PluginMeta
 from smarter.apps.llmtool.signals import broker_ready
 from smarter.apps.mcpclient.models import MCPClient
+from smarter.apps.secret.models import Secret
+from smarter.apps.secret.utils import resolve_secret
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
@@ -431,6 +436,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         retval = {
             **metadata,
             **config_dump,
+            **self.authentication_to_django_orm(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -438,6 +444,82 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         )
 
         return retval
+
+    def resolve_authentication_secret(self, name: Optional[str]) -> Optional[Secret]:
+        """
+        Return the Secret that ``spec.config.authentication.secret`` names.
+
+        It must be the user's own, or one of their account's that they may use: see
+        :func:`smarter.apps.secret.utils.resolve_secret`.
+
+        :param name: The Secret's name, or None.
+        :returns: The Secret, or None without a name.
+        :raises SAMBrokerNotFoundError: If there is no such Secret.
+        :raises SAMLLMClientBrokerError: If its value is too short to sign tokens with.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.llmclient.end_users import MINIMUM_SECRET_LENGTH
+
+        if not name:
+            return None
+        if not self.user_profile:
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
+        command = SmarterJournalCliCommands.APPLY
+        secret = resolve_secret(name, self.user_profile)
+        if secret is None:
+            raise SAMBrokerNotFoundError(
+                f"spec.config.authentication.secret: Secret {name} not found in the account of {self.user_profile}, "
+                "or not yours to use.",
+                thing=self.kind,
+                command=command,
+            )
+        value = secret.get_secret() or ""
+        if len(value.encode()) < MINIMUM_SECRET_LENGTH:
+            raise SAMLLMClientBrokerError(
+                f"spec.config.authentication.secret: the value of Secret {name} is shorter than "
+                f"{MINIMUM_SECRET_LENGTH} characters, so the tokens that it signs could be forged.",
+                thing=self.kind,
+                command=command,
+            )
+        return secret
+
+    def authentication_to_django_orm(self) -> SmarterDictType:
+        """
+        Return the LLMClient's fields for the manifest's ``spec.config.authentication``.
+
+        A manifest without it makes every chat session anonymous.
+
+        :returns: The fields, by name.
+        """
+        authentication = self.manifest.spec.config.authentication if self.manifest else None
+        if authentication is None:
+            authentication = SAMLLMClientSpecConfigAuthentication()
+        return {
+            "authentication_mode": authentication.mode,
+            "authentication_secret": self.resolve_authentication_secret(authentication.secret),
+            "authentication_issuer": authentication.issuer or "",
+            "authentication_audience": authentication.audience or "",
+        }
+
+    @staticmethod
+    def authentication_to_manifest(llmclient: LLMClient) -> Optional[SAMLLMClientSpecConfigAuthentication]:
+        """
+        Return the manifest's ``spec.config.authentication`` for an LLMClient.
+
+        It isn't validated: an LLMClient whose Secret was deleted can still be described, and fixed.
+
+        :param llmclient: The LLMClient.
+        :returns: The settings, or None if every chat session is anonymous.
+        """
+        if llmclient.authentication_mode == LLMClient.AuthenticationModes.ANONYMOUS:
+            return None
+        secret = llmclient.authentication_secret
+        return SAMLLMClientSpecConfigAuthentication.model_construct(
+            mode=llmclient.authentication_mode,  # type: ignore[arg-type]
+            secret=secret.name if secret else None,
+            issuer=llmclient.authentication_issuer or None,
+            audience=llmclient.authentication_audience or None,
+        )
 
     # the return value is a Pydantic model_dump(), whose keys are already camelCase. It is
     # not passed through @camel_case(), which would also convert the names in lists, e.g.
@@ -536,6 +618,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         spec_config = SAMLLMClientSpecConfig(
             prompt=SAMLLMClientSpecConfigPrompt(**llmclient_dict),
             styles=SAMLLMClientSpecConfigStyles(**styles) if styles else None,
+            authentication=self.authentication_to_manifest(self.llmclient),
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]
@@ -832,7 +915,8 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             buttons=None,
             typingIndicator=None,
         )
-        config = SAMLLMClientSpecConfig(prompt=prompt, styles=styles)
+        authentication = SAMLLMClientSpecConfigAuthentication(mode="anonymous")
+        config = SAMLLMClientSpecConfig(prompt=prompt, styles=styles, authentication=authentication)
 
         spec = SAMLLMClientSpec(
             config=config,
@@ -985,6 +1069,8 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             )
             self._name = self.manifest.metadata.name
             self._llmclient = None
+        # before the transaction, whose errors don't say what was wrong with the manifest.
+        self.authentication_to_django_orm()
         # a new llmclient is created inside the transaction, so that an apply that fails, e.g. on a
         # plugin that doesn't exist, rolls it back with everything else, rather than leaving it behind.
         with transaction.atomic(), self.forget_llmclient_on_failure():
@@ -1446,7 +1532,8 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
         """Return the resources that an LLMClient uses.
 
         Its Provider, which ``spec.config.provider`` names, or the default Provider; the plugins, MCPClients,
-        Guardrails, Vectorsearches and Extensions that it lists; its Custom Domain; and the api key that its url requires.
+        Guardrails, Vectorsearches and Extensions that it lists; its Custom Domain; the api key that its url requires; and the
+        Secret that its users' tokens are signed with.
         An Extension is not a SAM kind, so it is a leaf of :meth:`dependency_tree`.
 
         :param instance: The LLMClient.
@@ -1480,6 +1567,10 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
                 rows_with_pk(CustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
             ),
             (SAMKinds.AUTH_TOKEN.value, SmarterAuthToken.objects.filter(pk__in=linked(LLMClientAPIKey, "api_key_id"))),
+            (
+                SAMKinds.SECRET.value,
+                rows_with_pk(Secret.objects, instance.authentication_secret_id),  # type: ignore[attr-defined]
+            ),
         ]
 
     @memoized_dependencies

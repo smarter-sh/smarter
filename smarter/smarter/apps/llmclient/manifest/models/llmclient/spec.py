@@ -6,6 +6,9 @@ from typing import ClassVar, List, Optional
 
 from pydantic import Field, field_validator, model_validator
 
+from smarter.apps.llmclient.manifest.models.llmclient.authentication import (
+    SAMLLMClientSpecConfigAuthentication,
+)
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
 from smarter.apps.llmclient.manifest.models.llmclient.styles import (
     SAMLLMClientSpecConfigStyles,
@@ -207,8 +210,8 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
     """
     Smarter API LLMClient Manifest LLMClient.spec.config.
 
-    ``prompt``, which is required, configures the LLMClient, and ``styles``, which is optional, the
-    look of its chat.
+    ``prompt``, which is required, configures the LLMClient. ``styles`` is the look of its chat, and
+    ``authentication`` how it recognizes the users of the application that embeds it. Both are optional.
 
     Manifests written before the split have their settings directly in ``spec.config``. Apply
     rejects them, with an error that says where each setting belongs now. See
@@ -230,6 +233,14 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             f"{class_identifier}.styles[object]. Optional. The look of the LLMClient's chat, in the Smarter "
             "workbench and on every page that embeds it: its logo, background image, fonts and colors. See "
             "https://docs.smarter.sh/smarter-resources/llmclient/styles.html"
+        ),
+    )
+    authentication: Optional[SAMLLMClientSpecConfigAuthentication] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.authentication[object]. Optional. How the deployed LLMClient recognizes the users of "
+            "the application that embeds its chat, so that each has chat sessions of their own. Without it, every "
+            "chat session is anonymous."
         ),
     )
 

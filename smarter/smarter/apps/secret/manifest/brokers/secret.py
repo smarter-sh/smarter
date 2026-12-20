@@ -835,7 +835,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
         :param instance: The Secret.
         :type instance: Secret
-        :return: The ApiConnections, SqlConnections, Providers, Proxies, LLMHosts, MCPClients,
+        :return: The LLMClients, ApiConnections, SqlConnections, Providers, Proxies, LLMHosts, MCPClients,
             WebsearchPlugins, Vectorstores and Vectorsearches that refer to the Secret.
         :rtype: SAMDependents
         """
@@ -844,6 +844,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
         from smarter.apps.api.v1.manifests.enum import SAMKinds
         from smarter.apps.connection.models import ApiConnection, SqlConnection
+        from smarter.apps.llmclient.models import LLMClient
         from smarter.apps.llmhost.models import LLMHost
         from smarter.apps.llmtool.models import PluginDataWebsearch, PluginMeta
         from smarter.apps.mcpclient.models import MCPClient
@@ -856,6 +857,7 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             id__in=PluginDataWebsearch.objects.filter(search_api_key=instance).values("plugin_id")
         )
         return [
+            (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(authentication_secret=instance)),
             (
                 SAMKinds.API_CONNECTION.value,
                 ApiConnection.objects.filter(Q(api_key=instance) | Q(proxy_password=instance)),

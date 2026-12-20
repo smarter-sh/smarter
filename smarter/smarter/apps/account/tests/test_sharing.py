@@ -18,7 +18,7 @@ from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.guardrail.models import Guardrail
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmtool.models import PluginMeta
-from smarter.apps.orchestrator.models import Orchestrator
+from smarter.apps.orchestrator.models import Orchestrator, OrchestratorHarness
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.secret.models import Secret
 from smarter.apps.vectorsearch.models import Vectorsearch
@@ -224,8 +224,11 @@ class TestSharing(TestAccountMixin):
             SAMKinds.LLM_CLIENT.value: LLMClient.objects.create(**owned),
             SAMKinds.ORCHESTRATOR.value: Orchestrator.objects.create(**owned),
             SAMKinds.VECTORSEARCH.value: Vectorsearch.objects.create(**owned, vectorstore=vectorstore),
-            SAMKinds.GUARDRAIL.value: self.guardrail(),
         }
+        # an Orchestrator without a harness can't be described: its manifest requires one.
+        OrchestratorHarness.objects.create(
+            orchestrator=resources[SAMKinds.ORCHESTRATOR.value], llmclient=resources[SAMKinds.LLM_CLIENT.value]
+        )
         admin_profile = UserProfile.objects.get(user=self.account_admin)
         token, key = SmarterAuthToken.objects.create(  # type: ignore[misc]
             user=self.account_admin, user_profile=admin_profile, name=name, description="For unit testing."

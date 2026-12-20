@@ -40,6 +40,8 @@ CORS_ALLOW_HEADERS += [
     "x-smarter-clienttype",
     "x-smarter-requestid",
     "x-smarter-capabilities",
+    # the token of an LLMClient's user. See smarter.apps.llmclient.end_users.
+    "x-smarter-user-token",
 ]
 
 CORS_ALLOW_CREDENTIALS = True

@@ -20,6 +20,7 @@ cryptography                            # Fernet encryption of Secret values
 defusedxml                              # safe XML parsing, for the sign-in page's Doodle artwork
 channels                                # web socket support for Django ASGI
 dnspython                               # DNS toolkit for Python
+pyjwt[crypto]                           # verifies the tokens of the users of applications that embed an LLMClient's chat
 pymysql                                 # for Django mysql compatibility
 pynacl                                  # Ed25519 signature checks of the Smarter Extension registry
 redis                                   # Redis client, used directly by the log stream and waffle switches

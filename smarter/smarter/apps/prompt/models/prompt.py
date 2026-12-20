@@ -25,6 +25,10 @@ class Prompt(MetaDataWithOwnershipModel):
         constraints = [
             models.UniqueConstraint(fields=[SMARTER_CHAT_SESSION_KEY_NAME, "url"], name="prompt_prompt_unique"),
         ]
+        indexes = [
+            # a user's latest session with an LLMClient: see PromptHelper.latest_session().
+            models.Index(fields=["llmclient", "end_user", "-created_at"], name="prompt_end_user_idx"),
+        ]
 
     objects = MetaDataWithOwnershipModelManager["Prompt"]()
 
@@ -36,6 +40,10 @@ class Prompt(MetaDataWithOwnershipModel):
     ip_address = models.GenericIPAddressField(blank=False, null=False)
     user_agent = models.CharField(max_length=255, blank=False, null=False)
     url = models.URLField(blank=False, null=False)
+
+    #: The hash of the user whose session it is, a user of the application that embeds the chat, or empty for an
+    #: anonymous session. It never changes: see :func:`smarter.apps.llmclient.end_users.end_user_key`.
+    end_user = models.CharField(max_length=64, default="", blank=True)
 
     @property
     def is_billable_resource(self) -> bool:

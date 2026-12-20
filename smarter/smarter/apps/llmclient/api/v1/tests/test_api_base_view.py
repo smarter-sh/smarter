@@ -23,6 +23,7 @@ from smarter.apps.account.tests.factories import platform_staff_profile_factory
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.api.v1.views.base import LLMClientApiBaseViewSet
 from smarter.apps.llmclient.api.v1.views.default import DefaultLLMClientApiView
+from smarter.apps.llmclient.end_users import EndUser
 from smarter.apps.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.tests.base_classes import TestLLMClientQueuedTasksMixin
@@ -333,13 +334,14 @@ class TestLLMClientApiForDeployedHosts(
             f"{smarter_settings.environment_api_domain}"
         )
 
-    def post(self, user=None, session=None, api_key=None):
+    def post(self, user=None, session=None, api_key=None, **headers):
         """POST a prompt to the LLMClient's host, anonymously by default, with a session or an authenticated API key if given."""
         request = RequestFactory().post(
             "/prompt/",
             data=json.dumps({"messages": [user_message("hello")]}),
             content_type="application/json",
             HTTP_HOST=self.host,
+            **headers,
         )
         request.user = user or AnonymousUser()
         if session is not None:
@@ -357,6 +359,7 @@ class TestLLMClientApiForDeployedHosts(
         ):
             harness.get_smarter_harness.return_value = handler
             response = DefaultLLMClientApiView.as_view()(request)
+        assert isinstance(response, HttpResponse)
         return response, handler
 
     def test_anonymous_prompt(self):
@@ -370,6 +373,25 @@ class TestLLMClientApiForDeployedHosts(
         # nobody is signed in, so the LLMClient's owner is charged for it.
         self.assertIsNone(handler.call_args.kwargs["prompting_user_profile"])
         self.assertIsNone(handler.call_args.kwargs["smarter_api_key"])
+
+    def test_a_required_user(self):
+        """An LLMClient that requires a known user prompts only for one, and keeps the session under their hash."""
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(authentication_mode="required")
+        self.llmclient.refresh_from_db()
+        response, handler = self.post()
+        self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED, response.content[:500])
+        error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
+        self.assertEqual(error.errorClass, "PromptChatApiUnauthorizedError")
+        handler.assert_not_called()
+        self.assertFalse(Prompt.objects.filter(llmclient=self.llmclient).exists())
+
+        end_user = EndUser(user_id="ada", key="a" * 64)
+        with patch("smarter.apps.llmclient.end_users.verify_end_user_token", return_value=end_user) as verify:
+            response, handler = self.post(HTTP_X_SMARTER_USER_TOKEN="a-token")
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        verify.assert_called_once_with(self.llmclient, "a-token")
+        handler.assert_called_once()
+        self.assertEqual(Prompt.objects.get(llmclient=self.llmclient).end_user, end_user.key)
 
     def test_the_api_key_is_charged(self):
         """A prompt that a Smarter API key authenticated passes the key on, to be charged and budgeted."""

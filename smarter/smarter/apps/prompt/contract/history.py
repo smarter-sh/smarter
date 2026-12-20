@@ -47,6 +47,12 @@ class PromptHistoryApiSession(PromptHistoryApiModel):
     ip_address: str = Field(..., description="Prompt.ip_address: the client's IP address.")
     user_agent: str = Field(..., max_length=255, description="Prompt.user_agent: the client's user agent.")
     url: str = Field(..., description="Prompt.url: the url that the session's chat was configured with.")
+    end_user: str = Field(
+        "",
+        max_length=64,
+        description="Prompt.end_user: a hash that stands for the user of the application that embeds the chat, the "
+        "same for all of their sessions with the LLMClient, or empty for an anonymous session.",
+    )
     user_profile: int = Field(..., description="Prompt.user_profile: the user profile's id.")
     llmclient: int = Field(..., description="Prompt.llmclient: the LLMClient's id.")
 
@@ -72,6 +78,7 @@ class PromptHistoryApiSession(PromptHistoryApiModel):
             ip_address=prompt.ip_address,
             user_agent=prompt.user_agent,
             url=prompt.url,
+            end_user=prompt.end_user,
             user_profile=prompt.user_profile_id,  # type: ignore[attr-defined]
             llmclient=prompt.llmclient_id,  # type: ignore[attr-defined]
         )

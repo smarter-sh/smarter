@@ -28,6 +28,7 @@
     }
   },
   "PromptChatApiConfigRequest": {
+    "new_session": false,
     "session_key": "session_key"
   },
   "PromptChatApiConfigResponse": {

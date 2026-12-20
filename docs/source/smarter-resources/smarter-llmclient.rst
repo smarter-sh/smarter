@@ -242,6 +242,61 @@ every setting, with a crash course in colors, sizes, fonts and images, and a cas
 
    llmclient/styles
 
+Recognizing Your Application's Users
+------------------------------------
+
+Anyone who opens a deployed LLMClient's chat gets an anonymous session, which lives in one browser. An
+application that signs its users in can do better. With ``spec.config.authentication``, it tells Smarter who
+is chatting, and each user then has chat sessions of their own, which follow them from device to device and
+which no one else can open.
+
+Your users don't need Smarter accounts. Your application's backend gives the chat a short-lived
+`JSON Web Token <https://jwt.io/introduction>`__ that names the user, and Smarter verifies it. It can be signed
+with a :doc:`Secret <smarter-secret>` that your backend shares with Smarter:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      authentication:
+        mode: optional
+        secret: stackademy_chat_signing_secret
+
+or issued by your identity provider, whose public keys Smarter reads from its OpenID Connect configuration:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      authentication:
+        mode: required
+        issuer: https://login.example.com/
+        audience: my-application
+
+``mode`` decides what happens to everyone else:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - ``mode``
+     - Chat sessions
+   * - ``anonymous``
+     - All anonymous. This is the default.
+   * - ``optional``
+     - Authenticated for a signed-in user, and anonymous for any other visitor. Use it for a website that
+       people browse before they sign in.
+   * - ``required``
+     - Authenticated only. The chat asks a visitor without a token to sign in.
+
+A session belongs to its user from start to finish. Signing in opens the user's own latest session, and leaves
+the anonymous one behind. Smarter stores a hash of the user's id, different for each LLMClient, and ignores
+any name or email address in the token.
+
+:doc:`Signed-in Users </smarter-framework/smarter-chat/embedding>` shows the application's side: creating the
+token, and passing it to the chat. :doc:`Api keys <smarter-authtoken>` work as before, and answer a different
+question: they say which application may call the LLMClient, and a user's token says who is using it.
+
 Example Manifest
 ----------------
 

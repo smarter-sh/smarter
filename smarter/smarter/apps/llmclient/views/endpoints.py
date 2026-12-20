@@ -384,7 +384,9 @@ def deployment_page(llmclient: LLMClient) -> LLMClientDeploymentPage:
             ),
             session_config_command=curl_command(
                 f"{base_url}/config/",
-                body=PromptChatApiConfigRequest(session_key=SESSION_KEY_PLACEHOLDER).model_dump_json(),
+                body=PromptChatApiConfigRequest(session_key=SESSION_KEY_PLACEHOLDER).model_dump_json(
+                    exclude_defaults=True
+                ),
                 authenticated=authenticated,
             ),
             session_prompt_command=curl_command(

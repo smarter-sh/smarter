@@ -13,6 +13,7 @@ from django.http import (
 from pydantic import ValidationError
 
 from smarter.apps.account.models import get_resolved_user
+from smarter.apps.llmclient.end_users import authenticate_end_user
 from smarter.apps.llmclient.models import (
     LLMClient,
     LLMClientExtensions,
@@ -304,6 +305,18 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         :rtype: bool
         """
         return self.include_diagnostics or (self.resolved_by_id and self.verbose_requested)
+
+    @property
+    def new_session_requested(self) -> bool:
+        """
+        Whether the request asks for a new chat session, as the chat's New chat button does.
+
+        :returns: True if the request body's ``new_session`` is true.
+        """
+        data = self.data
+        if not isinstance(data, dict):
+            return False
+        return data.get("new_session") is True
 
     def prompt_url(self, url_llmclient: Optional[str]) -> Optional[str]:
         """
@@ -604,6 +617,37 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         finally:
             session_key_context.reset(scope)
 
+    def start_session(self, request: HttpRequest, llmclient: Optional[LLMClient]) -> SmarterPromptSession:
+        """
+        Start, or continue, the chat session of the request's user.
+
+        :param request: The incoming HTTP request.
+        :param llmclient: The LLMClient, or None if the request's url names none.
+        :returns: The session.
+        :raises PromptChatApiError: If the user may not chat with the LLMClient: the error response to return.
+        """
+        if llmclient is None:
+            raise PromptChatApiNotFoundError("LLMClient not found.")
+        if llmclient.is_hidden_from(get_resolved_user(request.user)):
+            # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
+            raise PromptChatApiNotFoundError("LLMClient not found.")
+        is_platform_request = self.resolved_by_id or self.include_diagnostics
+        if not is_platform_request and not llmclient.deployed:
+            # a host that isn't a workbench or platform api url serves deployed LLMClients only.
+            raise PromptChatApiNotFoundError("LLMClient not found.")
+        end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
+        session_key = self.session_key
+        if self.new_session_requested:
+            # whatever session the request's key, e.g. a cookie, names.
+            session_key = self.generate_session_key()
+        return SmarterPromptSession(
+            request,
+            session_key=session_key,
+            llmclient=llmclient,
+            end_user=end_user.key if end_user else "",
+            resume=not self.new_session_requested,
+        )
+
     def dispatch_config(
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[JsonResponse, HttpResponse, SmarterJournaledJsonErrorResponse]:
@@ -680,13 +724,10 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         # json dict that includes, among other pertinent info, this session_key
         # which uniquely identifies the device and the individual llmclient session
         # for the device.
-        if not self.llmclient:
-            # before the session, which requires an LLMClient.
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
-        if self.llmclient.is_hidden_from(get_resolved_user(request.user)):
-            # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
-        self.session = SmarterPromptSession(request, session_key=self.session_key, llmclient=self.llmclient)
+        try:
+            self.session = self.start_session(request, self.llmclient)
+        except PromptChatApiError as e:
+            return self.error_response(request, e)
         # a new chat's session key is created here, so the request's later log records carry it,
         # for the workbench's Console. dispatch() restores the log context after the request.
         if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
@@ -711,10 +752,6 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             self.llmclient,
             self.llmclient_helper,
         )
-
-        if not (self.resolved_by_id or self.include_diagnostics) and not self.llmclient.deployed:
-            # a host that isn't a workbench or platform api url serves deployed LLMClients only.
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
 
         # the session key is a credential for the chat, so only its masked form is logged.
         masked_session_key = mask_identifier(self.session.session_key) if self.session else "(Missing session)"
