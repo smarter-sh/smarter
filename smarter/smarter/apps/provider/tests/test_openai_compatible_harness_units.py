@@ -22,10 +22,11 @@ from smarter.apps.account.models import ChargeTypes
 from smarter.apps.account.models.budget import SmarterBudgetExceededError
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.services.text_completion.lib import (
-    chat_provider_base as base_module,
-)
-from smarter.apps.provider.services.text_completion.lib import (
     openai_compatible_harness as module,
+)
+from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
+    introduction,
+    validation,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
@@ -938,7 +939,7 @@ class TestChatProviderBaseUnits(SmarterTestBase):
                     api_key=PropertyMock(return_value=api_key),
                     **{name: PropertyMock(return_value=value) for name, value in required.items()},
                 ),
-                patch.object(base_module, "logger") as logger,
+                patch.object(validation, "logger") as logger,
             ):
                 with self.assertRaises(SmarterConfigurationError) as context:
                     self.client.validate()
@@ -962,7 +963,7 @@ class TestChatProviderBaseUnits(SmarterTestBase):
             with (
                 self.subTest(input_text=input_text),
                 patch(
-                    "smarter.apps.provider.services.text_completion.lib.chat_provider_base.parse_request",
+                    "smarter.apps.provider.services.text_completion.lib.chat_provider_base.message_thread.parse_request",
                     return_value=(None, input_text),
                 ),
             ):
@@ -972,7 +973,7 @@ class TestChatProviderBaseUnits(SmarterTestBase):
     def test_get_message_thread_adds_the_date_time_once(self):
         """A message thread without a system prompt gets the LLMClient's system role, with one date/time line."""
         llmclient = MagicMock(default_system_role="You are a test.")
-        llmclient.default_system_role_enhanced = f"{base_module.get_date_time_string()}You are a test."
+        llmclient.default_system_role_enhanced = f"{introduction.get_date_time_string()}You are a test."
         for prompt, expected in (
             (MagicMock(llmclient=llmclient), "You are a test."),
             (MagicMock(llmclient=None), ""),

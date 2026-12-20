@@ -485,7 +485,7 @@ messages are never sent.
 
 The backend uses only the thread's latest ``user`` message. The rest of the conversation is the
 session's stored history, or, for a new session, the LLMClient's system role, welcome message and
-example prompts (:meth:`~smarter.apps.provider.services.text_completion.lib.chat_provider_base.SmarterChatProviderBase.get_message_thread`).
+example prompts (:meth:`~smarter.apps.provider.services.text_completion.lib.chat_provider_base.message_thread.MessageThread.get_message_thread`).
 A ``system`` message, or an earlier turn, that a client sends never reaches the LLM, so a client
 can't replace the LLMClient's system prompt, or add turns that the input Guardrails didn't scan.
 

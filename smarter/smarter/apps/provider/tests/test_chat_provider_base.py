@@ -26,6 +26,10 @@ from smarter.apps.provider.models import Provider
 from smarter.apps.provider.services.text_completion.lib import (
     chat_provider_base as module,
 )
+from smarter.apps.provider.services.text_completion.lib.chat_provider_base import (
+    introduction,
+    message_thread,
+)
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
 )
@@ -116,7 +120,7 @@ class TestGetMessageThread(SmarterTestBase):
             app_welcome_message=WELCOME_MESSAGE,
             app_example_prompts=EXAMPLE_PROMPTS,
         )
-        self.llmclient.default_system_role_enhanced = f"{module.get_date_time_string()}{SYSTEM_ROLE}"
+        self.llmclient.default_system_role_enhanced = f"{introduction.get_date_time_string()}{SYSTEM_ROLE}"
         self.set_prompt(MagicMock(llmclient=self.llmclient))
 
     def set_prompt(self, prompt) -> None:
@@ -170,13 +174,13 @@ class TestGetMessageThread(SmarterTestBase):
         self.set_prompt(MagicMock(llmclient=None))
         # a fixed date and time: called twice, the clock could cross a second in between.
         date_time = "The current date/time is Friday, 2026-11-27T23:09:41+0000\n"
-        with patch.object(module, "get_date_time_string", return_value=date_time):
+        with patch.object(introduction, "get_date_time_string", return_value=date_time):
             messages = self.client.get_message_thread(injected_first_request())
         self.assertEqual([role_of(message) for message in messages], ["system", "user"])
         self.assertEqual(content_text(content_of(messages[0])), date_time)
 
     def test_an_overriding_system_message_is_logged_without_its_content(self):
-        capture = WrappedLoggerCapture(self, module.logger)
+        capture = WrappedLoggerCapture(self, message_thread.logger)
         self.client.get_message_thread(injected_first_request())
         self.assertEqual(capture.count(logging.WARNING), 1)
         logged = capture.text(logging.WARNING)
@@ -188,7 +192,7 @@ class TestGetMessageThread(SmarterTestBase):
     def test_smarter_chat_first_request_is_not_a_warning(self):
         """Smarter Chat and the SDKs send a copy of the LLMClient's system role and introduction."""
         for system_role in (SYSTEM_ROLE, self.llmclient.default_system_role_enhanced, ""):
-            with self.subTest(system_role=system_role), patch.object(module, "logger") as logger:
+            with self.subTest(system_role=system_role), patch.object(message_thread, "logger") as logger:
                 self.client.get_message_thread(widget_first_request(system_role))
             logger.warning.assert_not_called()
 
@@ -197,7 +201,7 @@ class TestGetMessageThread(SmarterTestBase):
         request["messages"][2][OpenAIMessageKeys.MESSAGE_CONTENT_KEY] = "Algunos ejemplos:\n\n" + "".join(
             f"- {p}\n" for p in EXAMPLE_PROMPTS
         )
-        with patch.object(module, "logger") as logger:
+        with patch.object(message_thread, "logger") as logger:
             self.client.get_message_thread(request)
         logger.warning.assert_not_called()
 
@@ -225,9 +229,9 @@ class TestGetMessageThread(SmarterTestBase):
         )
         # a fixed date and time: called twice, the clock could cross a second in between.
         date_time = "The current date/time is Friday, 2026-11-27T23:09:41+0000\n"
-        with patch.object(module, "get_date_time_string", return_value=date_time):
-            introduction = module.introduction_messages(None)
-        self.assertEqual(content_of(introduction[0]), date_time)
+        with patch.object(introduction, "get_date_time_string", return_value=date_time):
+            messages = module.introduction_messages(None)
+        self.assertEqual(content_of(messages[0]), date_time)
 
     def test_introduction_ignores_values_that_are_not_text(self):
         """A welcome message or example prompts of the wrong type are left out."""
