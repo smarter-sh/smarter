@@ -5,12 +5,11 @@ This module contains views to implement the React.
 Plugin list view in the Smarter Dashboard.
 """
 
-from http import HTTPStatus
-
 from django.core.handlers.asgi import ASGIRequest
 from django.db import models
-from django.http import HttpRequest, JsonResponse
+from django.http import JsonResponse
 
+from smarter.apps.account.models import UserProfile
 from smarter.apps.llmtool.caching import (
     invalidate_all_cached_plugins_for_user_profile,
 )
@@ -19,11 +18,14 @@ from smarter.apps.llmtool.models import Extension, PluginMeta
 from smarter.apps.llmtool.plugin.base import SmarterPluginError
 from smarter.apps.llmtool.serializers import PluginSerializer
 from smarter.lib import logging
-from smarter.lib.django.http.client_errors import (
-    CLIENT_ERROR_TYPES,
-    client_error_message,
-)
 from smarter.lib.django.listview import SmarterListApiView
+from smarter.lib.django.listview_actions import (
+    SmarterListActionRefusedError,
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.lib.django.pagination import (
     DEFAULT_SORT_FIELDS,
     ListViewPagination,
@@ -155,232 +157,50 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
         return JsonResponse(page.to_json())
 
 
-class PluginListApiCloneView(SmarterAuthenticatedNeverCachedWebView):
-    """Clone a plugin for the authenticated user."""
+class PluginListApiActionMixin(SmarterListApiActionView):
+    """The plugin list's resource, for its clone, rename and delete apis."""
 
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{PluginListApiCloneView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
+    model = PluginMeta
+    serializer_class = PluginSerializer
+    id_kwarg = "llmclient_id"
+    kind_label = "Plugin"
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+    def invalidate_caches(self, user_profile: "UserProfile") -> None:
+        """Invalidate the user's cached plugins."""
+        invalidate_all_cached_plugins_for_user_profile(user_profile=user_profile)
+
+
+class PluginListApiCloneView(PluginListApiActionMixin, SmarterListApiCloneView):
+    """Clone a plugin that the user may read: its PluginMeta, and its selector, prompt and data."""
+
+    def clone_row(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> models.Model:
         """
-        Handle POST requests to clone an existing PluginMeta.
+        Clone the plugin.
 
-        Validates input
-        parameters, checks for the existence of the PluginMeta to be cloned, and
-        creates a new PluginMeta with the specified name. Invalidates the cache
-        for the user's LLMClients after cloning.
+        PluginMeta.clone() copies only the PluginMeta, whereas the plugin's clone() also copies its
+        selector, prompt and data.
 
-        :param request: The HTTP request object containing the parameters for cloning.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - llmclient_id (str): The ID of the PluginMeta to be cloned.
-            - new_name (str): The new name for the cloned PluginMeta.
-
-        :returns: A JsonResponse containing the serialized data of the newly cloned PluginMeta if successful, or an error message if the cloning fails.
-        :rtype: JsonResponse
+        :param user_profile: The clone's owner.
+        :param row: The plugin's PluginMeta.
+        :param new_name: The clone's name.
+        :returns: The clone's PluginMeta.
+        :raises SmarterListActionRefusedError: If the plugin isn't ready.
+        :raises SmarterPluginError: If the plugin could not be cloned.
         """
-        llmclient_id = kwargs.get("llmclient_id")
-        new_name = kwargs.get("new_name")
-        llmclient: PluginMeta
-
-        if not llmclient_id or not new_name:
-            logger.warning(
-                "Missing required parameters. llmclient_id: %s, new_name: %s",
-                llmclient_id,
-                new_name,
-            )
-            return JsonResponse({"error": "llmclient_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            llmclient = PluginMeta.objects.with_read_permission_for(self.user_profile.user).get(id=llmclient_id)  # type: ignore
-        except PluginMeta.DoesNotExist:
-            logger.warning("PluginMeta with id %s not found for cloning.", llmclient_id)
-            return JsonResponse({"error": f"PluginMeta with id {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
-
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            # PluginMeta.clone() copies only the PluginMeta, whereas the plugin's
-            # clone() also copies its selector, prompt and data.
-            plugin = PluginController(user_profile=self.user_profile, plugin_meta=llmclient).plugin  # type: ignore[arg-type]
-            if not plugin or not plugin.ready:
-                # a refusal for the user, so it is returned here, not raised into the handler below.
-                logger.warning("PluginMeta %s is not ready to clone.", llmclient_id)
-                return JsonResponse(
-                    {"error": f"PluginMeta with id {llmclient_id} is not ready, and cannot be cloned."},
-                    status=HTTPStatus.BAD_REQUEST,
-                )
-            cloned_id = plugin.clone(new_name=new_name, user_profile=self.user_profile)
-            if not cloned_id:
-                raise SmarterPluginError(f"PluginMeta with id {llmclient_id} could not be cloned.")
-            cloned_llmclient = PluginMeta.objects.get(id=cloned_id)
-            invalidate_all_cached_plugins_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            data = PluginSerializer(cloned_llmclient, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error cloning PluginMeta with id %s: %s",
-                llmclient_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while cloning the PluginMeta.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error cloning PluginMeta with id %s",
-                llmclient_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while cloning the PluginMeta."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+        controller = PluginController(user_profile=user_profile, plugin_meta=row)  # type: ignore[arg-type]
+        plugin = controller.plugin
+        if not plugin or not plugin.ready:
+            raise SmarterListActionRefusedError(f"Plugin with id {row.pk} is not ready, and cannot be cloned.")
+        cloned_id = plugin.clone(new_name=new_name, user_profile=user_profile)
+        if not cloned_id:
+            raise SmarterPluginError(f"Plugin with id {row.pk} could not be cloned.")
+        clone = PluginMeta.objects.get(id=cloned_id)
+        return clone
 
 
-class PluginListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
-    """Delete a plugin for the authenticated user."""
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{PluginListApiDeleteView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to delete an existing PluginMeta.
-
-        Validates input
-        parameters, checks for the existence of the PluginMeta to be deleted, and
-        deletes the PluginMeta if it exists. Invalidates the cache for the user's
-        LLMClients after deletion.
-
-        :param request: The HTTP request object containing the parameters for deletion.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - llmclient_id (str): The ID of the PluginMeta to be deleted.
-
-        :returns: A JsonResponse indicating the success or failure of the deletion.
-        :rtype: JsonResponse
-        """
-        llmclient_id = kwargs.get("llmclient_id")
-        if not llmclient_id:
-            logger.warning("Missing required parameter llmclient_id for deletion.")
-            return JsonResponse({"error": "llmclient_id is required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            llmclient = PluginMeta.objects.with_ownership_permission_for(self.user_profile.user).get(id=llmclient_id)  # type: ignore
-        except PluginMeta.DoesNotExist:
-            logger.warning(
-                "PluginMeta with id %s not found for deletion.",
-                llmclient_id,
-            )
-            return JsonResponse({"error": f"PluginMeta with id {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
-
-        try:
-            llmclient.delete()
-            invalidate_all_cached_plugins_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            return JsonResponse(
-                {"message": f"PluginMeta with id {llmclient_id} deleted successfully."}, status=HTTPStatus.OK
-            )
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error deleting PluginMeta with id %s: %s",
-                llmclient_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while deleting the PluginMeta.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error deleting PluginMeta with id %s",
-                llmclient_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while deleting the PluginMeta."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+class PluginListApiDeleteView(PluginListApiActionMixin, SmarterListApiDeleteView):
+    """Delete a plugin that the user owns."""
 
 
-class PluginListApiRenameView(SmarterAuthenticatedNeverCachedWebView):
-    """Rename a plugin for the authenticated user."""
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{PluginListApiRenameView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to rename an existing PluginMeta.
-
-        Validates input
-        parameters, checks for the existence of the PluginMeta to be renamed, and
-        renames the PluginMeta if it exists. Invalidates the cache for the user's
-        LLMClients after renaming.
-
-        :param request: The HTTP request object containing the parameters for renaming.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - llmclient_id (str): The ID of the PluginMeta to be renamed.
-            - new_name (str): The new name for the PluginMeta.
-
-        :returns: A JsonResponse indicating the success or failure of the renaming.
-        :rtype: JsonResponse
-        """
-        llmclient_id = kwargs.get("llmclient_id")
-        new_name = kwargs.get("new_name")
-        if not llmclient_id or not new_name:
-            logger.warning(
-                "Missing required parameters for renaming. llmclient_id: %s, new_name: %s",
-                llmclient_id,
-                new_name,
-            )
-            return JsonResponse({"error": "llmclient_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            llmclient = PluginMeta.objects.with_ownership_permission_for(self.user_profile.user).get(id=llmclient_id)  # type: ignore
-        except PluginMeta.DoesNotExist:
-            logger.warning(
-                "PluginMeta with id %s not found for renaming.",
-                llmclient_id,
-            )
-            return JsonResponse({"error": f"PluginMeta with id {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
-
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            llmclient.rename(new_name=new_name)
-            invalidate_all_cached_plugins_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            data = PluginSerializer(llmclient, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error renaming PluginMeta with id %s: %s",
-                llmclient_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while renaming the PluginMeta.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error renaming PluginMeta with id %s",
-                llmclient_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while renaming the PluginMeta."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+class PluginListApiRenameView(PluginListApiActionMixin, SmarterListApiRenameView):
+    """Rename a plugin that the user owns."""

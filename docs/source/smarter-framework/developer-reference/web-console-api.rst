@@ -63,7 +63,8 @@ The resource lists
 ------------------
 
 Every resource list page has the same five endpoints, all POSTs, served by a
-:class:`~smarter.lib.django.listview.SmarterListApiView` and its clone, rename and delete views.
+:class:`~smarter.lib.django.listview.SmarterListApiView` and the shared clone, rename and delete views
+(see :doc:`List Actions <lib/django/listview-actions>`).
 The actions are siblings of ``listview/``, so a React app derives them from its list url with
 ``actionUrl()`` in ``@smarter/common``.
 

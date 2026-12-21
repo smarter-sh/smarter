@@ -13,21 +13,21 @@ cascades deletes), so a custom domain that an llmclient uses cannot be deleted.
 Deleting a custom domain deletes the Smarter resource, not its AWS Route53 hosted zone.
 """
 
-from http import HTTPStatus
-
-from django.http import HttpRequest, JsonResponse
+from django.db import models
 
 from smarter.apps.customdomain.const import CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND
 from smarter.apps.customdomain.models import CustomDomain
 from smarter.apps.customdomain.serializers import CustomDomainListSerializer
 from smarter.lib import logging
-from smarter.lib.django.http.client_errors import (
-    CLIENT_ERROR_TYPES,
-    client_error_message,
-)
 from smarter.lib.django.listview import SmarterListApiView
+from smarter.lib.django.listview_actions import (
+    SmarterListActionRefusedError,
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.CUSTOM_DOMAIN_LOGGING])
@@ -66,181 +66,41 @@ class CustomDomainListApiView(SmarterListApiView):
     select_related = ("llmclient__user_profile__user",)
 
 
-class CustomDomainListApiCloneView(SmarterAuthenticatedNeverCachedWebView):
-    """Clone a custom domain for the authenticated user."""
+class CustomDomainListApiActionMixin(SmarterListApiActionView):
+    """The custom domain list's resource, for its clone, rename and delete apis."""
 
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{CustomDomainListApiCloneView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
+    model = CustomDomain
+    serializer_class = CustomDomainListSerializer
+    id_kwarg = "custom_domain_id"
+    kind_label = "Custom domain"
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+
+class CustomDomainListApiCloneView(CustomDomainListApiActionMixin, SmarterListApiCloneView):
+    """Clone a custom domain that the user may read."""
+
+
+class CustomDomainListApiDeleteView(CustomDomainListApiActionMixin, SmarterListApiDeleteView):
+    """Delete a custom domain that the user owns, and that no LLMClient uses."""
+
+    def delete_row(self, row: models.Model) -> str:
         """
-        Clone a custom domain that the user may read, to a new custom domain owned by the user.
+        Delete a custom domain, unless an LLMClient uses it: deleting it would delete the LLMClient too.
 
-        :param kwargs: ``custom_domain_id``, the id of the custom domain to clone, and ``new_name``, the clone's name.
-        :returns: The clone, or an error message.
-        :rtype: JsonResponse
+        :param row: The custom domain.
+        :returns: The message that confirms it.
+        :raises SmarterListActionRefusedError: If an LLMClient uses it.
         """
-        custom_domain_id = kwargs.get("custom_domain_id")
-        new_name = kwargs.get("new_name")
-        if not custom_domain_id or not new_name:
-            return JsonResponse({"error": "custom_domain_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-        try:
-            custom_domain = CustomDomain.objects.with_read_permission_for(self.user_profile.user).get(id=custom_domain_id)  # type: ignore
-        except CustomDomain.DoesNotExist:
-            logger.warning(
-                "Custom domain with id %s not found for cloning.",
-                custom_domain_id,
-            )
-            return JsonResponse(
-                {"error": f"Custom domain with id {custom_domain_id} not found."}, status=HTTPStatus.NOT_FOUND
-            )
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            cloned = custom_domain.clone(new_name=new_name, user_profile=self.user_profile)  # type: ignore
-            data = CustomDomainListSerializer(cloned, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error cloning custom domain with id %s: %s",
-                custom_domain_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while cloning the custom domain.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error cloning custom domain with id %s",
-                custom_domain_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while cloning the custom domain."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-
-
-class CustomDomainListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
-    """Delete a custom domain owned by the authenticated user."""
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{CustomDomainListApiDeleteView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Delete a custom domain that the user owns, and that no llmclient uses.
-
-        :param kwargs: ``custom_domain_id``, the id of the custom domain to delete.
-        :returns: A confirmation, or an error message.
-        :rtype: JsonResponse
-        """
-        custom_domain_id = kwargs.get("custom_domain_id")
-        if not custom_domain_id:
-            return JsonResponse({"error": "custom_domain_id is required."}, status=HTTPStatus.BAD_REQUEST)
-        try:
-            custom_domain = CustomDomain.objects.with_ownership_permission_for(self.user_profile.user).get(id=custom_domain_id)  # type: ignore
-        except CustomDomain.DoesNotExist:
-            logger.warning(
-                "Custom domain with id %s not found for deletion.",
-                custom_domain_id,
-            )
-            return JsonResponse(
-                {"error": f"Custom domain with id {custom_domain_id} not found."}, status=HTTPStatus.NOT_FOUND
-            )
-        llmclient = getattr(custom_domain, "llmclient", None)
+        llmclient = getattr(row, "llmclient", None)
         if llmclient is not None:
-            return JsonResponse(
-                {
-                    "error": f"Custom domain {custom_domain.name} cannot be deleted, because LLMClient {llmclient.name} uses it."
-                },
-                status=HTTPStatus.BAD_REQUEST,
+            name = getattr(row, "name")
+            raise SmarterListActionRefusedError(
+                f"Custom domain {name} cannot be deleted, because LLMClient {llmclient.name} uses it."
             )
-        try:
-            custom_domain.delete()
-            return JsonResponse(
-                {"message": f"Custom domain with id {custom_domain_id} deleted successfully."}, status=HTTPStatus.OK
-            )
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error deleting custom domain with id %s: %s",
-                custom_domain_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while deleting the custom domain.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error deleting custom domain with id %s",
-                custom_domain_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while deleting the custom domain."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+        return super().delete_row(row)
 
 
-class CustomDomainListApiRenameView(SmarterAuthenticatedNeverCachedWebView):
-    """Rename a custom domain owned by the authenticated user."""
+class CustomDomainListApiRenameView(CustomDomainListApiActionMixin, SmarterListApiRenameView):
+    """Rename a custom domain that the user owns.
 
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{CustomDomainListApiRenameView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Rename a custom domain that the user owns.
-
-        This renames the Smarter resource, not its domain name.
-
-        :param kwargs: ``custom_domain_id``, the id of the custom domain to rename, and ``new_name``, its new name.
-        :returns: The renamed custom domain, or an error message.
-        :rtype: JsonResponse
-        """
-        custom_domain_id = kwargs.get("custom_domain_id")
-        new_name = kwargs.get("new_name")
-        if not custom_domain_id or not new_name:
-            return JsonResponse({"error": "custom_domain_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-        try:
-            custom_domain = CustomDomain.objects.with_ownership_permission_for(self.user_profile.user).get(id=custom_domain_id)  # type: ignore
-        except CustomDomain.DoesNotExist:
-            logger.warning(
-                "Custom domain with id %s not found for renaming.",
-                custom_domain_id,
-            )
-            return JsonResponse(
-                {"error": f"Custom domain with id {custom_domain_id} not found."}, status=HTTPStatus.NOT_FOUND
-            )
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            custom_domain.rename(new_name=new_name)
-            data = CustomDomainListSerializer(custom_domain, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error renaming custom domain with id %s: %s",
-                custom_domain_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while renaming the custom domain.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error renaming custom domain with id %s",
-                custom_domain_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while renaming the custom domain."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+    This renames the Smarter resource, not its domain name.
+    """

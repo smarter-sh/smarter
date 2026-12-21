@@ -43,12 +43,9 @@ Example Endpoints
 - ``POST /api/web/prompt/listview/shared/?page=2&page_size=10&invalidate_cache=false``
 """
 
-from http import HTTPStatus
-
 from django.db.models import Q
-from django.http import HttpRequest
-from django.http.response import JsonResponse
 
+from smarter.apps.account.models import UserProfile
 from smarter.apps.llmclient.caching import (
     invalidate_all_cached_llmclients_for_user_profile,
 )
@@ -57,13 +54,14 @@ from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmclient.serializers import LLMClientSerializer
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
-from smarter.lib.django.http.client_errors import (
-    CLIENT_ERROR_TYPES,
-    client_error_message,
-)
 from smarter.lib.django.listview import SmarterListApiView
+from smarter.lib.django.listview_actions import (
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
@@ -129,249 +127,25 @@ class PromptListApiView(SmarterListApiView):
     )
 
 
-class PromptListApiCloneView(SmarterAuthenticatedNeverCachedWebView):
-    """
-    API view for cloning a listObject.
+class PromptListApiActionMixin(SmarterListApiActionView):
+    """The LLMClient list's resource, for its clone, rename and delete apis."""
 
-    This view is protected and requires the
-    user to be authenticated. The user must provide the ID of the listObject to
-    clone and a new name for the cloned listObject.
+    model = LLMClient
+    serializer_class = LLMClientSerializer
+    id_kwarg = "llmclient_id"
 
-    The view handles POST requests to clone an existing listObject. It validates
-    the input parameters, checks for the existence of the listObject to be cloned,
-    and creates a new listObject with the specified name. After cloning, it
-    invalidates the cache for the user's listObjects to ensure that the new
-    listObject appears in subsequent listings.
-
-    Example URL Paths:
-
-        /api/web/prompt/clone/<int:llmclient_id>/<str:new_name>/
-        /api/web/prompt/clone/123/cloned_llmclient/
-
-    :param request: The HTTP request object containing the parameters for cloning.
-    :type request: HttpRequest
-    :param args: Additional positional arguments (not used).
-    :param kwargs: Additional keyword arguments, including:
-
-        - llmclient_id (str): The ID of the LLMClient to be cloned.
-        - new_name (str): The new name for the cloned LLMClient.
-
-    :returns: A JsonResponse containing the serialized data of the newly cloned LLMClient if successful, or an error message if the cloning fails.
-    :rtype: JsonResponse
-    """
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{PromptListApiCloneView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to clone an existing LLMClient.
-
-        Validates input
-        parameters, checks for the existence of the LLMClient to be cloned, and
-        creates a new LLMClient with the specified name. Invalidates the cache
-        for the user's LLMClients after cloning.
-
-        :param request: The HTTP request object containing the parameters for cloning.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - llmclient_id (str): The ID of the LLMClient to be cloned.
-            - new_name (str): The new name for the cloned LLMClient.
-
-        :returns: A JsonResponse containing the serialized data of the newly cloned LLMClient if successful, or an error message if the cloning fails.
-        :rtype: JsonResponse
-        """
-        llmclient_id = kwargs.get("llmclient_id")
-        new_name = kwargs.get("new_name")
-        llmclient: LLMClient
-
-        if not llmclient_id or not new_name:
-            logger.warning(
-                "Missing required parameters. llmclient_id: %s, new_name: %s",
-                llmclient_id,
-                new_name,
-            )
-            return JsonResponse({"error": "llmclient_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            llmclient = LLMClient.objects.with_read_permission_for(self.user_profile.user).get(id=llmclient_id)  # type: ignore
-        except LLMClient.DoesNotExist:
-            logger.warning("LLMClient with id %s not found for cloning.", llmclient_id)
-            return JsonResponse({"error": f"LLMClient with id {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
-
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            cloned_llmclient = llmclient.clone(new_name=new_name, user_profile=self.user_profile)  # type: ignore
-            invalidate_all_cached_llmclients_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            data = LLMClientSerializer(cloned_llmclient, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error cloning LLMClient with id %s: %s",
-                llmclient_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while cloning the LLMClient.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error cloning LLMClient with id %s",
-                llmclient_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while cloning the LLMClient."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+    def invalidate_caches(self, user_profile: "UserProfile") -> None:
+        """Invalidate the user's cached LLMClients."""
+        invalidate_all_cached_llmclients_for_user_profile(user_profile=user_profile)
 
 
-class PromptListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
-    """
-    API view for deleting a LLMClient.
-
-    This view is protected and requires the user to be authenticated.
-    """
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{PromptListApiDeleteView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to delete an existing LLMClient.
-
-        Validates input
-        parameters, checks for the existence of the LLMClient to be deleted, and
-        deletes the LLMClient if it exists. Invalidates the cache for the user's
-        LLMClients after deletion.
-
-        :param request: The HTTP request object containing the parameters for deletion.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - llmclient_id (str): The ID of the LLMClient to be deleted.
-
-        :returns: A JsonResponse indicating the success or failure of the deletion.
-        :rtype: JsonResponse
-        """
-        llmclient_id = kwargs.get("llmclient_id")
-        if not llmclient_id:
-            logger.warning("Missing required parameter llmclient_id for deletion.")
-            return JsonResponse({"error": "llmclient_id is required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            llmclient = LLMClient.objects.with_ownership_permission_for(self.user_profile.user).get(id=llmclient_id)  # type: ignore
-        except LLMClient.DoesNotExist:
-            logger.warning("LLMClient with id %s not found for deletion.", llmclient_id)
-            return JsonResponse({"error": f"LLMClient with id {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
-
-        try:
-            llmclient.delete()
-            invalidate_all_cached_llmclients_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            return JsonResponse(
-                {"message": f"LLMClient with id {llmclient_id} deleted successfully."}, status=HTTPStatus.OK
-            )
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error deleting LLMClient with id %s: %s",
-                llmclient_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while deleting the LLMClient.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error deleting LLMClient with id %s",
-                llmclient_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while deleting the LLMClient."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+class PromptListApiCloneView(PromptListApiActionMixin, SmarterListApiCloneView):
+    """Clone an LLMClient that the user may read."""
 
 
-class PromptListApiRenameView(SmarterAuthenticatedNeverCachedWebView):
-    """
-    API view for renaming a LLMClient.
+class PromptListApiDeleteView(PromptListApiActionMixin, SmarterListApiDeleteView):
+    """Delete an LLMClient that the user owns."""
 
-    This view is protected and requires the user to be authenticated.
-    The user must provide the ID of the LLMClient to rename and a new name for the LLMClient.
-    """
 
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{PromptListApiRenameView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to rename an existing LLMClient.
-
-        Validates input parameters, checks for the existence of the LLMClient to be renamed, and
-        renames the LLMClient if it exists. Invalidates the cache for the user's
-        LLMClients after renaming.
-
-        :param request: The HTTP request object containing the parameters for renaming.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - llmclient_id (str): The ID of the LLMClient to be renamed.
-            - new_name (str): The new name for the LLMClient.
-
-        :returns: A JsonResponse indicating the success or failure of the renaming.
-        :rtype: JsonResponse
-        """
-        llmclient_id = kwargs.get("llmclient_id")
-        new_name = kwargs.get("new_name")
-        if not llmclient_id or not new_name:
-            logger.warning(
-                "Missing required parameters for renaming. llmclient_id: %s, new_name: %s",
-                llmclient_id,
-                new_name,
-            )
-            return JsonResponse({"error": "llmclient_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            llmclient = LLMClient.objects.with_ownership_permission_for(self.user_profile.user).get(id=llmclient_id)  # type: ignore
-        except LLMClient.DoesNotExist:
-            logger.warning("LLMClient with id %s not found for renaming.", llmclient_id)
-            return JsonResponse({"error": f"LLMClient with id {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
-
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            llmclient.rename(new_name=new_name)
-            invalidate_all_cached_llmclients_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            data = LLMClientSerializer(llmclient, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error renaming LLMClient with id %s: %s",
-                llmclient_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while renaming the LLMClient.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error renaming LLMClient with id %s",
-                llmclient_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while renaming the LLMClient."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+class PromptListApiRenameView(PromptListApiActionMixin, SmarterListApiRenameView):
+    """Rename an LLMClient that the user owns."""

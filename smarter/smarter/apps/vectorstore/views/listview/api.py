@@ -3,9 +3,9 @@
 
 from http import HTTPStatus
 
-from django.db import transaction
-from django.http import HttpRequest, JsonResponse
+from django.db import models, transaction
 
+from smarter.apps.account.models import UserProfile
 from smarter.apps.vectorstore.caching import (
     invalidate_all_cached_vectorstores_for_user_profile,
 )
@@ -17,13 +17,15 @@ from smarter.apps.vectorstore.service import (
 )
 from smarter.apps.vectorstore.tasks import queue
 from smarter.lib import logging
-from smarter.lib.django.http.client_errors import (
-    CLIENT_ERROR_TYPES,
-    client_error_message,
-)
 from smarter.lib.django.listview import SmarterListApiView
+from smarter.lib.django.listview_actions import (
+    SmarterListActionRefusedError,
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
@@ -62,38 +64,43 @@ class VectorstoreListApiView(SmarterListApiView):
     sort_fields = SORT_FIELDS
 
 
-class VectorstoreListApiCloneView(SmarterAuthenticatedNeverCachedWebView):
+class VectorstoreListApiActionMixin(SmarterListApiActionView):
+    """The vectorstore list's resource, for its clone, rename and delete apis."""
+
+    model = VectorstoreMeta
+    serializer_class = VectorstoreSerializer
+    id_kwarg = "vectorstore_id"
+    kind_label = "Vectorstore"
+
+    def invalidate_caches(self, user_profile: "UserProfile") -> None:
+        """Invalidate the user's cached vectorstores."""
+        invalidate_all_cached_vectorstores_for_user_profile(user_profile=user_profile)
+
+
+class VectorstoreListApiCloneView(VectorstoreListApiActionMixin, SmarterListApiCloneView):
     """
-    Clone a vectorstore: a new, undeployed vectorstore with the same spec, owned by the user.
+    Clone a vectorstore that the user may read: a new, undeployed vectorstore with the same spec, owned by the user.
 
     Its documents and database are not copied. Deploy it, and add documents, to use it.
     """
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+    def clone_row(self, user_profile: "UserProfile", row: models.Model, new_name: str) -> models.Model:
         """
-        Clone the vectorstore that the user may read, as ``new_name``, and invalidate the user's cached vectorstores.
+        Copy the vectorstore's spec and tags to a new, undeployed vectorstore, without its index's name.
 
-        :param request: The request.
-        :param kwargs: The url's ``vectorstore_id`` and ``new_name``.
-        :returns: The clone, 400 if ``new_name`` is empty, 404 if the vectorstore is not found, or 409 if
-            the user has a vectorstore named ``new_name``.
+        :param user_profile: The clone's owner.
+        :param row: The vectorstore.
+        :param new_name: The clone's name.
+        :returns: The clone.
+        :raises SmarterListActionRefusedError: 409, if the user has a vectorstore named ``new_name``.
         """
-        user_profile = self.user_profile
-        if user_profile is None:
-            return JsonResponse({"error": "A user profile is required."}, status=HTTPStatus.FORBIDDEN)
-        vectorstore_id = kwargs.get("vectorstore_id")
-        new_name = self.to_snake_case(str(kwargs.get("new_name") or "").strip())
-        if not new_name:
-            return JsonResponse({"error": "new_name is required."}, status=HTTPStatus.BAD_REQUEST)
-        source = VectorstoreMeta.objects.with_read_permission_for(user_profile.user).filter(id=vectorstore_id).first()
-        if source is None:
-            return JsonResponse({"error": f"Vectorstore {vectorstore_id} not found."}, status=HTTPStatus.NOT_FOUND)
         if VectorstoreMeta.objects.filter(user_profile=user_profile, name=new_name).exists():
-            return JsonResponse(
-                {"error": f"You already have a vectorstore named {new_name}."}, status=HTTPStatus.CONFLICT
+            raise SmarterListActionRefusedError(
+                f"You already have a vectorstore named {new_name}.", HTTPStatus.CONFLICT
             )
+        source = getattr(row, "tags_list")
         with transaction.atomic():
-            clone = VectorstoreMeta.objects.get(pk=source.pk)
+            clone = VectorstoreMeta.objects.get(pk=row.pk)
             clone.pk = None
             clone.name = new_name
             clone.user_profile = user_profile
@@ -103,85 +110,48 @@ class VectorstoreListApiCloneView(SmarterAuthenticatedNeverCachedWebView):
             spec.setdefault("index", {}).pop("name", None)
             clone.spec = spec
             clone.save()
-            clone.tags.set(source.tags_list)
-        invalidate_all_cached_vectorstores_for_user_profile(user_profile=user_profile)
-        return JsonResponse(VectorstoreSerializer(clone, context={"request": request}).data, status=HTTPStatus.OK)
+            clone.tags.set(source)
+        return clone
 
 
-class VectorstoreListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
-    """Delete a vectorstore, unless deletionProtection is enabled, and its database and data."""
+class VectorstoreListApiDeleteView(VectorstoreListApiActionMixin, SmarterListApiDeleteView):
+    """Delete a vectorstore that the user owns, and its database and data, unless deletionProtection is enabled."""
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+    def delete_row(self, row: models.Model) -> str:
         """
-        Delete the vectorstore that the user owns, and its API key Secret, or queue its deletion if it was deployed.
+        Delete the vectorstore and its API key Secret, or queue its deletion if it was deployed.
 
         A deployed vectorstore is deleting until the infrastructure worker has destroyed its database
         (:func:`~smarter.apps.vectorstore.tasks.queue.queue_delete_vectorstore`).
 
-        :param request: The request.
-        :param kwargs: The url's ``vectorstore_id``.
-        :returns: A message, 404 if the vectorstore is not found, or 400 if it could not be deleted, e.g.
-            because of deletionProtection.
+        :param row: The vectorstore.
+        :returns: The message that confirms it.
+        :raises SmarterListActionRefusedError: If the service refuses, e.g. because of deletionProtection.
         """
-        vectorstore_id = kwargs.get("vectorstore_id")
-        vectorstore = (
-            VectorstoreMeta.objects.with_ownership_permission_for(self.user_profile.user)  # type: ignore
-            .filter(id=vectorstore_id)
-            .first()
-        )
-        if vectorstore is None:
-            return JsonResponse({"error": f"Vectorstore {vectorstore_id} not found."}, status=HTTPStatus.NOT_FOUND)
         try:
-            deleted = queue.queue_delete_vectorstore(VectorstoreService(vectorstore))
+            deleted = queue.queue_delete_vectorstore(VectorstoreService(row))  # type: ignore[arg-type]
         except VectorstoreServiceError as e:
-            # a refusal written for the user, e.g. deletionProtection, not a failure.
-            logger.warning("refused to delete %s: %s", vectorstore, e.message)
-            return JsonResponse({"error": e.message}, status=HTTPStatus.BAD_REQUEST)
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning("could not delete %s: %s", vectorstore, e)
-            message = client_error_message(e, "An error occurred while deleting the Vectorstore.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.error("failed to delete %s", vectorstore, exc_info=True)
-            return JsonResponse(
-                {"error": "An unknown error occurred while deleting the Vectorstore."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-        invalidate_all_cached_vectorstores_for_user_profile(user_profile=self.user_profile)  # type: ignore
-        message = f"Vectorstore {vectorstore_id} deleted."
+            raise SmarterListActionRefusedError(e.message) from e
         if not deleted:
-            message = f"Vectorstore {vectorstore_id} is being deleted."
-        return JsonResponse({"message": message}, status=HTTPStatus.OK)
+            return f"Vectorstore {row.pk} is being deleted."
+        return f"Vectorstore {row.pk} deleted."
 
 
-class VectorstoreListApiRenameView(SmarterAuthenticatedNeverCachedWebView):
-    """Rename a vectorstore.
+class VectorstoreListApiRenameView(VectorstoreListApiActionMixin, SmarterListApiRenameView):
+    """Rename a vectorstore that the user owns.
 
     Its database keeps its index name, and its server its Kubernetes name.
     """
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
+    def rename_row(self, row: models.Model, new_name: str) -> None:
         """
-        Rename the vectorstore that the user owns to ``new_name``, and invalidate the user's cached vectorstores.
+        Rename the vectorstore, unless its owner has one with the new name.
 
-        :param request: The request.
-        :param kwargs: The url's ``vectorstore_id`` and ``new_name``.
-        :returns: The vectorstore, 400 if ``new_name`` is empty, 404 if the vectorstore is not found, or
-            409 if a vectorstore named ``new_name`` exists.
+        :param row: The vectorstore.
+        :param new_name: Its new name.
+        :raises SmarterListActionRefusedError: 409, if a vectorstore named ``new_name`` exists.
         """
-        vectorstore_id = kwargs.get("vectorstore_id")
-        new_name = self.to_snake_case(str(kwargs.get("new_name") or "").strip())
-        if not new_name:
-            return JsonResponse({"error": "new_name is required."}, status=HTTPStatus.BAD_REQUEST)
-        vectorstore = (
-            VectorstoreMeta.objects.with_ownership_permission_for(self.user_profile.user)  # type: ignore
-            .filter(id=vectorstore_id)
-            .first()
-        )
-        if vectorstore is None:
-            return JsonResponse({"error": f"Vectorstore {vectorstore_id} not found."}, status=HTTPStatus.NOT_FOUND)
-        if VectorstoreMeta.objects.filter(user_profile=vectorstore.user_profile, name=new_name).exists():
-            return JsonResponse({"error": f"A vectorstore named {new_name} exists."}, status=HTTPStatus.CONFLICT)
-        vectorstore.rename(new_name=new_name)
-        invalidate_all_cached_vectorstores_for_user_profile(user_profile=self.user_profile)  # type: ignore
-        return JsonResponse(VectorstoreSerializer(vectorstore, context={"request": request}).data, status=HTTPStatus.OK)
+        owner = getattr(row, "user_profile")
+        if VectorstoreMeta.objects.filter(user_profile=owner, name=new_name).exists():
+            raise SmarterListActionRefusedError(f"A vectorstore named {new_name} exists.", HTTPStatus.CONFLICT)
+        super().rename_row(row, new_name)

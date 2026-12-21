@@ -5,23 +5,21 @@ This module contains views to implement the React.
 Vectorsearch list view in the Smarter Dashboard.
 """
 
-from http import HTTPStatus
-
-from django.http import HttpRequest, JsonResponse
-
+from smarter.apps.account.models import UserProfile
 from smarter.apps.vectorsearch.caching import (
     invalidate_all_cached_vectorsearchs_for_user_profile,
 )
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorsearch.serializers import VectorsearchSerializer
 from smarter.lib import logging
-from smarter.lib.django.http.client_errors import (
-    CLIENT_ERROR_TYPES,
-    client_error_message,
-)
 from smarter.lib.django.listview import SmarterListApiView
+from smarter.lib.django.listview_actions import (
+    SmarterListApiActionView,
+    SmarterListApiCloneView,
+    SmarterListApiDeleteView,
+    SmarterListApiRenameView,
+)
 from smarter.lib.django.pagination import DEFAULT_SORT_FIELDS
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
@@ -57,228 +55,25 @@ class VectorsearchListApiView(SmarterListApiView):
     sort_fields = SORT_FIELDS
 
 
-class VectorsearchListApiCloneView(SmarterAuthenticatedNeverCachedWebView):
-    """Clone a vectorsearch for the authenticated user."""
+class VectorsearchListApiActionMixin(SmarterListApiActionView):
+    """The Vectorsearch list's resource, for its clone, rename and delete apis."""
 
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{VectorsearchListApiCloneView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
+    model = Vectorsearch
+    serializer_class = VectorsearchSerializer
+    id_kwarg = "vectorsearch_id"
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to clone an existing Vectorsearch.
-
-        Validates input
-        parameters, checks for the existence of the Vectorsearch to be cloned, and
-        creates a new Vectorsearch with the specified name. Invalidates the cache
-        for the user's Vectorsearchs after cloning.
-
-        :param request: The HTTP request object containing the parameters for cloning.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - vectorsearch_id (str): The ID of the Vectorsearch to be cloned.
-            - new_name (str): The new name for the cloned Vectorsearch.
-
-        :returns: A JsonResponse containing the serialized data of the newly cloned Vectorsearch if successful, or an error message if the cloning fails.
-        :rtype: JsonResponse
-        """
-        vectorsearch_id = kwargs.get("vectorsearch_id")
-        new_name = kwargs.get("new_name")
-        vectorsearch: Vectorsearch
-
-        if not vectorsearch_id or not new_name:
-            logger.warning(
-                "Missing required parameters. vectorsearch_id: %s, new_name: %s",
-                vectorsearch_id,
-                new_name,
-            )
-            return JsonResponse({"error": "vectorsearch_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            vectorsearch = Vectorsearch.objects.with_read_permission_for(self.user_profile.user).get(id=vectorsearch_id)  # type: ignore
-        except Vectorsearch.DoesNotExist:
-            logger.warning(
-                "Vectorsearch with id %s not found for cloning.",
-                vectorsearch_id,
-            )
-            return JsonResponse(
-                {"error": f"Vectorsearch with id {vectorsearch_id} not found."}, status=HTTPStatus.NOT_FOUND
-            )
-
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            cloned_vectorsearch = vectorsearch.clone(new_name=new_name, user_profile=self.user_profile)  # type: ignore
-            invalidate_all_cached_vectorsearchs_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            data = VectorsearchSerializer(cloned_vectorsearch, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error cloning Vectorsearch with id %s: %s",
-                vectorsearch_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while cloning the Vectorsearch.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error cloning Vectorsearch with id %s",
-                vectorsearch_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while cloning the Vectorsearch."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+    def invalidate_caches(self, user_profile: "UserProfile") -> None:
+        """Invalidate the user's cached Vectorsearchs."""
+        invalidate_all_cached_vectorsearchs_for_user_profile(user_profile=user_profile)
 
 
-class VectorsearchListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
-    """Delete a vectorsearch for the authenticated user."""
-
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{VectorsearchListApiDeleteView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
-
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to delete an existing Vectorsearch.
-
-        Validates input
-        parameters, checks for the existence of the Vectorsearch to be deleted, and
-        deletes the Vectorsearch if it exists. Invalidates the cache for the user's
-        LLMClients after deletion.
-
-        :param request: The HTTP request object containing the parameters for deletion.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - vectorsearch_id (str): The ID of the Vectorsearch to be deleted.
-
-        :returns: A JsonResponse indicating the success or failure of the deletion.
-        :rtype: JsonResponse
-        """
-        vectorsearch_id = kwargs.get("vectorsearch_id")
-        if not vectorsearch_id:
-            logger.warning("Missing required parameter vectorsearch_id for deletion.")
-            return JsonResponse({"error": "vectorsearch_id is required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            vectorsearch = Vectorsearch.objects.with_ownership_permission_for(self.user_profile.user).get(id=vectorsearch_id)  # type: ignore
-        except Vectorsearch.DoesNotExist:
-            logger.warning(
-                "Vectorsearch with id %s not found for deletion.",
-                vectorsearch_id,
-            )
-            return JsonResponse(
-                {"error": f"Vectorsearch with id {vectorsearch_id} not found."}, status=HTTPStatus.NOT_FOUND
-            )
-
-        try:
-            vectorsearch.delete()
-            invalidate_all_cached_vectorsearchs_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            return JsonResponse(
-                {"message": f"Vectorsearch with id {vectorsearch_id} deleted successfully."}, status=HTTPStatus.OK
-            )
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error deleting Vectorsearch with id %s: %s",
-                vectorsearch_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while deleting the Vectorsearch.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error deleting Vectorsearch with id %s",
-                vectorsearch_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while deleting the Vectorsearch."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+class VectorsearchListApiCloneView(VectorsearchListApiActionMixin, SmarterListApiCloneView):
+    """Clone a Vectorsearch that the user may read."""
 
 
-class VectorsearchListApiRenameView(SmarterAuthenticatedNeverCachedWebView):
-    """Rename a vectorsearch for the authenticated user."""
+class VectorsearchListApiDeleteView(VectorsearchListApiActionMixin, SmarterListApiDeleteView):
+    """Delete a Vectorsearch that the user owns."""
 
-    @property
-    def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
-        class_name = f"{__name__}.{VectorsearchListApiRenameView.__name__}[{id(self)}]"
-        return self.formatted_text(class_name)
 
-    def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """
-        Handle POST requests to rename an existing Vectorsearch.
-
-        Validates input
-        parameters, checks for the existence of the Vectorsearch to be renamed, and
-        renames the Vectorsearch if it exists. Invalidates the cache for the user's
-        LLMClients after renaming.
-
-        :param request: The HTTP request object containing the parameters for renaming.
-        :type request: HttpRequest
-        :param args: Additional positional arguments (not used).
-        :param kwargs: Additional keyword arguments, including:
-
-            - vectorsearch_id (str): The ID of the Vectorsearch to be renamed.
-            - new_name (str): The new name for the Vectorsearch.
-
-        :returns: A JsonResponse indicating the success or failure of the renaming.
-        :rtype: JsonResponse
-        """
-        vectorsearch_id = kwargs.get("vectorsearch_id")
-        new_name = kwargs.get("new_name")
-        if not vectorsearch_id or not new_name:
-            logger.warning(
-                "Missing required parameters for renaming. vectorsearch_id: %s, new_name: %s",
-                vectorsearch_id,
-                new_name,
-            )
-            return JsonResponse({"error": "vectorsearch_id and new_name are required."}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            vectorsearch = Vectorsearch.objects.with_ownership_permission_for(self.user_profile.user).get(id=vectorsearch_id)  # type: ignore
-        except Vectorsearch.DoesNotExist:
-            logger.warning(
-                "Vectorsearch with id %s not found for renaming.",
-                vectorsearch_id,
-            )
-            return JsonResponse(
-                {"error": f"Vectorsearch with id {vectorsearch_id} not found."}, status=HTTPStatus.NOT_FOUND
-            )
-
-        try:
-            new_name = self.to_snake_case(new_name.strip())
-            vectorsearch.rename(new_name=new_name)
-            invalidate_all_cached_vectorsearchs_for_user_profile(user_profile=self.user_profile)  # type: ignore
-            data = VectorsearchSerializer(vectorsearch, context={"request": request}).data
-            return JsonResponse(data, status=HTTPStatus.OK)  # type: ignore
-        except CLIENT_ERROR_TYPES as e:
-            logger.warning(
-                "Error renaming Vectorsearch with id %s: %s",
-                vectorsearch_id,
-                e,
-            )
-            message = client_error_message(e, "An error occurred while renaming the Vectorsearch.")
-            return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error(
-                "Error renaming Vectorsearch with id %s",
-                vectorsearch_id,
-                exc_info=True,
-            )
-            return JsonResponse(
-                {"error": "An unknown error occurred while renaming the Vectorsearch."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
+class VectorsearchListApiRenameView(VectorsearchListApiActionMixin, SmarterListApiRenameView):
+    """Rename a Vectorsearch that the user owns."""

@@ -26,6 +26,7 @@ For more information about Django, see the `official Django documentation <https
    django/hosts
    django/http
    django/listview
+   django/listview-actions
    django/manage
    django/middleware
    django/models

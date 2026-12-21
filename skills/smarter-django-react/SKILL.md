@@ -124,7 +124,16 @@ Don't add another: a new page is a console page.
      `smarter.lib.django.serializers`, so the prefetch is used. Check the page's
      query count with `CaptureQueriesContext`: it should not grow per row.
    - `clone/<id>/<new_name>/`, `rename/<id>/<new_name>/`, and `delete/<id>/`,
-     siblings of `listview/` (the console's `actionUrl()` relies on it).
+     siblings of `listview/` (the console's `actionUrl()` relies on it). Never
+     write their `post()`: subclass `SmarterListApiCloneView`,
+     `SmarterListApiRenameView` and `SmarterListApiDeleteView`
+     (`smarter.lib.django.listview_actions`), with one
+     `<Kind>ListApiActionMixin(SmarterListApiActionView)` that sets `model`,
+     `serializer_class`, `id_kwarg` and `invalidate_caches()`. A resource whose
+     action differs overrides `clone_row()`, `rename_row()`, `delete_row()` or
+     `serialize()`, and refuses with `SmarterListActionRefusedError`. Copy
+     `apps/guardrail/views/listview/api.py`, or `apps/customdomain/` for a
+     refusal.
    - The list page's view class is named after its api's (`GuardrailListView`
      for `GuardrailListApiView`): `listview_registry()` pairs them by name, and
      the dashboard's global search (`smarter.apps.dashboard.search`) finds every
