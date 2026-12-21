@@ -26,6 +26,7 @@ from smarter.apps.interview.modes import (
     submission_message,
     submission_of,
 )
+from smarter.apps.interview.steps import content_choice_for
 from smarter.apps.interview.tests.helpers import interview_of
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -79,6 +80,14 @@ class TestModes(SmarterTestBase):
         self.assertEqual(check_answer_from_words("N/A"), ([3], ""))
         self.assertEqual(check_answer_from_words("2 - it is empty"), ([2], "it is empty"))
         self.assertIsNone(check_answer_from_words("maybe"))
+
+    def test_a_check_question(self):
+        """Test that a check is a question of its own kind: one of three results, and a note."""
+        exits = step_named(interview_of("checklist.yaml"), "exits")
+        question = content_choice_for(exits, "msg-check")
+        self.assertEqual(question.kind, "check")
+        self.assertEqual([option.title for option in question.options], ["Pass", "Fail", "Doesn't apply"])
+        self.assertEqual((question.min_picks, question.max_picks, question.allow_other), (1, 2, True))
 
     def test_a_signature(self):
         """Test that an attestation is signed with a full name."""

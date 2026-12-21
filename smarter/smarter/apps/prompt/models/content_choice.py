@@ -10,7 +10,7 @@ from .prompt import Prompt
 
 class ContentChoice(TimestampedModel):
     """
-    A question that the LLM asked in a chat session, with options to pick from: a pair, or a multiple choice.
+    A question that the LLM or an Interview asked in a chat session, of one of the :class:`Kinds`.
 
     Its :class:`ContentChoiceAnswer` is the person's answer. A question without one was skipped, or still waits.
     It belongs to the chat session, and so to the session's LLMClient, and names no person.
@@ -24,6 +24,7 @@ class ContentChoice(TimestampedModel):
         RATING = "rating", "Rating"
         TEXT = "text", "Text"
         CONTENT = "content", "Content"
+        CHECK = "check", "Check"
 
     # pylint: disable=C0115
     class Meta:

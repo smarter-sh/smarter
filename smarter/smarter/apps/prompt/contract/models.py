@@ -502,7 +502,7 @@ class PromptChatApiToolDecision(PromptChatApiModel):
     )
 
 
-PromptChatApiContentChoiceKind = Literal["pair", "multiple_choice", "rating", "text", "content"]
+PromptChatApiContentChoiceKind = Literal["pair", "multiple_choice", "rating", "text", "content", "check"]
 """What the LLM or an Interview asks: the choices of ``ContentChoice.kind``.
 
 Only an Interview's steps are ratings, texts and contents.
@@ -569,7 +569,8 @@ class PromptChatApiContentChoice(PromptChatApiModel):
     A ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question
     has 2 to 10 options. An Interview's steps also ask for a ``rating``, whose pick is a number from 1 to ``scale``,
     or a ``text``, whose answer is the person's own (``other``), or show ``content``, which is answered with no
-    picks once the person has read it. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the
+    picks once the person has read it. A checklist's ``check`` picks exactly one of its options (pass, fail and doesn't
+    apply), and its ``other`` is the person's note, which a failure requires. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the
     session's next prompt.
     """
 

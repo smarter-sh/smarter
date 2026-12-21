@@ -58,7 +58,7 @@ KINDS: dict[str, PromptChatApiContentChoiceKind] = {
     SAMInterviewStepType.CONTENT.value: "content",
     SAMInterviewStepType.FIELD.value: "text",
     SAMInterviewStepType.ATTEST.value: "text",
-    SAMInterviewStepType.CHECK.value: "multiple_choice",
+    SAMInterviewStepType.CHECK.value: "check",
     SAMInterviewStepType.OUTCOME.value: "content",
 }
 """The kind of question that shows each type of step."""
@@ -86,8 +86,8 @@ def content_choice_for(
     A pair's options are named Option 1 and Option 2, and show their text in full. A multiple choice's options are
     their text, and a rating's are its numbers. An order's items carry their price and how many of each the person
     may pick, and none is required. A content step, and an outcome, are answered with no picks, once the person has
-    read them. A field, an attest step and a check's note are answered in the person's own words: a check is a
-    multiple choice of pass, fail and doesn't apply.
+    read them. A field, an attest step and a check's note are answered in the person's own words: a check's options
+    are pass, fail and doesn't apply, of which the person picks one, and its note counts as a second pick.
 
     :param step: The step.
     :param message_id: The id of the message that shows it.

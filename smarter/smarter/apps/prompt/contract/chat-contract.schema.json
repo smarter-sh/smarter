@@ -579,7 +579,7 @@
     },
     "PromptChatApiContentChoice": {
       "additionalProperties": true,
-      "description": "A question that the LLM or an Interview asks: the value of a ``smarter_content_choice`` key.\n\nA ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question\nhas 2 to 10 options. An Interview's steps also ask for a ``rating``, whose pick is a number from 1 to ``scale``,\nor a ``text``, whose answer is the person's own (``other``), or show ``content``, which is answered with no\npicks once the person has read it. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the\nsession's next prompt.",
+      "description": "A question that the LLM or an Interview asks: the value of a ``smarter_content_choice`` key.\n\nA ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question\nhas 2 to 10 options. An Interview's steps also ask for a ``rating``, whose pick is a number from 1 to ``scale``,\nor a ``text``, whose answer is the person's own (``other``), or show ``content``, which is answered with no\npicks once the person has read it. A checklist's ``check`` picks exactly one of its options (pass, fail and doesn't\napply), and its ``other`` is the person's note, which a failure requires. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the\nsession's next prompt.",
       "properties": {
         "allow_other": {
           "default": false,
@@ -605,7 +605,8 @@
             "multiple_choice",
             "rating",
             "text",
-            "content"
+            "content",
+            "check"
           ],
           "title": "Kind",
           "type": "string"

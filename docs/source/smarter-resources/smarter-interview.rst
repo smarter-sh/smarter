@@ -245,7 +245,8 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
    ``poll.anonymous: true`` leaves the voter out of the record.
 
 ``checklist``
-   A ``check`` step passes, fails or doesn't apply, and a failure needs a note that says what is wrong. Its rules may
+   A ``check`` step passes, fails or doesn't apply, and a failure needs a note that says what is wrong. Smarter Chat
+   shows the three results as buttons, of which the person picks one, above a box for the note. Its rules may
    name ``pass``, ``fail`` or ``na``, so that a failure can lead to a follow-up check. At the end, Smarter lists the
    failures, and ``submit.tool`` receives them with the record.
 
