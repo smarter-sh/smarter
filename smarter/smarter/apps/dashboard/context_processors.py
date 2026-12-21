@@ -97,6 +97,7 @@ from smarter.apps.dashboard.views.views.urls import DashboardReverseNames
 from smarter.apps.docs.urls import DocsReverseNames
 from smarter.apps.guardrail.urls import GuardrailReverseNames
 from smarter.apps.infrastructure.urls import InfrastructureReverseNames
+from smarter.apps.interview.urls import InterviewReverseNames
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.llmhost.urls import LLMHostReverseNames
 from smarter.apps.llmtool.extension.urls import ExtensionReverseNames
@@ -207,6 +208,7 @@ def sidebar_context() -> SmarterDictType:
         ("connections", "app_connection_enable", (ConnectionReverseNames.namespace, ConnectionReverseNames.listview)),
         ("guardrails", "app_guardrail_enable", (GuardrailReverseNames.namespace, GuardrailReverseNames.listview)),
         ("secrets", "app_secret_enable", (SecretReverseNames.namespace, SecretReverseNames.listview)),
+        ("interviews", "app_interview_enable", (InterviewReverseNames.namespace, InterviewReverseNames.listview)),
         (
             "vectorsearches",
             "app_vectorsearch_enable",

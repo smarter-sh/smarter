@@ -18,5 +18,5 @@ class InterviewConfig(SmarterAppConfig):
     name = f"smarter.apps.{namespace}"
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))
     enabled_setting = "app_interview_enable"
-    ready_modules = ()
-    """The app has no signal receivers yet, so :meth:`ready` imports no module."""
+    ready_modules = ("receivers",)
+    """The modules that :meth:`ready` imports: the signal receivers, which invalidate the list's cached pages."""

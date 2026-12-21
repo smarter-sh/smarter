@@ -19,6 +19,7 @@ class InterviewSerializer(MetaDataWithOwnershipModelSerializer):
     """
 
     manifest_url = serializers.SerializerMethodField()
+    step_count = serializers.SerializerMethodField()
     ready = serializers.ReadOnlyField()
     rfc1034_compliant_name = serializers.ReadOnlyField()
 
@@ -37,6 +38,11 @@ class InterviewSerializer(MetaDataWithOwnershipModelSerializer):
         for field in fields.values():
             field.read_only = True
         return fields
+
+    def get_step_count(self, obj: Interview) -> int:
+        """The number of the Interview's steps, which its list shows."""
+        steps = obj.steps or []
+        return len(steps)
 
     def get_manifest_url(self, obj: Interview) -> str:
         """The URL of the Interview's detail view, which renders its manifest."""

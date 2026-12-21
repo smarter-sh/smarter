@@ -28,6 +28,8 @@ from smarter.apps.guardrail.api.web import urls as guardrail_web_urls
 from smarter.apps.guardrail.const import namespace as guardrail_namespace
 from smarter.apps.infrastructure.api.web import urls as infrastructure_web_urls
 from smarter.apps.infrastructure.const import namespace as infrastructure_namespace
+from smarter.apps.interview.api.web import urls as interview_web_urls
+from smarter.apps.interview.const import namespace as interview_namespace
 from smarter.apps.llmclient.api.web import urls as llmclient_web_urls
 from smarter.apps.llmclient.const import namespace as llmclient_namespace
 from smarter.apps.llmhost.api.web import urls as llmhost_web_urls
@@ -93,6 +95,7 @@ SAM_APP_WEB_API_URLS: list[SamAppUrls] = [
         customdomain_namespace,
     ),
     SamAppUrls("app_guardrail_enable", "Guardrail", f"{guardrail_namespace}/", guardrail_web_urls, guardrail_namespace),
+    SamAppUrls("app_interview_enable", "Interview", f"{interview_namespace}/", interview_web_urls, interview_namespace),
     SamAppUrls("app_llmhost_enable", "LLMHost", f"{llmhost_namespace}/", llmhost_web_urls, llmhost_namespace),
     SamAppUrls("app_llmtool_enable", "LLMTool", f"{llmtool_namespace}/", llmtool_web_urls, llmtool_namespace),
     SamAppUrls("app_mcpclient_enable", "MCPClient", f"{mcpclient_namespace}/", mcpclient_web_urls, mcpclient_namespace),

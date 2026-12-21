@@ -107,6 +107,7 @@ KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "budget": "Budget",
     "customdomain": "CustomDomain",
     "guardrail": "Guardrail",
+    "interview": "Interview",
     "llmclient": "LLMClient",
     "llmhost": "LLMHost",
     "llmhostcompute": "LLMHostCompute",

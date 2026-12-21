@@ -133,6 +133,8 @@ def console_paths() -> Mapping[str, ConsolePath]:
     from smarter.apps.customdomain.urls import CustomDomainReverseNames
     from smarter.apps.guardrail.models import Guardrail
     from smarter.apps.guardrail.urls import GuardrailReverseNames
+    from smarter.apps.interview.models import Interview
+    from smarter.apps.interview.urls import InterviewReverseNames
     from smarter.apps.llmclient.models import LLMClient
     from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
     from smarter.apps.llmhost.urls import LLMHostReverseNames
@@ -176,6 +178,7 @@ def console_paths() -> Mapping[str, ConsolePath]:
         Budget: by_hashed_id(BudgetReverseNames.namespace, BudgetReverseNames.detailview),
         Extension: extension_path,
         Guardrail: by_hashed_id(GuardrailReverseNames.namespace, GuardrailReverseNames.detailview),
+        Interview: by_hashed_id(InterviewReverseNames.namespace, InterviewReverseNames.detailview),
         LLMClient: by_hashed_id(PromptReverseNames.namespace, PromptReverseNames.manifest_by_hashed_id),
         CustomDomain: by_hashed_id(CustomDomainReverseNames.namespace, CustomDomainReverseNames.detailview),
         LLMHost: by_hashed_id(LLMHostReverseNames.namespace, LLMHostReverseNames.detailview),
