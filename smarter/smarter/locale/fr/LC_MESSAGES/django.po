@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 22:28+0000\n"
+"POT-Creation-Date: 2026-12-21 21:49+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: French\n"
@@ -583,6 +583,10 @@ msgstr ""
 msgid "API"
 msgstr "API"
 
+#: smarter/apps/catalog/const.py
+msgid "Catalog"
+msgstr "Catalogue"
+
 #: smarter/apps/connection/const.py
 msgid "Connection"
 msgstr "Connexion"
@@ -619,6 +623,10 @@ msgstr "Garde-fou"
 #: smarter/apps/infrastructure/const.py
 msgid "Infrastructure"
 msgstr "Infrastructure"
+
+#: smarter/apps/interview/const.py
+msgid "Interview"
+msgstr "Entretien"
 
 #: smarter/apps/llmclient/const.py
 msgid "LLMClient"
@@ -667,6 +675,10 @@ msgstr "Recherche vectorielle"
 #: smarter/apps/vectorstore/const.py
 msgid "Vectorstore"
 msgstr "Base vectorielle"
+
+#: smarter/apps/visitor/const.py
+msgid "Visitor"
+msgstr "Visiteur"
 
 #: smarter/lib/annotation/const.py
 msgid "Annotation"
@@ -2168,9 +2180,6 @@ msgstr "Fermer"
 
 #~ msgid "New Payment Method"
 #~ msgstr "Nouveau moyen de paiement"
-
-#~ msgid "Overview"
-#~ msgstr "Aperçu"
 
 #~ msgid "Users"
 #~ msgstr "Utilisateurs"

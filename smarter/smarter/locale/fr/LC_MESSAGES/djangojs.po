@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Smarter web console\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 19:36+0000\n"
+"POT-Creation-Date: 2026-12-21 21:49+0000\n"
 "PO-Revision-Date: 2026-10-16 20:00+0000\n"
 "Last-Translator: The Smarter Project\n"
 "Language-Team: French\n"
@@ -59,7 +59,7 @@ msgstr "Jamais"
 msgid "Account number"
 msgstr "Numéro de compte"
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/components/BudgetDetail.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-dashboard/src/components/RecentActivity/EntryDetail.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/lib/reports.ts, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/Usage/reports.ts, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/components/DocumentsSection/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/components/BudgetDetail.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/budgets.ts, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/errors.ts, packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/DetailView/Component.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-dashboard/src/components/RecentActivity/EntryDetail.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/lib/reports.ts, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/Usage/reports.ts, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/DetailView/Component.tsx, packages/smarter-vectorstore-list/src/components/DocumentsSection/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Status"
 msgstr "Statut"
 
@@ -87,7 +87,7 @@ msgstr "Non"
 msgid "Parent"
 msgstr "Compte parent"
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ResourceDetail/DetailFields.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-console/src/components/AccountForm.tsx, packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/Component.tsx, packages/smarter-common/src/components/ResourceDetail/DetailFields.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-console/src/components/AccountForm.tsx, packages/smarter-console/src/components/NewUserForm.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
 msgid "Created"
 msgstr "Créée"
 
@@ -119,7 +119,7 @@ msgstr "Langue"
 msgid "Timezone"
 msgstr "Fuseau horaire"
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-console/src/components/AccountForm.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountDetail.tsx, packages/smarter-catalog-list/src/components/DetailView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-console/src/components/AccountForm.tsx
 msgid "Currency"
 msgstr "Devise"
 
@@ -183,7 +183,7 @@ msgstr "Coût"
 msgid "Month"
 msgstr "Mois"
 
-#. Translators: used in packages/smarter-account-reports/src/components/AccountSummary.tsx, packages/smarter-account-reports/src/components/FailedRequests.tsx, packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-common/src/reports/controls.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx, packages/smarter-dashboard-user-menu/src/components/ChangeProfile/Component.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/AccountSummary.tsx, packages/smarter-account-reports/src/components/FailedRequests.tsx, packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-cli-reports/src/components/History.tsx, packages/smarter-common/src/components/Skeleton/Component.tsx, packages/smarter-common/src/reports/controls.tsx, packages/smarter-common/src/reports/resource/ResourceHistory.tsx, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-dashboard/src/components/TokenUsage/Chart.tsx, packages/smarter-dashboard-user-menu/src/components/ChangeProfile/Component.tsx, packages/smarter-dashboard-user-menu/src/components/DataExport/Component.tsx, packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-mcpclient-list/src/components/PinsSection/Component.tsx, packages/smarter-proxy-list/src/components/CustomDomain/Component.tsx, packages/smarter-proxy-list/src/components/History/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/Component.tsx
 msgid "Loading…"
 msgstr "Chargement…"
 
@@ -282,7 +282,7 @@ msgstr "Classe"
 msgid "An account's name"
 msgstr "Nom d'un compte"
 
-#. Translators: used in packages/smarter-account-reports/src/components/ClassProgress.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/ErrorReports.tsx, packages/smarter-account-reports/src/LatencyReports.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/components/GuardrailSummary.tsx, packages/smarter-llmhost-list/src/LLMHostReports.tsx, packages/smarter-provider-list/src/components/ModelCosts/ModelCostDetail.tsx, packages/smarter-provider-list/src/components/ModelCosts/ModelCosts.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/ClassProgress.tsx, packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/ErrorReports.tsx, packages/smarter-account-reports/src/LatencyReports.tsx, packages/smarter-experiment-reports/src/components/ExperimentReport.tsx, packages/smarter-guardrail-reports/src/components/GuardrailDetail.tsx, packages/smarter-guardrail-reports/src/components/GuardrailSummary.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-llmhost-list/src/LLMHostReports.tsx, packages/smarter-provider-list/src/components/ModelCosts/ModelCostDetail.tsx, packages/smarter-provider-list/src/components/ModelCosts/ModelCosts.tsx
 msgid "%(start)s to %(end)s"
 msgstr "Du %(start)s au %(end)s"
 
@@ -365,7 +365,7 @@ msgstr ""
 "de nouveau n'est compté ici, et un étudiant dont on ne sait rien apparaît "
 "comme Inconnu, et non comme Pas commencé."
 
-#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/DetailView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionDetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/components/UserDetail.tsx, packages/smarter-account-reports/src/lib/credentials.ts, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-account-reports/src/lib/reports.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/ManifestTable.tsx, packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-common/src/reports/resource/ResourceSummary.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/DetailView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-deployment/src/components/Hero.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionDetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Name"
 msgstr "Nom"
 
@@ -408,7 +408,7 @@ msgstr "Rejetées"
 msgid "Platform errors"
 msgstr "Erreurs de la plateforme"
 
-#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-console/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/Introduction.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/steps.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/StudentProgress.tsx, packages/smarter-account-reports/src/lib/progress.ts, packages/smarter-console/src/lib/reports.ts, packages/smarter-interview-reports/src/lib/reports.ts, packages/smarter-llmclient-architecture/src/components/Introduction.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-welcome/src/components/WelcomeDialog/steps.tsx
 msgid "LLMClients"
 msgstr "LLMClients"
 
@@ -454,7 +454,7 @@ msgstr "Compte inactif"
 msgid "Subtotal, %(account)s"
 msgstr "Sous-total, %(account)s"
 
-#. Translators: used in packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/reports/reports.ts, packages/smarter-dashboard/src/components/BudgetVsActual/Chart.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx
+#. Translators: used in packages/smarter-account-reports/src/components/UsersReport.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-common/src/reports/reports.ts, packages/smarter-dashboard/src/components/BudgetVsActual/Chart.tsx, packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx, packages/smarter-interview-reports/src/lib/reports.ts
 msgid "Total"
 msgstr "Total"
 
@@ -880,7 +880,7 @@ msgstr "Domaine personnalisé"
 msgid "Guardrail"
 msgstr "Garde-fou"
 
-#. Translators: used in packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-common/src/reports/resource/reports.ts, packages/smarter-custom-domain-list/src/components/DetailView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-reports/src/lib/labels.ts, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-provider-list/src/components/Reports/reports.ts
+#. Translators: used in packages/smarter-account-reports/src/lib/latency.ts, packages/smarter-common/src/reports/resource/reports.ts, packages/smarter-custom-domain-list/src/components/DetailView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-reports/src/lib/labels.ts, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-interview-reports/src/lib/reports.ts, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-provider-list/src/components/Reports/reports.ts
 msgid "LLMClient"
 msgstr "LLMClient"
 
@@ -1277,7 +1277,7 @@ msgstr "Appliqué"
 msgid "Skipped"
 msgstr "Ignorée"
 
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-custom-domain-list/src/components/StatusBar/VerificationBadge.tsx, packages/smarter-dashboard/src/components/SlackActivity/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
+#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-custom-domain-list/src/components/StatusBar/VerificationBadge.tsx, packages/smarter-dashboard/src/components/SlackActivity/Component.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx, packages/smarter-vectorstore-list/src/lib/format.tsx
 msgid "Failed"
 msgstr "Échec"
 
@@ -1297,7 +1297,7 @@ msgstr "Clonage"
 msgid "Applying"
 msgstr "Application"
 
-#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx
+#. Translators: used in packages/smarter-apply-manifest/src/components/RepositoryApply/labels.ts, packages/smarter-apply-manifest/src/components/RepositoryApply/RunView.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
 msgid "Finished"
 msgstr "Terminé"
 
@@ -1542,7 +1542,7 @@ msgstr ""
 "Smarter ne conserve qu'un hachage de la clé : elle ne peut donc plus être "
 "affichée. Son ID est son identifiant public."
 
-#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/DetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-common/src/components/ApiKeyManager/CreateKey.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-deployment/src/components/ApiKeys.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/DetailView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx
 msgid "Description"
 msgstr "Description"
 
@@ -1554,11 +1554,11 @@ msgstr "Étiquettes"
 msgid "Scope"
 msgstr "Portée"
 
-#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-budget-list/src/components/BudgetList/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ExtensionListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Updated"
 msgstr "Mis à jour"
 
-#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
+#. Translators: used in packages/smarter-authtoken-list/src/components/ListView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx, packages/smarter-connection-list/src/components/ListView/Component.tsx, packages/smarter-custom-domain-list/src/components/ListView/Component.tsx, packages/smarter-guardrail-list/src/components/ListView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-llmclient-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/ListView/Component.tsx, packages/smarter-llmhost-list/src/components/ListView/Component.tsx, packages/smarter-llmtool-list/src/components/ListView/Component.tsx, packages/smarter-mcpclient-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/ListView/Component.tsx, packages/smarter-provider-list/src/components/ListView/Component.tsx, packages/smarter-proxy-list/src/components/ListView/Component.tsx, packages/smarter-secret-list/src/components/ListView/Component.tsx, packages/smarter-vectorsearch-list/src/components/ListView/Component.tsx, packages/smarter-vectorstore-list/src/components/ListView/Component.tsx
 msgid "Operations"
 msgstr "Opérations"
 
@@ -1826,6 +1826,176 @@ msgstr "Semaine du %(date)s"
 msgid "Failed to load the budget series (%(status)s)."
 msgstr "Impossible de charger la série du budget (%(status)s)."
 
+#. Translators: used in packages/smarter-catalog-list/src/App.tsx
+msgid "Your Catalogs"
+msgstr "Vos catalogues"
+
+#. Translators: used in packages/smarter-catalog-list/src/App.tsx
+msgid "Shared Catalogs"
+msgstr "Catalogues partagés"
+
+#. Translators: used in packages/smarter-catalog-list/src/App.tsx, packages/smarter-console/src/lib/sidebar.ts
+msgid "Catalogs"
+msgstr "Catalogues"
+
+#. Translators: used in packages/smarter-catalog-list/src/App.tsx
+msgid ""
+"A Catalog is what a business sells, written down once where Smarter can "
+"check it: its items, the choices that each item offers, such as a size or "
+"extra toppings, and their prices, as exact decimals in one currency. Smarter "
+"validates a Catalog when it is applied, so that an order Interview can take "
+"orders from it without the LLM inventing an item or a price."
+msgstr ""
+"Un catalogue est ce que vend une entreprise, écrit une seule fois là où "
+"Smarter peut le vérifier : ses articles, les choix que propose chaque "
+"article, comme une taille ou des garnitures supplémentaires, et leurs prix, "
+"en décimales exactes dans une seule devise. Smarter valide un catalogue "
+"quand il est appliqué, pour qu'un entretien de commande puisse prendre des "
+"commandes sans que le LLM invente un article ou un prix."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "choices: %(groups)s"
+msgstr "choix : %(groups)s"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "not available"
+msgstr "non disponible"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "pick %(min)s to %(max)s"
+msgstr "choisissez de %(min)s à %(max)s"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "%(option)s (not available)"
+msgstr "%(option)s (non disponible)"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "adds to the price"
+msgstr "s'ajoute au prix"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "sets the price"
+msgstr "fixe le prix"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "What it sells"
+msgstr "Ce qu'il vend"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "The ISO 4217 code of the currency of every price in the Catalog."
+msgstr "Le code ISO 4217 de la devise de tous les prix du catalogue."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx, packages/smarter-catalog-list/src/components/ListView/Component.tsx
+msgid "Items"
+msgstr "Articles"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "Categories"
+msgstr "Catégories"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx
+msgid "Modifier groups"
+msgstr "Groupes de modificateurs"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/DetailView/Component.tsx, packages/smarter-guardrail-list/src/components/DetailView/Component.tsx, packages/smarter-interview-list/src/components/DetailView/Component.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-vectorsearch-list/src/components/DetailView/Component.tsx
+msgid "RFC 1034 compliant name"
+msgstr "Nom conforme à la RFC 1034"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Edit: Open the YAML manifest that defines this Catalog"
+msgstr "Modifier : ouvrez le manifeste YAML qui définit ce catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Clone: Clone this Catalog to a new Catalog owned by you"
+msgstr ""
+"Cloner : clonez ce catalogue dans un nouveau catalogue qui vous appartient"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Rename: Rename this Catalog"
+msgstr "Renommer : renommez ce catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Delete: Delete this Catalog"
+msgstr "Supprimer : supprimez ce catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid ""
+"Delete: You can't delete this Catalog, because another resource uses it, or "
+"you don't have permission to delete it"
+msgstr ""
+"Supprimer : vous ne pouvez pas supprimer ce catalogue, car une autre "
+"ressource l'utilise ou vous n'avez pas l'autorisation de le supprimer"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Clone Catalog"
+msgstr "Cloner le catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Clone Catalog %(name)s to a new Catalog owned by you."
+msgstr ""
+"Clonez le catalogue %(name)s dans un nouveau catalogue qui vous appartient."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Provide the new name for the cloned Catalog."
+msgstr "Indiquez le nouveau nom du catalogue cloné."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Rename Catalog"
+msgstr "Renommer le catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Rename Catalog %(name)s."
+msgstr "Renommez le catalogue %(name)s."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Provide the new name for the Catalog."
+msgstr "Indiquez le nouveau nom du catalogue."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Enter new Catalog name"
+msgstr "Saisissez le nouveau nom du catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Delete Catalog"
+msgstr "Supprimer le catalogue"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Are you sure you want to delete Catalog %(name)s?"
+msgstr "Voulez-vous vraiment supprimer le catalogue %(name)s ?"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "An error occurred while performing the operation on Catalog %(name)s."
+msgstr ""
+"Une erreur s'est produite lors de l'opération sur le catalogue %(name)s."
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Failed to clone Catalog (%(status)s): %(error)s"
+msgstr "Échec du clonage du catalogue (%(status)s) : %(error)s"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Successfully cloned Catalog"
+msgstr "Catalogue cloné avec succès"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Failed to rename Catalog (%(status)s): %(error)s"
+msgstr "Échec du renommage du catalogue (%(status)s) : %(error)s"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Successfully renamed Catalog"
+msgstr "Catalogue renommé avec succès"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Failed to delete Catalog (%(status)s): %(error)s"
+msgstr "Échec de la suppression du catalogue (%(status)s) : %(error)s"
+
+#. Translators: used in packages/smarter-catalog-list/src/components/Toolbar/Component.tsx
+msgid "Successfully deleted Catalog"
+msgstr "Catalogue supprimé avec succès"
+
+#. Translators: used in packages/smarter-catalog-list/src/lib/const.tsx
+msgid "%(price)s %(currency)s"
+msgstr "%(price)s %(currency)s"
+
 #. Translators: used in packages/smarter-cli-reports/src/App.tsx
 msgid ""
 "Every command that the Smarter cli sends is journaled: who sent it, with "
@@ -1836,7 +2006,7 @@ msgstr ""
 "envoyée, avec quelle clé d'API, à quelle ressource, et si elle a échoué. "
 "Générez un rapport sur une plage, ou lisez-les une par une dans l'Historique."
 
-#. Translators: used in packages/smarter-cli-reports/src/App.tsx, packages/smarter-common/src/reports/resource/tabs.tsx, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-guardrail-list/src/App.tsx, packages/smarter-provider-list/src/App.tsx, packages/smarter-proxy-list/src/App.tsx
+#. Translators: used in packages/smarter-cli-reports/src/App.tsx, packages/smarter-common/src/reports/resource/tabs.tsx, packages/smarter-console/src/lib/sidebar.ts, packages/smarter-console/src/routes/ReportsPage.tsx, packages/smarter-guardrail-list/src/App.tsx, packages/smarter-interview-list/src/App.tsx, packages/smarter-provider-list/src/App.tsx, packages/smarter-proxy-list/src/App.tsx
 msgid "Reports"
 msgstr "Rapports"
 
@@ -1964,7 +2134,7 @@ msgstr ""
 "Les ressources visées par les commandes, et combien de fois elles les ont "
 "modifiées."
 
-#. Translators: used in packages/smarter-cli-reports/src/lib/reports.ts
+#. Translators: used in packages/smarter-cli-reports/src/lib/reports.ts, packages/smarter-interview-reports/src/lib/reports.ts
 msgid "Failures"
 msgstr "Échecs"
 
@@ -2033,7 +2203,7 @@ msgstr "Première utilisation"
 msgid "Record locator"
 msgstr "Localisateur d'enregistrement"
 
-#. Translators: used in packages/smarter-cli-reports/src/lib/reports.ts
+#. Translators: used in packages/smarter-cli-reports/src/lib/reports.ts, packages/smarter-experiment-reports/src/lib/reports.ts
 msgid "Changes"
 msgstr "Modifications"
 
@@ -4107,7 +4277,7 @@ msgstr "Effacer"
 msgid "Working..."
 msgstr "Traitement en cours..."
 
-#. Translators: used in packages/smarter-console/src/components/Batch.tsx
+#. Translators: used in packages/smarter-console/src/components/Batch.tsx, packages/smarter-interview-reports/src/lib/reports.ts
 msgid "Check"
 msgstr "Vérifier"
 
@@ -4994,7 +5164,7 @@ msgstr "Sécurité"
 msgid "Applications and tools"
 msgstr "Applications et outils"
 
-#. Translators: used in packages/smarter-console/src/lib/reports.ts
+#. Translators: used in packages/smarter-console/src/lib/reports.ts, packages/smarter-interview-reports/src/lib/reports.ts
 msgid "People"
 msgstr "Personnes"
 
@@ -5277,6 +5447,10 @@ msgstr "Harnais"
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-dashboard/src/components/MyResources/Component.tsx, packages/smarter-llmclient-deployment/src/components/NextSteps.tsx
 msgid "LLM Clients"
 msgstr "Clients LLM"
+
+#. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-interview-list/src/App.tsx
+msgid "Interviews"
+msgstr "Entretiens"
 
 #. Translators: used in packages/smarter-console/src/lib/sidebar.ts, packages/smarter-orchestrator-list/src/App.tsx
 msgid "Orchestrators"
@@ -6529,7 +6703,7 @@ msgstr "État des services : %(clampedValue)s pour cent"
 msgid "healthy"
 msgstr "opérationnel"
 
-#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx
+#. Translators: used in packages/smarter-dashboard/src/components/SlackActivity/Component.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
 msgid "Passed"
 msgstr "Réussi"
 
@@ -7390,6 +7564,187 @@ msgstr "Choisi par une application d'IA Smarter."
 msgid "Learn how"
 msgstr "Découvrez comment"
 
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "From %(start)s"
+msgstr "Depuis le %(start)s"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx, packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "Until %(end)s"
+msgstr "Jusqu'au %(end)s"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "Every day"
+msgstr "Tous les jours"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "%(mode)s test, running"
+msgstr "Test %(mode)s, en cours"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "%(mode)s test, no longer running"
+msgstr "Test %(mode)s, terminé"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid ""
+"A variant gets a verdict once it has %(minimum)s pairs in which one answer "
+"alone was picked."
+msgstr ""
+"Une variante reçoit un verdict dès qu'elle a %(minimum)s paires dans "
+"lesquelles une seule réponse a été choisie."
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid ""
+"A variant gets a verdict once it and the control each have %(minimum)s votes."
+msgstr ""
+"Une variante reçoit un verdict dès qu'elle et le témoin ont chacun %"
+"(minimum)s votes."
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "No variant has done significantly better than the control yet."
+msgstr "Aucune variante n'a encore fait significativement mieux que le témoin."
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "Winner"
+msgstr "Gagnante"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "Variant %(variant)s did better than the control (p = %(p)s)."
+msgstr "La variante %(variant)s a fait mieux que le témoin (p = %(p)s)."
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid ""
+"Smarter never promotes a winner by itself. To make it the LLMClient's own, "
+"change these settings in its manifest, remove spec.config.experiment, and "
+"apply it."
+msgstr ""
+"Smarter ne promeut jamais une gagnante de lui-même. Pour en faire la "
+"configuration du LLMClient, modifiez ces paramètres dans son manifeste, "
+"retirez spec.config.experiment et appliquez-le."
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "The winner's settings"
+msgstr "Les paramètres de la gagnante"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid ""
+"This LLMClient has never run an A/B test. Add spec.config.experiment to its "
+"manifest to start one."
+msgstr ""
+"Ce LLMClient n'a jamais exécuté de test A/B. Ajoutez spec.config.experiment "
+"à son manifeste pour en lancer un."
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "Experiment"
+msgstr "Expérience"
+
+#. Translators: used in packages/smarter-experiment-reports/src/components/ExperimentReport.tsx
+msgid "Download the experiment as CSV"
+msgstr "Télécharger l'expérience au format CSV"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "%(variant)s (control)"
+msgstr "%(variant)s (témoin)"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "Better"
+msgstr "Meilleure"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "Worse"
+msgstr "Moins bonne"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "No significant difference"
+msgstr "Pas de différence significative"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "Too few to tell"
+msgstr "Trop peu pour conclure"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "Side by side"
+msgstr "Côte à côte"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/labels.ts
+msgid "Split"
+msgstr "Répartition"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Variant"
+msgstr "Variante"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "p-value"
+msgstr "valeur p"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Verdict"
+msgstr "Verdict"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Weight"
+msgstr "Poids"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Sessions"
+msgstr "Sessions"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Likes"
+msgstr "J'aime"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Dislikes"
+msgstr "Je n'aime pas"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "No opinion"
+msgstr "Sans avis"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Like rate"
+msgstr "Taux de j'aime"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Score"
+msgstr "Score"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Variants"
+msgstr "Variantes"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "No sessions yet."
+msgstr "Aucune session pour l'instant."
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Pairs"
+msgstr "Paires"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Picked the variant"
+msgstr "A choisi la variante"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Picked the control"
+msgstr "A choisi le témoin"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Both"
+msgstr "Les deux"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "Neither"
+msgstr "Aucune"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts, packages/smarter-vectorstore-list/src/lib/format.tsx
+msgid "Waiting"
+msgstr "En attente"
+
+#. Translators: used in packages/smarter-experiment-reports/src/lib/reports.ts
+msgid "No pairs yet."
+msgstr "Aucune paire pour l'instant."
+
 #. Translators: used in packages/smarter-extension-console/src/components/common.tsx
 msgid "The publisher's trust badge"
 msgstr "Le badge de confiance de l'éditeur"
@@ -7940,10 +8295,6 @@ msgstr ""
 "Ce qui est indiqué à l'utilisateur lorsque le garde-fou bloque son prompt ou "
 "la réponse du LLM."
 
-#. Translators: used in packages/smarter-guardrail-list/src/components/DetailView/Component.tsx, packages/smarter-llmclient-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-compute-list/src/components/DetailView/Component.tsx, packages/smarter-llmhost-list/src/components/DetailView/Component.tsx, packages/smarter-mcpclient-list/src/components/DetailView/Component.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx, packages/smarter-provider-list/src/components/DetailView/Component.tsx, packages/smarter-vectorsearch-list/src/components/DetailView/Component.tsx
-msgid "RFC 1034 compliant name"
-msgstr "Nom conforme à la RFC 1034"
-
 #. Translators: used in packages/smarter-guardrail-list/src/components/StatusBar/Component.tsx
 msgid "Ready: Guardrail is ready to serve requests"
 msgstr "Prêt : le garde-fou est prêt à traiter les requêtes"
@@ -8077,7 +8428,7 @@ msgstr "Sélectionner l'événement %(id)s"
 msgid "%(name)s (deleted)"
 msgstr "%(name)s (supprimé)"
 
-#. Translators: used in packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts
+#. Translators: used in packages/smarter-guardrail-reports/src/components/EventsList.tsx, packages/smarter-guardrail-reports/src/lib/reports.ts, packages/smarter-interview-reports/src/lib/reports.ts
 msgid "Outcome"
 msgstr "Résultat"
 
@@ -8457,6 +8808,324 @@ msgstr "Aucune ressource ne correspond aux filtres."
 #. Translators: used in packages/smarter-infrastructure-resource-list/src/components/InfrastructureResourceList/Component.tsx
 msgid "Provider / service"
 msgstr "Fournisseur / service"
+
+#. Translators: used in packages/smarter-interview-list/src/App.tsx
+msgid "Your Interviews"
+msgstr "Vos entretiens"
+
+#. Translators: used in packages/smarter-interview-list/src/App.tsx
+msgid "Shared Interviews"
+msgstr "Entretiens partagés"
+
+#. Translators: used in packages/smarter-interview-list/src/App.tsx
+msgid ""
+"An Interview is a series of steps that an LLMClient asks the people who chat "
+"with it: a survey, a quiz, an order, a booking, an application, a triage, an "
+"attestation, a poll or a checklist. Each step asks a question with options, "
+"a rating or a written answer, or shows content, and the answers decide which "
+"step comes next. The LLM can fill in a step's options when it is shown, and "
+"the answers can be sent to one of the LLMClient's tools when the run ends."
+msgstr ""
+"Un entretien est une série d'étapes qu'un LLMClient propose aux personnes "
+"qui discutent avec lui : un sondage, un quiz, une commande, une réservation, "
+"une candidature, un triage, une attestation, un vote ou une liste de "
+"contrôle. Chaque étape pose une question à choix, une note ou une réponse "
+"écrite, ou affiche un contenu, et les réponses décident de l'étape suivante. "
+"Le LLM peut remplir les options d'une étape quand elle s'affiche, et les "
+"réponses peuvent être envoyées à l'un des outils du LLMClient à la fin de "
+"l'exécution."
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx
+msgid "How it runs"
+msgstr "Comment il se déroule"
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx
+msgid "Mode"
+msgstr "Mode"
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx, packages/smarter-interview-list/src/components/ListView/Component.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
+msgid "Steps"
+msgstr "Étapes"
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx
+msgid "First step"
+msgstr "Première étape"
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx
+msgid "The step that a run starts at. The first step, when it is empty."
+msgstr ""
+"L'étape par laquelle une exécution commence. La première étape, si ce champ "
+"est vide."
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx
+msgid "Submit tool"
+msgstr "Outil d'envoi"
+
+#. Translators: used in packages/smarter-interview-list/src/components/DetailView/Component.tsx
+msgid "The LLMClient's tool that receives the answers when a run ends."
+msgstr "L'outil du LLMClient qui reçoit les réponses à la fin d'une exécution."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Edit: Open the YAML manifest that defines this Interview"
+msgstr "Modifier : ouvrez le manifeste YAML qui définit cet entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Clone: Clone this Interview to a new Interview owned by you"
+msgstr ""
+"Cloner : clonez cet entretien dans un nouvel entretien qui vous appartient"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Rename: Rename this Interview"
+msgstr "Renommer : renommez cet entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Delete: Delete this Interview"
+msgstr "Supprimer : supprimez cet entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid ""
+"Delete: You can't delete this Interview, because an LLMClient uses it, or "
+"you don't have permission to delete it"
+msgstr ""
+"Supprimer : vous ne pouvez pas supprimer cet entretien, car un LLMClient "
+"l'utilise ou vous n'avez pas l'autorisation de le supprimer"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Clone Interview"
+msgstr "Cloner l'entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Clone Interview %(name)s to a new Interview owned by you."
+msgstr ""
+"Clonez l'entretien %(name)s dans un nouvel entretien qui vous appartient."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Provide the new name for the cloned Interview."
+msgstr "Indiquez le nouveau nom de l'entretien cloné."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Rename Interview"
+msgstr "Renommer l'entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Rename Interview %(name)s."
+msgstr "Renommez l'entretien %(name)s."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Provide the new name for the Interview."
+msgstr "Indiquez le nouveau nom de l'entretien."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Enter new Interview name"
+msgstr "Saisissez le nouveau nom de l'entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Delete Interview"
+msgstr "Supprimer l'entretien"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Are you sure you want to delete Interview %(name)s?"
+msgstr "Voulez-vous vraiment supprimer l'entretien %(name)s ?"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid ""
+"Its runs, and every answer that people gave in them, are deleted with it."
+msgstr ""
+"Ses exécutions, et toutes les réponses que les personnes y ont données, sont "
+"supprimées avec lui."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "An error occurred while performing the operation on Interview %(name)s."
+msgstr ""
+"Une erreur s'est produite lors de l'opération sur l'entretien %(name)s."
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Failed to clone Interview (%(status)s): %(error)s"
+msgstr "Échec du clonage de l'entretien (%(status)s) : %(error)s"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Successfully cloned Interview"
+msgstr "Entretien cloné avec succès"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Failed to rename Interview (%(status)s): %(error)s"
+msgstr "Échec du renommage de l'entretien (%(status)s) : %(error)s"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Successfully renamed Interview"
+msgstr "Entretien renommé avec succès"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Failed to delete Interview (%(status)s): %(error)s"
+msgstr "Échec de la suppression de l'entretien (%(status)s) : %(error)s"
+
+#. Translators: used in packages/smarter-interview-list/src/components/Toolbar/Component.tsx
+msgid "Successfully deleted Interview"
+msgstr "Entretien supprimé avec succès"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Survey"
+msgstr "Sondage"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Quiz"
+msgstr "Quiz"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx, packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx
+msgid "Order"
+msgstr "Ordre"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Booking"
+msgstr "Réservation"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Application"
+msgstr "Candidature"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Triage"
+msgstr "Triage"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Attestation"
+msgstr "Attestation"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Poll"
+msgstr "Vote"
+
+#. Translators: used in packages/smarter-interview-list/src/lib/const.tsx
+msgid "Checklist"
+msgstr "Liste de contrôle"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
+msgid "Started"
+msgstr "Démarrée"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
+msgid "In progress"
+msgstr "En cours"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/lib/labels.ts
+msgid "Timed out"
+msgstr "Délai expiré"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "Submitted"
+msgstr "Envoyé"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx, packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "Refused by the submit tool"
+msgstr "Refusé par l'outil d'envoi"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "Average score"
+msgstr "Score moyen"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "Orders"
+msgstr "Commandes"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "Ordered"
+msgstr "Commandé"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "Every run"
+msgstr "Toutes les exécutions"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/InterviewReport.tsx
+msgid "Download the runs as CSV"
+msgstr "Télécharger les exécutions au format CSV"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "%(score)s of %(max)s"
+msgstr "%(score)s sur %(max)s"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "No answers until the run ends."
+msgstr "Pas de réponses avant la fin de l'exécution."
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx, packages/smarter-interview-reports/src/lib/reports.ts, packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
+msgid "Runs"
+msgstr "Exécutions"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "No runs in this range."
+msgstr "Aucune exécution sur cette période."
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "Result"
+msgstr "Résultat"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "Answers"
+msgstr "Réponses"
+
+#. Translators: used in packages/smarter-interview-reports/src/components/RunsList.tsx
+msgid "Show more"
+msgstr "Afficher plus"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/labels.ts
+msgid "The runs of your own LLMClients."
+msgstr "Les exécutions de vos propres LLMClients."
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Written answers"
+msgstr "Réponses écrites"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "%(prompt)s (%(answers)s answers)"
+msgstr "%(prompt)s (%(answers)s réponses)"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Answer"
+msgstr "Réponse"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "No answers yet."
+msgstr "Aucune réponse pour l'instant."
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Items ordered"
+msgstr "Articles commandés"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Item"
+msgstr "Article"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Quantity"
+msgstr "Quantité"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "No orders yet."
+msgstr "Aucune commande pour l'instant."
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Outcomes"
+msgstr "Issues"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Route"
+msgstr "Acheminement"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "No outcomes yet."
+msgstr "Aucune issue pour l'instant."
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "Failed checks"
+msgstr "Contrôles échoués"
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "No failed checks."
+msgstr "Aucun contrôle échoué."
+
+#. Translators: used in packages/smarter-interview-reports/src/lib/reports.ts
+msgid "No runs yet."
+msgstr "Aucune exécution pour l'instant."
 
 #. Translators: used in packages/smarter-llmclient-architecture/src/App.tsx
 msgid "%(count)s level deep"
@@ -10030,6 +10699,10 @@ msgstr "Utilisation des LLMClients"
 #. Translators: used in packages/smarter-llmclient-list/src/App.tsx
 msgid "Pending deployment"
 msgstr "Déploiement en attente"
+
+#. Translators: used in packages/smarter-llmclient-list/src/App.tsx
+msgid "A/B test"
+msgstr "Test A/B"
 
 #. Translators: used in packages/smarter-llmclient-list/src/App.tsx
 msgid "LLM Clients (aka 'Harnesses')"
@@ -12289,10 +12962,6 @@ msgstr ""
 "consensus."
 
 #. Translators: used in packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx
-msgid "Order"
-msgstr "Ordre"
-
-#. Translators: used in packages/smarter-orchestrator-list/src/components/DetailView/Component.tsx
 msgid "Overrides"
 msgstr "Remplacements"
 
@@ -12369,10 +13038,6 @@ msgstr ""
 "qu'elles se terminent."
 
 #. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
-msgid "Runs"
-msgstr "Exécutions"
-
-#. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
 msgid "Objective"
 msgstr "Objectif"
 
@@ -12396,14 +13061,6 @@ msgstr "Un orchestrateur inactif ne peut pas s'exécuter."
 #. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
 msgid "You haven't run it yet."
 msgstr "Vous ne l'avez pas encore exécuté."
-
-#. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
-msgid "Started"
-msgstr "Démarrée"
-
-#. Translators: used in packages/smarter-orchestrator-list/src/components/RunsSection/Component.tsx
-msgid "Steps"
-msgstr "Étapes"
 
 #. Translators: used in packages/smarter-orchestrator-list/src/components/StatusBar/Component.tsx
 msgid "Ready: Orchestrator is ready to serve requests"
@@ -14813,10 +15470,6 @@ msgstr "Suppression"
 #. Translators: used in packages/smarter-vectorstore-list/src/lib/format.tsx
 msgid "Its database is being destroyed."
 msgstr "Sa base de données est en cours de destruction."
-
-#. Translators: used in packages/smarter-vectorstore-list/src/lib/format.tsx
-msgid "Waiting"
-msgstr "En attente"
 
 #. Translators: used in packages/smarter-vectorstore-list/src/lib/format.tsx
 msgid "Loaded"
