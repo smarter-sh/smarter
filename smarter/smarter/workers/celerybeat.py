@@ -83,6 +83,11 @@ app.conf.beat_schedule = {
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
+    "purge-visitor-profiles": {
+        "task": "smarter.apps.prompt.tasks.purge_visitor_profiles",
+        "schedule": timedelta(days=1),
+        "options": OPERATIONAL,
+    },
     "purge-guardrail-events": {
         "task": "smarter.apps.guardrail.tasks.purge_guardrail_events",
         "schedule": timedelta(days=1),

@@ -1019,7 +1019,7 @@
     },
     "PromptChatApiFeedbackResponse": {
       "additionalProperties": true,
-      "description": "The feedback api's response: the vote, as it was saved, or the side-by-side pair, with the person's pick.",
+      "description": "The feedback api's response.\n\nIt is the vote, as it was saved, the side-by-side pair, with the person's pick, or whether the visitor's profile\nwas deleted.",
       "properties": {
         "api": {
           "description": "The api version, e.g. \"smarter.sh/v1\".",
@@ -1033,6 +1033,9 @@
             },
             {
               "$ref": "#/$defs/PromptChatApiSmarterContentChoice"
+            },
+            {
+              "$ref": "#/$defs/PromptChatApiSmarterForgotten"
             }
           ],
           "title": "Data"
@@ -1057,6 +1060,12 @@
           "default": false,
           "description": "Show a like and a dislike button beneath each of them.",
           "title": "Buttons",
+          "type": "boolean"
+        },
+        "profile": {
+          "default": false,
+          "description": "The LLMClient profiles the tastes of the visitors who agree to it, from their likes and dislikes: the manifest's spec.config.profile. The chat then offers to forget the visitor.",
+          "title": "Profile",
           "type": "boolean"
         },
         "swipe": {
@@ -1131,6 +1140,36 @@
         }
       },
       "title": "PromptChatApiFileRef",
+      "type": "object"
+    },
+    "PromptChatApiForgetRequest": {
+      "additionalProperties": true,
+      "description": "The feedback api's request body that asks the LLMClient to forget the visitor: to delete their profile.\n\nThe visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat\nsessions and votes stay, and no longer name them.",
+      "properties": {
+        "session_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The chat session's key, unless the session_key query parameter has it.",
+          "title": "Session Key"
+        },
+        "smarter_forget_me": {
+          "const": true,
+          "description": "Always true.",
+          "title": "Smarter Forget Me",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "smarter_forget_me"
+      ],
+      "title": "PromptChatApiForgetRequest",
       "type": "object"
     },
     "PromptChatApiFunctionCall": {
@@ -3506,6 +3545,22 @@
         "smarter_feedback"
       ],
       "title": "PromptChatApiSmarterFeedback",
+      "type": "object"
+    },
+    "PromptChatApiSmarterForgotten": {
+      "additionalProperties": true,
+      "description": "The answer to a request to forget the visitor.",
+      "properties": {
+        "smarter_forgotten": {
+          "description": "True if the LLMClient had a profile of the visitor, which it deleted.",
+          "title": "Smarter Forgotten",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "smarter_forgotten"
+      ],
+      "title": "PromptChatApiSmarterForgotten",
       "type": "object"
     },
     "PromptChatApiStyleSection": {

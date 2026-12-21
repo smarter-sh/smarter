@@ -411,6 +411,13 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
         None,
         description="LLMClient.experiment: its A/B test, the manifest's spec.config.experiment, or null for none.",
     )
+    profile: Optional[dict[str, JsonValue]] = Field(
+        None,
+        description=(
+            "LLMClient.profile: the profiles of its visitors' tastes, the manifest's spec.config.profile, or null for "
+            "none."
+        ),
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -558,6 +565,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             feedback_swipe=llmclient.feedback_swipe,
             interview=llmclient.interview_id,  # type: ignore[attr-defined]
             experiment=llmclient.experiment,
+            profile=llmclient.profile,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]

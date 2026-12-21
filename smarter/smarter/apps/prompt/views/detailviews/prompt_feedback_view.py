@@ -4,7 +4,8 @@ The feedback api: a person's like or dislike of one of the LLM's messages, or th
 Smarter Chat calls it when a person presses a like or dislike button, or swipes a message, which an LLMClient's
 ``spec.config.feedback`` turns on. See :class:`~smarter.apps.prompt.models.Feedback`. It also calls it when the person
 picks one of the two answers of a side-by-side A/B test's pair, both, or neither: see
-:mod:`smarter.apps.prompt.experiments`.
+:mod:`smarter.apps.prompt.experiments`, and when a visitor asks the LLMClient to forget them, to delete the profile
+that ``spec.config.profile`` keeps: see :mod:`smarter.apps.prompt.visitors`.
 """
 
 from typing import Optional, Union
@@ -23,9 +24,11 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiContentChoiceAnswer,
     PromptChatApiFeedback,
     PromptChatApiFeedbackRequest,
+    PromptChatApiForgetRequest,
     PromptChatApiPickRequest,
     PromptChatApiSmarterContentChoice,
     PromptChatApiSmarterFeedback,
+    PromptChatApiSmarterForgotten,
 )
 from smarter.apps.prompt.experiments import save_pick, side_by_side_choice
 from smarter.apps.prompt.models import Feedback, Prompt, PromptHistory
@@ -33,6 +36,7 @@ from smarter.apps.prompt.views.detailviews.prompt_config_view import PromptConfi
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
 )
+from smarter.apps.prompt.visitors import forget_visitor, link_visitor
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -117,12 +121,23 @@ class PromptFeedbackView(PromptConfigView):
         )
         if not session_key or not sessions.exists():
             raise PromptChatApiNotFoundError("Chat session not found.")
-        return SmarterPromptSession(
+        session = SmarterPromptSession(
             request,
             session_key=session_key,
             llmclient=llmclient,
             end_user=end_user.key if end_user else "",
         )
+        # a request to forget the visitor mustn't make them a visitor again.
+        if session.prompt is not None and not self.is_forget_request:
+            link_visitor(request, session.prompt)
+        return session
+
+    @property
+    def is_forget_request(self) -> bool:
+        """Whether the request asks the LLMClient to forget the visitor: see :meth:`forget_response`."""
+        if not isinstance(self.data, dict):
+            return False
+        return _InternalKeys.SMARTER_FORGET_ME_KEY in self.data
 
     def config_response(
         self, request: HttpRequest
@@ -138,6 +153,9 @@ class PromptFeedbackView(PromptConfigView):
         """
         llmclient = required(self.llmclient, "llmclient")
         with journal_context(llmclient.record_locator):
+            # a visitor may ask to be forgotten whatever the LLMClient's settings are now.
+            if self.is_forget_request:
+                return self.forget_response(request)
             if not llmclient.feedback_buttons and not llmclient.feedback_swipe:
                 return self.error_response(request, PromptChatApiForbiddenError("This LLMClient takes no feedback."))
             # a request with an answer picks one of a side-by-side pair's answers. Any other is a vote.
@@ -185,6 +203,27 @@ class PromptFeedbackView(PromptConfigView):
         choice.refresh_from_db()
         answered = content_choice_from_model(choice, waiting=False)
         result = PromptChatApiSmarterContentChoice(smarter_content_choice=answered)
+        data = {"data": result.model_dump(mode="json")}
+        return SmarterJournaledJsonResponse(request=request, data=data, thing=self.thing, command=self.command)
+
+    def forget_response(
+        self, request: HttpRequest
+    ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]:
+        """
+        Delete the profile of the visitor whom the request names, at their request.
+
+        :param request: The request, whose body is a :class:`~smarter.apps.prompt.contract.models.PromptChatApiForgetRequest`.
+        :returns: ``{"data": {"smarter_forgotten": <whether there was a profile>}}``, or an error response.
+        """
+        try:
+            PromptChatApiForgetRequest.model_validate(self.data)
+        except ValidationError:
+            return self.error_response(request, PromptChatApiBadRequestError("The request to forget is invalid."))
+        session = required(self.session, "session")
+        prompt = required(session.prompt, "prompt")
+        llmclient = required(self.llmclient, "llmclient")
+        forgotten = forget_visitor(request, llmclient, prompt.end_user)
+        result = PromptChatApiSmarterForgotten(smarter_forgotten=forgotten)
         data = {"data": result.model_dump(mode="json")}
         return SmarterJournaledJsonResponse(request=request, data=data, thing=self.thing, command=self.command)
 

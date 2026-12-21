@@ -245,6 +245,7 @@
         "deployed": false,
         "feedback": {
           "buttons": false,
+          "profile": false,
           "swipe": false
         },
         "id": 0,
@@ -401,6 +402,7 @@
         "deployed": false,
         "feedback": {
           "buttons": false,
+          "profile": false,
           "swipe": false
         },
         "id": 0,
@@ -804,6 +806,10 @@
       "command": "command",
       "thing": "thing"
     }
+  },
+  "PromptChatApiForgetRequest": {
+    "session_key": "session_key",
+    "smarter_forget_me": true
   },
   "PromptChatApiMessage": {
     "content": "content",

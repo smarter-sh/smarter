@@ -35,7 +35,7 @@ class TestPromptQueue(TestPromptQueuedTasksMixin, QueueConventionTests):
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
     # Celery Beat sends them, by their names.
-    not_queued = frozenset({"aggregate_prompt_history", "purge_prompt_history"})
+    not_queued = frozenset({"aggregate_prompt_history", "purge_prompt_history", "purge_visitor_profiles"})
 
     def test_the_mixin_patches_every_queued_task(self):
         """Each task that queue.py holds is patched, its delay and its apply_async, so a new one can't be missed."""

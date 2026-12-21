@@ -46,6 +46,7 @@ from smarter.apps.prompt.progress import (
     prompt_event_stream_response,
     wants_event_stream,
 )
+from smarter.apps.prompt.visitors import link_visitor
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
 from smarter.common.utils import is_authenticated_request
@@ -203,6 +204,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             )
             # PromptHelper starts a new session when the key belongs to another llmclient's session.
             self._session_key = self._chat_helper.session_key
+            if self._chat_helper.prompt is not None:
+                link_visitor(self.request, self._chat_helper.prompt)
         else:
             raise SmarterLLMClientException(
                 f"PromptHelper not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"

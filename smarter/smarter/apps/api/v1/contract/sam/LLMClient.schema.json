@@ -244,7 +244,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfig": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, and ``experiment`` an A/B\ntest of its prompt settings.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
       "properties": {
         "authentication": {
           "anyOf": [
@@ -294,6 +294,18 @@
           "default": null,
           "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
           "title": "Interview"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.profile[object]. Optional. A profile of each visitor's tastes, learned from their likes and dislikes, that the LLMClient uses to choose what it shows them next. Only visitors whose page says that they agreed to it are profiled. Without it, Smarter keeps no profiles."
         },
         "prompt": {
           "$ref": "#/$defs/SAMLLMClientSpecConfigPrompt",
@@ -567,6 +579,36 @@
         }
       },
       "title": "SAMLLMClientSpecConfigFeedback",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigProfile": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.profile.\n\nExample::\n\n    profile:\n      enabled: true\n      retentionDays: 90\n      rankedTools:\n        - generate_image",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "LLMClient.spec.config.profile.enabled[bool]. Optional. Builds a profile of each visitor's tastes from their likes and dislikes, and uses it to choose what the LLMClient shows them next. Smarter profiles a visitor only when the page that embeds the chat says that they agreed to it. Needs spec.config.feedback's buttons or swipe. False by default. Example: true.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "rankedTools": {
+          "description": "LLMClient.spec.config.profile.rankedTools[list]. Optional. The names of tools whose parameters the profile ranks, in addition to the tools that only read, e.g. an MCP tool that creates an image. The LLM is told which values a visitor liked, and chooses for itself. Example: ['generate_image'].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Rankedtools",
+          "type": "array"
+        },
+        "retentionDays": {
+          "default": 90,
+          "description": "LLMClient.spec.config.profile.retentionDays[int]. Optional. How many days after a visitor's last visit Smarter keeps their profile. 90 by default, at most 730. Example: 30.",
+          "maximum": 730,
+          "minimum": 1,
+          "title": "Retentiondays",
+          "type": "integer"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigProfile",
       "type": "object"
     },
     "SAMLLMClientSpecConfigPrompt": {

@@ -8,10 +8,12 @@ from .prompt_helper import PromptHelper
 from .prompt_history import PromptHistory
 from .prompt_plugin_usage import PromptPluginUsage
 from .prompt_tool_call import PromptToolCall
+from .visitor import ContentDossier, Visitor, VisitorPreference
 
 __all__ = [
     "ContentChoice",
     "ContentChoiceAnswer",
+    "ContentDossier",
     "ExperimentAssignment",
     "Feedback",
     "Prompt",
@@ -19,4 +21,6 @@ __all__ = [
     "PromptPluginUsage",
     "PromptToolCall",
     "PromptHistory",
+    "Visitor",
+    "VisitorPreference",
 ]

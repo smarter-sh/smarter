@@ -72,6 +72,7 @@ from smarter.apps.prompt.signals import prompt_config_invoked
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
 )
+from smarter.apps.prompt.visitors import link_visitor
 from smarter.apps.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     pending_tool_calls,
@@ -466,14 +467,16 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def feedback_settings(self) -> PromptChatApiFeedbackSettings:
         """
-        Whether, and how, the chat asks people if they like the LLM's messages.
+        Whether, and how, the chat asks people if they like the LLM's messages, and whether it profiles them.
 
-        :returns: The LLMClient's ``spec.config.feedback``.
+        :returns: The LLMClient's ``spec.config.feedback``, and whether its ``spec.config.profile`` is on.
         """
         if self.llmclient is None:
             return PromptChatApiFeedbackSettings(buttons=False, swipe=False)
         return PromptChatApiFeedbackSettings(
-            buttons=self.llmclient.feedback_buttons, swipe=self.llmclient.feedback_swipe
+            buttons=self.llmclient.feedback_buttons,
+            swipe=self.llmclient.feedback_swipe,
+            profile=self.llmclient.profiles_visitors,
         )
 
     def chat_feedback(self) -> list[PromptChatApiSmarterFeedback]:
@@ -760,13 +763,16 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         if self.new_session_requested:
             # whatever session the request's key, e.g. a cookie, names.
             session_key = self.generate_session_key()
-        return SmarterPromptSession(
+        session = SmarterPromptSession(
             request,
             session_key=session_key,
             llmclient=llmclient,
             end_user=end_user.key if end_user else "",
             resume=not self.new_session_requested,
         )
+        if session.prompt is not None:
+            link_visitor(request, session.prompt)
+        return session
 
     def dispatch_config(
         self, request: HttpRequest, *args, **kwargs

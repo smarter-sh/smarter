@@ -16,6 +16,9 @@ from smarter.apps.llmclient.manifest.models.llmclient.experiment import (
 from smarter.apps.llmclient.manifest.models.llmclient.feedback import (
     SAMLLMClientSpecConfigFeedback,
 )
+from smarter.apps.llmclient.manifest.models.llmclient.profile import (
+    SAMLLMClientSpecConfigProfile,
+)
 from smarter.apps.llmclient.manifest.models.llmclient.styles import (
     SAMLLMClientSpecConfigStyles,
 )
@@ -218,8 +221,8 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
 
     ``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,
     ``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say
-    whether they like its answers, ``interview`` the survey or quiz that starts each chat, and ``experiment`` an A/B
-    test of its prompt settings.
+    whether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B
+    test of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.
 
     Manifests written before the split have their settings directly in ``spec.config``. Apply
     rejects them, with an error that says where each setting belongs now. See
@@ -273,6 +276,42 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
             "Smarter reports which people liked better, and never applies the winner itself."
         ),
     )
+    profile: Optional[SAMLLMClientSpecConfigProfile] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.profile[object]. Optional. A profile of each visitor's tastes, learned from their "
+            "likes and dislikes, that the LLMClient uses to choose what it shows them next. Only visitors whose page "
+            "says that they agreed to it are profiled. Without it, Smarter keeps no profiles."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_profile_needs_feedback(self) -> "SAMLLMClientSpecConfig":
+        """
+        Reject a profile on an LLMClient whose chat takes no likes or dislikes, from which a profile is learned.
+
+        :raises ValueError: If ``profile.enabled`` is true without ``feedback.buttons`` or ``feedback.swipe``.
+        """
+        profile = self.config_profile_enabled()
+        if not profile:
+            return self
+        feedback = self.feedback
+        if feedback is not None and (feedback.buttons or feedback.swipe):
+            return self
+        raise ValueError(
+            "spec.config.profile is learned from likes and dislikes. Turn on spec.config.feedback.buttons or "
+            "spec.config.feedback.swipe, or turn off spec.config.profile.enabled."
+        )
+
+    def config_profile_enabled(self) -> bool:
+        """
+        Whether the manifest turns profiles on.
+
+        :returns: True if ``spec.config.profile.enabled`` is true.
+        """
+        if self.profile is None:
+            return False
+        return self.profile.enabled
 
 
 OPENAI_PROVIDER = "openai"

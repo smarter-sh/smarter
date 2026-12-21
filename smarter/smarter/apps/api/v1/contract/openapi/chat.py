@@ -29,6 +29,7 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiErrorResponse,
     PromptChatApiFeedbackRequest,
     PromptChatApiFeedbackResponse,
+    PromptChatApiForgetRequest,
     PromptChatApiPickRequest,
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
@@ -199,7 +200,9 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
         description="Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. "
         "The message is one of the chat session's, whose smarter_message_id the prompt's response and the "
         f"configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of "
-        f"one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. "
+        f"one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. A "
+        "request with smarter_forget_me deletes the profile of the visitor whom the X-Smarter-Visitor header, or the "
+        "user's token, names, and says whether there was one. "
         f"The {family.resource}'s manifest turns feedback on, in spec.config.feedback. Otherwise the response is a "
         "403. Nothing is sent to the LLM.",
         tags=[TAG_CHAT],
@@ -209,14 +212,19 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
             content={
                 "application/json": OpenApiMediaType(
                     schema_={
-                        "oneOf": [ref(PromptChatApiFeedbackRequest.__name__), ref(PromptChatApiPickRequest.__name__)]
+                        "oneOf": [
+                            ref(PromptChatApiFeedbackRequest.__name__),
+                            ref(PromptChatApiPickRequest.__name__),
+                            ref(PromptChatApiForgetRequest.__name__),
+                        ]
                     }
                 )
             },
         ),
         responses={
             "200": json_response(
-                "The vote, as it was saved, or the pair, with the pick.", PromptChatApiFeedbackResponse.__name__
+                "The vote, as it was saved, the pair, with the pick, or whether the visitor's profile was deleted.",
+                PromptChatApiFeedbackResponse.__name__,
             ),
             "default": json_response(
                 "An error, e.g. 404 for a chat session or a message that does not exist, or is somebody else's.",

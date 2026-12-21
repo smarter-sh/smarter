@@ -11,6 +11,9 @@ if TYPE_CHECKING:
     from smarter.apps.llmclient.manifest.models.llmclient.experiment import (
         SAMLLMClientSpecConfigExperiment,
     )
+    from smarter.apps.llmclient.manifest.models.llmclient.profile import (
+        SAMLLMClientSpecConfigProfile,
+    )
 
 
 class LLMClientChatApp(MetaDataWithOwnershipModel):
@@ -109,6 +112,35 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
             return None
         settings = SAMLLMClientSpecConfigExperiment.model_validate(self.experiment)
         return settings
+
+    #: The profiles of the LLMClient's visitors, the manifest's ``spec.config.profile`` as JSON, or null when it keeps
+    #: none. Read it with :meth:`profile_settings`. See :mod:`smarter.apps.prompt.visitors`.
+    profile = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def profile_settings(self) -> Optional["SAMLLMClientSpecConfigProfile"]:
+        """
+        Return the LLMClient's profile settings, as the manifest's model.
+
+        :returns: The settings, or None when the LLMClient keeps no profiles.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.llmclient.manifest.models.llmclient.profile import (
+            SAMLLMClientSpecConfigProfile,
+        )
+
+        if not self.profile:
+            return None
+        settings = SAMLLMClientSpecConfigProfile.model_validate(self.profile)
+        return settings
+
+    @property
+    def profiles_visitors(self) -> bool:
+        """Whether the LLMClient profiles the visitors who agree to it: see :mod:`smarter.apps.prompt.visitors`."""
+        settings = self.profile_settings()
+        if settings is None:
+            return False
+        return settings.enabled
 
 
 __all__ = ["LLMClientChatApp"]

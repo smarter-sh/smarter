@@ -13,14 +13,19 @@ from smarter.apps.prompt.models import (
 
 
 class PromptSerializer(serializers.ModelSerializer):
-    """Serializer for the Prompt model, with all of its fields and its annotations."""
+    """
+    Serializer for the Prompt model, with all of its fields but ``visitor``, and its annotations.
 
-    # annotations is a property of MetaDataModel, not a column, so "__all__" leaves it out.
+    The prompt history names chat sessions, never the visitors whom they profile: see
+    :mod:`smarter.apps.prompt.visitors`.
+    """
+
+    # annotations is a property of MetaDataModel, not a column, so the model's fields leave it out.
     annotations = serializers.JSONField(required=False)
 
     class Meta:
         model = Prompt
-        fields = "__all__"
+        exclude = ["visitor"]
 
 
 class ChatHistorySerializer(serializers.ModelSerializer):

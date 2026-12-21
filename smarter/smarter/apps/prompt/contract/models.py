@@ -330,6 +330,13 @@ class PromptChatApiFeedbackSettings(PromptChatApiModel):
 
     buttons: bool = Field(default=False, description="Show a like and a dislike button beneath each of them.")
     swipe: bool = Field(default=False, description="Dragging one to the right likes it, and to the left dislikes it.")
+    profile: bool = Field(
+        default=False,
+        description=(
+            "The LLMClient profiles the tastes of the visitors who agree to it, from their likes and dislikes: the "
+            "manifest's spec.config.profile. The chat then offers to forget the visitor."
+        ),
+    )
 
 
 class PromptChatApiLLMClientBase(PromptChatApiModel):
@@ -1264,10 +1271,37 @@ class PromptChatApiPickRequest(PromptChatApiModel):
     )
 
 
-class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
-    """The feedback api's response: the vote, as it was saved, or the side-by-side pair, with the person's pick."""
+class PromptChatApiForgetRequest(PromptChatApiModel):
+    """
+    The feedback api's request body that asks the LLMClient to forget the visitor: to delete their profile.
 
-    data: Union[PromptChatApiSmarterFeedback, PromptChatApiSmarterContentChoice]
+    The visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat
+    sessions and votes stay, and no longer name them.
+    """
+
+    smarter_forget_me: Literal[True] = Field(..., description="Always true.")
+    session_key: Optional[str] = Field(
+        default=None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+
+
+class PromptChatApiSmarterForgotten(PromptChatApiModel):
+    """The answer to a request to forget the visitor."""
+
+    smarter_forgotten: bool = Field(
+        ..., description="True if the LLMClient had a profile of the visitor, which it deleted."
+    )
+
+
+class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
+    """
+    The feedback api's response.
+
+    It is the vote, as it was saved, the side-by-side pair, with the person's pick, or whether the visitor's profile
+    was deleted.
+    """
+
+    data: Union[PromptChatApiSmarterFeedback, PromptChatApiSmarterContentChoice, PromptChatApiSmarterForgotten]
 
 
 # ------------------------------------------------------------------------------
@@ -1347,6 +1381,7 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiProviderRequestResponse,
     PromptChatApiFeedbackRequest,
     PromptChatApiPickRequest,
+    PromptChatApiForgetRequest,
     PromptChatApiFeedbackResponse,
 )
 """The models whose JSON Schema is exported.
@@ -1378,6 +1413,8 @@ __all__ = [
     "PromptChatApiFeedbackRequest",
     "PromptChatApiFeedbackResponse",
     "PromptChatApiPickRequest",
+    "PromptChatApiForgetRequest",
+    "PromptChatApiSmarterForgotten",
     "PromptChatApiFeedbackSettings",
     "PromptChatApiSmarterFeedback",
     "PromptChatApiHistory",

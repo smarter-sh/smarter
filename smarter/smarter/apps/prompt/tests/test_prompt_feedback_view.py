@@ -30,9 +30,12 @@ from smarter.apps.prompt.models import (
     Feedback,
     Prompt,
     PromptHistory,
+    Visitor,
+    VisitorPreference,
 )
 from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
 from smarter.apps.prompt.views.detailviews.prompt_feedback_view import has_message
+from smarter.apps.prompt.visitors import VISITOR_HEADER
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -91,11 +94,17 @@ class FeedbackViewTestBase(TestAccountMixin):
         return prompt
 
     def post(
-        self, data: SmarterDictType, path: str = "/feedback/", view: type[PromptConfigView] = PromptFeedbackView
+        self,
+        data: SmarterDictType,
+        path: str = "/feedback/",
+        view: type[PromptConfigView] = PromptFeedbackView,
+        headers: Optional[dict[str, str]] = None,
     ) -> HttpResponse:
         """POST to a deployed LLMClient's own host, as an anonymous visitor."""
         host = f"test.{self.account.account_number}.{smarter_settings.environment_api_domain}"
-        request = RequestFactory().post(path, data=data, content_type="application/json", HTTP_HOST=host)
+        request = RequestFactory().post(
+            path, data=data, content_type="application/json", HTTP_HOST=host, headers=headers or {}
+        )
         request.user = AnonymousUser()
         with (
             override_settings(ALLOWED_HOSTS=["*"]),
@@ -239,13 +248,13 @@ class TestPromptFeedbackView(FeedbackViewTestBase):
         self.vote(DISLIKE)
         body = {"session_key": self.prompt.session_key}
         data = json.loads(self.post(body, path="/config/", view=PromptConfigView).content)["data"]
-        self.assertEqual(data["llmclient"]["feedback"], {"buttons": True, "swipe": False})
+        self.assertEqual(data["llmclient"]["feedback"], {"buttons": True, "swipe": False, "profile": False})
         self.assertEqual(data["history"]["feedback"], [self.feedback(DISLIKE)])
         self.assertEqual(data["history"]["chat_history"][1][OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY], self.message_id)
         # an LLMClient that stops taking feedback stops returning it.
         self.take_feedback()
         data = json.loads(self.post(body, path="/config/", view=PromptConfigView).content)["data"]
-        self.assertEqual(data["llmclient"]["feedback"], {"buttons": False, "swipe": False})
+        self.assertEqual(data["llmclient"]["feedback"], {"buttons": False, "swipe": False, "profile": False})
         self.assertEqual(data["history"]["feedback"], [])
 
     def test_the_journal_never_counts_a_vote_as_a_prompt(self):
@@ -339,3 +348,88 @@ class TestPromptFeedbackViewPicks(FeedbackViewTestBase):
         self.pick([])
         answered = restored()
         self.assertEqual((answered["status"], answered["answer"]["picks"]), ("answered", []))
+
+
+VISITOR_ID = "a1B2c3D4e5F6g7H8i9J0kL"
+"""A visitor's random id, as the chat makes it."""
+
+
+class TestPromptFeedbackViewProfiles(FeedbackViewTestBase):
+    """Test the profiles of visitors who agree to them, through the configuration and feedback apis."""
+
+    def setUp(self):
+        super().setUp()
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(profile={"enabled": True})
+        self.llmclient.refresh_from_db()
+        self.addCleanup(Visitor.objects.filter(llmclient=self.llmclient).delete)
+
+    def config(self, visitor_id: Optional[str] = VISITOR_ID) -> SmarterDictType:
+        """The session's configuration, as the chat asks for it, with the visitor's id when they agreed."""
+        headers = {VISITOR_HEADER: visitor_id} if visitor_id else {}
+        body = {"session_key": self.prompt.session_key}
+        response = self.post(body, path="/config/", view=PromptConfigView, headers=headers)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        return json.loads(response.content)["data"]
+
+    def forget(self, visitor_id: Optional[str] = VISITOR_ID) -> HttpResponse:
+        """Ask the LLMClient to forget the visitor."""
+        headers = {VISITOR_HEADER: visitor_id} if visitor_id else {}
+        data = {"session_key": self.prompt.session_key, _InternalKeys.SMARTER_FORGET_ME_KEY: True}
+        return self.post(data, headers=headers)
+
+    def test_the_configuration_says_that_the_llmclient_profiles(self):
+        data = self.config()
+        self.assertEqual(data["llmclient"]["feedback"], {"buttons": True, "swipe": False, "profile": True})
+
+    def test_the_configuration_links_a_visitor_who_agreed(self):
+        self.config(None)
+        self.assertFalse(Visitor.objects.filter(llmclient=self.llmclient).exists())
+        self.config()
+        visitor = Visitor.objects.get(llmclient=self.llmclient)
+        self.prompt.refresh_from_db()
+        self.assertEqual(self.prompt.visitor, visitor)
+
+    def test_a_vote_links_a_visitor_who_agreed(self):
+        data = {"session_key": self.prompt.session_key, **self.feedback(LIKE)}
+        response = self.post(data, headers={VISITOR_HEADER: VISITOR_ID})
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        self.prompt.refresh_from_db()
+        self.assertIsNotNone(self.prompt.visitor)
+
+    def test_forget_me(self):
+        self.config()
+        visitor = Visitor.objects.get(llmclient=self.llmclient)
+        VisitorPreference.objects.create(visitor=visitor, trait="tone", value="warm", likes=1)
+        self.vote(LIKE)
+        response = self.forget()
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        result = PromptChatApiFeedbackResponse.model_validate(json.loads(response.content))
+        self.assertEqual(result.model_dump(mode="json")["data"], {"smarter_forgotten": True})
+        self.assertFalse(Visitor.objects.filter(llmclient=self.llmclient).exists())
+        self.assertFalse(VisitorPreference.objects.filter(visitor_id=visitor.pk).exists())
+        # the session and its votes stay.
+        self.prompt.refresh_from_db()
+        self.assertIsNone(self.prompt.visitor)
+        self.assertEqual(self.votes(), [(self.message_id, LIKE)])
+        # there is nothing left to forget.
+        data = json.loads(self.forget().content)["data"]
+        self.assertEqual(data, {"smarter_forgotten": False})
+
+    def test_forget_me_after_the_llmclient_stops_profiling(self):
+        """A visitor can always be forgotten, whatever the LLMClient's settings are now."""
+        self.config()
+        LLMClient.objects.filter(pk=self.llmclient.pk).update(profile=None, feedback_buttons=False)
+        self.llmclient.refresh_from_db()
+        data = json.loads(self.forget().content)["data"]
+        self.assertEqual(data, {"smarter_forgotten": True})
+
+    def test_forget_me_without_the_visitor(self):
+        self.config()
+        data = json.loads(self.forget(None).content)["data"]
+        self.assertEqual(data, {"smarter_forgotten": False})
+        self.assertTrue(Visitor.objects.filter(llmclient=self.llmclient).exists())
+
+    def test_an_invalid_request_to_forget(self):
+        data = {"session_key": self.prompt.session_key, _InternalKeys.SMARTER_FORGET_ME_KEY: False}
+        response = self.post(data, headers={VISITOR_HEADER: VISITOR_ID})
+        self.assertError(response, HTTPStatus.BAD_REQUEST, "forget")

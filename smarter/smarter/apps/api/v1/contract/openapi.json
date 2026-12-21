@@ -5264,6 +5264,22 @@
             "title": "Plugins",
             "type": "array"
           },
+          "profile": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.profile: the profiles of its visitors' tastes, the manifest's spec.config.profile, or null for none.",
+            "title": "Profile"
+          },
           "provider": {
             "anyOf": [
               {
@@ -9535,7 +9551,7 @@
       },
       "PromptChatApiFeedbackResponse": {
         "additionalProperties": true,
-        "description": "The feedback api's response: the vote, as it was saved, or the side-by-side pair, with the person's pick.",
+        "description": "The feedback api's response.\n\nIt is the vote, as it was saved, the side-by-side pair, with the person's pick, or whether the visitor's profile\nwas deleted.",
         "properties": {
           "api": {
             "description": "The api version, e.g. \"smarter.sh/v1\".",
@@ -9549,6 +9565,9 @@
               },
               {
                 "$ref": "#/components/schemas/PromptChatApiSmarterContentChoice"
+              },
+              {
+                "$ref": "#/components/schemas/PromptChatApiSmarterForgotten"
               }
             ],
             "title": "Data"
@@ -9573,6 +9592,12 @@
             "default": false,
             "description": "Show a like and a dislike button beneath each of them.",
             "title": "Buttons",
+            "type": "boolean"
+          },
+          "profile": {
+            "default": false,
+            "description": "The LLMClient profiles the tastes of the visitors who agree to it, from their likes and dislikes: the manifest's spec.config.profile. The chat then offers to forget the visitor.",
+            "title": "Profile",
             "type": "boolean"
           },
           "swipe": {
@@ -9647,6 +9672,36 @@
           }
         },
         "title": "PromptChatApiFileRef",
+        "type": "object"
+      },
+      "PromptChatApiForgetRequest": {
+        "additionalProperties": true,
+        "description": "The feedback api's request body that asks the LLMClient to forget the visitor: to delete their profile.\n\nThe visitor is the one whom the request's ``X-Smarter-Visitor`` header, or its user's token, names. Their chat\nsessions and votes stay, and no longer name them.",
+        "properties": {
+          "session_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The chat session's key, unless the session_key query parameter has it.",
+            "title": "Session Key"
+          },
+          "smarter_forget_me": {
+            "const": true,
+            "description": "Always true.",
+            "title": "Smarter Forget Me",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "smarter_forget_me"
+        ],
+        "title": "PromptChatApiForgetRequest",
         "type": "object"
       },
       "PromptChatApiFunctionCall": {
@@ -11655,6 +11710,22 @@
           "smarter_feedback"
         ],
         "title": "PromptChatApiSmarterFeedback",
+        "type": "object"
+      },
+      "PromptChatApiSmarterForgotten": {
+        "additionalProperties": true,
+        "description": "The answer to a request to forget the visitor.",
+        "properties": {
+          "smarter_forgotten": {
+            "description": "True if the LLMClient had a profile of the visitor, which it deleted.",
+            "title": "Smarter Forgotten",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "smarter_forgotten"
+        ],
+        "title": "PromptChatApiSmarterForgotten",
         "type": "object"
       },
       "PromptChatApiStyleSection": {
@@ -17043,7 +17114,7 @@
         "type": "object"
       },
       "SAMLLMClientSpecConfig": {
-        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, and ``experiment`` an A/B\ntest of its prompt settings.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
         "properties": {
           "authentication": {
             "anyOf": [
@@ -17093,6 +17164,18 @@
             "default": null,
             "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
             "title": "Interview"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMLLMClientSpecConfigProfile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "LLMClient.spec.configuration.profile[object]. Optional. A profile of each visitor's tastes, learned from their likes and dislikes, that the LLMClient uses to choose what it shows them next. Only visitors whose page says that they agreed to it are profiled. Without it, Smarter keeps no profiles."
           },
           "prompt": {
             "$ref": "#/components/schemas/SAMLLMClientSpecConfigPrompt",
@@ -17366,6 +17449,36 @@
           }
         },
         "title": "SAMLLMClientSpecConfigFeedback",
+        "type": "object"
+      },
+      "SAMLLMClientSpecConfigProfile": {
+        "description": "Smarter API LLMClient Manifest LLMClient.spec.config.profile.\n\nExample::\n\n    profile:\n      enabled: true\n      retentionDays: 90\n      rankedTools:\n        - generate_image",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "LLMClient.spec.config.profile.enabled[bool]. Optional. Builds a profile of each visitor's tastes from their likes and dislikes, and uses it to choose what the LLMClient shows them next. Smarter profiles a visitor only when the page that embeds the chat says that they agreed to it. Needs spec.config.feedback's buttons or swipe. False by default. Example: true.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "rankedTools": {
+            "description": "LLMClient.spec.config.profile.rankedTools[list]. Optional. The names of tools whose parameters the profile ranks, in addition to the tools that only read, e.g. an MCP tool that creates an image. The LLM is told which values a visitor liked, and chooses for itself. Example: ['generate_image'].",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Rankedtools",
+            "type": "array"
+          },
+          "retentionDays": {
+            "default": 90,
+            "description": "LLMClient.spec.config.profile.retentionDays[int]. Optional. How many days after a visitor's last visit Smarter keeps their profile. 90 by default, at most 730. Example: 30.",
+            "maximum": 730,
+            "minimum": 1,
+            "title": "Retentiondays",
+            "type": "integer"
+          }
+        },
+        "title": "SAMLLMClientSpecConfigProfile",
         "type": "object"
       },
       "SAMLLMClientSpecConfigPrompt": {
@@ -29317,7 +29430,7 @@
     },
     "/llm-clients/{id}/feedback/": {
       "post": {
-        "description": "Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. The message is one of the chat session's, whose smarter_message_id the prompt's response and the configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. The LLMClient's manifest turns feedback on, in spec.config.feedback. Otherwise the response is a 403. Nothing is sent to the LLM.",
+        "description": "Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. The message is one of the chat session's, whose smarter_message_id the prompt's response and the configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. A request with smarter_forget_me deletes the profile of the visitor whom the X-Smarter-Visitor header, or the user's token, names, and says whether there was one. The LLMClient's manifest turns feedback on, in spec.config.feedback. Otherwise the response is a 403. Nothing is sent to the LLM.",
         "operationId": "llmclient_feedback",
         "parameters": [
           {
@@ -29359,6 +29472,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/PromptChatApiPickRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PromptChatApiForgetRequest"
                   }
                 ]
               }
@@ -29375,7 +29491,7 @@
                 }
               }
             },
-            "description": "The vote, as it was saved, or the pair, with the pick."
+            "description": "The vote, as it was saved, the pair, with the pick, or whether the visitor's profile was deleted."
           },
           "default": {
             "content": {

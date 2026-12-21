@@ -34,6 +34,8 @@ class _InternalKeys:
     """The variant of the LLMClient's A/B test that answered, in the Smarter Chat api."""
     SMARTER_CONTENT_CHOICE_ANSWER_KEY = SMARTER_SYSTEM_KEY_PREFIX + "content_choice_answer"
     """A person's answer to one of them."""
+    SMARTER_FORGET_ME_KEY = SMARTER_SYSTEM_KEY_PREFIX + "forget_me"
+    """A visitor's request that the LLMClient delete their profile, in the Smarter Chat api."""
     SMARTER_RESPONSE_KEY = "smarter"
     """A chat completion's Smarter section: the conversation's new messages, plugins and tools."""
 

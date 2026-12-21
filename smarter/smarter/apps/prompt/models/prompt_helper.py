@@ -29,11 +29,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 # Mini Serializers - only used by PromptHelper.
 # --------------------------------------------------------------------------------
 class PromptSerializer(serializers.ModelSerializer):
-    """Serializer for the Prompt model, with all of its fields."""
+    """
+    Serializer for the Prompt model, with all of its fields but ``visitor``.
+
+    The prompt history and the journal name chat sessions, never the visitors whom they profile: see
+    :mod:`smarter.apps.prompt.visitors`.
+    """
 
     class Meta:
         model = Prompt
-        fields = "__all__"
+        exclude = ["visitor"]
 
 
 class PromptToolCallSerializer(serializers.ModelSerializer):
