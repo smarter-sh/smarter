@@ -2,6 +2,7 @@
 
 from django.db import models
 
+from smarter.apps.llmclient.const import EXPERIMENT_NAME_MAX_LENGTH
 from smarter.lib import json
 from smarter.lib.django.models import TimestampedModel
 
@@ -45,7 +46,8 @@ class ContentChoice(TimestampedModel):
 
     question = models.TextField()
 
-    #: The options, in order: ``[{"title": "...", "content": "..."}]``.
+    #: The options, in order: ``[{"title": "...", "content": "..."}]``, and, in a side-by-side comparison of an A/B
+    #: test, ``"variant"``, the name of the variant that wrote the answer.
     options = models.JSONField(default=list, encoder=json.SmarterJSONEncoder)
 
     #: The fewest and the most options that the person may pick. An answer of their own counts as one.
@@ -62,6 +64,10 @@ class ContentChoice(TimestampedModel):
 
     #: The name of the Interview's step that it asks, or empty.
     step = models.CharField(max_length=50, blank=True, default="")
+
+    #: The name of the LLMClient's A/B test that asked it, when it is a side-by-side comparison of two answers, or
+    #: empty. Each of its options then names the variant that wrote it, in its ``variant`` key.
+    experiment = models.CharField(max_length=EXPERIMENT_NAME_MAX_LENGTH, blank=True, default="")
 
     #: Whether the answer to a quiz's step earned all of its points, and what it earned. Null for anything else.
     correct = models.BooleanField(null=True, blank=True)

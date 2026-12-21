@@ -25,6 +25,7 @@
         "mode": "anonymous",
         "secret": null
       },
+      "experiment": null,
       "feedback": {
         "buttons": true,
         "swipe": false

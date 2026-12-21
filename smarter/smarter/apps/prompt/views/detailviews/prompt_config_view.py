@@ -509,7 +509,10 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         waiting_step = self.waiting_interview_step(prompt)
         questions = []
         for row in ContentChoice.objects.filter(prompt=prompt).select_related("answer").order_by("id"):
-            if row.interview_session_id is None:  # type: ignore[attr-defined]
+            if row.experiment:
+                # a side-by-side pair waits for the person's pick for as long as the session lasts.
+                waiting = True
+            elif row.interview_session_id is None:  # type: ignore[attr-defined]
                 waiting = row.tool_call_id in pending
             else:
                 waiting = row.pk == waiting_step

@@ -1,6 +1,7 @@
 """This module contains the Prompt models."""
 
 from .content_choice import ContentChoice, ContentChoiceAnswer
+from .experiment_assignment import ExperimentAssignment
 from .feedback import Feedback
 from .prompt import Prompt
 from .prompt_helper import PromptHelper
@@ -11,6 +12,7 @@ from .prompt_tool_call import PromptToolCall
 __all__ = [
     "ContentChoice",
     "ContentChoiceAnswer",
+    "ExperimentAssignment",
     "Feedback",
     "Prompt",
     "PromptHelper",

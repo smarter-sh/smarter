@@ -110,13 +110,16 @@ def send_message(session: Prompt, message: str, acting: Optional[User] = None) -
     :raises SmarterLLMClientPromptError: If the prompt failed.
     """
     # pylint: disable=import-outside-toplevel
+    from smarter.apps.prompt.experiments import session_settings
     from smarter.apps.provider.services.text_completion.providers import (
         smarter_compatible_client,
     )
 
     llmclient = session.llmclient
     logger.debug("prompting LLMClient %s", llmclient.name)
-    handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name=llmclient.provider)
+    # the provider of the session's settings, which the variant of the LLMClient's A/B test may change.
+    settings = session_settings(session)
+    handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name=settings.provider)
     plugins = LLMClientPlugin.plugins(llmclient=llmclient)
     request = PromptChatApiPromptRequest(
         session_key=session.session_key, messages=[PromptChatApiMessage.model_validate(user_message(message))]

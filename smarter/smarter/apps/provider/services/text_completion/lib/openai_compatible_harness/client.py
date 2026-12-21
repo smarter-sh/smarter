@@ -24,6 +24,7 @@ from smarter.apps.guardrail.services import (
 )
 from smarter.apps.llmtool.plugin.base import PluginBase
 from smarter.apps.prompt.contract.models import PromptChatApiToolDecision
+from smarter.apps.prompt.experiments import SessionSettings, session_settings
 from smarter.apps.prompt.models import Prompt
 from smarter.apps.prompt.signals import (
     chat_response_failure,
@@ -52,11 +53,13 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     GuardrailsMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
-    InterviewsMixin,
     InterviewTurn,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.request_response import (
     RequestResponseMixin,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.side_by_side import (
+    SideBySideMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     PromptCacheHit,
@@ -92,7 +95,7 @@ base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
-class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
+class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
     """
     The harness that runs prompts against OpenAI-compatible text completion APIs.
 
@@ -128,6 +131,10 @@ class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, Completions
         - https://developers.openai.com/api/reference/overview/prompt
         - :class:`SmarterChatProviderBase`
     """
+
+    #: The prompt settings that answer the session: its LLMClient's, with the changes of its A/B test's variant, if
+    #: it has one. See :mod:`smarter.apps.prompt.experiments`.
+    session_settings: Optional[SessionSettings] = None
 
     def authorize_budgets(self) -> None:
         """
@@ -194,6 +201,8 @@ class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, Completions
         self.confirmation = None
         self.content_choice = None
         self.answered_choice = None
+        self.session_settings = None
+        self.side_by_side = None
 
         prompt_started.send(sender=self.harness, prompt=self.prompt, data=self.data)
         self.iteration = 1
@@ -218,10 +227,16 @@ class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, Completions
         # begin_prompt() checked that the prompt is set.
         prompt = required(self.prompt, "prompt")
         llmclient = prompt.llmclient
-        self.model = llmclient.default_model or self.default_model
-        self.temperature = llmclient.default_temperature or self.default_temperature
+        # the LLMClient's settings, with the changes of the variant of its A/B test that answers the session.
+        settings = session_settings(prompt)
+        self.session_settings = settings
+        self.model = settings.model or self.default_model
+        # a temperature of 0 is a setting, not a missing one.
+        self.temperature = self.default_temperature
+        if settings.temperature is not None:
+            self.temperature = settings.temperature
         self.reasoning_effort = llmclient.default_reasoning_effort or None
-        self.max_completion_tokens = llmclient.default_max_tokens or self.default_max_tokens
+        self.max_completion_tokens = settings.max_tokens or self.default_max_tokens
         if not self.data:
             raise SmarterValueError(f"{self.formatted_class_name}: data is required")
 
@@ -230,12 +245,14 @@ class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, Completions
         Return the session's stored thread, whose messages the chat already has.
 
         They are stored as the last prompt left them, marked as new. Without the marks, a prompt that fails before its
-        first request returns only its own error.
+        first request returns only its own error. An answer that the person preferred to the control's, in a
+        side-by-side A/B test's pair, is the one that the thread keeps.
 
         :returns: The messages, or an empty list for a new session.
         """
         history = cast(list[SmarterThreadMessage], self.db_message_history or [])
         thread = [marked(message, False) for message in history]
+        thread = self.with_picked_answers(thread)
         return thread
 
     def prepare_prompt(self) -> None:
@@ -708,6 +725,8 @@ class OpenAICompatibleHarness(InterviewsMixin, RequestResponseMixin, Completions
                 response_message = self.send_first_request()
                 if response_message.tool_calls is not None:
                     self.run_tool_rounds(response_message.tool_calls)
+                # the LLMClient's side-by-side A/B test may pair the answer with a variant's.
+                self.offer_side_by_side()
             else:
                 # the user answered the tool call that the session's last prompt paused for.
                 self.prepare_resumed_prompt()

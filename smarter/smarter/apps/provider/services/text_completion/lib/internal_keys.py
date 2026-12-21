@@ -30,6 +30,8 @@ class _InternalKeys:
     """A question of the LLM's that has options to pick from, in the Smarter Chat api."""
     SMARTER_INTERVIEW_KEY = SMARTER_SYSTEM_KEY_PREFIX + "interview"
     """How far a person is through the LLMClient's Interview, in the Smarter Chat api."""
+    SMARTER_EXPERIMENT_KEY = SMARTER_SYSTEM_KEY_PREFIX + "experiment"
+    """The variant of the LLMClient's A/B test that answered, in the Smarter Chat api."""
     SMARTER_CONTENT_CHOICE_ANSWER_KEY = SMARTER_SYSTEM_KEY_PREFIX + "content_choice_answer"
     """A person's answer to one of them."""
     SMARTER_RESPONSE_KEY = "smarter"

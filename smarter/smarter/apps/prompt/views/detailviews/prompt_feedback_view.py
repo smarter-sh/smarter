@@ -1,8 +1,10 @@
 """
-The feedback api: a person's like or dislike of one of the LLM's messages.
+The feedback api: a person's like or dislike of one of the LLM's messages, or their pick of a side-by-side pair.
 
 Smarter Chat calls it when a person presses a like or dislike button, or swipes a message, which an LLMClient's
-``spec.config.feedback`` turns on. See :class:`~smarter.apps.prompt.models.Feedback`.
+``spec.config.feedback`` turns on. See :class:`~smarter.apps.prompt.models.Feedback`. It also calls it when the person
+picks one of the two answers of a side-by-side A/B test's pair, both, or neither: see
+:mod:`smarter.apps.prompt.experiments`.
 """
 
 from typing import Optional, Union
@@ -11,23 +13,32 @@ from django.http import HttpRequest, HttpResponseNotAllowed
 from pydantic import ValidationError
 
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.prompt.content_choices import content_choice_from_model
 from smarter.apps.prompt.contract.builders import (
     PromptChatApiBadRequestError,
     PromptChatApiForbiddenError,
     PromptChatApiNotFoundError,
 )
 from smarter.apps.prompt.contract.models import (
+    PromptChatApiContentChoiceAnswer,
     PromptChatApiFeedback,
     PromptChatApiFeedbackRequest,
+    PromptChatApiPickRequest,
+    PromptChatApiSmarterContentChoice,
     PromptChatApiSmarterFeedback,
 )
+from smarter.apps.prompt.experiments import save_pick, side_by_side_choice
 from smarter.apps.prompt.models import Feedback, Prompt, PromptHistory
 from smarter.apps.prompt.views.detailviews.prompt_config_view import PromptConfigView
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
 )
+from smarter.apps.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
+)
 from smarter.apps.provider.services.text_completion.lib.thread import message_id_of
 from smarter.common.const import SmarterHttpMethods
+from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.journal.context import journal_context
@@ -117,17 +128,24 @@ class PromptFeedbackView(PromptConfigView):
         self, request: HttpRequest
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]:
         """
-        Save the person's vote.
+        Save the person's vote, or their pick of a side-by-side pair.
 
         :param request: The request, whose body is a
-            :class:`~smarter.apps.prompt.contract.models.PromptChatApiFeedbackRequest`.
-        :returns: ``{"data": {"smarter_feedback": <the message's id and its vote>}}``, or an error response.
+            :class:`~smarter.apps.prompt.contract.models.PromptChatApiFeedbackRequest`, or, for a pick, a
+            :class:`~smarter.apps.prompt.contract.models.PromptChatApiPickRequest`.
+        :returns: ``{"data": {"smarter_feedback": <the message's id and its vote>}}``, or, for a pick, the pair, or an
+            error response.
         """
         llmclient = required(self.llmclient, "llmclient")
         with journal_context(llmclient.record_locator):
             if not llmclient.feedback_buttons and not llmclient.feedback_swipe:
                 return self.error_response(request, PromptChatApiForbiddenError("This LLMClient takes no feedback."))
+            # a request with an answer picks one of a side-by-side pair's answers. Any other is a vote.
+            is_pick = isinstance(self.data, dict) and _InternalKeys.SMARTER_CONTENT_CHOICE_ANSWER_KEY in self.data
             try:
+                if is_pick:
+                    pick = PromptChatApiPickRequest.model_validate(self.data)
+                    return self.pick_response(request, pick.smarter_content_choice_answer)
                 body = PromptChatApiFeedbackRequest.model_validate(self.data)
             except ValidationError as e:
                 # the fields that are wrong, without their values.
@@ -143,6 +161,32 @@ class PromptFeedbackView(PromptConfigView):
             result = PromptChatApiSmarterFeedback(smarter_feedback=feedback)
             data = {"data": result.model_dump(mode="json")}
             return SmarterJournaledJsonResponse(request=request, data=data, thing=self.thing, command=self.command)
+
+    def pick_response(
+        self, request: HttpRequest, answer: PromptChatApiContentChoiceAnswer
+    ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]:
+        """
+        Save the person's pick of one of a side-by-side pair's answers, both, or neither.
+
+        :param request: The request.
+        :param answer: The pick, whose message id is that of the message that shows the pair.
+        :returns: ``{"data": {"smarter_content_choice": <the pair, with its pick>}}``, or an error response.
+        """
+        session = required(self.session, "session")
+        prompt = required(session.prompt, "prompt")
+        choice = side_by_side_choice(prompt, answer.smarter_message_id)
+        if choice is None:
+            return self.error_response(request, PromptChatApiNotFoundError("Message not found."))
+        try:
+            save_pick(choice, answer)
+        except SmarterValueError as e:
+            return self.error_response(request, PromptChatApiBadRequestError(str(e)))
+        # the pick, as the chat restores it.
+        choice.refresh_from_db()
+        answered = content_choice_from_model(choice, waiting=False)
+        result = PromptChatApiSmarterContentChoice(smarter_content_choice=answered)
+        data = {"data": result.model_dump(mode="json")}
+        return SmarterJournaledJsonResponse(request=request, data=data, thing=self.thing, command=self.command)
 
     # pylint: disable=unused-argument
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponseNotAllowed:

@@ -244,7 +244,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfig": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, and ``experiment`` an A/B\ntest of its prompt settings.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
       "properties": {
         "authentication": {
           "anyOf": [
@@ -257,6 +257,18 @@
           ],
           "default": null,
           "description": "LLMClient.spec.configuration.authentication[object]. Optional. How the deployed LLMClient recognizes the users of the application that embeds its chat, so that each has chat sessions of their own. Without it, every chat session is anonymous."
+        },
+        "experiment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigExperiment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.configuration.experiment[object]. Optional. An A/B test of the LLMClient: its prompt settings, the control, against variants that change some of them, side by side or split between chat sessions. Smarter reports which people liked better, and never applies the winner itself."
         },
         "feedback": {
           "anyOf": [
@@ -361,6 +373,181 @@
         }
       },
       "title": "SAMLLMClientSpecConfigAuthentication",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigExperiment": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.\n\nExample::\n\n    experiment:\n      name: luna_vs_sol\n      mode: split\n      variants:\n        - name: b\n          weight: 50\n          prompt:\n            defaultModel: gpt-6-sol\n            defaultTemperature: 0.3",
+      "properties": {
+        "mode": {
+          "description": "LLMClient.spec.config.experiment.mode[str]. Required. 'sideBySide': a share of the person's messages get two answers, the control's and a variant's, unnamed and in random order, and the person picks the better one. 'split': each new chat session is answered by the control or one variant, chosen by the variants' weights, and keeps it.",
+          "enum": [
+            "sideBySide",
+            "split"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "name": {
+          "description": "LLMClient.spec.config.experiment.name[str]. Required. The experiment's name. A new name starts a new experiment, whose results are counted from the start, and the old experiment's results stay readable. Example: luna_vs_sol.",
+          "maxLength": 50,
+          "title": "Name",
+          "type": "string"
+        },
+        "sideBySide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SAMLLMClientSpecConfigExperimentSideBySide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.sideBySide[object]. Optional, side by side only. How many messages get two answers."
+        },
+        "variants": {
+          "description": "LLMClient.spec.config.experiment.variants[list]. Required. The variants that the control is compared with. Side by side, each sampled message compares the control with one of them, chosen at random.",
+          "items": {
+            "$ref": "#/$defs/SAMLLMClientSpecConfigExperimentVariant"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "mode",
+        "variants"
+      ],
+      "title": "SAMLLMClientSpecConfigExperiment",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigExperimentPrompt": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.variants.prompt.\n\nThe settings of ``spec.config.prompt`` that a variant changes. Every setting that it leaves out is the control's.\n\nExample::\n\n    prompt:\n      defaultModel: gpt-6-sol\n      defaultTemperature: 0.3",
+      "properties": {
+        "defaultMaxTokens": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultMaxTokens[int]. Optional. The most tokens of the variant's answers. Example: 1024.",
+          "title": "Defaultmaxtokens"
+        },
+        "defaultModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultModel[str]. Optional. The variant's model. Example: gpt-6-sol.",
+          "title": "Defaultmodel"
+        },
+        "defaultSystemRole": {
+          "anyOf": [
+            {
+              "maxLength": 32768,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultSystemRole[str]. Optional. The variant's system prompt, in place of the control's whole system prompt.",
+          "title": "Defaultsystemrole"
+        },
+        "defaultTemperature": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultTemperature[float]. Optional. The variant's temperature. Example: 0.3.",
+          "title": "Defaulttemperature"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.variants.prompt.provider[str]. Optional. The variant's LLM provider. Example: openai.",
+          "title": "Provider"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigExperimentPrompt",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigExperimentSideBySide": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.sideBySide.\n\nExample::\n\n    sideBySide:\n      percent: 10",
+      "properties": {
+        "percent": {
+          "default": 10,
+          "description": "LLMClient.spec.config.experiment.sideBySide.percent[int]. Optional. The share of a person's messages, in percent, that get two answers to choose from. Each of them costs about twice as much as a message with one answer. 10 by default. Example: 10.",
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Percent",
+          "type": "integer"
+        }
+      },
+      "title": "SAMLLMClientSpecConfigExperimentSideBySide",
+      "type": "object"
+    },
+    "SAMLLMClientSpecConfigExperimentVariant": {
+      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.variants.\n\nExample::\n\n    - name: b\n      weight: 50\n      prompt:\n        defaultModel: gpt-6-sol",
+      "properties": {
+        "name": {
+          "description": "LLMClient.spec.config.experiment.variants.name[str]. Required. The variant's name, which the report shows. Any name but 'a', the control's. Example: b.",
+          "maxLength": 50,
+          "title": "Name",
+          "type": "string"
+        },
+        "prompt": {
+          "$ref": "#/$defs/SAMLLMClientSpecConfigExperimentPrompt",
+          "description": "LLMClient.spec.config.experiment.variants.prompt[object]. Required. The settings of spec.config.prompt that the variant changes: provider, defaultModel, defaultSystemRole, defaultTemperature and defaultMaxTokens."
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "maximum": 99,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLMClient.spec.config.experiment.variants.weight[int]. Required in a split experiment, and not used side by side. The share of new chat sessions, in percent, that the variant answers. The control answers the rest. Example: 50.",
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "name",
+        "prompt"
+      ],
+      "title": "SAMLLMClientSpecConfigExperimentVariant",
       "type": "object"
     },
     "SAMLLMClientSpecConfigFeedback": {

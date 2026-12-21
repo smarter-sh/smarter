@@ -1,5 +1,5 @@
 """
-Test the feedback api: a person's like or dislike of one of the LLM's messages.
+Test the feedback api: a person's like or dislike of one of the LLM's messages, or their pick of a side-by-side pair.
 
 See :mod:`smarter.apps.prompt.views.detailviews.prompt_feedback_view`.
 """
@@ -17,11 +17,20 @@ from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.llmclient.api.v1.urls import LLMClientApiV1ReverseViews
 from smarter.apps.llmclient.end_users import EndUser
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.prompt.content_choices import VARIANT_KEY
 from smarter.apps.prompt.contract.models import (
     PromptChatApiErrorResponse,
     PromptChatApiFeedbackResponse,
+    PromptChatApiSmarterContentChoice,
 )
-from smarter.apps.prompt.models import Feedback, Prompt, PromptHistory
+from smarter.apps.prompt.experiments import SIDE_BY_SIDE_QUESTION
+from smarter.apps.prompt.models import (
+    ContentChoice,
+    ContentChoiceAnswer,
+    Feedback,
+    Prompt,
+    PromptHistory,
+)
 from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
 from smarter.apps.prompt.views.detailviews.prompt_feedback_view import has_message
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
@@ -39,15 +48,15 @@ from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.journal.http import SmarterJournaledJsonResponse
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, user_message
-from smarter.lib.typing import SmarterDictType
+from smarter.lib.typing import SmarterDictType, required
 
 CONFIG_VIEW = "smarter.apps.prompt.views.detailviews.prompt_config_view"
 LIKE = Feedback.Votes.LIKE.value
 DISLIKE = Feedback.Votes.DISLIKE.value
 
 
-class TestPromptFeedbackView(TestAccountMixin):
-    """Test the feedback api, as the deployed chat and the workbench call it."""
+class FeedbackViewTestBase(TestAccountMixin):
+    """A deployed LLMClient that takes feedback, with a chat session, and the helpers that call its feedback api."""
 
     def setUp(self):
         super().setUp()
@@ -124,6 +133,10 @@ class TestPromptFeedbackView(TestAccountMixin):
         error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
         self.assertIn(text, error.description)
         self.assertFalse(Feedback.objects.filter(prompt__llmclient=self.llmclient).exists())
+
+
+class TestPromptFeedbackView(FeedbackViewTestBase):
+    """Test the feedback api, as the deployed chat and the workbench call it."""
 
     def test_like_dislike_and_withdraw(self):
         """A message has one vote, which the person can change, and withdraw."""
@@ -249,3 +262,80 @@ class TestPromptFeedbackView(TestAccountMixin):
     def test_str(self):
         feedback = Feedback(prompt=self.prompt, message_id="m", vote=LIKE)
         self.assertEqual(str(feedback), f"{self.prompt.pk} - m - like")
+
+
+class TestPromptFeedbackViewPicks(FeedbackViewTestBase):
+    """Test the person's pick of one of a side-by-side pair's answers, which the feedback api saves too."""
+
+    def setUp(self):
+        super().setUp()
+        self.pair = ContentChoice.objects.create(
+            prompt=self.prompt,
+            message_id=self.message_id,
+            kind=ContentChoice.Kinds.PAIR,
+            question=SIDE_BY_SIDE_QUESTION,
+            options=[
+                {"title": "Answer 1", "content": "hi", VARIANT_KEY: "a"},
+                {"title": "Answer 2", "content": "hello there", VARIANT_KEY: "b"},
+            ],
+            min_picks=0,
+            max_picks=2,
+            experiment="greetings",
+        )
+
+    def pick(self, picks: list[int], message_id: Optional[str] = None) -> HttpResponse:
+        """Pick these answers of the pair that a message shows, the session's answer by default."""
+        answer = {OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY: message_id or self.message_id, "picks": picks}
+        data = {"session_key": self.prompt.session_key, _InternalKeys.SMARTER_CONTENT_CHOICE_ANSWER_KEY: answer}
+        return self.post(data)
+
+    def test_a_pick_is_saved_once(self):
+        response = self.pick([2])
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = PromptChatApiFeedbackResponse.model_validate(json.loads(response.content)).data
+        assert isinstance(data, PromptChatApiSmarterContentChoice)
+        choice = data.smarter_content_choice
+        self.assertTrue(choice.side_by_side)
+        self.assertEqual((choice.status, required(choice.answer, "answer").picks), ("answered", [2]))
+        self.assertNotIn(VARIANT_KEY, json.dumps(choice.model_dump(mode="json")))
+        self.assertEqual(ContentChoiceAnswer.objects.get(content_choice=self.pair).picks, [2])
+        again = self.pick([1])
+        self.assertEqual(again.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertIn("already picked", json.loads(again.content)["error"]["description"])
+
+    def test_a_pick_must_fit_the_pair(self):
+        response = self.pick([3])
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertFalse(ContentChoiceAnswer.objects.filter(content_choice=self.pair).exists())
+
+    def test_a_message_without_a_pair(self):
+        response = self.pick([1], message_id="no-such-message")
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+
+    def test_an_invalid_pick(self):
+        data = {
+            "session_key": self.prompt.session_key,
+            _InternalKeys.SMARTER_CONTENT_CHOICE_ANSWER_KEY: {
+                OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY: self.message_id
+            },
+        }
+        self.assertError(self.post(data), HTTPStatus.BAD_REQUEST, "Check: smarter_content_choice_answer.picks.")
+        self.assertFalse(ContentChoiceAnswer.objects.filter(content_choice=self.pair).exists())
+
+    def test_a_reloaded_page_shows_the_pair(self):
+        """The pair waits for its pick until the person picks, and then shows the pick, without the variants."""
+        body = {"session_key": self.prompt.session_key}
+
+        def restored() -> SmarterDictType:
+            data = json.loads(self.post(body, path="/config/", view=PromptConfigView).content)["data"]
+            choices = data["history"]["content_choices"]
+            self.assertEqual(len(choices), 1)
+            choice: SmarterDictType = choices[0]["smarter_content_choice"]
+            return choice
+
+        waiting = restored()
+        self.assertEqual((waiting["status"], waiting["side_by_side"]), ("waiting", True))
+        self.assertNotIn(VARIANT_KEY, json.dumps(waiting))
+        self.pick([])
+        answered = restored()
+        self.assertEqual((answered["status"], answered["answer"]["picks"]), ("answered", []))

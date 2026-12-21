@@ -115,6 +115,17 @@ class TestContractBuilders(SmarterTestBase):
         self.assertNotIn("secret system prompt", json.dumps(data))
         PromptChatApiPromptResponse.model_validate({"data": data, "api": "smarter.sh/v1", "metadata": {}})
 
+    def test_prompt_result_v2_names_the_variant_that_answered(self):
+        response = dict(self.responses["success"])
+        body = json.loads(json.dumps(response["body"]))
+        body["smarter"]["smarter_experiment"] = {"experiment": "models", "variant": "b"}
+        response["body"] = json.dumps(body)
+        data, _, _ = prompt_result_v2(response)
+        expected = {"experiment": "models", "variant": "b", "model": None, "temperature": None}
+        self.assertEqual(data["smarter_experiment"], expected)
+        success, _, _ = prompt_result_v2(self.lambda_response("success"))
+        self.assertIsNone(success["smarter_experiment"])
+
     def test_prompt_result_v2_of_a_failed_prompt(self):
         data, error, status = prompt_result_v2(self.lambda_response("failure"))
         self.assertEqual(status, HTTPStatus.UNAUTHORIZED)

@@ -10,6 +10,9 @@ from smarter.apps.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
 from smarter.apps.llmclient.manifest.models.llmclient.const import MANIFEST_KIND
+from smarter.apps.llmclient.manifest.models.llmclient.experiment import (
+    SAMLLMClientSpecConfigExperiment,
+)
 from smarter.apps.llmclient.manifest.models.llmclient.feedback import (
     SAMLLMClientSpecConfigFeedback,
 )
@@ -215,7 +218,8 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
 
     ``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,
     ``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say
-    whether they like its answers.
+    whether they like its answers, ``interview`` the survey or quiz that starts each chat, and ``experiment`` an A/B
+    test of its prompt settings.
 
     Manifests written before the split have their settings directly in ``spec.config``. Apply
     rejects them, with an error that says where each setting belongs now. See
@@ -259,6 +263,14 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
         description=(
             f"{class_identifier}.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat "
             "holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over."
+        ),
+    )
+    experiment: Optional[SAMLLMClientSpecConfigExperiment] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.experiment[object]. Optional. An A/B test of the LLMClient: its prompt settings, the "
+            "control, against variants that change some of them, side by side or split between chat sessions. "
+            "Smarter reports which people liked better, and never applies the winner itself."
         ),
     )
 
@@ -334,10 +346,11 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
         if not is_client_manifest():
             return self
         prompt = self.config.prompt
+        has_tools = bool(self.plugins) or bool(self.mcpClients) or bool(self.extensions) or bool(self.vectorsearches)
+        self.check_experiment_settings(has_tools)
         provider = prompt.provider or OPENAI_PROVIDER
         if provider != OPENAI_PROVIDER:
             return self
-        has_tools = bool(self.plugins) or bool(self.mcpClients) or bool(self.extensions) or bool(self.vectorsearches)
         errors = llmclient_settings_errors(
             model=prompt.defaultModel,
             temperature=prompt.defaultTemperature,
@@ -348,3 +361,40 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
             listed = " ".join(errors)
             raise ValueError(f"spec.config.prompt doesn't suit its model. {listed}")
         return self
+
+    def check_experiment_settings(self, has_tools: bool) -> None:
+        """
+        Check each variant of ``spec.config.experiment`` against its model, as the control's settings are.
+
+        A variant's settings are the control's, with the variant's changes. A variant that changes the provider, and
+        not the model, uses its provider's default model. A variant of a provider other than openai is not checked,
+        as the control isn't.
+
+        :param has_tools: Whether the LLMClient has tools, which every variant has too.
+        :raises ValueError: With the first variant's errors, if one has any.
+        """
+        experiment = self.config.experiment
+        if experiment is None:
+            return
+        prompt = self.config.prompt
+        for variant in experiment.variants:
+            changes = variant.prompt
+            control_provider = prompt.provider or OPENAI_PROVIDER
+            provider = changes.provider or control_provider
+            if provider != OPENAI_PROVIDER:
+                continue
+            model = changes.defaultModel
+            if model is None and provider == control_provider:
+                model = prompt.defaultModel
+            temperature = prompt.defaultTemperature
+            if changes.defaultTemperature is not None:
+                temperature = changes.defaultTemperature
+            errors = llmclient_settings_errors(
+                model=model,
+                temperature=temperature,
+                reasoning_effort=prompt.defaultReasoningEffort,
+                has_tools=has_tools,
+            )
+            if errors:
+                listed = " ".join(errors)
+                raise ValueError(f"spec.config.experiment variant '{variant.name}' doesn't suit its model. {listed}")

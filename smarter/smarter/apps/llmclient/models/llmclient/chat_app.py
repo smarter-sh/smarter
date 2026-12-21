@@ -1,9 +1,16 @@
 """The look and behavior of an LLMClient's chat: what Smarter Chat displays, and which web pages may embed it."""
 
+from typing import TYPE_CHECKING, Optional
+
 from django.db import models
 
 from smarter.apps.account.models import MetaDataWithOwnershipModel
 from smarter.lib import json
+
+if TYPE_CHECKING:
+    from smarter.apps.llmclient.manifest.models.llmclient.experiment import (
+        SAMLLMClientSpecConfigExperiment,
+    )
 
 
 class LLMClientChatApp(MetaDataWithOwnershipModel):
@@ -81,6 +88,27 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
     interview = models.ForeignKey(
         "interview.Interview", on_delete=models.PROTECT, null=True, blank=True, related_name="llmclients"
     )
+
+    #: The LLMClient's A/B test, the manifest's ``spec.config.experiment`` as JSON, or null when it has none. Read it
+    #: with :meth:`experiment_settings`. See :mod:`smarter.apps.llmclient.manifest.models.llmclient.experiment`.
+    experiment = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
+
+    def experiment_settings(self) -> Optional["SAMLLMClientSpecConfigExperiment"]:
+        """
+        Return the LLMClient's A/B test, as the manifest's model.
+
+        :returns: The experiment, or None when the LLMClient has none.
+        """
+        # imported here, so that loading the models doesn't load the manifest's package.
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.llmclient.manifest.models.llmclient.experiment import (
+            SAMLLMClientSpecConfigExperiment,
+        )
+
+        if not self.experiment:
+            return None
+        settings = SAMLLMClientSpecConfigExperiment.model_validate(self.experiment)
+        return settings
 
 
 __all__ = ["LLMClientChatApp"]

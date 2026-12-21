@@ -94,7 +94,10 @@ class MessageThread(ProviderState):
 
         welcome_message = llmclient_welcome_message(llmclient)
         example_prompts = llmclient_example_prompts(llmclient)
-        thread = introduction_messages(llmclient)
+        # the system role of the variant of the LLMClient's A/B test that answers the session, if it has one.
+        settings = getattr(self, "session_settings", None)
+        system_role = settings.system_role if settings is not None else None
+        thread = introduction_messages(llmclient, system_role)
         thread.append(user_message(input_text))
         self.log_dropped_client_messages(
             client_message_thread=client_message_thread,

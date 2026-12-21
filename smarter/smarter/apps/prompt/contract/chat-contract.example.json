@@ -104,6 +104,7 @@
               ],
               "question": "question",
               "scale": 0,
+              "side_by_side": false,
               "smarter_message_id": "smarter_message_id",
               "status": "waiting"
             }
@@ -603,6 +604,7 @@
               ],
               "question": "question",
               "scale": 0,
+              "side_by_side": false,
               "smarter_message_id": "smarter_message_id",
               "status": "waiting"
             }
@@ -821,6 +823,16 @@
       }
     ]
   },
+  "PromptChatApiPickRequest": {
+    "session_key": "session_key",
+    "smarter_content_choice_answer": {
+      "other": "",
+      "picks": [
+        0
+      ],
+      "smarter_message_id": "smarter_message_id"
+    }
+  },
   "PromptChatApiProgressEvent": {
     "message": "message",
     "type": "llm_request"
@@ -929,8 +941,15 @@
           ],
           "question": "question",
           "scale": 0,
+          "side_by_side": false,
           "smarter_message_id": "smarter_message_id",
           "status": "waiting"
+        },
+        "smarter_experiment": {
+          "experiment": "experiment",
+          "model": "model",
+          "temperature": 0.0,
+          "variant": "variant"
         },
         "smarter_interview": {
           "answered": 0,
@@ -1097,8 +1116,15 @@
         ],
         "question": "question",
         "scale": 0,
+        "side_by_side": false,
         "smarter_message_id": "smarter_message_id",
         "status": "waiting"
+      },
+      "smarter_experiment": {
+        "experiment": "experiment",
+        "model": "model",
+        "temperature": 0.0,
+        "variant": "variant"
       },
       "smarter_interview": {
         "answered": 0,

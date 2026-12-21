@@ -407,6 +407,10 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     interview: Optional[int] = Field(
         None, description="LLMClient.interview: the id of the Interview that the chat holds with each person."
     )
+    experiment: Optional[dict[str, JsonValue]] = Field(
+        None,
+        description="LLMClient.experiment: its A/B test, the manifest's spec.config.experiment, or null for none.",
+    )
     dns_verification_status: Optional[LLMClientApiDnsVerificationStatus] = Field(
         None, description="LLMClient.dns_verification_status."
     )
@@ -553,6 +557,7 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
             feedback_buttons=llmclient.feedback_buttons,
             feedback_swipe=llmclient.feedback_swipe,
             interview=llmclient.interview_id,  # type: ignore[attr-defined]
+            experiment=llmclient.experiment,
             dns_verification_status=llmclient.dns_verification_status,  # type: ignore[arg-type]
             tls_certificate_issuance_status=llmclient.tls_certificate_issuance_status,  # type: ignore[arg-type]
             subdomain=llmclient.subdomain_id,  # type: ignore[attr-defined]

@@ -61,7 +61,9 @@ def llmclient_example_prompts(llmclient: Optional["LLMClient"]) -> list[str]:
     return [prompt for prompt in example_prompts if isinstance(prompt, str)]
 
 
-def introduction_messages(llmclient: Optional["LLMClient"]) -> list[SmarterThreadMessage]:
+def introduction_messages(
+    llmclient: Optional["LLMClient"], system_role: Optional[str] = None
+) -> list[SmarterThreadMessage]:
     """
     Return the messages that start a new session's thread, before its first user message.
 
@@ -71,12 +73,17 @@ def introduction_messages(llmclient: Optional["LLMClient"]) -> list[SmarterThrea
 
     :param llmclient: The LLMClient, or None.
     :type llmclient: Optional[LLMClient]
+    :param system_role: The system role that answers the session, in place of the LLMClient's, e.g. that of the
+        variant of its A/B test that answers it, or None for the LLMClient's.
+    :type system_role: Optional[str]
     :returns: The messages.
     :rtype: list[SmarterThreadMessage]
     """
-    # default_system_role_enhanced already starts with the date/time string.
     default_system_role = get_date_time_string()
-    if llmclient and llmclient.default_system_role:
+    if system_role:
+        default_system_role = f"{default_system_role}{system_role}"
+    elif llmclient and llmclient.default_system_role:
+        # default_system_role_enhanced already starts with the date/time string.
         default_system_role = llmclient.default_system_role_enhanced
     thread: list[SmarterThreadMessage] = [system_message(default_system_role)]
     welcome_message = llmclient_welcome_message(llmclient)

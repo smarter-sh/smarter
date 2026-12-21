@@ -39,6 +39,13 @@ OFFER_PAIR: Final = "offer_pair"
 ASK_MULTIPLE_CHOICE: Final = "ask_multiple_choice"
 """The tool with which the LLM asks a question that has options to pick from."""
 
+VARIANT_KEY: Final = "variant"
+"""
+The key of the variant of an A/B test that wrote one of a side-by-side pair's answers, in its ContentChoice's options.
+
+The chat never sees it: see :func:`public_option`.
+"""
+
 CONTENT_CHOICE_FUNCTIONS: Final = frozenset({OFFER_PAIR, ASK_MULTIPLE_CHOICE})
 """The names of the tools that ask the person a question."""
 
@@ -266,6 +273,20 @@ def content_choice_of(function_name: str, arguments: object, message_id: str) ->
     return choice
 
 
+def public_option(option: SmarterDictType) -> SmarterDictType:
+    """
+    Return one of a question's options without the variant that wrote it, which the chat never sees.
+
+    :param option: The option, as its ContentChoice has it.
+    :returns: The option, without its variant.
+    """
+    public = {}
+    for key, value in option.items():
+        if key != VARIANT_KEY:
+            public[key] = value
+    return public
+
+
 def content_choice_from_model(row: ContentChoice, waiting: bool) -> PromptChatApiContentChoice:
     """
     Return the contract's model of a saved question, with its answer, if it has one.
@@ -292,13 +313,14 @@ def content_choice_from_model(row: ContentChoice, waiting: bool) -> PromptChatAp
         smarter_message_id=row.message_id,
         kind=row.kind,  # type: ignore[arg-type]
         question=row.question,
-        options=[PromptChatApiContentChoiceOption.model_validate(option) for option in row.options],
+        options=[PromptChatApiContentChoiceOption.model_validate(public_option(option)) for option in row.options],
         min_picks=row.min_picks,
         max_picks=row.max_picks,
         allow_other=row.allow_other,
         scale=scale,
         status=status,  # type: ignore[arg-type]
         answer=answer,
+        side_by_side=bool(row.experiment),
     )
     return choice
 
@@ -369,6 +391,7 @@ __all__ = [
     "OFFER_PAIR",
     "ONE_QUESTION_TEXT",
     "SKIPPED_TEXT",
+    "VARIANT_KEY",
     "answer_text",
     "check_answer",
     "content_choice_from_model",
@@ -377,4 +400,5 @@ __all__ = [
     "content_choices_shown",
     "multiple_choice_tool",
     "pair_tool",
+    "public_option",
 ]

@@ -590,6 +590,11 @@ class PromptChatApiContentChoice(PromptChatApiModel):
     answer: Optional[PromptChatApiContentChoiceAnswer] = Field(
         default=None, description="The person's answer, if its status is answered."
     )
+    side_by_side: bool = Field(
+        default=False,
+        description="Whether it is a pair of answers to the person's message, one of which an A/B test's variant "
+        "wrote. The chat shows it in place of the message, and the person answers it with the feedback api.",
+    )
 
 
 class PromptChatApiInterviewProgress(PromptChatApiModel):
@@ -611,6 +616,21 @@ class PromptChatApiInterviewProgress(PromptChatApiModel):
     score: Optional[float] = Field(default=None, description="The points that a finished quiz's answers earned.")
     max_score: Optional[float] = Field(default=None, description="The points of the steps that a quiz asked.")
     passed: Optional[bool] = Field(default=None, description="Whether a finished quiz was passed.")
+
+
+class PromptChatApiExperimentVariant(PromptChatApiModel):
+    """
+    The variant of the LLMClient's A/B test that answered: the value of a ``smarter_experiment`` key.
+
+    In a split test, it is the variant that answers the session. In a side-by-side test, it is the variant that wrote
+    the second answer of the pair that the response shows, if it shows one. The chat doesn't show it. It is in the
+    response so that the journal records which settings wrote each answer.
+    """
+
+    experiment: str = Field(..., description="The name of the A/B test, the manifest's spec.config.experiment.name.")
+    variant: str = Field(..., description="'a', the LLMClient's own settings, or the name of one of the variants.")
+    model: Optional[str] = Field(default=None, description="The model that wrote the variant's answer.")
+    temperature: Optional[float] = Field(default=None, description="The temperature of the variant's request.")
 
 
 class PromptChatApiSmarterContentChoice(PromptChatApiModel):
@@ -1149,6 +1169,10 @@ class PromptChatApiPromptResult(PromptChatApiModel):
         default=None,
         description="How far the person is through the LLMClient's Interview, if it has one and the chat started it.",
     )
+    smarter_experiment: Optional[PromptChatApiExperimentVariant] = Field(
+        default=None,
+        description="The variant of the LLMClient's split A/B test that answered, if the session is part of one.",
+    )
 
 
 class PromptChatApiPromptResponse(PromptChatApiEnvelope):
@@ -1225,10 +1249,25 @@ class PromptChatApiFeedbackRequest(PromptChatApiSmarterFeedback):
     )
 
 
-class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
-    """The feedback api's response: the vote, as it was saved."""
+class PromptChatApiPickRequest(PromptChatApiModel):
+    """
+    The feedback api's request body for a side-by-side pair: the person's pick of one of its two answers, both, or.
 
-    data: PromptChatApiSmarterFeedback
+    neither, which is final.
+    """
+
+    smarter_content_choice_answer: PromptChatApiContentChoiceAnswer = Field(
+        ..., description="The pick, whose smarter_message_id is that of the message that shows the pair."
+    )
+    session_key: Optional[str] = Field(
+        default=None, description="The chat session's key, unless the session_key query parameter has it."
+    )
+
+
+class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
+    """The feedback api's response: the vote, as it was saved, or the side-by-side pair, with the person's pick."""
+
+    data: Union[PromptChatApiSmarterFeedback, PromptChatApiSmarterContentChoice]
 
 
 # ------------------------------------------------------------------------------
@@ -1307,6 +1346,7 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiProgressResult,
     PromptChatApiProviderRequestResponse,
     PromptChatApiFeedbackRequest,
+    PromptChatApiPickRequest,
     PromptChatApiFeedbackResponse,
 )
 """The models whose JSON Schema is exported.
@@ -1329,6 +1369,7 @@ __all__ = [
     "PromptChatApiContentChoiceAnswer",
     "PromptChatApiContentChoiceOption",
     "PromptChatApiSmarterContentChoice",
+    "PromptChatApiExperimentVariant",
     "PromptChatApiInterviewProgress",
     "PromptChatApiInterviewStatus",
     "PromptChatApiErrorBody",
@@ -1336,6 +1377,7 @@ __all__ = [
     "PromptChatApiFeedback",
     "PromptChatApiFeedbackRequest",
     "PromptChatApiFeedbackResponse",
+    "PromptChatApiPickRequest",
     "PromptChatApiFeedbackSettings",
     "PromptChatApiSmarterFeedback",
     "PromptChatApiHistory",

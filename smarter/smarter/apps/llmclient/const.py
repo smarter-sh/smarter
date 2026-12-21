@@ -26,6 +26,13 @@ them, for the Smarter admin in ``manage.py initialize_platform``, and for each a
 ``manage.py initialize_account``. ``manage.py verify_stackademy`` prompts its LLMClients.
 """
 
+EXPERIMENT_NAME_MAX_LENGTH = 50
+"""
+The longest name of an A/B test, ``spec.config.experiment.name``, or of one of its variants: the length of the.
+
+columns that record them, in the prompt app's ``ExperimentAssignment`` and ``ContentChoice``.
+"""
+
 LLMCLIENT_LISTVIEW_CACHE_KIND = "LLMClient"
 """The LLMClient list's name in the list view cache.
 

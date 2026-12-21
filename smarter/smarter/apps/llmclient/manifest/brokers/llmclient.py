@@ -443,6 +443,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             **self.authentication_to_django_orm(),
             **self.feedback_to_django_orm(),
             "interview": self.resolve_interview(self.manifest.spec.config.interview),
+            "experiment": self.experiment_to_django_orm(),
         }
         logger.debug(
             "converted manifest to Django ORM dict: %s",
@@ -555,6 +556,21 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             return None
         return SAMLLMClientSpecConfigFeedback(buttons=llmclient.feedback_buttons, swipe=llmclient.feedback_swipe)
 
+    def experiment_to_django_orm(self) -> Optional[SmarterDictType]:
+        """
+        Return the LLMClient's ``experiment`` field for the manifest's ``spec.config.experiment``.
+
+        A manifest without it ends the LLMClient's experiment. The results of past experiments stay in the chat
+        sessions' assignments and choices, which name the experiment.
+
+        :returns: The experiment as JSON, without the settings that it leaves out, or None.
+        """
+        experiment = self.manifest.spec.config.experiment if self.manifest else None
+        if experiment is None:
+            return None
+        experiment_json = experiment.model_dump(mode="json", exclude_none=True)
+        return experiment_json
+
     # the return value is a Pydantic model_dump(), whose keys are already camelCase. It is
     # not passed through @camel_case(), which would also convert the names in lists, e.g.
     # spec.plugins and spec.mcpClients.
@@ -655,6 +671,7 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
             authentication=self.authentication_to_manifest(self.llmclient),
             feedback=self.feedback_to_manifest(self.llmclient),
             interview=self.llmclient.interview.name if self.llmclient.interview else None,
+            experiment=self.llmclient.experiment_settings(),
         )
         spec = SAMLLMClientSpec(
             sharing=self.llmclient.sharing,  # type: ignore[arg-type]

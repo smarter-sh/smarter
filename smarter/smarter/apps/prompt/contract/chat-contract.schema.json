@@ -646,6 +646,12 @@
           "description": "The highest number of a rating. Null for anything else.",
           "title": "Scale"
         },
+        "side_by_side": {
+          "default": false,
+          "description": "Whether it is a pair of answers to the person's message, one of which an A/B test's variant wrote. The chat shows it in place of the message, and the person answers it with the feedback api.",
+          "title": "Side By Side",
+          "type": "boolean"
+        },
         "smarter_message_id": {
           "description": "The id of the LLM's message that asked it, which the message has under the same key.",
           "title": "Smarter Message Id",
@@ -839,6 +845,54 @@
       "title": "PromptChatApiErrorResponse",
       "type": "object"
     },
+    "PromptChatApiExperimentVariant": {
+      "additionalProperties": true,
+      "description": "The variant of the LLMClient's A/B test that answered: the value of a ``smarter_experiment`` key.\n\nIn a split test, it is the variant that answers the session. In a side-by-side test, it is the variant that wrote\nthe second answer of the pair that the response shows, if it shows one. The chat doesn't show it. It is in the\nresponse so that the journal records which settings wrote each answer.",
+      "properties": {
+        "experiment": {
+          "description": "The name of the A/B test, the manifest's spec.config.experiment.name.",
+          "title": "Experiment",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model that wrote the variant's answer.",
+          "title": "Model"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The temperature of the variant's request.",
+          "title": "Temperature"
+        },
+        "variant": {
+          "description": "'a', the LLMClient's own settings, or the name of one of the variants.",
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment",
+        "variant"
+      ],
+      "title": "PromptChatApiExperimentVariant",
+      "type": "object"
+    },
     "PromptChatApiExtensionList": {
       "additionalProperties": true,
       "description": "The LLMClient's extensions.\n\nThe list itself is returned only in the complete configuration, with ``?verbose=true``.",
@@ -965,7 +1019,7 @@
     },
     "PromptChatApiFeedbackResponse": {
       "additionalProperties": true,
-      "description": "The feedback api's response: the vote, as it was saved.",
+      "description": "The feedback api's response: the vote, as it was saved, or the side-by-side pair, with the person's pick.",
       "properties": {
         "api": {
           "description": "The api version, e.g. \"smarter.sh/v1\".",
@@ -973,7 +1027,15 @@
           "type": "string"
         },
         "data": {
-          "$ref": "#/$defs/PromptChatApiSmarterFeedback"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiSmarterFeedback"
+            },
+            {
+              "$ref": "#/$defs/PromptChatApiSmarterContentChoice"
+            }
+          ],
+          "title": "Data"
         },
         "metadata": {
           "$ref": "#/$defs/PromptChatApiJournalMetadata",
@@ -2460,6 +2522,34 @@
       "title": "PromptChatApiMetaData",
       "type": "object"
     },
+    "PromptChatApiPickRequest": {
+      "additionalProperties": true,
+      "description": "The feedback api's request body for a side-by-side pair: the person's pick of one of its two answers, both, or.\n\nneither, which is final.",
+      "properties": {
+        "session_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The chat session's key, unless the session_key query parameter has it.",
+          "title": "Session Key"
+        },
+        "smarter_content_choice_answer": {
+          "$ref": "#/$defs/PromptChatApiContentChoiceAnswer",
+          "description": "The pick, whose smarter_message_id is that of the message that shows the pair."
+        }
+      },
+      "required": [
+        "smarter_content_choice_answer"
+      ],
+      "title": "PromptChatApiPickRequest",
+      "type": "object"
+    },
     "PromptChatApiPluginList": {
       "additionalProperties": true,
       "description": "The LLMClient's plugins.\n\nThe list itself is returned only in the complete configuration, with ``?verbose=true``.",
@@ -3019,6 +3109,18 @@
           ],
           "default": null,
           "description": "The question that the LLM asks instead of a reply, if the client lists content-choices in its X-Smarter-Capabilities header, and the LLMClient's manifest turns such questions on, or the step of the LLMClient's Interview that waits. The session's next prompt answers it."
+        },
+        "smarter_experiment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiExperimentVariant"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The variant of the LLMClient's split A/B test that answered, if the session is part of one."
         },
         "smarter_interview": {
           "anyOf": [

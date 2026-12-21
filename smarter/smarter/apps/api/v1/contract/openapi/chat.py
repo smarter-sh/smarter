@@ -29,6 +29,7 @@ from smarter.apps.prompt.contract.models import (
     PromptChatApiErrorResponse,
     PromptChatApiFeedbackRequest,
     PromptChatApiFeedbackResponse,
+    PromptChatApiPickRequest,
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
     PromptChatApiPromptRequest,
@@ -194,19 +195,29 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
     )
     feedback = OpenApiOperation(
         operationId=family.operation_id("feedback"),
-        summary="Like or dislike one of the LLM's messages",
+        summary="Like or dislike one of the LLM's messages, or pick one of a side-by-side pair's answers",
         description="Save a person's vote on one of the LLM's messages, change it, or, with a null vote, withdraw it. "
         "The message is one of the chat session's, whose smarter_message_id the prompt's response and the "
-        f"configuration return. The {family.resource}'s manifest turns feedback on, in spec.config.feedback. "
-        "Otherwise the response is a 403. Nothing is sent to the LLM.",
+        f"configuration return. A request with a smarter_content_choice_answer instead saves the person's pick of "
+        f"one of the two answers of a side-by-side A/B test's pair, both, or neither, once, and returns the pair. "
+        f"The {family.resource}'s manifest turns feedback on, in spec.config.feedback. Otherwise the response is a "
+        "403. Nothing is sent to the LLM.",
         tags=[TAG_CHAT],
         parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
         requestBody=OpenApiRequestBody(
             required=True,
-            content={"application/json": OpenApiMediaType(schema_=ref(PromptChatApiFeedbackRequest.__name__))},
+            content={
+                "application/json": OpenApiMediaType(
+                    schema_={
+                        "oneOf": [ref(PromptChatApiFeedbackRequest.__name__), ref(PromptChatApiPickRequest.__name__)]
+                    }
+                )
+            },
         ),
         responses={
-            "200": json_response("The vote, as it was saved.", PromptChatApiFeedbackResponse.__name__),
+            "200": json_response(
+                "The vote, as it was saved, or the pair, with the pick.", PromptChatApiFeedbackResponse.__name__
+            ),
             "default": json_response(
                 "An error, e.g. 404 for a chat session or a message that does not exist, or is somebody else's.",
                 PromptChatApiErrorResponse.__name__,

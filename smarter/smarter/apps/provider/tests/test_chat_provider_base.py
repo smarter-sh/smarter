@@ -233,6 +233,13 @@ class TestGetMessageThread(SmarterTestBase):
             messages = module.introduction_messages(None)
         self.assertEqual(content_of(messages[0]), date_time)
 
+    def test_introduction_with_a_variants_system_role(self):
+        """The system role of the session's A/B test variant replaces the LLMClient's."""
+        date_time = "The current date/time is Friday, 2026-11-27T23:09:41+0000\n"
+        with patch.object(introduction, "get_date_time_string", return_value=date_time):
+            messages = module.introduction_messages(self.llmclient, "Be brief.")
+        self.assertEqual(content_of(messages[0]), f"{date_time}Be brief.")
+
     def test_introduction_ignores_values_that_are_not_text(self):
         """A welcome message or example prompts of the wrong type are left out."""
         self.llmclient.app_welcome_message = 42

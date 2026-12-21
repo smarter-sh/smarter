@@ -13,6 +13,7 @@ from openai.types.chat.chat_completion_message import ChatCompletionMessage
 from smarter.apps.account.models import (
     ChargeTypes,
 )
+from smarter.apps.prompt.contract.models import PromptChatApiExperimentVariant
 from smarter.apps.prompt.signals import (
     chat_request,
     chat_response,
@@ -486,6 +487,32 @@ class RequestResponseMixin(ToolkitsMixin):
             messages=self.messages,
         )
 
+    def experiment_variant(self, response: SmarterDictType) -> Optional[PromptChatApiExperimentVariant]:
+        """
+        Return the variant of the LLMClient's A/B test that answered, for the journal.
+
+        :param response: The prompt's final response, as a dict.
+        :returns: The variant that answers the session in a split test, or that wrote the second answer of a
+            side-by-side pair, with its model and temperature, or None for a prompt that no variant answered.
+        """
+        side_by_side: Optional[PromptChatApiExperimentVariant] = getattr(self, "side_by_side", None)
+        if side_by_side is not None:
+            return side_by_side
+        settings = getattr(self, "session_settings", None)
+        variant = settings.variant if settings is not None else None
+        if variant is None:
+            return None
+        model = response.get(_InternalKeys.MODEL_KEY)
+        if not isinstance(model, str):
+            model = None
+        experiment_variant = PromptChatApiExperimentVariant(
+            experiment=variant.experiment,
+            variant=variant.variant,
+            model=model,
+            temperature=self.temperature,
+        )
+        return experiment_variant
+
     def handle_completion(self) -> SmarterDictType:
         """
         Handle prompt completion response.
@@ -526,6 +553,11 @@ class RequestResponseMixin(ToolkitsMixin):
         if interview_progress is not None:
             # how far the person is through the LLMClient's Interview.
             smarter_message[_InternalKeys.SMARTER_INTERVIEW_KEY] = interview_progress.model_dump(mode="json")
+        experiment_variant = self.experiment_variant(response)
+        if experiment_variant is not None:
+            # which variant of the LLMClient's A/B test answered, so that the journal records which settings wrote
+            # each answer.
+            smarter_message[_InternalKeys.SMARTER_EXPERIMENT_KEY] = experiment_variant.model_dump(mode="json")
         response[_InternalKeys.SMARTER_RESPONSE_KEY] = smarter_message
         return response
 

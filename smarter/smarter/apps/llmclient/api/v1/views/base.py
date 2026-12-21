@@ -626,6 +626,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         """
 
         # pylint: disable=C0415
+        from smarter.apps.prompt.experiments import session_settings
         from smarter.apps.provider.services.text_completion.providers import (
             SmarterChatHarnessProtocol,
             smarter_compatible_client,
@@ -639,9 +640,6 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 self.session_key,
             )
             return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
-        handler: SmarterChatHarnessProtocol = smarter_compatible_client.get_smarter_harness(
-            request=request, provider_name=self.llmclient.provider
-        )
         if self.chat_helper is None:
             logger.error(
                 "PromptHelper not found. name=%s, llmclient_id=%s, session_key=%s",
@@ -655,6 +653,12 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             raise SmarterLLMClientException(
                 f"Prompt not found. This is a bug. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
             )
+        # the provider of the session's settings: the LLMClient's, or that of the variant of its A/B test that
+        # answers the session. See smarter.apps.prompt.experiments.
+        settings = session_settings(prompt)
+        handler: SmarterChatHarnessProtocol = smarter_compatible_client.get_smarter_harness(
+            request=request, provider_name=settings.provider
+        )
         # RequestMixin.data is more relaxed than the provider expects, so we validate here. A missing or
         # malformed body is the client's mistake: a 400, not an exception.
         prompt_data = self.data

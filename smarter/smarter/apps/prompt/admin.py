@@ -12,6 +12,7 @@ from smarter.apps.dashboard.admin import (
 from .models import (
     ContentChoice,
     ContentChoiceAnswer,
+    ExperimentAssignment,
     Feedback,
     Prompt,
     PromptHistory,
@@ -191,7 +192,7 @@ class ContentChoiceAdmin(SmarterCustomerModelAdmin):
         "updated_at",
     )
     list_display = [field.name for field in ContentChoice._meta.fields]
-    list_filter = ("kind",)
+    list_filter = ("kind", "experiment")
     date_hierarchy = "created_at"
     inlines = [ContentChoiceAnswerInline]
 
@@ -210,7 +211,37 @@ class ContentChoiceAdmin(SmarterCustomerModelAdmin):
         return qs.filter(prompt__in=prompts)
 
 
+class ExperimentAssignmentAdmin(SmarterCustomerModelAdmin):
+    """ExperimentAssignment model admin."""
+
+    model = ExperimentAssignment
+    search_fields = ("experiment", "variant", "prompt__llmclient__name")
+
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+    )
+    list_display = [field.name for field in ExperimentAssignment._meta.fields]
+    list_filter = ("experiment", "variant")
+    date_hierarchy = "created_at"
+
+    def get_queryset(self, request):
+        """
+        Return the assignments of the chat sessions that the request's user may see, or none for a non-user.
+
+        :param request: The admin HTTP request.
+        :returns: The filtered queryset.
+        """
+        user = get_resolved_user(request.user)  # type: ignore
+        qs = super().get_queryset(request)
+        if not isinstance(user, User):
+            return qs.none()
+        prompts = Prompt.objects.with_ownership_permission_for(user=user)
+        return qs.filter(prompt__in=prompts)
+
+
 smarter_restricted_admin_site.register(ContentChoice, ContentChoiceAdmin)
+smarter_restricted_admin_site.register(ExperimentAssignment, ExperimentAssignmentAdmin)
 smarter_restricted_admin_site.register(Feedback, FeedbackAdmin)
 smarter_restricted_admin_site.register(Prompt, ChatAdmin)
 smarter_restricted_admin_site.register(PromptHistory, ChatHistoryAdmin)
