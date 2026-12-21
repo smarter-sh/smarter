@@ -5,7 +5,7 @@ Smarter Chat calls it when a person presses a like or dislike button, or swipes 
 ``spec.config.feedback`` turns on. See :class:`~smarter.apps.prompt.models.Feedback`. It also calls it when the person
 picks one of the two answers of a side-by-side A/B test's pair, both, or neither: see
 :mod:`smarter.apps.prompt.experiments`, and when a visitor asks the LLMClient to forget them, to delete the profile
-that ``spec.config.profile`` keeps: see :mod:`smarter.apps.prompt.visitors`.
+that ``spec.config.profile`` keeps: see :mod:`smarter.apps.visitor.visitors`.
 """
 
 from typing import Optional, Union
@@ -36,11 +36,12 @@ from smarter.apps.prompt.views.detailviews.prompt_config_view import PromptConfi
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
 )
-from smarter.apps.prompt.visitors import forget_visitor, link_visitor
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import message_id_of
+from smarter.apps.visitor.tasks.queue import queue_count_visitor_profile
+from smarter.apps.visitor.visitors import forget_visitor, link_visitor
 from smarter.common.const import SmarterHttpMethods
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
@@ -85,6 +86,8 @@ def save_feedback(prompt: Prompt, feedback: PromptChatApiFeedback) -> None:
             prompt=prompt, message_id=feedback.smarter_message_id, defaults={"vote": feedback.vote}
         )
     logger.info("prompt %s message %s: %s", prompt.pk, feedback.smarter_message_id, feedback.vote or "withdrawn")
+    # the profile of the visitor whom the session names, if any, counts the vote as it is now.
+    queue_count_visitor_profile(prompt.visitor_id)  # type: ignore[attr-defined]
 
 
 class PromptFeedbackView(PromptConfigView):

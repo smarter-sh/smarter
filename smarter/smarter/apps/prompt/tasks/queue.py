@@ -17,12 +17,18 @@ from django.core.handlers.asgi import ASGIRequest
 from django.db import transaction
 
 from smarter.common.utils.request_to_json import RequestData
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .history import (
     create_prompt_history,
     create_prompt_plugin_usage,
     create_prompt_tool_call_history,
+)
+
+logger = logging.getSmarterLogger(
+    __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.PROMPT_LOGGING]
 )
 
 

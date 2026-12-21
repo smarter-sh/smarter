@@ -30,12 +30,9 @@ from smarter.apps.prompt.models import (
     Feedback,
     Prompt,
     PromptHistory,
-    Visitor,
-    VisitorPreference,
 )
 from smarter.apps.prompt.views.detailviews import PromptConfigView, PromptFeedbackView
 from smarter.apps.prompt.views.detailviews.prompt_feedback_view import has_message
-from smarter.apps.prompt.visitors import VISITOR_HEADER
 from smarter.apps.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -44,6 +41,9 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     marked,
     message_id_of,
 )
+from smarter.apps.visitor.models import Visitor, VisitorPreference
+from smarter.apps.visitor.tests.base_classes import TestVisitorQueuedTasksMixin
+from smarter.apps.visitor.visitors import VISITOR_HEADER
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
@@ -354,7 +354,7 @@ VISITOR_ID = "a1B2c3D4e5F6g7H8i9J0kL"
 """A visitor's random id, as the chat makes it."""
 
 
-class TestPromptFeedbackViewProfiles(FeedbackViewTestBase):
+class TestPromptFeedbackViewProfiles(FeedbackViewTestBase, TestVisitorQueuedTasksMixin):
     """Test the profiles of visitors who agree to them, through the configuration and feedback apis."""
 
     def setUp(self):
@@ -389,12 +389,19 @@ class TestPromptFeedbackViewProfiles(FeedbackViewTestBase):
         self.prompt.refresh_from_db()
         self.assertEqual(self.prompt.visitor, visitor)
 
-    def test_a_vote_links_a_visitor_who_agreed(self):
+    def test_a_vote_links_a_visitor_who_agreed_and_counts_their_profile(self):
         data = {"session_key": self.prompt.session_key, **self.feedback(LIKE)}
         response = self.post(data, headers={VISITOR_HEADER: VISITOR_ID})
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         self.prompt.refresh_from_db()
-        self.assertIsNotNone(self.prompt.visitor)
+        visitor = required(self.prompt.visitor, "visitor")
+        self.visitor_tasks["count_visitor_profile"].delay.assert_called_with(visitor.pk)
+
+    def test_a_vote_without_consent_counts_no_profile(self):
+        self.visitor_tasks["count_visitor_profile"].delay.reset_mock()
+        response = self.vote(LIKE)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        self.visitor_tasks["count_visitor_profile"].delay.assert_not_called()
 
     def test_forget_me(self):
         self.config()

@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "smarter.apps.secret",
     "smarter.apps.vectorsearch",
     "smarter.apps.vectorstore",
+    "smarter.apps.visitor",
     # 3rd party apps
     # -------------------------------
     "rest_framework",

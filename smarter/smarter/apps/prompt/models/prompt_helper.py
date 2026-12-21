@@ -33,7 +33,7 @@ class PromptSerializer(serializers.ModelSerializer):
     Serializer for the Prompt model, with all of its fields but ``visitor``.
 
     The prompt history and the journal name chat sessions, never the visitors whom they profile: see
-    :mod:`smarter.apps.prompt.visitors`.
+    :mod:`smarter.apps.visitor.visitors`.
     """
 
     class Meta:

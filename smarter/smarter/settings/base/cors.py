@@ -42,7 +42,7 @@ CORS_ALLOW_HEADERS += [
     "x-smarter-capabilities",
     # the token of an LLMClient's user. See smarter.apps.llmclient.end_users.
     "x-smarter-user-token",
-    # the random id of a visitor who agreed to be profiled. See smarter.apps.prompt.visitors.
+    # the random id of a visitor who agreed to be profiled. See smarter.apps.visitor.visitors.
     "x-smarter-visitor",
 ]
 

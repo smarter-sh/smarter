@@ -84,7 +84,7 @@ app.conf.beat_schedule = {
         "options": OPERATIONAL,
     },
     "purge-visitor-profiles": {
-        "task": "smarter.apps.prompt.tasks.purge_visitor_profiles",
+        "task": "smarter.apps.visitor.tasks.purge_visitor_profiles",
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },

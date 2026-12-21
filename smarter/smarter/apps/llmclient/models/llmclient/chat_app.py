@@ -114,7 +114,7 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         return settings
 
     #: The profiles of the LLMClient's visitors, the manifest's ``spec.config.profile`` as JSON, or null when it keeps
-    #: none. Read it with :meth:`profile_settings`. See :mod:`smarter.apps.prompt.visitors`.
+    #: none. Read it with :meth:`profile_settings`. See :mod:`smarter.apps.visitor.visitors`.
     profile = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def profile_settings(self) -> Optional["SAMLLMClientSpecConfigProfile"]:
@@ -136,7 +136,7 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
 
     @property
     def profiles_visitors(self) -> bool:
-        """Whether the LLMClient profiles the visitors who agree to it: see :mod:`smarter.apps.prompt.visitors`."""
+        """Whether the LLMClient profiles the visitors who agree to it: see :mod:`smarter.apps.visitor.visitors`."""
         settings = self.profile_settings()
         if settings is None:
             return False

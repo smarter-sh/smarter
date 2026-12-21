@@ -46,9 +46,9 @@ class Prompt(MetaDataWithOwnershipModel):
     end_user = models.CharField(max_length=64, default="", blank=True)
 
     #: The visitor whose profile the session teaches, or null for a person who isn't profiled. See
-    #: :mod:`smarter.apps.prompt.visitors`. Asking to be forgotten deletes the visitor, and leaves the session.
+    #: :mod:`smarter.apps.visitor.visitors`. Asking to be forgotten deletes the visitor, and leaves the session.
     visitor = models.ForeignKey(
-        "prompt.Visitor", on_delete=models.SET_NULL, null=True, blank=True, related_name="prompts"
+        "visitor.Visitor", on_delete=models.SET_NULL, null=True, blank=True, related_name="prompts"
     )
 
     @property

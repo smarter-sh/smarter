@@ -72,11 +72,11 @@ from smarter.apps.prompt.signals import prompt_config_invoked
 from smarter.apps.prompt.views.detailviews.prompt_workbench_view import (
     SmarterPromptSession,
 )
-from smarter.apps.prompt.visitors import link_visitor
 from smarter.apps.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     pending_tool_calls,
 )
+from smarter.apps.visitor.visitors import link_visitor
 from smarter.common.conf import smarter_settings
 from smarter.common.const import (
     SmarterHttpMethods,

@@ -46,7 +46,7 @@ from smarter.apps.prompt.progress import (
     prompt_event_stream_response,
     wants_event_stream,
 )
-from smarter.apps.prompt.visitors import link_visitor
+from smarter.apps.visitor.visitors import link_visitor
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
 from smarter.common.utils import is_authenticated_request
