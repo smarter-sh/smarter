@@ -307,6 +307,61 @@ use tools. Some reasoning models stop reasoning when they are offered tools. If 
 one of them, and the LLMClient has no other tools, it keeps reasoning and asks in plain text. To display the questions in
 a chat of your own, see :doc:`The Chat API Contract </smarter-framework/smarter-chat/api-contract>`.
 
+A/B Testing
+-----------
+
+Every change to a system prompt or a model is a guess until the people who use the LLMClient have judged it. An A/B
+test lets them judge it: Smarter answers some of them with the LLMClient as it is, the control, and some with a
+variant that changes its ``provider``, ``defaultModel``, ``defaultSystemRole``, ``defaultTemperature`` or
+``defaultMaxTokens``, and counts which answers they prefer. ``spec.config.experiment`` declares the test:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      prompt:
+        defaultModel: gpt-6-luna
+        defaultSystemRole: You are Stanley, Stackademy's helpful course advisor.
+      feedback:
+        buttons: true
+      experiment:
+        name: brevity
+        mode: sideBySide
+        sideBySide:
+          percent: 10
+        variants:
+          - name: brief
+            prompt:
+              defaultSystemRole: You are Stanley, Stackademy's course advisor. Answer in three sentences at most.
+
+The two modes collect different evidence:
+
+- **Side by side** (``mode: sideBySide``) shows a share of the person's messages, ``percent`` of them, 10 by default,
+  two answers at once, the control's and a variant's, unnamed and in random order, as a pair like those above. The
+  person picks the better one, and the conversation continues with it; a pick of both or neither keeps the control's.
+  The control's answer may call the LLMClient's tools, and the variant writes its answer from the same tool results,
+  so that the two differ only in what the variant changes. A pick is direct
+  evidence, so side by side needs fewer conversations to reach a verdict, but it asks something of every person it
+  samples. It needs feedback buttons or swipe, and it never pairs the answers of an Interview, or an answer that waits
+  for the person to confirm a tool call.
+- **Split** (``mode: split``) answers each new chat session with the control or one variant, chosen by the variants'
+  ``weight``, a share of new sessions in percent, and keeps that choice for the rest of the session. The control
+  answers what the weights leave. Nobody is asked anything beyond the likes and dislikes that they already give, so a
+  split test needs feedback too, and many more votes. A signed-in user keeps the same variant in every session.
+
+Both kinds of result can mislead, because a handful of votes often favors one side by chance. Smarter therefore gives a
+verdict only when chance is an unlikely explanation, at p < 0.05: side by side, by a sign test of the picks of one answer
+alone, once a variant has 30 of them; split, by comparing the like rates of the control's and a variant's answers, once
+each has 100 votes. Until then the variant's verdict is "too few to tell".
+
+The LLMClient list's **A/B test** tab shows each variant's figures, its verdict and the winner, if there is one, with a
+CSV of the test's sessions or pairs to download. Promoting the winner is your decision: the tab shows the settings that
+would make it the LLMClient's own, and you promote it by copying them into ``spec.config.prompt``, removing
+``spec.config.experiment``, and applying the manifest. A new ``name`` starts a new test, whose results are counted from
+zero, and the tab keeps the results of earlier tests. The
+:doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` records the experiment and
+the variant of every prompt that one answered, with the model and the temperature that it used.
+
 Recognizing Your Application's Users
 ------------------------------------
 

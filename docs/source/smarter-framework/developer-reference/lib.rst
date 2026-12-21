@@ -19,6 +19,7 @@ Ideally, these extensions are thin and otherwise benign to the original library.
    lib/logging
    lib/openai
    lib/reports
+   lib/significance
    lib/social-core
    lib/typing
    lib/unittest

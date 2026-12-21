@@ -6,6 +6,7 @@ Management Commands
 
    commands/add-api-key
    commands/deploy-llmclient
+   commands/export-experiment-report-schema
    commands/export-llmclient-deployment-schema
    commands/get-llmclients
    commands/undeploy-llmclient

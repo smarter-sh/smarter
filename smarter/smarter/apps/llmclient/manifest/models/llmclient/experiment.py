@@ -11,7 +11,7 @@ Smarter never applies a winner itself: a person reads the report, and changes th
 
 import os
 import re
-from typing import ClassVar, Literal, Optional
+from typing import ClassVar, Final, Literal, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -29,8 +29,9 @@ CONTROL_VARIANT = "a"
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 """A name of an experiment or a variant: a lower-case letter, then lower-case letters, digits and underscores."""
 
-SIDE_BY_SIDE = "sideBySide"
-SPLIT = "split"
+# Final makes each constant's type its literal value, e.g. Literal["split"], so that it is an ExperimentMode.
+SIDE_BY_SIDE: Final = "sideBySide"
+SPLIT: Final = "split"
 ExperimentMode = Literal["sideBySide", "split"]
 
 DEFAULT_SIDE_BY_SIDE_PERCENT = 10

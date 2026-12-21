@@ -15,10 +15,21 @@ kind of resource that this module declares.
     :undoc-members:
     :show-inheritance:
 
+The A/B test report
+-------------------
+
+How each variant of an LLMClient's experiment compares with the control: see A/B Testing in
+:doc:`/smarter-resources/smarter-llmclient`.
+
+.. automodule:: smarter.apps.llmclient.experiment_report
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 The web console api
 -------------------
 
-The views of the LLMClients' summary, usage reports and histories, and their urls.
+The views of the LLMClients' summary, usage reports, histories and A/B test reports, and their urls.
 
 .. automodule:: smarter.apps.llmclient.api.web
     :members:
@@ -41,6 +52,26 @@ The views of the LLMClients' summary, usage reports and histories, and their url
     :show-inheritance:
 
 .. automodule:: smarter.apps.llmclient.api.web.reports.urls
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.llmclient.api.web.experiments
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.llmclient.api.web.experiments.contract
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.llmclient.api.web.experiments.views
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.llmclient.api.web.experiments.urls
     :members:
     :undoc-members:
     :show-inheritance:
