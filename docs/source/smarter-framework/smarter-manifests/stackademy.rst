@@ -4,7 +4,9 @@ The Stackademy Example Project
 Stackademy is a fictional online code academy, and the example project that much of this
 documentation uses. Its two course advisors, the LLMClients ``stackademy_sql`` and
 ``stackademy_api``, answer students' questions about Stackademy's catalogue of computer science
-courses: what they cover, what they cost, and which courses each one requires first.
+courses: what they cover, what they cost, and which courses each one requires first. A third,
+``stackademy_python_check``, starts each chat with a graded :doc:`Interview </smarter-resources/smarter-interview>`
+in quiz mode, on the Python that CS104, CS106 and CS109 expect, then recommends the student's next courses.
 
 No AI model can answer these questions on its own: Stackademy is fictional, so its catalogue was never in
 any model's training data, as your own organization's data isn't. Asked anyway, a model either admits
@@ -54,9 +56,14 @@ other.
        course catalogue with SQL.
    * - ``plugins/api/``
      - The ApiPlugin ``stackademy_api``, which queries the same catalogue through a REST api.
+   * - ``interviews/``
+     - The :doc:`Interview </smarter-resources/smarter-interview>` ``stackademy_python_check``, a graded
+       quiz on the Python that Stackademy's CS102 teaches.
    * - ``llm-clients/``
      - The :doc:`LLMClients </smarter-resources/smarter-llmclient>` ``stackademy_sql`` and
-       ``stackademy_api``, each with its plugin, and Stackademy's colors.
+       ``stackademy_api``, each with its plugin, and ``stackademy_python_check``, which gives the quiz
+       before it looks up the student's next courses with ``stackademy_sql``. All three wear Stackademy's
+       colors.
    * - ``budgets/``
      - The :doc:`Budget </smarter-resources/smarter-budget>` ``stackademy_project``, which limits
        what ``stackademy_sql`` may spend.
