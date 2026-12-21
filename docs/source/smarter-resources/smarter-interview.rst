@@ -31,6 +31,10 @@ An Interview is a Smarter resource, defined by a YAML manifest, and managed with
    smarter describe interview course_finder
    smarter delete interview course_finder
 
+The web console lists your Interviews under **Interviews**, in the sidebar's Harnesses, with each one's mode and
+number of steps. From the list you can clone, rename and delete an Interview, open its manifest, and read its reports.
+Smarter keeps an Interview for as long as an LLMClient holds it.
+
 An LLMClient holds an Interview by naming it in its manifest's ``spec.config.interview``. The name resolves to the
 user's own Interview first, and otherwise to one shared with them.
 
@@ -328,6 +332,26 @@ A generated step adds a note that says which tools the LLM called and how many t
 whether the step showed its own options or was skipped. The notes are for the prompt engineer alone: Smarter keeps them out
 of the LLM's requests, and out of the chat that the person taking the Interview sees.
 
+Reports
+-------
+
+An Interview's runs are what it exists to collect, so each Interview has a **Reports** tab in the web console's list.
+The report adds up the runs of a range of days: how many started, finished and timed out, and how many records the
+submit tool accepted or refused. Below that come each step's answers, with how many people picked each option and how
+many wrote an answer of their own, and what the mode adds: a quiz's average score and its passes and failures, an
+order's items and total, a triage's outcomes, and a checklist's failed checks. The runs follow, newest first, each
+with its answers, and the **CSV** button downloads them all, one row per run and one column per step, ready for a
+spreadsheet.
+
+The answers come from each run's record, which Smarter saves when the run ends, so a run in progress counts in the
+totals but adds no answers yet.
+
+A run took place in the chat of one LLMClient, and its answers belong to the person who gave them, which decides who
+reads them. The Interview's owner reads the runs of every LLMClient that holds it, because the questions are theirs.
+Someone who holds a shared Interview in an LLMClient of their own reads only that LLMClient's runs, and a superuser
+reads them all. Answers can hold personal data, such as the email address that a field asked for, so Smarter never
+writes one to its logs, and the CSV marks any answer that a spreadsheet would run as a formula as plain text.
+
 Technical Reference
 -------------------
 
@@ -340,4 +364,5 @@ Technical Reference
    interview/models
    interview/modes
    interview/notes
+   interview/reports
    interview/steps

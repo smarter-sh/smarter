@@ -2,7 +2,8 @@
 URL configuration for the Interview app's endpoints in the web console's api.
 
 These are mounted at ``/api/web/interview/``, and the Interview list page's React app calls them. See
-:mod:`smarter.apps.api.web` and :mod:`smarter.apps.interview.views.listview.api`.
+:mod:`smarter.apps.api.web` and :mod:`smarter.apps.interview.views.listview.api`. An Interview's Reports tab calls
+``reports/``: see :mod:`smarter.apps.interview.api.web.reports.urls`.
 
 These endpoints are part of Smarter's Django-React integration. The Django view that renders a
 console page reverses their urls and passes them to the page's React app, in the attributes of
@@ -10,9 +11,10 @@ its root element, and the app calls them with the browser's Django session and C
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
-from django.urls import path, re_path
+from django.urls import include, path, re_path
 
 from smarter.apps.api.web.const import path_namespace
+from smarter.apps.interview.api.web.reports import urls as reports_web_urls
 from smarter.apps.interview.const import namespace
 from smarter.apps.interview.views.listview.api import (
     InterviewListApiCloneView,
@@ -21,6 +23,7 @@ from smarter.apps.interview.views.listview.api import (
     InterviewListApiView,
 )
 from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace as reports_namespace
 
 app_name = namespace
 
@@ -69,4 +72,5 @@ urlpatterns = [
         InterviewListApiRenameView.as_view(),
         name=InterviewApiWebReverseNames.rename,
     ),
+    path(f"{reports_namespace}/", include(reports_web_urls, namespace=reports_namespace)),
 ]

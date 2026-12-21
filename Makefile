@@ -31,7 +31,7 @@ include .env
 # workspace, published to npm as @smarter.sh/ui-chat.
 
 
-.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract resource-diagrams-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
+.PHONY: api-contract api-keys-contract proxy-usage-contract provider-usage-contract account-reports-contract guardrail-reports-contract interview-reports-contract llmhost-reports-contract resource-usage-contract cli-usage-contract bootstrap-secrets chart-credentials chat-contract extension-contract llmtool-list-contract llmclient-deployment-contract llmclient-architecture-contract resource-diagrams-contract console-session-contract i18n-messages all init activate collectstatic build run test clean tear-down lint analyze coverage pre-commit-init pre-commit-run release change-log \
 	terraform-init terraform-plan terraform-apply \
 	docker-check docker-init docker-shell docker-build docker-run docker-test docker-prune \
 	docker-build-for-react \
@@ -543,6 +543,13 @@ GUARDRAIL_REPORTS_CONTRACT_SCHEMA := smarter/apps/guardrail/api/web/reports/guar
 guardrail-reports-contract: ## Regenerate the guardrail reports api contract schema
 	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_guardrail_reports_schema"
 	docker cp smarter-api:/home/smarter_user/smarter/$(GUARDRAIL_REPORTS_CONTRACT_SCHEMA) smarter/$(GUARDRAIL_REPORTS_CONTRACT_SCHEMA)
+
+# Regenerate the web console's Interview reports api contract (an Interview's Reports tab: its report and its runs)
+# from its Pydantic models, in the smarter-api container. smarter-console copies it with its make contracts.
+INTERVIEW_REPORTS_CONTRACT_SCHEMA := smarter/apps/interview/api/web/reports/interview-reports.schema.json
+interview-reports-contract: ## Regenerate the Interview reports api contract schema
+	docker exec smarter-api bash -c "cd /home/smarter_user/smarter && python manage.py export_interview_reports_schema"
+	docker cp smarter-api:/home/smarter_user/smarter/$(INTERVIEW_REPORTS_CONTRACT_SCHEMA) smarter/$(INTERVIEW_REPORTS_CONTRACT_SCHEMA)
 
 # Regenerate the web console's LLMHost reports api contract (the Reports page's LLMHosts report) from its Pydantic
 # models, in the smarter-api container. smarter-console copies it with its make contracts.
