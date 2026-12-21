@@ -362,6 +362,60 @@ zero, and the tab keeps the results of earlier tests. The
 :doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` records the experiment and
 the variant of every prompt that one answered, with the model and the temperature that it used.
 
+Visitor Profiles
+----------------
+
+Likes and dislikes say which answers worked, and they also say something about the person who gave them: that they
+prefer short answers to long ones, a warm tone to a formal one, or photographs to drawings. A visitor profile keeps what
+their votes say, so the LLMClient can choose better for them the next time. ``spec.config.profile`` turns it on:
+
+.. code-block:: yaml
+
+  spec:
+    config:
+      feedback:
+        buttons: true
+      profile:
+        enabled: true
+        retentionDays: 90
+        rankedTools:
+          - generate_image
+
+A profile is learned from votes, so it needs ``feedback``'s buttons or swipe. Each vote goes to a background worker,
+which labels the answer from a fixed vocabulary: a text's tone, length, format, topic, voice and reading level, an
+image's subject, style, mood, quality and site, and a chart's kind. It then counts the labels of the answers that the
+visitor liked and disliked. The labels come from the platform's default model, and each answer is labeled once, however
+many people vote on it. That model call is charged to the LLMClient's owner, as their own prompts are. The worker also
+counts the choices that the LLM made for the tools of the answers voted on, such as a style or a yes or no, but never
+free text, ids or dates. That covers every plugin, Extension and Vectorsearch tool. An MCP server's tools can do
+anything, so an MCP tool counts only when ``rankedTools`` names it, as here an MCP tool that creates an image.
+
+The profile then shapes what the visitor sees, in three ways:
+
+- **The system prompt** gets a short summary of the profile with each of the visitor's messages: the labels they liked
+  and disliked, and the tool choices they favored. It is advice. The LLM is told to follow it where the request leaves
+  room, and never to mention it, so a person who asks for a formal letter still gets one. The summary holds only the
+  vocabulary's words and the tools' names, never text taken from an answer.
+- **Image search** puts first the images whose site, or whose labels from earlier votes, the visitor liked. About one
+  image in five is chosen at random instead, because a profile that only shows more of the same never learns anything
+  new.
+- **The answer cache** is skipped for a profiled visitor's first message, because their answer is meant for them alone.
+
+While the LLMClient's :doc:`Interview <smarter-interview>` is under way in a session, the profile is set aside, because
+an Interview asks every person the same questions. It applies again once the Interview is over.
+
+The person decides whether they are profiled, and nobody else. Smarter profiles a visitor only when the page that
+embeds the chat says that they agreed to it, with Smarter Chat's ``profileConsent`` option, after asking them in whatever
+way suits your site. :doc:`Profiles </smarter-framework/smarter-chat/embedding>` shows the page's side. Signing in is
+not consent, but a signed-in user who agrees has one profile, which follows them from device to device. An anonymous
+visitor's profile lives in one browser, under a random id in a cookie, and Smarter stores only a keyed hash of it.
+
+The chat's menu has a **Forget me** item, which deletes the visitor's profile at once. Otherwise Smarter deletes it
+``retentionDays`` after their last visit: 90 days by default, and at most 730. Their chat sessions and votes stay, as
+long as Smarter keeps the session's history, and no longer name them. The
+:doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` keeps its record of every
+vote, which is evidence of what happened, not part of a profile.
+
 Recognizing Your Application's Users
 ------------------------------------
 
@@ -567,6 +621,7 @@ Technical Reference
    llmclient/tasks
    llmclient/signals
    llmclient/urls
+   llmclient/visitor/visitor
    llmclient/utils
    llmclient/views
 

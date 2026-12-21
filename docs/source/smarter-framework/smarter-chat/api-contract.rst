@@ -252,6 +252,8 @@ configuration.
    * - ``X-Smarter-User-Token``
      - The JSON Web Token of the page's signed-in user, if its ``getUserToken`` returns one. See
        `Authentication`_.
+   * - ``X-Smarter-Visitor``
+     - The visitor's random id, only if the page passes ``profileConsent``. See `Visitor Profiles`_.
 
 Every custom header must be in ``CORS_ALLOW_HEADERS``, in ``smarter.settings.base``, or browsers
 refuse to send it to another origin.
@@ -678,6 +680,30 @@ the first. The configuration's ``llmclient.feedback`` says how the chat should a
 
 An LLMClient whose manifest turns on neither setting answers 403. A session or a message that doesn't exist, or that
 belongs to another user, is a 404, and nothing is saved.
+
+
+Visitor Profiles
+----------------
+
+An LLMClient that keeps :doc:`visitor profiles </smarter-resources/smarter-llmclient>` says so in the configuration's
+``llmclient.feedback.profile``. It profiles only a visitor whose requests carry the ``X-Smarter-Visitor`` header, which
+is the client's statement that the person agreed. Its value is a random id of 16 to 128 letters, digits, underscores and
+hyphens, which the client makes once and keeps, e.g. in a cookie; a value of any other form is ignored. Send it with
+every request: the configuration, each prompt, and each vote. Smarter stores a keyed hash of the id, never the id. For a
+signed-in user, whose ``X-Smarter-User-Token`` names them, the header still gives the consent, and the profile is the
+user's, whatever id it carries.
+
+To forget the visitor, POST to the feedback route:
+
+.. code-block:: text
+
+  POST <apiUrl>feedback/
+       {"session_key": "<key>", "smarter_forget_me": true}
+
+with the same ``X-Smarter-Visitor`` header, which a signed-in user's request needs too. Smarter deletes the visitor's profile at once, and the
+response's ``data`` is ``{"smarter_forgotten": true}``, or ``false`` when there was none
+(:class:`~smarter.apps.prompt.contract.models.PromptChatApiSmarterForgotten`). Then make a new id, or stop sending the
+header, so that the next request doesn't start the same profile again.
 
 
 Questions With Options

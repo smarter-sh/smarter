@@ -145,6 +145,9 @@ The element's attributes, the script tag's ``data-`` attributes, and the propert
    * - ``stream-progress``
      - ``true``
      - Display a running prompt's progress.
+   * - ``profile-consent``
+     - ``false``
+     - Whether the visitor agreed to a profile. See `Profiles`_.
    * - ``debug``
      - ``false``
      - Log to the browser console.
@@ -283,6 +286,39 @@ provider's ID token from ``getUserToken``. Smarter accepts the provider's public
 EdDSA).
 
 
+Profiles
+--------
+
+An LLMClient with :doc:`visitor profiles <../../smarter-resources/smarter-llmclient>` learns what each visitor
+likes from their likes and dislikes, but only once your page says that the visitor agreed. Ask them in whatever
+way suits your site, such as your privacy settings or a line in your cookie banner, and pass the answer as
+``profileConsent``:
+
+.. code-block:: tsx
+
+  <SmarterChat
+    apiUrl="https://stackademy.3141-5926-5359.api.example.com/"
+    profileConsent={visitorAgreed}
+  />
+
+The chat then keeps a random id in a cookie named ``smarter_visitor``, for your whole site, sends it with each
+request, and shows a **Forget me** button in its header, which deletes the visitor's profile at once and replaces
+the id. Without ``profileConsent`` the chat sends no id and offers nothing to forget, and Smarter profiles
+nobody, signed in or not. Signing in is not consent; a signed-in user who agrees has one profile, which follows
+them to every device where they agree.
+
+With the embed script, set ``profile-consent`` on the ``<smarter-chat>`` element, or ``profileConsent`` in
+``window.SmarterChatConfig``. A page that asks after the chat has loaded sets the attribute then, and the chat
+starts sending the id with its next request:
+
+.. code-block:: javascript
+
+  document.querySelector("smarter-chat").setAttribute("profile-consent", "true");
+
+Setting it to ``false`` stops the id, and leaves the profile to the LLMClient's retention period. To delete it at
+once, the visitor uses **Forget me**.
+
+
 Installation
 ------------
 
@@ -347,6 +383,9 @@ Only ``apiUrl`` is required. The defaults suit a page that embeds one public LLM
      - ``null``
      - A function that returns your signed-in user's token, or ``null`` if nobody is signed in. See
        `Signed-in Users`_.
+   * - ``profileConsent``
+     - ``false``
+     - Whether the visitor agreed to let the LLMClient learn what they like. See `Profiles`_.
    * - ``streamProgress``
      - ``true``
      - Display a running prompt's progress, streamed as Server-Sent Events. A platform that doesn't
