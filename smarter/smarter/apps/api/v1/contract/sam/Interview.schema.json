@@ -464,7 +464,9 @@
                 "phone",
                 "date",
                 "number",
-                "url"
+                "url",
+                "address",
+                "datetime"
               ],
               "type": "string"
             },
@@ -473,8 +475,21 @@
             }
           ],
           "default": null,
-          "description": "Interview.spec.steps.format[str]: the format of a field's answer, which Smarter checks. One of: ['text', 'email', 'phone', 'date', 'number', 'url']. Defaults to text.",
+          "description": "Interview.spec.steps.format[str]: the format of a field's answer, which Smarter checks. One of: ['text', 'email', 'phone', 'date', 'number', 'url', 'address', 'datetime']. Defaults to text.",
           "title": "Format"
+        },
+        "future": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interview.spec.steps.future[bool]: whether a field whose format is datetime refuses a time that has passed, e.g. for a delivery or a pickup. Defaults to false.",
+          "title": "Future"
         },
         "generate": {
           "anyOf": [
@@ -671,6 +686,20 @@
           "default": null,
           "description": "Interview.spec.steps.scale[int]: the highest number of a rating. Defaults to 5.",
           "title": "Scale"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interview.spec.steps.timezone[str]: the time zone in which a field whose format is datetime reads the person's answer, as an IANA name, e.g. America/Toronto. Defaults to UTC.",
+          "title": "Timezone"
         },
         "type": {
           "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text', 'field', 'check', 'outcome', 'attest', 'cart'].",

@@ -14,8 +14,8 @@ from django.utils import timezone
 from pydantic import SecretStr
 
 from smarter.apps.account.tests.mixins import TestAccountMixin
+from smarter.apps.interview.engine.notes import NOTE_SOURCE
 from smarter.apps.interview.models import Interview, InterviewSession
-from smarter.apps.interview.notes import NOTE_SOURCE
 from smarter.apps.interview.steps import PICK_AN_OPTION_TEXT
 from smarter.apps.interview.tests.helpers import interview_of
 from smarter.apps.llmclient.models import LLMClient

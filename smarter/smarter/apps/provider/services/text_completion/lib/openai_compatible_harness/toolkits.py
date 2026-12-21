@@ -5,7 +5,7 @@ from typing import Optional
 from smarter.apps.account.models import (
     UserProfile,
 )
-from smarter.apps.interview.cart import CartToolkit
+from smarter.apps.interview.llm.cart import CartToolkit
 from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
@@ -374,7 +374,7 @@ class ToolkitsMixin(GuardrailsMixin):
         Offer the LLM the cart's tools, while an order Interview's cart step waits.
 
         The tools look items up in the order's Catalog, change the person's cart, and check it out: see
-        :mod:`smarter.apps.interview.cart`. Smarter answers them itself, so they cost nothing but the LLM's tokens.
+        :mod:`smarter.apps.interview.llm.cart`. Smarter answers them itself, so they cost nothing but the LLM's tokens.
 
         :returns: None
         :rtype: None

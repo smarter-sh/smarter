@@ -45,8 +45,8 @@ from smarter.apps.prompt.receivers import prompt_id
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.const import (
     should_log,
 )
-from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_generation import (
-    InterviewGenerationMixin,
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
+    InterviewFieldsMixin,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import (
     content_of,
@@ -72,7 +72,7 @@ SUBMIT_CALL_ID = "smarter_interview_submit"
 """The id of the tool call that submits a run's record."""
 
 
-class InterviewModesMixin(InterviewGenerationMixin):
+class InterviewModesMixin(InterviewFieldsMixin):
     """
     Run the parts of an Interview that its mode adds.
 
@@ -208,7 +208,7 @@ class InterviewModesMixin(InterviewGenerationMixin):
 
     def result_lines(self, run: InterviewSession, record: InterviewRecord) -> list[str]:
         """
-        Return what the reply that ends a run says, besides :func:`~smarter.apps.interview.steps.result_text`.
+        Return what the reply that ends a run says, besides :func:`~smarter.apps.interview.steps.results.result_text`.
 
         :param run: The run, which is over.
         :param record: Its record.

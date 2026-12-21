@@ -540,13 +540,20 @@
         "step": {
           "title": "Step",
           "type": "string"
+        },
+        "value": {
+          "default": "",
+          "description": "A field's typed value, as text: an address on one line, sorted into its parts by the LLM, or a date and time as ISO 8601 with its offset from UTC. Empty for any other answer.",
+          "title": "Value",
+          "type": "string"
         }
       },
       "required": [
         "step",
         "question",
         "picks",
-        "other"
+        "other",
+        "value"
       ],
       "title": "InterviewRunAnswer",
       "type": "object"

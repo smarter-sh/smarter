@@ -113,9 +113,34 @@ Each type of step asks for a different kind of answer:
 - ``rating`` asks for a number from 1 to ``scale``, which is 5 by default and at most 10.
 - ``text`` asks for an answer in the person's own words.
 - ``field`` asks for one value, which Smarter checks against its ``format``: ``text`` (the default), ``email``,
-  ``phone``, ``date`` (year-month-day), ``number`` or ``url``. A number may have a ``minValue`` and a ``maxValue``,
-  and any field a ``pattern``, a regular expression that the whole answer must match. ``required: false`` lets the
-  person say ``skip``. A value that doesn't fit is asked for again, with what to fix.
+  ``phone``, ``date`` (year-month-day), ``number``, ``url``, ``address`` or ``datetime``. A number may have a
+  ``minValue`` and a ``maxValue``, and any field a ``pattern``, a regular expression that the whole answer must match.
+  ``required: false`` lets the person say ``skip``. A value that doesn't fit is asked for again, with what to fix.
+
+Two formats give the record a value that a program can use without reading the person's words again. People write
+addresses in as many ways as there are countries, so the LLMClient's model sorts an ``address`` into its parts: two
+lines of street address, a city, a region, a postal code, and the country's two-letter ISO code. Smarter asks for a
+missing street, city or country before the Interview goes on, and charges the sorting's tokens as it charges a quiz's
+grading. A ``datetime`` is written as ``2026-12-24 18:30`` and read in the step's ``timezone``, an IANA name such as
+``America/Toronto`` (``UTC`` by default), because 18:30 names a different moment in every time zone. ``future:
+true`` refuses a time that has passed, as a delivery must:
+
+.. code-block:: yaml
+
+   - name: address
+     type: field
+     format: address
+     prompt: Where should we deliver the flowers?
+   - name: when
+     type: field
+     format: datetime
+     timezone: America/Toronto
+     future: true
+     prompt: When should they arrive?
+
+The record keeps the person's words in the answer's ``other`` and the typed value beside them in its ``value``: the
+address's parts, or the moment as ISO 8601 with its offset from UTC, such as ``2026-12-24T18:30:00-05:00``. The
+runs page and the CSV show the value.
 
 Four more types belong to one mode each: ``cart`` to an order, ``outcome`` to a triage, ``attest`` to an attestation
 and ``check`` to a checklist, described with their modes below.
@@ -243,6 +268,7 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
             instructions: Suggest a drink with every pizza.   # optional
           - name: address
             type: field
+            format: address
             prompt: Where should we deliver it?
 
    At the cart step, the person orders in their own words, "two large margheritas, one without basil", and the LLM
@@ -250,7 +276,8 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
    shows the cart. Smarter checks every line against the Catalog and prices it, so the LLM can neither invent a
    topping nor agree to a discount, and a choice that the person hasn't made yet, such as a size, comes back to the
    LLM as a question to ask. Each reply carries the cart as it stands, its lines and subtotal, in the Interview's
-   progress, and the person checks out with the step's **Check out** button, or by telling the LLM that they have
+   progress. Smarter Chat shows it there as one line, such as "Your cart: 3 items, $37.50", with the amount written
+   as the person's language writes it, and the line opens to show each item with its options and price. The person checks out with the step's **Check out** button, or by telling the LLM that they have
    everything. Smarter prices the cart again at checkout: if a price
    changed or an item sold out since it was added, the person is told and asked again, rather than charged a price
    they never saw. ``instructions`` adds to what the LLM is told while it takes the order. The cart's tools cost

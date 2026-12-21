@@ -19,7 +19,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from openai.types.completion_usage import CompletionUsage
 from pydantic import ValidationError
 
-from smarter.apps.interview.generation import FILL_STEP, FilledOptions
+from smarter.apps.interview.llm.generation import FILL_STEP, FilledOptions
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.content_choices import OFFER_PAIR
 from smarter.apps.prompt.contract.models import PromptChatApiContentChoice

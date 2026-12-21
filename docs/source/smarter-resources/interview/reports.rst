@@ -2,6 +2,28 @@ Reports
 =======
 
 .. automodule:: smarter.apps.interview.reports
+
+.. automodule:: smarter.apps.interview.reports.const
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.interview.reports.scope
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.interview.reports.summary
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.interview.reports.runs
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.interview.reports.csv_export
     :members:
     :undoc-members:
     :show-inheritance:

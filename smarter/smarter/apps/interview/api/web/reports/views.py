@@ -10,7 +10,7 @@ The web console's Interview reports api.
 - ``GET /api/web/interview/reports/csv/<interview id>/``: the CSV of its runs, one row per run and one column per
   step, as a file to download. Its query string is the report's.
 
-Which runs a user sees is decided by :func:`~smarter.apps.interview.reports.report_scope`: every run for a superuser
+Which runs a user sees is decided by :func:`~smarter.apps.interview.reports.scope.report_scope`: every run for a superuser
 and for the Interview's owner, and the runs of their own LLMClients for anyone else who may read it. An Interview that
 the user may not read is a 404. A run's answers may hold personal data, so nothing of one is ever logged.
 """

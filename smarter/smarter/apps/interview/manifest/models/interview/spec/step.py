@@ -2,6 +2,7 @@
 
 import re
 from typing import Any, ClassVar, Literal, Optional, Union
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
@@ -9,13 +10,11 @@ from smarter.apps.interview.manifest.enum import (
     SAMInterviewFieldFormat,
     SAMInterviewStepType,
 )
-from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.manifest.exceptions import SAMValidationError
-
-from ..const import (
+from smarter.apps.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
     DEFAULT_POINTS,
     DEFAULT_SCALE,
+    DEFAULT_TIMEZONE,
     END,
     MAX_CHOICE_OPTION_LENGTH,
     MAX_GENERATE_INSTRUCTIONS_LENGTH,
@@ -28,7 +27,11 @@ from ..const import (
     MAX_ROUTE_LENGTH,
     MAX_RUBRIC_LENGTH,
     MAX_SCALE,
+    MAX_TIMEZONE_LENGTH,
 )
+from smarter.lib.django.validators import SmarterValidator
+from smarter.lib.manifest.exceptions import SAMValidationError
+
 from .base import (
     CART,
     CONTENT,
@@ -154,6 +157,21 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
     maxValue: Optional[float] = Field(
         default=None,
         description=f"{class_identifier}.maxValue[float]: the largest answer to a {FIELD} whose format is number.",
+    )
+    timezone: Optional[str] = Field(
+        default=None,
+        max_length=MAX_TIMEZONE_LENGTH,
+        description=(
+            f"{class_identifier}.timezone[str]: the time zone in which a {FIELD} whose format is datetime reads the "
+            f"person's answer, as an IANA name, e.g. America/Toronto. Defaults to {DEFAULT_TIMEZONE}."
+        ),
+    )
+    future: Optional[bool] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.future[bool]: whether a {FIELD} whose format is datetime refuses a time that has "
+            "passed, e.g. for a delivery or a pickup. Defaults to false."
+        ),
     )
     route: Optional[str] = Field(
         default=None,
@@ -295,6 +313,26 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
             texts = answer_texts([entry], "options")
             entries.append(texts[0])
         return entries
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, v: Optional[str]) -> Optional[str]:
+        """
+        Validate that a field's time zone is one that Python knows, by its IANA name.
+
+        :param v: The time zone's name, e.g. America/Toronto.
+        :returns: The name.
+        :raises SAMValidationError: If no time zone has that name.
+        """
+        if v is None:
+            return v
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as e:
+            raise SAMValidationError(
+                f"timezone: '{v}' is not a time zone. Use an IANA name, e.g. America/Toronto or Europe/Paris."
+            ) from e
+        return v
 
     @field_validator("pattern")
     @classmethod

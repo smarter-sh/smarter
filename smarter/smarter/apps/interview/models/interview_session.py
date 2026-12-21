@@ -65,6 +65,12 @@ class InterviewSession(TimestampedModel):
     #: decimal strings. Null until the person reaches the cart step.
     cart = models.JSONField(null=True, blank=True)
 
+    #: The typed values of the run's fields, by step name, beside the person's own words, which the answer keeps: a
+    #: field whose format is address has :class:`~smarter.apps.interview.formats.addresses.InterviewAddress` as JSON, and one
+    #: whose format is datetime has the moment as ISO 8601 with its offset from UTC. The record gives each one as
+    #: its answer's ``value``.
+    values = models.JSONField(default=dict, blank=True)
+
     #: When the submit tool accepted the record, or null.
     submitted_at = models.DateTimeField(null=True, blank=True)
 

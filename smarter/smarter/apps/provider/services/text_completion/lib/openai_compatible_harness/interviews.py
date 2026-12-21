@@ -5,7 +5,7 @@ An LLMClient whose manifest names an Interview (``spec.config.interview``) start
 chat session. From then on, Smarter answers each prompt itself, without calling the LLM: it saves the answer to the
 step that waits, decides which step follows (:mod:`smarter.apps.interview.engine`), and replies with that step, which
 the chat shows as a question (:mod:`smarter.apps.interview.steps`). The LLM is called only to grade the answer to a
-quiz's ``text`` step against its rubric (:mod:`smarter.apps.interview.grading`), and to fill in a step with ``generate``
+quiz's ``text`` step against its rubric (:mod:`smarter.apps.interview.llm.grading`), and to fill in a step with ``generate``
 when the person reaches it (:mod:`.interview_generation`). Its tokens are charged as the prompt.
 
 Once the run is over, finished or out of time, the chat is the LLMClient's ordinary chat: the LLM reads the steps, the
@@ -16,7 +16,7 @@ Each prompt of the run raises :class:`InterviewTurn` with Smarter's reply, which
 cached prompt. It then saves the step that the reply shows, with :meth:`InterviewsMixin.record_interview_step`, once
 the reply has its message id.
 
-Each step of a run also adds a Smarter note to the thread (:mod:`smarter.apps.interview.notes`), which Smarter Chat
+Each step of a run also adds a Smarter note to the thread (:mod:`smarter.apps.interview.engine.notes`), which Smarter Chat
 displays in sandbox mode, so that the prompt engineer can follow the run from the chat window.
 """
 
@@ -29,7 +29,6 @@ from openai.types.chat.chat_completion import ChatCompletion, Choice
 from openai.types.completion_usage import CompletionUsage
 
 from smarter.apps.catalog.cart import Cart, checkout_errors, spec_of
-from smarter.apps.interview.cart import CartToolkit, cart_instructions
 from smarter.apps.interview.engine import (
     Outcome,
     choice_outcome,
@@ -42,8 +41,21 @@ from smarter.apps.interview.engine import (
     step_named,
     steps_of,
 )
-from smarter.apps.interview.generation import fallback_step
-from smarter.apps.interview.grading import grading_messages, points_from
+from smarter.apps.interview.engine.notes import (
+    answered_note,
+    asked_note,
+    ended_note,
+    generated_note,
+    generation_failed_note,
+    graded_note,
+    next_step_note,
+    no_attempts_note,
+    started_note,
+    unanswered_note,
+)
+from smarter.apps.interview.llm.cart import CartToolkit, cart_instructions
+from smarter.apps.interview.llm.generation import fallback_step
+from smarter.apps.interview.llm.grading import grading_messages, points_from
 from smarter.apps.interview.manifest.enum import (
     SAMInterviewMode,
     SAMInterviewShowAnswers,
@@ -65,19 +77,6 @@ from smarter.apps.interview.modes import (
     confirm_step,
     confirmation_question,
     run_record,
-)
-from smarter.apps.interview.notes import (
-    NOTE_SOURCE,
-    answered_note,
-    asked_note,
-    ended_note,
-    generated_note,
-    generation_failed_note,
-    graded_note,
-    next_step_note,
-    no_attempts_note,
-    started_note,
-    unanswered_note,
 )
 from smarter.apps.interview.steps import (
     PICK_AN_OPTION_TEXT,
@@ -112,6 +111,9 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
     NOTHING_WAITS,
+)
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
+    words_as_saved,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_modes import (
     InterviewModesMixin,
@@ -173,14 +175,6 @@ class InterviewsMixin(InterviewModesMixin):
 
     interview_progress: Optional[PromptChatApiInterviewProgress] = None
     """How far the person is through the run, for the prompt's response."""
-
-    def append_interview_note(self, content: str) -> None:
-        """
-        Append a note about what the Interview did, which Smarter Chat displays in the Interview's own style.
-
-        :param content: The note.
-        """
-        self.append_note(content, source=NOTE_SOURCE)
 
     def interview_of_prompt(self) -> Optional[Interview]:
         """
@@ -388,10 +382,13 @@ class InterviewsMixin(InterviewModesMixin):
         :param run: The run.
         :param step: The step that waits.
         :param answer: The answer.
-        :returns: What a field, a check or an attest step finds wrong with it (see :meth:`mode_answer_error`), why a
-            cart can't be checked out yet (see :meth:`checkout_error`), or empty.
+        :returns: What a field, a check or an attest step finds wrong with it (see :meth:`mode_answer_error`), what
+            an address lacks (see :meth:`field_value_error`, which also keeps a field's typed value), why a cart can't
+            be checked out yet (see :meth:`checkout_error`), or empty.
         """
         error = self.mode_answer_error(step, answer)
+        if not error and step.type == SAMInterviewStepType.FIELD.value:
+            error = self.field_value_error(run, step, answer)
         if not error and step.type == SAMInterviewStepType.CART.value:
             error = self.checkout_error(run)
         return error
@@ -476,10 +473,8 @@ class InterviewsMixin(InterviewModesMixin):
         :param message: The person's message, as the input Guardrails left it.
         :returns: The answer in the person's own words, as it is saved: redacted, if a Guardrail redacted it.
         """
-        other = answer.other
-        if other and other not in message:
-            # an answer that a Guardrail redacted is saved as the LLM reads it: the redacted message.
-            other = message
+        # an answer that a Guardrail redacted is saved as the LLM reads it: the redacted message.
+        other = words_as_saved(answer.other, message)
         ContentChoiceAnswer.objects.create(content_choice=row, picks=answer.picks, other=other)
         return other
 

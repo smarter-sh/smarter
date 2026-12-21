@@ -4,7 +4,7 @@ Have the LLM fill in a step of the LLMClient's Interview when the person reaches
 Smarter sends the LLMClient's model the conversation so far, the LLMClient's tools, and :data:`FILL_STEP`, with
 the step's instructions. The LLM may call the LLMClient's tools first, e.g. a plugin that looks the options up, for
 up to ``smarter_settings.max_tool_rounds`` requests. The last request requires :data:`FILL_STEP`. Its arguments are
-checked as a manifest's own options are (:func:`~smarter.apps.interview.generation.generated_step`), and the output
+checked as a manifest's own options are (:func:`~smarter.apps.interview.llm.generation.generated_step`), and the output
 Guardrails screen them, as they screen the LLM's own questions.
 
 The requests, the tool calls and their results join the thread, as a prompt's do, so the workbench shows them, and the
@@ -24,7 +24,8 @@ from openai.types.chat import ChatCompletionMessageToolCall
 from openai.types.completion_usage import CompletionUsage
 from pydantic import ValidationError
 
-from smarter.apps.interview.generation import (
+from smarter.apps.interview.engine.notes import NOTE_SOURCE
+from smarter.apps.interview.llm.generation import (
     FILL_STEP,
     fill_tool,
     generated_step,
@@ -107,6 +108,14 @@ class InterviewGenerationMixin(ConfirmationsMixin):
 
     resource_tools_offered: bool = False
     """Whether the LLMClient's tools are offered already, once for each prompt, which may fill in several steps."""
+
+    def append_interview_note(self, content: str) -> None:
+        """
+        Append a note about what the Interview did, which Smarter Chat displays in the Interview's own style.
+
+        :param content: The note.
+        """
+        self.append_note(content, source=NOTE_SOURCE)
 
     def add_interview_usage(self, usage: Optional[CompletionUsage]) -> None:
         """

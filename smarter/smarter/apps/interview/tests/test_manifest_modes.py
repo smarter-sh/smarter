@@ -129,6 +129,23 @@ class TestInterviewManifestModes(SmarterTestBase):
         self.assertStepInvalid("is not a regular expression", **step("a", "field", pattern="[a-"))
         self.assertStepInvalid("format", **step("a", "field", format="postcode"))
 
+    def test_address_and_datetime_fields(self):
+        """Test an address field, a datetime field's time zone and future, and the steps that may not have them."""
+        address = SAMInterviewSpecStep(**step("address", "field", format="address"))
+        self.assertEqual(address.field_format, "address")
+        when = SAMInterviewSpecStep(**step("when", "field", format="datetime", timezone="America/Toronto", future=True))
+        self.assertEqual((when.timezone, when.future), ("America/Toronto", True))
+        self.assertStepInvalid(
+            "'Mars/Olympus' is not a time zone",
+            **step("when", "field", format="datetime", timezone="Mars/Olympus"),
+        )
+        only_datetime = "timezone and future are only for a field whose format is datetime"
+        self.assertStepInvalid(only_datetime, **step("a", "field", format="date", timezone="UTC"))
+        self.assertStepInvalid(only_datetime, **step("a", "field", future=True))
+        self.assertStepInvalid(only_datetime, **step("a", "text", future=False))
+        manifest = get_manifest("delivery.yaml")
+        self.assertEqual([each.field_format for each in manifest.spec.steps], ["address", "datetime", "datetime"])
+
     def test_the_steps_of_a_mode(self):
         """Test that the outcome, attest and check steps belong to their modes, which need them."""
         self.assertSpecInvalid("outcome steps are only for mode: triage", "survey", step("a", "outcome"))

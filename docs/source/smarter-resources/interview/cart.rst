@@ -1,7 +1,7 @@
 Cart
 ====
 
-.. automodule:: smarter.apps.interview.cart
+.. automodule:: smarter.apps.interview.llm.cart
     :members:
     :undoc-members:
     :show-inheritance:

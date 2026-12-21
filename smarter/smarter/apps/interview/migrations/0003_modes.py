@@ -64,6 +64,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name="interviewsession",
+            name="values",
+            field=models.JSONField(blank=True, default=dict),
+        ),
+        migrations.AddField(
+            model_name="interviewsession",
             name="submitted_at",
             field=models.DateTimeField(blank=True, null=True),
         ),

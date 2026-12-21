@@ -9,7 +9,7 @@ An Interview's Reports tab, in the web console's list of Interviews, reports on 
 - the runs (:class:`InterviewRunsPage`): a page of runs, newest first, each with its record.
 
 The CSV of the runs is a file, not JSON, so it has no model here: see
-:func:`smarter.apps.interview.reports.runs_csv`.
+:func:`smarter.apps.interview.reports.csv_export.runs_csv`.
 
 Its api, :mod:`smarter.apps.interview.api.web.reports.views`, builds every response from these models. The JSON is
 camelCase.
@@ -196,6 +196,13 @@ class InterviewRunAnswer(UsageReportModel):
     question: str = Field(..., description="The question, as the person saw it.")
     picks: list[str] = Field(default_factory=list, description="The options that the person picked.")
     other: str = Field(default="", description="What the person wrote.")
+    value: str = Field(
+        default="",
+        description=(
+            "A field's typed value, as text: an address on one line, sorted into its parts by the LLM, or a date and "
+            "time as ISO 8601 with its offset from UTC. Empty for any other answer."
+        ),
+    )
 
 
 class InterviewRun(UsageReportModel):

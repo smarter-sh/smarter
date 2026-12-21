@@ -68,6 +68,9 @@ class SAMInterviewFieldFormat(SmarterEnumAbstract):
     - ``date``: a date, as YYYY-MM-DD.
     - ``number``: a number, which ``min`` and ``max`` may limit.
     - ``url``: an http or https url.
+    - ``address``: a postal address, which the LLM sorts into its parts (lines, city, region, postal code and country),
+      and of which Smarter requires a first line, a city and a country.
+    - ``datetime``: a date and time, as YYYY-MM-DD HH:MM, in the step's ``timezone``.
     """
 
     TEXT = "text"
@@ -76,6 +79,8 @@ class SAMInterviewFieldFormat(SmarterEnumAbstract):
     DATE = "date"
     NUMBER = "number"
     URL = "url"
+    ADDRESS = "address"
+    DATETIME = "datetime"
 
 
 class SAMInterviewShowResults(SmarterEnumAbstract):

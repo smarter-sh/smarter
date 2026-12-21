@@ -32,6 +32,7 @@
           "3"
         ],
         "format": null,
+        "future": null,
         "generate": null,
         "instructions": null,
         "maxPicks": null,
@@ -62,6 +63,7 @@
         "route": null,
         "rubric": null,
         "scale": null,
+        "timezone": null,
         "type": "multipleChoice"
       },
       {
@@ -70,6 +72,7 @@
           "[1, 2]"
         ],
         "format": null,
+        "future": null,
         "generate": null,
         "instructions": null,
         "maxPicks": null,
@@ -89,12 +92,14 @@
         "route": null,
         "rubric": null,
         "scale": null,
+        "timezone": null,
         "type": "multipleChoice"
       },
       {
         "allowOther": false,
         "correct": null,
         "format": null,
+        "future": null,
         "generate": null,
         "instructions": null,
         "maxPicks": null,
@@ -110,6 +115,7 @@
         "route": null,
         "rubric": "Says that it repeats code once for each item.",
         "scale": null,
+        "timezone": null,
         "type": "text"
       }
     ],

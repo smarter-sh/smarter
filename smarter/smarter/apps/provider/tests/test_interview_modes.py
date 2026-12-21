@@ -14,8 +14,8 @@ from openai.types.chat import ChatCompletionMessageToolCall
 
 from smarter.apps.catalog.models import Catalog
 from smarter.apps.catalog.tests.helpers import catalog_of
-from smarter.apps.interview.cart import ADD_LINE, CHECKOUT, TOOLS, CartToolkit
 from smarter.apps.interview.engine import step_named
+from smarter.apps.interview.llm.cart import ADD_LINE, CHECKOUT, TOOLS, CartToolkit
 from smarter.apps.interview.models import Interview
 from smarter.apps.interview.modes import run_record
 from smarter.apps.llmclient.models import LLMClient
@@ -56,8 +56,8 @@ def provider_progress(provider: OpenAICompatibleHarness) -> PromptChatApiIntervi
     return required(provider.interview_progress, "progress")
 
 
-class TestInterviewModes(InterviewPromptTestBase):
-    """Test an order, a booking, an application, a triage, an attestation, a poll and a checklist."""
+class InterviewModesTestBase(InterviewPromptTestBase):
+    """A chat session whose LLMClient holds an Interview of a test manifest, with a fake submit tool."""
 
     def setUp(self):
         super().setUp()
@@ -98,6 +98,10 @@ class TestInterviewModes(InterviewPromptTestBase):
     def last_row(self) -> ContentChoice:
         """The question that waits."""
         return required(ContentChoice.objects.filter(prompt=self.prompt).order_by("-id").first(), "row")
+
+
+class TestInterviewModes(InterviewModesTestBase):
+    """Test an order, a booking, an application, a triage, an attestation, a poll and a checklist."""
 
     def test_an_order(self):
         """Test an order from its items to its confirmation, a change of mind, and its submission."""

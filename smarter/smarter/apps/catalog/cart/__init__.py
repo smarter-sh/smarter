@@ -21,7 +21,7 @@ The package's modules:
 
 Everything in this package is plain logic over a Catalog's spec, with no database access, so that it is easy to test. An order
 Interview's ``cart`` step keeps its cart in :attr:`~smarter.apps.interview.models.InterviewSession.cart`: see
-:mod:`smarter.apps.interview.cart`.
+:mod:`smarter.apps.interview.llm.cart`.
 """
 
 from .const import MAX_FOUND_ITEMS, MAX_LINES, MAX_NOTE_LENGTH

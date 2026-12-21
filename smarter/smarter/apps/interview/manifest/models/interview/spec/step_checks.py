@@ -12,8 +12,12 @@ from smarter.apps.interview.manifest.enum import (
     SAMInterviewCondition,
     SAMInterviewFieldFormat,
 )
+from smarter.apps.interview.manifest.models.interview.const import (
+    MAX_CHOICE_OPTION_LENGTH,
+    MAX_OPTION_LENGTH,
+    MAX_OPTIONS,
+)
 
-from ..const import MAX_CHOICE_OPTION_LENGTH, MAX_OPTION_LENGTH, MAX_OPTIONS
 from .base import (
     BOTH,
     CART,
@@ -69,14 +73,13 @@ def check_fields_of_type(step: "SAMInterviewSpecStep") -> None:
         raise step.error("generate is not for a scored step: the LLM would choose its right answer.")
 
 
-def check_settings(step: "SAMInterviewSpecStep") -> None:
+def check_field_settings(step: "SAMInterviewSpecStep") -> None:
     """
-    Check that a field's range, an outcome's end and an order's prices fit the step.
+    Check that a field's range and time settings fit its format.
 
     :param step: The step.
-    :raises SAMValidationError: If a range is on a step that isn't a number field, or is upside down; if an outcome has
-        ``next``; or if options with a price are on a step that isn't an unscored multiple choice of the manifest's
-        own.
+    :raises SAMValidationError: If a range is on a step that isn't a number field, or is upside down, or if a time zone
+        or ``future`` is on a step that isn't a datetime field.
     """
     has_range = step.minValue is not None or step.maxValue is not None
     is_number = step.type == FIELD and step.field_format == SAMInterviewFieldFormat.NUMBER.value
@@ -84,6 +87,22 @@ def check_settings(step: "SAMInterviewSpecStep") -> None:
         raise step.error("minValue and maxValue are only for a field whose format is number.")
     if step.minValue is not None and step.maxValue is not None and step.minValue > step.maxValue:
         raise step.error("minValue is more than maxValue.")
+    has_time_settings = step.timezone is not None or step.future is not None
+    is_datetime = step.type == FIELD and step.field_format == SAMInterviewFieldFormat.DATETIME.value
+    if has_time_settings and not is_datetime:
+        raise step.error("timezone and future are only for a field whose format is datetime.")
+
+
+def check_settings(step: "SAMInterviewSpecStep") -> None:
+    """
+    Check that a field's settings, an outcome's end and an order's prices fit the step.
+
+    :param step: The step.
+    :raises SAMValidationError: If a field's settings don't fit its format (see :func:`check_field_settings`); if an
+        outcome has ``next``; or if options with a price are on a step that isn't an unscored multiple choice of the
+        manifest's own.
+    """
+    check_field_settings(step)
     if step.type == OUTCOME and step.next:
         raise step.error("an outcome ends the Interview, so it has no next.")
     if not step.has_prices:
@@ -209,6 +228,7 @@ def possible_answers(step: "SAMInterviewSpecStep") -> list[str]:
 
 __all__ = [
     "TYPES_OF_FIELD",
+    "check_field_settings",
     "check_fields_of_type",
     "check_option_text",
     "check_options",
