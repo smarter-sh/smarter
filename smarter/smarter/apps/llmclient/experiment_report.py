@@ -4,14 +4,16 @@ The report of an LLMClient's A/B test: how each variant compares with the contro
 The web console's A/B test report api, :mod:`smarter.apps.llmclient.api.web.experiments.views`, answers from these
 functions. :mod:`smarter.apps.prompt.experiments` describes the experiments themselves.
 
-**Split tests** are judged by the likes and dislikes of the answers in each variant's sessions
-(:class:`~smarter.apps.prompt.models.Feedback`). A variant's like rate is compared with the control's by a
-two-proportion z-test, once each has at least :data:`MINIMUM_VOTES` votes.
+**Split tests** are judged by the votes on the answers in each variant's sessions
+(:class:`~smarter.apps.prompt.models.Feedback`): likes, dislikes, and votes of no opinion, each of which weighs as much
+as the others. A variant's votes are compared with the control's by a Mann-Whitney U test, which ranks a dislike below
+no opinion, and no opinion below a like, once each has at least :data:`MINIMUM_VOTES` votes. The row's ``score``, the
+likes less the dislikes over all the votes, says which way a difference goes.
 
 **Side-by-side tests** are judged by the person's picks between the control's answer and a variant's
-(:class:`~smarter.apps.prompt.models.ContentChoice`). A pick of one answer alone is decisive; both, neither and a pair
-that waits say nothing about which is better. The decisive picks are compared by a sign test, once there are at least
-:data:`MINIMUM_DECISIVE_PICKS` of them.
+(:class:`~smarter.apps.prompt.models.ContentChoice`). A pick of one answer alone prefers it; both, neither and no
+opinion are ties, which count as half a pick for each answer, and a pair that waits counts for nothing. The picks are
+compared by a sign test with ties, once there are at least :data:`MINIMUM_DECISIVE_PICKS` of them, ties included.
 
 A difference is significant below :data:`~smarter.lib.significance.SIGNIFICANCE_LEVEL`. The winner is the variant that
 did significantly better than the control, the most significant one if several did. Smarter never promotes it: the
@@ -50,20 +52,21 @@ from smarter.apps.prompt.content_choices import VARIANT_KEY
 from smarter.apps.prompt.models import ContentChoice, ExperimentAssignment, Feedback
 from smarter.lib.significance import (
     SIGNIFICANCE_LEVEL,
-    sign_test_p_value,
-    two_proportion_p_value,
+    mann_whitney_p_value,
+    sign_test_with_ties_p_value,
 )
 
 MINIMUM_VOTES = 100
-"""The fewest likes and dislikes that the control and a variant each need in a split test before they are compared."""
+"""The fewest votes, of any kind, that the control and a variant each need in a split test before they are compared."""
 
 MINIMUM_DECISIVE_PICKS = 30
-"""The fewest picks of one answer alone that a variant's pairs need in a side-by-side test before they are compared."""
+"""The fewest answered pairs, ties included, that a variant needs in a side-by-side test before it is compared."""
 
 PICK_VARIANT = "variant"
 PICK_CONTROL = "control"
 PICK_BOTH = "both"
 PICK_NEITHER = "neither"
+PICK_NO_OPINION = "no_opinion"
 PICK_WAITING = "waiting"
 """The picks of a side-by-side pair, as the CSV names them."""
 
@@ -179,7 +182,7 @@ def mode_of(
 ###############################################################################
 def votes_by_session(prompt_ids: list[int]) -> dict[int, Counter]:
     """
-    Return the likes and dislikes of each session's answers.
+    Return the votes on each session's answers: its likes, dislikes and votes of no opinion.
 
     :param prompt_ids: The sessions' ids.
     :returns: Each session's counts, by vote, by the session's id.
@@ -192,22 +195,34 @@ def votes_by_session(prompt_ids: list[int]) -> dict[int, Counter]:
     return counts
 
 
+def votes_of(row: ExperimentVariantRow) -> int:
+    """
+    Return a split test's row's votes, of every kind.
+
+    :param row: The row.
+    :returns: Its likes, dislikes and votes of no opinion.
+    """
+    votes = row.likes + row.dislikes + row.neutrals
+    return votes
+
+
 def split_verdict(control: ExperimentVariantRow, row: ExperimentVariantRow) -> None:
     """
-    Compare a split test's variant with the control by their like rates, and set the variant's p-value and verdict.
+    Compare a split test's variant with the control by their votes, and set the variant's p-value and verdict.
 
     :param control: The control's row.
     :param row: The variant's row, which is changed.
     """
-    control_votes = control.likes + control.dislikes
-    votes = row.likes + row.dislikes
-    if control_votes < MINIMUM_VOTES or votes < MINIMUM_VOTES:
+    if votes_of(control) < MINIMUM_VOTES or votes_of(row) < MINIMUM_VOTES:
         row.verdict = "too_few"
         return
-    row.p_value = two_proportion_p_value(control.likes, control_votes, row.likes, votes)
+    # each group's votes, counted from the lowest to the highest: dislikes, then no opinion, then likes.
+    control_counts = (control.dislikes, control.neutrals, control.likes)
+    counts = (row.dislikes, row.neutrals, row.likes)
+    row.p_value = mann_whitney_p_value(control_counts, counts)
     if row.p_value >= SIGNIFICANCE_LEVEL:
         row.verdict = "no_difference"
-    elif (row.like_rate or 0) > (control.like_rate or 0):
+    elif (row.score or 0) > (control.score or 0):
         row.verdict = "better"
     else:
         row.verdict = "worse"
@@ -234,10 +249,12 @@ def split_rows(
         session_votes = votes.get(prompt_id, Counter())
         row.likes += session_votes[Feedback.Votes.LIKE.value]
         row.dislikes += session_votes[Feedback.Votes.DISLIKE.value]
+        row.neutrals += session_votes[Feedback.Votes.NEUTRAL.value]
     for row in rows.values():
-        votes_cast = row.likes + row.dislikes
+        votes_cast = votes_of(row)
         if votes_cast:
             row.like_rate = row.likes / votes_cast
+            row.score = (row.likes - row.dislikes) / votes_cast
     control = rows[CONTROL_VARIANT]
     for row in rows.values():
         if row.variant != CONTROL_VARIANT:
@@ -266,6 +283,8 @@ def pick_of(choice: ContentChoice) -> tuple[str, str, int]:
     answer = getattr(choice, "answer", None)
     if answer is None:
         return variant, PICK_WAITING, position
+    if answer.no_opinion:
+        return variant, PICK_NO_OPINION, position
     picks = answer.picks
     if len(picks) == 2:
         return variant, PICK_BOTH, position
@@ -278,15 +297,19 @@ def pick_of(choice: ContentChoice) -> tuple[str, str, int]:
 
 def side_by_side_verdict(row: ExperimentVariantRow) -> None:
     """
-    Compare a side-by-side test's variant with the control by the decisive picks, and set its p-value and verdict.
+    Compare a side-by-side test's variant with the control by its picks, and set its p-value and verdict.
+
+    Both, neither and no opinion are ties: they weigh as much as a pick of one answer, and make a difference harder to
+    call.
 
     :param row: The variant's row, which is changed.
     """
-    decisive = row.preferred + row.control_preferred
-    if decisive < MINIMUM_DECISIVE_PICKS:
+    ties = row.both + row.neither + row.no_opinion
+    answered = row.preferred + row.control_preferred + ties
+    if answered < MINIMUM_DECISIVE_PICKS:
         row.verdict = "too_few"
         return
-    row.p_value = sign_test_p_value(row.preferred, row.control_preferred)
+    row.p_value = sign_test_with_ties_p_value(row.preferred, row.control_preferred, ties)
     if row.p_value >= SIGNIFICANCE_LEVEL:
         row.verdict = "no_difference"
     elif row.preferred > row.control_preferred:
@@ -327,6 +350,9 @@ def side_by_side_rows(
         elif pick == PICK_NEITHER:
             row.neither += 1
             control.neither += 1
+        elif pick == PICK_NO_OPINION:
+            row.no_opinion += 1
+            control.no_opinion += 1
         else:
             row.waiting += 1
             control.waiting += 1
@@ -466,13 +492,12 @@ def build_report(llmclient: LLMClient, query: ExperimentReportQuery) -> Experime
 ###############################################################################
 def experiment_csv(llmclient: LLMClient, query: ExperimentReportQuery) -> str:
     """
-    Return the CSV of an experiment: one row per session of a split test, or per pair of a side-by-side test, oldest.
+    Return the CSV of an experiment, oldest first: a row per session of a split test, or per pair of a side by side.
 
-    first.
-
-    A split test's columns are ``created``, ``session``, ``variant``, ``likes`` and ``dislikes``. A side-by-side test's
-    are ``created``, ``session``, ``pair``, ``variant``, ``variant_shown`` (1 or 2, where its answer was) and ``pick``
-    (variant, control, both, neither or waiting). No answer, and nothing that anyone wrote, is in it.
+    A split test's columns are ``created``, ``session``, ``variant``, ``likes``, ``dislikes`` and ``neutrals`` (votes of
+    no opinion). A side-by-side test's are ``created``, ``session``, ``pair``, ``variant``, ``variant_shown`` (1 or 2,
+    where its answer was) and ``pick`` (variant, control, both, neither, no_opinion or waiting). No answer, and nothing
+    that anyone wrote, is in it.
 
     :param llmclient: The LLMClient.
     :param query: The query: the experiment, and the range of days.
@@ -488,7 +513,7 @@ def experiment_csv(llmclient: LLMClient, query: ExperimentReportQuery) -> str:
     if name is not None:
         mode = mode_of(llmclient, name, settings)
     if mode == SPLIT:
-        writer.writerow(["created", "session", "variant", "likes", "dislikes"])
+        writer.writerow(["created", "session", "variant", "likes", "dislikes", "neutrals"])
         if name is None:
             return buffer.getvalue()
         assignments = list(assignments_of(llmclient, name, query))
@@ -497,8 +522,10 @@ def experiment_csv(llmclient: LLMClient, query: ExperimentReportQuery) -> str:
             session_votes = votes.get(assignment.prompt_id, Counter())  # type: ignore[attr-defined]
             likes = session_votes[Feedback.Votes.LIKE.value]
             dislikes = session_votes[Feedback.Votes.DISLIKE.value]
+            neutrals = session_votes[Feedback.Votes.NEUTRAL.value]
             created = assignment.created_at.isoformat()
-            writer.writerow([created, assignment.prompt_id, assignment.variant, likes, dislikes])  # type: ignore[attr-defined]
+            session_id = assignment.prompt_id  # type: ignore[attr-defined]
+            writer.writerow([created, session_id, assignment.variant, likes, dislikes, neutrals])
         return buffer.getvalue()
     writer.writerow(["created", "session", "pair", "variant", "variant_shown", "pick"])
     for choice in pairs_of(llmclient, name or "", query):

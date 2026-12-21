@@ -35,8 +35,9 @@ Likes and Dislikes
 ------------------
 
 If the LLMClient takes feedback (``spec.config.feedback`` in its manifest), each of the LLM's answers can be liked or
-disliked: with the two buttons beneath it, or by dragging it to the right or to the left with a finger. The pressed
-button shows the vote, and pressing it again withdraws it. Votes are saved at once, and restored with the conversation.
+disliked: with the buttons beneath it, or by dragging it to the right or to the left with a finger. A third button, *No
+opinion either way*, between the two, says that the answer was neither good nor bad. The pressed button shows the vote,
+and pressing it again withdraws it. Votes are saved at once, and restored with the conversation.
 The welcome message and the example prompts, which the LLM didn't write, take no votes.
 
 
@@ -47,7 +48,8 @@ The LLM can ask a question that has options to pick from, when it decides that o
 
 - **A pair** is two things to compare, side by side, or one above the other where the chat is narrow, as on a phone.
   Liking one, or dragging it to the right, picks it. Disliking one, or dragging it to the left, picks the other.
-  *Both* and *Neither* are answers too. The LLM offers pairs if the LLMClient takes likes and dislikes.
+  *Both* and *Neither* are answers too, and so is *No opinion*, except in an Interview. The LLM offers pairs if the
+  LLMClient takes likes and dislikes.
 - **A multiple choice question** lists up to ten options. The chat says how many to pick, and the question may have an
   *Other* option, with room for an answer in the person's own words.
 

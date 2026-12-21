@@ -265,9 +265,10 @@ class TestSideBySidePairs(TestAccountMixin):
         )
         return row
 
-    def pick(self, row: ContentChoice, picks: list[int]) -> ContentChoice:
-        """The pair, once the person picked these answers."""
-        save_pick(row, PromptChatApiContentChoiceAnswer(smarter_message_id=row.message_id, picks=picks))
+    def pick(self, row: ContentChoice, picks: list[int], no_opinion: bool = False) -> ContentChoice:
+        """The pair, once the person picked these answers, or answered that they have no opinion."""
+        answer = PromptChatApiContentChoiceAnswer(smarter_message_id=row.message_id, picks=picks, no_opinion=no_opinion)
+        save_pick(row, answer)
         return required(side_by_side_choice(self.prompt, row.message_id), "pair")
 
     def test_the_experiment_needs_feedback(self):
@@ -308,6 +309,9 @@ class TestSideBySidePairs(TestAccountMixin):
         control = self.pick(self.pair("m2"), [1])
         both = self.pick(self.pair("m3"), [1, 2])
         neither = self.pick(self.pair("m4"), [])
+        no_opinion = self.pick(self.pair("m6"), [], no_opinion=True)
+        self.assertTrue(no_opinion.answer.no_opinion)  # type: ignore[attr-defined]
+        self.assertIsNone(picked_variant(no_opinion))
         self.assertEqual(picked_variant(brief), "brief")
         self.assertEqual(picked_variant(control), "a")
         self.assertIsNone(picked_variant(both))

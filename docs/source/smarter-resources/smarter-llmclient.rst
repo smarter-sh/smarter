@@ -256,9 +256,13 @@ People tell you which answers work, if you ask them while the answer is in front
         buttons: true
         swipe: true
 
-``buttons`` puts a like and a dislike button beneath each answer. ``swipe`` lets people drag an answer with a finger,
-to the right to like it and to the left to dislike it. A mouse's drag selects text, so on a computer ``swipe`` shows
-the buttons instead. Both are off by default.
+``buttons`` puts three buttons beneath each answer: like, no opinion, and dislike. ``swipe`` lets people drag an answer
+with a finger, to the right to like it and to the left to dislike it. A mouse's drag selects text, so on a computer
+``swipe`` shows the buttons instead. Both are off by default.
+
+A vote of no opinion is evidence too. Someone who read an answer and found it neither good nor bad has told you that it
+didn't stand out, and an A/B test weighs that vote as much as a like or a dislike. Visitor profiles, which learn what
+each person likes, skip it, because it says nothing about their taste.
 
 A person can change or withdraw a vote, and the chat shows it again when they return. Smarter keeps each vote with the
 chat session that it belongs to, for as long as it keeps the session's history
@@ -277,7 +281,7 @@ Some questions are easier to answer with a tap than with a sentence. In Smarter 
 
 - **A pair** shows two things side by side, such as two slogans or two drafts of a letter, and asks which one the person
   prefers. They like one to pick it, or dislike one to pick the other. They can also answer that they like both, or
-  neither.
+  neither, or that they have no opinion either way.
 - **A multiple choice question** has two to ten options. The LLM decides how many of them a person may pick, and whether
   they may write an answer of their own.
 
@@ -338,7 +342,8 @@ The two modes collect different evidence:
 
 - **Side by side** (``mode: sideBySide``) shows a share of the person's messages, ``percent`` of them, 10 by default,
   two answers at once, the control's and a variant's, unnamed and in random order, as a pair like those above. The
-  person picks the better one, and the conversation continues with it; a pick of both or neither keeps the control's.
+  person picks the better one, and the conversation continues with it; a pick of both or neither, or no opinion, keeps
+  the control's.
   The control's answer may call the LLMClient's tools, and the variant writes its answer from the same tool results,
   so that the two differ only in what the variant changes. A pick is direct
   evidence, so side by side needs fewer conversations to reach a verdict, but it asks something of every person it
@@ -350,9 +355,17 @@ The two modes collect different evidence:
   split test needs feedback too, and many more votes. A signed-in user keeps the same variant in every session.
 
 Both kinds of result can mislead, because a handful of votes often favors one side by chance. Smarter therefore gives a
-verdict only when chance is an unlikely explanation, at p < 0.05: side by side, by a sign test of the picks of one answer
-alone, once a variant has 30 of them; split, by comparing the like rates of the control's and a variant's answers, once
-each has 100 votes. Until then the variant's verdict is "too few to tell".
+verdict only when chance is an unlikely explanation, at p < 0.05. Every answer counts, including the ones that prefer
+neither side, because a variant that most people find no better than the control hasn't earned its place:
+
+- Side by side, a sign test compares the picks of the variant's answer with the picks of the control's, once a variant
+  has 30 answered pairs. Both, neither and no opinion are ties, and each counts as half a pick for either side, so many
+  ties make a difference harder to call.
+- Split, a Mann-Whitney U test compares the votes on the control's answers with the votes on a variant's, once each has
+  100 votes. It ranks a dislike below no opinion, and no opinion below a like, and the variant's score (its likes less
+  its dislikes, over all its votes) says which way a difference goes.
+
+Until then the variant's verdict is "too few to tell".
 
 The LLMClient list's **A/B test** tab shows each variant's figures, its verdict and the winner, if there is one, with a
 CSV of the test's sessions or pairs to download. Promoting the winner is your decision: the tab shows the settings that

@@ -4,7 +4,7 @@ The contract of an LLMClient's A/B test report: the JSON of its api, as Pydantic
 The LLMClient list's A/B test tab, in the web console, shows the report (:class:`ExperimentReport`): each variant's
 figures beside the control's, whether the difference is significant, the winner, if there is one, and the change to
 the manifest that would make the winner the LLMClient's own settings. A split test's figures are its sessions and their
-likes and dislikes. A side-by-side test's are its pairs and the person's picks.
+likes, dislikes and votes of no opinion. A side-by-side test's are its pairs and the person's picks.
 
 The CSV of the sessions or the pairs is a file, not JSON, so it has no model here: see
 :func:`smarter.apps.llmclient.experiment_report.experiment_csv`.
@@ -76,12 +76,21 @@ class ExperimentVariantRow(UsageReportModel):
     sessions: int = Field(default=0, description="A split test's sessions that the variant answered.")
     likes: int = Field(default=0, description="The likes of the answers in those sessions.")
     dislikes: int = Field(default=0, description="Their dislikes.")
-    like_rate: Optional[float] = Field(default=None, description="likes / (likes + dislikes), or null without votes.")
+    neutrals: int = Field(default=0, description="Their votes of no opinion either way.")
+    like_rate: Optional[float] = Field(
+        default=None, description="likes / (likes + dislikes + neutrals), or null without votes."
+    )
+    score: Optional[float] = Field(
+        default=None,
+        description="(likes - dislikes) / (likes + dislikes + neutrals), from -1 to 1, or null without votes. A "
+        "vote of no opinion counts 0.",
+    )
     pairs: int = Field(default=0, description="A side-by-side test's pairs that showed the variant's answer.")
     preferred: int = Field(default=0, description="The pairs whose pick was the variant's answer alone.")
     control_preferred: int = Field(default=0, description="The pairs whose pick was the control's answer alone.")
     both: int = Field(default=0, description="The pairs whose pick was both answers.")
     neither: int = Field(default=0, description="The pairs whose pick was neither.")
+    no_opinion: int = Field(default=0, description="The pairs that the person had no opinion about.")
     waiting: int = Field(default=0, description="The pairs that wait for a pick.")
     p_value: Optional[float] = Field(
         default=None,
@@ -121,7 +130,8 @@ class ExperimentReport(UsageReportModel):
     significance_level: float = Field(..., description="The p-value below which a difference is significant.")
     minimum: int = Field(
         ...,
-        description="The fewest votes per variant (split), or decisive picks (side by side), before a verdict.",
+        description="The fewest votes per variant (split), or answered pairs, ties included (side by side), before a "
+        "verdict.",
     )
 
 

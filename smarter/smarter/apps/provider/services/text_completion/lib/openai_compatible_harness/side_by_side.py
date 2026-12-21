@@ -320,6 +320,7 @@ class SideBySideMixin(InterviewsMixin):
             options=public_options,
             min_picks=row.min_picks,
             max_picks=row.max_picks,
+            allow_no_opinion=row.offers_no_opinion,
             side_by_side=True,
         )
         logger.info(

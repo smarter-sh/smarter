@@ -581,6 +581,12 @@
       "additionalProperties": true,
       "description": "A question that the LLM or an Interview asks: the value of a ``smarter_content_choice`` key.\n\nA ``pair`` is two things to compare, of which the person picks one, both or neither. A ``multiple_choice`` question\nhas 2 to 10 options. An Interview's steps also ask for a ``rating``, whose pick is a number from 1 to ``scale``,\nor a ``text``, whose answer is the person's own (``other``), or show ``content``, which is answered with no\npicks once the person has read it. A checklist's ``check`` picks exactly one of its options (pass, fail and doesn't\napply), and its ``other`` is the person's note, which a failure requires. The client answers with :class:`PromptChatApiContentChoiceAnswer`, in the\nsession's next prompt.",
       "properties": {
+        "allow_no_opinion": {
+          "default": false,
+          "description": "Whether the person may answer a pair that they have no opinion either way, beside one, both or neither.",
+          "title": "Allow No Opinion",
+          "type": "boolean"
+        },
         "allow_other": {
           "default": false,
           "description": "Whether the person may write an answer of their own.",
@@ -683,6 +689,12 @@
       "additionalProperties": true,
       "description": "A person's answer to a question that the LLM asked: the value of a ``smarter_content_choice_answer`` key.",
       "properties": {
+        "no_opinion": {
+          "default": false,
+          "description": "The person has no opinion either way about a pair whose allow_no_opinion is true. Its picks are then an empty list.",
+          "title": "No Opinion",
+          "type": "boolean"
+        },
         "other": {
           "default": "",
           "description": "The answer that the person wrote themselves, if the question allows one. The prompt's message must contain it, because that is where the LLM reads it.",
@@ -971,7 +983,8 @@
             {
               "enum": [
                 "like",
-                "dislike"
+                "dislike",
+                "neutral"
               ],
               "type": "string"
             },

@@ -24,6 +24,7 @@ from smarter.apps.llmclient.api.web.experiments.contract import (
     SCHEMA_ID,
     SCHEMA_PATH,
     ExperimentReportQuery,
+    ExperimentVariantRow,
     contract_schema,
     contract_schema_json,
 )
@@ -38,6 +39,8 @@ from smarter.apps.llmclient.experiment_report import (
     experiment_csv,
     experiment_names,
     report_llmclient,
+    side_by_side_verdict,
+    split_verdict,
 )
 from smarter.apps.llmclient.models import LLMClient
 from smarter.apps.prompt.content_choices import VARIANT_KEY
@@ -82,9 +85,9 @@ class TestExperimentReport(TestAccountMixin):
         cls.llmclient = LLMClient.objects.create(
             name=f"{prefix}_llmclient", user_profile=cls.non_admin_user_profile, experiment=SPLIT, feedback_buttons=True
         )
-        # the control's answers are liked 40 times in 120, variant b's 90 times in 120. Variant c has 10 votes.
-        cls.split_session("a", likes=40, dislikes=80)
-        cls.split_session("b", likes=90, dislikes=30)
+        # the control's answers are liked 40 times in 140, variant b's 90 times in 130. Variant c has 10 votes.
+        cls.split_session("a", likes=40, dislikes=80, neutrals=20)
+        cls.split_session("b", likes=90, dislikes=30, neutrals=10)
         cls.split_session("c", likes=9, dislikes=1)
         cls.split_session("b", likes=0, dislikes=0)
         # a side-by-side test, which the LLMClient doesn't run yet: 30 picks of the variant, 5 of the control,
@@ -92,6 +95,9 @@ class TestExperimentReport(TestAccountMixin):
         picks: list[Optional[list[int]]] = [[2]] * 30 + [[1]] * 5 + [[1, 2]] * 3 + [[]] * 2 + [None]
         for index, pick in enumerate(picks):
             cls.pair(index, pick)
+        # and 4 answers of no opinion.
+        for index in range(len(picks), len(picks) + 4):
+            cls.pair(index, [], no_opinion=True)
 
     @classmethod
     def session(cls) -> Prompt:
@@ -108,16 +114,17 @@ class TestExperimentReport(TestAccountMixin):
         return prompt
 
     @classmethod
-    def split_session(cls, variant: str, likes: int, dislikes: int) -> None:
-        """A session of the split test that a variant answered, with this many likes and dislikes of its answers."""
+    def split_session(cls, variant: str, likes: int, dislikes: int, neutrals: int = 0) -> None:
+        """A session of the split test that a variant answered, with this many votes of each kind on its answers."""
         prompt = cls.session()
         ExperimentAssignment.objects.create(prompt=prompt, experiment="models", variant=variant)
         votes = [Feedback.Votes.LIKE.value] * likes + [Feedback.Votes.DISLIKE.value] * dislikes
+        votes += [Feedback.Votes.NEUTRAL.value] * neutrals
         rows = [Feedback(prompt=prompt, message_id=f"m{index}", vote=vote) for index, vote in enumerate(votes)]
         Feedback.objects.bulk_create(rows)
 
     @classmethod
-    def pair(cls, index: int, picks: Optional[list[int]]) -> None:
+    def pair(cls, index: int, picks: Optional[list[int]], no_opinion: bool = False) -> None:
         """A pair of the side-by-side test, the control's answer first, with its pick, or none."""
         prompt = cls.session()
         choice = ContentChoice.objects.create(
@@ -134,7 +141,7 @@ class TestExperimentReport(TestAccountMixin):
             experiment="brevity",
         )
         if picks is not None:
-            ContentChoiceAnswer.objects.create(content_choice=choice, picks=picks)
+            ContentChoiceAnswer.objects.create(content_choice=choice, picks=picks, no_opinion=no_opinion)
 
     @classmethod
     def tearDownClass(cls):
@@ -177,8 +184,10 @@ class TestExperimentReport(TestAccountMixin):
         rows = {row.variant: row for row in report.variants}
         self.assertEqual(list(rows), ["a", "b", "c"])
         self.assertEqual((rows["a"].weight, rows["a"].verdict, rows["a"].p_value), (50, "control", None))
-        self.assertEqual((rows["b"].sessions, rows["b"].likes, rows["b"].dislikes), (2, 90, 30))
-        self.assertEqual(rows["b"].like_rate, 0.75)
+        self.assertEqual((rows["b"].sessions, rows["b"].likes, rows["b"].dislikes, rows["b"].neutrals), (2, 90, 30, 10))
+        self.assertEqual(rows["b"].like_rate, 90 / 130)
+        self.assertEqual(rows["b"].score, 60 / 130)
+        self.assertEqual(rows["a"].score, -40 / 140)
         self.assertEqual(rows["b"].verdict, "better")
         self.assertLess(required(rows["b"].p_value, "p_value"), report.significance_level)
         self.assertEqual(rows["c"].verdict, "too_few")
@@ -194,12 +203,38 @@ class TestExperimentReport(TestAccountMixin):
             (report.experiment, report.mode, report.minimum), ("brevity", "sideBySide", MINIMUM_DECISIVE_PICKS)
         )
         control, brief = report.variants
-        self.assertEqual((brief.pairs, brief.preferred, brief.control_preferred), (41, 30, 5))
-        self.assertEqual((brief.both, brief.neither, brief.waiting), (3, 2, 1))
-        self.assertEqual((control.pairs, control.preferred, control.verdict), (41, 5, "control"))
+        self.assertEqual((brief.pairs, brief.preferred, brief.control_preferred), (45, 30, 5))
+        self.assertEqual((brief.both, brief.neither, brief.no_opinion, brief.waiting), (3, 2, 4, 1))
+        self.assertEqual((control.pairs, control.preferred, control.no_opinion, control.verdict), (45, 5, 4, "control"))
         self.assertEqual(brief.verdict, "better")
         self.assertEqual(report.winner, "brief")
         self.assertIn("Be brief.", required(report.promotion, "promotion"))
+
+    def test_votes_of_no_opinion_weigh_as_much_as_the_others(self):
+        """A variant with as many likes as the control, and fewer dislikes, is better: its other votes are neutral."""
+        control = ExperimentVariantRow(variant="a", likes=50, dislikes=50, score=0.0, verdict="control")
+        row = ExperimentVariantRow(variant="b", likes=50, dislikes=10, neutrals=40, score=0.4, verdict="too_few")
+        split_verdict(control, row)
+        self.assertEqual(row.verdict, "better")
+        # 99 votes are too few, neutral votes included.
+        row = ExperimentVariantRow(variant="b", likes=50, dislikes=10, neutrals=39, score=0.4, verdict="too_few")
+        split_verdict(control, row)
+        self.assertEqual((row.verdict, row.p_value), ("too_few", None))
+
+    def test_ties_weigh_as_much_as_a_pick_of_one_answer(self):
+        """22 picks of the variant to 8 of the control are significant alone, and not beside 30 ties."""
+        row = ExperimentVariantRow(variant="b", preferred=22, control_preferred=8, verdict="too_few")
+        side_by_side_verdict(row)
+        self.assertEqual(row.verdict, "better")
+        row = ExperimentVariantRow(
+            variant="b", preferred=22, control_preferred=8, both=10, neither=10, no_opinion=10, verdict="too_few"
+        )
+        side_by_side_verdict(row)
+        self.assertEqual(row.verdict, "no_difference")
+        # ties count toward the minimum.
+        row = ExperimentVariantRow(variant="b", preferred=15, control_preferred=0, no_opinion=15, verdict="too_few")
+        side_by_side_verdict(row)
+        self.assertEqual(row.verdict, "better")
 
     def test_an_experiment_that_the_llmclient_no_longer_runs(self):
         """Its variants are those that its data names, without their changes, so it has no promotion."""
@@ -226,7 +261,8 @@ class TestExperimentReport(TestAccountMixin):
         report = build_report(llmclient, ExperimentReportQuery())
         self.assertEqual((report.experiment, report.mode, report.variants, report.experiments), (None, None, [], []))
         self.assertEqual(
-            experiment_csv(llmclient, ExperimentReportQuery()).strip(), "created,session,variant,likes,dislikes"
+            experiment_csv(llmclient, ExperimentReportQuery()).strip(),
+            "created,session,variant,likes,dislikes,neutrals",
         )
 
     # -------------------------------------------------------------------------
@@ -235,18 +271,19 @@ class TestExperimentReport(TestAccountMixin):
     def test_the_csv_of_a_split_test(self):
         rows = list(csv.DictReader(io.StringIO(experiment_csv(self.llmclient, ExperimentReportQuery()))))
         self.assertEqual(
-            [(row["variant"], row["likes"], row["dislikes"]) for row in rows][:2],
-            [("a", "40", "80"), ("b", "90", "30")],
+            [(row["variant"], row["likes"], row["dislikes"], row["neutrals"]) for row in rows][:2],
+            [("a", "40", "80", "20"), ("b", "90", "30", "10")],
         )
         self.assertEqual(len(rows), 4)
 
     def test_the_csv_of_a_side_by_side_test(self):
         query = ExperimentReportQuery(experiment="brevity")
         rows = list(csv.DictReader(io.StringIO(experiment_csv(self.llmclient, query))))
-        self.assertEqual(len(rows), 41)
+        self.assertEqual(len(rows), 45)
         self.assertEqual((rows[0]["variant"], rows[0]["variant_shown"], rows[0]["pick"]), ("brief", "2", "variant"))
         picks = [row["pick"] for row in rows]
-        self.assertEqual([picks.count(pick) for pick in ("control", "both", "neither", "waiting")], [5, 3, 2, 1])
+        kinds = ("control", "both", "neither", "no_opinion", "waiting")
+        self.assertEqual([picks.count(pick) for pick in kinds], [5, 3, 2, 4, 1])
         self.assertNotIn("Brief.", experiment_csv(self.llmclient, query))
 
     def test_csv_filename(self):

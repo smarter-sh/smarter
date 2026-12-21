@@ -56,6 +56,7 @@ from smarter.lib.typing import SmarterDictType, required
 CONFIG_VIEW = "smarter.apps.prompt.views.detailviews.prompt_config_view"
 LIKE = Feedback.Votes.LIKE.value
 DISLIKE = Feedback.Votes.DISLIKE.value
+NEUTRAL = Feedback.Votes.NEUTRAL.value
 
 
 class FeedbackViewTestBase(TestAccountMixin):
@@ -153,6 +154,7 @@ class TestPromptFeedbackView(FeedbackViewTestBase):
             (LIKE, [(self.message_id, LIKE)]),
             (LIKE, [(self.message_id, LIKE)]),
             (DISLIKE, [(self.message_id, DISLIKE)]),
+            (NEUTRAL, [(self.message_id, NEUTRAL)]),
             (None, []),
             (None, []),
         ):
@@ -292,9 +294,13 @@ class TestPromptFeedbackViewPicks(FeedbackViewTestBase):
             experiment="greetings",
         )
 
-    def pick(self, picks: list[int], message_id: Optional[str] = None) -> HttpResponse:
+    def pick(self, picks: list[int], message_id: Optional[str] = None, no_opinion: bool = False) -> HttpResponse:
         """Pick these answers of the pair that a message shows, the session's answer by default."""
-        answer = {OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY: message_id or self.message_id, "picks": picks}
+        answer = {
+            OpenAIMessageKeys.SMARTER_MESSAGE_ID_KEY: message_id or self.message_id,
+            "picks": picks,
+            "no_opinion": no_opinion,
+        }
         data = {"session_key": self.prompt.session_key, _InternalKeys.SMARTER_CONTENT_CHOICE_ANSWER_KEY: answer}
         return self.post(data)
 
@@ -311,6 +317,16 @@ class TestPromptFeedbackViewPicks(FeedbackViewTestBase):
         again = self.pick([1])
         self.assertEqual(again.status_code, HTTPStatus.BAD_REQUEST)
         self.assertIn("already picked", json.loads(again.content)["error"]["description"])
+
+    def test_no_opinion(self):
+        response = self.pick([], no_opinion=True)
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
+        data = PromptChatApiFeedbackResponse.model_validate(json.loads(response.content)).data
+        assert isinstance(data, PromptChatApiSmarterContentChoice)
+        choice = data.smarter_content_choice
+        self.assertTrue(choice.allow_no_opinion)
+        self.assertTrue(required(choice.answer, "answer").no_opinion)
+        self.assertTrue(ContentChoiceAnswer.objects.get(content_choice=self.pair).no_opinion)
 
     def test_a_pick_must_fit_the_pair(self):
         response = self.pick([3])

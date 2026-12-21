@@ -6,8 +6,11 @@ at least as large as the one that was seen? That probability is the test's p-val
 :data:`SIGNIFICANCE_LEVEL`, means that the difference is unlikely to be chance.
 
 - :func:`sign_test_p_value` compares two things that people picked between, one pick at a time: a side-by-side test's
-  pairs of answers.
-- :func:`two_proportion_p_value` compares two rates, each from its own group of people: a split test's like rates.
+  pairs of answers. :func:`sign_test_with_ties_p_value` counts the picks that preferred neither thing too, as half a
+  pick for each: a side-by-side test's "both", "neither" and "no opinion".
+- :func:`mann_whitney_p_value` compares two groups of votes, each a like, a "no opinion" or a dislike, each from its own
+  group of people: a split test's votes on the control's answers and on a variant's.
+- :func:`two_proportion_p_value` compares two rates, each from its own group of people.
 """
 
 import math
@@ -71,4 +74,77 @@ def two_proportion_p_value(successes_a: int, total_a: int, successes_b: int, tot
     return p_value
 
 
-__all__ = ["SIGNIFICANCE_LEVEL", "sign_test_p_value", "two_proportion_p_value"]
+def sign_test_with_ties_p_value(wins: int, losses: int, ties: int) -> float:
+    """
+    Return the two-sided p-value of a sign test in which a tie counts as half a win and half a loss.
+
+    A tie, a pick that preferred neither thing, weighs as much as any other pick: it makes the split nearer to even,
+    and so a difference harder to call. Without ties, this is :func:`sign_test_p_value`. With them, it is the normal
+    approximation of the same binomial test, whose statistic is the wins less the losses, ``(wins - losses) / sqrt(n)``
+    standard deviations from 0, where ``n`` counts every pick, ties included.
+
+    :param wins: How many picks preferred the first thing.
+    :param losses: How many preferred the second.
+    :param ties: How many preferred neither.
+    :returns: The p-value, from 0 to 1. It is 1 without any picks.
+    """
+    if ties == 0:
+        return sign_test_p_value(wins, losses)
+    picks = wins + losses + ties
+    z = (wins - losses) / math.sqrt(picks)
+    # the chance that a normal variable is at least |z| away from 0, either way: erfc(|z| / sqrt(2)).
+    p_value = math.erfc(abs(z) / math.sqrt(2))
+    return p_value
+
+
+def mann_whitney_p_value(counts_a: tuple[int, ...], counts_b: tuple[int, ...]) -> float:
+    """
+    Return the two-sided p-value of a Mann-Whitney U test of two groups of ordered votes, given as counts.
+
+    The test asks whether a vote of one group tends to be higher than a vote of the other, e.g. whether the variant's
+    answers get better votes than the control's. It needs no assumption about how far apart the votes are, only their
+    order: a dislike, then "no opinion", then a like. Votes of the same value are ties, and share the average of their
+    ranks, which the variance corrects for. It uses the normal approximation, which is close for the hundred or more
+    votes per group that a verdict needs.
+
+    :param counts_a: The first group's votes of each value, lowest value first, e.g. ``(dislikes, neutrals, likes)``.
+    :param counts_b: The second group's, in the same order.
+    :returns: The p-value, from 0 to 1. It is 1 when either group is empty, or every vote of both is the same.
+    :raises ValueError: If the groups don't have the same number of values.
+    """
+    if len(counts_a) != len(counts_b):
+        raise ValueError("Both groups must count the same values.")
+    size_a = sum(counts_a)
+    size_b = sum(counts_b)
+    total = size_a + size_b
+    if size_a == 0 or size_b == 0:
+        return 1.0
+    # rank every vote of both groups together, lowest first. The votes of one value hold the ranks after those of the
+    # lower values, and each gets the average of them: its "midrank".
+    rank_sum_b = 0.0
+    tie_term = 0
+    ranks_before = 0
+    for count_a, count_b in zip(counts_a, counts_b):
+        tied = count_a + count_b
+        midrank = ranks_before + (tied + 1) / 2
+        rank_sum_b += count_b * midrank
+        tie_term += tied**3 - tied
+        ranks_before += tied
+    # U counts the pairs of one vote from each group in which b's is higher, a tie counting half.
+    u_b = rank_sum_b - size_b * (size_b + 1) / 2
+    mean = size_a * size_b / 2
+    variance = size_a * size_b / 12 * ((total + 1) - tie_term / (total * (total - 1)))
+    if variance <= 0:
+        return 1.0
+    z = (u_b - mean) / math.sqrt(variance)
+    p_value = math.erfc(abs(z) / math.sqrt(2))
+    return p_value
+
+
+__all__ = [
+    "SIGNIFICANCE_LEVEL",
+    "mann_whitney_p_value",
+    "sign_test_p_value",
+    "sign_test_with_ties_p_value",
+    "two_proportion_p_value",
+]

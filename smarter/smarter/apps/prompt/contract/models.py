@@ -65,8 +65,8 @@ PromptChatApiProgressEventType = Literal[
 See :class:`smarter.apps.prompt.progress.PromptProgressEvents`.
 """
 
-PromptChatApiVote = Literal["like", "dislike"]
-"""A person's vote on one of the LLM's messages: the choices of ``Feedback.vote``."""
+PromptChatApiVote = Literal["like", "dislike", "neutral"]
+"""A person's vote on one of the LLM's messages, ``neutral`` for no opinion either way: the choices of ``Feedback.vote``."""
 
 PromptChatApiPluginClass = Literal["api", "skill", "sql", "static", "websearch", "imagesearch"]
 """A plugin's class: the choices of ``PluginMeta.plugin_class``.
@@ -567,6 +567,11 @@ class PromptChatApiContentChoiceAnswer(PromptChatApiModel):
         description="The answer that the person wrote themselves, if the question allows one. The prompt's message "
         "must contain it, because that is where the LLM reads it.",
     )
+    no_opinion: bool = Field(
+        default=False,
+        description="The person has no opinion either way about a pair whose allow_no_opinion is true. Its picks "
+        "are then an empty list.",
+    )
 
 
 class PromptChatApiContentChoice(PromptChatApiModel):
@@ -592,6 +597,11 @@ class PromptChatApiContentChoice(PromptChatApiModel):
         ..., description="The most options that the person may pick. An answer of their own counts as one."
     )
     allow_other: bool = Field(default=False, description="Whether the person may write an answer of their own.")
+    allow_no_opinion: bool = Field(
+        default=False,
+        description="Whether the person may answer a pair that they have no opinion either way, beside one, both or "
+        "neither.",
+    )
     scale: Optional[int] = Field(default=None, description="The highest number of a rating. Null for anything else.")
     status: PromptChatApiContentChoiceStatus = "waiting"
     answer: Optional[PromptChatApiContentChoiceAnswer] = Field(

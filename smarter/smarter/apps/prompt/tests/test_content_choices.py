@@ -82,6 +82,7 @@ class TestContentChoiceTools(SmarterTestBase):
     def test_pair(self):
         choice = content_choice_of(OFFER_PAIR, PAIR, "m1")
         self.assertEqual((choice.kind, choice.min_picks, choice.max_picks), ("pair", 0, 2))
+        self.assertTrue(choice.allow_no_opinion)
         self.assertEqual([option.title for option in choice.options], ["Sea", "Snow"])
         self.assertEqual((choice.smarter_message_id, choice.status), ("m1", "waiting"))
 
@@ -146,9 +147,11 @@ class TestContentChoiceAnswers(SmarterTestBase):
             options = options[:2]
         return ContentChoice(message_id="m1", kind=kind, question="Where?", options=options, **fields)
 
-    def answer(self, picks: list[int], other: str = "") -> PromptChatApiContentChoiceAnswer:
+    def answer(self, picks: list[int], other: str = "", no_opinion: bool = False) -> PromptChatApiContentChoiceAnswer:
         """An answer to the question."""
-        return PromptChatApiContentChoiceAnswer(smarter_message_id="m1", picks=picks, other=other)
+        return PromptChatApiContentChoiceAnswer(
+            smarter_message_id="m1", picks=picks, other=other, no_opinion=no_opinion
+        )
 
     def test_answers_that_fit(self):
         check_answer(self.question(), self.answer([3]))
@@ -156,6 +159,7 @@ class TestContentChoiceAnswers(SmarterTestBase):
         check_answer(self.question(allow_other=True), self.answer([], "Paris"))
         for picks in ([], [1], [2], [1, 2]):
             check_answer(self.question("pair"), self.answer(picks))
+        check_answer(self.question("pair"), self.answer([], no_opinion=True))
 
     def test_answers_that_do_not_fit(self):
         for question, answer, error in (
@@ -166,6 +170,10 @@ class TestContentChoiceAnswers(SmarterTestBase):
             (self.question(max_picks=2), self.answer([1, 1]), "twice"),
             (self.question(), self.answer([], "Paris"), "only its own options"),
             (self.question(allow_other=True), self.answer([1], "Paris"), "from 1 to 1 picks"),
+            (self.question(), self.answer([1], no_opinion=True), "no answer of no opinion"),
+            (self.question("pair"), self.answer([1], no_opinion=True), "picks no option"),
+            # an Interview's pair scores its picks, so it takes none of no opinion.
+            (self.question("pair", interview_session_id=1), self.answer([], no_opinion=True), "no answer of no"),
         ):
             with self.subTest(error=error), self.assertRaisesRegex(SmarterValueError, error):
                 check_answer(question, answer)
@@ -174,6 +182,7 @@ class TestContentChoiceAnswers(SmarterTestBase):
         for question, answer, expected in (
             (self.question("pair"), self.answer([2]), 'The user prefers option 2 ("Oslo").'),
             (self.question("pair"), self.answer([]), "The user likes neither of the two options."),
+            (self.question("pair"), self.answer([], no_opinion=True), "no opinion either way"),
             (self.question("pair"), self.answer([1, 2]), 'both option 1 ("Rome") and option 2 ("Oslo")'),
             (self.question(), self.answer([3]), 'The user picked option 3 ("Lima").'),
             (self.question(), self.answer([], "Paris"), "wrote an answer of their own"),
@@ -230,9 +239,16 @@ class TestSavedContentChoices(TestAccountMixin):
         row = self.saved({"picks": [2]})
         choice = content_choice_from_model(row, waiting=False)
         self.assertEqual(choice.status, "answered")
+        self.assertTrue(choice.allow_no_opinion)
+        self.assertFalse(choice.answer.no_opinion if choice.answer else True)
         self.assertEqual(choice.answer.picks if choice.answer else None, [2])
         self.assertEqual(choice.options[0].content, "# Sea")
         self.assertIn("[2]", str(row.answer))  # type: ignore[attr-defined]
+
+    def test_answered_with_no_opinion(self):
+        row = self.saved({"picks": [], "no_opinion": True})
+        choice = content_choice_from_model(row, waiting=False)
+        self.assertTrue(choice.answer.no_opinion if choice.answer else False)
 
     def history(self, row: ContentChoice, thread: list[SmarterThreadMessage]) -> list[SmarterDictType]:
         """The questions of the session's configuration, when its stored thread is the one given."""

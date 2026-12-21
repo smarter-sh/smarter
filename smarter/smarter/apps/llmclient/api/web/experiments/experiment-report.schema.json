@@ -43,7 +43,7 @@
           "type": "integer"
         },
         "minimum": {
-          "description": "The fewest votes per variant (split), or decisive picks (side by side), before a verdict.",
+          "description": "The fewest votes per variant (split), or answered pairs, ties included (side by side), before a verdict.",
           "title": "Minimum",
           "type": "integer"
         },
@@ -228,7 +228,7 @@
             }
           ],
           "default": null,
-          "description": "likes / (likes + dislikes), or null without votes.",
+          "description": "likes / (likes + dislikes + neutrals), or null without votes.",
           "title": "Likerate"
         },
         "likes": {
@@ -241,6 +241,18 @@
           "default": 0,
           "description": "The pairs whose pick was neither.",
           "title": "Neither",
+          "type": "integer"
+        },
+        "neutrals": {
+          "default": 0,
+          "description": "Their votes of no opinion either way.",
+          "title": "Neutrals",
+          "type": "integer"
+        },
+        "noOpinion": {
+          "default": 0,
+          "description": "The pairs that the person had no opinion about.",
+          "title": "Noopinion",
           "type": "integer"
         },
         "pValue": {
@@ -267,6 +279,19 @@
           "description": "The pairs whose pick was the variant's answer alone.",
           "title": "Preferred",
           "type": "integer"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "(likes - dislikes) / (likes + dislikes + neutrals), from -1 to 1, or null without votes. A vote of no opinion counts 0.",
+          "title": "Score"
         },
         "sessions": {
           "default": 0,
@@ -317,12 +342,15 @@
         "sessions",
         "likes",
         "dislikes",
+        "neutrals",
         "likeRate",
+        "score",
         "pairs",
         "preferred",
         "controlPreferred",
         "both",
         "neither",
+        "noOpinion",
         "waiting",
         "pValue",
         "verdict"

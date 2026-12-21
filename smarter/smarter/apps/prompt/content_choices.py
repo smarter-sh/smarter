@@ -241,6 +241,7 @@ def content_choice_of(function_name: str, arguments: object, message_id: str) ->
                 min_picks=0,
                 max_picks=len(pair.options),
                 allow_other=False,
+                allow_no_opinion=True,
                 status="waiting",
             )
         else:
@@ -301,7 +302,10 @@ def content_choice_from_model(row: ContentChoice, waiting: bool) -> PromptChatAp
     if answer_row is not None:
         status = "answered"
         answer = PromptChatApiContentChoiceAnswer(
-            smarter_message_id=row.message_id, picks=answer_row.picks, other=answer_row.other
+            smarter_message_id=row.message_id,
+            picks=answer_row.picks,
+            other=answer_row.other,
+            no_opinion=answer_row.no_opinion,
         )
     elif waiting:
         status = "waiting"
@@ -317,12 +321,29 @@ def content_choice_from_model(row: ContentChoice, waiting: bool) -> PromptChatAp
         min_picks=row.min_picks,
         max_picks=row.max_picks,
         allow_other=row.allow_other,
+        allow_no_opinion=row.offers_no_opinion,
         scale=scale,
         status=status,  # type: ignore[arg-type]
         answer=answer,
         side_by_side=bool(row.experiment),
     )
     return choice
+
+
+def check_no_opinion(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer) -> None:
+    """
+    Check that an answer of no opinion fits its question: a pair that offers it, with no picks.
+
+    :param choice: The question.
+    :param answer: The person's answer, which may be anything else.
+    :raises SmarterValueError: If it is an answer of no opinion that doesn't fit.
+    """
+    if not answer.no_opinion:
+        return
+    if not choice.offers_no_opinion:
+        raise SmarterValueError("The question takes no answer of no opinion.")
+    if answer.picks:
+        raise SmarterValueError("An answer of no opinion picks no option.")
 
 
 def check_answer(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer) -> None:
@@ -332,8 +353,8 @@ def check_answer(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer
     :param choice: The question.
     :param answer: The person's answer.
     :raises SmarterValueError: If it picks an option that doesn't exist, one more often than its ``max_quantity``
-        allows (once, without one), too few or too many, or has an answer of the person's own that the question
-        doesn't allow.
+        allows (once, without one), too few or too many, has an answer of the person's own that the question
+        doesn't allow, or is an answer of no opinion to a question that doesn't offer it, or with picks.
     """
     for number in answer.picks:
         if number < 1 or number > len(choice.options):
@@ -346,6 +367,7 @@ def check_answer(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer
             raise SmarterValueError(f"The answer picks option {number} more than {allowed} times.")
     if answer.other and not choice.allow_other:
         raise SmarterValueError("The question takes only its own options.")
+    check_no_opinion(choice, answer)
     count = len(answer.picks)
     if answer.other:
         count += 1
@@ -372,6 +394,8 @@ def answer_text(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer)
         picked.append(f'option {number} ("{title}")')
     names = " and ".join(picked)
     if choice.kind == ContentChoice.Kinds.PAIR:
+        if answer.no_opinion:
+            return "The user has no opinion either way about the two options."
         if not picked:
             return "The user likes neither of the two options."
         if len(picked) == len(choice.options):
@@ -394,6 +418,7 @@ __all__ = [
     "VARIANT_KEY",
     "answer_text",
     "check_answer",
+    "check_no_opinion",
     "content_choice_from_model",
     "content_choice_of",
     "content_choices_context",

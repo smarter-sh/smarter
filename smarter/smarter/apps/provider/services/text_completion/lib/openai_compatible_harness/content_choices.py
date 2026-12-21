@@ -307,7 +307,9 @@ class ContentChoicesMixin(ToolCallsMixin):
         other = answer.other
         if other and other not in message:
             other = message
-        ContentChoiceAnswer.objects.create(content_choice=choice, picks=answer.picks, other=other)
+        ContentChoiceAnswer.objects.create(
+            content_choice=choice, picks=answer.picks, other=other, no_opinion=answer.no_opinion
+        )
         logger.info("prompt %s has the answer to question %s.", prompt_id(self.prompt), choice.pk)
 
 

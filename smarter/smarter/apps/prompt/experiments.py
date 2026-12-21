@@ -16,10 +16,11 @@ pick the provider, and the harness, for the model and the system prompt.
 
 In a side-by-side experiment, a sample of the LLMClient's answers, the experiment's ``percent``, is paired with a
 second answer from one of its variants, chosen at random, to the same thread. The person sees the two, unnamed and in a
-random order, and picks the one they prefer, both or neither, with the feedback api. The pair is a
+random order, and picks the one they prefer, both or neither, or answers that they have no opinion either way, with the
+feedback api. The pair is a
 :class:`~smarter.apps.prompt.models.ContentChoice` whose ``experiment`` is set, and each of whose options names its
-variant, which the chat never sees. The answer that the person picks is the one that the thread keeps, and either of
-the others keeps the control's: see :func:`picked_answers`.
+variant, which the chat never sees. The answer that the person picks is the one that the thread keeps, and any other
+answer keeps the control's: see :func:`picked_answers`.
 """
 
 import hashlib
@@ -350,11 +351,11 @@ def save_pick(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer) -
     if getattr(choice, "answer", None) is not None:
         raise SmarterValueError("You have already picked one of these answers.")
     check_answer(choice, answer)
-    row = ContentChoiceAnswer.objects.create(content_choice=choice, picks=answer.picks)
+    row = ContentChoiceAnswer.objects.create(content_choice=choice, picks=answer.picks, no_opinion=answer.no_opinion)
     logger.info(
         "chat session %s picked %s of the side-by-side pair %s of experiment %s",
         choice.prompt_id,  # type: ignore[attr-defined]
-        answer.picks,
+        "no opinion" if answer.no_opinion else answer.picks,
         choice.pk,
         choice.experiment,
     )

@@ -9,17 +9,20 @@ from .prompt import Prompt
 
 class Feedback(TimestampedModel):
     """
-    A person's like or dislike of one of the LLM's messages in a chat session.
+    A person's like or dislike of one of the LLM's messages in a chat session, or their vote that they have no opinion.
+
+    either way, which weighs as much in an A/B test as the others.
 
     There is at most one per message: a person who changes their mind changes it, and one who withdraws it deletes it.
     It belongs to the chat session, and so to the session's LLMClient, and names no person.
     """
 
     class Votes(models.TextChoices):
-        """Whether the person likes the message."""
+        """Whether the person likes the message, dislikes it, or has no opinion either way."""
 
         LIKE = "like", "Like"
         DISLIKE = "dislike", "Dislike"
+        NEUTRAL = "neutral", "No opinion"
 
     # pylint: disable=C0115
     class Meta:

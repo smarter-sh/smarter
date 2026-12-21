@@ -52,6 +52,9 @@ def count_profile(visitor: Visitor) -> int:
     counter = ProfileCounter(visitor)
     for vote in votes:
         messages = threads.get(vote.prompt_id, [])  # type: ignore[attr-defined]
+        # a vote of no opinion says nothing about what the visitor likes, so it moves no preference.
+        if vote.vote == Feedback.Votes.NEUTRAL:
+            continue
         liked = vote.vote == Feedback.Votes.LIKE
         answer = None
         for message in messages:

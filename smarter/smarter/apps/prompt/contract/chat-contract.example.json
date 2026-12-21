@@ -82,8 +82,10 @@
         "content_choices": [
           {
             "smarter_content_choice": {
+              "allow_no_opinion": false,
               "allow_other": false,
               "answer": {
+                "no_opinion": false,
                 "other": "",
                 "picks": [
                   0
@@ -162,6 +164,7 @@
               ],
               "session_key": "session_key",
               "smarter_content_choice_answer": {
+                "no_opinion": false,
                 "other": "",
                 "picks": [
                   0
@@ -570,6 +573,7 @@
               ],
               "session_key": "session_key",
               "smarter_content_choice_answer": {
+                "no_opinion": false,
                 "other": "",
                 "picks": [
                   0
@@ -584,8 +588,10 @@
         "content_choices": [
           {
             "smarter_content_choice": {
+              "allow_no_opinion": false,
               "allow_other": false,
               "answer": {
+                "no_opinion": false,
                 "other": "",
                 "picks": [
                   0
@@ -832,6 +838,7 @@
   "PromptChatApiPickRequest": {
     "session_key": "session_key",
     "smarter_content_choice_answer": {
+      "no_opinion": false,
       "other": "",
       "picks": [
         0
@@ -925,8 +932,10 @@
           "plugins"
         ],
         "smarter_content_choice": {
+          "allow_no_opinion": false,
           "allow_other": false,
           "answer": {
+            "no_opinion": false,
             "other": "",
             "picks": [
               0
@@ -1012,6 +1021,7 @@
     ],
     "session_key": "session_key",
     "smarter_content_choice_answer": {
+      "no_opinion": false,
       "other": "",
       "picks": [
         0
@@ -1100,8 +1110,10 @@
         "plugins"
       ],
       "smarter_content_choice": {
+        "allow_no_opinion": false,
         "allow_other": false,
         "answer": {
+          "no_opinion": false,
           "other": "",
           "picks": [
             0

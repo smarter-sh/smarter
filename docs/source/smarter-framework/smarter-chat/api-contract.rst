@@ -663,7 +663,7 @@ conversation or a journal entry can recognize it without looking inside:
     }
   }
 
-``vote`` is ``like``, ``dislike``, or null, which withdraws the vote. ``smarter_message_id`` is the id of the message:
+``vote`` is ``like``, ``dislike``, ``neutral`` (no opinion either way), or null, which withdraws the vote. ``smarter_message_id`` is the id of the message:
 each of the LLM's messages has one, under the same key, in the prompt's result and in the configuration's
 ``chat_history``. Send the messages back with their ids in the next prompt, as Smarter Chat does, so that they keep them.
 
@@ -735,6 +735,7 @@ question, and waits for the answer:
       "min_picks": 0,
       "max_picks": 2,
       "allow_other": false,
+      "allow_no_opinion": true,
       "status": "waiting",
       "answer": null
     }
@@ -760,9 +761,10 @@ and ``smarter_content_choice_answer`` says it exactly:
          }
        }
 
-``picks`` are the numbers of the options, from 1. For a pair, ``[1, 2]`` means both and ``[]`` means neither. ``other`` is
-an answer in the person's own words, if ``allow_other`` is true. It counts as a pick, and the message must contain it,
-because the LLM reads the message.
+``picks`` are the numbers of the options, from 1. For a pair, ``[1, 2]`` means both and ``[]`` means neither. A pair whose
+``allow_no_opinion`` is true also takes ``"no_opinion": true``, with ``[]`` for its picks: the person has no opinion
+either way. Every pair allows it except an Interview's. ``other`` is an answer in the person's own words, if
+``allow_other`` is true. It counts as a pick, and the message must contain it, because the LLM reads the message.
 
 A prompt without ``smarter_content_choice_answer`` skips the question. An answer that breaks the question's rules, or
 that answers a question which isn't waiting, is a 400, and the question stays as it was. The configuration's

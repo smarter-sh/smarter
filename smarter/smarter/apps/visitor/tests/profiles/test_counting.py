@@ -108,6 +108,11 @@ class TestCountProfile(TestAccountMixin):
         self.assertEqual(self.count(), 0)
         self.assertEqual(self.profile(), {})
 
+    def test_a_vote_of_no_opinion_moves_no_preference(self):
+        self.vote(Feedback.Votes.NEUTRAL)
+        self.assertEqual(self.count(), 0)
+        self.assertEqual(self.profile(), {})
+
     def test_each_content_is_analyzed_once(self):
         self.vote(Feedback.Votes.LIKE)
         with (

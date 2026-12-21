@@ -73,6 +73,17 @@ class ContentChoice(TimestampedModel):
     correct = models.BooleanField(null=True, blank=True)
     points = models.FloatField(null=True, blank=True)
 
+    @property
+    def offers_no_opinion(self) -> bool:
+        """
+        Whether the person may answer that they have no opinion either way, beside picking one, both or neither.
+
+        Every pair offers it, the LLM's and an A/B test's, except an Interview's, whose steps score the picks.
+        """
+        if self.kind != self.Kinds.PAIR:
+            return False
+        return self.interview_session_id is None  # type: ignore[attr-defined]
+
     def __str__(self) -> str:
         return f"{self.prompt.pk} - {self.message_id} - {self.kind}"
 
@@ -87,6 +98,10 @@ class ContentChoiceAnswer(TimestampedModel):
 
     #: The answer that the person wrote themselves, as the LLM read it, or empty.
     other = models.TextField(blank=True, default="")
+
+    #: Whether the person answered a pair that they have no opinion either way, with no picks: see
+    #: :attr:`ContentChoice.offers_no_opinion`.
+    no_opinion = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         return f"{self.content_choice} - {self.picks}"
