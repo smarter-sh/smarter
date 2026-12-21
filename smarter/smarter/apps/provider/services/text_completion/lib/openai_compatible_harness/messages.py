@@ -30,13 +30,31 @@ Smarter's own aren't sent.
 """
 
 
+def add_to_system_prompt(messages: list[SmarterThreadMessage], text: str) -> list[SmarterThreadMessage]:
+    """
+    Add instructions to a request's system prompt, for this request only.
+
+    The text is appended to the first system message, unless it is already there, or is the system message of a
+    thread that has none. The changed message is a copy, so the conversation's history is unchanged.
+
+    :param messages: The request's messages.
+    :param text: The instructions.
+    :returns: The request's messages, with the instructions.
+    """
+    for i, message in enumerate(messages):
+        if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
+            content = content_text(content_of(message))
+            if text not in content:
+                messages[i] = with_content(message, f"{content}\n\n{text}".strip())
+            return messages
+    return [system_message(text), *messages]
+
+
 def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[SmarterThreadMessage]:
     """
     Tell the LLM that its responses may use Markdown.
 
-    :data:`MARKDOWN_SYSTEM_PROMPT` is appended to the first system message, or is the system
-    message of a thread that has none. The messages are copies, so the conversation's history
-    is unchanged.
+    :data:`MARKDOWN_SYSTEM_PROMPT` is added with :func:`add_to_system_prompt`.
 
     :param messages: The request's messages.
     :type messages: list[SmarterThreadMessage]
@@ -44,13 +62,7 @@ def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[Sma
     :returns: The request's messages, with the Markdown instructions.
     :rtype: list[SmarterThreadMessage]
     """
-    for i, message in enumerate(messages):
-        if role_of(message) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
-            content = content_text(content_of(message))
-            if MARKDOWN_SYSTEM_PROMPT not in content:
-                messages[i] = with_content(message, f"{content}\n\n{MARKDOWN_SYSTEM_PROMPT}".strip())
-            return messages
-    return [system_message(MARKDOWN_SYSTEM_PROMPT), *messages]
+    return add_to_system_prompt(messages, MARKDOWN_SYSTEM_PROMPT)
 
 
 def provider_messages(messages: Sequence[SmarterThreadMessage]) -> list[ChatCompletionMessageParam]:

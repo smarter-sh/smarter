@@ -23,6 +23,7 @@ from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     message_digest,
 )
 from smarter.apps.provider.services.text_completion.lib.thread import role_of
+from smarter.apps.visitor.personalization import current_visitor_profile
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.cache.tool_results import is_error_result
@@ -64,10 +65,15 @@ class PromptCacheMixin(ToolkitsMixin):
         messages depend on the conversation. See
         :mod:`~smarter.apps.provider.services.text_completion.lib.prompt_cache`.
 
-        :returns: The key, or None if the prompt is not the conversation's first message,
-            or the cache is disabled.
+        :returns: The key, or None if the prompt is not the conversation's first message, the cache is disabled, or
+            the visitor has a profile.
         """
         if not smarter_settings.subsystem_cache_prompt_response_expiration:
+            return None
+        profile = current_visitor_profile()
+        if profile is not None and not profile.is_empty():
+            # the answer to a profiled visitor is meant for them alone. See smarter.apps.visitor.personalization.
+            logger.debug("the visitor has a profile: their first message is not answered from the cache")
             return None
         llmclient = getattr(self.prompt, "llmclient", None)
         if llmclient is None or not self.input_text or not isinstance(self.messages, list):

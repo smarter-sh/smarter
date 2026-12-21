@@ -69,11 +69,17 @@ from smarter.apps.llmtool.plugin.image_search import (
     image_content_type,
     is_https_url,
     parse_brave_images,
+    personalized,
     shuffled,
 )
 from smarter.apps.llmtool.plugin.request import IMAGE_SEARCH_PLUGIN_REQUEST_SIGNALS
 from smarter.apps.llmtool.plugin.safe_http import SafeHttpError
 from smarter.apps.llmtool.serializers import PluginImageSearchSerializer
+from smarter.apps.visitor.personalization.context import (
+    Preference,
+    VisitorProfile,
+    visitor_profile_context,
+)
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib import json
@@ -435,6 +441,26 @@ class TestImageSearchPlugin(PluginTestBase):
         for order in orders:
             self.assertEqual(sorted(order), sorted(image.url for image in images))
         self.assertEqual(shuffled([]), [])
+
+    def test_personalized(self):
+        """A profiled visitor's images are ranked for them; anyone else's are shuffled."""
+        images = [ImageResult(url=f"https://images.example.com/{i}.png") for i in range(3)]
+        learned = VisitorProfile(
+            llmclient_id=1,
+            visitor_id=2,
+            preferences=(Preference(trait="site", value="example.com", likes=1, dislikes=0),),
+        )
+        ranked = list(reversed(images))
+        with mock.patch("smarter.apps.visitor.personalization.rank_images", return_value=ranked) as rank:
+            with visitor_profile_context(learned):
+                self.assertEqual(personalized(images), ranked)
+            rank.assert_called_once()
+            for profile in (None, VisitorProfile(llmclient_id=1, visitor_id=2)):
+                with self.subTest(profile=profile), visitor_profile_context(profile):
+                    with mock.patch(SHUFFLED, side_effect=list) as shuffle:
+                        personalized(images)
+                    shuffle.assert_called_once_with(images)
+            rank.assert_called_once()
 
     def test_describe_brave_error(self):
         """Test that Brave errors are described without disclosing the api key."""

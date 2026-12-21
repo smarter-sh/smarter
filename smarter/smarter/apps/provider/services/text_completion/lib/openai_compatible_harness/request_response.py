@@ -27,6 +27,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.messages import (
     add_markdown_system_prompt,
+    add_to_system_prompt,
     provider_messages,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.toolkits import (
@@ -39,6 +40,10 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     is_marked,
     is_new,
+)
+from smarter.apps.visitor.personalization import (
+    current_visitor_profile,
+    profile_summary,
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import (
@@ -125,7 +130,31 @@ class RequestResponseMixin(ToolkitsMixin):
         """
         if not isinstance(self.messages, list):
             raise SmarterValueError(f"{self.formatted_class_name}: messages must be a list, got {type(self.messages)}")
-        return provider_messages(self.messages)
+        # a copy of the list, so that the visitor's profile is added to this request only, never to the history.
+        messages = list(self.messages)
+        summary = self.visitor_profile_summary()
+        if summary is not None:
+            messages = add_to_system_prompt(messages, summary)
+        return provider_messages(messages)
+
+    def visitor_profile_summary(self) -> Optional[str]:
+        """
+        Return the summary of the visitor's profile that this request's system prompt gets, if any.
+
+        The LLMClient api view loads the profile of the visitor whom the session names, if they agreed to one. See
+        :mod:`smarter.apps.visitor.personalization`. The summary is left out while :meth:`personalization_paused`, e.g.
+        during an Interview, whose questions are the same for everyone.
+
+        :returns: The summary, or None for a prompt that profiles nobody, a profile that has learned nothing yet, or a
+            prompt whose personalization is paused.
+        """
+        profile = current_visitor_profile()
+        if profile is None:
+            return None
+        if self.personalization_paused():
+            return None
+        summary = profile_summary(profile)
+        return summary
 
     @staticmethod
     def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[SmarterThreadMessage]:

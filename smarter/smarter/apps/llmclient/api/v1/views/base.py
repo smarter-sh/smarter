@@ -46,6 +46,10 @@ from smarter.apps.prompt.progress import (
     prompt_event_stream_response,
     wants_event_stream,
 )
+from smarter.apps.visitor.personalization import (
+    load_visitor_profile,
+    visitor_profile_context,
+)
 from smarter.apps.visitor.visitors import link_visitor
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
@@ -698,6 +702,9 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         smarter_api_key = authenticated_api_key(request)
         llmclient_locator = self.llmclient.record_locator
         end_user = self.end_user
+        # the profile of the visitor whom the session names, if they agreed to one, personalizes the prompt. See
+        # smarter.apps.visitor.personalization.
+        visitor_profile = load_visitor_profile(prompt)
 
         def complete() -> HttpResponse:
             # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
@@ -708,6 +715,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 with (
                     acting_user(prompting_user),
                     end_user_context(end_user),
+                    visitor_profile_context(visitor_profile),
                     content_choices_context(displays_content_choices(request)),
                 ):
                     response = handler(

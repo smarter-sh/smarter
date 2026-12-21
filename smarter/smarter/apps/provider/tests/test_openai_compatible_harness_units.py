@@ -44,6 +44,11 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
     note_message,
     role_of,
 )
+from smarter.apps.visitor.personalization.context import (
+    Preference,
+    VisitorProfile,
+    visitor_profile_context,
+)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import json
@@ -606,6 +611,42 @@ class TestOpenAICompatibleHarnessUnits(SmarterTestBase):
         """A system prompt that already has the Markdown instructions is unchanged."""
         messages: list[SmarterThreadMessage] = [system_message(module.MARKDOWN_SYSTEM_PROMPT)]
         self.assertEqual(OpenAICompatibleHarness.add_markdown_system_prompt(messages), messages)
+
+    def test_a_visitor_profile_is_added_to_the_system_prompt(self):
+        """A profiled visitor's request gets the summary of their profile, which the history never keeps."""
+        history: list[SmarterThreadMessage] = [
+            marked(system_message("You are a test."), False),
+            marked(user_message("hello"), True),
+        ]
+        self.client._messages = history
+        profile = VisitorProfile(
+            llmclient_id=1, visitor_id=2, preferences=(Preference(trait="tone", value="warm", likes=2, dislikes=0),)
+        )
+        with visitor_profile_context(profile):
+            system = content_text(content_of(self.client.openai_messages[0]))
+            with patch.object(OpenAICompatibleHarness, "personalization_paused", return_value=True):
+                paused = content_text(content_of(self.client.openai_messages[0]))
+        self.assertIn("- They liked: tone warm.", system)
+        self.assertIn(module.MARKDOWN_SYSTEM_PROMPT, system)
+        self.assertNotIn("tone warm", paused)
+        self.assertEqual(content_of(history[0]), "You are a test.")
+
+    def test_personalization_pauses_during_an_interview(self):
+        """An Interview's questions are the same for everyone: a profile applies only once the session's run is over."""
+        self.client.interview_run = None
+        with patch.object(OpenAICompatibleHarness, "interview_of_prompt", return_value=None):
+            self.assertFalse(self.client.personalization_paused())
+        with patch.object(OpenAICompatibleHarness, "interview_of_prompt", return_value=MagicMock()):
+            self.assertTrue(self.client.personalization_paused())
+            self.client.interview_run = MagicMock(is_over=False)
+            self.assertTrue(self.client.personalization_paused())
+            self.client.interview_run = MagicMock(is_over=True)
+            self.assertFalse(self.client.personalization_paused())
+
+    def test_a_profile_that_has_learned_nothing_adds_nothing(self):
+        self.client._messages = [system_message("You are a test."), user_message("hello")]
+        with visitor_profile_context(VisitorProfile(llmclient_id=1, visitor_id=2)):
+            self.assertIsNone(self.client.visitor_profile_summary())
 
     def test_provider_messages_leave_out_smarter_content(self):
         """Smarter's own messages and fields are never sent to the LLM provider."""

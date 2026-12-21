@@ -34,6 +34,11 @@ from smarter.apps.provider.services.text_completion.lib.prompt_cache import (
     message_digest,
     normalize_message,
 )
+from smarter.apps.visitor.personalization.context import (
+    Preference,
+    VisitorProfile,
+    visitor_profile_context,
+)
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -339,6 +344,16 @@ class TestProviderPromptCache(SmarterTestBase):
         self.assertIsNone(self.client.first_message_cache_key())
         self.client.input_text = ""
         self.assertIsNone(self.client.first_message_cache_key())
+
+    def test_a_profiled_visitor_skips_the_cache(self):
+        """The answer to a visitor whose profile has learned something is theirs alone, so it isn't cached."""
+        learned = VisitorProfile(
+            llmclient_id=1, visitor_id=2, preferences=(Preference(trait="tone", value="warm", likes=1, dislikes=0),)
+        )
+        with visitor_profile_context(learned):
+            self.assertIsNone(self.client.first_message_cache_key())
+        with visitor_profile_context(VisitorProfile(llmclient_id=1, visitor_id=2)):
+            self.assertIsNotNone(self.client.first_message_cache_key())
 
     def test_lookup_and_store(self):
         """A first message's answer is stored, and the next identical first message is a hit."""

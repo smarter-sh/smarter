@@ -212,6 +212,23 @@ class InterviewsMixin(InterviewModesMixin):
             return False
         return True
 
+    def personalization_paused(self) -> bool:
+        """
+        Whether the visitor's profile is left out of the prompt: while the LLMClient's Interview waits or is under way.
+
+        An Interview asks every person the same questions, and grades them alike, so nothing about one person may
+        change them. A visitor's profile applies again once their run is over. A prompt that hasn't loaded the session's
+        run, e.g. one that resumes a paused tool call, is treated as under way.
+
+        :returns: True if the LLMClient has an Interview whose run in this session isn't over.
+        """
+        if self.interview_of_prompt() is None:
+            return False
+        run = self.interview_run
+        if run is None:
+            return True
+        return not run.is_over
+
     def handle_interview(self, answer: Optional[PromptChatApiContentChoiceAnswer]) -> None:
         """
         Answer the prompt with the Interview's next step, or its result.

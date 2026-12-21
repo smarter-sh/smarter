@@ -287,6 +287,30 @@ def shuffled(images: list[ImageResult]) -> list[ImageResult]:
     return retval
 
 
+def personalized(images: list[ImageResult]) -> list[ImageResult]:
+    """
+    Return the images in the order to show them: ranked for a visitor who has a profile, shuffled for anyone else.
+
+    A profiled visitor sees first the images like those they liked, with some chosen at random, so that their profile
+    keeps learning. See :mod:`smarter.apps.visitor.personalization.images`. Anyone else sees a random selection, as
+    :func:`shuffled` explains.
+
+    :param images: The filtered images.
+    :return: A new list of the same images.
+    """
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.visitor.personalization import (
+        current_visitor_profile,
+        rank_images,
+    )
+
+    profile = current_visitor_profile()
+    if profile is None or profile.is_empty():
+        return shuffled(images)
+    ranked = rank_images(images, lambda image: image.url, profile)
+    return ranked
+
+
 def describe_brave_error(error: SafeHttpError) -> str:
     """Describe a failed Brave Image Search API request, without disclosing the api key."""
     if error.status_code in (401, 403):
@@ -866,7 +890,8 @@ class ImageSearchPlugin(PluginBase):
             if the plugin's ``llmSearchParams`` is true. See
             :py:meth:`PluginDataImageSearch.search_params`.
         :param plugin_request: The tool call's request lifecycle signals, if any. See :py:meth:`brave_images`.
-        :return: The https urls of a random selection of the images found, in random order. Empty
+        :return: The https urls of a selection of the images found, ranked for a profiled visitor, otherwise in
+            random order (see :func:`personalized`). Empty
             if none were found, the api key is missing, or the search failed.
         """
         plugin_data: PluginDataImageSearch = self.plugin_data  # type: ignore[assignment]
@@ -874,7 +899,8 @@ class ImageSearchPlugin(PluginBase):
         if isinstance(count, bool) or not isinstance(count, int):
             count = None
         search_params = plugin_data.search_params(query=query, count=count, llm_params=llm_params)
-        images = shuffled(self.filtered_images(self.brave_images(search_params, plugin_request=plugin_request)))
+        images = self.filtered_images(self.brave_images(search_params, plugin_request=plugin_request))
+        images = personalized(images)
         return self.validated_urls(images, search_params["count"])
 
     def tool_call_fetch_plugin_response(

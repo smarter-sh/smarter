@@ -9,6 +9,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import ExitStack
 from http import HTTPStatus
+from typing import Optional
 from unittest.mock import MagicMock, PropertyMock, patch
 
 from django.contrib.auth import SESSION_KEY
@@ -37,6 +38,10 @@ from smarter.apps.prompt.models import Prompt
 from smarter.apps.provider.services.text_completion.lib.thread import (
     note_message,
 )
+from smarter.apps.visitor.personalization import (
+    VisitorProfile,
+    current_visitor_profile,
+)
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django import waffle
@@ -58,6 +63,10 @@ MODULE = "smarter.apps.llmclient.api.v1.views.base"
 HARNESS = "smarter.apps.provider.services.text_completion.providers.smarter_compatible_client"
 
 
+VIEW_MODULE = "smarter.apps.llmclient.api.v1.views.base"
+"""The module of the view, where a test patches what it calls."""
+
+
 class TestLLMClientApiBaseViewSet(TestAccountMixin):
     """Test the llmclient api base view's guards against missing or invalid context."""
 
@@ -75,7 +84,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         """Properties under which post() passes every guard."""
         properties = {
             "llmclient": MagicMock(),
-            "chat_helper": MagicMock(),
+            "chat_helper": self.anonymous_session(),
             "data": {"messages": []},
             "user": self.admin_user,
             "user_profile": self.user_profile,
@@ -88,6 +97,14 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
         }
         properties.update(overrides)
         return properties
+
+    @staticmethod
+    def anonymous_session(helper: Optional[MagicMock] = None) -> MagicMock:
+        """A chat helper whose session names no visitor, as a session does until its visitor agrees to a profile."""
+        if helper is None:
+            helper = MagicMock()
+        helper.prompt.visitor_id = None
+        return helper
 
     def post(self, **overrides):
         request = RequestFactory().post("/api/v1/llm-clients/1/prompt/")
@@ -204,7 +221,7 @@ class TestLLMClientApiBaseViewSet(TestAccountMixin):
     @staticmethod
     def falsy(**attributes) -> MagicMock:
         """A helper that exists but isn't ready, as for an anonymous request: its __bool__ is its readiness."""
-        helper = MagicMock(**attributes)
+        helper = TestLLMClientApiBaseViewSet.anonymous_session(MagicMock(**attributes))
         helper.__bool__.return_value = False
         return helper
 
@@ -415,6 +432,23 @@ class TestLLMClientApiForDeployedHosts(
             self.post()
         self.assertEqual(known, [end_user, None])
         self.assertIsNone(current_end_user())
+
+    def test_the_prompt_knows_the_visitor_profile(self):
+        """The visitor's profile, loaded from the session, is known for the length of the prompt, and to no other."""
+        profile = VisitorProfile(llmclient_id=self.llmclient.pk, visitor_id=1)
+        known = []
+
+        def harness_handler(*args, **kwargs):  # pylint: disable=unused-argument
+            known.append(current_visitor_profile())
+            return TestLLMClientApiBaseViewSet.lambda_response(TestLLMClientApiBaseViewSet.COMPLETION)
+
+        with patch.object(TestLLMClientApiForDeployedHosts, "prompt_handler", side_effect=harness_handler):
+            with patch(f"{VIEW_MODULE}.load_visitor_profile", return_value=profile) as load:
+                self.post()
+            self.post()
+        load.assert_called_once()
+        self.assertEqual(known, [profile, None])
+        self.assertIsNone(current_visitor_profile())
 
     def test_the_api_key_is_charged(self):
         """A prompt that a Smarter API key authenticated passes the key on, to be charged and budgeted."""

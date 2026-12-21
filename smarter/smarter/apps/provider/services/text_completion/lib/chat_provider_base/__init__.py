@@ -63,6 +63,17 @@ class SmarterChatProviderBase(ProviderValidation, MessageThread, MessageNotes, P
                     pass
     """
 
+    def personalization_paused(self) -> bool:
+        """
+        Whether the prompt must not be personalized for its visitor, even though they have a profile.
+
+        A mixin overrides it, e.g. the harness's Interviews, whose questions are the same for everyone. See
+        :mod:`smarter.apps.visitor.personalization`.
+
+        :returns: False: a provider personalizes every prompt of a profiled visitor.
+        """
+        return False
+
     def prune_empty_values(self, data: SmarterDictType) -> SmarterDictType:
         """
         Remove empty values from a dictionary.
