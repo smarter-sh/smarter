@@ -53,7 +53,6 @@ from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.openai import model_quirks
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     assistant_message,
@@ -61,6 +60,7 @@ from smarter.lib.openai.messages import (
     system_message,
     user_message,
 )
+from smarter.lib.openai.model_quirks import known_models
 
 MODEL = "gpt-test"
 TOOL = {
@@ -477,15 +477,15 @@ class TestProviderRequest(TestAccountMixin):
         """The model's quirks apply, as they do to every request that Smarter sends."""
         history = MagicMock(request=SAVED_REQUEST, messages=SAVED_MESSAGES)
         with (
-            patch.object(model_quirks, "TOOLS_REQUIRE_NO_REASONING_MODELS", {MODEL}),
-            patch.object(model_quirks, "DEFAULT_TEMPERATURE_ONLY_MODELS", set()),
+            patch.object(known_models, "TOOLS_REQUIRE_NO_REASONING_MODELS", {MODEL}),
+            patch.object(known_models, "DEFAULT_TEMPERATURE_ONLY_MODELS", set()),
         ):
             body = provider_request(history, self.llmclient)
         self.assertEqual(body.reasoning_effort, "none")
         self.assertEqual(body.temperature, 0.5)
         with (
-            patch.object(model_quirks, "TOOLS_REQUIRE_NO_REASONING_MODELS", set()),
-            patch.object(model_quirks, "DEFAULT_TEMPERATURE_ONLY_MODELS", {MODEL}),
+            patch.object(known_models, "TOOLS_REQUIRE_NO_REASONING_MODELS", set()),
+            patch.object(known_models, "DEFAULT_TEMPERATURE_ONLY_MODELS", {MODEL}),
         ):
             body = provider_request(history, self.llmclient)
         self.assertIsNone(body.temperature)

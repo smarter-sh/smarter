@@ -40,7 +40,7 @@ from smarter.apps.provider.services.text_completion.lib.thread import (
 from smarter.lib import json
 from smarter.lib.openai import model_quirks
 from smarter.lib.openai.messages import content_text, user_message
-from smarter.lib.openai.model_quirks import REASONING_EFFORT_NONE
+from smarter.lib.openai.model_quirks import REASONING_EFFORT_NONE, known_models
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -88,7 +88,7 @@ def patch_model_set(test: SmarterTestBase, name: str, models) -> None:
     The chat provider's modules and apply_model_quirks() share one set, which each module imports by name,
     so the same set replaces it in every module that has it.
     """
-    for target in (module, model_warnings, model_quirks):
+    for target in (module, model_warnings, known_models):
         if not hasattr(target, name):
             continue
         patcher = patch.object(target, name, models)

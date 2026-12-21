@@ -23,11 +23,14 @@ Smarter API Manifest - Catalog.spec: what a business sells.
               price: 15.50
         - id: toppings
           name: Toppings
-          max: 5
+          max: 2
           options:
             - id: mushrooms
               name: Mushrooms
               price: 1.25
+            - id: olives
+              name: Olives
+              price: 1.00
       items:
         - id: margherita
           name: Margherita
@@ -39,7 +42,7 @@ Smarter API Manifest - Catalog.spec: what a business sells.
 
 An item names the modifier groups that apply to it, so that one group, e.g. the toppings, serves every pizza. A
 group's ``min`` and ``max`` say how many of its options a customer picks: exactly one (``min: 1``, ``max: 1``), up
-to five (``max: 5``), and so on. Prices are decimals, exact to the cent, in ``currency``.
+to two (``max: 2``), and so on. Prices are decimals, exact to the cent, in ``currency``.
 """
 
 from decimal import Decimal

@@ -336,6 +336,9 @@ class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, Completions
         """Offer the LLM the tools of the LLMClient's plugins, MCP servers, extensions, Vectorsearches and questions."""
         self.offer_resource_tools(self.input_text or "")
 
+        # an order Interview's cart step offers the cart's tools while it waits.
+        self.handle_cart()
+
         # add the tools with which the LLM asks the user to pick from options
         self.handle_content_choices()
 
@@ -457,6 +460,8 @@ class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, Completions
             if not answered:
                 # a call waits for the user, so the prompt pauses.
                 return
+            # a checkout ends an order's cart step, and raises InterviewTurn with the step that follows it.
+            self.after_cart_calls()
 
             self.prep_second_request()
             self.check_request_settings()

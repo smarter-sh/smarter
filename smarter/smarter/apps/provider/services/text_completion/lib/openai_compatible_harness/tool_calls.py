@@ -237,10 +237,8 @@ class ToolCallsMixin(PromptCacheMixin):
                     }
                     extra_resource_locators.append(mcpclient.record_locator)
 
-            elif self.vectorsearch_toolkit is not None and self.vectorsearch_toolkit.is_vectorsearch_function(
-                function_name
-            ):
-                function_response = self.call_vectorsearch_tool(
+            elif self.is_smarter_tool(function_name):
+                function_response = self.call_smarter_tool(
                     function_name, function_args, serialized_tool_call, extra_resource_locators
                 )
 
@@ -312,6 +310,43 @@ class ToolCallsMixin(PromptCacheMixin):
             tool_response=function_response,
             tool_name=tool_name,
         )
+
+    def is_smarter_tool(self, function_name: str) -> bool:
+        """
+        Return whether a function is one of the tools that Smarter answers itself: a Vectorsearch's, or an order's cart's.
+
+        :param function_name: The function that the LLM called.
+        :returns: True if the prompt's Vectorsearch toolkit or cart toolkit has it.
+        """
+        if self.vectorsearch_toolkit is not None and self.vectorsearch_toolkit.is_vectorsearch_function(function_name):
+            return True
+        if self.cart_toolkit is not None and self.cart_toolkit.is_cart_function(function_name):
+            return True
+        return False
+
+    def call_smarter_tool(
+        self,
+        function_name: str,
+        function_args: SmarterDictType,
+        serialized_tool_call: SmarterDictType,
+        extra_resource_locators: list[str],
+    ) -> JsonValue:
+        """
+        Run a call of one of the tools that Smarter answers itself, and record which resource answered it.
+
+        A Vectorsearch's call is charged to the Vectorsearch (see :meth:`call_vectorsearch_tool`), and a cart's call to
+        the order's Catalog, so that its usage reports count the calls that its carts took.
+
+        :param function_name: The function that the LLM called: see :meth:`is_smarter_tool`.
+        :param function_args: The function's arguments.
+        :param serialized_tool_call: The tool call's record, to which a Vectorsearch is added.
+        :param extra_resource_locators: The resources that the tool call used, to which this adds.
+        :returns: The tool's result, for the LLM.
+        """
+        if self.cart_toolkit is not None and self.cart_toolkit.is_cart_function(function_name):
+            extra_resource_locators.append(self.cart_toolkit.catalog.record_locator)
+            return self.cart_toolkit.call(function_name, function_args)
+        return self.call_vectorsearch_tool(function_name, function_args, serialized_tool_call, extra_resource_locators)
 
     def call_vectorsearch_tool(
         self,

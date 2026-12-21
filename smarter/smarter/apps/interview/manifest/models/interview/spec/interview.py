@@ -19,6 +19,7 @@ from ..graph import find_loop, following_steps, reachable_steps
 from .base import (
     ATTEST,
     ATTESTATION,
+    CART,
     CHECK,
     CHECKLIST,
     MODES_OF_STEP_TYPE,
@@ -59,7 +60,10 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
     )
     order: Optional[SAMInterviewSpecOrder] = Field(
         default=None,
-        description=f"{class_identifier}.order[object]: the currency of an order. Only for mode: order.",
+        description=(
+            f"{class_identifier}.order[object]: the currency of an order, or the Catalog that its cart sells from. "
+            "Only for mode: order."
+        ),
     )
     poll: Optional[SAMInterviewSpecPoll] = Field(
         default=None,
@@ -138,12 +142,39 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
         if step_type is not None and step_type not in types:
             raise SAMValidationError(f"steps: a {self.mode} needs at least one {step_type} step.")
         if self.mode == ORDER:
-            has_prices = False
-            for step in self.steps:
-                if step.has_prices:
-                    has_prices = True
-            if not has_prices:
-                raise SAMValidationError("steps: an order needs a multipleChoice whose options have prices.")
+            self.validate_order_steps()
+
+    def validate_order_steps(self) -> None:
+        """
+        Validate that an order sells something: from a Catalog, in one cart step, or from options with prices.
+
+        :raises SAMValidationError: If a cart step has no Catalog, a Catalog has no cart step or more than one, an
+            order with a Catalog sets its own currency, or an order without one has no options with prices.
+        """
+        carts = []
+        has_prices = False
+        for step in self.steps:
+            if step.type == CART:
+                carts.append(step.name)
+            if step.has_prices:
+                has_prices = True
+        catalog = None
+        if self.order is not None:
+            catalog = self.order.catalog
+        if carts and catalog is None:
+            raise SAMValidationError(f"step {carts[0]}: a cart needs order.catalog, the Catalog that it sells from.")
+        if catalog is not None:
+            if len(carts) != 1:
+                raise SAMValidationError("steps: an order with a catalog has exactly one cart step.")
+            if self.order is not None and self.order.currency is not None:
+                raise SAMValidationError(
+                    "order: an order with a catalog takes the Catalog's currency: leave currency out."
+                )
+            return
+        if not has_prices:
+            raise SAMValidationError(
+                "steps: an order needs order.catalog and a cart step, or a multipleChoice whose options have prices."
+            )
 
     @model_validator(mode="after")
     def validate_paths(self) -> "SAMInterviewSpec":

@@ -9,6 +9,8 @@ from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
 from smarter.apps.account.caching import smarter_cached_objects
+from smarter.apps.account.utils.hierarchy import resolve_by_name_or_none
+from smarter.apps.catalog.models import Catalog
 from smarter.apps.interview.manifest.enum import (
     SAMInterviewMode,
     SAMInterviewShowAnswers,
@@ -42,6 +44,7 @@ from smarter.lib.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+    rows_with_pk,
 )
 from smarter.lib.manifest.enum import (
     SAMKeys,
@@ -143,10 +146,42 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         retval = {**super().manifest_to_django_orm()}
         retval["mode"] = spec.mode
         retval["start"] = spec.start or ""
+        catalog_name = None
+        if spec.order is not None:
+            catalog_name = spec.order.catalog
+        retval["catalog"] = self.resolve_catalog(catalog_name)
         retval["quiz"] = quiz
         retval.update(sections)
         retval["steps"] = steps
         return retval
+
+    def resolve_catalog(self, name: Optional[str]) -> Optional[Catalog]:
+        """
+        Return the Catalog that ``spec.order.catalog`` names, the nearest that this broker's user may use.
+
+        Their own, else their account's, else that of the nearest account that shares with theirs. See
+        :func:`smarter.apps.account.utils.hierarchy.resolve_by_name`.
+
+        :param name: The Catalog's name, or None.
+        :returns: The Catalog, or None without a name.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMBrokerNotFoundError: If the user may use no Catalog by that name.
+        """
+        if not name:
+            return None
+        if not self.user_profile:
+            raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
+        catalog: Optional[Catalog] = resolve_by_name_or_none(
+            Catalog.objects, name, self.user_profile  # type: ignore[arg-type]
+        )
+        if catalog is None:
+            raise SAMBrokerNotFoundError(
+                f"spec.order.catalog: Catalog {name} not found in the account of {self.user_profile}, "
+                "or not yours to use.",
+                thing=self.kind,
+                command=SmarterJournalCliCommands.APPLY,
+            )
+        return catalog
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """Convert the Interview into a manifest dict, with its status."""
@@ -408,14 +443,19 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     @classmethod
     def references(cls, instance: Interview) -> SAMDependents:
-        """Return the resources that an Interview uses: none.
+        """Return the resources that an Interview uses: the Catalog that an order's ``order.catalog`` names.
 
         :param instance: The Interview.
         :type instance: Interview
-        :return: An empty list.
+        :return: The Catalog, or an empty queryset for an Interview without one.
         :rtype: SAMDependents
         """
-        return []
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.api.v1.manifests.enum import SAMKinds
+
+        # catalog_id is the column of the catalog foreign key, which Django adds at runtime.
+        catalogs = rows_with_pk(Catalog.objects, instance.catalog_id)  # type: ignore[attr-defined]
+        return [(SAMKinds.CATALOG.value, catalogs)]
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:

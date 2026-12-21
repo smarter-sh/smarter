@@ -6,9 +6,8 @@ Overview
 
 A **Smarter Catalog** is what a business sells, written down once where Smarter can check it: its items, the choices
 that each item offers, and their prices. A pizzeria lists its pizzas, their sizes and toppings, and its drinks; a
-bookshop its titles; a training department the workshops it runs. Catalogs are the first part of complete orders,
-which :doc:`Interviews <smarter-interview>` will take from them, as :doc:`ADR-039 </adr/039-catalogs-and-orders>`
-describes.
+bookshop its titles; a training department the workshops it runs. An order :doc:`Interview <smarter-interview>` takes
+its items from a Catalog, as :doc:`ADR-039 </adr/039-catalogs-and-orders>` describes.
 
 A menu pasted into a system prompt works until somebody orders. The LLM then reads the prices from text, adds them up
 in its head, and may agree to a topping that the shop doesn't have, or to a price that a persuasive customer suggests.
@@ -29,7 +28,10 @@ A Catalog is a Smarter resource, defined by a YAML manifest, and managed with th
    smarter describe catalog pizza_menu
    smarter delete catalog pizza_menu
 
-Like every resource, a Catalog has an owner, and it may be shared with the owner's account. Its manifest is the only
+Like every resource, a Catalog has an owner, and it may be shared with the owner's account. An order Interview names
+it in ``order.catalog``, and its chat's LLM then fills each person's cart from it, with tools whose every price
+Smarter computes from the Catalog (see the Interview's ``order`` mode). Smarter keeps a Catalog for as long as an
+Interview takes orders from it. Its manifest is the only
 source of its contents for now: a Catalog that loads itself from a point-of-sale or e-commerce system is a planned
 feature (`issue #1322 <https://github.com/smarter-sh/smarter/issues/1322>`__). Until then, an export from such a
 system can be turned into a manifest and applied whenever the menu changes.
@@ -69,7 +71,7 @@ This Catalog is a small pizzeria's menu, with prices in Canadian dollars:
              price: "15.50"
        - id: toppings
          name: Extra toppings
-         max: 3
+         max: 2
          options:
            - id: mushrooms
              name: Mushrooms
@@ -125,4 +127,5 @@ Technical Reference
 
    catalog/manifest
    catalog/models
+   catalog/cart
    catalog/views

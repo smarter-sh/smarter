@@ -391,16 +391,18 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     @classmethod
     def dependents(cls, instance: Catalog) -> SAMDependents:
-        """Return the resources that use a Catalog: none yet.
-
-        Order Interviews will name the Catalog that they take their orders from (ADR-039).
+        """Return the resources that use a Catalog: the order Interviews whose ``order.catalog`` names it (ADR-039).
 
         :param instance: The Catalog.
         :type instance: Catalog
-        :return: An empty list.
+        :return: The Interviews.
         :rtype: SAMDependents
         """
-        return []
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.api.v1.manifests.enum import SAMKinds
+        from smarter.apps.interview.models import Interview
+
+        return [(SAMKinds.INTERVIEW.value, Interview.objects.filter(catalog=instance))]
 
     @classmethod
     def references(cls, instance: Catalog) -> SAMDependents:

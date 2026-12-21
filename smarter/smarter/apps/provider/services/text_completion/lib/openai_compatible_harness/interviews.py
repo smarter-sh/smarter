@@ -28,6 +28,8 @@ from django.utils import timezone
 from openai.types.chat.chat_completion import ChatCompletion, Choice
 from openai.types.completion_usage import CompletionUsage
 
+from smarter.apps.catalog.cart import Cart, checkout_errors, spec_of
+from smarter.apps.interview.cart import CartToolkit, cart_instructions
 from smarter.apps.interview.engine import (
     Outcome,
     choice_outcome,
@@ -49,7 +51,6 @@ from smarter.apps.interview.manifest.enum import (
 )
 from smarter.apps.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
-    DEFAULT_CURRENCY,
     END,
 )
 from smarter.apps.interview.manifest.models.interview.spec import (
@@ -59,6 +60,7 @@ from smarter.apps.interview.models import Interview, InterviewSession
 from smarter.apps.interview.modes import (
     CONFIRM,
     REJECTED,
+    cart_of,
     check_result,
     confirm_step,
     confirmation_question,
@@ -145,6 +147,7 @@ class InterviewTurn(Exception):
 
 
 NO_OUTCOME_TYPES = (
+    SAMInterviewStepType.CART.value,
     SAMInterviewStepType.CONTENT.value,
     SAMInterviewStepType.FIELD.value,
     SAMInterviewStepType.ATTEST.value,
@@ -201,6 +204,7 @@ class InterviewsMixin(InterviewModesMixin):
         self.interview_progress = None
         self.interview_usage = None
         self.resource_tools_offered = False
+        self.cart_toolkit = None
         interview = self.interview_of_prompt()
         if interview is None:
             return False
@@ -285,15 +289,11 @@ class InterviewsMixin(InterviewModesMixin):
         :raises SmarterValueError: If the answer is for another question, or doesn't fit the step.
         """
         message = self.input_text or ""
-        if answer is not None and answer.smarter_message_id != row.message_id:
-            raise SmarterValueError(NOTHING_WAITS)
+        answer = self.answer_of(run, step, row, answer)
         if answer is None:
-            answer = answer_from_text(step, row.message_id, message)
-        if answer is None:
-            self.not_answered(run, step)
             return
         check_step_answer(row, answer)
-        error = self.mode_answer_error(step, answer)
+        error = self.answer_error(run, step, answer)
         if error:
             self.append_interview_note(unanswered_note(step, False))
             self.ask_step(run, step, [error])
@@ -343,6 +343,129 @@ class InterviewsMixin(InterviewModesMixin):
             self.interview_progress = progress_of(run)
             return
         self.ask_step(run, step, [PICK_AN_OPTION_TEXT])
+
+    def answer_of(
+        self,
+        run: InterviewSession,
+        step: SAMInterviewSpecStep,
+        row: ContentChoice,
+        answer: Optional[PromptChatApiContentChoiceAnswer],
+    ) -> Optional[PromptChatApiContentChoiceAnswer]:
+        """
+        Return the answer to the step that waits: the request's, or else the one that the person's words give.
+
+        A message that answers nothing leaves the step waiting: a survey's LLM answers it, and a quiz asks the step
+        again (see :meth:`not_answered`). A message to a cart step is always for the LLM, which fills the cart with
+        its tools (see :meth:`start_cart_turn`).
+
+        :param run: The run.
+        :param step: The step that waits.
+        :param row: Its question.
+        :param answer: The request's answer, if it has one.
+        :returns: The answer, or None if the step still waits, and the LLM answers the message.
+        :raises InterviewTurn: With the step again, for a quiz's message that doesn't answer it.
+        :raises SmarterValueError: If the request's answer is for another question.
+        """
+        if answer is not None and answer.smarter_message_id != row.message_id:
+            raise SmarterValueError(NOTHING_WAITS)
+        if answer is not None:
+            return answer
+        if step.type == SAMInterviewStepType.CART.value:
+            self.start_cart_turn(run, step)
+            return None
+        message = self.input_text or ""
+        answer = answer_from_text(step, row.message_id, message)
+        if answer is None:
+            self.not_answered(run, step)
+        return answer
+
+    def answer_error(
+        self, run: InterviewSession, step: SAMInterviewSpecStep, answer: PromptChatApiContentChoiceAnswer
+    ) -> str:
+        """
+        Return what is wrong with an answer that fits its step's question, which Smarter asks the person to fix.
+
+        :param run: The run.
+        :param step: The step that waits.
+        :param answer: The answer.
+        :returns: What a field, a check or an attest step finds wrong with it (see :meth:`mode_answer_error`), why a
+            cart can't be checked out yet (see :meth:`checkout_error`), or empty.
+        """
+        error = self.mode_answer_error(step, answer)
+        if not error and step.type == SAMInterviewStepType.CART.value:
+            error = self.checkout_error(run)
+        return error
+
+    def start_cart_turn(self, run: InterviewSession, step: SAMInterviewSpecStep) -> None:
+        """
+        Let the LLM answer a message to an order's cart step, with the cart's tools.
+
+        The step still waits: it is answered when the cart is checked out, by the LLM's checkout tool (see
+        :meth:`after_cart_calls`), or by the person's Check out button.
+
+        :param run: The run.
+        :param step: The cart step.
+        """
+        self.cart_toolkit = CartToolkit(run)
+        self.append_interview_note(f"The LLM takes the order of step {step.name}, with the cart tools.")
+        self.interview_progress = progress_of(run)
+
+    def checkout_error(self, run: InterviewSession) -> str:
+        """
+        Return why a run's cart can't be checked out, once it is priced again from its Catalog.
+
+        :param run: A run of an order, whose cart step waits.
+        :returns: What to tell the person, e.g. that the cart is empty, or that a price changed, or empty if the cart
+            is ready. A cart whose prices changed is saved with the new prices.
+        """
+        catalog = required(run.interview.catalog, "interview.catalog")
+        cart = cart_of(run)
+        if cart is None:
+            cart = Cart(currency=catalog.currency)
+        errors = checkout_errors(cart, spec_of(catalog))
+        run.cart = cart.model_dump(mode="json")
+        run.save(update_fields=["cart", "updated_at"])
+        text = " ".join(errors)
+        return text
+
+    def after_cart_calls(self) -> None:
+        """
+        After a round of tool calls: end the cart step if one checked the cart out, or show the cart as it is now.
+
+        :raises InterviewTurn: With the step that follows the cart, or the order's confirmation, after a checkout.
+        """
+        toolkit = self.cart_toolkit
+        run = self.interview_run
+        if toolkit is None or run is None:
+            return
+        # the tools saved the cart from a row of their own, which this one doesn't see until it reads it again.
+        run.refresh_from_db()
+        if not toolkit.checked_out:
+            self.interview_progress = progress_of(run)
+            return
+        self.end_cart_step(run)
+
+    def end_cart_step(self, run: InterviewSession) -> None:
+        """
+        Answer the cart step, which the LLM checked out, as if the person had pressed its Check out button.
+
+        :param run: The run, whose cart step waits.
+        :raises InterviewTurn: With the step that follows the cart, or the order's confirmation.
+        """
+        self.cart_toolkit = None
+        row = (
+            ContentChoice.objects.filter(interview_session=run, step=run.current_step, answer__isnull=True)
+            .order_by("-id")
+            .first()
+        )
+        if row is None:
+            logger.warning(
+                "prompt %s: run %s checked out a cart step that doesn't wait.", prompt_id(self.prompt), run.pk
+            )
+            return
+        step = step_named(run.interview, run.current_step)
+        answer = PromptChatApiContentChoiceAnswer(smarter_message_id=row.message_id, picks=[1])
+        self.answer_step(run, step, row, answer)
 
     def save_answer(self, row: ContentChoice, answer: PromptChatApiContentChoiceAnswer, message: str) -> str:
         """
@@ -470,8 +593,10 @@ class InterviewsMixin(InterviewModesMixin):
         if minutes:
             deadline = timezone.now() + timedelta(minutes=minutes)
         step = first_step(interview)
+        # the run starts with no current step: ask_step() records the first step as it records each one that follows,
+        # and gives the LLM a cart step's instructions when the first step is a cart.
         run = InterviewSession.objects.create(
-            prompt=prompt, interview=interview, attempt=attempt, current_step=step.name, deadline=deadline
+            prompt=prompt, interview=interview, attempt=attempt, current_step="", deadline=deadline
         )
         self.interview_run = run
         logger.info("prompt %s starts Interview %s, attempt %s.", prompt_id(prompt), interview.pk, attempt)
@@ -488,9 +613,14 @@ class InterviewsMixin(InterviewModesMixin):
         :raises InterviewTurn: With the step, or with the step after it, or the result, if the LLM fails to fill it in
             and it has no options of its own.
         """
-        if run.current_step != step.name:
+        is_new_step = run.current_step != step.name
+        if is_new_step:
             run.current_step = step.name
             run.save(update_fields=["current_step", "updated_at"])
+        if is_new_step and step.type == SAMInterviewStepType.CART.value:
+            # the LLM reads how to take the order once, when the person reaches the cart, and it stays in the thread.
+            catalog = required(run.interview.catalog, "interview.catalog")
+            self.append_message(system_message(cart_instructions(step, catalog)))
         if step.generate:
             shown = self.shown_step(step)
             if shown is None:
@@ -508,7 +638,7 @@ class InterviewsMixin(InterviewModesMixin):
         self.interview_step = step
         self.append_interview_note(asked_note(step))
         texts = list(lines)
-        texts.append(step_text(step, content_choices_shown(), currency_of(run.interview)))
+        texts.append(step_text(step, content_choices_shown(), run.interview.currency))
         raise self.interview_turn("\n\n".join(texts))
 
     def shown_step(self, step: SAMInterviewSpecStep) -> Optional[SAMInterviewSpecStep]:
@@ -661,7 +791,7 @@ class InterviewsMixin(InterviewModesMixin):
             if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY:
                 message_id = message_id_of(message)
                 break
-        choice = content_choice_for(step, message_id, currency_of(run.interview))
+        choice = content_choice_for(step, message_id, run.interview.currency)
         ContentChoice.objects.create(
             prompt=required(self.prompt, "prompt"),
             message_id=message_id,
@@ -677,17 +807,6 @@ class InterviewsMixin(InterviewModesMixin):
         )
         self.content_choice = choice
         self.interview_progress = progress_of(run)
-
-
-def currency_of(interview: Interview) -> str:
-    """
-    Return the currency of an Interview's prices.
-
-    :param interview: The Interview.
-    :returns: Its ``order.currency``, or the default.
-    """
-    currency = interview.order_settings.get("currency") or DEFAULT_CURRENCY
-    return str(currency)
 
 
 __all__ = ["CONFIRMING_MODES", "INTERVIEW_RESPONSE_ID", "InterviewTurn", "InterviewsMixin", "NO_ATTEMPTS_LEFT_TEXT"]

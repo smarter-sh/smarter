@@ -59,12 +59,22 @@ class SAMInterviewSpecOrder(SAMInterviewSpecPart):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".order"
 
-    currency: str = Field(
-        default=DEFAULT_CURRENCY,
+    currency: Optional[str] = Field(
+        default=None,
         pattern=r"^[A-Z]{3}$",
         description=(
             f"{class_identifier}.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. "
-            f"Defaults to {DEFAULT_CURRENCY}."
+            f"Defaults to {DEFAULT_CURRENCY}. An order with a catalog takes the Catalog's currency, and sets none."
+        ),
+    )
+    catalog: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH,
+        description=(
+            f"{class_identifier}.catalog[str]: the name of the Catalog that the order's cart step sells from: the "
+            "person's own, or one that is shared with their account. Smarter checks each line of the cart against "
+            "it, and computes every price from it."
         ),
     )
 

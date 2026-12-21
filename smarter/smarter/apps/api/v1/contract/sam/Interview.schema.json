@@ -128,7 +128,7 @@
             }
           ],
           "default": null,
-          "description": "Interview.spec.order[object]: the currency of an order. Only for mode: order."
+          "description": "Interview.spec.order[object]: the currency of an order, or the Catalog that its cart sells from. Only for mode: order."
         },
         "poll": {
           "anyOf": [
@@ -282,12 +282,34 @@
       "additionalProperties": false,
       "description": "Smarter API Interview Manifest Interview.spec.order.",
       "properties": {
+        "catalog": {
+          "anyOf": [
+            {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interview.spec.order.catalog[str]: the name of the Catalog that the order's cart step sells from: the person's own, or one that is shared with their account. Smarter checks each line of the cart against it, and computes every price from it.",
+          "title": "Catalog"
+        },
         "currency": {
-          "default": "USD",
-          "description": "Interview.spec.order.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. Defaults to USD.",
-          "pattern": "^[A-Z]{3}$",
-          "title": "Currency",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interview.spec.order.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. Defaults to USD. An order with a catalog takes the Catalog's currency, and sets none.",
+          "title": "Currency"
         }
       },
       "title": "SAMInterviewSpecOrder",
@@ -466,6 +488,21 @@
           "default": null,
           "description": "Interview.spec.steps.generate[object]: how the LLM fills in a pair's or a multipleChoice's options, or a content's text, when the person reaches the step. The step's own are shown if it fails."
         },
+        "instructions": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interview.spec.steps.instructions[str]: what the LLM is told while it takes an order in a cart step, besides how to use the cart, e.g. to suggest a drink with every pizza.",
+          "title": "Instructions"
+        },
         "maxPicks": {
           "anyOf": [
             {
@@ -636,7 +673,7 @@
           "title": "Scale"
         },
         "type": {
-          "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text', 'field', 'check', 'outcome', 'attest'].",
+          "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text', 'field', 'check', 'outcome', 'attest', 'cart'].",
           "enum": [
             "content",
             "pair",
@@ -646,7 +683,8 @@
             "field",
             "check",
             "outcome",
-            "attest"
+            "attest",
+            "cart"
           ],
           "title": "Type",
           "type": "string"

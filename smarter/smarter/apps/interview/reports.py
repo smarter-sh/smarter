@@ -21,6 +21,7 @@ import csv
 import io
 from collections import Counter
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Optional
 
 from django.db.models import QuerySet
@@ -241,21 +242,24 @@ def order_summary(interview: Interview, records: list[InterviewRecord]) -> Inter
     :param records: The records of its runs that ended.
     :returns: The number of orders, their total, and each item's quantity and total.
     """
-    currency = str(interview.order_settings.get("currency") or "USD")
-    summary = InterviewOrderSummary(currency=currency)
+    summary = InterviewOrderSummary(currency=interview.currency)
     items: dict[str, InterviewOrderItem] = {}
+    # the records' amounts are decimals, which are added up exactly, and shown as numbers only at the end.
+    order_total = Decimal("0")
+    item_totals: dict[str, Decimal] = {}
     for record in records:
         if record.order is None:
             continue
         summary.orders += 1
-        summary.total += record.order.total
+        order_total += record.order.total
         for line in record.order.lines:
             item = items.setdefault(line.item, InterviewOrderItem(item=line.item))
             item.quantity += line.quantity
-            item.total += line.total
-    summary.total = round(summary.total, 2)
-    for item in items.values():
-        item.total = round(item.total, 2)
+            item_total = item_totals.get(line.item, Decimal("0"))
+            item_totals[line.item] = item_total + line.total
+    summary.total = float(round(order_total, 2))
+    for name, item in items.items():
+        item.total = float(round(item_totals[name], 2))
     summary.items = sorted(items.values(), key=lambda item: item.quantity, reverse=True)
     return summary
 
@@ -374,7 +378,7 @@ def run_row(run: InterviewSession) -> InterviewRun:
             InterviewRunAnswer(step=answer.step, question=answer.question, picks=answer.picks, other=answer.other)
         )
     if record.order is not None:
-        row.order_total = record.order.total
+        row.order_total = float(record.order.total)
     row.route = record.route
     if record.submission is not None:
         row.submission = record.submission.status

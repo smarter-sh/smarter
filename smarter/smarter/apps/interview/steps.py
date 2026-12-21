@@ -35,12 +35,16 @@ from smarter.apps.interview.manifest.models.interview.spec import (
 from smarter.apps.interview.models import Interview, InterviewSession
 from smarter.apps.interview.modes import (
     SKIP_WORD,
+    cart_of,
     check_answer_from_words,
     check_result,
     format_money,
+    price_of,
 )
 from smarter.apps.prompt.content_choices import check_answer
 from smarter.apps.prompt.contract.models import (
+    PromptChatApiCart,
+    PromptChatApiCartLine,
     PromptChatApiContentChoice,
     PromptChatApiContentChoiceAnswer,
     PromptChatApiContentChoiceKind,
@@ -60,6 +64,7 @@ KINDS: dict[str, PromptChatApiContentChoiceKind] = {
     SAMInterviewStepType.ATTEST.value: "text",
     SAMInterviewStepType.CHECK.value: "check",
     SAMInterviewStepType.OUTCOME.value: "content",
+    SAMInterviewStepType.CART.value: "multiple_choice",
 }
 """The kind of question that shows each type of step."""
 
@@ -72,6 +77,12 @@ WRITTEN_TYPES = (
     SAMInterviewStepType.ATTEST.value,
 )
 """The types of step that the person answers in their own words."""
+
+CHECK_OUT_TITLE = "Check out"
+"""The one option of a cart step, which the person picks to check out."""
+
+CART_HINT_TEXT = "Tell me what you'd like, and say when you're ready to check out."
+"""What a cart step adds to its prompt, for a chat that doesn't show its button."""
 
 PICK_AN_OPTION_TEXT = "Please answer the question: pick one of its options."
 """What a quiz says to a message that doesn't answer the step that waits."""
@@ -157,6 +168,11 @@ def shape_of(step: SAMInterviewSpecStep, currency: Optional[str]) -> QuestionSha
         return shape
     if step.type in WRITTEN_TYPES:
         return QuestionShape(allow_other=True)
+    if step.type == SAMInterviewStepType.CART.value:
+        # the person fills the cart by chatting with the LLM, and the one button checks it out.
+        shape = QuestionShape()
+        shape.options.append(PromptChatApiContentChoiceOption(title=CHECK_OUT_TITLE))
+        return shape
     return QuestionShape(min_picks=0, max_picks=0)
 
 
@@ -259,6 +275,8 @@ def answer_hints(step: SAMInterviewSpecStep) -> list[str]:
         lines.append(f"Answer with a number from 1 to {step.highest_rating}.")
     if step.type == SAMInterviewStepType.CONTENT.value:
         lines.append("Send any message to continue.")
+    if step.type == SAMInterviewStepType.CART.value:
+        lines.append(CART_HINT_TEXT)
     return lines
 
 
@@ -303,7 +321,7 @@ def order_options_text(step: SAMInterviewSpecStep, currency: str) -> list[str]:
     for number, option in enumerate(step.priced_options, start=1):
         line = f"{number}. {option.text}"
         if option.price is not None:
-            line = f"{line}: {format_money(option.price, currency)}"
+            line = f"{line}: {format_money(price_of(option.price), currency)}"
         if option.quantity_limit > 1:
             line = f"{line} (up to {option.quantity_limit})"
         lines.append(line)
@@ -328,6 +346,9 @@ def answer_from_text(
     :returns: The answer, or None if the message doesn't answer the step.
     """
     words = text.strip()
+    if step.type == SAMInterviewStepType.CART.value:
+        # the LLM reads what the person wants, and fills the cart with its tools: see smarter.apps.interview.cart.
+        return None
     if step.type in WRITTEN_TYPES:
         if not words:
             return None
@@ -445,6 +466,8 @@ def answer_for_llm(step: SAMInterviewSpecStep, picks: list[int], other: str) -> 
         lines.append(f"The result of the check: {check_result(picks)}.")
         if other:
             lines.append("The user's note on it is their message.")
+    elif step.type == SAMInterviewStepType.CART.value:
+        lines.append("The user checked out the cart. It can no longer be changed with the cart tools.")
     else:
         return ""
     text = "\n".join(lines)
@@ -490,6 +513,8 @@ def answer_summary(step: SAMInterviewSpecStep, picks: list[int], other: str) -> 
         if other:
             return f"{result}: {other}"
         return result
+    if step.type == SAMInterviewStepType.CART.value:
+        return "checked out"
     texts = []
     if step.type == SAMInterviewStepType.MULTIPLE_CHOICE.value:
         texts = picked_options(step, picks)
@@ -709,8 +734,42 @@ def progress_of(run: InterviewSession) -> PromptChatApiInterviewProgress:
         score=run.score,
         max_score=run.max_score,
         passed=run.passed,
+        cart=cart_progress(run),
     )
     return progress
+
+
+def cart_progress(run: InterviewSession) -> Optional[PromptChatApiCart]:
+    """
+    Return a run's cart, for the chat.
+
+    :param run: The run.
+    :returns: Its cart, with each line's options as text and its amounts as decimal strings, or None if the person
+        hasn't reached the cart step.
+    """
+    cart = cart_of(run)
+    if cart is None:
+        return None
+    lines = []
+    for line in cart.lines:
+        options = []
+        for modifier in line.modifiers:
+            for option in modifier.options:
+                options.append(f"{modifier.name}: {option.name}")
+        chat_line = PromptChatApiCartLine(
+            line_id=line.lineId,
+            item_id=line.itemId,
+            name=line.name,
+            quantity=line.quantity,
+            options=options,
+            removals=list(line.removals),
+            note=line.note,
+            unit_price=str(line.unitPrice),
+            total=str(line.total),
+        )
+        lines.append(chat_line)
+    chat_cart = PromptChatApiCart(currency=cart.currency, lines=lines, subtotal=str(cart.subtotal))
+    return chat_cart
 
 
 def attempts_left(interview: Interview, llmclient_id: int, end_user: str) -> bool:
@@ -735,6 +794,8 @@ def attempts_left(interview: Interview, llmclient_id: int, end_user: str) -> boo
 
 
 __all__ = [
+    "CART_HINT_TEXT",
+    "CHECK_OUT_TITLE",
     "CHECK_TITLES",
     "CLOSING_TEXTS",
     "QuestionShape",
@@ -748,6 +809,7 @@ __all__ = [
     "answer_summary",
     "answers_review",
     "attempts_left",
+    "cart_progress",
     "check_step_answer",
     "content_choice_for",
     "feedback_text",

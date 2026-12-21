@@ -8,8 +8,11 @@ from unittest.mock import patch
 from smarter.apps.catalog.manifest.brokers.catalog import SAMCatalogBroker
 from smarter.apps.catalog.manifest.models.catalog.model import SAMCatalog
 from smarter.apps.catalog.models import Catalog
+from smarter.apps.interview.models import Interview
+from smarter.apps.interview.tests.helpers import interview_of
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
+    SAMBrokerDependenciesError,
     SAMBrokerError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
@@ -161,6 +164,23 @@ class TestSmarterCatalogBroker(TestSAMBrokerBaseClass):
         self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
         self.assertFalse(Catalog.objects.filter(user_profile=self.user_profile, name=CATALOG_NAME).exists())
         with self.assertRaises(SAMBrokerNotFoundError):
+            self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
+
+    def test_an_order_depends_on_it(self):
+        """Test that an order Interview whose items come from the Catalog depends on it, and keeps it from deletion."""
+        self.broker.apply(self.request, **self.kwargs)
+        catalog = self.catalog()
+        interview = interview_of("cart_order.yaml")
+        interview.name = f"test_catalog_broker_{self.hash_suffix}"
+        interview.user_profile = self.user_profile
+        interview.catalog = catalog
+        interview.save()
+        # the Interview is deleted before the Catalog, which it protects.
+        self.addCleanup(Interview.objects.filter(pk=interview.pk).delete)
+        self.assertTrue(SAMCatalogBroker.has_dependents(catalog))
+        dependents = [(kind, list(rows)) for kind, rows in SAMCatalogBroker.dependents(catalog)]
+        self.assertEqual(dependents, [("Interview", [interview])])
+        with self.assertRaises(SAMBrokerDependenciesError):
             self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
 
     def test_not_implemented(self):

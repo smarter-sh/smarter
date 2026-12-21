@@ -61,6 +61,10 @@ class InterviewSession(TimestampedModel):
     #: tool answered. An attestation's record is never changed.
     result = models.JSONField(null=True, blank=True)
 
+    #: An order's cart, which its cart step fills: :class:`~smarter.apps.catalog.cart.Cart` as JSON, whose prices are
+    #: decimal strings. Null until the person reaches the cart step.
+    cart = models.JSONField(null=True, blank=True)
+
     #: When the submit tool accepted the record, or null.
     submitted_at = models.DateTimeField(null=True, blank=True)
 

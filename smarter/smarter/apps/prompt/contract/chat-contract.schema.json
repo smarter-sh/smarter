@@ -21,6 +21,104 @@
       "title": "PromptChatApiAudioPart",
       "type": "object"
     },
+    "PromptChatApiCart": {
+      "additionalProperties": true,
+      "description": "An order's cart, which an Interview's cart step fills from a Catalog, and Smarter prices.\n\nThe chat may show it beside the conversation. Its amounts are decimals written as strings, e.g. '33.50', so that\nthey are exact.",
+      "properties": {
+        "currency": {
+          "description": "The ISO 4217 code of the prices' currency.",
+          "title": "Currency",
+          "type": "string"
+        },
+        "lines": {
+          "description": "The lines, in the order added.",
+          "items": {
+            "$ref": "#/$defs/PromptChatApiCartLine"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "subtotal": {
+          "description": "The sum of the lines' totals: a decimal.",
+          "title": "Subtotal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "currency",
+        "subtotal"
+      ],
+      "title": "PromptChatApiCart",
+      "type": "object"
+    },
+    "PromptChatApiCartLine": {
+      "additionalProperties": true,
+      "description": "One line of an order's cart: an item, its choices, how many, and what it costs.",
+      "properties": {
+        "item_id": {
+          "description": "The item's id in the Catalog.",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "line_id": {
+          "description": "The line's id, by which the LLM changes or removes it.",
+          "title": "Line Id",
+          "type": "integer"
+        },
+        "name": {
+          "description": "The item's name.",
+          "title": "Name",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "description": "What the person asked for that no option covers.",
+          "title": "Note",
+          "type": "string"
+        },
+        "options": {
+          "description": "The options that it picked, each with its group's name, e.g. 'Size: Large'.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "quantity": {
+          "description": "How many of it.",
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "removals": {
+          "description": "The ingredients that it leaves off.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Removals",
+          "type": "array"
+        },
+        "total": {
+          "description": "The unit price times the quantity: a decimal.",
+          "title": "Total",
+          "type": "string"
+        },
+        "unit_price": {
+          "description": "What one costs, with its options: a decimal, e.g. '16.75'.",
+          "title": "Unit Price",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "item_id",
+        "name",
+        "quantity",
+        "unit_price",
+        "total"
+      ],
+      "title": "PromptChatApiCartLine",
+      "type": "object"
+    },
     "PromptChatApiChatbotV1": {
       "additionalProperties": true,
       "deprecated": true,
@@ -1499,6 +1597,18 @@
           "description": "The steps that the person has answered.",
           "title": "Answered",
           "type": "integer"
+        },
+        "cart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptChatApiCart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An order's cart, once the person reaches its cart step, or null."
         },
         "deadline": {
           "anyOf": [

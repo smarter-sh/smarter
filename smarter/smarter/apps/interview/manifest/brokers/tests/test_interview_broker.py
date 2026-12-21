@@ -2,11 +2,18 @@
 """Test SAMInterviewBroker."""
 
 import os
+from typing import Optional
 from unittest.mock import patch
 
+from django.db.models import Model
+
+from smarter.apps.catalog.manifest.brokers.catalog import SAMCatalogBroker
+from smarter.apps.catalog.models import Catalog
+from smarter.apps.catalog.tests.helpers import catalog_of
 from smarter.apps.interview.manifest.brokers.interview import SAMInterviewBroker
 from smarter.apps.interview.manifest.models.interview.model import SAMInterview
 from smarter.apps.interview.models import Interview
+from smarter.apps.interview.tests.helpers import DATA_PATH
 from smarter.apps.llmclient.models import LLMClient
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
@@ -21,6 +28,22 @@ from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 logger = logging.getSmarterLogger(__name__)
 
 INTERVIEW_NAME = "test_interview"
+
+
+def references_of(interview: Interview) -> list[tuple[Optional[str], list[Model]]]:
+    """Return the resources that an Interview uses, each kind with its rows as a list."""
+    references: list[tuple[Optional[str], list[Model]]] = []
+    for kind, rows in SAMInterviewBroker.references(interview):
+        references.append((kind, list(rows)))
+    return references
+
+
+def cart_order_text() -> str:
+    """Return the text of the Interview app's order whose items come from the Catalog test_catalog, as this test's."""
+    with open(os.path.join(DATA_PATH, "cart_order.yaml"), encoding="utf-8") as f:
+        text = f.read()
+    text = text.replace("name: pizza_cart_order", f"name: {INTERVIEW_NAME}")
+    return text
 
 
 class TestSmarterInterviewBroker(TestSAMBrokerBaseClass):
@@ -184,7 +207,7 @@ class TestSmarterInterviewBroker(TestSAMBrokerBaseClass):
         interview = self.interview()
         self.assertEqual(self.broker_for(self.manifest_text()).dependencies(), [])
         self.assertFalse(SAMInterviewBroker.has_dependents(interview))
-        self.assertEqual(SAMInterviewBroker.references(interview), [])
+        self.assertEqual(references_of(interview), [("Catalog", [])])
         llmclient = LLMClient.objects.create(
             name=f"test_interview_{self.hash_suffix}", user_profile=self.user_profile, interview=interview
         )
@@ -192,6 +215,29 @@ class TestSmarterInterviewBroker(TestSAMBrokerBaseClass):
         self.assertTrue(SAMInterviewBroker.has_dependents(interview))
         with self.assertRaises(SAMBrokerDependenciesError):
             self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
+
+    def test_an_order_from_a_catalog(self):
+        """Test that order.catalog is resolved to the user's Catalog, which the order then uses, and protects."""
+        catalog = catalog_of("test_catalog")
+        catalog.user_profile = self.user_profile
+        catalog.save()
+        self.addCleanup(Catalog.objects.filter(pk=catalog.pk).delete)
+        # the Interview is deleted before the Catalog, which it protects.
+        self.addCleanup(Interview.objects.filter(user_profile=self.user_profile).delete)
+        response = self.broker_for(cart_order_text()).apply(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        interview = self.interview()
+        self.assertEqual((interview.catalog, interview.currency), (catalog, "CAD"))
+        self.assertEqual(references_of(interview), [("Catalog", [catalog])])
+        self.assertTrue(SAMCatalogBroker.has_dependents(catalog))
+        response = self.broker_for(cart_order_text()).describe(self.request, **self.kwargs)
+        described = SAMInterview(**json.loads(response.content)["data"])
+        self.assertEqual(described.spec.order.catalog if described.spec.order else None, "test_catalog")
+
+    def test_an_order_from_a_catalog_that_is_not_there(self):
+        with self.assertRaisesRegex(SAMBrokerNotFoundError, "spec.order.catalog: Catalog test_catalog not found"):
+            self.broker_for(cart_order_text()).apply(self.request, **self.kwargs)
+        self.assertFalse(Interview.objects.filter(user_profile=self.user_profile, name=INTERVIEW_NAME).exists())
 
     def test_not_implemented(self):
         """Test that deploy, undeploy and prompt are not implemented, and that logs are empty."""

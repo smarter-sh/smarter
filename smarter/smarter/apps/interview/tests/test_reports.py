@@ -8,6 +8,7 @@ import csv
 import io
 import secrets
 from datetime import date, timedelta
+from decimal import Decimal
 from http import HTTPStatus
 
 from django.test import Client
@@ -54,7 +55,8 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 def order_record(interview: Interview, run: int, quantity: int, other: str = "Ada") -> InterviewRecord:
     """A finished order's record: some Margheritas, delivered to an address."""
-    line = InterviewRecordOrderLine(item="Margherita", quantity=quantity, price=12.5, total=12.5 * quantity)
+    price = Decimal("12.5")
+    line = InterviewRecordOrderLine(item="Margherita", quantity=quantity, price=price, total=price * quantity)
     record = InterviewRecord(
         interview=str(interview.name),
         version="1.0.0",

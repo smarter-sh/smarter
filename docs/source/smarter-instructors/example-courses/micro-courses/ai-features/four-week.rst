@@ -136,7 +136,7 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 7
      - **A second model as judge.** The ``llm_judge`` strategy and ``upbeat_occasion_input``.
        ``tone_check()`` fails closed, and declined a Diwali trend; why that trade is right here
-       and wrong elsewhere. Model quirks and the judge's retry in ``model_quirks.py``.
+       and wrong elsewhere. Model quirks and the judge's retry in ``model_quirks/rules.py``.
        :doc:`/smarter-resources/smarter-guardrail`.
    * - 3
      - Lecture 8

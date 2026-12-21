@@ -12,6 +12,9 @@ from unittest import mock
 
 from openai.types.chat import ChatCompletionMessageToolCall
 
+from smarter.apps.catalog.models import Catalog
+from smarter.apps.catalog.tests.helpers import catalog_of
+from smarter.apps.interview.cart import ADD_LINE, CHECKOUT, TOOLS, CartToolkit
 from smarter.apps.interview.engine import step_named
 from smarter.apps.interview.models import Interview
 from smarter.apps.interview.modes import run_record
@@ -26,12 +29,23 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     SIGN_IN_TO_ATTEST_TEXT,
     SUBMIT_CALL_ID,
 )
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
+    InterviewTurn,
+)
 from smarter.apps.provider.services.text_completion.lib.thread import (
     tool_result_message,
 )
 from smarter.apps.provider.tests.test_interviews_prompt import InterviewPromptTestBase
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType, required
+
+LARGE_MARGHERITAS = {
+    "itemId": "margherita",
+    "quantity": 2,
+    "modifiers": [{"group": "size", "options": ["large"]}, {"group": "toppings", "options": ["mushrooms"]}],
+}
+"""The arguments with which the LLM adds two large margheritas with mushrooms, at 16.75 each, to the cart."""
 
 SUBMIT_FUNCTION = "smarter_plugin_0000000001"
 """The function name that the fake submit tool is called by."""
@@ -123,8 +137,20 @@ class TestInterviewModes(InterviewPromptTestBase):
             record["order"],
             {
                 "currency": "EUR",
-                "lines": [{"item": "Pepperoni", "quantity": 1, "price": 14.0, "total": 14.0}],
-                "total": 14.0,
+                "catalog": "",
+                "lines": [
+                    {
+                        "item": "Pepperoni",
+                        "quantity": 1,
+                        "price": "14.0",
+                        "total": "14.0",
+                        "item_id": "",
+                        "modifiers": [],
+                        "removals": [],
+                        "note": "",
+                    }
+                ],
+                "total": "14.0",
             },
         )
         self.assertEqual([answer["other"] for answer in record["answers"]], ["", "2 Main St"])
@@ -141,6 +167,117 @@ class TestInterviewModes(InterviewPromptTestBase):
         # the call and its result are in the thread, as the LLM's own tool calls are.
         call_ids = [message.get("tool_call_id") for message in self.thread]
         self.assertIn(SUBMIT_CALL_ID, call_ids)
+
+    def hold_cart_order(self) -> Catalog:
+        """Hold the order whose items come from a Catalog, the Catalog app's test menu, in CAD."""
+        catalog = catalog_of(f"test_cart_order_{self.hash_suffix}")
+        catalog.user_profile = self.user_profile
+        catalog.save()
+        # registered before the Interview's cleanup, so it runs after it: the Interview protects the Catalog.
+        self.addCleanup(Catalog.objects.filter(pk=catalog.pk).delete)
+        interview = self.hold("cart_order.yaml")
+        interview.catalog = catalog
+        interview.save()
+        return catalog
+
+    def after_calls(self, provider: OpenAICompatibleHarness) -> Optional[InterviewTurn]:
+        """After a round of the LLM's tool calls, let the harness end the cart step, as run_tool_rounds() does."""
+        turn: Optional[InterviewTurn] = None
+        try:
+            provider.after_cart_calls()
+        except InterviewTurn as raised:
+            turn = raised
+            provider.append_openai_response(raised.response)
+            provider.record_interview_step()
+        self.thread = list(required(provider.messages, "messages"))
+        return turn
+
+    def test_an_order_from_a_catalog(self):
+        """Test an order whose cart the LLM fills and checks out with its tools, from the cart to its submission."""
+        catalog = self.hold_cart_order()
+        with self.submit():
+            _, turn = self.send("Hello")
+            self.assertEqual(self.reply_text(turn), "What would you like to order?")
+            self.assertEqual([option["title"] for option in self.last_row().options], ["Check out"])
+            # the LLM is told how to take the order when the cart step starts, with the step's own instructions.
+            system_texts = []
+            for message in self.thread:
+                if message.get(OpenAIMessageKeys.MESSAGE_ROLE_KEY) == OpenAIMessageKeys.SYSTEM_MESSAGE_KEY:
+                    system_texts.append(str(message.get(OpenAIMessageKeys.MESSAGE_CONTENT_KEY)))
+            cart_texts = [text for text in system_texts if text.endswith("Suggest a cola with every pizza.")]
+            self.assertEqual(len(cart_texts), 1, system_texts)
+
+            # the person's words are for the LLM, which gets the cart's tools.
+            provider, turn = self.send("Two large margheritas with mushrooms, and a cola")
+            self.assertIsNone(turn)
+            toolkit = required(provider.cart_toolkit, "cart_toolkit")
+            self.assertEqual(toolkit.catalog, catalog)
+            self.assertIn("The LLM takes the order of step cart, with the cart tools.", self.notes())
+            toolkit.call(ADD_LINE, json.dumps(LARGE_MARGHERITAS))
+            toolkit.call(ADD_LINE, '{"itemId": "cola"}')
+            self.assertIsNone(self.after_calls(provider))
+            cart = required(provider_progress(provider).cart, "cart")
+            self.assertEqual((cart.currency, cart.subtotal, len(cart.lines)), ("CAD", "35.50", 2))
+
+            # the LLM checks the cart out, which answers the step.
+            provider, _ = self.send("That's all.")
+            required(provider.cart_toolkit, "cart_toolkit").call(CHECKOUT)
+            turn = self.after_calls(provider)
+            self.assertEqual(self.reply_text(turn), "Where should we deliver it?")
+            self.assertIsNone(provider.cart_toolkit)
+            _, turn = self.send("1 Main St", picks=[], other="1 Main St")
+            text = self.reply_text(turn)
+            self.assertIn("- 2 × Margherita (Size: Large; Extra toppings: Mushrooms): 33.50 CAD", text)
+            self.assertIn("- 1 × Cola: 2.00 CAD\n\nTotal: 35.50 CAD", text)
+            self.send("Confirm", picks=[1])
+        order = self.submitted[0]["order"]
+        self.assertEqual((order["currency"], order["catalog"], order["total"]), ("CAD", catalog.name, "35.50"))
+        first = order["lines"][0]
+        self.assertEqual(
+            (first["item_id"], first["quantity"], first["price"], first["total"]), ("margherita", 2, "16.75", "33.50")
+        )
+        self.assertEqual(first["modifiers"][0]["options"], ["large"])
+        self.assertEqual(self.session_run().status, "finished")
+
+    def test_a_cart_checked_out_by_its_button(self):
+        """Test the Check out button: refused while the cart is empty, and then it answers the step."""
+        self.hold_cart_order()
+        self.send("Hello")
+        _, turn = self.send("Check out", picks=[1])
+        self.assertIn("The cart is empty: add something to it first.", self.reply_text(turn))
+        provider, _ = self.send("A cola, please")
+        required(provider.cart_toolkit, "cart_toolkit").call(ADD_LINE, '{"itemId": "cola"}')
+        _, turn = self.send("Check out", picks=[1])
+        self.assertEqual(self.reply_text(turn), "Where should we deliver it?")
+
+    def test_the_cart_tools(self):
+        """Test that the harness offers the cart's tools, and runs their calls as tools that Smarter answers itself."""
+        catalog = self.hold_cart_order()
+        self.send("Hello")
+        provider, _ = self.send("What pizzas do you have?")
+        provider.tools = None
+        provider.available_functions = {}
+        provider.handle_cart()
+        tools: list[SmarterDictType] = required(provider.tools, "tools")
+        names = []
+        for tool in tools:
+            names.append(tool["function"]["name"])
+        self.assertEqual(names, list(TOOLS))
+        self.assertEqual(sorted(provider.available_functions), sorted(TOOLS))
+        self.assertTrue(provider.is_smarter_tool(CHECKOUT))
+        self.assertFalse(provider.is_smarter_tool("get_weather"))
+        locators: list[str] = []
+        result = provider.call_smarter_tool(ADD_LINE, {"itemId": "cola"}, {}, locators)
+        self.assertEqual(required(result, "result")["status"], "ok")  # type: ignore[index]
+        # the call is charged to the Catalog, so that its usage reports count what its carts took.
+        self.assertEqual(locators, [catalog.record_locator])
+        # without a cart step that waits, the harness offers no cart tools, and has nothing to do after a round.
+        provider.cart_toolkit = None
+        provider.tools = None
+        provider.handle_cart()
+        self.assertIsNone(provider.tools)
+        self.assertIsNone(self.after_calls(provider))
+        self.assertIsInstance(CartToolkit(self.session_run()), CartToolkit)
 
     def test_an_order_in_words(self):
         """Test an order in a chat that doesn't show the questions' buttons."""

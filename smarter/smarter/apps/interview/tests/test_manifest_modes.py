@@ -77,7 +77,11 @@ class TestInterviewManifestModes(SmarterTestBase):
 
     def test_an_order_is_refused(self):
         """Test the rules of an order's step and its sections."""
-        self.assertSpecInvalid("an order needs a multipleChoice whose options have prices", "order", step("a", "field"))
+        self.assertSpecInvalid(
+            "an order needs order.catalog and a cart step, or a multipleChoice whose options have prices",
+            "order",
+            step("a", "field"),
+        )
         self.assertSpecInvalid("options with a price are only for mode: order", "survey", items())
         self.assertSpecInvalid("order: is only for mode: order", "survey", step("a", "content"), order={})
         self.assertSpecInvalid("currency", "order", items(), order={"currency": "euros"})
@@ -88,6 +92,26 @@ class TestInterviewManifestModes(SmarterTestBase):
         self.assertStepInvalid("less than or equal to 99", **items(options=[{"text": "a", "maxQuantity": 100}, "b"]))
         self.assertStepInvalid("greater than or equal to 0", **items(options=[{"text": "a", "price": -1}, "b"]))
         self.assertStepInvalid("put quotes around", **items(options=[{"text": True}, "b"]))
+
+    def test_an_order_from_a_catalog(self):
+        """Test an order whose items come from a Catalog, in a cart step, in the Catalog's currency."""
+        cart = step("cart", "cart", instructions="Suggest a drink.")
+        spec = self.spec("order", cart, step("address", "field"), order={"catalog": "menu"})
+        self.assertEqual(spec.order.catalog if spec.order else None, "menu")
+        self.assertEqual(spec.steps[0].instructions, "Suggest a drink.")
+        manifest = get_manifest("cart_order.yaml")
+        self.assertEqual(manifest.spec.steps[0].type, "cart")
+
+    def test_an_order_from_a_catalog_is_refused(self):
+        """Test that a cart and a Catalog go together, once each, and that the Catalog sets the currency."""
+        cart = step("cart", "cart")
+        catalog = {"catalog": "menu"}
+        self.assertSpecInvalid("step cart: a cart needs order.catalog", "order", cart)
+        self.assertSpecInvalid("exactly one cart step", "order", items(), order=catalog)
+        self.assertSpecInvalid("exactly one cart step", "order", cart, step("more", "cart"), order=catalog)
+        self.assertSpecInvalid("leave currency out", "order", cart, order={**catalog, "currency": "EUR"})
+        self.assertSpecInvalid("cart steps are only for mode: order", "survey", cart)
+        self.assertStepInvalid("instructions is only for cart steps", **step("a", "text", instructions="Be brief."))
 
     def test_fields(self):
         """Test a field's format, range, pattern and whether it is required."""

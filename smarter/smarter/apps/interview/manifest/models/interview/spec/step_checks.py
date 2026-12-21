@@ -16,6 +16,7 @@ from smarter.apps.interview.manifest.enum import (
 from ..const import MAX_CHOICE_OPTION_LENGTH, MAX_OPTION_LENGTH, MAX_OPTIONS
 from .base import (
     BOTH,
+    CART,
     CHECK,
     CONTENT,
     CORRECT,
@@ -44,6 +45,7 @@ TYPES_OF_FIELD = {
     "format": (FIELD,),
     "pattern": (FIELD,),
     "route": (OUTCOME,),
+    "instructions": (CART,),
 }
 """The step types that use each of the fields that only some types have."""
 

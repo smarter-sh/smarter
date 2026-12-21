@@ -1,10 +1,11 @@
-"""Offer the LLM the tools of an LLMClient's plugins, MCP servers, extensions and Vectorsearches."""
+"""Offer the LLM the tools of an LLMClient's plugins, MCP servers, extensions and Vectorsearches, and an order's cart."""
 
 from typing import Optional
 
 from smarter.apps.account.models import (
     UserProfile,
 )
+from smarter.apps.interview.cart import CartToolkit
 from smarter.apps.llmtool.end_user import current_end_user
 from smarter.apps.llmtool.extension.toolkit import ExtensionToolkit
 from smarter.apps.llmtool.models import PluginMeta, PluginPrompt
@@ -70,6 +71,13 @@ class ToolkitsMixin(GuardrailsMixin):
     """The Vectorsearch tools of the current prompt.
 
     See :meth:`handle_vectorsearches`.
+    """
+
+    cart_toolkit: Optional[CartToolkit] = None
+    """The cart tools of an order Interview's cart step, while it waits for the person to check out.
+
+    The Interview sets it (see :meth:`~.interviews.InterviewsMixin.start_cart_turn`), and :meth:`handle_cart` offers
+    its tools.
     """
 
     confirmation: Optional[PromptChatApiToolConfirmation] = None
@@ -360,6 +368,29 @@ class ToolkitsMixin(GuardrailsMixin):
             self.append_error(
                 f"Smarter could not use the {slug} extension: {error}",
             )
+
+    def handle_cart(self) -> None:
+        """
+        Offer the LLM the cart's tools, while an order Interview's cart step waits.
+
+        The tools look items up in the order's Catalog, change the person's cart, and check it out: see
+        :mod:`smarter.apps.interview.cart`. Smarter answers them itself, so they cost nothing but the LLM's tokens.
+
+        :returns: None
+        :rtype: None
+        """
+        toolkit = self.cart_toolkit
+        if toolkit is None:
+            return
+        if self.tools is None:
+            self.tools = []
+        if self.available_functions is None:
+            self.available_functions = {}
+        for tool in toolkit.tools:
+            self.tools.append(tool)
+            self.available_functions[tool["function"]["name"]] = toolkit.call
+            llm_tool_presented.send(sender=self.handle_cart, tool=tool, plugin=None)
+        self.append_note(f"Smarter added the cart tools of Catalog {toolkit.catalog.name}.")
 
     def handle_vectorsearches(self) -> None:
         """

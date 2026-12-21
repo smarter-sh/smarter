@@ -42,6 +42,8 @@ class SAMInterviewStepType(SmarterEnumAbstract):
     - ``check``: an item of a checklist, which passes, fails, or doesn't apply. A failure needs a note.
     - ``outcome``: the end of a triage: an answer for the person, and a route for the record. It asks nothing.
     - ``attest``: a statement that the person agrees to, and signs by writing their full name.
+    - ``cart``: an order's cart, which the person fills by chatting with the LLM, from the order's Catalog, until they
+      check out.
     """
 
     CONTENT = "content"
@@ -53,6 +55,7 @@ class SAMInterviewStepType(SmarterEnumAbstract):
     CHECK = "check"
     OUTCOME = "outcome"
     ATTEST = "attest"
+    CART = "cart"
 
 
 class SAMInterviewFieldFormat(SmarterEnumAbstract):

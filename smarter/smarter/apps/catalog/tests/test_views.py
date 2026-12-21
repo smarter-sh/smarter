@@ -4,41 +4,13 @@ Test the Catalog dashboard views: the React list page, its list, clone, delete a
 See :class:`smarter.lib.unittest.resource_views.ResourceViewsTestMixin`.
 """
 
-import os
-
 from smarter.apps.account.tests.mixins import TestAccountMixin
 from smarter.apps.api.web.session.views import flags, sidebar
 from smarter.apps.catalog.api.web.urls import CatalogApiWebReverseNames
-from smarter.apps.catalog.manifest.models.catalog.model import SAMCatalog
 from smarter.apps.catalog.models import Catalog
+from smarter.apps.catalog.tests.helpers import catalog_of
 from smarter.apps.catalog.urls import CatalogReverseNames
-from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
-
-MANIFEST = os.path.join(os.path.dirname(__file__), "..", "manifest", "brokers", "tests", "data", "catalog.yaml")
-"""The broker tests' manifest, a pizza shop's menu with two items."""
-
-
-def catalog_of(name: str) -> Catalog:
-    """
-    Return an unsaved Catalog with the test manifest's spec, stored as the broker stores it.
-
-    :param name: The Catalog's name.
-    :returns: The Catalog, without an owner.
-    """
-    data = get_readonly_yaml_file(MANIFEST)
-    spec = SAMCatalog(**data).spec
-    categories = [category.model_dump(mode="json", exclude_unset=True) for category in spec.categories]
-    modifier_groups = [group.model_dump(mode="json", exclude_unset=True) for group in spec.modifierGroups]
-    items = [item.model_dump(mode="json", exclude_unset=True) for item in spec.items]
-    catalog = Catalog(
-        name=name,
-        currency=spec.currency,
-        categories=categories,
-        modifier_groups=modifier_groups,
-        items=items,
-    )
-    return catalog
 
 
 class TestCatalogViews(ResourceViewsTestMixin, TestAccountMixin):

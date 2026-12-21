@@ -117,8 +117,8 @@ Each type of step asks for a different kind of answer:
   and any field a ``pattern``, a regular expression that the whole answer must match. ``required: false`` lets the
   person say ``skip``. A value that doesn't fit is asked for again, with what to fix.
 
-Three more types belong to one mode each: ``outcome`` to a triage, ``attest`` to an attestation and ``check`` to a
-checklist, described with their modes below.
+Four more types belong to one mode each: ``cart`` to an order, ``outcome`` to a triage, ``attest`` to an attestation
+and ``check`` to a checklist, described with their modes below.
 
 The Order of the Steps
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -225,6 +225,41 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
    replace the old ones. Only **Confirm** sends the record. Payment is the receiving tool's job, so the chat asks
    only for what the steps declare, and card details stay out of the conversation.
 
+   A real menu outgrows buttons as soon as a pizza comes in two sizes with a choice of toppings. Such an order takes
+   its items from a :doc:`Catalog <smarter-catalog>`, named in ``order.catalog``, in one ``cart`` step:
+
+   .. code-block:: yaml
+
+      spec:
+        mode: order
+        order:
+          catalog: pizza_menu    # the Catalog's currency is the order's
+        submit:
+          tool: place_order
+        steps:
+          - name: cart
+            type: cart
+            prompt: What would you like to order?
+            instructions: Suggest a drink with every pizza.   # optional
+          - name: address
+            type: field
+            prompt: Where should we deliver it?
+
+   At the cart step, the person orders in their own words, "two large margheritas, one without basil", and the LLM
+   fills the cart with tools that Smarter answers itself: it looks items up, adds, changes and removes lines, and
+   shows the cart. Smarter checks every line against the Catalog and prices it, so the LLM can neither invent a
+   topping nor agree to a discount, and a choice that the person hasn't made yet, such as a size, comes back to the
+   LLM as a question to ask. Each reply carries the cart as it stands, its lines and subtotal, in the Interview's
+   progress, and the person checks out with the step's **Check out** button, or by telling the LLM that they have
+   everything. Smarter prices the cart again at checkout: if a price
+   changed or an item sold out since it was added, the person is told and asked again, rather than charged a price
+   they never saw. ``instructions`` adds to what the LLM is told while it takes the order. The cart's tools cost
+   nothing but the LLM's tokens, and their calls are charged to the Catalog.
+
+   Each line of the record names the item, its id in the Catalog, the options picked in each group, the ingredients
+   left off, the person's note, the unit price and the line's total. Every amount in an order's record is an exact
+   decimal, written as a string, such as ``"35.50"``, which the receiving tool reads without rounding.
+
 ``booking``
    A booking's times usually come from a ``multipleChoice`` with ``generate``, whose instructions tell the LLM to look
    up the free times with the LLMClient's tools. The person confirms the time, and ``submit.tool`` books it. A time
@@ -255,8 +290,9 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
    failures, and ``submit.tool`` receives them with the record.
 
 ``submit`` belongs to an order, a booking, an application, a triage or a checklist. ``smarter apply`` refuses a
-section or a step type in a mode that doesn't use it, a priced option outside an order, and a triage, an attestation
-or a checklist without the step type that it needs.
+section or a step type in a mode that doesn't use it, a priced option outside an order, an order with neither priced
+options nor a Catalog, a Catalog without exactly one ``cart`` step, and a triage, an attestation or a checklist
+without the step type that it needs. Smarter keeps a Catalog for as long as an Interview takes orders from it.
 
 Steps That the LLM Fills In
 ---------------------------
@@ -358,6 +394,7 @@ Technical Reference
 .. toctree::
    :maxdepth: 1
 
+   interview/cart
    interview/engine
    interview/generation
    interview/manifest

@@ -7,6 +7,7 @@ Interview models.
 from django.db import models
 
 from smarter.apps.account.models import MetaDataWithOwnershipModel
+from smarter.apps.interview.manifest.models.interview.const import DEFAULT_CURRENCY
 from smarter.lib.typing import SmarterDictType
 
 
@@ -52,7 +53,19 @@ class Interview(MetaDataWithOwnershipModel):
         null=True,
         help_text="The rules of a quiz: passingScore, showAnswers, maxAttempts and timeLimitMinutes. Null for a survey.",
     )
-    order = models.JSONField(blank=True, null=True, help_text="The currency of an order. Null for any other mode.")
+    order = models.JSONField(
+        blank=True, null=True, help_text="The currency of an order, or its Catalog's name. Null for any other mode."
+    )
+    #: The Catalog that ``order.catalog`` names, which the order's cart step sells from. A Catalog that an Interview
+    #: uses can't be deleted.
+    catalog = models.ForeignKey(
+        "catalog.Catalog",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="interviews",
+        help_text="The Catalog that the order's cart sells from. Null for an order without one, and any other mode.",
+    )
     poll = models.JSONField(
         blank=True, null=True, help_text="When a poll shows its totals, and whether it is anonymous. Null otherwise."
     )
@@ -70,6 +83,14 @@ class Interview(MetaDataWithOwnershipModel):
     def order_settings(self) -> SmarterDictType:
         """The currency of an order, from ``order``: an empty dict for any other mode."""
         return self.order if isinstance(self.order, dict) else {}
+
+    @property
+    def currency(self) -> str:
+        """The ISO 4217 code of an order's prices: its Catalog's currency, else ``order.currency``, else the default."""
+        if self.catalog is not None:
+            return self.catalog.currency
+        currency = self.order_settings.get("currency") or DEFAULT_CURRENCY
+        return str(currency)
 
     @property
     def poll_settings(self) -> SmarterDictType:

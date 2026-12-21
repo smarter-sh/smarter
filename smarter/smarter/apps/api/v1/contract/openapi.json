@@ -8888,6 +8888,104 @@
         "title": "PromptChatApiAudioPart",
         "type": "object"
       },
+      "PromptChatApiCart": {
+        "additionalProperties": true,
+        "description": "An order's cart, which an Interview's cart step fills from a Catalog, and Smarter prices.\n\nThe chat may show it beside the conversation. Its amounts are decimals written as strings, e.g. '33.50', so that\nthey are exact.",
+        "properties": {
+          "currency": {
+            "description": "The ISO 4217 code of the prices' currency.",
+            "title": "Currency",
+            "type": "string"
+          },
+          "lines": {
+            "description": "The lines, in the order added.",
+            "items": {
+              "$ref": "#/components/schemas/PromptChatApiCartLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "subtotal": {
+            "description": "The sum of the lines' totals: a decimal.",
+            "title": "Subtotal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "subtotal"
+        ],
+        "title": "PromptChatApiCart",
+        "type": "object"
+      },
+      "PromptChatApiCartLine": {
+        "additionalProperties": true,
+        "description": "One line of an order's cart: an item, its choices, how many, and what it costs.",
+        "properties": {
+          "item_id": {
+            "description": "The item's id in the Catalog.",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_id": {
+            "description": "The line's id, by which the LLM changes or removes it.",
+            "title": "Line Id",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The item's name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "description": "What the person asked for that no option covers.",
+            "title": "Note",
+            "type": "string"
+          },
+          "options": {
+            "description": "The options that it picked, each with its group's name, e.g. 'Size: Large'.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "quantity": {
+            "description": "How many of it.",
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "removals": {
+            "description": "The ingredients that it leaves off.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Removals",
+            "type": "array"
+          },
+          "total": {
+            "description": "The unit price times the quantity: a decimal.",
+            "title": "Total",
+            "type": "string"
+          },
+          "unit_price": {
+            "description": "What one costs, with its options: a decimal, e.g. '16.75'.",
+            "title": "Unit Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "item_id",
+          "name",
+          "quantity",
+          "unit_price",
+          "total"
+        ],
+        "title": "PromptChatApiCartLine",
+        "type": "object"
+      },
       "PromptChatApiChoice": {
         "additionalProperties": true,
         "description": "A choice of a chat completion.",
@@ -9926,6 +10024,18 @@
             "description": "The steps that the person has answered.",
             "title": "Answered",
             "type": "integer"
+          },
+          "cart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptChatApiCart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An order's cart, once the person reaches its cart step, or null."
           },
           "deadline": {
             "anyOf": [
@@ -16323,7 +16433,7 @@
               }
             ],
             "default": null,
-            "description": "Interview.spec.order[object]: the currency of an order. Only for mode: order."
+            "description": "Interview.spec.order[object]: the currency of an order, or the Catalog that its cart sells from. Only for mode: order."
           },
           "poll": {
             "anyOf": [
@@ -16477,12 +16587,34 @@
         "additionalProperties": false,
         "description": "Smarter API Interview Manifest Interview.spec.order.",
         "properties": {
+          "catalog": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.order.catalog[str]: the name of the Catalog that the order's cart step sells from: the person's own, or one that is shared with their account. Smarter checks each line of the cart against it, and computes every price from it.",
+            "title": "Catalog"
+          },
           "currency": {
-            "default": "USD",
-            "description": "Interview.spec.order.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. Defaults to USD.",
-            "pattern": "^[A-Z]{3}$",
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.order.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. Defaults to USD. An order with a catalog takes the Catalog's currency, and sets none.",
+            "title": "Currency"
           }
         },
         "title": "SAMInterviewSpecOrder",
@@ -16661,6 +16793,21 @@
             "default": null,
             "description": "Interview.spec.steps.generate[object]: how the LLM fills in a pair's or a multipleChoice's options, or a content's text, when the person reaches the step. The step's own are shown if it fails."
           },
+          "instructions": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.instructions[str]: what the LLM is told while it takes an order in a cart step, besides how to use the cart, e.g. to suggest a drink with every pizza.",
+            "title": "Instructions"
+          },
           "maxPicks": {
             "anyOf": [
               {
@@ -16831,7 +16978,7 @@
             "title": "Scale"
           },
           "type": {
-            "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text', 'field', 'check', 'outcome', 'attest'].",
+            "description": "Interview.spec.steps.type[str]: what the step shows or asks. One of: ['content', 'pair', 'multipleChoice', 'rating', 'text', 'field', 'check', 'outcome', 'attest', 'cart'].",
             "enum": [
               "content",
               "pair",
@@ -16841,7 +16988,8 @@
               "field",
               "check",
               "outcome",
-              "attest"
+              "attest",
+              "cart"
             ],
             "title": "Type",
             "type": "string"

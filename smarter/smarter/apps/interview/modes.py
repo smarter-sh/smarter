@@ -12,11 +12,13 @@ uses it to run the modes in a chat.
 import json
 import re
 from datetime import date
+from decimal import Decimal
 from typing import Optional
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from smarter.apps.catalog.cart import Cart, CartLine
 from smarter.apps.interview.engine import steps_of
 from smarter.apps.interview.manifest.enum import (
     SAMInterviewCheckResult,
@@ -27,7 +29,6 @@ from smarter.apps.interview.manifest.enum import (
 )
 from smarter.apps.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
-    DEFAULT_CURRENCY,
 )
 from smarter.apps.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
@@ -88,21 +89,42 @@ class InterviewRecordAnswer(InterviewRecordModel):
     other: str = Field(default="", description="What the person wrote: a field's value, a note or a signature.")
 
 
-class InterviewRecordOrderLine(InterviewRecordModel):
-    """One item of an order."""
+class InterviewRecordModifier(InterviewRecordModel):
+    """The options that a line of a Catalog's order picked in one modifier group."""
 
-    item: str = Field(..., description="The item.")
+    group: str = Field(..., description="The id of the modifier group in the Catalog, e.g. size.")
+    name: str = Field(..., description="The group's name, e.g. Size.")
+    options: list[str] = Field(default_factory=list, description="The ids of the options that it picked.")
+    option_names: list[str] = Field(default_factory=list, description="The names of those options, in the same order.")
+
+
+class InterviewRecordOrderLine(InterviewRecordModel):
+    """
+    One line of an order.
+
+    Prices are decimals, which the record's JSON writes as strings, e.g. ``"15.50"``, so that they are exact. A line of
+    a Catalog's order also has the item's id in the Catalog, its modifiers, its removals and its note.
+    """
+
+    item: str = Field(..., description="The item's name.")
     quantity: int = Field(..., description="How many of it.")
-    price: float = Field(..., description="What one of it costs.")
-    total: float = Field(..., description="The price times the quantity.")
+    price: Decimal = Field(..., description="What one of it costs, with its options.")
+    total: Decimal = Field(..., description="The price times the quantity.")
+    item_id: str = Field(default="", description="The item's id in the Catalog, or empty for a priced option.")
+    modifiers: list[InterviewRecordModifier] = Field(
+        default_factory=list, description="The options that it picked in each modifier group."
+    )
+    removals: list[str] = Field(default_factory=list, description="The ingredients that it leaves off.")
+    note: str = Field(default="", description="What the customer asked for that no option covers.")
 
 
 class InterviewRecordOrder(InterviewRecordModel):
-    """An order's lines and total."""
+    """An order's lines and total, in decimals, which the record's JSON writes as strings."""
 
     currency: str = Field(..., description="The ISO 4217 code of the prices' currency.")
+    catalog: str = Field(default="", description="The name of the Catalog that the order was taken from, or empty.")
     lines: list[InterviewRecordOrderLine] = Field(default_factory=list, description="The items.")
-    total: float = Field(..., description="The sum of the lines' totals.")
+    total: Decimal = Field(..., description="The sum of the lines' totals.")
 
 
 class InterviewRecordSignature(InterviewRecordModel):
@@ -336,7 +358,7 @@ def attest_error(text: str) -> str:
     return ""
 
 
-def format_money(amount: float, currency: str) -> str:
+def format_money(amount: Decimal, currency: str) -> str:
     """
     Return an amount of money, with two decimals and its currency, e.g. 25.00 USD.
 
@@ -345,6 +367,23 @@ def format_money(amount: float, currency: str) -> str:
     :returns: The text.
     """
     return f"{amount:.2f} {currency}"
+
+
+def price_of(price: Optional[float]) -> Decimal:
+    """
+    Return a priced option's price as a decimal.
+
+    An option's price is read from its manifest as a float. It is turned into a decimal through its text, e.g.
+    ``"1.1"``, which is the price as it was written: ``Decimal(1.1)`` would keep the float's binary error, and be
+    ``1.100000000000000088817841970012523233890533447265625``.
+
+    :param price: The option's price, or None for an option without one.
+    :returns: The price, or 0.
+    """
+    if price is None:
+        return Decimal("0")
+    text = str(price)
+    return Decimal(text)
 
 
 def order_lines(step: SAMInterviewSpecStep, picks: list[int]) -> list[InterviewRecordOrderLine]:
@@ -360,10 +399,51 @@ def order_lines(step: SAMInterviewSpecStep, picks: list[int]) -> list[InterviewR
         quantity = picks.count(number)
         if not quantity:
             continue
-        price = option.price or 0.0
+        price = price_of(option.price)
         line = InterviewRecordOrderLine(item=option.text, quantity=quantity, price=price, total=price * quantity)
         lines.append(line)
     return lines
+
+
+def cart_line(line: CartLine) -> InterviewRecordOrderLine:
+    """
+    Return a line of a cart as a line of the run's record.
+
+    :param line: The cart's line, priced from its Catalog.
+    :returns: The record's line, with the item's id, its modifiers, removals and note.
+    """
+    modifiers = []
+    for modifier in line.modifiers:
+        option_ids = [option.id for option in modifier.options]
+        option_names = [option.name for option in modifier.options]
+        record_modifier = InterviewRecordModifier(
+            group=modifier.group, name=modifier.name, options=option_ids, option_names=option_names
+        )
+        modifiers.append(record_modifier)
+    record_line = InterviewRecordOrderLine(
+        item=line.name,
+        quantity=line.quantity,
+        price=line.unitPrice,
+        total=line.total,
+        item_id=line.itemId,
+        modifiers=modifiers,
+        removals=list(line.removals),
+        note=line.note,
+    )
+    return record_line
+
+
+def cart_of(run: InterviewSession) -> Optional[Cart]:
+    """
+    Return a run's cart.
+
+    :param run: A run of an order.
+    :returns: The cart that its cart step filled, or None if the person hasn't reached the cart step.
+    """
+    if not isinstance(run.cart, dict):
+        return None
+    cart = Cart.model_validate(run.cart)
+    return cart
 
 
 def order_of(run: InterviewSession) -> InterviewRecordOrder:
@@ -371,21 +451,50 @@ def order_of(run: InterviewSession) -> InterviewRecordOrder:
     Return the order that a run's answers make.
 
     :param run: A run of an order.
-    :returns: Its lines, from every step whose options have prices, and its total.
+    :returns: Its lines, from its cart and from every step whose options have prices, and its total.
     """
-    currency = run.interview.order_settings.get("currency") or DEFAULT_CURRENCY
+    interview = run.interview
     answers = latest_answers(run)
     lines: list[InterviewRecordOrderLine] = []
-    for step in steps_of(run.interview):
+    cart = cart_of(run)
+    if cart is not None:
+        for each_line in cart.lines:
+            lines.append(cart_line(each_line))
+    for step in steps_of(interview):
         answer = answers.get(step.name)
         if answer is None or not step.has_prices:
             continue
         lines.extend(order_lines(step, answer.picks))
-    total = 0.0
+    total = Decimal("0")
     for line in lines:
         total += line.total
-    order = InterviewRecordOrder(currency=currency, lines=lines, total=total)
+    catalog_name = ""
+    if interview.catalog is not None:
+        catalog_name = interview.catalog.name
+    order = InterviewRecordOrder(currency=interview.currency, catalog=catalog_name, lines=lines, total=total)
     return order
+
+
+def line_description(line: InterviewRecordOrderLine) -> str:
+    """
+    Return what a line of an order is, in words: its item, then its options, removals and note.
+
+    :param line: The line.
+    :returns: E.g. ``Margherita (Size: Large; Extra toppings: Mushrooms; no basil; "well done")``, or only the item's
+        name for a line without choices.
+    """
+    details = []
+    for modifier in line.modifiers:
+        names = ", ".join(modifier.option_names)
+        details.append(f"{modifier.name}: {names}")
+    for removal in line.removals:
+        details.append(f"no {removal}")
+    if line.note:
+        details.append(f'"{line.note}"')
+    if not details:
+        return line.item
+    joined = "; ".join(details)
+    return f"{line.item} ({joined})"
 
 
 def order_text(order: InterviewRecordOrder) -> str:
@@ -397,7 +506,7 @@ def order_text(order: InterviewRecordOrder) -> str:
     """
     lines = []
     for line in order.lines:
-        lines.append(f"- {line.quantity} × {line.item}: {format_money(line.total, order.currency)}")
+        lines.append(f"- {line.quantity} × {line_description(line)}: {format_money(line.total, order.currency)}")
     if not lines:
         lines.append("- Nothing")
     lines.append("")
@@ -681,6 +790,7 @@ __all__ = [
     "InterviewRecord",
     "InterviewRecordAnswer",
     "InterviewRecordFailure",
+    "InterviewRecordModifier",
     "InterviewRecordOrder",
     "InterviewRecordOrderLine",
     "InterviewRecordSignature",
@@ -694,11 +804,15 @@ __all__ = [
     "confirmation_question",
     "failures_of",
     "field_error",
+    "cart_line",
+    "cart_of",
     "format_money",
+    "line_description",
     "has_voted",
     "is_skipped",
     "order_lines",
     "order_of",
+    "price_of",
     "order_text",
     "poll_totals",
     "poll_totals_text",

@@ -40,6 +40,7 @@ from smarter.apps.provider.tests.vendor_profiles import (
 )
 from smarter.lib.openai import model_quirks
 from smarter.lib.openai.messages import assistant_message, content_text, user_message
+from smarter.lib.openai.model_quirks import known_models
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -130,12 +131,12 @@ class TestVendorQuirks(SmarterTestBase):
         """
         stack = ExitStack()
         for name in MODEL_SETS:
-            original = getattr(model_quirks, name)
+            original = getattr(known_models, name)
             models = type(original)()
             if seeded:
                 models = copy.copy(original)
             # each of the provider's modules that uses the set imports it by name.
-            for target in (completions, model_warnings, model_quirks):
+            for target in (completions, model_warnings, known_models):
                 if not hasattr(target, name):
                     continue
                 stack.enter_context(patch.object(target, name, models))

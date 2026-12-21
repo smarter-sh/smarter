@@ -18,6 +18,7 @@ from ..const import (
     DEFAULT_SCALE,
     END,
     MAX_CHOICE_OPTION_LENGTH,
+    MAX_GENERATE_INSTRUCTIONS_LENGTH,
     MAX_NAME_LENGTH,
     MAX_OPTION_LENGTH,
     MAX_OPTIONS,
@@ -29,6 +30,7 @@ from ..const import (
     MAX_SCALE,
 )
 from .base import (
+    CART,
     CONTENT,
     FIELD,
     MODULE_IDENTIFIER,
@@ -166,6 +168,15 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         description=(
             f"{class_identifier}.generate[object]: how the LLM fills in a {PAIR}'s or a {MULTIPLE_CHOICE}'s options, or "
             f"a {CONTENT}'s text, when the person reaches the step. The step's own are shown if it fails."
+        ),
+    )
+    instructions: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_GENERATE_INSTRUCTIONS_LENGTH,
+        description=(
+            f"{class_identifier}.instructions[str]: what the LLM is told while it takes an order in a {CART} step, "
+            "besides how to use the cart, e.g. to suggest a drink with every pizza."
         ),
     )
     next: list[SAMInterviewSpecRule] = Field(

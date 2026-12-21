@@ -1,10 +1,17 @@
 """Test how the chat shows an Interview's steps and reads their answers: :mod:`smarter.apps.interview.steps`."""
 
+from smarter.apps.catalog.cart import Cart, add_line
+from smarter.apps.catalog.cart.tests.helpers import cola, margherita
+from smarter.apps.catalog.tests.helpers import manifest_spec
 from smarter.apps.interview.engine import step_named
+from smarter.apps.interview.models import InterviewSession
 from smarter.apps.interview.steps import (
+    CART_HINT_TEXT,
+    CHECK_OUT_TITLE,
     answer_for_llm,
     answer_from_text,
     answer_summary,
+    cart_progress,
     check_step_answer,
     content_choice_for,
     feedback_text,
@@ -178,6 +185,31 @@ class TestSteps(SmarterTestBase):
         self.assertEqual(answer_summary(self.step("experience"), [3], ""), "3")
         self.assertEqual(answer_summary(self.step("experience"), [], ""), "")
         self.assertEqual(answer_summary(self.step("projects"), [], "A game."), "A game.")
+
+    def test_a_cart_step(self):
+        """A cart is one Check out button: the person fills the cart by chatting with the LLM, which reads their words."""
+        cart = step_named(interview_of("cart_order.yaml"), "cart")
+        question = content_choice_for(cart, MESSAGE_ID)
+        self.assertEqual((question.kind, question.min_picks, question.max_picks), ("multiple_choice", 1, 1))
+        self.assertEqual([option.title for option in question.options], [CHECK_OUT_TITLE])
+        self.assertEqual(step_text(cart, False), f"What would you like to order?\n\n{CART_HINT_TEXT}")
+        self.assertIsNone(answer_from_text(cart, MESSAGE_ID, "1"))
+        self.assertEqual(answer_summary(cart, [1], ""), "checked out")
+        self.assertIn("The user checked out the cart.", answer_for_llm(cart, [1], ""))
+
+    def test_cart_progress(self):
+        """The chat gets the cart's lines with their options as text, and its amounts as exact decimal strings."""
+        self.assertIsNone(cart_progress(InterviewSession()))
+        spec = manifest_spec()
+        cart = Cart(currency=spec.currency)
+        add_line(cart, spec, margherita("large", ("mushrooms",), quantity=2))
+        add_line(cart, spec, cola())
+        progress = required(cart_progress(InterviewSession(cart=cart.model_dump(mode="json"))), "progress")
+        self.assertEqual((progress.currency, progress.subtotal), ("CAD", "35.50"))
+        first = progress.lines[0]
+        self.assertEqual(first.options, ["Size: Large", "Extra toppings: Mushrooms"])
+        self.assertEqual((first.quantity, first.unit_price, first.total), (2, "16.75", "33.50"))
+        self.assertEqual(progress.lines[1].options, [])
 
     def test_feedback(self):
         lists = self.step("lists")

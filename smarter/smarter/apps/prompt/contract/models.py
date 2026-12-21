@@ -614,6 +614,36 @@ class PromptChatApiContentChoice(PromptChatApiModel):
     )
 
 
+class PromptChatApiCartLine(PromptChatApiModel):
+    """One line of an order's cart: an item, its choices, how many, and what it costs."""
+
+    line_id: int = Field(..., description="The line's id, by which the LLM changes or removes it.")
+    item_id: str = Field(..., description="The item's id in the Catalog.")
+    name: str = Field(..., description="The item's name.")
+    quantity: int = Field(..., description="How many of it.")
+    options: list[str] = Field(
+        default_factory=list,
+        description="The options that it picked, each with its group's name, e.g. 'Size: Large'.",
+    )
+    removals: list[str] = Field(default_factory=list, description="The ingredients that it leaves off.")
+    note: str = Field(default="", description="What the person asked for that no option covers.")
+    unit_price: str = Field(..., description="What one costs, with its options: a decimal, e.g. '16.75'.")
+    total: str = Field(..., description="The unit price times the quantity: a decimal.")
+
+
+class PromptChatApiCart(PromptChatApiModel):
+    """
+    An order's cart, which an Interview's cart step fills from a Catalog, and Smarter prices.
+
+    The chat may show it beside the conversation. Its amounts are decimals written as strings, e.g. '33.50', so that
+    they are exact.
+    """
+
+    currency: str = Field(..., description="The ISO 4217 code of the prices' currency.")
+    lines: list[PromptChatApiCartLine] = Field(default_factory=list, description="The lines, in the order added.")
+    subtotal: str = Field(..., description="The sum of the lines' totals: a decimal.")
+
+
 class PromptChatApiInterviewProgress(PromptChatApiModel):
     """
     How far a person is through the LLMClient's Interview: the value of a ``smarter_interview`` key.
@@ -633,6 +663,10 @@ class PromptChatApiInterviewProgress(PromptChatApiModel):
     score: Optional[float] = Field(default=None, description="The points that a finished quiz's answers earned.")
     max_score: Optional[float] = Field(default=None, description="The points of the steps that a quiz asked.")
     passed: Optional[bool] = Field(default=None, description="Whether a finished quiz was passed.")
+    cart: Optional[PromptChatApiCart] = Field(
+        default=None,
+        description="An order's cart, once the person reaches its cart step, or null.",
+    )
 
 
 class PromptChatApiExperimentVariant(PromptChatApiModel):
@@ -1415,6 +1449,8 @@ __all__ = [
     "PromptChatApiContentChoiceOption",
     "PromptChatApiSmarterContentChoice",
     "PromptChatApiExperimentVariant",
+    "PromptChatApiCart",
+    "PromptChatApiCartLine",
     "PromptChatApiInterviewProgress",
     "PromptChatApiInterviewStatus",
     "PromptChatApiErrorBody",

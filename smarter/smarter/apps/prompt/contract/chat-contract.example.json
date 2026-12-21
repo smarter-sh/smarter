@@ -122,6 +122,27 @@
         ],
         "interview": {
           "answered": 0,
+          "cart": {
+            "currency": "currency",
+            "lines": [
+              {
+                "item_id": "item_id",
+                "line_id": 0,
+                "name": "name",
+                "note": "",
+                "options": [
+                  "options"
+                ],
+                "quantity": 0,
+                "removals": [
+                  "removals"
+                ],
+                "total": "total",
+                "unit_price": "unit_price"
+              }
+            ],
+            "subtotal": "subtotal"
+          },
           "deadline": "deadline",
           "max_score": 0.0,
           "mode": "survey",
@@ -628,6 +649,27 @@
         ],
         "interview": {
           "answered": 0,
+          "cart": {
+            "currency": "currency",
+            "lines": [
+              {
+                "item_id": "item_id",
+                "line_id": 0,
+                "name": "name",
+                "note": "",
+                "options": [
+                  "options"
+                ],
+                "quantity": 0,
+                "removals": [
+                  "removals"
+                ],
+                "total": "total",
+                "unit_price": "unit_price"
+              }
+            ],
+            "subtotal": "subtotal"
+          },
           "deadline": "deadline",
           "max_score": 0.0,
           "mode": "survey",
@@ -968,6 +1010,27 @@
         },
         "smarter_interview": {
           "answered": 0,
+          "cart": {
+            "currency": "currency",
+            "lines": [
+              {
+                "item_id": "item_id",
+                "line_id": 0,
+                "name": "name",
+                "note": "",
+                "options": [
+                  "options"
+                ],
+                "quantity": 0,
+                "removals": [
+                  "removals"
+                ],
+                "total": "total",
+                "unit_price": "unit_price"
+              }
+            ],
+            "subtotal": "subtotal"
+          },
           "deadline": "deadline",
           "max_score": 0.0,
           "mode": "survey",
@@ -1146,6 +1209,27 @@
       },
       "smarter_interview": {
         "answered": 0,
+        "cart": {
+          "currency": "currency",
+          "lines": [
+            {
+              "item_id": "item_id",
+              "line_id": 0,
+              "name": "name",
+              "note": "",
+              "options": [
+                "options"
+              ],
+              "quantity": 0,
+              "removals": [
+                "removals"
+              ],
+              "total": "total",
+              "unit_price": "unit_price"
+            }
+          ],
+          "subtotal": "subtotal"
+        },
         "deadline": "deadline",
         "max_score": 0.0,
         "mode": "survey",

@@ -30,6 +30,7 @@ FIELD = SAMInterviewStepType.FIELD.value
 CHECK = SAMInterviewStepType.CHECK.value
 OUTCOME = SAMInterviewStepType.OUTCOME.value
 ATTEST = SAMInterviewStepType.ATTEST.value
+CART = SAMInterviewStepType.CART.value
 
 ORDER = SAMInterviewMode.ORDER.value
 BOOKING = SAMInterviewMode.BOOKING.value
@@ -47,6 +48,7 @@ MODES_OF_STEP_TYPE = {
     OUTCOME: (TRIAGE,),
     ATTEST: (ATTESTATION,),
     CHECK: (CHECKLIST,),
+    CART: (ORDER,),
 }
 """The step types that only some modes have."""
 
@@ -101,6 +103,7 @@ __all__ = [
     "ATTESTATION",
     "BOOKING",
     "BOTH",
+    "CART",
     "CHECK",
     "CHECKLIST",
     "CONTENT",
