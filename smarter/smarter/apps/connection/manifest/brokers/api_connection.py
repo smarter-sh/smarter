@@ -174,15 +174,8 @@ class SAMApiConnectionBroker(SAMConnectionBaseBroker[ApiConnection]):
         """
         return self.formatted_text(f"{SAMApiConnectionBroker.__name__}[{id(self)}]")
 
-    @property
-    def ORMMetaModelClass(self) -> Type[ApiConnection]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[ApiConnection]
-        """
-        return ApiConnection
+    ORMMetaModelClass = ApiConnection
+    """The Django ORM model that holds the resource's name and owner: :class:`ApiConnection`."""
 
     @property
     def ORMModelClass(self) -> Type[ApiConnection]:

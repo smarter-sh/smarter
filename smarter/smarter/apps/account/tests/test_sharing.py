@@ -24,6 +24,7 @@ from smarter.apps.secret.models import Secret
 from smarter.apps.vectorsearch.models import Vectorsearch
 from smarter.apps.vectorstore.models import VectorstoreMeta
 from smarter.lib.drf.models import SmarterAuthToken
+from smarter.lib.journal.tests.base_classes import TestJournalQueuedTasksMixin
 from smarter.lib.manifest.enum import SAMSharing
 from smarter.lib.typing import required
 
@@ -69,8 +70,13 @@ class TestSharingOfEveryKind(TestAccountMixin):
         self.assertEqual(list(get_args(SAMSharing)), MetaDataWithOwnershipModel.SharingChoices.values)
 
 
-class TestSharing(TestAccountMixin):
-    """Test who sees and manages a private resource, and a shared one."""
+class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
+    """
+    Test who sees and manages a private resource, and a shared one.
+
+    The cli api's responses are journaled, and the journal queues each entry as a task. The journal's tasks are
+    patched for the class, so that no worker writes an entry for a user that :meth:`tearDownClass` is deleting.
+    """
 
     owner: User
     owner_profile: UserProfile

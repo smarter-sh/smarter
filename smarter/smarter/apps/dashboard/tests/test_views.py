@@ -96,7 +96,14 @@ class TestDashboardReactViews(TestAccountMixin):
         self.addCleanup(sidebar_context.invalidate)
         with patch("smarter.apps.dashboard.views.terminal_emulator.enabled.server_logs_enabled", return_value=True):
             links = sidebar_context()["sidebar"]
-        self.assertFalse([name for name in links if "log" in name])
+        # a link's name is words joined by underscores, e.g. server_logs. Its words are compared, not its letters,
+        # so that a name such as catalogs, which happens to contain "log", is no match.
+        log_links = []
+        for name in links:
+            words = name.split("_")
+            if "log" in words or "logs" in words:
+                log_links.append(name)
+        self.assertFalse(log_links)
 
     def test_server_logs_are_not_found_while_disabled(self):
         """Test that the log stream is a 404 while server logs are disabled."""

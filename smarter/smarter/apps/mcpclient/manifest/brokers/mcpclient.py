@@ -376,10 +376,8 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
             invalidate_all_cached_mcpclients_for_user_profile(self.user_profile)
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[MCPClient]:
-        """The Django ORM meta model class: MCPClient."""
-        return MCPClient
+    ORMMetaModelClass = MCPClient
+    """The Django ORM model that holds the resource's name and owner: :class:`MCPClient`."""
 
     @property
     def ORMModelClass(self) -> Type[MCPClient]:

@@ -18,6 +18,8 @@ from smarter.apps.account.const import namespace as account_namespace
 from smarter.apps.api.v1.cli.const import namespace as cli_namespace
 from smarter.apps.api.web.cli import urls as cli_web_urls
 from smarter.apps.api.web.session.views import ConsoleSessionView
+from smarter.apps.catalog.api.web import urls as catalog_web_urls
+from smarter.apps.catalog.const import namespace as catalog_namespace
 from smarter.apps.connection.api.web import urls as connection_web_urls
 from smarter.apps.connection.const import namespace as connection_namespace
 from smarter.apps.customdomain.api.web import urls as customdomain_web_urls
@@ -96,6 +98,7 @@ SAM_APP_WEB_API_URLS: list[SamAppUrls] = [
     ),
     SamAppUrls("app_guardrail_enable", "Guardrail", f"{guardrail_namespace}/", guardrail_web_urls, guardrail_namespace),
     SamAppUrls("app_interview_enable", "Interview", f"{interview_namespace}/", interview_web_urls, interview_namespace),
+    SamAppUrls("app_catalog_enable", "Catalog", f"{catalog_namespace}/", catalog_web_urls, catalog_namespace),
     SamAppUrls("app_llmhost_enable", "LLMHost", f"{llmhost_namespace}/", llmhost_web_urls, llmhost_namespace),
     SamAppUrls("app_llmtool_enable", "LLMTool", f"{llmtool_namespace}/", llmtool_web_urls, llmtool_namespace),
     SamAppUrls("app_mcpclient_enable", "MCPClient", f"{mcpclient_namespace}/", mcpclient_web_urls, mcpclient_namespace),

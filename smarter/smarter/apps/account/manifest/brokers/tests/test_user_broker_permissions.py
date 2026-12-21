@@ -3,11 +3,15 @@
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from django.db.models import QuerySet
+
 from smarter.apps.account.caching import get_cached_smarter_admin_user_profile
 from smarter.apps.account.manifest.brokers.user import SAMUserBroker, SAMUserBrokerError
 from smarter.apps.account.manifest.models.user.spec import SAMUserAccountMembership
 from smarter.apps.account.models import Account, User, UserProfile
 from smarter.apps.account.tests.factories import mortal_user_factory
+from smarter.apps.api.v1.cli.brokers import Brokers
+from smarter.apps.catalog.models import Catalog
 from smarter.apps.secret.models import Secret
 from smarter.lib.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
@@ -309,6 +313,24 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         broker = self.broker
         self.patch_property("brokered_user", user)
         self.assertEqual(broker.dependencies(), [])
+
+    def test_dependents_are_the_owned_models(self):
+        """A user's dependents are a queryset of the user's rows for each model of Brokers.owned_models()."""
+        catalog = Catalog.objects.create(
+            name=f"test_user_dependents_{self.hash_suffix}", user_profile=self.non_admin_user_profile
+        )
+        self.addCleanup(Catalog.objects.filter(pk=catalog.pk).delete)
+        dependents = SAMUserBroker.dependents(self.non_admin_user)
+        owned = Brokers.owned_models()
+        self.assertEqual([kind for kind, _ in dependents], [kind for kind, _ in owned])
+        for (kind, queryset), (_, model) in zip(dependents, owned):
+            with self.subTest(kind=kind):
+                # SAMDependents declares each kind's rows as an Iterable; a User's are always a QuerySet.
+                assert isinstance(queryset, QuerySet)
+                self.assertIs(queryset.model, model)
+        catalogs = dict(dependents)["Catalog"]
+        self.assertEqual(list(catalogs), [catalog])
+        self.assertTrue(SAMUserBroker.has_dependents(self.non_admin_user))
 
     def test_manifest_required(self):
         """Apply, describe and the ORM conversions need a manifest."""

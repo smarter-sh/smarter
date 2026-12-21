@@ -383,14 +383,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         """
         return SmarterAuthTokenMiniSerializer
 
-    @property
-    def ORMMetaModelClass(self) -> Type[SmarterAuthToken]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :returns: The Django ORM meta model class definition for the broker.
-        """
-        return SmarterAuthToken
+    ORMMetaModelClass = SmarterAuthToken
+    """The Django ORM model that holds the resource's name and owner: :class:`SmarterAuthToken`."""
 
     @property
     def ORMModelClass(self) -> Type[SmarterAuthToken]:

@@ -23,6 +23,8 @@ from smarter.apps.account.views.budget import urls as budget_urls
 from smarter.apps.account.views.budget.const import namespace as budget_namespace
 from smarter.apps.api import urls
 from smarter.apps.api.const import namespace as api_namespace
+from smarter.apps.catalog import urls as catalog_urls
+from smarter.apps.catalog.const import namespace as catalog_namespace
 from smarter.apps.connection import urls as connection_urls
 from smarter.apps.connection.const import namespace as connection_namespace
 from smarter.apps.customdomain import urls as customdomain_urls
@@ -281,6 +283,7 @@ SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
     SamAppUrls("app_customdomain_enable", "CustomDomain", "customdomain/", customdomain_urls, customdomain_namespace),
     SamAppUrls("app_guardrail_enable", "Guardrail", "guardrail/", guardrail_urls, guardrail_namespace),
     SamAppUrls("app_interview_enable", "Interview", "interview/", interview_urls, interview_namespace),
+    SamAppUrls("app_catalog_enable", "Catalog", "catalog/", catalog_urls, catalog_namespace),
     SamAppUrls("app_llmhost_enable", "LLMHost", "llmhost/", llmhost_urls, llmhost_namespace),
     SamAppUrls("app_llmtool_enable", "LLMTool", "llm-tools/", llmtool_urls, llmtool_namespace),
     SamAppUrls("app_llmtool_enable", "Extension", "extensions/", extension_urls, extension_urls.namespace),

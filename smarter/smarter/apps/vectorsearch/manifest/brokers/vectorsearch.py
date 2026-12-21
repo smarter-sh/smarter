@@ -522,15 +522,8 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
 
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[Vectorsearch]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[Vectorsearch]
-        """
-        return Vectorsearch
+    ORMMetaModelClass = Vectorsearch
+    """The Django ORM model that holds the resource's name and owner: :class:`Vectorsearch`."""
 
     @property
     def ORMModelClass(self) -> Type[Vectorsearch]:

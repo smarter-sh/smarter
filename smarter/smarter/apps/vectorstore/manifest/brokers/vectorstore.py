@@ -360,10 +360,8 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             self._manifest = SAMVectorstore.model_validate(self.manifest_sections)
         return self._manifest
 
-    @property
-    def ORMMetaModelClass(self) -> Type[VectorstoreMeta]:
-        """The Django model of a vectorstore."""
-        return VectorstoreMeta
+    ORMMetaModelClass = VectorstoreMeta
+    """The Django ORM model that holds the resource's name and owner: :class:`VectorstoreMeta`."""
 
     @property
     def ORMModelClass(self) -> Type[VectorstoreMeta]:

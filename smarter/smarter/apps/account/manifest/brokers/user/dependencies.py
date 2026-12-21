@@ -28,46 +28,14 @@ class UserBrokerDependencies(UserBrokerAuthority):
         :return: The resources of each kind that the User owns. Its plugins have their own kinds.
         :rtype: SAMDependents
         """
+        # brokers.py imports this module's broker, so it is imported here, when it is first needed.
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.api.v1.manifests.enum import SAMKinds
-        from smarter.apps.connection.models import ApiConnection, SqlConnection
-        from smarter.apps.customdomain.models import CustomDomain
-        from smarter.apps.guardrail.models import Guardrail
-        from smarter.apps.interview.models import Interview
-        from smarter.apps.llmclient.models import LLMClient
-        from smarter.apps.llmhost.models import LLMHost, LLMHostCompute
-        from smarter.apps.llmtool.models import PluginMeta
-        from smarter.apps.mcpclient.models import MCPClient
-        from smarter.apps.orchestrator.models import Orchestrator
-        from smarter.apps.provider.models import Provider
-        from smarter.apps.proxy.models import Proxy
-        from smarter.apps.secret.models import Secret
-        from smarter.apps.vectorsearch.models import Vectorsearch
-        from smarter.apps.vectorstore.models import VectorstoreMeta
-        from smarter.lib.drf.models import SmarterAuthToken
+        from smarter.apps.api.v1.cli.brokers import Brokers
 
-        retval: SAMDependents = [
-            (kind.value, model.objects.filter(user_profile__user=instance))
-            for kind, model in (
-                (SAMKinds.API_CONNECTION, ApiConnection),
-                (SAMKinds.SQL_CONNECTION, SqlConnection),
-                (SAMKinds.CUSTOM_DOMAIN, CustomDomain),
-                (SAMKinds.GUARDRAIL, Guardrail),
-                (SAMKinds.INTERVIEW, Interview),
-                (SAMKinds.LLM_CLIENT, LLMClient),
-                (SAMKinds.LLM_HOST, LLMHost),
-                (SAMKinds.LLM_HOST_COMPUTE, LLMHostCompute),
-                (SAMKinds.MCP_CLIENT, MCPClient),
-                (SAMKinds.ORCHESTRATOR, Orchestrator),
-                (SAMKinds.PROVIDER, Provider),
-                (SAMKinds.PROXY, Proxy),
-                (SAMKinds.SECRET, Secret),
-                (SAMKinds.VECTORSEARCH, Vectorsearch),
-                (SAMKinds.VECTORSTORE, VectorstoreMeta),
-                (SAMKinds.AUTH_TOKEN, SmarterAuthToken),
-            )
-        ]
-        retval.append((None, PluginMeta.objects.filter(user_profile__user=instance)))
+        retval: SAMDependents = []
+        for kind, model in Brokers.owned_models():
+            owned = model.objects.filter(user_profile__user=instance)
+            retval.append((kind, owned))
         return retval
 
     @classmethod

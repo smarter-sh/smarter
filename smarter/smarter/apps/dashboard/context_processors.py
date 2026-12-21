@@ -87,6 +87,7 @@ from smarter.apps.account.models import (
 from smarter.apps.account.models.user_profile import DEFAULT_PROFILE_IMAGE
 from smarter.apps.account.urls import AccountReverseNames
 from smarter.apps.account.views.budget.urls import BudgetReverseNames
+from smarter.apps.catalog.urls import CatalogReverseNames
 from smarter.apps.connection.urls import ConnectionReverseNames
 from smarter.apps.customdomain.urls import CustomDomainReverseNames
 from smarter.apps.dashboard.views.dropzone.urls import DropzoneReverseNames
@@ -209,6 +210,7 @@ def sidebar_context() -> SmarterDictType:
         ("guardrails", "app_guardrail_enable", (GuardrailReverseNames.namespace, GuardrailReverseNames.listview)),
         ("secrets", "app_secret_enable", (SecretReverseNames.namespace, SecretReverseNames.listview)),
         ("interviews", "app_interview_enable", (InterviewReverseNames.namespace, InterviewReverseNames.listview)),
+        ("catalogs", "app_catalog_enable", (CatalogReverseNames.namespace, CatalogReverseNames.listview)),
         (
             "vectorsearches",
             "app_vectorsearch_enable",

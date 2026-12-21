@@ -1,0 +1,136 @@
+{
+  "apiVersion": "smarter.sh/v1",
+  "kind": "Catalog",
+  "metadata": {
+    "annotations": {
+      "smarter.sh/catalog/purpose": "example"
+    },
+    "description": "A pizza shop's menu: pizzas in two sizes, toppings, a side and a drink.",
+    "name": "example_catalog",
+    "tags": [
+      "example",
+      "menu"
+    ],
+    "version": "1.0.0"
+  },
+  "spec": {
+    "categories": [
+      {
+        "description": null,
+        "id": "pizzas",
+        "name": "Pizzas"
+      },
+      {
+        "description": null,
+        "id": "sides",
+        "name": "Sides"
+      },
+      {
+        "description": null,
+        "id": "drinks",
+        "name": "Drinks"
+      }
+    ],
+    "currency": "USD",
+    "items": [
+      {
+        "available": true,
+        "category": "pizzas",
+        "description": "Tomato, mozzarella and basil.",
+        "id": "margherita",
+        "maxQuantity": 20,
+        "modifierGroups": [
+          "size",
+          "toppings"
+        ],
+        "name": "Margherita",
+        "price": "12.00",
+        "removable": [
+          "basil"
+        ],
+        "tags": [
+          "vegetarian"
+        ]
+      },
+      {
+        "available": true,
+        "category": "sides",
+        "description": null,
+        "id": "garlic_bread",
+        "maxQuantity": 20,
+        "modifierGroups": [],
+        "name": "Garlic bread",
+        "price": "4.50",
+        "removable": [],
+        "tags": [
+          "vegetarian"
+        ]
+      },
+      {
+        "available": true,
+        "category": "drinks",
+        "description": null,
+        "id": "cola",
+        "maxQuantity": 20,
+        "modifierGroups": [],
+        "name": "Cola",
+        "price": "2.00",
+        "removable": [],
+        "tags": []
+      }
+    ],
+    "modifierGroups": [
+      {
+        "description": null,
+        "id": "size",
+        "max": 1,
+        "min": 1,
+        "name": "Size",
+        "options": [
+          {
+            "available": true,
+            "id": "medium",
+            "name": "Medium",
+            "price": "12.00"
+          },
+          {
+            "available": true,
+            "id": "large",
+            "name": "Large",
+            "price": "15.50"
+          }
+        ],
+        "pricing": "replace"
+      },
+      {
+        "description": null,
+        "id": "toppings",
+        "max": 3,
+        "min": 0,
+        "name": "Extra toppings",
+        "options": [
+          {
+            "available": true,
+            "id": "mushrooms",
+            "name": "Mushrooms",
+            "price": "1.25"
+          },
+          {
+            "available": true,
+            "id": "olives",
+            "name": "Olives",
+            "price": "1.00"
+          },
+          {
+            "available": true,
+            "id": "pepperoni",
+            "name": "Pepperoni",
+            "price": "1.75"
+          }
+        ],
+        "pricing": "add"
+      }
+    ],
+    "sharing": null
+  }
+}

@@ -326,15 +326,8 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     ###########################################################################
     # Smarter manifest abstract method implementations
     ###########################################################################
-    @property
-    def ORMMetaModelClass(self) -> Type[User]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[User]
-        """
-        return User
+    ORMMetaModelClass = User
+    """The Django ORM model that holds the resource's name and owner: :class:`User`."""
 
     @property
     def ORMModelClass(self) -> Type[User]:

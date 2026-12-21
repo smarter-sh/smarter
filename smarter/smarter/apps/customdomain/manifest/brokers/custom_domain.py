@@ -217,10 +217,8 @@ class SAMCustomDomainBroker(AbstractBroker[CustomDomain, CustomDomain]):
             CustomDomain.get_cached_objects(user_profile=self.user_profile, invalidate=True)
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[CustomDomain]:
-        """The ORM model of the CustomDomain's metadata: :class:`~smarter.apps.customdomain.models.CustomDomain`."""
-        return CustomDomain
+    ORMMetaModelClass = CustomDomain
+    """The Django ORM model that holds the resource's name and owner: :class:`CustomDomain`."""
 
     @property
     def ORMModelClass(self) -> Type[CustomDomain]:

@@ -108,6 +108,7 @@ toward different parts of the stack, without needing to understand the whole thi
    smarter-resources/smarter-account
    smarter-resources/smarter-authtoken
    smarter-resources/smarter-budget
+   smarter-resources/smarter-catalog
    smarter-resources/smarter-connection
    smarter-resources/smarter-custom-domain
    smarter-resources/smarter-guardrail

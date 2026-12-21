@@ -2,9 +2,14 @@
 
 import inspect
 
+from django.db import models
+
 from smarter.apps.account.manifest.brokers.account import SAMAccountBroker
+from smarter.apps.account.models import MetaDataWithOwnershipModel
 from smarter.apps.api.v1.cli.brokers import Brokers
 from smarter.apps.api.v1.manifests.enum import SAMKinds
+from smarter.apps.llmtool.models import PluginMeta
+from smarter.apps.prompt.models import Prompt
 from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -86,3 +91,48 @@ class TestApiCliV1Brokers(SmarterTestBase):
                 ]
             ),
         )
+
+    def test_every_broker_names_its_meta_model(self):
+        """Test that every registered broker class sets ORMMetaModelClass to a Django model, without an instance."""
+        for kind in Brokers.all_brokers():
+            broker_class = required(Brokers.get_broker(kind), f"broker of {kind}")
+            with self.subTest(kind=kind):
+                model = broker_class.ORMMetaModelClass
+                self.assertTrue(isinstance(model, type) and issubclass(model, models.Model), model)
+
+    def test_owned_models(self):
+        """Test the models of the kinds that a user owns, so that a change to them is deliberate."""
+        owned = Brokers.owned_models()
+        kinds = [kind for kind, _ in owned]
+        self.assertEqual(
+            sorted(kind for kind in kinds if kind is not None),
+            sorted(
+                [
+                    SAMKinds.API_CONNECTION.value,
+                    SAMKinds.AUTH_TOKEN.value,
+                    SAMKinds.CATALOG.value,
+                    SAMKinds.CUSTOM_DOMAIN.value,
+                    SAMKinds.GUARDRAIL.value,
+                    SAMKinds.INTERVIEW.value,
+                    SAMKinds.LLM_CLIENT.value,
+                    SAMKinds.LLM_HOST.value,
+                    SAMKinds.LLM_HOST_COMPUTE.value,
+                    SAMKinds.MCP_CLIENT.value,
+                    SAMKinds.ORCHESTRATOR.value,
+                    SAMKinds.PROVIDER.value,
+                    SAMKinds.PROXY.value,
+                    SAMKinds.SECRET.value,
+                    SAMKinds.SQL_CONNECTION.value,
+                    SAMKinds.VECTORSEARCH.value,
+                    SAMKinds.VECTORSTORE.value,
+                ]
+            ),
+        )
+        # the plugins share PluginMeta, which is listed once, with no kind: each of its rows names its own.
+        self.assertEqual(owned.count((None, PluginMeta)), 1)
+        self.assertEqual(kinds.count(None), 1)
+        models_listed = [model for _, model in owned]
+        self.assertNotIn(Prompt, models_listed)
+        for model in models_listed:
+            with self.subTest(model=model.__name__):
+                self.assertTrue(issubclass(model, MetaDataWithOwnershipModel))

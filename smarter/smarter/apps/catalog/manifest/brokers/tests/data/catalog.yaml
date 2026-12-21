@@ -1,0 +1,56 @@
+apiVersion: smarter.sh/v1
+kind: Catalog
+metadata:
+  name: test_catalog
+  description: A pizza shop's menu, for the tests.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  currency: CAD
+  categories:
+    - id: pizzas
+      name: Pizzas
+    - id: drinks
+      name: Drinks
+  modifierGroups:
+    - id: size
+      name: Size
+      pricing: replace
+      min: 1
+      max: 1
+      options:
+        - id: medium
+          name: Medium
+          price: 12.00
+        - id: large
+          name: Large
+          price: "15.50"
+    - id: toppings
+      name: Extra toppings
+      max: 3
+      options:
+        - id: mushrooms
+          name: Mushrooms
+          price: 1.25
+        - id: olives
+          name: Olives
+          price: 1
+          available: false
+        - id: pepperoni
+          name: Pepperoni
+          price: 1.75
+  items:
+    - id: margherita
+      name: Margherita
+      category: pizzas
+      description: Tomato, mozzarella and basil.
+      price: 12.00
+      tags: [vegetarian]
+      modifierGroups: [size, toppings]
+      removable: [basil]
+    - id: cola
+      name: Cola
+      category: drinks
+      price: 2
+      maxQuantity: 6

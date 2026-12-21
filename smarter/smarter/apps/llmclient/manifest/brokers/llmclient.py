@@ -878,15 +878,8 @@ class SAMLLMClientBroker(AbstractBroker[LLMClient, LLMClient]):
 
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[LLMClient]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[LLMClient]
-        """
-        return LLMClient
+    ORMMetaModelClass = LLMClient
+    """The Django ORM model that holds the resource's name and owner: :class:`LLMClient`."""
 
     @property
     def ORMModelClass(self) -> Type[LLMClient]:

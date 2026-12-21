@@ -178,15 +178,8 @@ class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
         """
         return self.formatted_text(f"{SAMSqlConnectionBroker.__name__}[{id(self)}]")
 
-    @property
-    def ORMMetaModelClass(self) -> Type[SqlConnection]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[SqlConnection]
-        """
-        return SqlConnection
+    ORMMetaModelClass = SqlConnection
+    """The Django ORM model that holds the resource's name and owner: :class:`SqlConnection`."""
 
     @property
     def ORMModelClass(self) -> Type[SqlConnection]:

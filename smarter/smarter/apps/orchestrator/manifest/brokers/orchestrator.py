@@ -540,15 +540,8 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[Orchestrator]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[Orchestrator]
-        """
-        return Orchestrator
+    ORMMetaModelClass = Orchestrator
+    """The Django ORM model that holds the resource's name and owner: :class:`Orchestrator`."""
 
     @property
     def ORMModelClass(self) -> Type[Orchestrator]:

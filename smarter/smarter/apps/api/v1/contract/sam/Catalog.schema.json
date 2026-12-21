@@ -1,0 +1,536 @@
+{
+  "$defs": {
+    "SAMCatalogMetadata": {
+      "description": "Smarter API Catalog Manifest - Metadata class.",
+      "properties": {
+        "annotations": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+          "examples": [
+            {
+              "acme.com/crm-account-id": "A-10042",
+              "smarter.sh/llmclient/use-case": "customer support"
+            }
+          ],
+          "title": "Annotations"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "title": "Description"
+        },
+        "name": {
+          "description": "The camelCase name of the manifest resource",
+          "title": "Name",
+          "type": "string"
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "title": "Tags"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "version"
+      ],
+      "title": "SAMCatalogMetadata",
+      "type": "object"
+    },
+    "SAMCatalogSpec": {
+      "additionalProperties": false,
+      "description": "Smarter API Catalog Manifest Catalog.spec.",
+      "properties": {
+        "categories": {
+          "description": "Catalog.spec.categories[list]: the sections of the menu, in the order shown. Optional.",
+          "items": {
+            "$ref": "#/$defs/SAMCatalogSpecCategory"
+          },
+          "maxItems": 100,
+          "title": "Categories",
+          "type": "array"
+        },
+        "currency": {
+          "default": "USD",
+          "description": "Catalog.spec.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. Defaults to USD.",
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "items": {
+          "description": "Catalog.spec.items[list]: what can be ordered, 1 to 1000 items.",
+          "items": {
+            "$ref": "#/$defs/SAMCatalogSpecItem"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        },
+        "modifierGroups": {
+          "description": "Catalog.spec.modifierGroups[list]: the choices that change items. Optional.",
+          "items": {
+            "$ref": "#/$defs/SAMCatalogSpecModifierGroup"
+          },
+          "maxItems": 200,
+          "title": "Modifiergroups",
+          "type": "array"
+        },
+        "sharing": {
+          "anyOf": [
+            {
+              "enum": [
+                "private",
+                "shared"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
+          "title": "Sharing"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "SAMCatalogSpec",
+      "type": "object"
+    },
+    "SAMCatalogSpecCategory": {
+      "additionalProperties": false,
+      "description": "Smarter API Catalog Manifest Catalog.spec.categories[]: a section of the menu, e.g. Pizzas.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Catalog.spec.categories.description[str]: what it holds. Optional.",
+          "title": "Description"
+        },
+        "id": {
+          "description": "Catalog.spec.categories.id[str]: the category's id, which items name.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Catalog.spec.categories.name[str]: its name.",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "SAMCatalogSpecCategory",
+      "type": "object"
+    },
+    "SAMCatalogSpecItem": {
+      "additionalProperties": false,
+      "description": "Smarter API Catalog Manifest Catalog.spec.items[]: something that a customer can order, e.g. a Margherita.",
+      "properties": {
+        "available": {
+          "default": true,
+          "description": "Catalog.spec.items.available[bool]: whether a customer may order it today. Defaults to true.",
+          "title": "Available",
+          "type": "boolean"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Catalog.spec.items.category[str]: the id of its category. Optional.",
+          "title": "Category"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Catalog.spec.items.description[str]: what it is, which the LLM reads to the customer. Optional.",
+          "title": "Description"
+        },
+        "id": {
+          "description": "Catalog.spec.items.id[str]: the item's id, which an order's lines name.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "maxQuantity": {
+          "default": 20,
+          "description": "Catalog.spec.items.maxQuantity[int]: the most of it, with the same choices, in one line of an order. Defaults to 20.",
+          "maximum": 99,
+          "minimum": 1,
+          "title": "Maxquantity",
+          "type": "integer"
+        },
+        "modifierGroups": {
+          "description": "Catalog.spec.items.modifierGroups[list]: the ids of the modifier groups that apply to it.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Modifiergroups",
+          "type": "array"
+        },
+        "name": {
+          "description": "Catalog.spec.items.name[str]: its name.",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Catalog.spec.items.price[decimal]: what one costs, before its modifiers. A group whose pricing is replace sets the price instead.",
+          "title": "Price"
+        },
+        "removable": {
+          "description": "Catalog.spec.items.removable[list]: the ingredients that a customer may leave off. Optional.",
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Removable",
+          "type": "array"
+        },
+        "tags": {
+          "description": "Catalog.spec.items.tags[list]: words that describe it, e.g. vegetarian or spicy. Optional.",
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "price"
+      ],
+      "title": "SAMCatalogSpecItem",
+      "type": "object"
+    },
+    "SAMCatalogSpecModifierGroup": {
+      "additionalProperties": false,
+      "description": "Smarter API Catalog Manifest Catalog.spec.modifierGroups[]: a choice that changes an item, e.g. Size or Toppings.\n\nItems name the groups that apply to them, so that one group serves many items.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Catalog.spec.modifierGroups.description[str]: what it asks the customer. Optional.",
+          "title": "Description"
+        },
+        "id": {
+          "description": "Catalog.spec.modifierGroups.id[str]: the group's id, which items name.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "max": {
+          "default": 1,
+          "description": "Catalog.spec.modifierGroups.max[int]: the most options that a customer picks. Defaults to 1.",
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Max",
+          "type": "integer"
+        },
+        "min": {
+          "default": 0,
+          "description": "Catalog.spec.modifierGroups.min[int]: the fewest options that a customer picks. Defaults to 0.",
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Min",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Catalog.spec.modifierGroups.name[str]: its name.",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "options": {
+          "description": "Catalog.spec.modifierGroups.options[list]: the choices, 1 to 50.",
+          "items": {
+            "$ref": "#/$defs/SAMCatalogSpecModifierOption"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Options",
+          "type": "array"
+        },
+        "pricing": {
+          "default": "add",
+          "description": "Catalog.spec.modifierGroups.pricing[str]: how an option's price changes the item's: add adds it, and replace makes it the item's price, e.g. a size. One of: ['add', 'replace']. Defaults to add.",
+          "enum": [
+            "add",
+            "replace"
+          ],
+          "title": "Pricing",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "options"
+      ],
+      "title": "SAMCatalogSpecModifierGroup",
+      "type": "object"
+    },
+    "SAMCatalogSpecModifierOption": {
+      "additionalProperties": false,
+      "description": "Smarter API Catalog Manifest Catalog.spec.modifierGroups[].options[]: one choice, e.g. Large, or Mushrooms.",
+      "properties": {
+        "available": {
+          "default": true,
+          "description": "Catalog.spec.modifierGroups.options.available[bool]: whether a customer may pick it today. Defaults to true.",
+          "title": "Available",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Catalog.spec.modifierGroups.options.id[str]: the option's id, unique in its group.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "Catalog.spec.modifierGroups.options.name[str]: its name.",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "description": "Catalog.spec.modifierGroups.options.price[decimal]: what it adds to the item's price, or, in a group whose pricing is replace, the item's price. Defaults to 0.",
+          "title": "Price"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "SAMCatalogSpecModifierOption",
+      "type": "object"
+    },
+    "SAMCatalogStatus": {
+      "description": "Smarter API Catalog Manifest - Status class.\n\nRead only. The Interviews that take their orders from the Catalog are reported in ``dependencies``.",
+      "properties": {
+        "accountNumber": {
+          "description": "Catalog.status.account_number: The account owner of this Catalog. Read only.",
+          "title": "Accountnumber",
+          "type": "string"
+        },
+        "created": {
+          "description": "The date in which this resource was created. Read only.",
+          "format": "date-time",
+          "title": "Created",
+          "type": "string"
+        },
+        "dependencies": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SAMDependency"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "title": "Dependencies"
+        },
+        "modified": {
+          "description": "The date in which this resource was most recently changed. Read only.",
+          "format": "date-time",
+          "title": "Modified",
+          "type": "string"
+        },
+        "recordLocator": {
+          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "title": "Recordlocator",
+          "type": "string"
+        },
+        "username": {
+          "description": "Catalog.status.username: The Smarter user who created this Catalog. Read only.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recordLocator",
+        "created",
+        "modified",
+        "accountNumber",
+        "username"
+      ],
+      "title": "SAMCatalogStatus",
+      "type": "object"
+    },
+    "SAMDependency": {
+      "description": "A resource that depends on the resource that a manifest describes.",
+      "properties": {
+        "kind": {
+          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "SAMDependency",
+      "type": "object"
+    }
+  },
+  "description": "Smarter API Manifest - Catalog.",
+  "properties": {
+    "apiVersion": {
+      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/SAMCatalogMetadata",
+      "description": "Catalog.metadata[obj]: Required, the Catalog metadata."
+    },
+    "spec": {
+      "$ref": "#/$defs/SAMCatalogSpec",
+      "description": "Catalog.spec[obj]: Required, the Catalog specification."
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SAMCatalogStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Catalog.status[obj]: Optional, Read-only. Stateful status information about the Catalog."
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "SAMCatalog",
+  "type": "object"
+}

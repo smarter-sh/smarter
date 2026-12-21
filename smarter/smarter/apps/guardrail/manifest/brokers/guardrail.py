@@ -278,10 +278,8 @@ class SAMGuardrailBroker(AbstractBroker[Guardrail, Guardrail]):
             invalidate_all_cached_guardrails_for_user_profile(self.user_profile)
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[Guardrail]:
-        """The Django model that holds a Guardrail's metadata: :class:`~smarter.apps.guardrail.models.Guardrail`."""
-        return Guardrail
+    ORMMetaModelClass = Guardrail
+    """The Django ORM model that holds the resource's name and owner: :class:`Guardrail`."""
 
     @property
     def ORMModelClass(self) -> Type[Guardrail]:

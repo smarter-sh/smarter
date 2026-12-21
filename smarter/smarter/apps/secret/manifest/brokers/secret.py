@@ -498,15 +498,8 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     ###########################################################################
     # Smarter manifest abstract method implementations
     ###########################################################################
-    @property
-    def ORMMetaModelClass(self) -> Type[Secret]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[Secret]
-        """
-        return Secret
+    ORMMetaModelClass = Secret
+    """The Django ORM model that holds the resource's name and owner: :class:`Secret`."""
 
     @property
     def ORMModelClass(self) -> Type[Secret]:

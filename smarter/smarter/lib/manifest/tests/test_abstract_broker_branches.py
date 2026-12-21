@@ -144,7 +144,7 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         broker = self.fresh_broker()
         found = MagicMock(spec=Guardrail)
         with (
-            patch.object(SAMGuardrailBroker, "ORMMetaModelClass", new_callable=PropertyMock, return_value=Secret),
+            patch.object(SAMGuardrailBroker, "ORMMetaModelClass", Secret),
             patch.object(Guardrail, "get_cached_object", return_value=found),
             patch("smarter.lib.manifest.broker.abstract_broker_class.serializers.serialize", return_value="[]"),
         ):
@@ -347,10 +347,12 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
     # -------------------------------------------------------------------------
     def test_abstract_hooks(self):
         broker = self.broker
-        for name in ("SerializerClass", "ORMMetaModelClass", "ORMModelClass", "manifest"):
+        for name in ("SerializerClass", "ORMModelClass", "manifest"):
             with self.subTest(name=name):
                 with self.assertRaises(SAMBrokerNotImplementedError):
                     getattr(AbstractBroker, name).fget(broker)
+        # ORMMetaModelClass is a class attribute that each broker class sets, and AbstractBroker only declares.
+        self.assertFalse(hasattr(AbstractBroker, "ORMMetaModelClass"))
         with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.dependencies(broker)
 

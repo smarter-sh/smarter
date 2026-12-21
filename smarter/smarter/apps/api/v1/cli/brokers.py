@@ -17,13 +17,16 @@ the necessary operations to facilitate cli requests that include:
     - undeploy
 """
 
+import functools
 from typing import Dict, Optional, Type
 from urllib.parse import urlparse
 
 from smarter.apps.account.manifest.brokers.account import SAMAccountBroker
 from smarter.apps.account.manifest.brokers.budget import SAMBudgetBroker
 from smarter.apps.account.manifest.brokers.user import SAMUserBroker
+from smarter.apps.account.models import MetaDataWithOwnershipModel
 from smarter.apps.api.v1.manifests.enum import SAMKinds
+from smarter.apps.catalog.manifest.brokers.catalog import SAMCatalogBroker
 from smarter.apps.connection.manifest.brokers.api_connection import (
     SAMApiConnectionBroker,
 )
@@ -124,6 +127,7 @@ class Brokers:
         SAMKinds.API_PLUGIN.value: SAMApiPluginBroker,
         SAMKinds.AUTH_TOKEN.value: SAMSmarterAuthTokenBroker,
         SAMKinds.BUDGET.value: SAMBudgetBroker,
+        SAMKinds.CATALOG.value: SAMCatalogBroker,
         SAMKinds.CUSTOM_DOMAIN.value: SAMCustomDomainBroker,
         SAMKinds.GUARDRAIL.value: SAMGuardrailBroker,
         SAMKinds.INTERVIEW.value: SAMInterviewBroker,
@@ -147,9 +151,61 @@ class Brokers:
         SAMKinds.IMAGE_SEARCH_PLUGIN.value: SAMImageSearchPluginBroker,
     }
 
+    NOT_OWNED_RESOURCES: tuple[str, ...] = (SAMKinds.PROMPT.value,)
+    """
+    The kinds whose rows have an owner, but aren't resources that the owner manages.
+
+    A Prompt is a user's chat session with an LLMClient, which is deleted with its user, so it never keeps a user
+    from being deleted. See :meth:`owned_models`.
+    """
+
     @classmethod
-    def _lower_brokers(cls):
-        return {k.lower(): v for k, v in cls._brokers.items()}
+    @functools.cache
+    def owned_models(cls) -> tuple[tuple[Optional[str], Type[MetaDataWithOwnershipModel]], ...]:
+        """
+        The models of every kind of resource that a user owns, read from the registered brokers.
+
+        A kind's model is its broker's :attr:`~smarter.lib.manifest.broker.AbstractBroker.ORMMetaModelClass`, the
+        model that holds a resource's name and owner. Only models that a user owns, the subclasses of
+        :class:`~smarter.apps.account.models.MetaDataWithOwnershipModel`, are listed, less the kinds of
+        :data:`NOT_OWNED_RESOURCES`. A model that several kinds share, a plugin's ``PluginMeta``, is listed once,
+        with no kind, since each of its rows names its own. A kind registered in :attr:`_brokers` is therefore
+        listed without any other change.
+
+        The registry is fixed when this module is imported, so the result is computed once per process, and is a
+        tuple, so that no caller can change it.
+
+        :returns: (kind, model) pairs, in the order of :attr:`_brokers`. The kind is None for a shared model.
+        """
+        kinds_of_model: dict[Type[MetaDataWithOwnershipModel], list[str]] = {}
+        for kind, broker_class in cls._brokers.items():
+            if kind in cls.NOT_OWNED_RESOURCES:
+                continue
+            model = broker_class.ORMMetaModelClass
+            if not issubclass(model, MetaDataWithOwnershipModel):
+                continue
+            kinds = kinds_of_model.setdefault(model, [])
+            kinds.append(kind)
+        retval: list[tuple[Optional[str], Type[MetaDataWithOwnershipModel]]] = []
+        for model, kinds in kinds_of_model.items():
+            model_kind: Optional[str] = None
+            if len(kinds) == 1:
+                model_kind = kinds[0]
+            retval.append((model_kind, model))
+        return tuple(retval)
+
+    @classmethod
+    @functools.cache
+    def _lower_brokers(cls) -> Dict[str, Type[AbstractBroker]]:
+        """
+        The registry, keyed by each kind in lower case, for :meth:`get_broker`'s case-insensitive lookup.
+
+        The registry is fixed when this module is imported, so it is built once per process. Callers only read it.
+        """
+        lower_brokers: Dict[str, Type[AbstractBroker]] = {}
+        for kind, broker_class in cls._brokers.items():
+            lower_brokers[kind.lower()] = broker_class
+        return lower_brokers
 
     @classmethod
     def get_broker(cls, kind: str) -> Optional[Type[AbstractBroker]]:
@@ -232,3 +288,6 @@ if not all(item in SAMKinds.all() for item in Brokers.all_brokers()):
     difference_list = list(difference)
     missing = difference_list[0] if len(difference_list) == 1 else str(difference_list)
     raise SmarterConfigurationError(f"The following broker(s) is missing from the master BROKERS dictionary: {missing}")
+
+
+__all__ = ["Brokers"]

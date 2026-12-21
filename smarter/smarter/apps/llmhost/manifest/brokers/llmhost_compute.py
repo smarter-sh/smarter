@@ -267,10 +267,8 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
             LLMHostCompute.get_cached_objects(user_profile=self.user_profile, invalidate=True)
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[LLMHostCompute]:
-        """The Django model that holds an LLMHostCompute's metadata: :class:`~smarter.apps.llmhost.models.LLMHostCompute`."""
-        return LLMHostCompute
+    ORMMetaModelClass = LLMHostCompute
+    """The Django ORM model that holds the resource's name and owner: :class:`LLMHostCompute`."""
 
     @property
     def ORMModelClass(self) -> Type[LLMHostCompute]:

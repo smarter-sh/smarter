@@ -374,10 +374,8 @@ class SAMBudgetBroker(AbstractBroker[Budget, Budget]):
     ###########################################################################
     # Smarter manifest abstract method implementations
     ###########################################################################
-    @property
-    def ORMMetaModelClass(self) -> Type[Budget]:
-        """The Django model of the Budget's metadata: :class:`Budget`."""
-        return Budget
+    ORMMetaModelClass = Budget
+    """The Django ORM model that holds the resource's name and owner: :class:`Budget`."""
 
     @property
     def ORMModelClass(self) -> Type[Budget]:

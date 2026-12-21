@@ -127,6 +127,8 @@ def console_paths() -> Mapping[str, ConsolePath]:
     # pylint: disable=import-outside-toplevel
     from smarter.apps.account.models import Budget
     from smarter.apps.account.views.budget.urls import BudgetReverseNames
+    from smarter.apps.catalog.models import Catalog
+    from smarter.apps.catalog.urls import CatalogReverseNames
     from smarter.apps.connection.models import ApiConnection, SqlConnection
     from smarter.apps.connection.urls import ConnectionReverseNames
     from smarter.apps.customdomain.models import CustomDomain
@@ -176,6 +178,7 @@ def console_paths() -> Mapping[str, ConsolePath]:
     pages: dict[type, ConsolePath] = {
         ApiConnection: by_hashed_id(ConnectionReverseNames.namespace, ConnectionReverseNames.api_detailview),
         Budget: by_hashed_id(BudgetReverseNames.namespace, BudgetReverseNames.detailview),
+        Catalog: by_hashed_id(CatalogReverseNames.namespace, CatalogReverseNames.detailview),
         Extension: extension_path,
         Guardrail: by_hashed_id(GuardrailReverseNames.namespace, GuardrailReverseNames.detailview),
         Interview: by_hashed_id(InterviewReverseNames.namespace, InterviewReverseNames.detailview),

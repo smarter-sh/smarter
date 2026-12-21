@@ -153,15 +153,8 @@ class AccountBrokerIdentity(AbstractBroker[Account, Account]):
     ###########################################################################
     # Smarter manifest abstract method implementations
     ###########################################################################
-    @property
-    def ORMMetaModelClass(self) -> Type[Account]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[Account]
-        """
-        return Account
+    ORMMetaModelClass = Account
+    """The Django ORM model that holds the resource's name and owner: :class:`Account`."""
 
     @property
     def ORMModelClass(self) -> Type[Account]:

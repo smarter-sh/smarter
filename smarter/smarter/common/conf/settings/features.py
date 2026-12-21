@@ -184,6 +184,17 @@ class FeatureSettings(BaseModel):
     :default: True unless ``SMARTER_APP_GUARDRAIL_ENABLE`` is false.
     """
 
+    app_catalog_enable: bool = Field(
+        True,
+        description="True if the web console serves the Catalog pages. Set with SMARTER_APP_CATALOG_ENABLE.",
+        title="Enable Catalog",
+    )
+    """True if the web console serves the Catalog pages, under ``/catalog/``.
+
+    :type: bool
+    :default: True unless ``SMARTER_APP_CATALOG_ENABLE`` is false.
+    """
+
     app_interview_enable: bool = Field(
         True,
         description="True if the web console serves the Interview pages. Set with SMARTER_APP_INTERVIEW_ENABLE.",
@@ -327,6 +338,7 @@ class FeatureSettings(BaseModel):
     """
 
     @before_field_validator(
+        "app_catalog_enable",
         "app_connection_enable",
         "app_customdomain_enable",
         "app_guardrail_enable",

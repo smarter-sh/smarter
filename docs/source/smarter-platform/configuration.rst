@@ -159,6 +159,8 @@ students see only the resources that it teaches. Every flag defaults to true.
 
    * - Environment variable
      - Resource kinds
+   * - ``SMARTER_APP_CATALOG_ENABLE``
+     - Catalog
    * - ``SMARTER_APP_CONNECTION_ENABLE``
      - ApiConnection, SqlConnection
    * - ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``

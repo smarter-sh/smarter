@@ -105,6 +105,7 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
 KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "apiconnection": "ApiConnection",
     "budget": "Budget",
+    "catalog": "Catalog",
     "customdomain": "CustomDomain",
     "guardrail": "Guardrail",
     "interview": "Interview",

@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "smarter.lib.journal",
     "smarter.apps.account",
     "smarter.apps.api",
+    "smarter.apps.catalog",
     "smarter.apps.connection",
     "smarter.apps.customdomain",
     "smarter.apps.dashboard",

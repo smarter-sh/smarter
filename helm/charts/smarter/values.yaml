@@ -223,6 +223,9 @@ env:
   # tasks use too.
   SMARTER_APP_INFRASTRUCTURE_TASKS_CELERY_TASK_QUEUE: "infrastructure_celery_task_queue"
 
+  # catalog: what a business sells, for order Interviews.
+  SMARTER_APP_CATALOG_ENABLE: true
+
   # interview: surveys and quizzes, which LLMClients hold.
   SMARTER_APP_INTERVIEW_ENABLE: true
 

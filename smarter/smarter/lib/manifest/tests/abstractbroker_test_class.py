@@ -105,9 +105,8 @@ class SAMTestBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     def SerializerClass(self) -> Type[ModelSerializer]:
         return ModelSerializer
 
-    @property
-    def ORMMetaModelClass(self) -> type[PluginMeta]:
-        return PluginMeta
+    ORMMetaModelClass = PluginMeta
+    """The Django ORM model that holds the resource's name and owner: :class:`PluginMeta`."""
 
     @property
     def ORMModelClass(self) -> Type[PluginDataStatic]:

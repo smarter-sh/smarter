@@ -121,15 +121,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         self._plugin_status = None
         self._manifest = None
 
-    @property
-    def ORMMetaModelClass(self) -> Type[PluginMeta]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[PluginMeta]
-        """
-        return PluginMeta
+    ORMMetaModelClass = PluginMeta
+    """The Django ORM model that holds the resource's name and owner: :class:`PluginMeta`."""
 
     def plugin_meta_queryset(self) -> QuerySet[PluginMeta]:
         """

@@ -69,6 +69,7 @@ SAM_APPS: tuple[SamApp, ...] = (
         "Connection",
         (SAMKinds.API_CONNECTION.value, SAMKinds.SQL_CONNECTION.value),
     ),
+    SamApp("catalog", "app_catalog_enable", "Catalog", (SAMKinds.CATALOG.value,)),
     SamApp("customdomain", "app_customdomain_enable", "CustomDomain", (SAMKinds.CUSTOM_DOMAIN.value,)),
     SamApp("guardrail", "app_guardrail_enable", "Guardrail", (SAMKinds.GUARDRAIL.value,)),
     SamApp("interview", "app_interview_enable", "Interview", (SAMKinds.INTERVIEW.value,)),
@@ -110,7 +111,10 @@ CORE_KINDS: tuple[str, ...] = (
     SAMKinds.PROMPT.value,
     SAMKinds.USER.value,
 )
-"""The kinds of the core apps, which have no feature flag and are always enabled."""
+"""Core app kinds, these are the app which are always enabled.
+
+They have no feature flag and are required for the platform to work.
+"""
 
 
 class SAMKindDisabledError(SAMBadRequestError):

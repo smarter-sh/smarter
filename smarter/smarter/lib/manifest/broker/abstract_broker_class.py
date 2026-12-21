@@ -1008,17 +1008,14 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         """
         raise SAMBrokerNotImplementedError(message="", thing=self.thing, command=None)
 
-    @property
-    @abstractmethod
-    def ORMMetaModelClass(self) -> Type[MetaModelT]:
-        """
-        Return the Django ORM meta model class for the broker.
+    ORMMetaModelClass: ClassVar[Type[models.Model]]
+    """
+    The Django ORM model that holds the resource's name and owner, set by each broker class, e.g. ``Guardrail``.
 
-        :return: The Django ORM meta model class definition for the broker.
-        """
-        raise SAMBrokerNotImplementedError(
-            message="Subclasses must implement the MetaModelClass", thing=self.thing, command=None
-        )
+    For most kinds it is the same model as :attr:`ORMModelClass`; a plugin's is its ``PluginMeta``. It is a class
+    attribute, rather than a property, so that code can read it from the broker class without building a broker:
+    :meth:`smarter.apps.api.v1.cli.brokers.Brokers.owned_models` reads every kind's from the registry.
+    """
 
     @property
     @abstractmethod
@@ -1064,7 +1061,9 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         orm_instance = self._orm_instance
         same_model_class = self.ORMMetaModelClass == self.ORMModelClass
         if same_model_class and isinstance(orm_instance, self.ORMMetaModelClass):
-            self._orm_meta_instance = orm_instance
+            # ORMMetaModelClass is a class attribute, which can't name the class's MetaModelT, so a type checker
+            # can't tell that an instance of it is one. Each broker class sets it to its MetaModelT.
+            self._orm_meta_instance = cast(MetaModelT, orm_instance)
             return
 
         meta_model_class = self.ORMMetaModelClass
@@ -1074,7 +1073,9 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
                 thing=self.thing,
                 command=None,
             )
-        self._orm_meta_instance = self.get_owned_object(meta_model_class, "orm_meta_instance_setter")
+        meta_instance = self.get_owned_object(meta_model_class, "orm_meta_instance_setter")
+        # an instance of ORMMetaModelClass, which each broker class sets to its MetaModelT. See above.
+        self._orm_meta_instance = cast(Optional[MetaModelT], meta_instance)
 
     def owner_user_profiles(self) -> Iterator[Optional[UserProfile]]:
         """
@@ -1183,7 +1184,9 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
         if orm_instance is None:
             return None
         if isinstance(orm_instance, self.ORMMetaModelClass):
-            self._orm_meta_instance = orm_instance
+            # an instance of ORMMetaModelClass, which each broker class sets to its MetaModelT. See
+            # orm_meta_instance_setter().
+            self._orm_meta_instance = cast(MetaModelT, orm_instance)
         else:
             self.orm_meta_instance_setter()
 

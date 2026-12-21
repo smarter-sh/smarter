@@ -200,15 +200,8 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         parent_class = super().formatted_class_name
         return f"{parent_class}.{SAMPromptBroker.__name__}[{id(self)}]"
 
-    @property
-    def ORMMetaModelClass(self) -> typing.Type[Prompt]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[Prompt]
-        """
-        return Prompt
+    ORMMetaModelClass = Prompt
+    """The Django ORM model that holds the resource's name and owner: :class:`Prompt`."""
 
     @property
     def ORMModelClass(self) -> typing.Type[Prompt]:

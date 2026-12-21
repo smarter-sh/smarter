@@ -37,6 +37,7 @@ SAM_KIND_ICONS: dict[str, str] = {
     SAMKinds.PROMPT.value: "message-text-2",
     SAMKinds.LLM_CLIENT.value: "artificial-intelligence",
     SAMKinds.CUSTOM_DOMAIN.value: "share",
+    SAMKinds.CATALOG.value: "shop",
     SAMKinds.INTERVIEW.value: "questionnaire-tablet",
     SAMKinds.LLM_HOST.value: "technology-4",
     SAMKinds.LLM_HOST_COMPUTE.value: "cube-3",

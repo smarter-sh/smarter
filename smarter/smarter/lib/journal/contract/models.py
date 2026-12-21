@@ -43,6 +43,7 @@ SAMJournalApiThing = Literal[
     "ApiPlugin",
     "SmarterAuthToken",
     "Budget",
+    "Catalog",
     "CustomDomain",
     "Guardrail",
     "ImageSearchPlugin",

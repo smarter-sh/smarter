@@ -385,15 +385,8 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     ###########################################################################
     # Smarter manifest abstract method implementations
     ###########################################################################
-    @property
-    def ORMMetaModelClass(self) -> Type[Provider]:
-        """
-        Return the Django ORM meta model class for the broker.
-
-        :return: The Django ORM meta model class definition for the broker.
-        :rtype: Type[Provider]
-        """
-        return Provider
+    ORMMetaModelClass = Provider
+    """The Django ORM model that holds the resource's name and owner: :class:`Provider`."""
 
     @property
     def ORMModelClass(self) -> Type[Provider]:

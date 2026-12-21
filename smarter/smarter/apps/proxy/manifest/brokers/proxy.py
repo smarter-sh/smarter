@@ -475,10 +475,8 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
             invalidate_all_cached_proxies_for_user_profile(self.user_profile)
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[Proxy]:
-        """The Django model of the Proxy manifest's metadata: :class:`~smarter.apps.proxy.models.Proxy`."""
-        return Proxy
+    ORMMetaModelClass = Proxy
+    """The Django ORM model that holds the resource's name and owner: :class:`Proxy`."""
 
     @property
     def ORMModelClass(self) -> Type[Proxy]:

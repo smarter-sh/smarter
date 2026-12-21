@@ -402,6 +402,12 @@
       "additionalProperties": false,
       "description": "The console's optional features: which pages exist, and which tabs and widgets show.",
       "properties": {
+        "catalog": {
+          "default": false,
+          "description": "Whether the Catalogs pages exist.",
+          "title": "Catalog",
+          "type": "boolean"
+        },
         "connection": {
           "description": "Whether the Connections pages exist.",
           "title": "Connection",
@@ -509,6 +515,7 @@
         "customdomain",
         "guardrail",
         "interview",
+        "catalog",
         "llmclient",
         "llmhost",
         "llmtool",
@@ -767,6 +774,19 @@
           "description": "The Budgets list.",
           "title": "Budgets",
           "type": "string"
+        },
+        "catalogs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The Catalogs list, while Catalogs are enabled.",
+          "title": "Catalogs"
         },
         "cliActivity": {
           "description": "The CLI Activity page: the cli's usage reports and history.",
@@ -1070,6 +1090,7 @@
         "guardrails",
         "secrets",
         "interviews",
+        "catalogs",
         "exampleManifests",
         "openapi",
         "jsonSchemas",

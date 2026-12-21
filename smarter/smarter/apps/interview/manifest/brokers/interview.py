@@ -222,10 +222,8 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
             Interview.get_cached_objects(user_profile=self.user_profile, invalidate=True)
         return super().cache_invalidations()
 
-    @property
-    def ORMMetaModelClass(self) -> Type[Interview]:
-        """The Django model that holds an Interview's metadata: :class:`~smarter.apps.interview.models.Interview`."""
-        return Interview
+    ORMMetaModelClass = Interview
+    """The Django ORM model that holds the resource's name and owner: :class:`Interview`."""
 
     @property
     def ORMModelClass(self) -> Type[Interview]:
