@@ -621,13 +621,70 @@ def answers_review(run: InterviewSession) -> list[str]:
         given = "no answer"
         if answer_row is not None:
             given = answer_summary(step, answer_row.picks, answer_row.other)
-        line = f"- {step.prompt} Your answer: {given}."
+        notes = []
         if step.correct:
-            line += f" The right answer: {', '.join(step.correct)}."
+            notes.append(f"The right answer: {', '.join(step.correct)}.")
         if step.rubric:
-            line += f" Points: {format_points(row.points or 0)} of {step.score}."
-        lines.append(line)
+            notes.append(f"Points: {format_points(row.points or 0)} of {step.score}.")
+        item = review_item(step.prompt, given, notes)
+        lines.append(item)
     return lines
+
+
+def review_item(prompt: str, given: str, notes: list[str]) -> str:
+    """
+    Return one Markdown list item of a quiz's review: the question, the person's answer, and the notes on it.
+
+    A question and an answer of one line each make one line, as in
+    ``- What is 1 + 2? Your answer: 2. The right answer: 3.``. A question of several lines, e.g. one with a code
+    block, puts the answer on a line of its own, and an answer of several lines, e.g. a function that the person
+    wrote, goes in a code block, so that the chat shows it as they typed it. Markdown keeps a line in a list item
+    only when it is indented, so every line after the first is indented by two spaces.
+
+    :param prompt: The step's question.
+    :param given: The person's answer, in words.
+    :param notes: What to say after the answer, e.g. the right answer, or the points.
+    :returns: The list item, whose lines are separated by newlines.
+    """
+    question = prompt.strip()
+    answer = given.strip()
+    note_text = " ".join(notes)
+    if "\n" not in question and "\n" not in answer:
+        line = f"- {question} Your answer: {answer}."
+        if note_text:
+            line += f" {note_text}"
+        return line
+    item_lines = [f"- {question}"]
+    if "\n" in answer:
+        # a fence of three backticks ends at the first line of three backticks, so an answer that holds such a line
+        # gets a fence of four.
+        fence = "```"
+        if "```" in answer:
+            fence = "````"
+        item_lines.append("")
+        item_lines.append("Your answer:")
+        item_lines.append("")
+        item_lines.append(fence)
+        item_lines.extend(answer.split("\n"))
+        item_lines.append(fence)
+        if note_text:
+            item_lines.append("")
+            item_lines.append(note_text)
+    else:
+        item_lines.append("")
+        answer_line = f"Your answer: {answer}."
+        if note_text:
+            answer_line += f" {note_text}"
+        item_lines.append(answer_line)
+    text_lines = "\n".join(item_lines).split("\n")
+    indented = [text_lines[0]]
+    for text_line in text_lines[1:]:
+        if text_line:
+            indented.append(f"  {text_line}")
+        else:
+            indented.append("")
+    item = "\n".join(indented)
+    return item
 
 
 def progress_of(run: InterviewSession) -> PromptChatApiInterviewProgress:
