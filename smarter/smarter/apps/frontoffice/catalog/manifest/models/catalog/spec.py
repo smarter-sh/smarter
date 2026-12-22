@@ -43,12 +43,27 @@ Smarter API Manifest - Catalog.spec: what a business sells.
 An item names the modifier groups that apply to it, so that one group, e.g. the toppings, serves every pizza. A
 group's ``min`` and ``max`` say how many of its options a customer picks: exactly one (``min: 1``, ``max: 1``), up
 to two (``max: 2``), and so on. Prices are decimals, exact to the cent, in ``currency``.
+
+A Catalog whose menu lives in the operator's own systems names a ``source`` instead of its ``categories``,
+``modifierGroups`` and ``items``, and Smarter loads them from it, then again every ``refreshMinutes``
+(:mod:`smarter.apps.frontoffice.catalog.sources`):
+
+.. code-block:: yaml
+
+    spec:
+      source:
+        url: https://example.com/menu.json
+        refreshMinutes: 30
+
+The source returns the Catalog's contents in this spec's own schema: ``currency``, ``categories``,
+``modifierGroups`` and ``items``. Instead of a ``url``, a source may name one of the owner's Plugins, e.g. a
+SqlPlugin or an ApiPlugin, or a tool of one of their MCPClients, with the ``arguments`` to call it with.
 """
 
 from decimal import Decimal
 from typing import Annotated, ClassVar, Literal, Optional
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, JsonValue, model_validator
 
 from smarter.apps.frontoffice.catalog.manifest.enum import SAMCatalogPricing
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -57,6 +72,7 @@ from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase, AbstractSAMSpe
 from .const import (
     DEFAULT_CURRENCY,
     DEFAULT_MAX_QUANTITY,
+    DEFAULT_REFRESH_MINUTES,
     ID_PATTERN,
     MANIFEST_KIND,
     MAX_CATEGORIES,
@@ -68,8 +84,10 @@ from .const import (
     MAX_PRICE_DECIMALS,
     MAX_PRICE_DIGITS,
     MAX_QUANTITY,
+    MAX_REFRESH_MINUTES,
     MAX_REMOVABLE,
     MAX_TAGS,
+    MIN_REFRESH_MINUTES,
 )
 
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec"
@@ -285,6 +303,93 @@ class SAMCatalogSpecItem(SAMCatalogSpecPart):
     )
 
 
+class SAMCatalogSpecSource(AbstractSAMSpecBase):
+    """
+    Where Smarter loads a Catalog's contents from, and how often: a url, a Plugin, or a tool of an MCPClient.
+
+    Exactly one of ``url``, ``plugin`` and ``mcpClient`` is set. A Plugin and an MCPClient are found by name, as an
+    LLMClient finds them (:doc:`ADR-043 </adr/043-name-resolution>`), in the scopes of the Catalog's owner.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".source"
+
+    url: Optional[str] = Field(
+        default=None,
+        pattern=r"^https://",
+        max_length=2000,
+        description=(
+            f"{class_identifier}.url[str]: an https url that returns the Catalog's contents, as JSON or YAML, in the "
+            "manifest's own schema. Optional."
+        ),
+    )
+    plugin: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH,
+        description=(
+            f"{class_identifier}.plugin[str]: the name of a Plugin, e.g. a SqlPlugin or an ApiPlugin, whose result is "
+            "the Catalog's contents. Optional."
+        ),
+    )
+    mcpClient: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH,
+        description=(
+            f"{class_identifier}.mcpClient[str]: the name of an MCPClient, one of whose tools returns the Catalog's "
+            "contents. Requires tool. Optional."
+        ),
+    )
+    tool: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH,
+        description=f"{class_identifier}.tool[str]: the name of the MCPClient's tool. Only with mcpClient.",
+    )
+    arguments: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description=(
+            f"{class_identifier}.arguments[obj]: the arguments of the Plugin's or the tool's call. Not with url. "
+            "Optional."
+        ),
+    )
+    refreshMinutes: int = Field(
+        default=DEFAULT_REFRESH_MINUTES,
+        ge=MIN_REFRESH_MINUTES,
+        le=MAX_REFRESH_MINUTES,
+        description=(
+            f"{class_identifier}.refreshMinutes[int]: how often the Catalog is loaded again, {MIN_REFRESH_MINUTES} "
+            f"to {MAX_REFRESH_MINUTES} minutes. Defaults to {DEFAULT_REFRESH_MINUTES}."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_one_source(self) -> "SAMCatalogSpecSource":
+        """
+        Validate that exactly one source is named, and that only an MCPClient names a tool.
+
+        :returns: The source.
+        :raises SAMValidationError: If none or several of url, plugin and mcpClient are set, if an MCPClient names
+            no tool, if a tool is named without an MCPClient, or if a url has arguments.
+        """
+        named = []
+        for field in ("url", "plugin", "mcpClient"):
+            if getattr(self, field) is not None:
+                named.append(field)
+        field = self.class_identifier
+        if len(named) != 1:
+            raise SAMValidationError(f"{field}: set exactly one of url, plugin and mcpClient.")
+        if self.mcpClient is not None and self.tool is None:
+            raise SAMValidationError(f"{field}.tool: an MCPClient source names the tool to call.")
+        if self.mcpClient is None and self.tool is not None:
+            raise SAMValidationError(f"{field}.tool: only an MCPClient source names a tool.")
+        if self.url is not None and self.arguments:
+            raise SAMValidationError(f"{field}.arguments: a url source takes no arguments.")
+        return self
+
+
 class SAMCatalogSpec(AbstractSAMOwnedSpecBase):
     """Smarter API Catalog Manifest Catalog.spec."""
 
@@ -311,11 +416,38 @@ class SAMCatalogSpec(AbstractSAMOwnedSpecBase):
         description=f"{class_identifier}.modifierGroups[list]: the choices that change items. Optional.",
     )
     items: list[SAMCatalogSpecItem] = Field(
-        ...,
-        min_length=1,
+        default_factory=list,
         max_length=MAX_ITEMS,
-        description=f"{class_identifier}.items[list]: what can be ordered, 1 to {MAX_ITEMS} items.",
+        description=(
+            f"{class_identifier}.items[list]: what can be ordered, 1 to {MAX_ITEMS} items. Required, unless the "
+            "Catalog has a source."
+        ),
     )
+    source: Optional[SAMCatalogSpecSource] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.source[obj]: where Smarter loads the categories, modifier groups and items from, "
+            "instead of the manifest. Optional."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_contents_or_source(self) -> "SAMCatalogSpec":
+        """
+        Validate that the spec has its items, or a source, but not both.
+
+        :returns: The spec.
+        :raises SAMValidationError: If it has neither, or a source and categories, modifier groups or items too.
+        """
+        has_contents = bool(self.categories or self.modifierGroups or self.items)
+        if self.source is None and not self.items:
+            raise SAMValidationError(f"{self.class_identifier}.items: list at least one item, or name a source.")
+        if self.source is not None and has_contents:
+            raise SAMValidationError(
+                f"{self.class_identifier}.source: a Catalog with a source takes its categories, modifier groups and "
+                "items from it, never from its manifest."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_references(self) -> "SAMCatalogSpec":
@@ -362,6 +494,7 @@ __all__ = [
     "SAMCatalogSpecItem",
     "SAMCatalogSpecModifierGroup",
     "SAMCatalogSpecModifierOption",
+    "SAMCatalogSpecSource",
     "duplicate_ids",
     "require_unique",
 ]

@@ -2,6 +2,7 @@
 
 import os
 
+from smarter.apps.frontoffice.catalog.cart.lookups import row_fields_of
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.model import SAMCatalog
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import SAMCatalogSpec
 from smarter.apps.frontoffice.catalog.models import Catalog
@@ -30,14 +31,6 @@ def catalog_of(name: str) -> Catalog:
     :returns: The Catalog, without an owner.
     """
     spec = manifest_spec()
-    categories = [category.model_dump(mode="json", exclude_unset=True) for category in spec.categories]
-    modifier_groups = [group.model_dump(mode="json", exclude_unset=True) for group in spec.modifierGroups]
-    items = [item.model_dump(mode="json", exclude_unset=True) for item in spec.items]
-    catalog = Catalog(
-        name=name,
-        currency=spec.currency,
-        categories=categories,
-        modifier_groups=modifier_groups,
-        items=items,
-    )
+    fields = row_fields_of(spec)
+    catalog = Catalog(name=name, **fields)
     return catalog

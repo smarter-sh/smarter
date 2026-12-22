@@ -47,7 +47,6 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiProgressResult,
     PromptChatApiPromptRequest,
     PromptChatApiPromptResponse,
-    PromptChatApiProviderRequestResponse,
 )
 from smarter.apps.backoffice.provider.contract.models import PROVIDER_API_MODELS
 from smarter.apps.backoffice.proxy.contract.models import PROXY_API_MODELS
@@ -78,7 +77,6 @@ CHAT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiPickRequest,
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
-    PromptChatApiProviderRequestResponse,
 )
 """The Smarter Chat api contract's models that the chat api's operations use."""
 

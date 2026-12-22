@@ -2,15 +2,17 @@
 Reading a chat session's thread to find what a vote was about.
 
 A vote names one answer by its message id. To count it, the profile needs the answer's text, which
-:func:`latest_threads` reads from each session's latest history, and the tool calls that produced it, which
+:func:`latest_threads` reads from each session's thread, and the tool calls that produced it, which
 :func:`answering_message_ids` finds: walking back from the answer to the person's message before it, it collects the
 LLM's messages that called tools. Those are the tool calls of this answer, and not of an earlier one in the same
 session.
 """
 
+from typing import cast
+
 from smarter_types.messages import SmarterThreadMessage
 
-from smarter.apps.backoffice.prompt.models import PromptHistory
+from smarter.apps.backoffice.prompt.thread import load_thread
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     message_id_of,
     role_of,
@@ -46,15 +48,14 @@ def answering_message_ids(messages: list[SmarterThreadMessage], message_id: str)
 
 def latest_threads(prompt_ids: set[int]) -> dict[int, list[SmarterThreadMessage]]:
     """
-    Return the thread of each chat session: the messages of its latest history.
+    Return the thread of each chat session.
 
     :param prompt_ids: The sessions' ids.
-    :returns: Each session's id, and its thread, which is empty for a session without history.
+    :returns: Each session's id, and its thread, which is empty for a session without messages.
     """
     threads: dict[int, list[SmarterThreadMessage]] = {}
     for prompt_id in prompt_ids:
-        history = PromptHistory.objects.filter(prompt_id=prompt_id).order_by("-created_at").first()
-        messages = history.messages if history is not None and history.messages else []
+        messages = cast(list[SmarterThreadMessage], load_thread(prompt_id))
         threads[prompt_id] = messages
     return threads
 

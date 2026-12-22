@@ -401,10 +401,6 @@ class TestApplicationEntryPoints(SmarterTestBase):
 
             self.assertEqual(schedule["delete-orphan-dns-records"]["task"], delete_orphan_dns_records.name)
             self.assertEqual(schedule["delete-orphan-dns-records"]["options"], module.INFRASTRUCTURE)
-            from smarter.apps.core.journal.tasks.blobs import prune_journal_blobs
-
-            self.assertEqual(schedule["prune-journal-blobs"]["task"], prune_journal_blobs.name)
-            self.assertEqual(schedule["prune-journal-blobs"]["options"], module.OPERATIONAL)
             from smarter.apps.core.journal.tasks.retention import prune_journal_entries
 
             self.assertEqual(schedule["prune-journal-entries"]["task"], prune_journal_entries.name)

@@ -79,7 +79,7 @@ def manifest_to_yaml(data: SmarterDictType) -> str:
     .. code-block:: python
 
         manifest_to_yaml({"apiVersion": "smarter.sh/v1", "kind": "Secret"})
-        # 'apiVersion: smarter.sh/v1\nkind: Secret\n'
+        # 'apiVersion: smarter.sh/v1\\nkind: Secret\\n'
 
     :param data: The manifest, or any part of one.
     :returns: The YAML, in block style, with non-ASCII characters written as they are.

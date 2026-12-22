@@ -1,8 +1,8 @@
 """
 Celery tasks of the prompt app, and how everything else queues them.
 
-- :mod:`~smarter.apps.backoffice.prompt.tasks.history`: record a prompt's history, its tool calls and plugin uses, and purge the
-  old history.
+- :mod:`~smarter.apps.backoffice.prompt.tasks.history`: save each message of a chat session's thread, record its tool calls and plugin
+  uses, and purge the old history.
 - :mod:`~smarter.apps.backoffice.prompt.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
   (ADR-030, rule 10, issue #1098). Celery Beat sends the scheduled ones by their names.
 
@@ -13,13 +13,13 @@ test, is imported from its own module.
 """
 
 from .queue import (
-    queue_create_prompt_history,
     queue_create_prompt_plugin_usage,
     queue_create_prompt_tool_call_history,
+    queue_save_prompt_message,
 )
 
 __all__ = [
-    "queue_create_prompt_history",
     "queue_create_prompt_plugin_usage",
     "queue_create_prompt_tool_call_history",
+    "queue_save_prompt_message",
 ]

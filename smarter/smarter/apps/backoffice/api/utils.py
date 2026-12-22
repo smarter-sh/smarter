@@ -129,41 +129,28 @@ def _raise_for_failed_apply(response_content: SmarterJournaledJsonResponse, data
 
 def _decode_response(response_content: SmarterJournaledJsonResponse) -> dict:
     """
-    Decode the broker's response into a dictionary.
+    Decode the broker's response body into a dictionary.
 
     :param response_content: The broker's response.
     :returns: The decoded JSON, or a dictionary that describes why it could not be decoded.
     """
-    if not isinstance(response_content, (str, bytearray, bytes)):
-        return {"error": "unable to decode response content"}
     try:
-        response_json = json.loads(response_content)
-    except json.JSONDecodeError:
-        response_json = {"error": "unable to decode response content", "raw": response_content}
+        response_json = json.loads(response_content.content)
+    except (json.JSONDecodeError, TypeError, UnicodeDecodeError):
+        response_json = {"error": "unable to decode response content", "raw": repr(response_content.content)}
     return response_json
 
 
-def _log_verbose_response(response_content: SmarterJournaledJsonResponse, data: str, response: str) -> None:
+def _log_verbose_response(response: str) -> None:
     """
-    Log the broker's response in verbose mode, or raise if its status is not 200.
+    Log the response of a broker that applied the manifest, in verbose mode.
 
-    :param response_content: The broker's response.
-    :param data: The manifest text that was applied.
     :param response: The decoded response, as JSON text.
-    :raises APIV1CLIViewError: If the response's status is not 200.
     """
-    # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.api.v1.cli.views.base import APIV1CLIViewError
-
-    if response_content.status_code == 200:
-        logger.debug(
-            "%s",
-            logging.SmarterFormattedText.text(response, logging.SmarterFormattedText.BRIGHT_GREEN),
-        )
-        return
-
-    msg = f"Manifest apply failed with status code: {response_content.status_code}\nmanifest: {loggable_manifest(data)}\nresponse: {response}"
-    raise APIV1CLIViewError(msg)
+    logger.debug(
+        "%s",
+        logging.SmarterFormattedText.text(response, logging.SmarterFormattedText.BRIGHT_GREEN),
+    )
 
 
 def apply_manifest(
@@ -224,8 +211,8 @@ def apply_manifest(
 
     _raise_for_failed_apply(response_content, data)
 
-    response_json = _decode_response(response_content)
-    response = json.dumps(response_json) + "\n"
     if verbose:
-        _log_verbose_response(response_content, data, response)
+        response_json = _decode_response(response_content)
+        response = json.dumps(response_json) + "\n"
+        _log_verbose_response(response)
     return True

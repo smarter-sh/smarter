@@ -9,29 +9,6 @@ SAMJournal
 .. autoclass:: smarter.apps.core.journal.models.SAMJournalManager
    :members:
 
-.. autoclass:: smarter.apps.core.journal.models.SAMJournalBlob
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
-.. autoclass:: smarter.apps.core.journal.models.SAMJournalBlobManager
-   :members:
-
-Document Storage
-----------------
-
-.. automodule:: smarter.apps.core.journal.storage
-   :members:
-
-Journal Sources
----------------
-
-.. automodule:: smarter.apps.core.journal.sources
-   :members:
-
-.. automodule:: smarter.apps.backoffice.prompt.journal
-   :members:
-
 The Request's Entry
 -------------------
 
@@ -90,9 +67,6 @@ Celery Tasks
    :members:
 
 .. automodule:: smarter.apps.core.journal.tasks.entries
-   :members:
-
-.. automodule:: smarter.apps.core.journal.tasks.blobs
    :members:
 
 .. automodule:: smarter.apps.core.journal.tasks.retention

@@ -13,7 +13,7 @@ caller which it was, from an ``openai.APIStatusError``:
   reasoning effort, which is fixed by setting reasoning_effort to 'none', not by removing the tools.
 
 :func:`error_message` returns the text that the others read: the message of the response's error object, which is
-the vendor's own wording, or else the exception's. Every message that they look for is in :mod:`.const`.
+the vendor's own wording, or else the exception's. Every message that they look for is in :mod:`~smarter.lib.openai.model_quirks.const`.
 """
 
 from typing import Optional

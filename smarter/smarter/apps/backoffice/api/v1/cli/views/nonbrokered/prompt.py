@@ -25,7 +25,7 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiPromptRequest,
     PromptChatApiToolDecision,
 )
-from smarter.apps.backoffice.prompt.models import Prompt, PromptHistory
+from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.views.detailviews import PromptConfigView
 from smarter.apps.core.journal.context import journal_resource
 from smarter.apps.core.journal.enum import (
@@ -273,7 +273,6 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
 
     _chat: Optional[Prompt] = None
     _chat_config: SmarterDictType = {}
-    _chat_history: Optional[PromptHistory] = None
     _messages: Optional[list[ChatCompletionMessageParam]] = None
 
     @property
@@ -309,14 +308,6 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
         if self.session_key:
             self._chat = Prompt.objects.filter(session_key=self.session_key).first()
         return self._chat
-
-    @property
-    def prompt_history(self) -> Optional[PromptHistory]:
-        """The latest PromptHistory of :attr:`chat`, or None when there is no chat; cached once found."""
-        if not self._chat_history:
-            if self.chat:
-                self._chat_history = PromptHistory.objects.filter(prompt=self.chat).latest()
-        return self._chat_history
 
     @property
     def messages(self) -> Optional[list[ChatCompletionMessageParam]]:

@@ -2,7 +2,6 @@
 
 import secrets
 from http import HTTPStatus
-from unittest.mock import patch
 
 from pydantic import ValidationError
 from rest_framework.test import APIClient
@@ -47,9 +46,6 @@ class TestPromptHistoryContract(OpenApiResponseMixin, TestAccountMixin):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        patcher = patch("smarter.apps.backoffice.prompt.receivers.create_prompt_history")
-        patcher.start()
-        cls.addClassCleanup(patcher.stop)
         cls.llmclient = LLMClient.objects.create(
             name=f"test_prompt_history_{cls.hash_suffix}", user_profile=cls.user_profile, deployed=False
         )

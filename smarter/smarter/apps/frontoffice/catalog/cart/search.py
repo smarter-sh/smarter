@@ -21,6 +21,7 @@ from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
     SAMCatalogSpecItem,
 )
 
+from .availability import item_is_available
 from .const import MAX_FOUND_ITEMS
 from .lookups import groups_by_id
 from .models import CartFoundItem, CartFoundItems, CartItemSearch
@@ -77,7 +78,7 @@ def find_items(spec: SAMCatalogSpec, search: CartItemSearch) -> CartFoundItems:
             category=item.category,
             description=item.description,
             price=item.price,
-            available=item.available,
+            available=item_is_available(item),
             tags=item.tags,
             removable=item.removable,
             maxQuantity=item.maxQuantity,

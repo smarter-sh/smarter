@@ -15,7 +15,7 @@ from .models import (
     ExperimentAssignment,
     Feedback,
     Prompt,
-    PromptHistory,
+    PromptMessage,
     PromptPluginUsage,
     PromptToolCall,
 )
@@ -53,28 +53,28 @@ class ChatAdmin(SmarterCustomerModelAdmin):
         return Prompt.objects.with_ownership_permission_for(user=user).filter(id__in=qs)
 
 
-class ChatHistoryAdmin(SmarterCustomerModelAdmin):
+class PromptMessageAdmin(SmarterCustomerModelAdmin):
     """
-    PromptHistory model admin.
+    PromptMessage model admin: each message of a chat session's thread.
 
-    This descends from Prompt, so visibility is
-    determined by the parent Prompt and role.
+    This descends from Prompt, so visibility is determined by the parent Prompt and role.
     """
 
-    model = PromptHistory
+    model = PromptMessage
     search_fields = ("prompt__session_key", "prompt__llmclient__name")
 
     readonly_fields = (
         "created_at",
         "updated_at",
-        "prompt_history",
     )
-    list_display = ["prompt", "prompt_history"]
+    list_display = ["prompt", "sequence", "role", "created_at"]
     date_hierarchy = "created_at"
 
     def get_queryset(self, request):
         """
-        Return the PromptHistory rows of Prompts that the request's user may see, or none for a non-user.
+        Return the messages of the Prompts that the request's user has ownership permission to see, or none for a.
+
+        non-user.
 
         :param request: The admin HTTP request.
         :returns: The filtered queryset.
@@ -83,8 +83,8 @@ class ChatHistoryAdmin(SmarterCustomerModelAdmin):
         qs = super().get_queryset(request)
         if not isinstance(user, User):
             return qs.none()
-        prompts = Prompt.objects.with_ownership_permission_for(user=user).filter(id__in=qs)
-        return PromptHistory.objects.filter(prompt__in=prompts)
+        prompts = Prompt.objects.with_ownership_permission_for(user=user)
+        return qs.filter(prompt__in=prompts)
 
 
 class ChatPluginUsageAdmin(SmarterCustomerModelAdmin):
@@ -244,6 +244,6 @@ smarter_restricted_admin_site.register(ContentChoice, ContentChoiceAdmin)
 smarter_restricted_admin_site.register(ExperimentAssignment, ExperimentAssignmentAdmin)
 smarter_restricted_admin_site.register(Feedback, FeedbackAdmin)
 smarter_restricted_admin_site.register(Prompt, ChatAdmin)
-smarter_restricted_admin_site.register(PromptHistory, ChatHistoryAdmin)
+smarter_restricted_admin_site.register(PromptMessage, PromptMessageAdmin)
 smarter_restricted_admin_site.register(PromptPluginUsage, ChatPluginUsageAdmin)
 smarter_restricted_admin_site.register(PromptToolCall, ChatToolCallHistoryAdmin)

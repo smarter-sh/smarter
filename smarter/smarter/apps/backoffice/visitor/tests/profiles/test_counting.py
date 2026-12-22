@@ -8,9 +8,9 @@ from django.utils import timezone
 from smarter.apps.backoffice.prompt.models import (
     Feedback,
     Prompt,
-    PromptHistory,
     PromptToolCall,
 )
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     identified,
     message_id_of,
@@ -62,7 +62,7 @@ class TestCountProfile(TestAccountMixin):
         calling = identified(assistant_message(None, [tool_call("c1", "search_images", {"style": "photo"})]))
         self.answer = identified(assistant_message(f"A calm lake. ![lake]({IMAGE_URL})"))
         thread = [user_message("Show me a lake."), calling, tool_message("[]", "c1"), self.answer]
-        PromptHistory.objects.create(prompt=self.prompt, request={}, response={}, messages=thread)
+        store_thread(self.prompt, thread)
         PromptToolCall.objects.create(
             prompt=self.prompt,
             function_name="search_images",

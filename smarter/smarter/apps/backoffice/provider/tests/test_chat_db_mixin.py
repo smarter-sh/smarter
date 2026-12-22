@@ -2,11 +2,11 @@
 
 import secrets
 import uuid
-from unittest.mock import patch
 
 from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
-from smarter.apps.backoffice.prompt.models import Prompt, PromptHistory
+from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.mixins import (
     ChatDbMixin,
@@ -31,9 +31,6 @@ class TestChatDbMixin(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQ
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        patcher = patch("smarter.apps.backoffice.prompt.receivers.create_prompt_history")
-        patcher.start()
-        cls.addClassCleanup(patcher.stop)
         cls.llmclient = LLMClient.objects.create(
             name=f"test_chat_db_mixin_{cls.hash_suffix}", user_profile=cls.user_profile, deployed=False
         )
@@ -54,7 +51,7 @@ class TestChatDbMixin(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQ
 
     @classmethod
     def tearDownClass(cls):
-        PromptHistory.objects.filter(prompt=cls.prompt).delete()
+        PromptMessage.objects.filter(prompt=cls.prompt).delete()
         cls.prompt.delete()
         cls.llmclient.delete()
         cls.provider.delete()
@@ -111,10 +108,10 @@ class TestChatDbMixin(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQ
         self.assertEqual(mixin.prompt, self.prompt)
 
     def test_message_history(self):
-        """The message history comes from the newest prompt history record, and is cached."""
+        """The message history comes from the session's thread, and is cached."""
         messages = [user_message("hello")]
-        history = PromptHistory.objects.create(prompt=self.prompt, request={}, response={}, messages=messages)
-        self.addCleanup(history.delete)
+        store_thread(self.prompt, messages)
+        self.addCleanup(PromptMessage.objects.filter(prompt=self.prompt).delete)
         mixin = self.mixin(prompt=self.prompt)
         self.assertEqual(mixin.db_message_history, messages)
         self.assertIs(mixin.db_message_history, mixin.db_message_history)

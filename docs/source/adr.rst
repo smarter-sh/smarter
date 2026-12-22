@@ -54,3 +54,4 @@ See: `Michael Nygard’s ADRs <https://cognitect.com/blog/2011/11/15/documenting
    adr/041-packageable-core
    adr/042-resolvers
    adr/043-name-resolution
+   adr/044-reproducible-provider-requests

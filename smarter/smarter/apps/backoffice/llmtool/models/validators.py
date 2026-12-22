@@ -45,11 +45,8 @@ def validate_openai_parameters_dict(value):
     # validations
     _validate_required(value)
 
-    # validate each property
-    properties = value.get("properties", {})
-    if not isinstance(properties, dict):
-        raise PluginDataValueError("data parameters 'properties' must be a dictionary.")
-
+    # validate each property. _validate_required() checked that properties is a dict.
+    properties = value["properties"]
     valid_types = PluginDataSql.DataTypes.all()
     for key, property_schema in properties.items():
         _validate_property(key, property_schema, valid_types)
@@ -81,13 +78,14 @@ def _validate_required(value: SmarterDictType) -> None:
     Validate the ``properties`` and ``required`` keys of the parameters dict.
 
     :param value: The parameters dict.
-    :raises PluginDataValueError: If either key is missing, ``required`` is not a list of strings,
-        or a required parameter is not in ``properties``.
+    :raises PluginDataValueError: If either key is missing, ``properties`` is not a dict, ``required`` is not a
+        list of strings, or a required parameter is not in ``properties``.
     """
-    if not isinstance(value, dict):
-        raise PluginDataValueError("data parameters must be a dictionary.")
     if "properties" not in value.keys():
         raise PluginDataValueError("data parameters missing 'properties' key.")
+    # the required parameters are looked up in properties, below.
+    if not isinstance(value["properties"], dict):
+        raise PluginDataValueError("data parameters 'properties' must be a dictionary.")
     if "required" not in value.keys():
         raise PluginDataValueError("data parameters missing 'required' key.")
     if not isinstance(value["required"], list):

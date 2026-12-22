@@ -11684,6 +11684,18 @@
             "default": null,
             "description": "How far the person is through the LLMClient's Interview, if it has one and the chat started it."
           },
+          "smarter_provider_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptChatApiProviderRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider. In the web console's workbench only."
+          },
           "status": {
             "description": "The prompt's http status: 200, or the LLM provider's error status.",
             "title": "Status",
@@ -11838,7 +11850,7 @@
       },
       "PromptChatApiProviderRequest": {
         "additionalProperties": true,
-        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider.\n\nIt is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own\ncontent: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.\nIt can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole\nconversation, including the latest answer, so that a prompt engineer can add the next user\nmessage. Its model, temperature, token limit and tools are those of the session's latest\nprompt, or the LLMClient's, before its first prompt.\n\nThe provider request api, ``/api/v1/llm-clients/<hashed_id>/provider-request/``, returns it, to\nthe workbench only. Fields without a value are left out.",
+        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider.\n\nIt is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own\ncontent: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.\nIt can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole\nconversation, including the latest answer, so that a prompt engineer can add the next user\nmessage. Its model, temperature, token limit and tools are the latest prompt's.\n\nA prompt's result includes it, as ``smarter_provider_request``, in the web console's workbench only, whose\nSmarter Chat saves it as a JSON file. Fields without a value are left out.",
         "properties": {
           "max_completion_tokens": {
             "anyOf": [
@@ -11932,30 +11944,6 @@
           }
         },
         "title": "PromptChatApiProviderRequest",
-        "type": "object"
-      },
-      "PromptChatApiProviderRequestResponse": {
-        "additionalProperties": true,
-        "description": "The provider request api's response.",
-        "properties": {
-          "api": {
-            "description": "The api version, e.g. \"smarter.sh/v1\".",
-            "title": "Api",
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/PromptChatApiProviderRequest"
-          },
-          "metadata": {
-            "$ref": "#/components/schemas/PromptChatApiJournalMetadata",
-            "description": "The journal's command and thing."
-          }
-        },
-        "required": [
-          "api",
-          "data"
-        ],
-        "title": "PromptChatApiProviderRequestResponse",
         "type": "object"
       },
       "PromptChatApiRefusalPart": {
@@ -15040,12 +15028,11 @@
             "type": "string"
           },
           "items": {
-            "description": "Catalog.spec.items[list]: what can be ordered, 1 to 1000 items.",
+            "description": "Catalog.spec.items[list]: what can be ordered, 1 to 1000 items. Required, unless the Catalog has a source.",
             "items": {
               "$ref": "#/components/schemas/SAMCatalogSpecItem"
             },
             "maxItems": 1000,
-            "minItems": 1,
             "title": "Items",
             "type": "array"
           },
@@ -15074,11 +15061,20 @@
             "default": null,
             "description": "Who may see the resource: private or shared. A private resource is visible to its owner only, not even to the admins of the owner's account. A shared resource is also visible to the members of the owner's account, and of the accounts that it shares its resources with. Optional. The default is private, so applying a manifest without it makes the resource private. Only the Smarter account's own resources default to shared. Example: shared.",
             "title": "Sharing"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMCatalogSpecSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.spec.source[obj]: where Smarter loads the categories, modifier groups and items from, instead of the manifest. Optional."
           }
         },
-        "required": [
-          "items"
-        ],
         "title": "SAMCatalogSpec",
         "type": "object"
       },
@@ -15102,7 +15098,7 @@
           },
           "id": {
             "description": "Catalog.spec.categories.id[str]: the category's id, which items name.",
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+            "pattern": "^[a-z0-9][-_a-z0-9]{0,49}$",
             "title": "Id",
             "type": "string"
           },
@@ -15134,7 +15130,7 @@
           "category": {
             "anyOf": [
               {
-                "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+                "pattern": "^[a-z0-9][-_a-z0-9]{0,49}$",
                 "type": "string"
               },
               {
@@ -15161,7 +15157,7 @@
           },
           "id": {
             "description": "Catalog.spec.items.id[str]: the item's id, which an order's lines name.",
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+            "pattern": "^[a-z0-9][-_a-z0-9]{0,49}$",
             "title": "Id",
             "type": "string"
           },
@@ -15176,7 +15172,7 @@
           "modifierGroups": {
             "description": "Catalog.spec.items.modifierGroups[list]: the ids of the modifier groups that apply to it.",
             "items": {
-              "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+              "pattern": "^[a-z0-9][-_a-z0-9]{0,49}$",
               "type": "string"
             },
             "maxItems": 200,
@@ -15254,7 +15250,7 @@
           },
           "id": {
             "description": "Catalog.spec.modifierGroups.id[str]: the group's id, which items name.",
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+            "pattern": "^[a-z0-9][-_a-z0-9]{0,49}$",
             "title": "Id",
             "type": "string"
           },
@@ -15322,7 +15318,7 @@
           },
           "id": {
             "description": "Catalog.spec.modifierGroups.options.id[str]: the option's id, unique in its group.",
-            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$",
+            "pattern": "^[a-z0-9][-_a-z0-9]{0,49}$",
             "title": "Id",
             "type": "string"
           },
@@ -15355,6 +15351,90 @@
         "title": "SAMCatalogSpecModifierOption",
         "type": "object"
       },
+      "SAMCatalogSpecSource": {
+        "additionalProperties": false,
+        "description": "Where Smarter loads a Catalog's contents from, and how often: a url, a Plugin, or a tool of an MCPClient.\n\nExactly one of ``url``, ``plugin`` and ``mcpClient`` is set. A Plugin and an MCPClient are found by name, as an\nLLMClient finds them (:doc:`ADR-043 </adr/043-name-resolution>`), in the scopes of the Catalog's owner.",
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Catalog.spec.source.arguments[obj]: the arguments of the Plugin's or the tool's call. Not with url. Optional.",
+            "title": "Arguments",
+            "type": "object"
+          },
+          "mcpClient": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.spec.source.mcpClient[str]: the name of an MCPClient, one of whose tools returns the Catalog's contents. Requires tool. Optional.",
+            "title": "Mcpclient"
+          },
+          "plugin": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.spec.source.plugin[str]: the name of a Plugin, e.g. a SqlPlugin or an ApiPlugin, whose result is the Catalog's contents. Optional.",
+            "title": "Plugin"
+          },
+          "refreshMinutes": {
+            "default": 60,
+            "description": "Catalog.spec.source.refreshMinutes[int]: how often the Catalog is loaded again, 5 to 10080 minutes. Defaults to 60.",
+            "maximum": 10080,
+            "minimum": 5,
+            "title": "Refreshminutes",
+            "type": "integer"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.spec.source.tool[str]: the name of the MCPClient's tool. Only with mcpClient.",
+            "title": "Tool"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "pattern": "^https://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.spec.source.url[str]: an https url that returns the Catalog's contents, as JSON or YAML, in the manifest's own schema. Optional.",
+            "title": "Url"
+          }
+        },
+        "title": "SAMCatalogSpecSource",
+        "type": "object"
+      },
       "SAMCatalogStatus": {
         "description": "Smarter API Catalog Manifest - Status class.\n\nRead only. The Interviews that take their orders from the Catalog are reported in ``dependencies``.",
         "properties": {
@@ -15385,6 +15465,18 @@
             "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
             "title": "Dependencies"
           },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMCatalogStatusLoad"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.status.load: what the loads of the contents from the Catalog's source did, or empty for a Catalog without a source. Read only."
+          },
           "modified": {
             "description": "The date in which this resource was most recently changed. Read only.",
             "format": "date-time",
@@ -15410,6 +15502,61 @@
           "username"
         ],
         "title": "SAMCatalogStatus",
+        "type": "object"
+      },
+      "SAMCatalogStatusLoad": {
+        "additionalProperties": false,
+        "description": "What the loads of a Catalog's contents from its source did.\n\nRead only.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.status.load.error: why the last load failed, or empty if it succeeded. The Catalog keeps its last good contents. Read only.",
+            "title": "Error"
+          },
+          "items": {
+            "default": 0,
+            "description": "Catalog.status.load.items: how many items the last good load read. Read only.",
+            "title": "Items",
+            "type": "integer"
+          },
+          "loadedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.status.load.loadedAt: when the contents were last loaded, or empty if never. Read only.",
+            "title": "Loadedat"
+          },
+          "nextLoadAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Catalog.status.load.nextLoadAt: when the contents are next loaded. Read only.",
+            "title": "Nextloadat"
+          }
+        },
+        "title": "SAMCatalogStatusLoad",
         "type": "object"
       },
       "SAMConnectionCommonMetadata": {
@@ -30858,78 +31005,6 @@
           }
         },
         "summary": "Prompt an LLMClient",
-        "tags": [
-          "chat"
-        ]
-      }
-    },
-    "/llm-clients/{id}/provider-request/": {
-      "post": {
-        "description": "The chat session's conversation, as the request body that Smarter sends to the LLM provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt (or the LLMClient's, before its first prompt), and its system, user, assistant and tool messages, without Smarter's own messages, fields, api url or key. It can be sent with curl, or through an OpenAI-compatible Proxy. Only a user who may read the LLMClient receives it, never a deployed LLMClient's own host.",
-        "operationId": "llmclient_provider_request",
-        "parameters": [
-          {
-            "description": "The LLMClient's numeric id, e.g. 12, or its hashed id, e.g. rMTAwMDAxMgx.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The chat session's key. The platform looks for it in this parameter, then in the request body, a header and a cookie, in that order.",
-            "in": "query",
-            "name": "session_key",
-            "required": false,
-            "schema": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The JSON Web Token of the user who is chatting: a user of the application that embeds the chat. The application's backend, or its identity provider, issues it, and its sub claim is the user's id. See spec.config.authentication in the LLMClient's manifest, which may require it. A missing one is then a 401, and so is one that isn't valid.",
-            "in": "header",
-            "name": "X-Smarter-User-Token",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PromptChatApiConfigRequest"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromptChatApiProviderRequestResponse"
-                }
-              }
-            },
-            "description": "The request body."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromptChatApiErrorResponse"
-                }
-              }
-            },
-            "description": "An error, e.g. 404 for an LLMClient that does not exist, or that the user may not read."
-          }
-        },
-        "summary": "A chat session's request to the LLM provider",
         "tags": [
           "chat"
         ]

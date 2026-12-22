@@ -207,7 +207,7 @@ What the code does today:
   - **Add an entry to RedBeat's schedule**, which is in Redis: a task that recurs, past every restart.
 
 - **Messages are JSON**, Celery's default; no setting accepts pickle. Infrastructure tasks take ids, not
-  data. Operational messages carry users' content: ``create_prompt_history`` and
+  data. Operational messages carry users' content: ``save_prompt_message`` and
   ``create_prompt_tool_call_history`` carry prompts, responses and tool arguments,
   ``create_llmclient_request`` a request's body, and ``create_journal_entry`` an api response. They sit in
   Redis, whose volume is persistent, until a worker takes them.

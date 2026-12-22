@@ -34,7 +34,7 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 OTHER_TASK = "smarter.apps.llmclient.tasks.deploy_default_api.deploy_default_api"
 """A task of another worker's, which the tool worker must never run: an infrastructure task."""
 
-OPERATIONAL_TASK = "smarter.apps.prompt.tasks.create_prompt_history"
+OPERATIONAL_TASK = "smarter.apps.prompt.tasks.save_prompt_message"
 """A task of the operational queue's, which the infrastructure worker must never run."""
 
 OPERATIONAL_QUEUE = "default_celery_task_queue"

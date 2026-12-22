@@ -139,7 +139,10 @@ analyze: ## Generate code analysis report using cloc
 	@echo "==============================================================================="
 	@echo "Generating code analysis report using cloc ..."
 	@echo "==============================================================================="
-	cloc . --exclude-ext=svg,zip --fullpath --not-match-d=smarter/smarter/static/assets/ --vcs=git
+	# cloc counts the files that git lists: those it tracks (--cached), and the new ones that .gitignore doesn't
+	# exclude (--others --exclude-standard), so that files a change adds or moves count before they are committed.
+	cloc --exclude-ext=svg,zip --fullpath --not-match-d=smarter/smarter/static/assets/ \
+		--vcs="git ls-files --cached --others --exclude-standard"
 
 # docker exec smarter-api bash -c "coverage run manage.py test smarter.apps.backoffice.llmtool && coverage report -m && coverage html"
 # Celery Beat is stopped while the tests run: its scheduled tasks would change the rows of
@@ -655,10 +658,11 @@ sphinx-docs: ## Build Sphinx documentation
 	@echo "Building Sphinx documentation using local Python environment."
 	@echo "This may take a few minutes..."
 	@echo "==============================================================================="
-	cd docs && make SPHINXOPTS="-j auto -W -T -D language=en" html
+	# sphinx-build is installed in the virtual environment, which this activates first.
+	$(ACTIVATE_VENV) && cd docs && make SPHINXOPTS="-j auto -W -T -D language=en" html
 
 sphinx-linkcheck: ## Check documentation links
-	cd docs && make linkcheck
+	$(ACTIVATE_VENV) && cd docs && make linkcheck
 
 # the bucket and distribution come from the Terraform stack's outputs (make terraform-apply), as
 # in smarter-python, smarter-types and cache-results. CloudFront reads the bucket through its OAC,

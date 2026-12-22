@@ -94,8 +94,8 @@ class TestSmarterAppConfig(SmarterTestBase):
         self.assertTrue(app_config.is_enabled())  # type: ignore[attr-defined]
 
     def test_on_ready(self):
-        """Test that the prompt app registers its journal sources, in on_ready()."""
+        """Test that ready() calls the app's on_ready(), once its modules are imported."""
         app_config = apps.get_app_config("prompt")
-        with patch("smarter.apps.backoffice.prompt.journal.register") as register:
+        with patch.object(app_config, "on_ready") as on_ready:
             app_config.ready()
-        register.assert_called_once_with()
+        on_ready.assert_called_once_with()

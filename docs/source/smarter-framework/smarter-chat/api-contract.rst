@@ -181,12 +181,11 @@ Endpoints
        `Likes and Dislikes`_
      - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_feedback_view.PromptFeedbackView`
    * - Provider request, workbench only
-     - ``<apiUrl>provider-request/?session_key=<key>``, i.e.
-       ``https://<platform>/api/v1/llm-clients/<hashed_id>/provider-request/``. Sandbox mode's
-       **Download request** button POSTs to it, and saves its ``data``, a ``PromptChatApiProviderRequest``:
-       the session's conversation as the request body that Smarter sends to the LLM provider. Only a user who
-       may read the LLMClient receives it; any other request, and a deployed LLMClient's own host, gets a 404
-     - :py:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_provider_request_view.PromptProviderRequestView`
+     - The prompt's response: in the workbench, its ``data.smarter_provider_request`` is a
+       ``PromptChatApiProviderRequest``, the session's conversation as the request body that Smarter sends to
+       the LLM provider (:doc:`ADR-044 </adr/044-reproducible-provider-requests>`). Sandbox mode's
+       **Download request** button saves the latest one
+     - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.request_response.RequestResponseMixin.provider_request`
    * - Server logs, workbench only
      - The ``smarter-log-stream-url`` that Django passes the workbench
      - ``smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams.stream_user_logs``
@@ -474,18 +473,14 @@ Request body (:class:`~smarter.apps.backoffice.prompt.contract.models.PromptChat
   {
     "session_key": "e019a5c1cb2c1cb87992d2d03bccaf44c9d98406b46de5516a4fa03650038ac8",
     "messages": [
-      { "role": "system", "content": "You are a helpful assistant. DO NOT GUESS." },
-      { "role": "assistant", "content": "Welcome to Stackademy! How can I help you today?" },
       { "role": "user", "content": "Do you offer any courses on AI?" }
     ]
   }
 
-``messages`` is the whole thread, with only the roles that LLMs accept: ``system``, ``assistant``,
-``user`` and ``tool``. Messages that came from the backend keep all of their original fields, for
-example an assistant message's ``tool_calls``. Smarter's own ``smarter`` and ``smarter_error``
-messages are never sent.
+``messages`` holds the person's new message. Smarter Chat sends only that one: the session's thread
+is the backend's.
 
-The backend uses only the thread's latest ``user`` message. The rest of the conversation is the
+The backend uses only the latest ``user`` message of ``messages``. The rest of the conversation is the
 session's stored history, or, for a new session, the LLMClient's system role, welcome message and
 example prompts (:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.message_thread.MessageThread.get_message_thread`).
 A ``system`` message, or an earlier turn, that a client sends never reaches the LLM, so a client

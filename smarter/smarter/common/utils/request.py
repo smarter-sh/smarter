@@ -27,8 +27,6 @@ from typing import TYPE_CHECKING, Optional, Union
 from smarter.common.const import SMARTER_IS_INTERNAL_API_REQUEST
 from smarter.lib import logging
 
-from .uri import smarter_build_absolute_uri
-
 if TYPE_CHECKING:
     from django.core.handlers.asgi import ASGIRequest
     from django.http import HttpRequest
@@ -137,15 +135,6 @@ def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
             )
             return False
 
-        is_valid_request_object = isinstance(request, (HttpRequest, Request, ASGIRequest))
-        if not is_valid_request_object:
-            # suggests buggy code, hence the warning
-            logger.warning(
-                "Invalid request object of type %s - returning False",
-                type(request),
-            )
-            return False
-
         has_user = hasattr(request, "user")
         if not has_user:
             logger.debug(
@@ -153,7 +142,7 @@ def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
             )
             return False
 
-        has_is_authenticated = has_user and hasattr(request.user, "is_authenticated")
+        has_is_authenticated = hasattr(request.user, "is_authenticated")
         if not has_is_authenticated:
             # this should not happen in normal code, hence the warning
             logger.warning(
@@ -162,17 +151,9 @@ def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
             )
             return False
 
-        url = smarter_build_absolute_uri(request)
-        if is_valid_request_object and has_user and has_is_authenticated:
-            retval = request.user.is_authenticated
-            if retval:
-                return True
-        else:
-            logger.debug(
-                "Request is not authenticated - returning False URL: %s",
-                url,
-            )
-            return False
+        retval = request.user.is_authenticated
+        if retval:
+            return True
         return _unauthenticated_request_result(request, retval)
 
     # pylint: disable=W0718

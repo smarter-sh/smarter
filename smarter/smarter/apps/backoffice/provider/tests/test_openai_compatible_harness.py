@@ -45,9 +45,6 @@ from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
-# Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
-# unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
-PROMPT_TASK_PATCHES = ("smarter.apps.backoffice.prompt.receivers.create_prompt_history",)
 TOOLS = [{"type": "function", "function": {"name": "get_current_weather", "parameters": {}}}]
 UNKNOWN_MODEL = "test-reasoning-model"
 
@@ -388,10 +385,6 @@ class TestHandlerProviderErrors(TestAccountMixin, TestAccountQueuedTasksMixin, T
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        for target in PROMPT_TASK_PATCHES:
-            patcher = patch(target)
-            patcher.start()
-            cls.addClassCleanup(patcher.stop)
         cls.llmclient = LLMClient.objects.create(
             name=f"test_handler_errors_{cls.hash_suffix}",
             user_profile=cls.user_profile,

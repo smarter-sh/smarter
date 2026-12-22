@@ -40,14 +40,15 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoiceAnswer,
     ExperimentAssignment,
     Prompt,
-    PromptHistory,
 )
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
     SAMLLMClientSpecConfigExperiment,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.exceptions import SmarterValueError
+from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType, required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -139,7 +140,7 @@ class TestAssigningSessions(TestAccountMixin):
 
     def test_a_session_that_started_before_is_not_part_of_it(self):
         prompt = self.session()
-        PromptHistory.objects.create(prompt=prompt, request={}, response={}, messages=[])
+        store_thread(prompt, [user_message("Hello")])
         self.assertIsNone(assign(prompt, split()))
         self.assertIsNone(session_variant(prompt))
         self.assertFalse(ExperimentAssignment.objects.filter(prompt=prompt).exists())

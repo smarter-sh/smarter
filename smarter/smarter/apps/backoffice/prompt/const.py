@@ -25,7 +25,7 @@ The web console and Smarter Chat have the same name in their own constants, whic
 
 TASK_NAME_PREFIX = "smarter.apps.prompt.tasks"
 """
-The start of every prompt task's Celery name, e.g. ``smarter.apps.prompt.tasks.create_prompt_history``.
+The start of every prompt task's Celery name, e.g. ``smarter.apps.prompt.tasks.save_prompt_message``.
 
 The tasks were one module, ``tasks.py``, and are now a package. Each task names itself with this prefix and its
 function's name, whatever its module, because Celery Beat's schedule and any message already waiting in Redis use

@@ -40,6 +40,7 @@ from smarter.apps.frontoffice.catalog.cart import (
     CartLineChange,
     CartLineRemoval,
     CartLineRequest,
+    CatalogNotLoadedError,
     add_line,
     change_line,
     checkout_errors,
@@ -240,7 +241,11 @@ class CartToolkit:
             if isinstance(e, ValidationError):
                 errors = validation_errors(e)
             return self.result(INVALID, errors)
-        spec = spec_of(self.catalog)
+        try:
+            spec = spec_of(self.catalog)
+        except CatalogNotLoadedError as e:
+            # the Catalog's source hasn't been read yet: the LLM tells the person that the menu isn't ready.
+            return self.result(INVALID, [str(e)])
         if isinstance(request, CartItemSearch):
             found = find_items(spec, request)
             return found.model_dump(mode="json")

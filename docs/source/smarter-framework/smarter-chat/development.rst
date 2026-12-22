@@ -204,9 +204,8 @@ What happens when the user sends a message
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 1. ``sendMessage()`` adds the user's message to the thread, and shows the typing indicator.
-2. ``chatMessages2RequestMessages()`` turns the thread into api messages: only the roles the LLM
-   accepts (``system``, ``assistant``, ``user``, ``tool``), each with its original fields, such as
-   an assistant's ``tool_calls``. Smarter's own messages are never sent back.
+2. ``runPrompt()`` sends only the thread's last ``user`` message: the platform keeps the session's
+   thread, and uses only the latest user message of what a client sends.
 3. ``fetchPrompt()`` POSTs ``{session_key, messages}`` to ``config.llmclient.url_llmclient``. With
    ``streamProgress``, it asks for Server-Sent Events, and passes each ``progress`` event to
    ``onProgress``, which adds it to the ``progress`` state, displayed as a step in the thread.

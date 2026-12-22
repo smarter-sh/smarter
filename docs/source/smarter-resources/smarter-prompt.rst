@@ -15,15 +15,19 @@ serving :doc:`prompt responses <prompt/example-response>`, and orchestrating the
 Smarter resources associated with a session, including :doc:`Account <smarter-account>`,
 :doc:`LLMClient <smarter-llmclient>`, and :doc:`Plugin <smarter-llmtool>`.
 
-Each prompt of a session saves its request, its response and the conversation's messages as a
-:py:class:`~smarter.apps.backoffice.prompt.models.PromptHistory` row, and each tool or plugin that it used as a
+A session saves each message of its conversation once, when it is added: the person's messages, the LLM's
+answers and tool calls, the tools' results and Smarter's notes. smarter-api writes the message to Redis, where the
+session's next prompt reads it, and smarter-worker inserts it as a
+:py:class:`~smarter.apps.backoffice.prompt.models.PromptMessage` row, numbered by its place in the conversation (see
+:py:mod:`smarter.apps.backoffice.prompt.thread`). Each tool or plugin that a prompt used is saved as a
 :py:class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` or
 :py:class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage` row. Smarter keeps these rows for
 ``SMARTER_PROMPT_HISTORY_MAX_AGE`` days, 90 by default
 (:py:attr:`smarter_settings.prompt_history_max_age <smarter.common.conf.settings.llm.LLMSettings.prompt_history_max_age>`).
 Celery Beat runs :py:func:`~smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history` once a day, which
-deletes the older rows, then the sessions that are older than that and have none left. A session
-that is still in use keeps its recent prompts; one that has been idle for longer is deleted.
+deletes a conversation whole once its newest message is older than that, the other rows that are older than that,
+then the sessions that are older than that and have none left. A session that is still in use keeps its whole
+conversation; one that has been idle for longer is deleted.
 
 
 .. note::

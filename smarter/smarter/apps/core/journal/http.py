@@ -9,7 +9,6 @@ saved as a :class:`~smarter.apps.core.journal.models.SAMJournal` entry by a Cele
 """
 
 import time
-from collections.abc import Sequence
 from http import HTTPStatus
 from json import JSONEncoder
 from typing import Any, Optional, Union
@@ -21,7 +20,7 @@ from pydantic import JsonValue
 from smarter.apps.core.platform.api.token_authentication import authenticated_api_key
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.mixins import SmarterHelperMixin
-from smarter.common.utils import is_authenticated_request
+from smarter.common.utils import is_authenticated_request, mask_url_query
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.serializers import (
@@ -47,7 +46,6 @@ from .contract.models import (
 from .enum import SmarterJournalCliCommands, SmarterJournalThings
 from .middleware import request_started
 from .signals import journal_entry_failed
-from .sources import SAMJournalSource
 from .tasks.entries import SAMJournalEntryRecord
 from .tasks.queue import queue_journal_entry
 
@@ -197,9 +195,6 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
     :param command: The CLI command executed on the resource.
     :param json_dumps_params: Additional kwargs for ``json.dumps()``.
     :param status: The HTTP status code. Defaults to 200.
-    :param journal_sources: The parts of ``data`` that Smarter has already saved, e.g. a chat thread,
-        which the journal's worker reads from the database instead of receiving them through the
-        Celery broker. See :mod:`smarter.apps.core.journal.sources`.
     :param kwargs: Of these, only ``content_type``, ``status``, ``headers`` and ``reason`` are passed
         to :class:`django.http.JsonResponse`. The rest are ignored.
     """
@@ -216,7 +211,6 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         command: Optional[SmarterJournalCliCommands] = None,
         json_dumps_params: Optional[SmarterDictType] = None,
         status: int = HTTPStatus.OK.value,
-        journal_sources: Sequence[SAMJournalSource] = (),
         **kwargs,
     ):
         if not isinstance(data, (dict, list)):
@@ -227,7 +221,7 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
             data.update(envelope.dump())
 
         if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_JOURNAL):
-            key = self.journal(request, data, thing, command, status, journal_sources)
+            key = self.journal(request, data, thing, command, status)
             if key is not None and isinstance(data, dict):
                 # add the journal's key to the metadata, which keeps its command and thing.
                 envelope.metadata = SAMJournalApiMetadata(
@@ -256,7 +250,6 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         thing: Optional[Union[SmarterJournalThings, str]],
         command: Optional[SmarterJournalCliCommands],
         status: int,
-        journal_sources: Sequence[SAMJournalSource],
     ) -> Optional[str]:
         """
         Queue the response's journal entry, to be saved by a Celery worker.
@@ -272,7 +265,6 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         :param thing: The resource or entity being operated on.
         :param command: The command executed on the resource.
         :param status: The http status code.
-        :param journal_sources: The parts of ``data`` that the worker reads from the database.
         :returns: The entry's key, or None if it could not be queued.
         """
         user_id = journal_user_id(request)
@@ -299,7 +291,7 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
                 request=json.to_jsonable(request_data),
                 response=response_data,
             )
-            queue_journal_entry(record, journal_sources)
+            queue_journal_entry(record)
         except Exception as e:
             # logged by smarter.apps.core.journal.receivers.journal_entry_failed_receiver().
             journal_entry_failed.send(
@@ -331,7 +323,7 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         try:
             serialized: SmarterDictType = serializer_class(request).data
         except AttributeError:
-            url = self.smarter_build_absolute_uri(request) or "Unknown URL"
+            url = mask_url_query(self.smarter_build_absolute_uri(request)) or "Unknown URL"
             logger.error("%s could not serialize the request for %s", serializer_class.__name__, url)
             return {}
         return serialized
@@ -413,7 +405,8 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
             # SmarterException and its subclasses have a message.
             description = getattr(e, "message", None)
 
-        url = self.smarter_build_absolute_uri(request) or "Unknown URL"
+        # the error is journaled and sent to the client: a chat's session key in the url is masked.
+        url = mask_url_query(self.smarter_build_absolute_uri(request)) or "Unknown URL"
         if not status:
             status = HTTPStatus.INTERNAL_SERVER_ERROR.value
         args = "url=" + url

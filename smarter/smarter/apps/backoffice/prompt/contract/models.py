@@ -1187,6 +1187,33 @@ class PromptChatApiToolConfirmation(PromptChatApiModel):
     arguments: PromptChatApiJson = Field(default=None, description="The arguments that the LLM called it with.")
 
 
+class PromptChatApiProviderRequest(PromptChatApiModel):
+    """
+    The chat session's conversation, as the request body that Smarter sends to the LLM provider.
+
+    It is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own
+    content: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.
+    It can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole
+    conversation, including the latest answer, so that a prompt engineer can add the next user
+    message. Its model, temperature, token limit and tools are the latest prompt's.
+
+    A prompt's result includes it, as ``smarter_provider_request``, in the web console's workbench only, whose
+    Smarter Chat saves it as a JSON file. Fields without a value are left out.
+    """
+
+    model: Optional[str] = Field(default=None, description="The LLM's model, e.g. gpt-4o-mini.")
+    messages: list[PromptChatApiMessage] = Field(
+        default_factory=list, description="The conversation's system, user, assistant and tool messages."
+    )
+    temperature: Optional[float] = None
+    max_completion_tokens: Optional[int] = None
+    tools: Optional[list[dict[str, JsonValue]]] = Field(
+        default=None, description="The function definitions that the LLM may call, in the OpenAI format."
+    )
+    tool_choice: Optional[str] = Field(default=None, description="auto, when the request has tools.")
+    reasoning_effort: Optional[str] = Field(default=None, description="none, for a model that requires it with tools.")
+
+
 class PromptChatApiPromptResult(PromptChatApiModel):
     """The result of a prompt, version 2."""
 
@@ -1223,6 +1250,13 @@ class PromptChatApiPromptResult(PromptChatApiModel):
     smarter_experiment: Optional[PromptChatApiExperimentVariant] = Field(
         default=None,
         description="The variant of the LLMClient's split A/B test that answered, if the session is part of one.",
+    )
+    smarter_provider_request: Optional[PromptChatApiProviderRequest] = Field(
+        default=None,
+        description=(
+            "The conversation, after this prompt, as the request body that Smarter sends to the LLM provider. "
+            "In the web console's workbench only."
+        ),
     )
 
 
@@ -1349,45 +1383,6 @@ class PromptChatApiFeedbackResponse(PromptChatApiEnvelope):
 
 
 # ------------------------------------------------------------------------------
-# the provider request api
-# ------------------------------------------------------------------------------
-
-
-class PromptChatApiProviderRequest(PromptChatApiModel):
-    """
-    The chat session's conversation, as the request body that Smarter sends to the LLM provider.
-
-    It is a request to an OpenAI-compatible ``v1/chat/completions`` api, without any of Smarter's own
-    content: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key.
-    It can be sent with curl, or pasted into the Prompt Passthrough page. Its messages are the whole
-    conversation, including the latest answer, so that a prompt engineer can add the next user
-    message. Its model, temperature, token limit and tools are those of the session's latest
-    prompt, or the LLMClient's, before its first prompt.
-
-    The provider request api, ``/api/v1/llm-clients/<hashed_id>/provider-request/``, returns it, to
-    the workbench only. Fields without a value are left out.
-    """
-
-    model: Optional[str] = Field(default=None, description="The LLM's model, e.g. gpt-4o-mini.")
-    messages: list[PromptChatApiMessage] = Field(
-        default_factory=list, description="The conversation's system, user, assistant and tool messages."
-    )
-    temperature: Optional[float] = None
-    max_completion_tokens: Optional[int] = None
-    tools: Optional[list[dict[str, JsonValue]]] = Field(
-        default=None, description="The function definitions that the LLM may call, in the OpenAI format."
-    )
-    tool_choice: Optional[str] = Field(default=None, description="auto, when the request has tools.")
-    reasoning_effort: Optional[str] = Field(default=None, description="none, for a model that requires it with tools.")
-
-
-class PromptChatApiProviderRequestResponse(PromptChatApiEnvelope):
-    """The provider request api's response."""
-
-    data: PromptChatApiProviderRequest
-
-
-# ------------------------------------------------------------------------------
 # the prompt's Server-Sent Events
 # ------------------------------------------------------------------------------
 
@@ -1422,7 +1417,6 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PromptChatApiFailureV1,
     PromptChatApiProgressEvent,
     PromptChatApiProgressResult,
-    PromptChatApiProviderRequestResponse,
     PromptChatApiFeedbackRequest,
     PromptChatApiPickRequest,
     PromptChatApiForgetRequest,
@@ -1484,7 +1478,6 @@ __all__ = [
     "PromptChatApiProgressEventType",
     "PromptChatApiProgressResult",
     "PromptChatApiProviderRequest",
-    "PromptChatApiProviderRequestResponse",
     "PromptChatApiCompletionV1",
     "PromptChatApiFailureV1",
     "PromptChatApiProviderErrorV1",

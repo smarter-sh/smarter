@@ -30,10 +30,6 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.typing import SmarterDictType
 
 CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
-# Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
-# unpatched, they run in the live worker, which can write a row while the test deletes the prompt. The llmclient
-# app's, e.g. create_llmclient_request, are recorded by TestLLMClientQueuedTasksMixin.
-PROMPT_TASK_PATCHES = ("smarter.apps.backoffice.prompt.receivers.create_prompt_history",)
 
 
 def model_not_found(model: str) -> openai.NotFoundError:
@@ -124,10 +120,6 @@ class TestApiCliV1Chat(
         """Test that the LLM provider's error response is returned with its status and message."""
         self.llmclient.default_model = "gpt-nonexistent-9000"
         self.llmclient.save()
-        for target in PROMPT_TASK_PATCHES:
-            patcher = mock.patch(target)
-            patcher.start()
-            self.addCleanup(patcher.stop)
         path = reverse(self.namespace + ApiV1CliReverseViews.prompt, kwargs=self.kwargs)
         # a new session, rather than the class's, whose cached prompt may belong to a deleted llmclient.
         query_params = urlencode({"uid": secrets.token_hex(32)})

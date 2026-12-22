@@ -256,6 +256,7 @@ def prompt_result_v2(response: Any) -> tuple[SmarterDictType, Optional[SmarterDi
         smarter_content_choice=smarter.get("smarter_content_choice"),
         smarter_interview=smarter.get("smarter_interview"),
         smarter_experiment=smarter.get("smarter_experiment"),
+        smarter_provider_request=smarter.get("smarter_provider_request"),
     )
     return result.model_dump(mode="json"), error, status
 

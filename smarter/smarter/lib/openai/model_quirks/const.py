@@ -2,11 +2,11 @@
 The request keys that the quirks change, and the vendor's messages from which they are learned.
 
 The keys are the names of the chat completions request's parameters, as ``openai.chat.completions.create()`` takes
-them: :mod:`.rules` sets, changes or removes them, e.g. :data:`REASONING_EFFORT_KEY` and :data:`TEMPERATURE_KEY`.
+them: :mod:`~smarter.lib.openai.model_quirks.rules` sets, changes or removes them, e.g. :data:`REASONING_EFFORT_KEY` and :data:`TEMPERATURE_KEY`.
 :data:`TOOL_KEYS` are the three keys that go together with a request's tools, so that a request whose tools are
 removed loses its tool_choice and parallel_tool_calls too, which the vendor would otherwise reject.
 
-The messages and patterns are how :mod:`.errors` reads the vendor's error responses, which name the parameter that
+The messages and patterns are how :mod:`~smarter.lib.openai.model_quirks.errors` reads the vendor's error responses, which name the parameter that
 they reject in different ways: as the error's ``param``, or only in its text, e.g. "Unrecognized request argument
 supplied: reasoning_effort" (:data:`ARGUMENT_REJECTED_PATTERN`), or "Supported values are: 'low', 'medium', 'high'"
 (:data:`SUPPORTED_VALUES_MARKER` and :data:`QUOTED_VALUE_PATTERN`). Each message is OpenAI's own, quoted exactly,

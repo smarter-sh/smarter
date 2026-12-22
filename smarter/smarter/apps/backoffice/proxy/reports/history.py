@@ -28,7 +28,6 @@ from smarter.apps.core.journal.enum import (
     SmarterJournalThings,
 )
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.storage import JournalStorageError
 from smarter.lib.reports.entries import (
     ERROR_STATUS,
     cursor_of,
@@ -45,16 +44,13 @@ from smarter.lib.typing import SmarterDictType
 
 def document(entry: SAMJournal, name: str) -> SmarterDictType:
     """
-    A document of an entry, or an empty one if it can't be read, e.g. a blob that was pruned.
+    A document of an entry, or an empty one if it isn't an object.
 
     :param entry: The entry.
     :param name: ``request`` or ``response``.
     :returns: The document, if it is an object.
     """
-    try:
-        value = entry.request if name == "request" else entry.response
-    except JournalStorageError:
-        return {}
+    value = entry.request if name == "request" else entry.response
     if isinstance(value, dict):
         return value
     return {}

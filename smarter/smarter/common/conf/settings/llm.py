@@ -60,13 +60,14 @@ class LLMSettings(BaseModel):
     """
     Days to keep chat sessions and their prompt history before they are deleted.
 
-    Every prompt of a chat session (a :class:`~smarter.apps.backoffice.prompt.models.Prompt`) saves a
-    :class:`~smarter.apps.backoffice.prompt.models.PromptHistory` row with the request, the response and
-    the conversation's messages, plus a :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` or
+    A chat session (a :class:`~smarter.apps.backoffice.prompt.models.Prompt`) saves each message of its thread
+    as a :class:`~smarter.apps.backoffice.prompt.models.PromptMessage` row, plus a
+    :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` or
     :class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage` row for each tool or plugin it used.
     Celery Beat runs :func:`~smarter.apps.backoffice.prompt.tasks.history.purge_prompt_history` once a day, which
-    deletes these rows when they are older than this, then the sessions that are older than this
-    and have none left. A session that is still in use keeps its recent rows.
+    deletes a session's thread once its newest message is older than this, the other rows when they are older
+    than this, then the sessions that are older than this and have none left. A session that is still in use
+    keeps its thread and its recent rows.
 
     Set it with ``SMARTER_PROMPT_HISTORY_MAX_AGE``.
 

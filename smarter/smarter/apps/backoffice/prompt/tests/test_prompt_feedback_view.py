@@ -25,8 +25,8 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoiceAnswer,
     Feedback,
     Prompt,
-    PromptHistory,
 )
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.prompt.views.detailviews import (
     PromptConfigView,
     PromptFeedbackView,
@@ -98,7 +98,7 @@ class FeedbackViewTestBase(TestAccountMixin):
             user_agent="unit test",
             url="https://www.example.com",
         )
-        PromptHistory.objects.create(prompt=prompt, request={}, response={}, messages=self.thread)
+        store_thread(prompt, self.thread)
         return prompt
 
     def post(
@@ -273,9 +273,8 @@ class TestPromptFeedbackView(FeedbackViewTestBase):
             self.vote(LIKE)
         self.assertEqual(journaled.call_args.kwargs["command"], SmarterJournalCliCommands.PROMPT_CONFIG)
 
-    def test_has_message_without_a_prompt(self):
-        self.assertFalse(has_message(None, self.message_id))
-        self.assertFalse(has_message(PromptHistory(messages=None), self.message_id))
+    def test_has_message_in_an_empty_thread(self):
+        self.assertFalse(has_message([], self.message_id))
 
     def test_str(self):
         feedback = Feedback(prompt=self.prompt, message_id="m", vote=LIKE)

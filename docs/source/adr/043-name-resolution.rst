@@ -4,8 +4,7 @@ ADR-043: Name Resolution, or How a Name in a Manifest Becomes a Resource
 Status
 ------
 Accepted. ``smarter.apps.core.account.utils.hierarchy.resolve_by_name()`` implements the main rule, and every
-broker that names a shared resource calls it. The exceptions are listed under Decision, rule 6, and the code that
-still does its own lookup is listed under Remaining Work.
+broker that names a shared resource calls it. The exceptions are listed under Decision, rule 6.
 
 Context
 -------
@@ -110,6 +109,9 @@ Decision
    - **A web search api key may also come from the Smarter account**, through
      ``SecretQuerySet.with_use_permission_for()``, because Smarter itself fixes the endpoint that receives it, and
      never shows its value. This is the only use of a Secret beyond the owner's account.
+   - **A Proxy's custom domain is resolved in the owner's account only** too
+     (``smarter.apps.backoffice.proxy.custom_domains.resolve_custom_domain``): the owner's own, else the account's
+     newest that they may read, so that a Proxy is never served on another account's domain.
    - **An api key (``SmarterAuthToken``) is the user's own**, and nobody else's: Local only.
    - **An Extension is found by its slug** among those installed on the platform, then checked with
      ``Extension.is_available_to(account)``. Extensions are a platform-wide registry, like Python's built-ins,
@@ -146,14 +148,6 @@ self.user_profile)``. ``self.user_profile`` is the owner of the LLMClient being 
 
 A resolver that doesn't call ``resolve_by_name()`` should be one of the exceptions of rule 6. Its docstring says
 which, and why.
-
-Remaining Work
-~~~~~~~~~~~~~~
-- ``SAMProxyBroker.resolve_secret`` and ``smarter.apps.backoffice.proxy.custom_domains.resolve_custom_domain``
-  each repeat the account-only lookup of rule 6 (own, else the account's newest, private rows hidden) instead of
-  calling a shared helper. They hide private rows with ``restrict_readable()``, where ``resolve_secret`` lets only
-  an account's administrators name a Secret that they don't own, so the three don't yet agree on who may name
-  another member's Secret.
 
 Alternatives Considered
 -----------------------

@@ -229,15 +229,19 @@ exceptions map to status codes is described in :doc:`error-handling`.
 Journaling Never Breaks a Request
 ---------------------------------
 
-Writing the entry is part of building the response, but it cannot make the
-response fail. If the entry can't be saved, for example because a value can't
-be serialized or the database is unavailable, Smarter logs the error, with the
-user, resource kind, command, status and response, and returns the response to
-the client without a ``key``. It also sends the ``journal_entry_failed``
-signal, whose receiver writes that log. A response with the journal enabled but no
-``key`` in its metadata is the sign that an entry is missing. Monitor the
-application logs for ``could not create journal entry`` if your compliance
-requirements need every request to be recorded.
+smarter-api chooses the entry's key and returns it in ``metadata.key``. Then it
+sends the Celery task ``create_journal_entry`` to Redis with the request and the
+response, and smarter-worker inserts the ``SAMJournal`` row. When Redis is down,
+smarter-api inserts the entry itself, so a failure costs speed, never an entry.
+
+The journal can't make a response fail. If the entry can be neither queued nor
+saved, for example because a value can't be serialized, Smarter sends the
+``journal_entry_failed`` signal, whose receiver logs the error, with the user,
+resource kind, command and status, and returns the response without a ``key``.
+A response with the journal enabled but no ``key`` in its metadata is the sign
+that an entry is missing. Monitor the application logs for ``could not create
+journal entry`` if your compliance requirements need every request to be
+recorded.
 
 Reading the Journal
 -------------------
@@ -292,14 +296,14 @@ Storage and Retention
 ---------------------
 
 Journal entries are written to the ``SAMJournal`` table of the platform
-database. Each entry holds two JSON documents, and an entry for a prompt or a
-large manifest can be many kilobytes, so with the journal enabled this is
-usually the fastest-growing table in a Smarter installation. Plan for its
-growth before you enable it in production:
+database, one row per entry, which holds each entry's fields and the JSON of its
+request and response. With the journal enabled, it is usually the
+fastest-growing table in a Smarter installation. Plan for its growth before you enable it in
+production:
 
 - **Estimate the volume.** Multiply the number of API calls per day,
-  especially prompts, by the size of a typical entry, then by your retention
-  period.
+  especially prompts, by the size of a typical request and response. Then
+  multiply by your retention period.
 - **Set the retention.** An entry is kept for
   ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months, 12 by default. Celery
   Beat runs ``prune_journal_entries`` every day, which deletes the entries

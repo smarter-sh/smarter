@@ -101,6 +101,12 @@ class TestPluginMetaLookups(PluginAppTestBase):
             PluginMeta.get_cached_plugins_for_user_profile_id(invalidate=True, user_profile_id=self.user_profile.id)
         self.assertEqual(lookup.call_count, 3)
 
+    def test_get_cached_plugins_when_the_user_profile_lookup_fails(self):
+        """A user profile lookup that raises returns no plugins, rather than an UnboundLocalError."""
+        with patch.object(PluginMeta, "_user_profile_for_id", side_effect=RuntimeError("database is down")):
+            plugins = PluginMeta.get_cached_plugins_for_user_profile_id(user_profile_id=self.user_profile.id)
+        self.assertEqual(plugins, [])
+
     def test_get_cached_plugins_skips_duplicate_entries(self):
         plugin = MagicMock(id=1)
 

@@ -75,11 +75,6 @@ app.conf.beat_schedule = {
         "schedule": timedelta(days=1),
         "options": OPERATIONAL,
     },
-    "prune-journal-blobs": {
-        "task": "smarter.lib.journal.tasks.prune_journal_blobs",
-        "schedule": timedelta(days=7),
-        "options": OPERATIONAL,
-    },
     "purge-prompt-history": {
         "task": "smarter.apps.prompt.tasks.purge_prompt_history",
         "schedule": timedelta(days=1),
@@ -128,6 +123,12 @@ app.conf.beat_schedule = {
     "refresh-mcpclients": {
         "task": "smarter.apps.mcpclient.tasks.refresh_mcpclients",
         "schedule": timedelta(hours=1),
+        "options": OPERATIONAL,
+    },
+    # each Catalog with a source is loaded again every refreshMinutes, of which five is the shortest.
+    "load-due-catalogs": {
+        "task": "smarter.apps.catalog.tasks.load_due_catalogs",
+        "schedule": timedelta(minutes=5),
         "options": OPERATIONAL,
     },
     "check-extension-updates": {

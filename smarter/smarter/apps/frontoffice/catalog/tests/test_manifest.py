@@ -91,8 +91,45 @@ class TestCatalogSpec(SmarterTestBase):
             {"currency": "usd"},
         ]
         for fields in refused:
-            with self.subTest(fields=fields), self.assertRaises(ValidationError):
+            with self.subTest(fields=fields), self.assertRaises((SAMValidationError, ValidationError)):
                 spec_of(**fields)
+
+    def test_a_source(self):
+        """A spec may name a source instead of its contents, which then come from it: a url, a Plugin or a tool."""
+        cases: list[SmarterDictType] = [
+            {"url": "https://example.com/menu.json"},
+            {"plugin": "menu_query", "arguments": {"shop": 1}},
+            {"mcpClient": "pos", "tool": "get_menu", "refreshMinutes": 5},
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                spec = SAMCatalogSpec(source=source)  # type: ignore[arg-type]
+                self.assertIsNotNone(spec.source)
+                self.assertEqual(spec.items, [])
+        spec = SAMCatalogSpec(source={"url": "https://example.com/menu.json"})  # type: ignore[arg-type]
+        assert spec.source is not None
+        self.assertEqual(spec.source.refreshMinutes, 60)
+
+    def test_a_source_refused(self):
+        """Each mistake in a source is refused, with a message that says what to correct."""
+        url = "https://example.com/menu.json"
+        for source, error in (
+            ({}, "set exactly one of url, plugin and mcpClient"),
+            ({"url": url, "plugin": "menu_query"}, "set exactly one of url, plugin and mcpClient"),
+            ({"mcpClient": "pos"}, "names the tool to call"),
+            ({"plugin": "menu_query", "tool": "get_menu"}, "only an MCPClient source names a tool"),
+            ({"url": url, "arguments": {"shop": 1}}, "a url source takes no arguments"),
+            ({"url": "http://example.com/menu.json"}, "should match pattern"),
+            ({"url": url, "refreshMinutes": 1}, "greater than or equal to 5"),
+            ({"url": url, "headers": {}}, "Extra inputs are not permitted"),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex((SAMValidationError, ValidationError), error):
+                SAMCatalogSpec(source=source)  # type: ignore[arg-type]
+
+    def test_a_source_and_contents_refused(self):
+        """A spec with a source lists no contents of its own: they come from the source."""
+        with self.assertRaisesRegex(SAMValidationError, "never from its manifest"):
+            spec_of(source={"url": "https://example.com/menu.json"})
 
     def test_duplicate_ids(self):
         self.assertEqual(duplicate_ids(["a", "b", "a", "a", "c", "b"]), ["a", "b"])

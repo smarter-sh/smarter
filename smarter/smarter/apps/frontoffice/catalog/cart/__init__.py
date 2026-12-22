@@ -15,6 +15,7 @@ The package's modules:
 
 - :mod:`.models`: the cart, the requests that change it, and what a search finds.
 - :mod:`.lookups`: a Catalog's spec, and its items, groups and options by id.
+- :mod:`.availability`: whether an item or an option can be ordered now, which an inventory will answer later.
 - :mod:`.pricing`: checks one line against the Catalog, and prices it.
 - :mod:`.lines`: adds, changes and removes lines, and checks a cart before its checkout.
 - :mod:`.search`: finds a Catalog's items.
@@ -26,7 +27,7 @@ Interview's ``cart`` step keeps its cart in :attr:`~smarter.apps.frontoffice.int
 
 from .const import MAX_FOUND_ITEMS, MAX_LINES, MAX_NOTE_LENGTH
 from .lines import add_line, change_line, checkout_errors, recheck, remove_line
-from .lookups import spec_of
+from .lookups import CatalogNotLoadedError, spec_of
 from .models import (
     Cart,
     CartFoundItem,
@@ -58,6 +59,7 @@ __all__ = [
     "CartModifier",
     "CartOption",
     "CartPick",
+    "CatalogNotLoadedError",
     "add_line",
     "change_line",
     "checkout_errors",

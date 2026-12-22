@@ -13,6 +13,7 @@ from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.apps.frontoffice.catalog.cart.lookups import row_fields_of
 from smarter.apps.frontoffice.catalog.manifest.enum import SAMCatalogPricing
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.const import MANIFEST_KIND
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.metadata import (
@@ -25,12 +26,15 @@ from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
     SAMCatalogSpecItem,
     SAMCatalogSpecModifierGroup,
     SAMCatalogSpecModifierOption,
+    SAMCatalogSpecSource,
 )
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.status import (
     SAMCatalogStatus,
+    SAMCatalogStatusLoad,
 )
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.catalog.serializers import CatalogSerializer
+from smarter.apps.frontoffice.catalog.tasks.queue import queue_load_catalog
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
@@ -120,27 +124,27 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
         ``categories``, ``modifierGroups`` and ``items`` are stored with their manifest names, and only with the
         fields that the manifest sets, so that :meth:`django_orm_to_manifest_dict` returns the manifest as it was
-        written. Prices are stored as decimal strings, which keep them exact.
+        written (:func:`~smarter.apps.frontoffice.catalog.cart.lookups.row_fields_of`). Prices are stored as decimal
+        strings, which keep them exact.
+
+        A manifest with a source sets only the source: the contents are what its last load read, which applying the
+        manifest again leaves as they are. A manifest without one clears the source, and what its loads recorded.
 
         :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         spec = self.manifest.spec
-        categories = []
-        for category in spec.categories:
-            categories.append(category.model_dump(mode="json", exclude_unset=True))
-        modifier_groups = []
-        for group in spec.modifierGroups:
-            modifier_groups.append(group.model_dump(mode="json", exclude_unset=True))
-        items = []
-        for item in spec.items:
-            items.append(item.model_dump(mode="json", exclude_unset=True))
         retval = {**super().manifest_to_django_orm()}
-        retval["currency"] = spec.currency
-        retval["categories"] = categories
-        retval["modifier_groups"] = modifier_groups
-        retval["items"] = items
+        if spec.source is not None:
+            retval["source"] = spec.source.model_dump(mode="json", exclude_unset=True)
+            return retval
+        contents = row_fields_of(spec)
+        retval.update(contents)
+        retval["source"] = None
+        retval["loaded_at"] = None
+        retval["load_error"] = ""
+        retval["next_load_at"] = None
         return retval
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
@@ -159,19 +163,34 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
             tags=catalog.tags_list,
             annotations=catalog.annotations,
         )
-        spec = SAMCatalogSpec(
-            sharing=catalog.sharing,  # type: ignore[arg-type]
-            currency=catalog.currency,
-            categories=catalog.categories,  # type: ignore[arg-type]
-            modifierGroups=catalog.modifier_groups,  # type: ignore[arg-type]
-            items=catalog.items,  # type: ignore[arg-type]
-        )
+        if catalog.source is None:
+            spec = SAMCatalogSpec(
+                sharing=catalog.sharing,  # type: ignore[arg-type]
+                currency=catalog.currency,
+                categories=catalog.categories,  # type: ignore[arg-type]
+                modifierGroups=catalog.modifier_groups,  # type: ignore[arg-type]
+                items=catalog.items,  # type: ignore[arg-type]
+            )
+            loaded = None
+        else:
+            # the contents come from the source: the manifest names it, and the status says what its loads did.
+            spec = SAMCatalogSpec(
+                sharing=catalog.sharing,  # type: ignore[arg-type]
+                source=SAMCatalogSpecSource.model_validate(catalog.source),
+            )
+            loaded = SAMCatalogStatusLoad(
+                loadedAt=catalog.loaded_at,
+                error=catalog.load_error or None,
+                nextLoadAt=catalog.next_load_at,
+                items=len(catalog.item_list),
+            )
         status = SAMCatalogStatus(
             accountNumber=required(self.account.account_number, "account.account_number"),
             username=self.user_profile.user.username,
             recordLocator=catalog.record_locator,
             created=required(catalog.created_at, "catalog.created_at"),
             modified=required(catalog.updated_at, "catalog.updated_at"),
+            load=loaded,
         )
         model = SAMCatalog(apiVersion=self.api_version, kind=self.kind, metadata=meta, spec=spec, status=status)
         return model.model_dump()
@@ -348,8 +367,11 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
             if catalog is None:
                 catalog = Catalog(**data)
                 changed = True
+                source_changed = catalog.source is not None
             else:
+                previous_source = catalog.source
                 changed = bool(self.assign_changed_fields(catalog, data))
+                source_changed = catalog.source is not None and catalog.source != previous_source
             changed = changed or self.tags_changed(catalog, tags)
             try:
                 # an unchanged catalog is not saved again: see assign_changed_fields().
@@ -363,6 +385,9 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
         self._catalog = catalog
         if changed:
             self.cache_invalidations()
+        if source_changed:
+            # a new or changed source is loaded at once, once the Catalog is committed, rather than at its next load.
+            queue_load_catalog(catalog)
         return self.json_response_ok(command=command, data=self.command_result())
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:

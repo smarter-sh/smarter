@@ -25,9 +25,10 @@ class MessageNotes(ProviderState):
 
     def append_message(self, message: SmarterThreadMessage) -> None:
         """
-        Append a message to the thread, marked as added by the current prompt.
+        Append a message to the thread, marked as added by the current prompt, and save it.
 
-        The LLM's messages get an id, which a person's like or dislike of one names.
+        The LLM's messages get an id, which a person's like or dislike of one names. The message is saved at once,
+        with any earlier message that a step changed: see :meth:`save_thread_changes`.
 
         :param message: The message: an OpenAI message, e.g. a tool's result, or a note or error of Smarter's own.
         :type message: SmarterThreadMessage
@@ -37,6 +38,7 @@ class MessageNotes(ProviderState):
         if isinstance(self.messages, list):
             new_message = identified(message)
             self.messages.append(marked(new_message, True))
+            self.save_thread_changes(self.messages)
 
     def append_note(self, content: str, source: Optional[SmarterNoteSource] = None) -> None:
         """

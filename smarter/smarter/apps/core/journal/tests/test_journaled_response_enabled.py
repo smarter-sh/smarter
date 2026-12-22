@@ -188,7 +188,7 @@ class TestJournaledResponses(TestAccountMixin):
         failed.assert_called_once()
 
     def test_large_response_is_journaled(self):
-        """Test that a response whose documents are stored as blobs and chains reads back unchanged."""
+        """Test that a large response reads back unchanged."""
         messages = messages_json(user_message(f"message {i} " + "x" * 100) for i in range(20))
         data = {"data": {"messages": messages, "system": "s" * 2000}}
         response = SmarterJournaledJsonResponse(
@@ -200,7 +200,6 @@ class TestJournaledResponses(TestAccountMixin):
         )
         journal = self.journal(response)
         reread = SAMJournal.objects.get(key=journal.key)
-        self.assertIsNotNone(reread.response_document)
         stored = reread.response
         assert isinstance(stored, dict)
         self.assertEqual(stored["data"], data["data"])

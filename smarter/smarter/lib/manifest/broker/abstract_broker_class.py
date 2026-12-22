@@ -2006,7 +2006,7 @@ class AbstractBroker(ABC, SmarterRequestMixin, Generic[ModelT, MetaModelT]):
 
         if not user_profile:
             raise SAMBrokerError(
-                message=f"Secret {name} not found and no user_profile was provided provided. Cannot create secret.",
+                message=f"Secret {name} not found, and no user_profile was provided to create it.",
                 thing=self.thing,
                 command=SmarterJournalCliCommands.GET,
             )

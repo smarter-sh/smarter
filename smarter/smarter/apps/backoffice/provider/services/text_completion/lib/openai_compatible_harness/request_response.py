@@ -12,6 +12,7 @@ from openai.types.chat.chat_completion_message import ChatCompletionMessage
 
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiExperimentVariant,
+    PromptChatApiProviderRequest,
 )
 from smarter.apps.backoffice.prompt.signals import (
     chat_request,
@@ -57,6 +58,7 @@ from smarter.lib import json, logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message_of
+from smarter.lib.openai.model_quirks import apply_model_quirks
 from smarter.lib.typing import SmarterDictType
 
 base_logger = logging.getSmarterLogger(__name__)
@@ -627,8 +629,44 @@ class RequestResponseMixin(ToolkitsMixin):
             # which variant of the LLMClient's A/B test answered, so that the journal records which settings wrote
             # each answer.
             smarter_message[_InternalKeys.SMARTER_EXPERIMENT_KEY] = experiment_variant.model_dump(mode="json")
+        if self.prompting_user_profile is not None:
+            # the workbench's Smarter Chat saves the conversation, as a JSON file, as the request that Smarter
+            # sends to the LLM provider.
+            provider_request = self.provider_request()
+            smarter_message[_InternalKeys.SMARTER_PROVIDER_REQUEST_KEY] = provider_request.model_dump(
+                mode="json", exclude_none=True
+            )
         response[_InternalKeys.SMARTER_RESPONSE_KEY] = smarter_message
         return response
+
+    def provider_request(self) -> PromptChatApiProviderRequest:
+        """
+        Return the conversation as the request body that Smarter sends to the LLM provider.
+
+        Its messages are the whole conversation, including the latest answer, as
+        :func:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.messages.provider_messages`
+        sends them: without Smarter's own messages and fields. Its model, temperature, token limit, reasoning effort and
+        tools are the prompt's, and the model's quirks apply, as they do to every request that Smarter sends. See
+        :func:`~smarter.lib.openai.model_quirks.apply_model_quirks`.
+
+        :returns: The request body.
+        :rtype: PromptChatApiProviderRequest
+        """
+        thread = self.messages or []
+        body: SmarterDictType = {
+            _InternalKeys.MODEL_KEY: self.model,
+            _InternalKeys.MESSAGES_KEY: provider_messages(thread),
+            _InternalKeys.TEMPERATURE_KEY: self.temperature,
+            _InternalKeys.MAX_COMPLETION_TOKENS_KEY: self.max_completion_tokens,
+        }
+        if self.reasoning_effort:
+            body[_InternalKeys.REASONING_EFFORT_KEY] = self.reasoning_effort
+        if self.tools:
+            body[_InternalKeys.TOOLS_KEY] = self.tools
+            body[_InternalKeys.TOOL_CHOICE] = OPENAI_TOOL_CHOICE
+        apply_model_quirks(body, self.model)
+        provider_request = PromptChatApiProviderRequest.model_validate(body)
+        return provider_request
 
     def request_meta_data_factory(self):
         """

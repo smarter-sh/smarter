@@ -140,7 +140,7 @@ class PluginDataFileLibrary(PluginDataBase):
         default=list,
         blank=True,
         encoder=json.SmarterJSONEncoder,
-        help_text="Only files of these content types, e.g. image/*.",
+        help_text="Only files of these content types, e.g. image/* for every image.",
     )
     limit = models.PositiveSmallIntegerField(
         default=DEFAULT_LIMIT,

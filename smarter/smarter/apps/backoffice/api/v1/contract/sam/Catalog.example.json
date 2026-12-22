@@ -131,6 +131,7 @@
         "pricing": "add"
       }
     ],
-    "sharing": null
+    "sharing": null,
+    "source": null
   }
 }

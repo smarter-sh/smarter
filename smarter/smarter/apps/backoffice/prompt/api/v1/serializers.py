@@ -6,7 +6,6 @@ from rest_framework import serializers
 from smarter.apps.backoffice.llmtool.serializers import PluginMetaSerializer
 from smarter.apps.backoffice.prompt.models import (
     Prompt,
-    PromptHistory,
     PromptPluginUsage,
     PromptToolCall,
 )
@@ -26,16 +25,6 @@ class PromptSerializer(serializers.ModelSerializer):
     class Meta:
         model = Prompt
         exclude = ["visitor"]
-
-
-class ChatHistorySerializer(serializers.ModelSerializer):
-    """Serializer for the PromptHistory model."""
-
-    prompt = PromptSerializer(read_only=True)
-
-    class Meta:
-        model = PromptHistory
-        fields = "__all__"
 
 
 class PromptPluginUsageSerializer(serializers.ModelSerializer):

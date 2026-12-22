@@ -62,40 +62,10 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
         self.assertIn(mask_identifier(session_key), logged)
 
     def test_chat_response_success_without_a_prompt_logs_no_warning(self):
-        """The passthrough api never has a Prompt, so a response without one is expected: no warning, no history."""
+        """The passthrough api never has a Prompt, so a response without one is expected: no warning."""
         with patch.object(receivers, "logger") as mock_logger:
-            with patch.object(receivers, "create_prompt_history") as mock_task:
-                receivers.handle_chat_response_success(sender=SmarterTestBase, prompt=None, request=None, response=None)
+            receivers.handle_chat_response_success(sender=SmarterTestBase, prompt=None, request=None, response=None)
         mock_logger.warning.assert_not_called()
-        mock_task.delay.assert_not_called()
-
-    def test_chat_response_success_saves_the_history_now(self):
-        """A finished prompt's history is saved before its response returns, not by a Celery task.
-
-        The next prompt of the conversation reads it, and a queued task could run after that prompt arrived.
-        """
-        prompt = MagicMock(id=7)
-        messages = [user_message("What is 2 to the 10th power?")]
-        with patch.object(receivers, "create_prompt_history") as mock_task:
-            receivers.handle_chat_response_success(
-                sender=SmarterTestBase, prompt=prompt, request=None, response={"id": "x"}, messages=messages
-            )
-        mock_task.assert_called_once_with(7, None, {"id": "x"}, messages)
-        mock_task.delay.assert_not_called()
-
-    def test_save_prompt_history_queues_the_task_when_the_save_fails(self):
-        """A save that fails is queued as the Celery task, which retries it, and is logged without the chat."""
-        messages = [user_message(CHAT_CONTENT_MARKER)]
-        with (
-            patch.object(receivers, "logger") as mock_logger,
-            patch.object(receivers, "create_prompt_history", side_effect=RuntimeError(CHAT_CONTENT_MARKER)),
-            patch.object(receivers, "queue_create_prompt_history") as queue_history,
-        ):
-            receivers.save_prompt_history(7, None, None, messages)
-        # queued through the prompt's queue module, the one place that queues its tasks (ADR-030, rule 10).
-        queue_history.assert_called_once_with(7, None, None, messages)
-        mock_logger.error.assert_called_once()
-        self.assertNotIn(CHAT_CONTENT_MARKER, str(mock_logger.error.call_args))
 
     def test_chat_response_failure_logs_no_chat_content(self):
         """A failed prompt logs the model and the number of messages, never the messages or the response (issue #970)."""

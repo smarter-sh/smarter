@@ -5,7 +5,8 @@ Smarter API Proxy Manifest handler.
 The broker implements the ``smarter`` CLI commands for Proxies:
 
 - ``apply``: create or update the Proxy from its manifest. ``spec.provider`` and ``spec.apiKey``
-  are resolved to the Provider and Secret of those names that the user may read,
+  are resolved to the Provider of that name that the user may read and the Secret of that name that they may
+  manage,
   ``spec.customDomain`` to the CustomDomain of that name in the user's account, and
   ``spec.guardrails`` to the Guardrails of those names that the user may use.
 - ``describe``: the manifest, with the Proxy's URL (its custom domain's, once the domain is verified),
@@ -57,6 +58,7 @@ from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.secret.models import Secret
+from smarter.apps.core.secret.utils import resolve_secret
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -277,26 +279,23 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def resolve_secret(self, name: Optional[str]) -> Optional[Secret]:
         """
-        The Secret named by spec.apiKey, or ``None`` if it is not set: the user's own, else their account's.
+        The Secret named by spec.apiKey, or ``None`` if it is not set.
 
-        Unlike the Provider, the Secret must belong to the user's account, so that a Proxy cannot
-        send another account's API key, e.g. the platform's, to a base URL of its owner's choosing.
-        See :meth:`~smarter.apps.backoffice.proxy.models.Proxy.may_use_secret`.
+        A Proxy sends its Secret to a base URL of its owner's choosing, so the Secret is resolved as every such
+        credential is (:func:`smarter.apps.core.secret.utils.resolve_secret`, :doc:`ADR-043 </adr/043-name-resolution>`,
+        rule 6): the user's own, else one of their account's that they may manage. Unlike the Provider, it is never
+        found in another account, so that a Proxy cannot send another account's API key, e.g. the platform's. See
+        :meth:`~smarter.apps.backoffice.proxy.models.Proxy.may_use_secret`.
         """
         if not name:
             return None
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
-        secret = Secret.objects.filter(name=name, user_profile=self.user_profile).first()
-        if secret is None:
-            accounts_secrets = Secret.objects.filter(name=name, user_profile__account=self.user_profile.account)
-            # leave out other users' private Secrets.
-            accounts_secrets = Secret.restrict_readable(accounts_secrets, self.user_profile.user)
-            secret = accounts_secrets.order_by("-updated_at").first()
+        secret = resolve_secret(name, self.user_profile)
         if secret is None:
             raise SAMBrokerNotFoundError(
-                f"spec.apiKey: Secret {name} not found in the account of {self.user_profile}. A Proxy may only use "
-                "its own account's Secrets.",
+                f"spec.apiKey: Secret {name} not found in the account of {self.user_profile}, or not yours to use. A "
+                "Proxy may only use its owner's own Secrets, or, for an account administrator, the account's.",
                 thing=self.kind,
                 command=SmarterJournalCliCommands.APPLY,
             )

@@ -8,10 +8,12 @@ picks one of the two answers of a side-by-side A/B test's pair, both, or neither
 that ``spec.config.profile`` keeps: see :mod:`smarter.apps.backoffice.visitor.visitors`.
 """
 
+from collections.abc import Sequence
 from typing import Optional, Union
 
 from django.http import HttpRequest, HttpResponseNotAllowed
 from pydantic import ValidationError
+from smarter_types.messages import SmarterThreadMessage
 
 from smarter.apps.backoffice.prompt.content_choices import content_choice_from_model
 from smarter.apps.backoffice.prompt.contract.builders import (
@@ -30,7 +32,7 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiSmarterForgotten,
 )
 from smarter.apps.backoffice.prompt.experiments import save_pick, side_by_side_choice
-from smarter.apps.backoffice.prompt.models import Feedback, Prompt, PromptHistory
+from smarter.apps.backoffice.prompt.models import Feedback, Prompt
 from smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view import (
     PromptConfigView,
 )
@@ -60,17 +62,15 @@ from smarter.lib.typing import required
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 
 
-def has_message(history: Optional[PromptHistory], message_id: str) -> bool:
+def has_message(thread: Sequence[SmarterThreadMessage], message_id: str) -> bool:
     """
     Whether a chat session's thread has one of the LLM's messages.
 
-    :param history: The session's latest PromptHistory, which has its whole thread, or None before its first prompt.
+    :param thread: The session's thread, empty before its first prompt.
     :param message_id: The message's id.
     :returns: True if it has the message.
     """
-    if history is None or not history.messages:
-        return False
-    for message in history.messages:
+    for message in thread:
         if message_id_of(message) == message_id:
             return True
     return False
@@ -180,7 +180,7 @@ class PromptFeedbackView(PromptConfigView):
             feedback = body.smarter_feedback
             session = required(self.session, "session")
             chat_helper = required(session.chat_helper, "chat_helper")
-            if not has_message(chat_helper.latest_prompt_history, feedback.smarter_message_id):
+            if not has_message(chat_helper.prompt_history, feedback.smarter_message_id):
                 return self.error_response(request, PromptChatApiNotFoundError("Message not found."))
             save_feedback(required(session.prompt, "prompt"), feedback)
             result = PromptChatApiSmarterFeedback(smarter_feedback=feedback)

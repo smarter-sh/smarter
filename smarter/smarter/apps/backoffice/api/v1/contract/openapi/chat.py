@@ -34,7 +34,6 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiProgressResult,
     PromptChatApiPromptRequest,
     PromptChatApiPromptResponse,
-    PromptChatApiProviderRequestResponse,
 )
 from smarter.apps.frontoffice.llmclient.end_users import END_USER_TOKEN_HEADER
 
@@ -171,29 +170,6 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
             "default": json_response("An error.", "LLMClientPromptErrorResponse"),
         },
     )
-    provider_request = OpenApiOperation(
-        operationId=family.operation_id("provider_request"),
-        summary="A chat session's request to the LLM provider",
-        description="The chat session's conversation, as the request body that Smarter sends to the LLM "
-        "provider's v1/chat/completions api: the model, temperature, token limit and tools of its latest prompt "
-        f"(or the {family.resource}'s, before its first prompt), and its system, user, assistant and tool messages, "
-        "without Smarter's own messages, fields, api url or key. It can be sent with curl, or through an "
-        f"OpenAI-compatible Proxy. Only a user who may read the {family.resource} receives it, never a deployed "
-        f"{family.resource}'s own host.",
-        tags=[TAG_CHAT],
-        parameters=[LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, END_USER_TOKEN_PARAMETER],
-        requestBody=OpenApiRequestBody(
-            required=False,
-            content={"application/json": OpenApiMediaType(schema_=ref(PromptChatApiConfigRequest.__name__))},
-        ),
-        responses={
-            "200": json_response("The request body.", PromptChatApiProviderRequestResponse.__name__),
-            "default": json_response(
-                f"An error, e.g. 404 for {family.a} that does not exist, or that the user may not read.",
-                PromptChatApiErrorResponse.__name__,
-            ),
-        },
-    )
     feedback = OpenApiOperation(
         operationId=family.operation_id("feedback"),
         summary="Like or dislike one of the LLM's messages, or pick one of a side-by-side pair's answers",
@@ -236,7 +212,6 @@ def chat_paths() -> dict[str, OpenApiPathItem]:
         family.path("{id}/config/"): OpenApiPathItem(post=config),
         family.path("{id}/prompt/"): OpenApiPathItem(post=prompt),
         family.path("{id}/feedback/"): OpenApiPathItem(post=feedback),
-        family.path("{id}/provider-request/"): OpenApiPathItem(post=provider_request),
     }
 
 

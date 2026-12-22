@@ -8,6 +8,9 @@ from unittest.mock import patch
 from smarter.apps.frontoffice.catalog.manifest.brokers.catalog import SAMCatalogBroker
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.model import SAMCatalog
 from smarter.apps.frontoffice.catalog.models import Catalog
+from smarter.apps.frontoffice.catalog.tests.base_classes import (
+    TestCatalogQueuedTasksMixin,
+)
 from smarter.apps.frontoffice.interview.models import Interview
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 from smarter.lib import json, logging
@@ -25,7 +28,15 @@ logger = logging.getSmarterLogger(__name__)
 CATALOG_NAME = "test_catalog"
 
 
-class TestSmarterCatalogBroker(TestSAMBrokerBaseClass):
+SOURCE_SPEC = """spec:
+  source:
+    url: https://example.com/menu.json
+    refreshMinutes: 30
+"""
+"""The spec of the test manifest with a source instead of its contents."""
+
+
+class TestSmarterCatalogBroker(TestSAMBrokerBaseClass, TestCatalogQueuedTasksMixin):
     """Test the Smarter SAMCatalogBroker."""
 
     @classmethod
@@ -182,6 +193,58 @@ class TestSmarterCatalogBroker(TestSAMBrokerBaseClass):
         self.assertEqual(dependents, [("Interview", [interview])])
         with self.assertRaises(SAMBrokerDependenciesError):
             self.broker_for(self.manifest_text()).delete(self.request, **self.kwargs)
+
+    def source_manifest(self, refresh_minutes: int = 30) -> str:
+        """Return the test manifest, with a source instead of its contents."""
+        text = self.manifest_text()
+        head = text[: text.index("spec:")]
+        spec = SOURCE_SPEC.replace("refreshMinutes: 30", f"refreshMinutes: {refresh_minutes}")
+        return head + spec
+
+    def test_apply_a_source(self):
+        """Test that apply() stores a source, queues its first load, and doesn't load again for an unchanged one."""
+        self.broker_for(self.source_manifest()).apply(self.request, **self.kwargs)
+        catalog = self.catalog()
+        self.assertEqual(catalog.source, {"url": "https://example.com/menu.json", "refreshMinutes": 30})
+        self.assertEqual(catalog.items, [])
+        self.assertFalse(catalog.is_loaded)
+        self.catalog_tasks["load_catalog_task"].delay.assert_called_once_with(catalog.pk)
+        # a load fills in the contents, which applying the same manifest again leaves as they are.
+        Catalog.objects.filter(pk=catalog.pk).update(items=[{"id": "cola", "name": "Cola", "price": "2.00"}])
+        self.forget_catalog_tasks()
+        self.broker_for(self.source_manifest()).apply(self.request, **self.kwargs)
+        self.assertEqual(self.catalog().items, [{"id": "cola", "name": "Cola", "price": "2.00"}])
+        self.catalog_tasks["load_catalog_task"].delay.assert_not_called()
+        # a changed source is loaded again at once.
+        self.broker_for(self.source_manifest(refresh_minutes=15)).apply(self.request, **self.kwargs)
+        self.catalog_tasks["load_catalog_task"].delay.assert_called_once_with(catalog.pk)
+
+    def test_apply_contents_after_a_source(self):
+        """Test that a manifest that lists its contents again clears the source, and what its loads recorded."""
+        self.broker_for(self.source_manifest()).apply(self.request, **self.kwargs)
+        Catalog.objects.filter(pk=self.catalog().pk).update(load_error="unreachable")
+        self.forget_catalog_tasks()
+        self.broker_for(self.manifest_text()).apply(self.request, **self.kwargs)
+        catalog = self.catalog()
+        self.assertIsNone(catalog.source)
+        self.assertEqual(catalog.load_error, "")
+        self.assertEqual(len(catalog.items), 2)
+        self.catalog_tasks["load_catalog_task"].delay.assert_not_called()
+
+    def test_describe_a_source(self):
+        """Test that describe() returns the source, without contents, and what its loads did in the status."""
+        self.broker_for(self.source_manifest()).apply(self.request, **self.kwargs)
+        Catalog.objects.filter(pk=self.catalog().pk).update(load_error="The source url could not be read.")
+        response = self.broker_for(self.source_manifest()).describe(self.request, **self.kwargs)
+        data = json.loads(response.content)["data"]
+        described = SAMCatalog(**data)
+        assert described.spec.source is not None
+        self.assertEqual(described.spec.source.url, "https://example.com/menu.json")
+        self.assertEqual(described.spec.items, [])
+        load = data["status"]["load"]
+        self.assertEqual(load["error"], "The source url could not be read.")
+        self.assertEqual(load["items"], 0)
+        self.assertIsNone(load["loadedAt"])
 
     def test_not_implemented(self):
         """Test that deploy, undeploy and prompt are not implemented, and that logs are empty."""

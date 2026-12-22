@@ -19,6 +19,7 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoiceAnswer,
     Prompt,
 )
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view import (
     PromptConfigView,
 )
@@ -56,7 +57,7 @@ from smarter.lib.openai.messages import reply, user_message
 from smarter.lib.typing import SmarterDictType, required
 
 
-class InterviewPromptTestBase(TestAccountMixin):
+class InterviewPromptTestBase(TestAccountMixin, TestPromptQueuedTasksMixin):
     """A chat session of an LLMClient with an Interview, and the helpers that send its messages, as the harness does."""
 
     def setUp(self):

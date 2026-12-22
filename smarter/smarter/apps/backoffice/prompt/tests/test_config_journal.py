@@ -1,4 +1,4 @@
-"""Test the prompt app's journal sources: :mod:`smarter.apps.backoffice.prompt.journal`."""
+"""Test that an LLMClient configuration is journaled, with its chat thread, as the client received it."""
 
 import secrets
 from http import HTTPStatus
@@ -7,27 +7,14 @@ from unittest.mock import patch
 from django.test import Client
 
 from smarter.apps.backoffice.prompt.contract.const import CHAT_CONTRACT_V2_CAPABILITY
-from smarter.apps.backoffice.prompt.journal import (
-    CHAT_HISTORY_PATH,
-    CHAT_HISTORY_SOURCE,
-    PROMPT_HISTORY_ID,
-    PROMPT_ID,
-    resolve_chat_history,
-)
-from smarter.apps.backoffice.prompt.models import Prompt, PromptHistory
+from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     marked,
     note_message,
 )
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.sources import (
-    UNRESOLVED_KEY,
-    JournalSourceGoneError,
-    JournalSourceLookup,
-    get_at_path,
-    value_digest,
-)
 from smarter.apps.core.journal.tasks.entries import create_journal_entry
 from smarter.apps.core.journal.tasks.queue import queue_journal_entry
 from smarter.apps.frontoffice.llmclient.api.v1.urls import LLMClientApiV1ReverseViews
@@ -38,7 +25,7 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 
 MESSAGES = [
-    marked(system_message("journal thread marker. " * 100), False),
+    marked(system_message("You are a test."), False),
     marked(user_message("hello"), False),
     marked(assistant_message("hi there"), True),
     marked(note_message("a failure", role=OpenAIMessageKeys.SMARTER_ERROR_KEY), True),
@@ -46,8 +33,8 @@ MESSAGES = [
 """A saved conversation, with Smarter's own messages and fields."""
 
 
-class TestPromptJournal(TestAccountMixin):
-    """Test that a configuration's chat thread is journaled from its PromptHistory row, not through the broker."""
+class TestPromptConfigJournal(TestAccountMixin):
+    """Test that a configuration is journaled as the client received it."""
 
     def setUp(self):
         super().setUp()
@@ -68,7 +55,7 @@ class TestPromptJournal(TestAccountMixin):
             user_agent="unit test",
             url="https://www.example.com",
         )
-        self.row = PromptHistory.objects.create(prompt=self.prompt, request={}, response={}, messages=MESSAGES)
+        store_thread(self.prompt, MESSAGES)
         self.client = Client()
         self.client.force_login(self.admin_user)
         switch = patch("smarter.lib.django.waffle.switch_is_active", return_value=True)
@@ -91,8 +78,8 @@ class TestPromptJournal(TestAccountMixin):
         self.assertEqual(len(queued), 1)
         return response, queued[0]
 
-    def test_config_is_journaled_from_the_row(self):
-        """Test that the thread isn't queued, and that the task journals exactly what the client received."""
+    def test_config_is_journaled(self):
+        """Test that the journal records exactly what the client received."""
         for contract, headers in (
             (2, {"HTTP_X_SMARTER_CAPABILITIES": CHAT_CONTRACT_V2_CAPABILITY}),
             (1, {"HTTP_X_SMARTER_CLIENT": "@smarter.sh/ui-chat"}),
@@ -100,38 +87,11 @@ class TestPromptJournal(TestAccountMixin):
             with self.subTest(contract=contract):
                 response, payload = self.config(**headers)
                 sent = json.loads(response.content)
-                sent_thread = get_at_path(sent, CHAT_HISTORY_PATH)
-                self.assertTrue(sent_thread)
-                # the queued entry names the thread, and doesn't carry it.
-                self.assertIsNone(get_at_path(payload["response"], CHAT_HISTORY_PATH))
-                self.assertNotIn("journal thread marker.", json.dumps(payload))
-                self.assertEqual(len(payload["sources"]), 1)
-                reference = payload["sources"][0]
-                self.assertEqual(reference["name"], CHAT_HISTORY_SOURCE)
-                self.assertEqual(reference["lookup"][PROMPT_HISTORY_ID], self.row.pk)
-                # the worker reads it back, and journals what the client received.
                 create_journal_entry(payload)
                 entry = SAMJournal.objects.get(key=payload["key"])
                 self.addCleanup(entry.delete)
-                self.assertEqual(get_at_path(entry.response, CHAT_HISTORY_PATH), sent_thread)
-
-    def test_resolve_chat_history(self):
-        """Test that the resolver reads the row, and reports a deleted row as gone, never as not ready."""
-        lookup: JournalSourceLookup = {PROMPT_HISTORY_ID: self.row.pk, PROMPT_ID: self.prompt.pk}
-        self.assertTrue(resolve_chat_history(lookup))
-        with self.assertRaises(JournalSourceGoneError):
-            resolve_chat_history({PROMPT_HISTORY_ID: self.row.pk + 1000000, PROMPT_ID: self.prompt.pk})
-
-    def test_deleted_row_is_journaled_as_its_reference(self):
-        """Test that an entry whose row was deleted before the worker ran is saved at once, with the reference."""
-        response, payload = self.config(HTTP_X_SMARTER_CAPABILITIES=CHAT_CONTRACT_V2_CAPABILITY)
-        PromptHistory.objects.filter(pk=self.row.pk).delete()
-        create_journal_entry(payload)
-        entry = SAMJournal.objects.get(key=payload["key"])
-        self.addCleanup(entry.delete)
-        marker = get_at_path(entry.response, CHAT_HISTORY_PATH)
-        assert isinstance(marker, dict)
-        reference = marker[UNRESOLVED_KEY]
-        assert isinstance(reference, dict)
-        sent_thread = get_at_path(json.loads(response.content), CHAT_HISTORY_PATH)
-        self.assertEqual(reference["digest"], value_digest(sent_thread))
+                # the client's copy also carries the entry's own key, which the journal adds to the response
+                # after recording it.
+                sent_metadata = sent["metadata"]
+                self.assertEqual(sent_metadata.pop("key"), payload["key"])
+                self.assertEqual(entry.response, sent)

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 from typing import Optional
-from unittest.mock import PropertyMock, patch
+from unittest.mock import patch
 
 from pydantic import JsonValue
 
@@ -27,7 +27,6 @@ from smarter.apps.core.account.tests.account_reports_fixtures import (
 )
 from smarter.apps.core.journal.context import new_journal_key
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.storage import JournalStorageError
 from smarter.apps.core.journal.tasks.entries import (
     SAMJournalEntryRecord,
     write_journal_entry,
@@ -303,10 +302,3 @@ class TestErrors(AccountReportsTestBase):
         self.assertFalse(report.journal_enabled)
         self.assert_counts(report.totals, 0, 0, 0, 0, 0)
         self.assertEqual((report.commands, report.users), ([], []))
-
-    def test_a_response_that_cant_be_read(self):
-        """A request whose response was pruned is listed without its error."""
-        with patch.object(SAMJournal, "response", new_callable=PropertyMock, side_effect=JournalStorageError("gone")):
-            requests = self.page().requests
-        self.assertEqual(len(requests), 6)
-        self.assertEqual({(request.error_class, request.message) for request in requests}, {("", "")})

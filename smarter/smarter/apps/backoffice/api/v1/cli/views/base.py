@@ -738,7 +738,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
             request has no Authorization header.
         """
         logger.warning(
-            "authenticated failed for url: %s, user: %s, self.user: %s is_authenticated: %s",
+            "authentication failed for url: %s, user: %s, self.user: %s is_authenticated: %s",
             request,
             request.user.username if request.user else "Anonymous",  # type: ignore[assignment]
             self.user_profile,

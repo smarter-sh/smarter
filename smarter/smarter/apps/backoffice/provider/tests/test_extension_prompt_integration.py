@@ -21,6 +21,7 @@ from pydantic import SecretStr
 from smarter.apps.backoffice.llmtool.extension.tests.mixins import ExtensionTestMixin
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -64,8 +65,6 @@ class SettingsWithMaxToolRounds:
 
 
 CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
-# Celery tasks that write rows that refer to the prompt, or charge for it. See the guardrail prompt tests.
-PROMPT_TASK_PATCHES = ("smarter.apps.backoffice.prompt.receivers.create_prompt_history",)
 
 
 def completion(content: str = "", tool_calls=None) -> ChatCompletion:
@@ -95,10 +94,6 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        for target in PROMPT_TASK_PATCHES:
-            patcher = mock.patch(target)
-            patcher.start()
-            cls.addClassCleanup(patcher.stop)
         cls.llmclient = LLMClient.objects.create(
             name="test_extension_prompt_llmclient", user_profile=cls.user_profile, deployed=False, app_name="Smarter"
         )
@@ -110,6 +105,11 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
             user_agent="unit test",
             url="https://www.test.com",
         )
+
+    def setUp(self):
+        super().setUp()
+        # the class's tests share one session: each starts with an empty thread.
+        store_thread(self.prompt, [])
 
     @classmethod
     def tearDownClass(cls):

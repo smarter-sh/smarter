@@ -60,7 +60,12 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     message_id_of,
 )
-from smarter.apps.frontoffice.catalog.cart import Cart, checkout_errors, spec_of
+from smarter.apps.frontoffice.catalog.cart import (
+    Cart,
+    CatalogNotLoadedError,
+    checkout_errors,
+    spec_of,
+)
 from smarter.apps.frontoffice.interview.engine import (
     Outcome,
     choice_outcome,
@@ -450,7 +455,12 @@ class InterviewsMixin(InterviewModesMixin):
         cart = cart_of(run)
         if cart is None:
             cart = Cart(currency=catalog.currency)
-        errors = checkout_errors(cart, spec_of(catalog))
+        try:
+            spec = spec_of(catalog)
+        except CatalogNotLoadedError as e:
+            # the Catalog's source hasn't been read yet, so there is nothing to price the cart against.
+            return str(e)
+        errors = checkout_errors(cart, spec)
         run.cart = cart.model_dump(mode="json")
         run.save(update_fields=["cart", "updated_at"])
         text = " ".join(errors)

@@ -26,15 +26,6 @@ PromptConfigView Class Reference
     :show-inheritance:
     :no-index:
 
-PromptProviderRequestView Class Reference
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. automodule:: smarter.apps.backoffice.prompt.views.detailviews.prompt_provider_request_view
-    :members:
-    :undoc-members:
-    :show-inheritance:
-    :no-index:
-
 PromptFeedbackView Class Reference
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

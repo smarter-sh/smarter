@@ -116,6 +116,18 @@ class TestMetaDataWithOwnership(TestAccountMixin):
             Secret.get_cached_object(name=self.name, account=self.account, taggit=False, invalidate=True), self.mine
         )
 
+    def test_fetch_logs_the_model_class_name(self):
+        """The uncached lookups log the model's class name, not its metaclass's."""
+        with patch("smarter.apps.core.account.models.metadata_with_ownership.logger") as logger:
+            Secret._fetch_by_name_and_user_profile(
+                name=self.name, user_profile_id=self.non_admin_user_profile.pk, taggit=False, class_name="Secret"
+            )
+            Secret._fetch_by_name_and_account(
+                name=self.name, account_id=self.account.pk, taggit=False, class_name="Secret"
+            )
+        logged_class_names = [debug_call.args[1] for debug_call in logger.debug.call_args_list]
+        self.assertEqual(logged_class_names, [Secret.__name__, Secret.__name__])
+
     def test_get_cached_objects(self):
         secrets = Secret.get_cached_objects(user_profile=self.non_admin_user_profile, invalidate=True)
         self.assertIn(self.mine, secrets)

@@ -5,7 +5,8 @@ A :class:`~smarter.apps.frontoffice.catalog.models.Catalog` row keeps its manife
 strings. :func:`spec_of` turns the row back into the manifest's model,
 :class:`~smarter.apps.frontoffice.catalog.manifest.models.catalog.spec.SAMCatalogSpec`, which validates it again and makes
 every price a :class:`~decimal.Decimal`. The rest of the package works only with that model, never with the row's
-JSON, so that a price is never read as a string or a float by mistake.
+JSON, so that a price is never read as a string or a float by mistake. :func:`row_fields_of` is its inverse: the
+row's fields of a spec, as the broker stores a manifest's and a source's load stores what it read.
 
 An order line names everything by id: the item (``margherita``), each modifier group (``size``) and each option
 (``large``). :func:`items_by_id` and :func:`groups_by_id` index the spec's lists by id, so that checking a line is a
@@ -23,6 +24,48 @@ from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
     SAMCatalogSpecModifierOption,
 )
 from smarter.apps.frontoffice.catalog.models import Catalog
+from smarter.common.exceptions import SmarterException
+from smarter.lib.typing import SmarterDictType
+
+from .availability import option_is_available
+
+
+class CatalogNotLoadedError(SmarterException):
+    """A Catalog whose contents come from a source has never been loaded from it, so it has no menu yet."""
+
+    @property
+    def get_formatted_err_message(self):
+        """The error message prefix of these errors."""
+        return "Smarter Catalog Not Loaded"
+
+
+def row_fields_of(spec: SAMCatalogSpec) -> SmarterDictType:
+    """
+    Return the Catalog row's fields of a spec's contents: its currency, categories, modifier groups and items.
+
+    The lists keep their manifest names, e.g. ``modifierGroups`` and ``maxQuantity``, and only the fields that the
+    spec sets, so that the manifest is described as it was written, and prices are decimal strings, which keep them
+    exact.
+
+    :param spec: The spec.
+    :returns: The fields, by the row's names: ``currency``, ``categories``, ``modifier_groups`` and ``items``.
+    """
+    categories = []
+    for category in spec.categories:
+        categories.append(category.model_dump(mode="json", exclude_unset=True))
+    modifier_groups = []
+    for group in spec.modifierGroups:
+        modifier_groups.append(group.model_dump(mode="json", exclude_unset=True))
+    items = []
+    for item in spec.items:
+        items.append(item.model_dump(mode="json", exclude_unset=True))
+    retval: SmarterDictType = {
+        "currency": spec.currency,
+        "categories": categories,
+        "modifier_groups": modifier_groups,
+        "items": items,
+    }
+    return retval
 
 
 def spec_of(catalog: Catalog) -> SAMCatalogSpec:
@@ -31,7 +74,10 @@ def spec_of(catalog: Catalog) -> SAMCatalogSpec:
 
     :param catalog: The Catalog.
     :returns: The spec, whose prices are decimals.
+    :raises CatalogNotLoadedError: If the Catalog's contents come from a source, which hasn't been loaded yet.
     """
+    if not catalog.is_loaded:
+        raise CatalogNotLoadedError(f"The menu of Catalog {catalog.name} hasn't been loaded from its source yet.")
     spec = SAMCatalogSpec(
         currency=catalog.currency,
         categories=catalog.categories,  # type: ignore[arg-type]
@@ -90,15 +136,17 @@ def option_list(group: SAMCatalogSpecModifierGroup) -> str:
     """
     ids = []
     for option in group.options:
-        if option.available:
+        if option_is_available(option):
             ids.append(option.id)
     return ", ".join(ids)
 
 
 __all__ = [
+    "CatalogNotLoadedError",
     "groups_by_id",
     "items_by_id",
     "option_list",
     "option_named",
+    "row_fields_of",
     "spec_of",
 ]

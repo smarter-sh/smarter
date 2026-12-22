@@ -1,7 +1,7 @@
 """
-The record of a finished run, which :attr:`InterviewSession.result.
+The record of a finished run, which the Interview's ``submit.tool`` receives.
 
-<smarter.apps.frontoffice.interview.models.InterviewSession.result>` saves and the Interview's ``submit.tool`` receives.
+:attr:`InterviewSession.result <smarter.apps.frontoffice.interview.models.InterviewSession.result>` saves it.
 
 :class:`InterviewRecord` is what a program sees of a run: the Interview's name and version, the person who took it,
 each step's answer (:class:`InterviewRecordAnswer`), and what the mode adds. An order has its lines and total

@@ -231,7 +231,7 @@ class TestApiCliV1ApiConnection(ApiV1CliTestBase):
         :returns: True if the items are valid.
         :raises ValueError: If the items or titles are missing, or an item does not match the titles.
         """
-        if "items" not in data or "titles" not in data:
+        if "items" not in data:
             raise ValueError("items not found in data")
 
         if "titles" not in data:

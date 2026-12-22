@@ -48,6 +48,7 @@ class TestValidateOpenaiParametersDict(SmarterTestBase):
             "required not a string": {"properties": {}, "required": [1]},
             "required not a property": {"properties": {}, "required": ["name"]},
             "properties not a dict": {"properties": [], "required": []},
+            "properties not a dict, with a required parameter": {"properties": ["name"], "required": ["name"]},
             "property not a dict": {"properties": {"name": "string"}, "required": []},
             "invalid key": parameters(name={"type": "string", "description": "d", "format": "x"}),
             "no type": parameters(name={"description": "d"}),

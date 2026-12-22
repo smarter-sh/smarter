@@ -13,14 +13,13 @@ from smarter.apps.backoffice.llmtool.signals import plugin_deleting
 from smarter.common.conf import smarter_settings
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.utils import mask_url_query, request_to_json
-from smarter.common.utils.request_to_json import RequestData
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.request import SmarterRequestType
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
-from .models import Prompt, PromptHistory, PromptPluginUsage, PromptToolCall
+from .models import Prompt, PromptPluginUsage, PromptToolCall
 from .signals import (
     chat_plugin_called,
     chat_request,
@@ -38,8 +37,6 @@ from .signals import (
     prompt_session_invoked,
     prompt_started,
 )
-from .tasks.history import create_prompt_history
-from .tasks.queue import queue_create_prompt_history
 from .views.detailviews import PromptConfigView, SmarterPromptSession
 
 
@@ -306,39 +303,6 @@ def handle_chat_completion_tool_called(
     logger.info("prompt %s called %s %s", prompt_id(prompt), function_name, function_args)
 
 
-def save_prompt_history(
-    prompt_id: int,
-    request_data: Optional[Union[RequestData, ASGIRequest, SmarterDictType, list]],
-    response_data: Optional[Union[SmarterDictType, list]],
-    messages: Optional[list],
-) -> None:
-    """
-    Save a finished prompt's PromptHistory now, in the prompt's own thread, before its response is returned.
-
-    The next prompt of the conversation rebuilds the conversation from the newest PromptHistory
-    (``db_message_history``), so the history must be saved before the client can send it. It was saved by
-    a Celery task, and a follow-up that arrived before the worker ran it found no history, started a new
-    conversation with only its own message, and was answered without the earlier turns: a chat's "divide
-    that by 4" no longer knew what "that" was. If the save fails, the Celery task is queued instead, so that
-    the history is still saved, with the task's retries.
-
-    :param prompt_id: The id of the Prompt.
-    :param request_data: The request sent to the LLM, as :func:`~smarter.common.utils.request_to_json` returns it.
-    :param response_data: The LLM's response, as JSON.
-    :param messages: The conversation's messages.
-    """
-    try:
-        create_prompt_history(prompt_id, request_data, response_data, messages)
-    # pylint: disable=broad-exception-caught
-    except Exception as e:
-        logger.error(
-            "could not save the history of prompt %s now, and queued it: %s",
-            prompt_id,
-            type(e).__name__,
-        )
-        queue_create_prompt_history(prompt_id, request_data, response_data, messages)
-
-
 # pylint: disable=W0612
 @receiver(prompt_finished, dispatch_uid="prompt_finished")
 def handle_chat_response_success(
@@ -350,10 +314,12 @@ def handle_chat_response_success(
     **kwargs,
 ):
     """
-    Log a successful prompt, and save its PromptHistory, with :func:`save_prompt_history`.
+    Log a finished prompt.
+
+    Its messages were saved as they were added: see :mod:`smarter.apps.backoffice.prompt.thread`.
 
     :param sender: The object that sent the signal.
-    :param prompt: The prompt. Without one, no history is saved.
+    :param prompt: The prompt.
     :param request: The request sent to the LLM.
     :param response: The LLM's response.
     :param messages: The conversation's messages.
@@ -368,13 +334,6 @@ def handle_chat_response_success(
         response_data = response
 
     logger.info("prompt %s finished", prompt_id(prompt))
-    if prompt:
-        save_prompt_history(prompt.id, request_data, response_data, messages)
-    else:
-        # DEBUG, not WARNING: a provider call that runs without a Prompt is expected.
-        logger.debug(
-            "No prompt object provided, skipping prompt history creation",
-        )
 
     if logger_level == logging.DEBUG:
         if isinstance(request_data, (dict, list)):
@@ -609,22 +568,6 @@ def handle_chat_post_save(sender, instance, created, **kwargs):
         logger.debug("Prompt record created.")
     else:
         logger.debug("Prompt record updated.")
-
-
-@receiver(post_save, sender=PromptHistory)
-def handle_chat_history_post_save(sender, instance, created, **kwargs):
-    """
-    Log, at DEBUG, that a PromptHistory was created or updated.
-
-    :param sender: The PromptHistory model class.
-    :param instance: The saved PromptHistory.
-    :param created: True if the row was created, False if updated.
-    :param kwargs: Other signal arguments, unused.
-    """
-    if created:
-        logger.debug("PromptHistory record created.")
-    else:
-        logger.debug("PromptHistory record updated.")
 
 
 @receiver(post_save, sender=PromptToolCall)

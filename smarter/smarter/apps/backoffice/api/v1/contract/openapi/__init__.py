@@ -5,7 +5,7 @@ The document covers the apis that the ``smarter`` cli and the SDKs call, family 
 
 - the cli api (``/api/v1/cli/``), to apply, get, describe, validate and delete the resources that
   SAM manifests declare (:mod:`.cli`),
-- the chat api (``/api/v1/llm-clients/{id}/config/``, ``.../prompt/`` and ``.../provider-request/``), to chat with an
+- the chat api (``/api/v1/llm-clients/{id}/config/``, ``.../prompt/`` and ``.../feedback/``), to chat with an
   LLMClient, as JSON or as a stream of Server-Sent Events (:mod:`.chat`),
 - the REST api of each resource family, one module each in :mod:`.families`, whose responses are built from each
   app's contract models, e.g. :mod:`smarter.apps.frontoffice.llmclient.contract.models`. Mostly reads: clients write through

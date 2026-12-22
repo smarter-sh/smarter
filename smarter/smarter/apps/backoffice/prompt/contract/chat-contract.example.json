@@ -1040,6 +1040,38 @@
           "status": "in_progress",
           "steps": 0
         },
+        "smarter_provider_request": {
+          "max_completion_tokens": 0,
+          "messages": [
+            {
+              "content": "content",
+              "name": "name",
+              "role": "role",
+              "smarter_message_id": "smarter_message_id",
+              "smarter_source": "smarter_source",
+              "tool_call_id": "tool_call_id",
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "arguments",
+                    "name": "name"
+                  },
+                  "id": "id",
+                  "type": "function"
+                }
+              ]
+            }
+          ],
+          "model": "model",
+          "reasoning_effort": "reasoning_effort",
+          "temperature": 0.0,
+          "tool_choice": "tool_choice",
+          "tools": [
+            {
+              "key": "value"
+            }
+          ]
+        },
         "status": 0,
         "tools": [
           "tools"
@@ -1239,6 +1271,38 @@
         "status": "in_progress",
         "steps": 0
       },
+      "smarter_provider_request": {
+        "max_completion_tokens": 0,
+        "messages": [
+          {
+            "content": "content",
+            "name": "name",
+            "role": "role",
+            "smarter_message_id": "smarter_message_id",
+            "smarter_source": "smarter_source",
+            "tool_call_id": "tool_call_id",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "arguments",
+                  "name": "name"
+                },
+                "id": "id",
+                "type": "function"
+              }
+            ]
+          }
+        ],
+        "model": "model",
+        "reasoning_effort": "reasoning_effort",
+        "temperature": 0.0,
+        "tool_choice": "tool_choice",
+        "tools": [
+          {
+            "key": "value"
+          }
+        ]
+      },
       "status": 0,
       "tools": [
         "tools"
@@ -1263,45 +1327,6 @@
       },
       "isBase64Encoded": false,
       "statusCode": 0
-    },
-    "metadata": {
-      "command": "command",
-      "thing": "thing"
-    }
-  },
-  "PromptChatApiProviderRequestResponse": {
-    "api": "api",
-    "data": {
-      "max_completion_tokens": 0,
-      "messages": [
-        {
-          "content": "content",
-          "name": "name",
-          "role": "role",
-          "smarter_message_id": "smarter_message_id",
-          "smarter_source": "smarter_source",
-          "tool_call_id": "tool_call_id",
-          "tool_calls": [
-            {
-              "function": {
-                "arguments": "arguments",
-                "name": "name"
-              },
-              "id": "id",
-              "type": "function"
-            }
-          ]
-        }
-      ],
-      "model": "model",
-      "reasoning_effort": "reasoning_effort",
-      "temperature": 0.0,
-      "tool_choice": "tool_choice",
-      "tools": [
-        {
-          "key": "value"
-        }
-      ]
     },
     "metadata": {
       "command": "command",

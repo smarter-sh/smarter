@@ -6,17 +6,20 @@ These tasks are i/o intensive operations for creating prompt and plugin history 
 Celery workers in order to avoid blocking the main app thread. Each is queued by a function of
 :mod:`smarter.apps.backoffice.prompt.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
 
-- :func:`purge_prompt_history` deletes the prompt history (PromptHistory, PromptToolCall,
+- :func:`save_prompt_message` inserts one message of a chat session's thread.
+- :func:`purge_prompt_history` deletes the prompt history (PromptMessage, PromptToolCall,
   PromptPluginUsage, Feedback, ContentChoice, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
   days. Celery Beat runs it daily.
 """
 
 import datetime
-from typing import Optional
+from typing import Optional, cast
 
+from cache_results import lazy_cache
 from django.db import DataError
-from django.db.models import QuerySet
+from django.db.models import Max, QuerySet
 from django.utils import timezone
+from smarter_types.messages import SmarterThreadMessage
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.prompt.const import TASK_NAME_PREFIX
@@ -24,10 +27,11 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoice,
     Feedback,
     Prompt,
-    PromptHistory,
+    PromptMessage,
     PromptPluginUsage,
     PromptToolCall,
 )
+from smarter.apps.backoffice.prompt.thread import message_cache_key, role_of_stored
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
@@ -54,34 +58,39 @@ PROMPT_HISTORY_PURGE_BATCH_SIZE = 1000
 
 
 @app.task(
-    name=f"{TASK_NAME_PREFIX}.create_prompt_history",
+    name=f"{TASK_NAME_PREFIX}.save_prompt_message",
     autoretry_for=(Exception,),
     dont_autoretry_for=NOT_RETRYABLE,
     retry_backoff=smarter_settings.app_llmclient_tasks_celery_retry_backoff,
     max_retries=smarter_settings.app_llmclient_tasks_celery_max_retries,
     queue=smarter_settings.app_llmclient_tasks_celery_task_queue,
 )
-def create_prompt_history(prompt_id, request, response, messages):
+def save_prompt_message(prompt_id: int, sequence: int, message: SmarterThreadMessage) -> None:
     """
-    Celery task: save a PromptHistory row for a finished prompt.
+    Celery task: insert, or update, the PromptMessage row of one message of a chat session's thread.
+
+    The request that added the message wrote it to Redis, and queued this task with it. A message that changed
+    after it was added, e.g. a user message that an input guardrail redacted, is queued again, and the two tasks may
+    run in either order, so the task saves the message that Redis holds now, which is the newest, and the message it
+    was queued with only when Redis no longer has one. See :mod:`smarter.apps.backoffice.prompt.thread`.
 
     Logs an error and saves nothing if the Prompt does not exist.
 
-    :param prompt_id: The id of the Prompt.
-    :param request: The request sent to the LLM, as JSON.
-    :param response: The LLM's response, as JSON.
-    :param messages: The conversation's messages.
+    :param prompt_id: The id of the Prompt, the chat session.
+    :param sequence: The message's place in the thread, counting from 0.
+    :param message: The message, as it was when the task was queued.
     """
-    logger.debug("prompt_id: %s", prompt_id)
-    try:
-        prompt = Prompt.objects.get(id=prompt_id)
-    except Prompt.DoesNotExist:
-        logger.error(
-            "prompt_id: %s does not exist",
-            prompt_id,
-        )
+    current = lazy_cache.get(message_cache_key(prompt_id, sequence))
+    if isinstance(current, dict):
+        message = cast(SmarterThreadMessage, current)
+    if not Prompt.objects.filter(id=prompt_id).exists():
+        logger.error("prompt_id: %s does not exist", prompt_id)
         return
-    PromptHistory.objects.create(prompt=prompt, request=request, response=response, messages=messages)
+    PromptMessage.objects.update_or_create(
+        prompt_id=prompt_id,
+        sequence=sequence,
+        defaults={"role": role_of_stored(message), "message": message},
+    )
 
 
 @app.task(
@@ -232,8 +241,8 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     """
     Delete the prompt history older than ``days``.
 
-    Celery Beat runs it daily. It deletes the PromptHistory, PromptToolCall, PromptPluginUsage,
-    Feedback and ContentChoice rows (with their answers) older than ``days``, then the Prompts
+    Celery Beat runs it daily. It deletes the thread of each session whose newest message is older than ``days``,
+    the PromptToolCall, PromptPluginUsage, Feedback and ContentChoice rows (with their answers) older than ``days``, then the Prompts
     (the chat sessions) that are older than ``days`` and have none of these rows left. A session
     that is still in use is kept, with its recent rows. A Prompt is deleted with :meth:`Prompt.delete`, which
     clears its cached lookup, and its OrchestrationSteps are deleted with it.
@@ -248,13 +257,19 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     cutoff = timezone.now() - datetime.timedelta(days=days)
 
     deleted: dict[str, int] = {}
-    for model in (PromptHistory, PromptToolCall, PromptPluginUsage, Feedback, ContentChoice):
+    # a thread is deleted whole, once its newest message is older than the cutoff: deleting its older messages
+    # alone would leave a session that is still in use with a thread that starts in the middle.
+    sessions = Prompt.objects.annotate(newest_message=Max("promptmessage__created_at"))
+    expired_sessions = sessions.filter(newest_message__lt=cutoff)
+    expired_messages = PromptMessage.objects.filter(prompt__in=expired_sessions.values("pk"))
+    deleted[PromptMessage.__name__] = delete_in_batches(expired_messages)
+    for model in (PromptToolCall, PromptPluginUsage, Feedback, ContentChoice):
         expired_rows = model.objects.filter(created_at__lt=cutoff)
         deleted[model.__name__] = delete_in_batches(expired_rows)
 
     idle_prompts = Prompt.objects.filter(
         created_at__lt=cutoff,
-        prompthistory__isnull=True,
+        promptmessage__isnull=True,
         prompttoolcall__isnull=True,
         promptpluginusage__isnull=True,
         feedback__isnull=True,
@@ -276,9 +291,9 @@ def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
 
 __all__ = [
     "aggregate_prompt_history",
-    "create_prompt_history",
     "create_prompt_plugin_usage",
     "create_prompt_tool_call_history",
     "delete_in_batches",
     "purge_prompt_history",
+    "save_prompt_message",
 ]

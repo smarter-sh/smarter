@@ -16,6 +16,7 @@ from openai.types.chat.chat_completion_message_tool_call import (
 from pydantic import SecretStr
 
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -36,7 +37,6 @@ from smarter.lib.openai.messages import content_text, system_message, user_messa
 
 from .test_extension_prompt_integration import (
     CREATE_PATCH,
-    PROMPT_TASK_PATCHES,
     SYSTEM_ROLE,
     completion,
 )
@@ -44,15 +44,11 @@ from .test_extension_prompt_integration import (
 SERVICE_PATCH = "smarter.apps.backoffice.vectorsearch.toolkit.VectorstoreService"
 
 
-class TestVectorsearchPromptIntegration(VectorstoreTestBase):
+class TestVectorsearchPromptIntegration(VectorstoreTestBase, TestPromptQueuedTasksMixin):
     """Test an LLMClient's Vectorsearches in a prompt."""
 
     def setUp(self):
         super().setUp()
-        for target in PROMPT_TASK_PATCHES:
-            patcher = mock.patch(target)
-            patcher.start()
-            self.addCleanup(patcher.stop)
         self.vectorstore_service = self.ready_service("test_vectorsearch_prompt")
         document, _ = self.vectorstore_service.add_document(
             name="handbook.txt", text="Refunds are available within 30 days of enrollment. " * 20

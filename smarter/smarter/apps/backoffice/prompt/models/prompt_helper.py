@@ -8,7 +8,9 @@ from django.db import models
 from django.db.utils import IntegrityError
 from django.http import HttpRequest
 from rest_framework import serializers
+from smarter_types.messages import SmarterThreadMessage
 
+from smarter.apps.backoffice.prompt.thread import load_thread
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
     get_cached_llmclient_by_request,
@@ -21,7 +23,6 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .prompt import Prompt, get_cached_prompt_by_session_key
-from .prompt_history import PromptHistory
 from .prompt_plugin_usage import PromptPluginUsage
 from .prompt_tool_call import PromptToolCall
 
@@ -285,26 +286,19 @@ class PromptHelper(SmarterRequestMixin):
         return self._llmclient
 
     @property
-    def latest_prompt_history(self) -> Optional[PromptHistory]:
+    def prompt_history(self) -> list[SmarterThreadMessage]:
         """
-        Get the newest PromptHistory row of the current prompt session: its latest prompt.
+        The current prompt session's thread: its messages in order.
 
-        :returns: The newest PromptHistory, or None if the session has sent no prompt.
-        :rtype: Optional[PromptHistory]
-        """
-        rec = PromptHistory.objects.filter(prompt=self.prompt).order_by("-created_at").first()
-        return rec
+        See :func:`smarter.apps.backoffice.prompt.thread.load_thread`.
 
-    @property
-    def prompt_history(self) -> Union[models.QuerySet, list]:
+        :returns: The messages, or an empty list for a session that has none, or without a session.
+        :rtype: list[SmarterThreadMessage]
         """
-        Get the most recent prompt history for the current prompt session.
-
-        :returns: The most recent PromptHistory instance's prompt_history field, or an empty list if none found.
-        :rtype: Union[models.QuerySet, list]
-        """
-        rec = self.latest_prompt_history
-        return rec.prompt_history if rec else []
+        if self.prompt is None:
+            return []
+        thread = load_thread(self.prompt.pk)
+        return thread
 
     @property
     def prompt_tool_call(self) -> Union[models.QuerySet, list]:

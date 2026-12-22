@@ -16,7 +16,7 @@ class TestPromptQueuedTasksMixin(SmarterTestBase):
     """
     Keep every prompt task from reaching a worker, for a whole test class (ADR-030, rule 10).
 
-    A prompt's tool calls and plugin uses are recorded by tasks, and its history too when it can't be saved at once.
+    Each message of a prompt's thread, and its tool calls and plugin uses, are recorded by tasks.
     Celery isn't eager in tests: unpatched, they run in a live worker, which writes rows that refer to the prompt while
     the test deletes it. This mixin patches ``delay`` and ``apply_async`` on every task that
     :mod:`smarter.apps.backoffice.prompt.tasks.queue` holds, from ``setUpClass`` to ``tearDownClass``, with

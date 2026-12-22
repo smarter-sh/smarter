@@ -35,8 +35,8 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoice,
     ContentChoiceAnswer,
     Prompt,
-    PromptHistory,
 )
+from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.prompt.views.detailviews import PromptConfigView
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -254,7 +254,7 @@ class TestSavedContentChoices(TestAccountMixin):
         """The questions of the session's configuration, when its stored thread is the one given."""
         LLMClient.objects.filter(pk=row.prompt.llmclient.pk).update(deployed=True)
         llmclient = LLMClient.objects.get(pk=row.prompt.llmclient.pk)
-        PromptHistory.objects.create(prompt=row.prompt, request={}, response={}, messages=thread)
+        store_thread(row.prompt, thread)
         host = f"test.{self.account.account_number}.{smarter_settings.environment_api_domain}"
         data = {"session_key": row.prompt.session_key}
         request = RequestFactory().post("/config/", data=data, content_type="application/json", HTTP_HOST=host)

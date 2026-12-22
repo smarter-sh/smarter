@@ -334,8 +334,12 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
     def test_get_or_create_secret_errors(self):
         broker = self.broker
         name = f"test_secret_{self.hash_suffix}"
-        with self.assertRaises(SAMBrokerError):
+        with self.assertRaises(SAMBrokerError) as raised:
             broker.get_or_create_secret(user_profile=None, name=name, value="v")  # type: ignore[arg-type]
+        self.assertEqual(
+            raised.exception.message,
+            f"Secret {name} not found, and no user_profile was provided to create it.",
+        )
         for error in (IntegrityError("dup"), ValueError("bad")):
             with self.subTest(error=type(error).__name__):
                 with patch.object(Secret.objects, "create", side_effect=error):

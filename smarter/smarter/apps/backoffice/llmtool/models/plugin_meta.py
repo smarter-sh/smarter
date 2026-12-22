@@ -609,8 +609,9 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
 
         # pylint: disable=broad-except
         except Exception:
+            # the user profile's id, because the lookup of the user profile itself may be what failed.
             logger.error(
-                "Exception occurred while getting plugins for user_profile %s.",
-                user_profile,
+                "Exception occurred while getting plugins for user_profile_id %s.",
+                user_profile_id,
             )
             return []

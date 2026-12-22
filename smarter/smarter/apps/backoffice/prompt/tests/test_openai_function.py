@@ -17,7 +17,7 @@ from smarter.apps.backoffice.llmtool.nlp import does_refer_to
 from smarter.apps.backoffice.llmtool.signals import plugin_called, plugin_selected
 from smarter.apps.backoffice.prompt.models import (
     Prompt,
-    PromptHistory,
+    PromptMessage,
     PromptPluginUsage,
 )
 from smarter.apps.backoffice.prompt.signals import (
@@ -26,7 +26,7 @@ from smarter.apps.backoffice.prompt.signals import (
     prompt_finished,
     prompt_started,
 )
-from smarter.apps.backoffice.prompt.tasks.history import create_prompt_history
+from smarter.apps.backoffice.prompt.tasks.history import save_prompt_message
 from smarter.apps.backoffice.provider.services.text_completion.providers import (
     smarter_compatible_client,
 )
@@ -247,9 +247,9 @@ class TestOpenaiFunctionCalling(TestAccountMixin):
         event_about_gobstoppers = get_test_file("json/prompt_about_everlasting_gobstoppers.json")
 
         # The smarter-worker container writes to the real database, not to this test's database,
-        # so create_prompt_history runs here instead of being queued for it.
+        # so save_prompt_message runs here instead of being queued for it.
         try:
-            with patch.object(create_prompt_history, "delay", side_effect=create_prompt_history):
+            with patch.object(save_prompt_message, "delay", side_effect=save_prompt_message):
                 response = handler(
                     prompt=self.prompt, data=event_about_gobstoppers, plugins=self.plugins, user=self.admin_user
                 )
@@ -271,8 +271,9 @@ class TestOpenaiFunctionCalling(TestAccountMixin):
         self.assertIsNotNone(chat_histories)
 
         # test url api endpoint for prompt history: the chat session, by its id
-        prompt = PromptHistory.objects.filter(prompt=self.prompt).order_by("-id").first()
-        self.assertIsNotNone(prompt)
+        # each message of the thread is saved as a row, the first one at sequence 0.
+        first_message = PromptMessage.objects.filter(prompt=self.prompt, sequence=0).first()
+        self.assertIsNotNone(first_message)
         url = reverse("api:v1:prompt:chathistory", kwargs={"pk": self.prompt.id})
         response = self.client.get(url)
 

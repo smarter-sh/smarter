@@ -13,18 +13,17 @@ the worker finds the prompt.
 
 from typing import Optional, Union
 
-from django.core.handlers.asgi import ASGIRequest
 from django.db import transaction
+from smarter_types.messages import SmarterThreadMessage
 
-from smarter.common.utils.request_to_json import RequestData
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .history import (
-    create_prompt_history,
     create_prompt_plugin_usage,
     create_prompt_tool_call_history,
+    save_prompt_message,
 )
 
 logger = logging.getSmarterLogger(
@@ -32,24 +31,17 @@ logger = logging.getSmarterLogger(
 )
 
 
-def queue_create_prompt_history(
-    prompt_id: int,
-    request_data: Optional[Union[RequestData, ASGIRequest, SmarterDictType, list]],
-    response_data: Optional[Union[SmarterDictType, list]],
-    messages: Optional[list],
-) -> None:
+def queue_save_prompt_message(prompt_id: int, sequence: int, message: SmarterThreadMessage) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_history`, which saves a finished prompt's history.
+    Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.save_prompt_message`, which inserts one message of a chat session's thread.
 
-    The ``prompt_finished`` receiver saves the history at once, and calls this only when that failed, so that the
-    history is still saved, with the task's retries.
+    :func:`~smarter.apps.backoffice.prompt.thread.save_message` calls it, after it wrote the message to Redis.
 
     :param prompt_id: The Prompt's id.
-    :param request_data: The request sent to the LLM.
-    :param response_data: The LLM's response.
-    :param messages: The conversation's messages.
+    :param sequence: The message's place in the thread, counting from 0.
+    :param message: The message.
     """
-    transaction.on_commit(lambda: create_prompt_history.delay(prompt_id, request_data, response_data, messages))
+    transaction.on_commit(lambda: save_prompt_message.delay(prompt_id, sequence, message))
 
 
 def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -109,7 +101,7 @@ def queue_create_prompt_plugin_usage(prompt_id: int, plugin_id: Optional[int], i
 
 
 __all__ = [
-    "queue_create_prompt_history",
     "queue_create_prompt_plugin_usage",
     "queue_create_prompt_tool_call_history",
+    "queue_save_prompt_message",
 ]

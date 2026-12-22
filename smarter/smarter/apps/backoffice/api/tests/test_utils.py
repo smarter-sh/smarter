@@ -52,6 +52,21 @@ class TestApplyManifest(TestAccountMixin):
         self.assertTrue(utils.apply_manifest(filespec=GUARDRAIL_MANIFEST, username=self.admin_user.username))
         Guardrail.objects.filter(name="test_guardrail", user_profile=self.user_profile).delete()
 
+    def test_verbose_logs_the_response(self):
+        """Verbose mode logs the broker's response, decoded from its body."""
+        with patch.object(utils, "logger") as logger:
+            self.assertTrue(
+                utils.apply_manifest(manifest=manifest(self.name), username=self.admin_user.username, verbose=True)
+            )
+        logged = str(logger.mock_calls)
+        # the manifest is YAML, so only the JSON response has the kind in quotes.
+        self.assertIn('"kind": "Guardrail"', logged)
+        self.assertNotIn("unable to decode response content", logged)
+        self.assertEqual(
+            utils._decode_response(MagicMock(content=b"not json")),
+            {"error": "unable to decode response content", "raw": "b'not json'"},
+        )
+
     def test_makes_no_request(self):
         """Test that applying makes no HTTP request: the module has no HTTP client (issue #1082)."""
         self.assertFalse(hasattr(utils, "httpx"))

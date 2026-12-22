@@ -729,7 +729,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             retval = cls._owned_object_queryset(taggit).get(name=name, user_profile_id=user_profile_id)
             logger.debug(
                 "fetched %s for name: %s and user_profile_id: %s",
-                type(retval).__class__.__name__,
+                type(retval).__name__,
                 name,
                 user_profile_id,
             )
@@ -759,7 +759,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             retval = cls._owned_object_queryset(taggit).get(name=name, user_profile__account_id=account_id)
             logger.debug(
                 "fetched %s for name: %s and account_id: %s",
-                type(retval).__class__.__name__,
+                type(retval).__name__,
                 name,
                 account_id,
             )
@@ -794,7 +794,7 @@ class MetaDataWithOwnershipModel(MetaDataModel):
             retval = cls._owned_object_queryset(taggit).get(session_key=session_key)
             logger.debug(
                 "fetched %s for session_key: %s",
-                type(retval).__class__.__name__,
+                type(retval).__name__,
                 session_key,
             )
             return retval

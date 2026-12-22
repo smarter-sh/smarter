@@ -18,7 +18,6 @@ from smarter.apps.backoffice.proxy.reports.usage import ProxyUsageQueryError
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.context import new_journal_key
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.storage import JournalStorageError
 
 from .base_classes import ProxyTestBase, create_request, delete_requests
 
@@ -157,12 +156,9 @@ class TestProxyHistory(ProxyTestBase):
         self.assertEqual(len(page.entries), REQUESTS)
 
     def test_an_unreadable_document(self):
-        """A document that can't be read, e.g. a blob that was pruned, is empty."""
+        """A document that isn't an object is empty."""
         entry = SAMJournal.objects.get(key=self.keys[0])
         self.assertEqual(document(entry, "request")["path"], "chat/completions")
-        error = JournalStorageError("pruned")
-        with patch.object(SAMJournal, "response", new_callable=PropertyMock, side_effect=error):
-            self.assertEqual(document(entry, "response"), {})
         with patch.object(SAMJournal, "request", new_callable=PropertyMock, return_value=["not", "an", "object"]):
             self.assertEqual(document(entry, "request"), {})
 

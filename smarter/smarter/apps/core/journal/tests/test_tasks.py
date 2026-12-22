@@ -7,18 +7,14 @@ from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
 
-from celery.exceptions import Retry
-from django.db import DataError
+from django.db import DataError, transaction
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.sources import JournalSourceNotReady, SAMJournalSource
 from smarter.apps.core.journal.tasks.entries import (
-    SOURCE_RETRY_MAX_COUNTDOWN,
     SAMJournalEntryRecord,
     create_journal_entry,
-    source_retry_countdown,
     write_journal_entry,
 )
 from smarter.apps.core.journal.tasks.queue import queue_journal_entry
@@ -29,6 +25,7 @@ from smarter.lib.celery_conf.publish import broker_breaker
 from .base_classes import TestJournalQueuedTasksMixin
 
 ENTRIES = "smarter.apps.core.journal.tasks.entries"
+QUEUE = "smarter.apps.core.journal.tasks.queue"
 
 
 class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
@@ -154,18 +151,33 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         failed.assert_not_called()
 
     def test_queue_journal_entry(self):
-        """Test that the entry is queued as JSON."""
+        """Test that the entry is queued, and that the worker saves it from the queued JSON."""
         record = self.record()
         queue_journal_entry(record)
-        self.delay().assert_called_once_with(record.model_dump(mode="json"))
+        self.delay().assert_called_once()
+        payload = self.delay().call_args.args[0]
         self.assertFalse(SAMJournal.objects.filter(key=record.key).exists())
+        create_journal_entry(payload)
+        entry = SAMJournal.objects.get(key=record.key)
+        self.assertEqual(entry.request, record.request)
+        self.assertEqual(entry.response, record.response)
+
+    def test_the_record_is_copied_when_queued(self):
+        """Test that a change to the response after it is queued doesn't reach the journal."""
+        record = self.record()
+        with transaction.atomic():
+            queue_journal_entry(record)
+            record.response["data"]["a"] = 2  # type: ignore[index, call-overload]
+        payload = self.delay().call_args.args[0]
+        self.assertEqual(payload["response"], {"data": {"a": 1}})
 
     def test_queue_journal_entry_without_a_broker(self):
         """Test that an entry that can't be queued is saved now."""
         record = self.record()
         self.broker_down()
-        queue_journal_entry(record)
-        self.assertTrue(SAMJournal.objects.filter(key=record.key).exists())
+        with self.assertLogs(QUEUE, level="WARNING"):
+            queue_journal_entry(record)
+        self.assertEqual(SAMJournal.objects.get(key=record.key).response, record.response)
 
     def test_queue_journal_entry_while_redis_is_unreachable(self):
         """Test that while the broker's breaker is open, the entry is saved at once, without trying the broker."""
@@ -178,39 +190,3 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
             reset_breakers()
         self.delay().assert_not_called()
         self.assertTrue(SAMJournal.objects.filter(key=record.key).exists())
-
-    def test_queue_journal_entry_with_sources(self):
-        """Test that a source's value is left out of the queued entry, and named instead."""
-        record = self.record()
-        queue_journal_entry(record, [SAMJournalSource(name="test.a", path=("data", "a"), lookup={"id": 1})])
-        payload = self.delay().call_args.args[0]
-        self.assertEqual(payload["response"], {"data": {"a": None}})
-        self.assertEqual(payload["sources"][0]["name"], "test.a")
-        self.assertEqual(record.response, {"data": {"a": 1}})
-
-    def test_queue_journal_entry_with_sources_without_a_broker(self):
-        """Test that an entry that can't be queued is saved now, with its sources' values, which it has."""
-        record = self.record()
-        self.broker_down()
-        queue_journal_entry(record, [SAMJournalSource(name="test.a", path=("data", "a"), lookup={"id": 1})])
-        self.assertEqual(SAMJournal.objects.get(key=record.key).response, {"data": {"a": 1}})
-
-    def test_create_journal_entry_source_not_ready(self):
-        """Test that an entry whose source isn't written yet is retried, with no limit."""
-        record = self.record()
-        with (
-            patch(f"{ENTRIES}.write_journal_entry", side_effect=JournalSourceNotReady("later")),
-            patch.object(create_journal_entry, "retry", side_effect=Retry("retried")) as retry,
-            patch(f"{ENTRIES}.journal_entry_failed.send") as failed,
-        ):
-            with self.assertRaises(Retry):
-                create_journal_entry(record.model_dump(mode="json"))
-        retry.assert_called_once()
-        self.assertIsNone(retry.call_args.kwargs["max_retries"])
-        self.assertEqual(retry.call_args.kwargs["countdown"], 1)
-        failed.assert_not_called()
-
-    def test_source_retry_countdown(self):
-        """Test that the wait doubles, up to its limit."""
-        countdowns = [source_retry_countdown(retries) for retries in (0, 1, 2, 8, 100)]
-        self.assertEqual(countdowns, [1, 2, 4, 256, SOURCE_RETRY_MAX_COUNTDOWN])

@@ -13,8 +13,7 @@ The response document is the JSON body that Smarter returned.
 This admin is for staff only (:class:`~smarter.apps.core.account.admin_site.SmarterStaffOnlyModelAdmin`),
 and is read-mostly: the documents are read-only. A staff user sees the entries of the users of their
 own accounts; a superuser sees every entry. Its list shows each entry's who, what and when,
-without reading the documents, which are stored compressed (see :mod:`smarter.apps.core.journal.storage`)
-and read only when one entry is opened.
+without reading the documents, which are read only when one entry is opened.
 
 An entry's page also shows what was asked and what was answered, for the entries of a chat
 completion, e.g. a prompt sent to a deployed LLMClient:

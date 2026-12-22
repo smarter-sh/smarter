@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.llmtool.end_user import EndUser, end_user_context
 from smarter.apps.backoffice.prompt.models import Prompt
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib import prompt_cache
 from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
@@ -43,7 +44,7 @@ from smarter.lib.openai.messages import assistant_message, system_message, user_
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .test_openai_compatible_harness import CREATE_PATCH, PROMPT_TASK_PATCHES
+from .test_openai_compatible_harness import CREATE_PATCH
 
 ADA = EndUser(user_id="ada-1815", key="a" * 64)
 GRACE = EndUser(user_id="grace-1906", key="b" * 64)
@@ -158,7 +159,7 @@ class TestPromptCache(SmarterTestBase):
         self.assertIs(PromptCacheHit(response).response, response)
 
 
-class TestHandlerPromptCache(TestAccountMixin):
+class TestHandlerPromptCache(TestAccountMixin, TestPromptQueuedTasksMixin):
     """Test that the handler answers a repeated first message from the cache, without calling the LLM."""
 
     llmclient: LLMClient
@@ -166,10 +167,6 @@ class TestHandlerPromptCache(TestAccountMixin):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        for target in PROMPT_TASK_PATCHES:
-            patcher = patch(target)
-            patcher.start()
-            cls.addClassCleanup(patcher.stop)
         cls.llmclient = LLMClient.objects.create(
             name=f"test_prompt_cache_{cls.hash_suffix}",
             user_profile=cls.user_profile,

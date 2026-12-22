@@ -1,13 +1,14 @@
 """This file contains the mixins for the provider model."""
 
+from collections.abc import Sequence
 from typing import Optional
 
 from django.db.models.query import QuerySet
+from smarter_types.messages import SmarterThreadMessage
 
 from smarter.apps.backoffice.prompt.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.apps.backoffice.prompt.models import (
     Prompt,
-    PromptHistory,
     PromptPluginUsage,
     PromptToolCall,
 )
@@ -15,6 +16,7 @@ from smarter.apps.backoffice.prompt.tasks.queue import (
     queue_create_prompt_plugin_usage,
     queue_create_prompt_tool_call_history,
 )
+from smarter.apps.backoffice.prompt.thread import load_thread, save_changes
 from smarter.apps.backoffice.provider.models import (
     Provider,
     get_cached_active_provider_for_user,
@@ -27,7 +29,6 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.typing import SmarterDictType
 
 
 # pylint: disable=W0613
@@ -65,8 +66,8 @@ class ChatDbMixin(AccountMixin):
 
             class MyProvider(ChatDbMixin):
                 def custom_method(self):
-                    # Access prompt history
-                    history = self.prompt_history
+                    # the session's thread, from Redis or its PromptMessage rows
+                    thread = self.db_message_history
                     # Create a charge
                     self.db_create_charge_record(...)
     """
@@ -75,8 +76,8 @@ class ChatDbMixin(AccountMixin):
         "_chat",
         "_chat_tool_call",
         "_chat_plugin_usage",
-        "_chat_history",
         "_message_history",
+        "_saved_thread",
         "_provider_name",
         "_provider",
         "_prompting_user_profile",
@@ -117,8 +118,8 @@ class ChatDbMixin(AccountMixin):
         self._chat: Optional[Prompt] = None
         self._chat_tool_call: QuerySet[PromptToolCall] = None  # type: ignore
         self._chat_plugin_usage: Optional[QuerySet[PromptPluginUsage]] = None
-        self._chat_history: Optional[QuerySet[PromptHistory]] = None
-        self._message_history: Optional[list[SmarterDictType]] = None
+        self._message_history: Optional[list[SmarterThreadMessage]] = None
+        self._saved_thread: list[SmarterThreadMessage] = []
         self._provider_name: Optional[str] = kwargs.get("provider_name", None)
         self._provider: Optional[Provider] = kwargs.get("provider", None)
         self._prompting_user_profile: Optional[UserProfile] = kwargs.get("prompting_user_profile", None)
@@ -212,7 +213,7 @@ class ChatDbMixin(AccountMixin):
         Side Effects
         ------------
         Resets lazy attributes: `_chat_tool_call`, `_chat_plugin_usage`,
-        `_chat_history`, and `_message_history`.
+        `_message_history`, and `_saved_thread`.
 
         Example
         -------
@@ -226,8 +227,8 @@ class ChatDbMixin(AccountMixin):
         self._chat = value
         self._chat_tool_call = None  # type: ignore
         self._chat_plugin_usage = None  # type: ignore
-        self._chat_history = None
         self._message_history = None
+        self._saved_thread = []
 
     @property
     def prompting_user_profile(self) -> Optional[UserProfile]:
@@ -297,69 +298,38 @@ class ChatDbMixin(AccountMixin):
         return self.user_profile
 
     @property
-    def prompt_history(self) -> Optional[QuerySet[PromptHistory]]:
+    def db_message_history(self) -> Optional[list[SmarterThreadMessage]]:
         """
-        Get the prompt history queryset for the current prompt session.
+        The session's thread, as it was saved: from Redis, or else from its PromptMessage rows.
 
-        This property returns a Django QuerySet of `PromptHistory` objects associated
-        with the current prompt session. If no prompt is set, or if there is no history,
-        returns None. The queryset is cached for efficiency.
+        See :func:`smarter.apps.backoffice.prompt.thread.load_thread`. The result is cached for the prompt, and is
+        what :meth:`save_thread_changes` compares the thread with.
 
-        Returns
-        -------
-        QuerySet[PromptHistory] or None
-            QuerySet of prompt history records for the current prompt, or None if unavailable.
-
-        Example
-        -------
-        .. code-block:: python
-
-            history_qs = provider.prompt_history
-            if history_qs is not None:
-                for record in history_qs:
-                    print(record.created_at, record.messages)
-        """
-        if self._chat_history is None and self.prompt is not None:
-            self._chat_history = PromptHistory.objects.filter(prompt=self.prompt)
-        return self._chat_history
-
-    @property
-    def db_message_history(self) -> Optional[list[SmarterDictType]]:
-        """
-        Get the most recently persisted messages in the prompt history.
-
-        This property returns the latest list of messages stored in the prompt history
-        for the current prompt session. If no messages are available, returns None.
-        The result is cached for efficiency.
-
-        Returns
-        -------
-        list[dict] or None
-            The most recent list of message dictionaries from prompt history, or None if unavailable.
-
-        Example
-        -------
-        .. code-block:: python
-
-            messages = provider.db_message_history
-            if messages:
-                for msg in messages:
-                    print(msg['role'], msg['content'])
+        :returns: The messages in order, or None for a new session, or without a prompt.
+        :rtype: Optional[list[SmarterThreadMessage]]
         """
         if isinstance(self._message_history, list):
             return self._message_history
-        prompt_history = self.prompt_history
-        # one query for the newest record. Testing the queryset's truth would fetch every record
-        # and its messages, and exists() and latest() would each be another query.
-        newest_record = prompt_history.order_by("-created_at").first() if prompt_history is not None else None
-        if newest_record is not None and newest_record.messages:
-            self._message_history = newest_record.messages
-            if not isinstance(self._message_history, list):
-                logger.warning(
-                    "expected messages to be a list but got %s.",
-                    type(self._message_history).__name__,
-                )
+        if self.prompt is None:
+            return None
+        thread = load_thread(self.prompt.pk)
+        self._saved_thread = list(thread)
+        if thread:
+            self._message_history = thread
         return self._message_history
+
+    def save_thread_changes(self, thread: Optional[Sequence[SmarterThreadMessage]]) -> None:
+        """
+        Save each message of the thread that is new, or has changed, since the thread was last saved.
+
+        Each message goes to Redis at once, and smarter-worker inserts its row. See
+        :func:`smarter.apps.backoffice.prompt.thread.save_changes`. Nothing is saved without a prompt.
+
+        :param thread: The thread now.
+        """
+        if self.prompt is None or not isinstance(thread, list):
+            return
+        self._saved_thread = save_changes(self.prompt.pk, self._saved_thread, thread)
 
     @property
     def db_chat_tool_call(self) -> QuerySet[PromptToolCall]:

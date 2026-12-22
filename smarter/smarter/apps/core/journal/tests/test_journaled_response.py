@@ -3,6 +3,8 @@
 from http import HTTPStatus
 from unittest.mock import Mock, patch
 
+from django.test import RequestFactory
+
 from smarter.apps.core.journal.context import journal_context
 from smarter.apps.core.journal.contract.const import JOURNAL_KEY_PATTERN
 from smarter.apps.core.journal.enum import (
@@ -152,6 +154,23 @@ class TestSmarterJournaledJsonErrorResponse(SmarterTestBase):
         mock_logger.warning.assert_called_once()
         self.assertIn("Exception", str(mock_logger.warning.call_args))
         self.assertNotIn("trace", str(mock_logger.warning.call_args))
+
+    @patch("smarter.apps.core.journal.http.logger")
+    def test_error_response_masks_the_session_key(self, mock_logger):
+        """The error's url, which is journaled and sent to the client, has its session key masked."""
+        session_key = "77846410f51045319bd666642e325c05"
+        request = RequestFactory().get(f"/config/?session_key={session_key}")
+        resp = SmarterJournaledJsonErrorResponse(
+            request=request,
+            e=Exception("fail"),
+            thing="thing",
+            command="command",  # type: ignore[arg-type]  # a plain string stands in for the command
+            status=HTTPStatus.BAD_REQUEST,
+        )
+        data = json.loads(resp.content.decode("utf-8"))
+        self.assertEqual(data["error"]["args"], "url=http://testserver/config/?session_key=****325c05")
+        self.assertNotIn(session_key, resp.content.decode("utf-8"))
+        self.assertNotIn(session_key, str(mock_logger.mock_calls))
 
     @patch("smarter.apps.core.journal.http.logger")
     def test_server_error_response_is_logged_as_an_error(self, mock_logger):

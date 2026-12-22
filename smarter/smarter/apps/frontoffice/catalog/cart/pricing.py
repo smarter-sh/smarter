@@ -36,6 +36,7 @@ from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
     SAMCatalogSpecModifierOption,
 )
 
+from .availability import item_is_available, option_is_available
 from .const import ZERO
 from .lookups import groups_by_id, items_by_id, option_list, option_named
 from .models import CartLine, CartLineRequest, CartModifier, CartOption, CartPick
@@ -69,7 +70,7 @@ def picks_by_group(
             if option is None:
                 errors.append(f"{group.name} has no option {option_id}. Its options: {option_list(group)}.")
                 continue
-            if not option.available:
+            if not option_is_available(option):
                 errors.append(f"{option.name} isn't available today. {group.name}'s options: {option_list(group)}.")
                 continue
             if option in options:
@@ -145,7 +146,7 @@ def priced_line(spec: SAMCatalogSpec, request: CartLineRequest, line_id: int) ->
     if item is None:
         errors.append(f"There is no item {request.itemId}. Look it up with find_items.")
         return None, errors
-    if not item.available:
+    if not item_is_available(item, request.quantity):
         errors.append(f"{item.name} isn't available today.")
     if request.quantity > item.maxQuantity:
         errors.append(f"A line may have at most {item.maxQuantity} of {item.name}.")

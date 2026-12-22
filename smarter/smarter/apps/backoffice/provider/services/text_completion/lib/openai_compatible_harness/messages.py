@@ -72,7 +72,7 @@ def provider_messages(messages: Sequence[SmarterThreadMessage]) -> list[ChatComp
     The conversation's history holds Smarter's own messages and fields, which are only displayed
     in the chat, and which an OpenAI-compatible api would reject. This is the one place that
     removes them, for every request that Smarter sends, and for the request that the workbench
-    downloads (see :class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_provider_request_view.PromptProviderRequestView`):
+    downloads (see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.request_response.RequestResponseMixin.provider_request`):
 
     - only the messages whose role is one of the OpenAI protocol's are kept, so the ``smarter``
       and ``smarter_error`` messages are left out.

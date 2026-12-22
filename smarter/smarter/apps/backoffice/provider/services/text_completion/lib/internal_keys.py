@@ -32,6 +32,8 @@ class _InternalKeys:
     """How far a person is through the LLMClient's Interview, in the Smarter Chat api."""
     SMARTER_EXPERIMENT_KEY = SMARTER_SYSTEM_KEY_PREFIX + "experiment"
     """The variant of the LLMClient's A/B test that answered, in the Smarter Chat api."""
+    SMARTER_PROVIDER_REQUEST_KEY = SMARTER_SYSTEM_KEY_PREFIX + "provider_request"
+    """The conversation as the request body that Smarter sends to the LLM provider, in the workbench only."""
     SMARTER_CONTENT_CHOICE_ANSWER_KEY = SMARTER_SYSTEM_KEY_PREFIX + "content_choice_answer"
     """A person's answer to one of them."""
     SMARTER_FORGET_ME_KEY = SMARTER_SYSTEM_KEY_PREFIX + "forget_me"

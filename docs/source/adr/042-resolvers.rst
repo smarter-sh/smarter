@@ -1,13 +1,14 @@
-ADR-042: Resolvers, or How the Core Discovers Code Upstream
+ADR-042: Resolvers - How the Core Discovers Upstream Code
 ===========================================================
 
 Status
 ------
-Accepted. Three resolvers discover upstream code:
+Accepted. Two resolvers discover upstream code:
 
 - the SAM registry, ``smarter.apps.core.platform.sam.registry``;
-- the platform services, ``smarter.apps.core.platform.services``;
-- the journal's sources, ``smarter.apps.core.journal.sources``.
+- the platform services, ``smarter.apps.core.platform.services``.
+
+A third, the journal's sources, was removed: see Alternatives Considered.
 
 ``smarter/tests/test_core_layering.py`` fails on any import that the resolvers exist to avoid.
 
@@ -28,8 +29,6 @@ lives upstream, in apps that it never imports and doesn't know exist. These oper
   discovers the code that finds Secrets, which belongs to the secret app, itself built on the account app.
 - **Discovering a url.** When the account app serializes a resource, it discovers the url of the resource's detail
   page, which the dashboard defines.
-- **Discovering a data source.** When the journal's Celery task completes a journaled response, it discovers the code
-  that reconstructs the chat session's thread from a model of the prompt app.
 
 Discovery replaces two things that the core can't do. It can't import the code, which would reverse the direction of
 the layers, create circular imports (the secret app already imports the account app's models) and make the core
@@ -53,11 +52,11 @@ Decision
    four parts:
 
    - **A name, owned by the core.** The name is the contract between the layers: a SAM kind (``"Secret"``), a
-     service's constant (``RESOLVE_SECRET``) or a journal source's name (``"prompt.chat_history"``). The core defines
+     service's constant (``RESOLVE_SECRET``). The core defines
      it, together with the arguments and result that the code behind it must honor.
    - **A convention for declaring a provider.** The core defines where an app declares the code that it offers: the
-     ``sam_brokers`` and ``services`` attributes of ``SmarterAppConfig``, each a mapping from a name to a dotted path,
-     and, for journal sources, a call to ``register_journal_source()`` when the app is ready.
+     ``sam_brokers`` and ``services`` attributes of ``SmarterAppConfig``, each a mapping from a name to a dotted
+     path.
    - **Discovery at startup.** As Django readies each installed app, ``SmarterAppConfig.ready()`` reads the app's
      declarations and records them in the core's registries. After startup, the registries know every provider of
      every name, and the core has imported none of them.
@@ -107,9 +106,6 @@ Decision
       * - Any other function
         - A platform service, called through its accessor
         - ``services.resolve_secret()``, ``services.resource_detail_url()``
-      * - Data that the journal's worker reads back later
-        - A journal source, ``register_journal_source(name, resolver)``
-        - the prompt app's ``prompt.chat_history``
       * - Notice to the higher apps that something has happened, with no reply expected
         - A Django signal, which the higher app receives
         - the account app's ``cache_invalidate``, received by the dashboard
@@ -141,9 +137,7 @@ itself. Consider the Secret that a ``User`` manifest names:
 Brokers are traced in the same manner. ``registry.get_broker(kind)``, in
 ``smarter/apps/core/account/utils/leave_account.py``, consults ``_broker_paths`` in
 ``smarter/apps/core/platform/sam/registry.py``, which the apps' ``sam_brokers`` populated; a search of the apps'
-``apps.py`` files for the kind, such as ``SAMKinds.GUARDRAIL.value``, yields the broker's dotted path. A journal
-source is located by its name in a call to ``register_journal_source()``, for instance in
-``smarter/apps/backoffice/prompt/journal.py``, which ``PromptConfig.on_ready()`` invokes.
+``apps.py`` files for the kind, such as ``SAMKinds.GUARDRAIL.value``, yields the broker's dotted path.
 
 ``RESOLVE_SECRET`` illustrates both senses in which the codebase uses the word. The service is a resolver in the sense
 of this ADR, since it lets the account app reach the secret app; the function behind it is a name resolver in the
@@ -151,10 +145,6 @@ sense of :doc:`ADR-043 <043-name-resolution>`, since it determines which Secret 
 
 Remaining Work
 ~~~~~~~~~~~~~~
-- The journal's sources predate the other two resolvers and differ from them in two respects. A source registers a
-  function from its app's ``on_ready()`` rather than a dotted path in its AppConfig, and no system check detects a
-  source without a provider; a missing source is merely logged, and the value is journaled as unresolved. Moving the
-  sources into the AppConfig would bring all three resolvers into line.
 - The upward imports that ADR-041 lists under Remaining Work persist. Each will either move to one of the resolvers
   above or move down into the core.
 
@@ -169,6 +159,14 @@ Alternatives Considered
 - **Dotted paths in Django's settings,** in the manner of ``AUTH_USER_MODEL`` and ``AUTHENTICATION_BACKENDS``.
   Settings describe a deployment, whereas the identity of a service's provider is a property of the code, constant
   across deployments, and is therefore declared by the providing app in its own AppConfig.
+- **A resolver for a single caller.** The journal once had a third resolver, its sources: an LLMClient
+  configuration's response named its chat thread by reference, so that the thread didn't travel through the Celery
+  broker, and the journal's worker discovered the prompt app's code to read the thread back from its row. It served
+  one field of one response, and it cost a registry, a system check, an AppConfig attribute and a task that retried
+  until the row existed. The journal now queues each entry with its whole request and response, and knows nothing of
+  the apps above it. Each entry is complete by itself, which suits its purpose as a record that has to stand on its
+  own years later. A resolver is warranted by a
+  dependency that several callers share, never by an optimization for one.
 - **Python's entry points** (``importlib.metadata``), the registry through which installed packages offer plugins to
   one another. They become the natural mechanism once the core is published separately (ADR-041), but within a single
   repository they add packaging metadata to no purpose. The AppConfig attributes can be converted to entry points at

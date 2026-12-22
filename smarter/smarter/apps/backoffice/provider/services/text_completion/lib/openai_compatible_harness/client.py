@@ -620,6 +620,8 @@ class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, Completions
         :raises SmarterValueError: If the response is not a dictionary.
         """
         completion = self.handle_completion()
+        # a message that a step changed in place, after the last message was added, is saved now.
+        self.save_thread_changes(self.messages)
 
         prompt_finished.send(
             sender=self.harness,

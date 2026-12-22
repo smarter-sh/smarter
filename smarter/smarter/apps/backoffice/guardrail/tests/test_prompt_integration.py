@@ -72,9 +72,6 @@ from .base_classes import (
 PROMPTS = get_test_data("prompts.yaml")
 SYSTEM_ROLE = "You are a helpful assistant."
 CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
-# Celery tasks that write rows that refer to the prompt, or charge for it. Celery is not eager in tests, so
-# unpatched, they run in the live worker, which can write a row while tearDownClass deletes the prompt.
-PROMPT_TASK_PATCHES = ("smarter.apps.backoffice.prompt.receivers.create_prompt_history",)
 JOURNAL_IS_ENABLED_PATCH = "smarter.apps.core.account.model_calls.journal_is_enabled"
 JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 
@@ -110,10 +107,6 @@ class TestGuardrailPromptIntegration(
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        for target in PROMPT_TASK_PATCHES:
-            patcher = mock.patch(target)
-            patcher.start()
-            cls.addClassCleanup(patcher.stop)
         cls.llmclient = LLMClient.objects.create(
             name="test_guardrail_prompt_llmclient", user_profile=cls.user_profile, deployed=False, app_name="Smarter"
         )

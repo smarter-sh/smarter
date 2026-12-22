@@ -1,18 +1,11 @@
 """Test the journal's migration 0014, which fills ``SAMJournal.resource_locator`` on the entries made before it."""
 
-from http import HTTPStatus
 from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from django.apps import apps
-
 from smarter.apps.backoffice.proxy.models import Proxy
-from smarter.apps.core.journal.context import new_journal_key
-from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.storage import pack
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 # the module's name starts with a digit, so it can't be imported with an import statement.
@@ -37,16 +30,6 @@ class TestBackfillHelpers(SmarterTestBase):
                 llmclient = LLMClient(id=row_id)
                 self.assertEqual(migration.hashed_id(row_id), llmclient.hashed_id)
                 self.assertEqual(migration.hashed_id(str(row_id)), llmclient.hashed_id)
-
-    def test_skeleton(self):
-        """A stored skeleton reads back as the document that was packed; anything else is None."""
-        request: SmarterDictType = {"path": "/api/v1/llm-clients/1/prompt/", "method": "POST"}
-        stored = pack(request)
-        self.assertEqual(migration.skeleton(stored), request)
-        self.assertEqual(migration.skeleton(memoryview(stored)), request)
-        self.assertIsNone(migration.skeleton(None))
-        self.assertIsNone(migration.skeleton(b""))
-        self.assertIsNone(migration.skeleton(b"not zlib"))
 
     def test_unique_ids_by_name(self):
         """Only the names that one row has are kept: an ambiguous name names no row."""
@@ -91,29 +74,3 @@ class TestBackfillHelpers(SmarterTestBase):
         self.assertEqual(migration.proxy_locator({"proxy": "unknown"}, ids_by_name), "")
         self.assertEqual(migration.proxy_locator({"proxy": 5}, ids_by_name), "")
         self.assertEqual(migration.proxy_locator({}, ids_by_name), "")
-
-
-class TestBackfillForward(SmarterTestBase):
-    """Test that the migration fills an old LLMClient prompt entry's resource, and leaves other entries alone."""
-
-    def entry(self, thing: str, command: str, request: dict) -> SAMJournal:
-        """An entry without a resource, as before the migration, which is deleted after the test."""
-        entry = SAMJournal.objects.create_entry(
-            key=new_journal_key(),
-            thing=thing,
-            command=command,
-            status_code=HTTPStatus.OK,
-            request=request,
-            response={},
-        )
-        self.addCleanup(SAMJournal.objects.filter(key=entry.key).delete)
-        return entry
-
-    def test_forward(self):
-        prompt = self.entry("LLMClient", "prompt", {"path": "/api/v1/llm-clients/321/prompt/"})
-        apply = self.entry("LLMClient", "apply", {"path": "/api/v1/llm-clients/321/prompt/"})
-        migration.forward(apps, None)
-        prompt.refresh_from_db()
-        apply.refresh_from_db()
-        self.assertEqual(prompt.resource_locator, f"llmclient-{LLMClient(id=321).hashed_id}")
-        self.assertEqual(apply.resource_locator, "")

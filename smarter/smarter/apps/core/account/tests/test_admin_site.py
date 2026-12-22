@@ -66,7 +66,6 @@ UNSEARCHED_MODELS = frozenset(
     (
         "doodle.DoodleArtwork",
         "doodle.DoodleEditorRun",
-        "journal.SAMJournalBlob",
         "sessions.Session",
     )
 )

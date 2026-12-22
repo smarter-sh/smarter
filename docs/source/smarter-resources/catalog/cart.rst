@@ -26,6 +26,11 @@ Cart
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.frontoffice.catalog.cart.availability
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: smarter.apps.frontoffice.catalog.cart.lookups
     :members:
     :undoc-members:

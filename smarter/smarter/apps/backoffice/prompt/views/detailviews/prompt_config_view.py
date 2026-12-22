@@ -50,12 +50,10 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiSmarterContentChoice,
     PromptChatApiSmarterFeedback,
 )
-from smarter.apps.backoffice.prompt.journal import chat_history_source
 from smarter.apps.backoffice.prompt.models import (
     ContentChoice,
     Feedback,
     Prompt,
-    PromptHistory,
 )
 from smarter.apps.backoffice.prompt.signals import prompt_config_invoked
 from smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view import (
@@ -215,8 +213,6 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     llmclient_name: Optional[str] = None
     _llmclient_helper: Optional[LLMClientHelper] = None
     _llmclient: Optional[LLMClient] = None
-    chat_history_row: Optional[PromptHistory] = None
-    """The PromptHistory row that :meth:`chat_history` read the thread from, which the journal reads again."""
 
     @property
     def formatted_class_name(self) -> str:
@@ -582,13 +578,10 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         """
         if self.session is None:
             return PromptChatApiHistory()
-        # the messages are "prompt_history" in PromptHelper. The row is read once, and kept, so that
-        # the journal can read the same thread from it.
+        # the messages are "prompt_history" in PromptHelper.
         chat_helper = self.session.chat_helper
         session_key = self.session.session_key
-        row = chat_helper.latest_prompt_history if chat_helper is not None else None
-        self.chat_history_row = row
-        messages = row.prompt_history if row is not None else []
+        messages = chat_helper.prompt_history if chat_helper is not None else []
         history = PromptChatApiHistory(
             chat_history=messages or [],  # type: ignore[arg-type]
             feedback=self.chat_feedback(),
@@ -954,17 +947,11 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             return self.error_response(
                 request, PromptChatApiInternalError("The LLMClient's configuration could not be built.")
             )
-        # the thread is in the journal's database already: the journal reads it from its row, rather
-        # than receive it with every configuration it journals.
-        journal_sources = []
-        if self.chat_history_row is not None:
-            journal_sources.append(chat_history_source(self.chat_history_row))
         return SmarterJournaledJsonResponse(
             request=request,
             data=data,
             thing=self.thing,
             command=self.command,
-            journal_sources=journal_sources,
         )
 
     # pylint: disable=unused-argument

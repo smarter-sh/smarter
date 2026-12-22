@@ -39,8 +39,8 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoiceAnswer,
     ExperimentAssignment,
     Prompt,
-    PromptHistory,
 )
+from smarter.apps.backoffice.prompt.thread import load_thread
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
     CONTROL_VARIANT,
     SIDE_BY_SIDE,
@@ -148,9 +148,10 @@ def has_started(prompt: Prompt) -> bool:
     Return whether a chat session has already been prompted.
 
     :param prompt: The chat session.
-    :returns: True if its thread is stored, which it is from its first prompt's end.
+    :returns: True if its thread has a message, which it has from its first prompt.
     """
-    started = PromptHistory.objects.filter(prompt=prompt).exists()
+    thread = load_thread(prompt.pk)
+    started = len(thread) > 0
     return started
 
 

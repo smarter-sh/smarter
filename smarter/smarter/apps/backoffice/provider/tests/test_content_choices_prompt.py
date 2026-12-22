@@ -33,6 +33,7 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoiceAnswer,
     Prompt,
 )
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -81,7 +82,7 @@ PAIR = {
 MULTIPLE_CHOICE = {"question": "Where?", "options": ["Rome", "Oslo"], "max_picks": 2, "allow_other": True}
 
 
-class TestContentChoicesPrompt(TestAccountMixin):
+class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
     """Test the pause for a question, and the prompt that answers or skips it."""
 
     def setUp(self):

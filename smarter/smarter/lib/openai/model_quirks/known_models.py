@@ -13,7 +13,7 @@ process, whichever of them sent it, for a model that is not in the table, or who
 one that rejects the parameter, and is learned the same way, from the vendor's list of supported values.
 
 The sets are module attributes that callers mutate, never replace, so that every module that imported one by name
-sees what another learned. :mod:`.rules` reads them through this module at each call, so a test replaces a set here,
+sees what another learned. :mod:`~smarter.lib.openai.model_quirks.rules` reads them through this module at each call, so a test replaces a set here,
 with ``patch.object(known_models, "<SET>", ...)``, and in each module that imported it by name.
 """
 

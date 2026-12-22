@@ -46,7 +46,6 @@ from smarter.apps.core.account.api.web.reports.contract import (
 from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.core.journal.messages import JournalFailure, journal_failure
 from smarter.apps.core.journal.models import SAMJournal
-from smarter.apps.core.journal.storage import JournalStorageError
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 from smarter.lib.reports.contract import UsageScope
 from smarter.lib.reports.engine.resources import ResolvedResource, resolve_resources
@@ -357,13 +356,9 @@ def failure_of(entry: SAMJournal) -> JournalFailure:
     Why a request failed.
 
     :param entry: Its journal entry.
-    :returns: The error's class and message, both empty if the response can't be read, e.g. if a part was pruned.
+    :returns: The error's class and message.
     """
-    try:
-        response = entry.response
-    except JournalStorageError:
-        return JournalFailure(error_class="", message="")
-    retval = journal_failure(response)
+    retval = journal_failure(entry.response)
     return retval
 
 
