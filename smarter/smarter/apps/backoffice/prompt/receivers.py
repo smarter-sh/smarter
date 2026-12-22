@@ -287,7 +287,7 @@ def handle_chat_completion_tool_called(
     **kwargs,
 ):
     """
-    Log a tool call, with its function name, arguments and the prompt's id.
+    Log a tool call, with its function name and the prompt's id, never its arguments.
 
     :param sender: The object that sent the signal.
     :param prompt: The prompt.
@@ -299,7 +299,8 @@ def handle_chat_completion_tool_called(
     :param kwargs: Other signal arguments, unused.
     """
 
-    logger.info("prompt %s called %s %s", prompt_id(prompt), function_name, function_args)
+    # the arguments come from the conversation, e.g. a fact that the person told the LLM, so only the name is logged.
+    logger.info("prompt %s called %s", prompt_id(prompt), function_name)
 
 
 # pylint: disable=W0612
