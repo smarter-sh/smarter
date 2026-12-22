@@ -25,6 +25,15 @@ deleted.
 DOWNLOAD_SECONDS = 5 * 60
 """How long the url to which a link redirects works: five minutes, long enough for the browser to follow it."""
 
+PLATFORM_FILES_PREFIX = "stackademy/"
+"""
+The one folder of the platform's own bucket that a FileLibraryPlugin may read, with the platform's own credentials.
+
+The platform's bucket, ``smarter_settings.aws_s3_bucket_name``, also holds its static files, users' uploads and job
+logs, so a plugin whose source is ``platform`` lists and opens only the files under this folder: Stackademy's course
+files, which every platform's example plugins show.
+"""
+
 EXTERNAL_ID_PREFIX = "smarter-"
 """The start of every external id that Smarter generates, so that an operator recognizes it in a trust policy."""
 

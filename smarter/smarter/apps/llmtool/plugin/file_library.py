@@ -61,7 +61,6 @@ from smarter.apps.llmtool.manifest.models.file_library_plugin.const import (
     LINK_SECONDS,
     MANIFEST_KIND,
     MAX_MATCH_LENGTH,
-    TRUST_POLICY_HELP,
 )
 from smarter.apps.llmtool.manifest.models.file_library_plugin.enum import (
     FileLibrarySelection,
@@ -375,15 +374,15 @@ class FileLibraryPlugin(PluginBase):
         if not self._manifest:
             return None
         data: FileLibraryData = self._manifest.spec.fileLibraryData
-        s3: FileLibraryS3Source = data.source.s3
         filters: FileLibraryFilters = data.filters
         retval: SmarterDictType = {
             "plugin": self.plugin_meta,
             "description": self._manifest.metadata.description,
-            "bucket": s3.bucket,
-            "region": s3.region,
-            "prefix": s3.prefix,
-            "role_arn": s3.roleArn,
+            "source": data.source.source_type,
+            "bucket": "",
+            "region": "",
+            "prefix": "",
+            "role_arn": "",
             "cloudfront_domain": None,
             "cloudfront_key_pair_id": None,
             "cloudfront_private_key_secret_name": None,
@@ -393,6 +392,17 @@ class FileLibraryPlugin(PluginBase):
             "limit": data.limit,
             "cache_ttl": data.cacheTtl,
         }
+        platform = data.source.platform
+        if platform is not None:
+            retval["prefix"] = platform.prefix
+            return retval
+        s3: Optional[FileLibraryS3Source] = data.source.s3
+        if s3 is None:
+            return retval
+        retval["bucket"] = s3.bucket
+        retval["region"] = s3.region
+        retval["prefix"] = s3.prefix
+        retval["role_arn"] = s3.roleArn
         if s3.cloudfront is not None:
             retval["cloudfront_domain"] = s3.cloudfront.domain
             retval["cloudfront_key_pair_id"] = s3.cloudfront.keyPairId
@@ -559,7 +569,9 @@ class FileLibraryPlugin(PluginBase):
         executed: list[bool] = []
 
         @cache_results(timeout=plugin_data.cache_ttl)
-        def list_bucket(name: str, region: str, prefix: str, role_arn: str, external_id: str) -> list[RemoteFile]:
+        def list_bucket(
+            name: str, region: Optional[str], prefix: str, role_arn: Optional[str], external_id: Optional[str]
+        ) -> list[RemoteFile]:
             executed.append(True)
             try:
                 listed = infrastructure.remote_storage.list_files(bucket, prefix=prefix)
@@ -569,7 +581,7 @@ class FileLibraryPlugin(PluginBase):
                     self.name,
                     name,
                     e,
-                    TRUST_POLICY_HELP,
+                    plugin_data.listing_failure_help,
                 )
                 if plugin_request:
                     plugin_request.authentication_failed(provider=S3_PROVIDER, error=str(e))

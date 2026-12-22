@@ -25,3 +25,16 @@ class FileLibrarySelection(SmarterEnumAbstract):
     """The files opened most recently."""
     MOST_OPENED = "mostOpened"
     """The files opened most often: the most popular."""
+
+
+class FileLibrarySourceType(SmarterEnumAbstract):
+    """Where a FileLibraryPlugin's files are, which is also how Smarter signs in to read them."""
+
+    S3 = "s3"
+    """An S3 bucket in the operator's AWS account, read by assuming an IAM role there."""
+    PLATFORM = "platform"
+    """
+    The platform's own bucket, read with the platform's own credentials, under :data:`PLATFORM_FILES_PREFIX` only.
+
+    See :mod:`smarter.apps.llmtool.manifest.models.file_library_plugin.const`.
+    """

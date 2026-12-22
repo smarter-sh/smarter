@@ -425,6 +425,7 @@ class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
         model = PluginDataFileLibrary
         fields = [
             "description",
+            "source",
             "bucket",
             "region",
             "prefix",

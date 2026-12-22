@@ -39,6 +39,10 @@ from smarter.apps.llmtool.manifest.models.file_library_plugin.const import (
     DOWNLOAD_SECONDS,
     EXTERNAL_ID_PREFIX,
     MANIFEST_KIND,
+    PLATFORM_FILES_PREFIX,
+)
+from smarter.apps.llmtool.manifest.models.file_library_plugin.enum import (
+    FileLibrarySourceType,
 )
 from smarter.apps.llmtool.manifest.models.file_library_plugin.model import (
     SAMFileLibraryPlugin,
@@ -48,7 +52,9 @@ from smarter.apps.llmtool.manifest.models.file_library_plugin.spec import (
     FileLibraryCloudFront,
     FileLibraryData,
     FileLibraryFilters,
+    FileLibraryPlatformSource,
     FileLibraryS3Source,
+    FileLibrarySource,
     content_type_of,
     matches_pattern,
     normalize_content_types,
@@ -115,6 +121,18 @@ The fixture's filters permit pdf and png, so the notes are never shown.
 """
 OUTSIDE_THE_PREFIX = "handouts/week-1.pdf"
 """A file of the bucket outside the fixture's prefix, slides/."""
+
+PLATFORM_SOURCE = {"platform": {"prefix": f"{PLATFORM_FILES_PREFIX}syllabi/"}}
+"""The source of a plugin of the platform's own bucket: a folder under stackademy/."""
+PLATFORM_FILES: tuple[str, ...] = (
+    f"{PLATFORM_FILES_PREFIX}syllabi/CS101-introduction-to-computer-science.pdf",
+    f"{PLATFORM_FILES_PREFIX}syllabi/CS301-machine-learning.pdf",
+    f"{PLATFORM_FILES_PREFIX}handouts/sql-cheat-sheet.pdf",
+)
+"""Stackademy's files in the platform's bucket.
+
+The handout is outside the platform plugin's folder.
+"""
 
 
 class TestFileLibraryPlugin(PluginTestBase):
@@ -426,7 +444,9 @@ class TestFileLibraryPlugin(PluginTestBase):
         example = FileLibraryPlugin.example_manifest()
         manifest = SAMFileLibraryPlugin(**example)  # type: ignore[arg-type]
         self.assertEqual(manifest.spec.fileLibraryData.selection, "newest")
-        self.assertEqual(manifest.spec.fileLibraryData.source.s3.bucket, "example-course-files")
+        s3 = manifest.spec.fileLibraryData.source.s3
+        assert s3 is not None
+        self.assertEqual(s3.bucket, "example-course-files")
         self.assertEqual(example["status"]["platformAccountId"], "000000000000")
 
     # =========================================================================
@@ -488,6 +508,24 @@ class TestFileLibraryPlugin(PluginTestBase):
         for model, kwargs in invalid_cases:
             with self.assertRaises((ValidationError, SAMValidationError), msg=kwargs):
                 model(**kwargs)
+
+    def test_platform_source(self):
+        """A platform source names only a folder under stackademy/, and a source is exactly one of s3 and platform."""
+        platform = FileLibraryPlatformSource(prefix=f"/{PLATFORM_FILES_PREFIX}syllabi/")
+        self.assertEqual(platform.prefix, f"{PLATFORM_FILES_PREFIX}syllabi/")
+        self.assertEqual(FileLibraryPlatformSource(prefix=PLATFORM_FILES_PREFIX).prefix, PLATFORM_FILES_PREFIX)
+        source = FileLibrarySource(platform=platform)
+        self.assertEqual(source.source_type, FileLibrarySourceType.PLATFORM.value)
+        s3 = FileLibraryS3Source(
+            bucket="acme-course-files", region="us-east-1", roleArn="arn:aws:iam::111122223333:role/r"
+        )
+        self.assertEqual(FileLibrarySource(s3=s3).source_type, FileLibrarySourceType.S3.value)
+        for prefix in ("", "static/", "stackademy", "stackademy-other/", "uploads/stackademy/", 7):
+            with self.assertRaises((ValidationError, SAMValidationError), msg=prefix):
+                FileLibraryPlatformSource(prefix=prefix)  # type: ignore[arg-type]
+        for kwargs in ({}, {"s3": s3, "platform": platform}):
+            with self.assertRaises((ValidationError, SAMValidationError), msg=kwargs):
+                FileLibrarySource(**kwargs)  # type: ignore[arg-type]
 
     def test_normalizers(self):
         """Test the normalizers of the prefix and filters, and the content types of files."""
@@ -775,3 +813,72 @@ class TestFileLibraryPlugin(PluginTestBase):
                 with self.assertRaises(SmarterFileLibraryPluginError):
                     plugin.tool_call_fetch_plugin_response({})
         self.assertEqual(roles(received), ["started", "failed", "completed"])
+
+    # =========================================================================
+    # the platform's own bucket
+    # =========================================================================
+    def new_platform_plugin(self, name: str) -> FileLibraryPlugin:
+        """Create a throwaway plugin of the platform's bucket, with Stackademy's files beside the bucket's others."""
+        plugin = self.new_plugin(name, source=PLATFORM_SOURCE, filters={"extensions": ["pdf"]})
+        plugin_data = plugin.plugin_data
+        assert plugin_data is not None
+        for key in PLATFORM_FILES:
+            self.storage.add_file(plugin_data.remote_bucket, key, last_modified=day(1))
+        return plugin
+
+    def test_platform_plugin(self):
+        """A plugin of the platform's bucket reads its folder with the platform's own credentials, and nothing else."""
+        plugin = self.new_platform_plugin("test_file_library_platform")
+        plugin_data = plugin.plugin_data
+        assert plugin_data is not None
+        self.assertTrue(plugin_data.uses_platform_bucket)
+        self.assertEqual((plugin_data.bucket, plugin_data.region, plugin_data.role_arn), ("", "", ""))
+        bucket = plugin_data.remote_bucket
+        self.assertEqual(bucket.name, smarter_settings.aws_s3_bucket_name)
+        self.assertEqual(bucket.region, smarter_settings.aws_region)
+        self.assertIsNone(bucket.role_arn)
+        roles_before = len(self.storage.assumed_roles)
+        files = self.call({}, plugin=plugin)
+        self.assertEqual(
+            sorted(self.names(files)), ["CS101-introduction-to-computer-science.pdf", "CS301-machine-learning.pdf"]
+        )
+        self.assertEqual(len(self.storage.assumed_roles), roles_before)
+        self.assertFalse(plugin_data.permits("slides/week-1.pdf"))
+        self.assertFalse(plugin_data.permits(f"{PLATFORM_FILES_PREFIX}handouts/sql-cheat-sheet.pdf"))
+        self.assertEqual(plugin_data.listing_failure_help, "")
+        self.assertIn("IAM role", self.load().plugin_data.listing_failure_help)  # type: ignore[union-attr]
+
+    def test_platform_plugin_manifest_round_trip(self):
+        """A plugin of the platform's bucket describes itself with its platform source alone."""
+        plugin = self.new_platform_plugin("test_file_library_platform_round_trip")
+        reloaded = FileLibraryPlugin(plugin_id=plugin.id, user_profile=self.user_profile)
+        source = reloaded.manifest.spec.fileLibraryData.source  # type: ignore[union-attr]
+        self.assertIsNone(source.s3)
+        assert source.platform is not None
+        self.assertEqual(source.platform.prefix, f"{PLATFORM_FILES_PREFIX}syllabi/")
+        serialized = PluginFileLibrarySerializer(reloaded.plugin_data).data
+        self.assertEqual(serialized["source"], FileLibrarySourceType.PLATFORM.value)
+
+    def test_platform_plugin_is_confined(self):
+        """A plugin of the platform's bucket refuses a folder outside stackademy/, and the operator's settings."""
+        plugin = self.new_platform_plugin("test_file_library_platform_confined")
+        plugin_data = plugin.plugin_data
+        assert plugin_data is not None
+        plugin_data.validate()
+        for field, value in (
+            ("prefix", "static/"),
+            ("bucket", "acme-course-files"),
+            ("region", "us-east-1"),
+            ("role_arn", "arn:aws:iam::111122223333:role/r"),
+            ("cloudfront_domain", "files.example.com"),
+            ("source", "dropbox"),
+        ):
+            data = copy.copy(plugin_data)
+            setattr(data, field, value)
+            with self.assertRaises(SmarterValueError, msg=field):
+                data.validate()
+        # a row changed outside the manifest, e.g. by an update query, still can't read the rest of the bucket.
+        PluginDataFileLibrary.objects.filter(pk=plugin_data.pk).update(prefix="static/")
+        tampered = PluginDataFileLibrary.objects.get(pk=plugin_data.pk)
+        with self.assertRaises(SmarterValueError):
+            tampered.remote_bucket  # pylint: disable=pointless-statement

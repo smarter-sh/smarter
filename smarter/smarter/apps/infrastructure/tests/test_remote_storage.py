@@ -9,7 +9,7 @@ nothing reaches AWS. A download url is computed locally, without a request.
 
 import base64
 from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 from urllib.parse import parse_qs, urlparse
 
 import boto3
@@ -53,6 +53,8 @@ OTHER_ROLE = RemoteBucket(
     role_arn=BUCKET.role_arn,
     external_id="someone-elses-external-id",
 )
+PLATFORM_BUCKET = RemoteBucket(name="platform.example.com", region="us-east-2")
+"""The platform's own bucket, which has no role: Smarter reads it with its own credentials."""
 KEY = "slides/week-1.pdf"
 
 
@@ -145,6 +147,13 @@ class TestInMemoryRemoteStorageService(InfrastructureTestBase):
         first = self.remote_storage.list_files(BUCKET, limit=1)
         self.assertEqual([remote_file.key for remote_file in first], ["images/logo.png"])
         self.assertEqual(self.remote_storage.assumed_roles[0], (BUCKET.role_arn, BUCKET.external_id))
+
+    def test_platform_bucket_assumes_no_role(self):
+        """The platform's own bucket is read with the platform's own credentials, so no role is assumed."""
+        self.remote_storage.add_file(PLATFORM_BUCKET, "stackademy/syllabi/CS101.pdf")
+        files = self.remote_storage.list_files(PLATFORM_BUCKET, prefix="stackademy/")
+        self.assertEqual([remote_file.key for remote_file in files], ["stackademy/syllabi/CS101.pdf"])
+        self.assertEqual(self.remote_storage.assumed_roles, [])
 
     def test_another_external_id_is_refused(self):
         """A role is assumed only with the external id that its trust policy names."""
@@ -279,6 +288,48 @@ class TestS3RemoteStorageService(InfrastructureTestBase):
         expiring.download_url(BUCKET, KEY, expires_in=60)
         expiring.download_url(BUCKET, KEY, expires_in=60)
         self.sts_stubber.assert_no_pending_responses()
+
+    def test_platform_bucket_uses_the_platform_credentials(self):
+        """The platform's own bucket is read by a client of the platform's own session, made once, without STS."""
+        session = MagicMock()
+        session.client.return_value = self.s3
+        last_modified = datetime(2026, 3, 1, tzinfo=timezone.utc)
+        contents = [{"Key": "stackademy/syllabi/CS101.pdf", "Size": 10, "LastModified": last_modified}]
+        for _ in range(2):
+            self.s3_stubber.add_response(
+                "list_objects_v2",
+                {"Contents": contents, "IsTruncated": False},
+                {"Bucket": PLATFORM_BUCKET.name, "Prefix": "stackademy/"},
+            )
+        with patch.object(AWSProvider, "session", new_callable=PropertyMock, return_value=session):
+            first = self.remote_storage.list_files(PLATFORM_BUCKET, prefix="stackademy/")
+            second = self.remote_storage.list_files(PLATFORM_BUCKET, prefix="stackademy/")
+        self.assertEqual([remote_file.key for remote_file in first], ["stackademy/syllabi/CS101.pdf"])
+        self.assertEqual(first, second)
+        self.s3_stubber.assert_no_pending_responses()
+        # the stubbed STS client has no responses, so assuming a role would have raised.
+        self.s3_client_of.assert_not_called()
+        session.client.assert_called_once()
+        self.assertEqual(session.client.call_args.args, ("s3",))
+        self.assertEqual(session.client.call_args.kwargs["region_name"], PLATFORM_BUCKET.region)
+
+    def test_platform_bucket_in_the_session_region(self):
+        """A platform bucket without a region is read in the region of the platform's AWS session."""
+        session = MagicMock()
+        session.client.return_value = self.s3
+        bucket = RemoteBucket(name=PLATFORM_BUCKET.name, region=None)
+        self.s3_stubber.add_response(
+            "list_objects_v2", {"Contents": [], "IsTruncated": False}, {"Bucket": bucket.name, "Prefix": ""}
+        )
+        with patch.object(AWSProvider, "session", new_callable=PropertyMock, return_value=session):
+            self.assertEqual(self.remote_storage.list_files(bucket), [])
+        self.assertIsNone(session.client.call_args.kwargs["region_name"])
+
+    def test_platform_bucket_without_a_session(self):
+        """Without an AWS session, the platform's own bucket can't be read."""
+        with patch.object(AWSProvider, "session", new_callable=PropertyMock, return_value=None):
+            with self.assertRaises(RemoteStorageServiceError):
+                self.remote_storage.list_files(PLATFORM_BUCKET)
 
     def test_download_url(self):
         """A download url is signed with Signature Version 4, expires, and is shown in the browser."""

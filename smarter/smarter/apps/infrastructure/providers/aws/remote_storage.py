@@ -11,6 +11,9 @@ The role's credentials last 15 minutes, the least that AWS allows, and are kept 
 that a busy plugin assumes its role about once every 14 minutes rather than on every call. A download url is signed
 with them, so it works only while they do: :data:`MAX_DOWNLOAD_URL_SECONDS` is 15 minutes for that reason.
 
+A bucket without a role is the platform's own, read with the platform's own credentials, which its pods' IAM role
+already gives it.
+
 A bucket behind a CloudFront distribution is downloaded through the distribution instead, with a url that the
 operator's private key signs, locally: CloudFront checks the signature with the public key that the operator gave it.
 """
@@ -70,6 +73,7 @@ class S3RemoteStorageService(RemoteStorageService):
         self._sts_client = sts_client
         self._roles: dict[RemoteBucket, AssumedRole] = {}
         self._roles_lock = threading.Lock()
+        self._own_clients: dict[Optional[str], Any] = {}
 
     @property
     def ready(self) -> bool:
@@ -82,7 +86,6 @@ class S3RemoteStorageService(RemoteStorageService):
     def sts_client(self) -> Any:
         """The STS client of the provider's session, created when it is first used."""
         if self._sts_client is None:
-            self.provider.require_live()
             session = self.provider.session
             if session is None:
                 raise self.error_class("AWS is not configured, so no role can be assumed.")
@@ -91,7 +94,7 @@ class S3RemoteStorageService(RemoteStorageService):
         return self._sts_client
 
     @staticmethod
-    def s3_client_of(credentials: dict[str, Any], region: str) -> Any:
+    def s3_client_of(credentials: dict[str, Any], region: Optional[str]) -> Any:
         """
         Return an S3 client with a role's temporary credentials, which signs with Signature Version 4.
 
@@ -108,13 +111,36 @@ class S3RemoteStorageService(RemoteStorageService):
         config = Config(signature_version="s3v4")
         return session.client("s3", region_name=region, config=config)
 
+    def own_client(self, region: Optional[str]) -> Any:
+        """
+        Return an S3 client with the platform's own credentials, for its own bucket, which signs with Signature Version 4.
+
+        :param region: The bucket's region, or None for the region of the platform's AWS session.
+        :returns: The client, made once per region.
+        """
+        with self._roles_lock:
+            client = self._own_clients.get(region)
+            if client is not None:
+                return client
+            session = self.provider.session
+            if session is None:
+                raise self.error_class("AWS is not configured, so the platform's bucket can't be read.")
+            config = Config(signature_version="s3v4")
+            client = session.client("s3", region_name=region, config=config)
+            self._own_clients[region] = client
+            return client
+
     def client(self, bucket: RemoteBucket) -> Any:
         """
         Return an S3 client with the credentials of the bucket's role, assuming the role when they are near expiry.
 
+        A bucket without a role is the platform's own: its client has the platform's own credentials.
+
         :param bucket: The bucket, and its role.
         :returns: The client.
         """
+        if bucket.role_arn is None:
+            return self.own_client(bucket.region)
         now = datetime.now(timezone.utc)
         with self._roles_lock:
             assumed = self._roles.get(bucket)

@@ -36,7 +36,10 @@ Decision
    names the bucket, region, prefix and the ARN of an IAM role in the operator's account. The operator lets the
    platform's own role assume it, on the condition of an external id that Smarter generates for each plugin and shows
    in its status, as AWS recommends for a third party. No access key is ever stored. A CloudFront domain, with the
-   Secret that holds its signing key, serves the files through the operator's distribution instead of from S3.
+   Secret that holds its signing key, serves the files through the operator's distribution instead of from S3. A
+   second source, ``platform``, reads a folder under ``stackademy/`` of the platform's own bucket with the platform's
+   own credentials, so that the example plugins need no AWS setup. That folder is the only one it may read: the
+   bucket also holds the platform's static files, uploads and job logs.
 4. **The browser opens a file through Smarter.** The tool's result gives the LLM, for each file, its name, type and a
    link to Smarter, ``/files/<token>/``, which the chat shows as an image or a document link. The token is signed,
    names the plugin, the file and the chat session, and expires with the session. Opening it checks the token,

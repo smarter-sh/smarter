@@ -53,14 +53,29 @@ the least that AWS allows. A url only has to last until the browser follows the 
 
 
 class RemoteBucket(BaseModel):
-    """An operator's bucket, and the role in the operator's account through which Smarter reads it."""
+    """
+    A bucket, and the role in the operator's account through which Smarter reads it.
+
+    A bucket without a role is the platform's own, which Smarter reads with its own credentials.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(..., description="The bucket's name.")
-    region: str = Field(..., description="The bucket's region, e.g. us-east-1.")
-    role_arn: str = Field(..., description="The ARN of the role in the operator's account that Smarter assumes.")
-    external_id: str = Field(..., description="The external id that the role's trust policy requires.")
+    region: Optional[str] = Field(
+        ...,
+        description=(
+            "The bucket's region, e.g. us-east-1. None only for the platform's own bucket, which is then in the "
+            "region of the platform's AWS session."
+        ),
+    )
+    role_arn: Optional[str] = Field(
+        default=None,
+        description="The ARN of the role in the operator's account that Smarter assumes, or None for its own bucket.",
+    )
+    external_id: Optional[str] = Field(
+        default=None, description="The external id that the role's trust policy requires, or None without a role."
+    )
 
 
 class RemoteFile(BaseModel):

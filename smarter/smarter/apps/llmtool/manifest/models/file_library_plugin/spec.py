@@ -6,10 +6,14 @@ documents. Smarter never copies the files. It lists them, chooses some by the ma
 the LLM a link to Smarter for each one, which records the open, then redirects to a url that works for a few minutes
 (ADR-040).
 
-The source is an S3 bucket, which Smarter reads by assuming an IAM role in the operator's account. The role's
-trust policy names the external id that Smarter generates for the plugin, which ``describe`` shows in the status. A
-CloudFront distribution in front of the bucket, if any, serves the files instead, with urls that the operator's own
-private key signs.
+The source is one of two:
+
+- ``s3``, an S3 bucket in the operator's account, which Smarter reads by assuming an IAM role there. The role's trust
+  policy names the external id that Smarter generates for the plugin, which ``describe`` shows in the status. A
+  CloudFront distribution in front of the bucket, if any, serves the files instead, with urls that the operator's
+  own private key signs.
+- ``platform``, a folder under ``stackademy/`` of the platform's own bucket, which Smarter reads with its own
+  credentials. Every platform's Stackademy example plugins use it, so they need no bucket or role of their own.
 
 .. code-block:: yaml
 
@@ -24,6 +28,9 @@ private key signs.
             domain: files.example.com      # the distribution's domain
             keyPairId: K2JCJMDEHXQW5F      # the id of its public key
             privateKey: cloudfront_key     # the name of the Smarter Secret that holds the private key
+      # or, instead of s3:
+      #   platform:
+      #     prefix: stackademy/syllabi/    # a folder under stackademy/ of the platform's own bucket
       selection: leastShown                # random, newest, oldest, mostShown, leastShown, recentlyOpened, mostOpened
       filters:
         extensions: [pdf, pptx, png]       # only files with these extensions
@@ -37,7 +44,7 @@ import os
 import re
 from typing import Any, ClassVar, Literal, Optional
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from smarter.apps.llmtool.const import PluginCacheTtl
 from smarter.apps.llmtool.manifest.models.common.plugin.spec import SAMPluginCommonSpec
@@ -50,8 +57,9 @@ from .const import (
     MAX_FILTER_ITEMS,
     MAX_LIMIT,
     MAX_PREFIX_LENGTH,
+    PLATFORM_FILES_PREFIX,
 )
-from .enum import FileLibrarySelection
+from .enum import FileLibrarySelection, FileLibrarySourceType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
@@ -290,19 +298,69 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
             raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
 
 
+class FileLibraryPlatformSource(SmarterBasePydanticModel):
+    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.platform."""
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.platform"
+
+    prefix: str = Field(
+        ...,
+        description=(
+            f"{class_identifier}.prefix[str]: the folder of the platform's own bucket, which must be under "
+            f"{PLATFORM_FILES_PREFIX}, e.g. {PLATFORM_FILES_PREFIX}syllabi/."
+        ),
+    )
+
+    @field_validator("prefix", mode="before")
+    @classmethod
+    def validate_prefix(cls, v: Any) -> str:
+        """Validate and normalize the folder prefix, which must be under :data:`PLATFORM_FILES_PREFIX`."""
+        try:
+            prefix = normalize_prefix(v)
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+        if not prefix.startswith(PLATFORM_FILES_PREFIX):
+            raise SAMValidationError(
+                f"{cls.class_identifier}: prefix must be under {PLATFORM_FILES_PREFIX}, the one folder of the "
+                f"platform's bucket that a plugin may read: {v}"
+            )
+        return prefix
+
+
 class FileLibrarySource(SmarterBasePydanticModel):
     """
     Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.
 
-    Where the files are: an S3 bucket.
+    Where the files are: an S3 bucket of the operator's, or a folder of the platform's own bucket. Exactly one.
     """
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source"
 
-    s3: FileLibraryS3Source = Field(
-        ...,
+    s3: Optional[FileLibraryS3Source] = Field(
+        default=None,
         description=f"{class_identifier}.s3[obj]: an S3 bucket in your AWS account, read through an IAM role.",
     )
+    platform: Optional[FileLibraryPlatformSource] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.platform[obj]: a folder under {PLATFORM_FILES_PREFIX} of the platform's own bucket, "
+            "read with the platform's own credentials."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_one_source(self) -> "FileLibrarySource":
+        """Require exactly one of ``s3`` and ``platform``."""
+        if (self.s3 is None) == (self.platform is None):
+            raise SAMValidationError(f"{self.class_identifier}: give exactly one of s3 and platform.")
+        return self
+
+    @property
+    def source_type(self) -> str:
+        """Which source this is: :attr:`FileLibrarySourceType.S3` or :attr:`FileLibrarySourceType.PLATFORM`."""
+        if self.platform is not None:
+            return FileLibrarySourceType.PLATFORM.value
+        return FileLibrarySourceType.S3.value
 
 
 class FileLibraryFilters(SmarterBasePydanticModel):

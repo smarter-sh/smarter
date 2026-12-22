@@ -228,7 +228,8 @@ class InMemoryRemoteStorageService(RemoteStorageService):
     Operators' buckets in memory, in :attr:`buckets`.
 
     A bucket's files are listed only through the role and external id that :meth:`add_file` gave it, as an
-    operator's trust policy would allow. Its download urls are fake: they name the file and when the url
+    operator's trust policy would allow. A bucket without a role is the platform's own, read with the platform's own
+    credentials, so reading it assumes no role. Its download urls are fake: they name the file and when the url
     expires, but download nothing.
     """
 
@@ -238,7 +239,7 @@ class InMemoryRemoteStorageService(RemoteStorageService):
         self.buckets: dict[RemoteBucket, dict[str, RemoteFile]] = {}
         """The files of each bucket, by key."""
 
-        self.assumed_roles: list[tuple[str, str]] = []
+        self.assumed_roles: list[tuple[Optional[str], Optional[str]]] = []
         """The role ARN and external id of each role that was assumed, in order."""
 
         self.fail: Optional[str] = None
@@ -275,7 +276,8 @@ class InMemoryRemoteStorageService(RemoteStorageService):
     def _assume_role(self, bucket: RemoteBucket) -> dict[str, RemoteFile]:
         if self.fail:
             raise RuntimeError(self.fail)
-        self.assumed_roles.append((bucket.role_arn, bucket.external_id))
+        if bucket.role_arn is not None:
+            self.assumed_roles.append((bucket.role_arn, bucket.external_id))
         files = self.buckets.get(bucket)
         if files is None:
             raise RuntimeError(f"AccessDenied: {bucket.role_arn} may not be assumed with this external id.")

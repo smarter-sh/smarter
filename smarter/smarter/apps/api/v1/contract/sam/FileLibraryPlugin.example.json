@@ -28,6 +28,7 @@
       "limit": 5,
       "selection": "newest",
       "source": {
+        "platform": null,
         "s3": {
           "bucket": "example-course-files",
           "cloudfront": null,

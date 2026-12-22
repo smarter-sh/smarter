@@ -51,7 +51,8 @@ class TestSamApps(SmarterTestBase):
         for kind in SAMKinds.all():
             owners = []
             for sam_app in SAM_APPS:
-                if kind in sam_app.kinds:
+                app_kinds = [app_kind.value for app_kind in sam_app.kinds]
+                if kind in app_kinds:
                     owners.append(sam_app.name)
             with self.subTest(kind=kind):
                 if kind in CORE_KINDS:
@@ -87,7 +88,7 @@ class TestSamApps(SmarterTestBase):
         )
         llmtool = get_sam_app("app_llmtool_enable")
         self.assertEqual(app_label(llmtool), "llmtool")
-        self.assertIn(SAMKinds.FILE_LIBRARY_PLUGIN.value, llmtool.kinds)
+        self.assertIn(SAMKinds.FILE_LIBRARY_PLUGIN, llmtool.kinds)
 
     def test_env_name(self):
         self.assertEqual(app_env_name(get_sam_app("app_guardrail_enable")), "SMARTER_APP_GUARDRAIL_ENABLE")

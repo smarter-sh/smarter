@@ -3492,6 +3492,21 @@
         "title": "FileLibraryFilters",
         "type": "object"
       },
+      "FileLibraryPlatformSource": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.platform.",
+        "properties": {
+          "prefix": {
+            "description": "FileLibraryPlugin.spec.source.platform.prefix[str]: the folder of the platform's own bucket, which must be under stackademy/, e.g. stackademy/syllabi/.",
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix"
+        ],
+        "title": "FileLibraryPlatformSource",
+        "type": "object"
+      },
       "FileLibraryS3Source": {
         "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3.",
         "properties": {
@@ -3538,16 +3553,33 @@
         "type": "object"
       },
       "FileLibrarySource": {
-        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket.",
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, or a folder of the platform's own bucket. Exactly one.",
         "properties": {
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryPlatformSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.platform[obj]: a folder under stackademy/ of the platform's own bucket, read with the platform's own credentials."
+          },
           "s3": {
-            "$ref": "#/components/schemas/FileLibraryS3Source",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryS3Source"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "FileLibraryPlugin.spec.source.s3[obj]: an S3 bucket in your AWS account, read through an IAM role."
           }
         },
-        "required": [
-          "s3"
-        ],
         "title": "FileLibrarySource",
         "type": "object"
       },

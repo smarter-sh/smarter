@@ -14,9 +14,12 @@ from smarter.apps.llmtool.manifest.models.file_library_plugin.const import (
     EXTERNAL_ID_PREFIX,
     MAX_LIMIT,
     MAX_PREFIX_LENGTH,
+    PLATFORM_FILES_PREFIX,
+    TRUST_POLICY_HELP,
 )
 from smarter.apps.llmtool.manifest.models.file_library_plugin.enum import (
     FileLibrarySelection,
+    FileLibrarySourceType,
 )
 from smarter.apps.llmtool.manifest.models.file_library_plugin.spec import (
     BUCKET_PATTERN,
@@ -30,6 +33,7 @@ from smarter.apps.llmtool.manifest.models.file_library_plugin.spec import (
     normalize_extensions,
     normalize_prefix,
 )
+from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
@@ -57,6 +61,9 @@ class PluginDataFileLibrary(PluginDataBase):
     policy names it. A CloudFront distribution in front of the bucket, if ``cloudfront_domain`` is set, serves the
     files instead, with urls signed by the private key in the Secret ``cloudfront_private_key_secret_name``.
 
+    A plugin whose ``source`` is ``platform`` reads a folder under :data:`PLATFORM_FILES_PREFIX` of the platform's
+    own bucket instead, with the platform's own credentials: it has no bucket, region, role or CloudFront of its own.
+
     .. seealso::
 
         - :class:`PluginDataBase`
@@ -68,8 +75,18 @@ class PluginDataFileLibrary(PluginDataBase):
         verbose_name = "Plugin File Library Data"
         verbose_name_plural = "Plugin File Library Data"
 
-    bucket = models.CharField(max_length=63, help_text="The name of the operator's S3 bucket.")
-    region = models.CharField(max_length=32, help_text="The bucket's region, e.g. us-east-1.")
+    source = models.CharField(
+        max_length=16,
+        choices=[(value, value) for value in FileLibrarySourceType.all()],
+        default=FileLibrarySourceType.S3.value,
+        help_text="Where the files are: the operator's S3 bucket, or a folder of the platform's own bucket.",
+    )
+    bucket = models.CharField(
+        max_length=63, blank=True, default="", help_text="The name of the operator's S3 bucket. Empty for platform."
+    )
+    region = models.CharField(
+        max_length=32, blank=True, default="", help_text="The bucket's region, e.g. us-east-1. Empty for platform."
+    )
     prefix = models.CharField(
         max_length=MAX_PREFIX_LENGTH,
         blank=True,
@@ -77,7 +94,10 @@ class PluginDataFileLibrary(PluginDataBase):
         help_text="Only files under this folder, or empty for the whole bucket.",
     )
     role_arn = models.CharField(
-        max_length=2048, help_text="The IAM role in the operator's account that Smarter assumes."
+        max_length=2048,
+        blank=True,
+        default="",
+        help_text="The IAM role in the operator's account that Smarter assumes. Empty for platform.",
     )
     external_id = models.CharField(
         max_length=64,
@@ -139,13 +159,46 @@ class PluginDataFileLibrary(PluginDataBase):
         return []
 
     @property
+    def uses_platform_bucket(self) -> bool:
+        """Whether the files are in the platform's own bucket, which Smarter reads with its own credentials."""
+        return self.source == FileLibrarySourceType.PLATFORM.value
+
+    @property
+    def listing_failure_help(self) -> str:
+        """
+        What to log, with the error, when the bucket can't be listed.
+
+        :returns: The instructions for the operator's IAM role, or nothing for the platform's own bucket, which
+            Smarter reads with its own credentials.
+        """
+        if self.uses_platform_bucket:
+            return ""
+        return TRUST_POLICY_HELP
+
+    @property
     def remote_bucket(self) -> RemoteBucket:
-        """The bucket, and the role through which Smarter reads it, for the remote storage service."""
+        """
+        The bucket, and the role through which Smarter reads it, for the remote storage service.
+
+        The platform's own bucket has no role: Smarter reads it with its own credentials.
+
+        :raises SmarterValueError: If a plugin of the platform's bucket has a prefix outside :data:`PLATFORM_FILES_PREFIX`.
+        """
+        if not self.uses_platform_bucket:
+            bucket = RemoteBucket(
+                name=self.bucket,
+                region=self.region,
+                role_arn=self.role_arn,
+                external_id=self.external_id,
+            )
+            return bucket
+        # the manifest already refuses such a prefix: this keeps a row changed by other means from reading the
+        # platform's static files, uploads or job logs.
+        if not self.prefix.startswith(PLATFORM_FILES_PREFIX):
+            raise SmarterValueError(f"A plugin of the platform's bucket may read only {PLATFORM_FILES_PREFIX}.")
         bucket = RemoteBucket(
-            name=self.bucket,
-            region=self.region,
-            role_arn=self.role_arn,
-            external_id=self.external_id,
+            name=smarter_settings.aws_s3_bucket_name,
+            region=smarter_settings.aws_region,
         )
         return bucket
 
@@ -190,10 +243,15 @@ class PluginDataFileLibrary(PluginDataBase):
         ):
             if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
                 raise SmarterValueError(f"{name} must be an integer from {low} to {high}: {value}")
+        if self.source not in FileLibrarySourceType.all():
+            raise SmarterValueError(f"source must be one of {FileLibrarySourceType.all()}: {self.source}")
         try:
-            matches_pattern(self.bucket, BUCKET_PATTERN, "bucket")
-            matches_pattern(self.region, REGION_PATTERN, "region")
-            matches_pattern(self.role_arn, ROLE_ARN_PATTERN, "role_arn", lower=False)
+            if self.uses_platform_bucket:
+                self.validate_platform_source()
+            else:
+                matches_pattern(self.bucket, BUCKET_PATTERN, "bucket")
+                matches_pattern(self.region, REGION_PATTERN, "region")
+                matches_pattern(self.role_arn, ROLE_ARN_PATTERN, "role_arn", lower=False)
             normalize_prefix(self.prefix)
             normalize_extensions(self.extensions)
             normalize_content_types(self.content_types)
@@ -205,6 +263,18 @@ class PluginDataFileLibrary(PluginDataBase):
         except ValueError as e:
             raise SmarterValueError(str(e)) from e
         return True
+
+    def validate_platform_source(self) -> None:
+        """
+        Validate a plugin of the platform's own bucket: a folder under :data:`PLATFORM_FILES_PREFIX`, and nothing else.
+
+        :raises ValueError: If the prefix is outside that folder, or a bucket, region, role or CloudFront is set.
+        """
+        if not normalize_prefix(self.prefix).startswith(PLATFORM_FILES_PREFIX):
+            raise ValueError(f"prefix must be under {PLATFORM_FILES_PREFIX}: {self.prefix}")
+        for name in ("bucket", "region", "role_arn", "cloudfront_domain"):
+            if getattr(self, name):
+                raise ValueError(f"{name} is not used with the platform's bucket, and must be empty.")
 
     def save(self, *args, **kwargs):
         """Normalize the prefix and filters, validate, and save."""
@@ -224,6 +294,7 @@ class PluginDataFileLibrary(PluginDataBase):
         :return: The configuration.
         """
         return {
+            "source": self.source,
             "bucket": self.bucket,
             "prefix": self.prefix,
             "selection": self.selection,
@@ -254,16 +325,19 @@ class PluginDataFileLibrary(PluginDataBase):
                 "keyPairId": self.cloudfront_key_pair_id,
                 "privateKey": self.cloudfront_private_key_secret_name,
             }
-        return {
-            "source": {
-                "s3": {
-                    "bucket": self.bucket,
-                    "region": self.region,
-                    "prefix": self.prefix,
-                    "roleArn": self.role_arn,
-                    "cloudfront": cloudfront,
-                },
+        source: SmarterDictType = {
+            "s3": {
+                "bucket": self.bucket,
+                "region": self.region,
+                "prefix": self.prefix,
+                "roleArn": self.role_arn,
+                "cloudfront": cloudfront,
             },
+        }
+        if self.uses_platform_bucket:
+            source = {"platform": {"prefix": self.prefix}}
+        return {
+            "source": source,
             "selection": self.selection,
             "filters": {
                 "extensions": self.extensions or None,
