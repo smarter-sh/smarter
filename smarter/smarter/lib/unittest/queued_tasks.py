@@ -103,6 +103,29 @@ class QueuedTasksPatcher:
         for stand_in in self.stand_ins.values():
             stand_in.reset_mock()
 
+    def run(self, *names: str) -> int:
+        """
+        Run the queued calls of some tasks now, in the test's process, as a worker would, then forget them.
+
+        A test that checks what a queued task saves calls this after the code under test has queued it, e.g. after
+        a prompt that asked a question: ``self._prompt_tasks_patcher.run("save_content_choice")``. The calls run in
+        the order of the names, and each task's in the order in which they were queued.
+
+        :param names: The tasks, by their functions' names.
+        :returns: How many calls ran.
+        """
+        tasks = queued_tasks_of(self.queue_module)
+        count = 0
+        for name in names:
+            task = tasks[name]
+            stand_in = self.stand_ins[name]
+            for call in stand_in.delay.call_args_list:
+                # Task.run is the task's own function, without Celery.
+                task.run(*call.args, **call.kwargs)
+                count += 1
+            stand_in.reset_mock()
+        return count
+
 
 QUEUE_METHODS = ("delay", "apply_async")
 """The methods of a Celery task that queue it."""

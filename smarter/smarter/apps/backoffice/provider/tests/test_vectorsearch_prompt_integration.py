@@ -18,11 +18,11 @@ from pydantic import SecretStr
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    OpenAICompatibleHarness,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
-    OpenAICompatibleHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
@@ -151,6 +151,6 @@ class TestVectorsearchPromptIntegration(VectorstoreTestBase, TestPromptQueuedTas
         provider.handle_vectorsearches()
         self.assertIsNone(provider.vectorsearch_toolkit)
         self.assertIsNone(provider.call_vectorsearch_tool("smarter_vectorsearch_0", {}, {}, []))
-        provider._chat = None  # pylint: disable=protected-access
+        provider._prompt = None  # pylint: disable=protected-access
         provider.handle_vectorsearches()
         self.assertIsNone(provider.vectorsearch_toolkit)

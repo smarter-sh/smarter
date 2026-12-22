@@ -51,6 +51,7 @@ from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType, required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
+from .base_classes import TestPromptQueuedTasksMixin
 from .thread_rows import store_thread
 
 SPLIT: SmarterDictType = {
@@ -228,7 +229,7 @@ SIDE_BY_SIDE: SmarterDictType = {
 }
 
 
-class TestSideBySidePairs(TestAccountMixin):
+class TestSideBySidePairs(TestAccountMixin, TestPromptQueuedTasksMixin):
     """Test sampling a side-by-side experiment's answers, and the pairs, their picks and the answers kept."""
 
     def setUp(self):
@@ -276,6 +277,8 @@ class TestSideBySidePairs(TestAccountMixin):
         """The pair, once the person picked these answers, or answered that they have no opinion."""
         answer = PromptChatApiContentChoiceAnswer(smarter_message_id=row.message_id, picks=picks, no_opinion=no_opinion)
         save_pick(row, answer)
+        # the pick is queued: save it, as the worker would.
+        self.save_content_choices()
         return required(side_by_side_choice(self.prompt, row.message_id), "pair")
 
     def test_the_experiment_needs_feedback(self):

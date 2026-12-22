@@ -8,7 +8,7 @@ questions (see :mod:`smarter.apps.backoffice.prompt.content_choices`) answers wi
 cli, sends the person's words, which :func:`answer_from_text` reads.
 
 The harness that runs the steps in a prompt is
-:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews`.
+:mod:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews`.
 
 Its modules:
 

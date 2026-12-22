@@ -23,7 +23,7 @@ The tools, each prefixed with :data:`FUNCTION_NAME_PREFIX`:
 - ``checkout``: ends the cart step, once the cart is priced again from the Catalog as it is now and has nothing to
   correct (:func:`smarter.apps.frontoffice.catalog.cart.checkout_errors`). The toolkit then sets :attr:`CartToolkit.checked_out`,
   and the harness answers the step, as if the person had pressed its Check out button, which they may also do:
-  see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews.InterviewsMixin.end_cart_step`.
+  see :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews.InterviewsMixin.end_cart_step`.
 
 When the step starts, the LLM is told how to take the order with these tools, and whatever the step's
 ``instructions`` add, by :func:`cart_instructions`, a system message that stays in the thread.
@@ -31,7 +31,6 @@ When the step starts, the LLM is told how to take the order with these tools, an
 
 from typing import Literal, Optional, Union
 
-from django.db import transaction
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
 from smarter.apps.frontoffice.catalog.cart import (
@@ -151,7 +150,8 @@ class CartToolkit:
     """
     The cart tools of one run of an order Interview.
 
-    :param run: The run, whose Interview's ``catalog`` the order sells from, and whose ``cart`` the tools change.
+    :param run: The run, whose Interview's ``catalog`` the order sells from, and whose ``cart`` the tools change. The
+        tools change the prompt's own run, in memory, and the prompt's harness queues its save when the prompt ends.
     :raises ValueError: If the run's Interview has no Catalog.
     """
 
@@ -159,7 +159,7 @@ class CartToolkit:
         catalog = run.interview.catalog
         if catalog is None:
             raise ValueError(f"Interview {run.interview.name} has no catalog, so it has no cart.")
-        self.run_id: int = run.pk
+        self.run: InterviewSession = run
         self.catalog: Catalog = catalog
         self.checked_out = False
         """Whether a call checked the cart out, which ends the cart step."""
@@ -216,29 +216,28 @@ class CartToolkit:
 
     def change(self, function_name: str, request: BaseModel, spec: SAMCatalogSpec) -> JsonValue:
         """
-        Change the run's cart, or check it out, with the run's row locked, and save it.
+        Change the run's cart, or check it out.
 
         :param function_name: The function that the LLM called: any cart tool but find_items.
         :param request: Its validated arguments.
         :param spec: The Catalog's spec.
         :returns: A :class:`CartToolResult`, as JSON.
         """
-        with transaction.atomic():
-            run = InterviewSession.objects.select_for_update().get(pk=self.run_id)
-            cart = cart_of(run)
-            if cart is None:
-                cart = Cart(currency=self.catalog.currency)
-            errors = self.apply(function_name, request, cart, spec)
-            status = OK
-            if errors:
-                status = INVALID
-            elif function_name == CHECKOUT:
-                status = CHECKED_OUT
-                self.checked_out = True
-            # a checkout that a price change refused saves the new prices, which the person is then told about.
-            run.cart = cart.model_dump(mode="json")
-            run.save(update_fields=["cart", "updated_at"])
-        logger.info("run %s: %s %s, cart of %s lines.", self.run_id, function_name, status, len(cart.lines))
+        run = self.run
+        cart = cart_of(run)
+        if cart is None:
+            cart = Cart(currency=self.catalog.currency)
+        errors = self.apply(function_name, request, cart, spec)
+        status = OK
+        if errors:
+            status = INVALID
+        elif function_name == CHECKOUT:
+            status = CHECKED_OUT
+            self.checked_out = True
+        # a checkout that a price change refused keeps the new prices, which the person is then told about.
+        run.cart = cart.model_dump(mode="json")
+        prompt_id = run.prompt_id  # type: ignore[attr-defined]
+        logger.info("prompt %s: %s %s, cart of %s lines.", prompt_id, function_name, status, len(cart.lines))
         result = CartToolResult(status=status, errors=errors, cart=cart)  # type: ignore[arg-type]
         return result.model_dump(mode="json")
 
@@ -270,8 +269,7 @@ class CartToolkit:
         :param errors: What to correct.
         :returns: A :class:`CartToolResult`, as JSON.
         """
-        run = InterviewSession.objects.get(pk=self.run_id)
-        cart: Optional[Cart] = cart_of(run)
+        cart: Optional[Cart] = cart_of(self.run)
         if cart is None:
             cart = Cart(currency=self.catalog.currency)
         result = CartToolResult(status=status, errors=errors, cart=cart)  # type: ignore[arg-type]

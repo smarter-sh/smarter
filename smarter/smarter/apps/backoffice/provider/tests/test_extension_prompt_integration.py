@@ -23,11 +23,11 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    OpenAICompatibleHarness,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
-    OpenAICompatibleHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
@@ -46,7 +46,7 @@ from smarter.lib.openai.messages import (
 )
 
 PROVIDER_SETTINGS_PATCH = (
-    "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.client.smarter_settings"
+    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.client.smarter_settings"
 )
 SYSTEM_ROLE = "You are a helpful assistant."
 
@@ -64,7 +64,7 @@ class SettingsWithMaxToolRounds:
         return getattr(smarter_settings, name)
 
 
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
+CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
 
 
 def completion(content: str = "", tool_calls=None) -> ChatCompletion:
@@ -253,6 +253,6 @@ class TestExtensionPromptIntegration(ExtensionTestMixin, TestAccountQueuedTasksM
         provider.prompt = self.prompt
         provider.handle_extensions()
         self.assertIsNone(provider.extension_toolkit)
-        provider._chat = None  # pylint: disable=protected-access
+        provider._prompt = None  # pylint: disable=protected-access
         provider.handle_extensions()
         self.assertIsNone(provider.extension_toolkit)

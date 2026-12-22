@@ -32,11 +32,11 @@ from smarter.apps.backoffice.guardrail.services import GuardrailBlockedError
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     BLOCKED_MESSAGE_PLACEHOLDER,
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
     BLOCKED_TOOL_RESULT_PLACEHOLDER,
 )
@@ -71,7 +71,7 @@ from .base_classes import (
 
 PROMPTS = get_test_data("prompts.yaml")
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
+CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
 JOURNAL_IS_ENABLED_PATCH = "smarter.apps.core.account.model_calls.journal_is_enabled"
 JUDGE_PROVIDER_LOCATOR = "provider-test-prompt-integration"
 

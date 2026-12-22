@@ -584,3 +584,4 @@ Technical Reference
    interview/notes
    interview/reports
    interview/steps
+   interview/tasks

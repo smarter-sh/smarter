@@ -1,7 +1,7 @@
 """
 Test that the LLM fills in the steps of an Interview that have ``generate``, when the person reaches them.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_generation.InterviewGenerationMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation.InterviewGenerationMixin`,
 with a fake of the LLM, whose responses are each test's tool calls.
 """
 
@@ -22,23 +22,23 @@ from pydantic import ValidationError
 from smarter.apps.backoffice.prompt.content_choices import OFFER_PAIR
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiContentChoice
 from smarter.apps.backoffice.prompt.models import ContentChoice
-from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     completions as completions_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
-    interview_generation as generation_module,
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview import (
+    generation as generation_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_generation import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation import (
     FILLED_TEXT,
     REFUSED_TOOL_TEXT,
     StepGenerationError,
     failure_reason,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,

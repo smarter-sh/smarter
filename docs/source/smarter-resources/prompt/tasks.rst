@@ -22,3 +22,11 @@ History
     :members:
     :undoc-members:
     :show-inheritance:
+
+Questions and Answers
+---------------------
+
+.. automodule:: smarter.apps.backoffice.prompt.tasks.content_choices
+    :members:
+    :undoc-members:
+    :show-inheritance:

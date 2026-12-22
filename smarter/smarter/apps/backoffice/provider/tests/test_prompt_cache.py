@@ -13,10 +13,10 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib import prompt_cache
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     caching as provider_module,
 )
 from smarter.apps.backoffice.visitor.memories import (
@@ -38,7 +38,7 @@ from smarter.lib.openai.messages import assistant_message, system_message, user_
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-from .test_openai_compatible_harness import CREATE_PATCH
+from .test_harness_openai import CREATE_PATCH
 
 ADA = EndUser(user_id="ada-1815", key="a" * 64)
 GRACE = EndUser(user_id="grace-1906", key="b" * 64)
@@ -278,7 +278,7 @@ class TestProviderPromptCache(SmarterTestBase):
         self.client = OpenAICompatibleHarness.__new__(OpenAICompatibleHarness)
         self.llmclient = MagicMock(pk=abs(hash(self.id())) % 1_000_000_000)
         self.llmclient.updated_at = datetime.datetime(2026, 10, 28, tzinfo=datetime.timezone.utc)
-        self.client._chat = MagicMock(spec=Prompt, llmclient=self.llmclient, pk=self.llmclient.pk)
+        self.client._prompt = MagicMock(spec=Prompt, llmclient=self.llmclient, pk=self.llmclient.pk)
         self.client.input_text = "What's the weather in Paris?"
         # these tests look up one conversation's first message more than once.
         claim = patch.object(provider_module, "claim_first_message", return_value=True)
@@ -340,7 +340,7 @@ class TestProviderPromptCache(SmarterTestBase):
         """Without an LLMClient, a message or the cache, there is no key."""
         with patch.object(provider_module, "smarter_settings", MagicMock(subsystem_cache_prompt_response_expiration=0)):
             self.assertIsNone(self.client.first_message_cache_key())
-        self.client._chat = MagicMock(spec=Prompt, llmclient=None)
+        self.client._prompt = MagicMock(spec=Prompt, llmclient=None)
         self.assertIsNone(self.client.first_message_cache_key())
         self.client.input_text = ""
         self.assertIsNone(self.client.first_message_cache_key())

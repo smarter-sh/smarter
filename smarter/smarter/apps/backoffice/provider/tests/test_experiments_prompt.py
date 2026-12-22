@@ -2,7 +2,7 @@
 Test that the variant of an LLMClient's split A/B test answers its chat sessions.
 
 This tests the harness's side of :mod:`smarter.apps.backoffice.prompt.experiments`: the settings that
-:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.client.OpenAICompatibleHarness.prepare_settings`
+:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.client.OpenAICompatibleHarness.prepare_settings`
 reads, and the ``smarter_experiment`` key of the completion, which the journal records.
 """
 
@@ -13,11 +13,11 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    OpenAICompatibleHarness,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
-    OpenAICompatibleHarness,
 )
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient

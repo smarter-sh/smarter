@@ -109,4 +109,5 @@ class TestQuotes(ModesTestBase):
             )
             save_quote(run, None)
             self.assertIsNone(run.quote)
-            self.assertEqual(save.call_count, 3)
+            # the run keeps its quote in memory: the harness queues the run's save when the prompt ends.
+            save.assert_not_called()

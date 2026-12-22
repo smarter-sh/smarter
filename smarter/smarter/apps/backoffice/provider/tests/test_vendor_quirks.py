@@ -27,7 +27,7 @@ from openai.types.chat import ChatCompletion
 from smarter.apps.backoffice.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
     completions,
     model_warnings,
@@ -47,7 +47,7 @@ from .vendor_profiles import (
     simulate,
 )
 
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
+CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
 MODEL_SETS = (
     "DEFAULT_TEMPERATURE_ONLY_MODELS",
     "SUPPORTED_REASONING_EFFORTS",

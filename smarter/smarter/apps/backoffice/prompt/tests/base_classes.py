@@ -61,5 +61,17 @@ class TestPromptQueuedTasksMixin(SmarterTestBase):
         calls = queued_calls(self.prompt_tasks[name])
         return calls
 
+    def save_content_choices(self) -> int:
+        """
+        Save the questions and answers that the code under test queued, as the worker would.
+
+        A test that reads the :class:`~smarter.apps.backoffice.prompt.models.ContentChoice` rows of a prompt calls it
+        first: the harness queues them (see :mod:`smarter.apps.backoffice.prompt.tasks.content_choices`).
+
+        :returns: How many rows the tasks saved.
+        """
+        count = self._prompt_tasks_patcher.run("save_content_choice", "save_content_choice_answer")
+        return count
+
 
 __all__ = ["TestPromptQueuedTasksMixin"]

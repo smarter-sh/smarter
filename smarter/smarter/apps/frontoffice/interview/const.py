@@ -12,3 +12,6 @@ Translated where it is shown.
 """
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+
+TASK_NAME_PREFIX = "smarter.apps.interview.tasks"
+"""The prefix of the Celery name of each of the app's tasks: ``smarter.apps.interview.tasks.<function>``."""

@@ -1,7 +1,7 @@
 """
 Test that a prompt pauses before an MCP tool call that the user must allow, and continues with the user's answer.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.confirmations.ConfirmationsMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.confirmations.ConfirmationsMixin`,
 with the test MCP server, without calling an LLM. The test server's ``add_numbers`` is not
 marked read-only, so it waits by default, and ``echo`` is, so it doesn't.
 """
@@ -26,18 +26,18 @@ from smarter.apps.backoffice.prompt.signals import (
     llm_tool_confirmation_requested,
 )
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.confirmations import (
     DECLINED,
     declined_text,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,

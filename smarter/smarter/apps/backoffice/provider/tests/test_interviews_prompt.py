@@ -1,7 +1,7 @@
 """
 Test that an LLMClient's Interview runs in its chat sessions, step by step, without the LLM.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews.InterviewsMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews.InterviewsMixin`,
 whose only call to an LLM, the grading of a quiz's text answers, is faked.
 """
 
@@ -24,22 +24,22 @@ from smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view import 
     PromptConfigView,
 )
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     completions as completions_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.content_choices import (
     NOTHING_WAITS,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews import (
     INTERVIEW_RESPONSE_ID,
     NO_ATTEMPTS_LEFT_TEXT,
     InterviewTurn,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
@@ -49,6 +49,9 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.interview.engine.notes import NOTE_SOURCE
 from smarter.apps.frontoffice.interview.models import Interview, InterviewSession
 from smarter.apps.frontoffice.interview.steps import PICK_AN_OPTION_TEXT
+from smarter.apps.frontoffice.interview.tests.base_classes import (
+    TestInterviewQueuedTasksMixin,
+)
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.exceptions import SmarterValueError
@@ -57,7 +60,7 @@ from smarter.lib.openai.messages import reply, user_message
 from smarter.lib.typing import SmarterDictType, required
 
 
-class InterviewPromptTestBase(TestAccountMixin, TestPromptQueuedTasksMixin):
+class InterviewPromptTestBase(TestAccountMixin, TestPromptQueuedTasksMixin, TestInterviewQueuedTasksMixin):
     """A chat session of an LLMClient with an Interview, and the helpers that send its messages, as the harness does."""
 
     def setUp(self):
@@ -133,7 +136,7 @@ class InterviewPromptTestBase(TestAccountMixin, TestPromptQueuedTasksMixin):
             content_choices_context(shown),
             mock.patch.object(OpenAICompatibleHarness, "prepare_settings"),
             mock.patch.object(OpenAICompatibleHarness, "prepare_tools"),
-            mock.patch.object(OpenAICompatibleHarness, "db_message_history", list(self.thread)),
+            mock.patch.object(OpenAICompatibleHarness, "saved_thread", list(self.thread)),
             mock.patch.object(OpenAICompatibleHarness, "handle_input_guardrails"),
         ):
             try:
@@ -142,8 +145,19 @@ class InterviewPromptTestBase(TestAccountMixin, TestPromptQueuedTasksMixin):
                 turn = raised
                 provider.append_openai_response(raised.response)
                 provider.record_interview_step()
+        self.end_prompt(provider)
         self.thread = list(required(provider.messages, "messages"))
         return provider, turn
+
+    def end_prompt(self, provider: OpenAICompatibleHarness) -> None:
+        """
+        End a prompt, as finish_prompt() does: queue the save of the run that it changed.
+
+        Then save the run, its questions and their answers, as the worker would, the run first.
+        """
+        provider.save_interview_run()
+        self.save_interview_sessions()
+        self.save_content_choices()
 
     def waiting_message_id(self) -> str:
         """The id of the message that shows the step that waits."""
@@ -265,7 +279,7 @@ class TestInterviewsPrompt(InterviewPromptTestBase):
         }
         with (
             mock.patch.object(OpenAICompatibleHarness, "prepare_settings"),
-            mock.patch.object(OpenAICompatibleHarness, "db_message_history", list(self.thread)),
+            mock.patch.object(OpenAICompatibleHarness, "saved_thread", list(self.thread)),
             mock.patch.object(OpenAICompatibleHarness, "handle_input_guardrails"),
             self.assertRaises(SmarterValueError) as raised,
         ):

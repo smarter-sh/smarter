@@ -195,6 +195,8 @@ def save_quote(run: InterviewSession, quote: Optional[InterviewQuote]) -> None:
     """
     Keep a run's quote, or forget it.
 
+    The prompt's harness queues the run's save when the prompt ends.
+
     :param run: A run of an order.
     :param quote: The quote, or None to forget the run's.
     """
@@ -204,7 +206,6 @@ def save_quote(run: InterviewSession, quote: Optional[InterviewQuote]) -> None:
         run.quote = None
     else:
         run.quote = quote.model_dump(mode="json")
-    run.save(update_fields=["quote"])
 
 
 def quoted_order(run: InterviewSession, order: InterviewRecordOrder) -> InterviewRecordOrder:

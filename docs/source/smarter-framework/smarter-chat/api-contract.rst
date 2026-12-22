@@ -185,7 +185,7 @@ Endpoints
        ``PromptChatApiProviderRequest``, the session's conversation as the request body that Smarter sends to
        the LLM provider (:doc:`ADR-044 </adr/044-reproducible-provider-requests>`). Sandbox mode's
        **Download request** button saves the latest one
-     - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.request_response.RequestResponseMixin.provider_request`
+     - :py:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.request_response.RequestResponseMixin.provider_request`
    * - Server logs, workbench only
      - The ``smarter-log-stream-url`` that Django passes the workbench
      - ``smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams.stream_user_logs``
@@ -482,7 +482,7 @@ is the backend's.
 
 The backend uses only the latest ``user`` message of ``messages``. The rest of the conversation is the
 session's stored history, or, for a new session, the LLMClient's system role, welcome message and
-example prompts (:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.message_thread.MessageThread.get_message_thread`).
+example prompts (:meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.base.message_thread.MessageThread.get_message_thread`).
 A ``system`` message, or an earlier turn, that a client sends never reaches the LLM, so a client
 can't replace the LLMClient's system prompt, or add turns that the input Guardrails didn't scan.
 

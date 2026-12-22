@@ -659,7 +659,7 @@ class TestLLMClientApiForDeployedHosts(
         api_key = SmarterAuthToken(key_id=uuid.uuid4())
 
         def handler(*args, **kwargs):
-            # as ChatDbMixin.db_insert_charge does: no journal_key, which is the journal context's.
+            # as ProviderCharges._create_charge_by_type does: no journal_key, which is the journal context's.
             queue_create_charge(
                 llmclient_locator,
                 ChargeTypes.PROMPT_COMPLETION.value,

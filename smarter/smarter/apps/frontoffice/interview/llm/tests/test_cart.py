@@ -86,8 +86,7 @@ class TestCartToolkit(TestAccountMixin):
         return result
 
     def saved_cart(self) -> Cart:
-        """The run's cart, as the tools saved it."""
-        self.session.refresh_from_db()
+        """The run's cart, as the tools left it: they change the prompt's own run, whose save the harness queues."""
         return required(cart_of(self.session), "cart")
 
     def test_tools(self):

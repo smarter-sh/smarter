@@ -59,6 +59,7 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, user_message
 from smarter.lib.typing import SmarterDictType, required
 
+from .base_classes import TestPromptQueuedTasksMixin
 from .thread_rows import store_thread
 
 CONFIG_VIEW = "smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view"
@@ -282,7 +283,7 @@ class TestPromptFeedbackView(FeedbackViewTestBase):
         self.assertEqual(str(feedback), f"{self.prompt.pk} - m - like")
 
 
-class TestPromptFeedbackViewPicks(FeedbackViewTestBase):
+class TestPromptFeedbackViewPicks(FeedbackViewTestBase, TestPromptQueuedTasksMixin):
     """Test the person's pick of one of a side-by-side pair's answers, which the feedback api saves too."""
 
     def setUp(self):
@@ -309,7 +310,10 @@ class TestPromptFeedbackViewPicks(FeedbackViewTestBase):
             "no_opinion": no_opinion,
         }
         data = {"session_key": self.prompt.session_key, _InternalKeys.SMARTER_CONTENT_CHOICE_ANSWER_KEY: answer}
-        return self.post(data)
+        response = self.post(data)
+        # the pick is queued: save it, as the worker would.
+        self.save_content_choices()
+        return response
 
     def test_a_pick_is_saved_once(self):
         response = self.pick([2])

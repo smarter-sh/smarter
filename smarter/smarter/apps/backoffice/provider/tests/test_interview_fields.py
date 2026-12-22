@@ -1,7 +1,7 @@
 """
 Test the typed values of an Interview's fields, from the person's words to the run's record, in a chat session.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_fields.InterviewFieldsMixin`:
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.fields.InterviewFieldsMixin`:
 an address that the LLM sorts into its parts, a date and time read in the step's time zone, and a field's validator
 tool, which may accept, refuse, replace or suggest a value. The LLM and the tools are faked: their results are the JSON
 that each test sets, so the tests check what Smarter does with them, not what a model or a service writes.
@@ -15,13 +15,13 @@ from zoneinfo import ZoneInfo
 from django.utils import timezone
 
 from smarter.apps.backoffice.llmtool.plugin.base.common import SmarterPluginError
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     completions as completions_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.fields import (
     VALIDATE_CALL_ID_PREFIX,
     save_field_value,
     words_as_saved,
@@ -162,10 +162,11 @@ class TestInterviewFields(InterviewModesTestBase):
         run = self.session_run()
         save_field_value(run, "when", "2027-01-01T10:00:00+00:00")
         save_field_value(run, "when", "2027-01-02T10:00:00+00:00")
-        self.assertEqual(self.session_run().values, {"when": "2027-01-02T10:00:00+00:00"})
+        # the run keeps its values in memory, and the harness queues its save when the prompt ends.
+        self.assertEqual(run.values, {"when": "2027-01-02T10:00:00+00:00"})
         save_field_value(run, "card", None)
         save_field_value(run, "when", None)
-        self.assertEqual(self.session_run().values, {})
+        self.assertEqual(run.values, {})
 
 
 GEOCODED = {"line1": "100 Main Street", "city": "Toronto", "region": "ON", "postal_code": "M5V 1A1", "country": "CA"}

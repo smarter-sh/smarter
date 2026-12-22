@@ -26,14 +26,14 @@ from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.exceptions import SmarterMCPClientConnectionError
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
     BLOCKED_TOOL_RESULT_PLACEHOLDER,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,

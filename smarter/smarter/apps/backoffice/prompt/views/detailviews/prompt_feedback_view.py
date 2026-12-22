@@ -207,8 +207,7 @@ class PromptFeedbackView(PromptConfigView):
             save_pick(choice, answer)
         except SmarterValueError as e:
             return self.error_response(request, PromptChatApiBadRequestError(str(e)))
-        # the pick, as the chat restores it.
-        choice.refresh_from_db()
+        # save_pick() gave the choice its pick, as the chat restores it.
         answered = content_choice_from_model(choice, waiting=False)
         result = PromptChatApiSmarterContentChoice(smarter_content_choice=answered)
         data = {"data": result.model_dump(mode="json")}

@@ -281,6 +281,8 @@ def save_suggestions(run: InterviewSession, step: str, suggestions: list[Union[I
     """
     Keep the suggestions that wait for the person's pick, or forget them.
 
+    The prompt's harness queues the run's save when the prompt ends.
+
     :param run: The run.
     :param step: The field's name.
     :param suggestions: The suggestions, or an empty list to forget the field's.
@@ -301,7 +303,6 @@ def save_suggestions(run: InterviewSession, step: str, suggestions: list[Union[I
     else:
         values.pop(SUGGESTIONS_KEY, None)
     run.values = values
-    run.save(update_fields=["values"])
 
 
 def picked_suggestion(run: InterviewSession, step: SAMInterviewSpecStep, words: str) -> Optional[JsonValue]:

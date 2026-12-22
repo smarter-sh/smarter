@@ -1,7 +1,7 @@
 """
 Test an Interview of each mode besides survey and quiz, from its first message to its record, in a chat session.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_modes.InterviewModesMixin`
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.modes.InterviewModesMixin`
 and the parts of :mod:`smarter.apps.frontoffice.interview.modes` that read a run's answers. The submit tool's call is faked where
 it would run the tool: its result is what each test sets.
 """
@@ -17,17 +17,17 @@ from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiInterviewProgress,
 )
 from smarter.apps.backoffice.prompt.models import ContentChoice
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_modes import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.interviews import (
+    InterviewTurn,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.modes import (
     ALREADY_VOTED_TEXT,
     SIGN_IN_TO_ATTEST_TEXT,
     SUBMIT_CALL_ID,
     SUBMIT_TOOL_FAILED_TEXT,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
-    InterviewTurn,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_result_message,
@@ -225,6 +225,7 @@ class TestInterviewModes(InterviewModesTestBase):
             turn = raised
             provider.append_openai_response(raised.response)
             provider.record_interview_step()
+        self.end_prompt(provider)
         self.thread = list(required(provider.messages, "messages"))
         return turn
 
@@ -284,7 +285,7 @@ class TestInterviewModes(InterviewModesTestBase):
         toolkit.call(ADD_LINE, '{"itemId": "cola"}')
         toolkit.call(CHECKOUT)
         # the test's harness has no account to charge, and the charges aren't what this test is about.
-        with mock.patch.object(OpenAICompatibleHarness, "db_create_charge_record"):
+        with mock.patch.object(OpenAICompatibleHarness, "_create_charge_by_type"):
             # the LLM's round of tool calls, as run_tool_rounds() records it before it ends the cart step.
             provider.iteration = 2
             provider.second_response = calls(call(CHECKOUT, {}))
@@ -306,6 +307,7 @@ class TestInterviewModes(InterviewModesTestBase):
         self.assertIn("The cart is empty: add something to it first.", self.reply_text(turn))
         provider, _ = self.send("A cola, please")
         required(provider.cart_toolkit, "cart_toolkit").call(ADD_LINE, '{"itemId": "cola"}')
+        self.end_prompt(provider)
         _, turn = self.send("Check out", picks=[1])
         self.assertEqual(self.reply_text(turn), "Where should we deliver it?")
 
@@ -405,6 +407,25 @@ class TestInterviewModes(InterviewModesTestBase):
         self.assertEqual((self.submitted[0]["outcome"], self.submitted[0]["route"]), ("billing", "billing"))
         self.assertEqual(ContentChoice.objects.filter(prompt=self.prompt).count(), 1)
         self.assertEqual(self.session_run().status, "finished")
+
+    def test_a_run_that_ends_in_its_first_prompt(self):
+        """
+        Test a run that ends in the prompt that started it: its record has no run id, and the worker saves the run.
+
+        The worker saves a run once its first prompt has ended, so its id doesn't exist yet when its record is made.
+        """
+        interview = self.hold("triage.yaml")
+        # without its question, the triage's first step is an outcome.
+        interview.steps = interview.steps[1:]
+        interview.save()
+        with self.submit():
+            _, turn = self.send("Hello")
+        self.assertEqual(self.reply_text(turn), "Our billing team will write to you within a day.\n\nThank you.")
+        self.assertIsNone(self.submitted[0]["run"])
+        self.assertEqual(self.submitted[0]["route"], "billing")
+        run = self.session_run()
+        self.assertEqual(run.status, "finished")
+        self.assertIsNone(required(run.result, "result")["run"])
 
     def test_an_attestation(self):
         """Test that an attestation needs a signed-in person, who signs it with their full name."""

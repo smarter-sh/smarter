@@ -11,7 +11,7 @@ Each is a record, so there is nothing to check. Each queues its task once the cu
 the worker finds the prompt.
 """
 
-from typing import Optional, Union
+from typing import TYPE_CHECKING, Optional, Union
 
 from django.db import transaction
 from smarter_types.messages import SmarterThreadMessage
@@ -20,11 +20,19 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
+from .content_choices import (
+    content_choice_fields,
+    save_content_choice,
+    save_content_choice_answer,
+)
 from .history import (
     create_prompt_plugin_usage,
     create_prompt_tool_call_history,
     save_prompt_message,
 )
+
+if TYPE_CHECKING:
+    from smarter.apps.backoffice.prompt.models import ContentChoice
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.PROMPT_LOGGING]
@@ -58,7 +66,8 @@ def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments
     """
     Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_tool_call_history`, which records a tool call of a prompt.
 
-    The provider's chat (:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.mixins.ChatDbMixin`) calls it.
+    The harness calls it for each tool call: see
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.tool_calls.ToolCallsMixin.handle_tool_called`.
 
     :param prompt_id: The Prompt's id.
     :param plugin_meta_id: The id of the plugin that the tool belongs to, if any.
@@ -89,7 +98,8 @@ def queue_create_prompt_plugin_usage(prompt_id: int, plugin_id: Optional[int], i
     """
     Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_plugin_usage`, which records that a prompt used a plugin.
 
-    The provider's chat (:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.mixins.ChatDbMixin`) calls it.
+    The harness calls it when a plugin answers a tool call: see
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.tool_calls.ToolCallsMixin.handle_plugin_called`.
 
     :param prompt_id: The Prompt's id.
     :param plugin_id: The plugin's id.
@@ -100,8 +110,59 @@ def queue_create_prompt_plugin_usage(prompt_id: int, plugin_id: Optional[int], i
     )
 
 
+def queue_save_content_choice(row: "ContentChoice", interview: bool = False) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice`, which saves a question that a chat session asked.
+
+    The harness calls it when it asks a question, which it keeps in memory for the rest of the prompt: see
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.content_choices.ContentChoicesMixin.pause_for_answer`.
+
+    :param row: The question, unsaved, with its prompt and its message id.
+    :param interview: Whether the chat session's Interview run asked it, e.g. one of its steps.
+    """
+    prompt_id = row.prompt_id  # type: ignore[attr-defined]
+    message_id = row.message_id
+    fields = content_choice_fields(row)
+    transaction.on_commit(lambda: save_content_choice.delay(prompt_id, message_id, fields, interview=interview))
+
+
+def queue_save_content_choice_answer(  # pylint: disable=too-many-arguments
+    prompt_id: int,
+    message_id: str,
+    picks: list[int],
+    other: str = "",
+    no_opinion: bool = False,
+    correct: Optional[bool] = None,
+    points: Optional[float] = None,
+) -> None:
+    """
+    Queue :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice_answer`, which saves a person's answer to a question.
+
+    :param prompt_id: The id of the Prompt, the chat session.
+    :param message_id: The id of the message that shows the question.
+    :param picks: The numbers of the options that the person picked, from 1.
+    :param other: The answer that the person wrote themselves, as the LLM read it, or empty.
+    :param no_opinion: Whether the person answered a pair that they have no opinion either way.
+    :param correct: Whether a quiz's answer earned all of its points, or None for anything else.
+    :param points: The points that it earned, or None for anything else.
+    """
+    transaction.on_commit(
+        lambda: save_content_choice_answer.delay(
+            prompt_id,
+            message_id,
+            picks,
+            other=other,
+            no_opinion=no_opinion,
+            correct=correct,
+            points=points,
+        )
+    )
+
+
 __all__ = [
     "queue_create_prompt_plugin_usage",
     "queue_create_prompt_tool_call_history",
+    "queue_save_content_choice",
+    "queue_save_content_choice_answer",
     "queue_save_prompt_message",
 ]

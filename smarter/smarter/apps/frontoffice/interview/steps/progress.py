@@ -8,14 +8,11 @@ price, and the subtotal, so that the chat shows what the person has ordered so f
 
 from typing import Optional
 
-from django.db.models import Count
-
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiCart,
     PromptChatApiCartLine,
     PromptChatApiInterviewProgress,
 )
-from smarter.apps.backoffice.prompt.models import ContentChoice
 from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
 )
@@ -32,16 +29,21 @@ def progress_of(run: InterviewSession) -> PromptChatApiInterviewProgress:
     :param run: The run.
     :returns: The progress.
     """
-    rows = ContentChoice.objects.filter(interview_session=run, answer__isnull=False)
     # the confirmation of an order or a booking is Smarter's step, which the manifest's count of steps leaves out, and
     # a step that the person answered again, after they chose to change an order, counts once.
-    answered = rows.exclude(step=CONFIRM_STEP).aggregate(count=Count("step", distinct=True))
+    answered_steps = set()
+    for question in run.questions():
+        if question.step == CONFIRM_STEP:
+            continue
+        if getattr(question, "answer", None) is None:
+            continue
+        answered_steps.add(question.step)
     deadline = run.deadline.isoformat() if run.deadline else None
     progress = PromptChatApiInterviewProgress(
         name=run.interview.name,
         mode=run.interview.mode,  # type: ignore[arg-type]
         status=run.status,  # type: ignore[arg-type]
-        answered=answered["count"],
+        answered=len(answered_steps),
         steps=len(run.interview.steps),
         deadline=deadline,
         score=run.score,

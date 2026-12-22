@@ -19,7 +19,7 @@ from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
 from smarter.apps.core.account.models import Budget, Charge, ChargeTypes
@@ -34,7 +34,7 @@ from .base_classes import TestAccountQueuedTasksMixin
 from .mixins import TestAccountMixin
 
 SYSTEM_ROLE = "You are a helpful assistant."
-CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
+CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.completions.openai.chat.completions.create"
 
 
 def completion(content: str) -> ChatCompletion:

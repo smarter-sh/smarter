@@ -149,7 +149,13 @@ class InterviewRecord(InterviewRecordModel):
     interview: str = Field(..., description="The Interview's name.")
     version: str = Field(..., description="The Interview's version, from its manifest.")
     mode: str = Field(..., description="The Interview's mode.")
-    run: int = Field(..., description="The id of the run.")
+    run: Optional[int] = Field(
+        default=None,
+        description=(
+            "The id of the run, or null for a run that ended in the prompt that started it, e.g. a triage whose first "
+            "step is an outcome: the worker saves a run once its first prompt has ended."
+        ),
+    )
     user: str = Field(
         default="",
         description=(

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from smarter.apps.backoffice.prompt import tasks
 from smarter.apps.backoffice.prompt.const import TASK_NAME_PREFIX
+from smarter.apps.backoffice.prompt.models import ContentChoice
 from smarter.apps.backoffice.prompt.tasks import queue
 from smarter.lib.openai.messages import user_message
 from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
@@ -15,6 +16,8 @@ PREFIX = f"{TASK_NAME_PREFIX}."
 QUEUED_TASKS = {
     "create_prompt_plugin_usage": f"{PREFIX}create_prompt_plugin_usage",
     "create_prompt_tool_call_history": f"{PREFIX}create_prompt_tool_call_history",
+    "save_content_choice": f"{PREFIX}save_content_choice",
+    "save_content_choice_answer": f"{PREFIX}save_content_choice_answer",
     "save_prompt_message": f"{PREFIX}save_prompt_message",
 }
 """The Celery name of each task that queue.py queues: the names that tasks.py gave them, kept in the package."""
@@ -66,4 +69,24 @@ class TestPromptQueue(TestPromptQueuedTasksMixin, QueueConventionTests):
             queue.queue_create_prompt_plugin_usage(7, 3, "hello")
         self.prompt_tasks["create_prompt_plugin_usage"].delay.assert_called_once_with(
             prompt_id=7, plugin_id=3, input_text="hello"
+        )
+
+    def test_content_choice(self):
+        """A question is queued with its natural key and the fields that the prompt set, never as a model instance."""
+        row = ContentChoice(prompt_id=7, message_id="m1", kind=ContentChoice.Kinds.RATING, question="How was it?")
+        with run_on_commit_now():
+            queue.queue_save_content_choice(row)
+        stand_in = self.prompt_tasks["save_content_choice"]
+        stand_in.delay.assert_called_once()
+        args = stand_in.delay.call_args.args
+        self.assertEqual(args[:2], (7, "m1"))
+        self.assertEqual(args[2]["kind"], ContentChoice.Kinds.RATING)
+        self.assertEqual(args[2]["question"], "How was it?")
+        self.assertFalse(stand_in.delay.call_args.kwargs["interview"])
+
+    def test_content_choice_answer(self):
+        with run_on_commit_now():
+            queue.queue_save_content_choice_answer(7, "m1", [2], other="", no_opinion=False, correct=True, points=1.0)
+        self.prompt_tasks["save_content_choice_answer"].delay.assert_called_once_with(
+            7, "m1", [2], other="", no_opinion=False, correct=True, points=1.0
         )

@@ -13,7 +13,7 @@ run's answers through it.
 
 from typing import Optional, Union
 
-from smarter.apps.backoffice.prompt.models import ContentChoice, ContentChoiceAnswer
+from smarter.apps.backoffice.prompt.models import ContentChoiceAnswer
 from smarter.apps.frontoffice.interview.formats.addresses import InterviewAddress
 from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
@@ -31,12 +31,13 @@ def latest_answers(run: InterviewSession) -> dict[str, ContentChoiceAnswer]:
     :returns: The answers, by step.
     """
     answers: dict[str, ContentChoiceAnswer] = {}
-    rows = ContentChoice.objects.filter(interview_session=run, answer__isnull=False).select_related("answer")
-    for row in rows.order_by("id"):
+    for row in run.questions():
         if row.step == CONFIRM_STEP:
             continue
-        # the related name of ContentChoiceAnswer.content_choice, which select_related() fetched.
-        answer: ContentChoiceAnswer = getattr(row, "answer")
+        # the related name of ContentChoiceAnswer.content_choice, which the run's prefetch fetched, or the prompt set.
+        answer: Optional[ContentChoiceAnswer] = getattr(row, "answer", None)
+        if answer is None:
+            continue
         answers[row.step] = answer
     return answers
 

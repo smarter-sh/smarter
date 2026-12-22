@@ -52,6 +52,7 @@ from .models import (
     ExperimentAssignment,
     Prompt,
 )
+from .tasks.queue import queue_save_content_choice_answer
 from .thread import load_thread
 
 if TYPE_CHECKING:
@@ -355,7 +356,16 @@ def save_pick(choice: ContentChoice, answer: PromptChatApiContentChoiceAnswer) -
     if getattr(choice, "answer", None) is not None:
         raise SmarterValueError("You have already picked one of these answers.")
     check_answer(choice, answer)
-    row = ContentChoiceAnswer.objects.create(content_choice=choice, picks=answer.picks, no_opinion=answer.no_opinion)
+    row = ContentChoiceAnswer(content_choice=choice, picks=answer.picks, no_opinion=answer.no_opinion)
+    queue_save_content_choice_answer(
+        choice.prompt_id,  # type: ignore[attr-defined]
+        choice.message_id,
+        answer.picks,
+        no_opinion=answer.no_opinion,
+    )
+    # the pick, as the chat shows it, before the worker has saved it. "answer" is the related name of
+    # ContentChoiceAnswer.content_choice, which Django adds to ContentChoice, so the type checkers don't know it.
+    setattr(choice, "answer", row)
     logger.info(
         "chat session %s picked %s of the side-by-side pair %s of experiment %s",
         choice.prompt_id,  # type: ignore[attr-defined]

@@ -17,7 +17,7 @@ what it returns:
 
 Grading and generation build the requests and read the replies. The harness sends them with the LLMClient's own
 model, and charges their tokens with Smarter's reply: see
-:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_generation.InterviewGenerationMixin`.
+:class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation.InterviewGenerationMixin`.
 An address field's sorting, which the LLM also does, lives with its format, in
 :mod:`smarter.apps.frontoffice.interview.formats.addresses`.
 

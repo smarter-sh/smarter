@@ -1,7 +1,7 @@
 """
 Test that the harness pairs a sample of the LLM's answers with a variant's, for a side-by-side A/B test.
 
-See :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.side_by_side`.
+See :mod:`smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.side_by_side`.
 """
 
 import secrets
@@ -18,12 +18,13 @@ from smarter.apps.backoffice.prompt.contract.models import (
 )
 from smarter.apps.backoffice.prompt.experiments import save_pick
 from smarter.apps.backoffice.prompt.models import ContentChoice, Prompt
+from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
+    OpenAICompatibleHarness,
+)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
-    OpenAICompatibleHarness,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
@@ -37,7 +38,7 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType, required
 
-MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.side_by_side"
+MODULE = "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.side_by_side"
 
 SIDE_BY_SIDE: SmarterDictType = {
     "name": "brevity",
@@ -72,7 +73,7 @@ def completion(content: str, model: str = "gpt-6-luna", finish_reason: str = "st
     return response
 
 
-class TestSideBySide(TestAccountMixin):
+class TestSideBySide(TestAccountMixin, TestPromptQueuedTasksMixin):
     """Test the pair of answers that the harness offers, and the answer that the thread keeps."""
 
     def setUp(self):
@@ -154,7 +155,8 @@ class TestSideBySide(TestAccountMixin):
         return create
 
     def pair(self) -> Optional[ContentChoice]:
-        """The pair that the session's answer shows."""
+        """The pair that the session's answer shows, once the queued save has run, as the worker would."""
+        self.save_content_choices()
         return ContentChoice.objects.filter(prompt=self.prompt).exclude(experiment="").first()
 
     def test_a_sampled_answer_is_paired_with_a_variants(self):
@@ -268,6 +270,7 @@ class TestSideBySide(TestAccountMixin):
         self.assertEqual(self.harness.with_picked_answers(thread), thread)
         number = [option[VARIANT_KEY] for option in row.options].index("brief") + 1
         save_pick(row, PromptChatApiContentChoiceAnswer(smarter_message_id=row.message_id, picks=[number]))
+        self.save_content_choices()
         kept = self.harness.with_picked_answers(thread)
         self.assertEqual(content_of(kept[1]), VARIANT_ANSWER)
         self.assertEqual(message_id_of(kept[1]), message_id_of(self.answer))

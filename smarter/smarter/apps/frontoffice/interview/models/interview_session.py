@@ -4,11 +4,34 @@ InterviewSession model.
 - :class:`InterviewSession`: one person's run through an Interview, in a chat session.
 """
 
+from typing import TYPE_CHECKING, Optional
+
 from django.db import models
 
 from smarter.lib.django.models import TimestampedModel
+from smarter.lib.typing import SmarterDictType
 
 from .interview import Interview
+
+if TYPE_CHECKING:
+    from smarter.apps.backoffice.prompt.models import ContentChoice
+
+SESSION_FIELDS = (
+    "attempt",
+    "current_step",
+    "status",
+    "deadline",
+    "finished_at",
+    "score",
+    "max_score",
+    "passed",
+    "result",
+    "cart",
+    "values",
+    "quote",
+    "submitted_at",
+)
+"""The fields of a run that the prompts change, which :meth:`InterviewSession.state` returns."""
 
 
 class InterviewSession(TimestampedModel):
@@ -79,6 +102,81 @@ class InterviewSession(TimestampedModel):
     #: When the submit tool accepted the record, or null.
     submitted_at = models.DateTimeField(null=True, blank=True)
 
+    #: The run's questions, oldest first, with their answers, as :meth:`questions` loaded them, plus the ones that this
+    #: prompt asked: see :meth:`add_question`. None until :meth:`questions` is first called.
+    _questions: Optional[list["ContentChoice"]] = None
+
+    def questions(self) -> list["ContentChoice"]:
+        """
+        Return the run's questions, oldest first, each with its answer if it has one.
+
+        A prompt reads them from the database once, or from the rows that :meth:`prefetch` fetched with the run, and
+        then from memory: the questions that the prompt asks, and their answers, are queued for the worker to save
+        (see :mod:`smarter.apps.backoffice.prompt.tasks.content_choices`), so the prompt keeps them here.
+
+        :returns: The questions.
+        """
+        if self._questions is not None:
+            return self._questions
+        questions: list["ContentChoice"] = []
+        if self.pk is not None:
+            prefetched = getattr(self, "_prefetched_objects_cache", {})
+            if "content_choices" in prefetched:
+                questions = list(prefetched["content_choices"])
+            else:
+                rows = self.content_choices.select_related("answer").order_by("id")  # type: ignore[attr-defined]
+                questions = list(rows)
+        self._questions = questions
+        return questions
+
+    def add_question(self, question: "ContentChoice") -> None:
+        """
+        Add a question that this prompt asked, and queued for the worker to save.
+
+        :param question: The question, unsaved.
+        """
+        questions = self.questions()
+        questions.append(question)
+
+    def waiting_question(self) -> Optional["ContentChoice"]:
+        """
+        Return the newest unanswered question of the step that waits.
+
+        :returns: The question, or None if the step has none.
+        """
+        found = None
+        for question in self.questions():
+            if question.step != self.current_step:
+                continue
+            if getattr(question, "answer", None) is not None:
+                continue
+            found = question
+        return found
+
+    def state(self) -> SmarterDictType:
+        """
+        Return the fields that the prompts change, as values that Celery can send.
+
+        :returns: Each of :data:`SESSION_FIELDS`, by its name.
+        """
+        fields: SmarterDictType = {}
+        for name in SESSION_FIELDS:
+            fields[name] = getattr(self, name)
+        return fields
+
+    @classmethod
+    def prefetch(cls) -> models.Prefetch:
+        """
+        Return the prefetch of a run's questions and their answers, for the query that loads the run.
+
+        :returns: The prefetch, which :meth:`questions` then reads.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.prompt.models import ContentChoice
+
+        rows = ContentChoice.objects.select_related("answer").order_by("id")
+        return models.Prefetch("content_choices", queryset=rows)
+
     @property
     def is_over(self) -> bool:
         """Whether the run is finished or timed out."""
@@ -88,4 +186,4 @@ class InterviewSession(TimestampedModel):
         return f"{self.interview} - {self.prompt_id} - {self.status}"  # type: ignore[attr-defined]
 
 
-__all__ = ["InterviewSession"]
+__all__ = ["SESSION_FIELDS", "InterviewSession"]

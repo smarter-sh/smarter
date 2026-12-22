@@ -12,8 +12,6 @@ attempts on the LLMClient. An anonymous person's attempts can't be told apart, s
 
 from typing import Optional
 
-from django.db.models import Sum
-
 from smarter.apps.backoffice.prompt.models import ContentChoice
 from smarter.apps.frontoffice.interview.engine import steps_of
 from smarter.apps.frontoffice.interview.manifest.enum import (
@@ -70,10 +68,13 @@ def score_of(run: InterviewSession) -> tuple[float, float]:
     :param run: The run.
     :returns: The score, and the highest score that it could have had.
     """
-    rows = ContentChoice.objects.filter(interview_session=run)
-    earned = rows.aggregate(total=Sum("points"))["total"] or 0.0
+    earned = 0.0
     # a step that a quiz asked again, because a message didn't answer it, counts once.
-    shown_steps = set(rows.values_list("step", flat=True))
+    shown_steps = set()
+    for question in run.questions():
+        shown_steps.add(question.step)
+        if question.points is not None:
+            earned += question.points
     highest = 0.0
     for step in steps_of(run.interview):
         if step.name in shown_steps:
@@ -87,7 +88,7 @@ def result_text(run: InterviewSession) -> str:
 
     A quiz's says the score and whether it passes, and, if the quiz shows them at the end, each scored answer and the
     right one. Every other mode's thanks the person: see :data:`~smarter.apps.frontoffice.interview.steps.const.CLOSING_TEXTS`, and what
-    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_modes.InterviewModesMixin.result_lines`
+    :meth:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.modes.InterviewModesMixin.result_lines`
     adds.
 
     :param run: The run, which is over.
@@ -126,8 +127,7 @@ def answers_review(run: InterviewSession) -> list[str]:
     # the last time that each step was shown, which is the one that was answered if any was: a quiz asks a step again
     # when a message doesn't answer it.
     last_rows: dict[str, ContentChoice] = {}
-    rows = ContentChoice.objects.filter(interview_session=run).select_related("answer").order_by("id")
-    for row in rows:
+    for row in run.questions():
         last_rows[row.step] = row
     lines = []
     for row in last_rows.values():

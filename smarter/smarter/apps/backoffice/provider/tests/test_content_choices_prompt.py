@@ -1,7 +1,7 @@
 """
 Test that a prompt pauses when the LLM asks a question with options to pick from, and that the next prompt answers it.
 
-This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.content_choices.ContentChoicesMixin`,
+This tests :class:`~smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.content_choices.ContentChoicesMixin`,
 without calling an LLM.
 """
 
@@ -35,20 +35,20 @@ from smarter.apps.backoffice.prompt.models import (
 )
 from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
-    _InternalKeys,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     completions as completions_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.const import (
     BLOCKED_TOOL_CALL_PLACEHOLDER,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.content_choices import (
     NOTHING_WAITS,
+)
+from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
+    _InternalKeys,
 )
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
@@ -143,6 +143,8 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         call = self.call("call_ask", name, arguments or PAIR)
         provider = self.provider(self.thread(call))
         self.assertFalse(provider.answer_tool_calls([call]))
+        # the question is queued: save it, as the worker would.
+        self.save_content_choices()
         return provider
 
     def prepare(
@@ -156,10 +158,12 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         with (
             mock.patch.object(OpenAICompatibleHarness, "prepare_settings"),
             mock.patch.object(OpenAICompatibleHarness, "prepare_tools"),
-            mock.patch.object(OpenAICompatibleHarness, "db_message_history", thread),
+            mock.patch.object(OpenAICompatibleHarness, "saved_thread", thread),
             mock.patch.object(OpenAICompatibleHarness, "handle_input_guardrails", autospec=True, **mocks),
         ):
             provider.prepare_prompt()
+        # the answer is queued: save it, as the worker would.
+        self.save_content_choices()
         return provider
 
     def test_offered_if_the_chat_shows_them(self):
@@ -333,7 +337,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         """Test that a prompt that fails early doesn't return the last prompt's messages again."""
         provider = self.provider([])
         stored = [marked(user_message("hello"), True)]
-        with mock.patch.object(OpenAICompatibleHarness, "db_message_history", stored):
+        with mock.patch.object(OpenAICompatibleHarness, "saved_thread", stored):
             thread = provider.stored_thread()
         self.assertFalse(is_new(thread[0]))
 
@@ -360,7 +364,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
         with (
             mock.patch.object(OpenAICompatibleHarness, "prepare_settings"),
             mock.patch.object(OpenAICompatibleHarness, "prepare_tools"),
-            mock.patch.object(OpenAICompatibleHarness, "db_message_history", [user_message("hello")]),
+            mock.patch.object(OpenAICompatibleHarness, "saved_thread", [user_message("hello")]),
             mock.patch.object(OpenAICompatibleHarness, "load_guardrails") as load_guardrails,
         ):
             provider.prepare_resumed_prompt()
@@ -375,7 +379,7 @@ class TestContentChoicesPrompt(TestAccountMixin, TestPromptQueuedTasksMixin):
             with (
                 content_choices_context(shown),
                 mock.patch(
-                    "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.caching."
+                    "smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.caching."
                     "claim_first_message",
                     return_value=True,
                 ),

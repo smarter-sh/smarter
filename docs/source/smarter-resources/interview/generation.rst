@@ -8,7 +8,7 @@ Generated Steps
     :undoc-members:
     :show-inheritance:
 
-.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_generation
+.. automodule:: smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai.interview.generation
     :members:
     :undoc-members:
     :show-inheritance:

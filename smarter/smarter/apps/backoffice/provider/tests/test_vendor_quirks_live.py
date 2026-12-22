@@ -29,7 +29,7 @@ from smarter.apps.backoffice.provider.const import BUILTIN_PROVIDER_API_KEY_SECR
 from smarter.apps.backoffice.provider.services.text_completion.const import (
     VALID_CHAT_COMPLETION_MODELS,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
+from smarter.apps.backoffice.provider.services.text_completion.lib.harness.openai import (
     OpenAICompatibleHarness,
 )
 from smarter.apps.core.account.caching import smarter_cached_objects

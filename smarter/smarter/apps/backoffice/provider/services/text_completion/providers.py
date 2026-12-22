@@ -49,7 +49,7 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.typing import SmarterDictType
 
-from .lib.openai_compatible_harness import (
+from .lib.harness.openai import (
     OpenAICompatibleHarness,
 )
 from .lib.protocols import (

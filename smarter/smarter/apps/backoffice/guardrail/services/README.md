@@ -54,7 +54,7 @@ them with `services/payloads.py`.
 
 In the platform, this is done by `handle_input_guardrails()` and
 `handle_tool_guardrails()` and `handle_output_guardrails()` of `OpenAICompatibleHarness`, in
-`lib/openai_compatible_harness/guardrails.py` of
+`lib/harness/openai/guardrails.py` of
 `smarter/apps/backoffice/provider/services/text_completion/`. The definition stage runs in
 `MCPToolkit.load()`, through `smarter.apps.backoffice.mcpclient.screening`, which caches each verdict.
 On a block, `handle_input_guardrails()` raises `GuardrailBlockedError`. The chat
