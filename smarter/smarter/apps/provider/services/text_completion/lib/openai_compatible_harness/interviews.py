@@ -71,12 +71,15 @@ from smarter.apps.interview.manifest.models.interview.spec import (
 from smarter.apps.interview.models import Interview, InterviewSession
 from smarter.apps.interview.modes import (
     CONFIRM,
+    QUOTED,
     REJECTED,
     cart_of,
     check_result,
     confirm_step,
     confirmation_question,
     run_record,
+    save_quote,
+    saved_quote,
 )
 from smarter.apps.interview.steps import (
     PICK_AN_OPTION_TEXT,
@@ -134,6 +137,22 @@ INTERVIEW_RESPONSE_ID = "interview"
 
 NO_ATTEMPTS_LEFT_TEXT = "You have taken this quiz as often as it allows."
 """What a quiz says to a user who has used up its ``maxAttempts``."""
+
+
+def needs_quote(run: InterviewSession) -> bool:
+    """
+    Return whether an order's quote tool must price it before it is placed.
+
+    :param run: The run, whose confirmation the person answered.
+    :returns: True for an order with a quote tool whose quote didn't price it: it failed, or refused the order.
+    """
+    if not run.interview.quote_tool:
+        return False
+    quote = saved_quote(run)
+    if quote is None:
+        return True
+    is_priced = quote.status == QUOTED
+    return not is_priced
 
 
 class InterviewTurn(Exception):
@@ -287,11 +306,17 @@ class InterviewsMixin(InterviewModesMixin):
         if answer is None:
             return
         check_step_answer(row, answer)
-        error = self.answer_error(run, step, answer)
-        if error:
-            self.append_interview_note(unanswered_note(step, False))
-            self.ask_step(run, step, [error])
-            return
+        picked = self.picked_answer(run, step, answer)
+        if picked is None:
+            error = self.answer_error(run, step, answer)
+            if error:
+                self.append_interview_note(unanswered_note(step, False))
+                self.ask_step(run, step, [error])
+                return
+        else:
+            # a pick of a validator's suggestion: the answer is the suggestion, which the validator already checked.
+            answer = picked
+            message = picked.other
         other = self.save_answer(row, answer, message)
         outcome = self.outcome_of(run, step, answer.picks, other)
         row.correct = outcome.correct
@@ -488,6 +513,8 @@ class InterviewsMixin(InterviewModesMixin):
         :raises InterviewTurn: With the confirmation, or the result.
         """
         if run.interview.mode in CONFIRMING_MODES:
+            # an order with a quote tool is priced first, so that the person confirms its fees and taxes too.
+            self.quote_order(run)
             question = confirmation_question(run)
             self.ask_step(run, confirm_step(question), lines)
             return
@@ -497,14 +524,24 @@ class InterviewsMixin(InterviewModesMixin):
         """
         Finish an order or a booking that the person confirmed, or start it again for them to change it.
 
+        An order whose quote tool hasn't priced it isn't finished: Confirm calls the tool again, and asks the person
+        to confirm the priced order.
+
         :param run: The run.
         :param picks: The answer's picks: 1 confirms, and 2 changes.
         :param lines: What the reply says first.
         :raises InterviewTurn: With the result, or the first step.
         """
         if picks == [1]:
+            if needs_quote(run):
+                # an order is never placed without its quote: Confirm prices it again, and the person confirms that.
+                self.quote_order(run)
+                self.ask_step(run, confirm_step(confirmation_question(run)), lines)
+                return
             self.finish_interview(run, InterviewSession.Statuses.FINISHED, lines, f"the person chose {CONFIRM}")
             return
+        # the changed order is priced again when it is confirmed.
+        save_quote(run, None)
         # the record keeps the last answer to each step, so the person's new answers replace the old ones.
         self.ask_step(run, first_step(run.interview), lines)
 

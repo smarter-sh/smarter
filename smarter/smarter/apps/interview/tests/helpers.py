@@ -26,7 +26,7 @@ def interview_of(filename: str) -> Interview:
     if spec.quiz is not None:
         quiz = spec.quiz.model_dump(mode="json", exclude_unset=True)
     sections: dict[str, Optional[SmarterDictType]] = {}
-    for name in ("order", "poll", "submit"):
+    for name in ("order", "poll", "quote", "submit"):
         section = getattr(spec, name)
         sections[name] = None
         if section is not None:
@@ -43,6 +43,7 @@ def interview_of(filename: str) -> Interview:
         quiz=quiz,
         order=sections["order"],
         poll=sections["poll"],
+        quote=sections["quote"],
         submit=sections["submit"],
         steps=steps,
     )

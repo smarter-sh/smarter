@@ -142,6 +142,37 @@ The record keeps the person's words in the answer's ``other`` and the typed valu
 address's parts, or the moment as ISO 8601 with its offset from UTC, such as ``2026-12-24T18:30:00-05:00``. The
 runs page and the CSV show the value.
 
+A format proves that an answer is well formed, but only a service that knows the world can say that it is true: a
+well-formed address may not exist, or may lie outside the shop's delivery area. So a field's ``validator.tool`` names
+one of the LLMClient's tools, an Extension's, an MCP server's or an API plugin's, and Smarter calls it with the step's
+name, its question, the person's words and the typed value, once the answer has passed the format's own checks. The
+tool answers with a JSON object whose ``status`` says what it found:
+
+.. code-block:: yaml
+
+   - name: address
+     type: field
+     format: address
+     validator:
+       tool: check_address
+     prompt: Where should we deliver the flowers?
+
+.. code-block:: text
+
+   {"status": "valid", "value": {"line1": "100 Main Street", "city": "Toronto", "region": "ON",
+                                 "postal_code": "M5V 1A1", "country": "CA"}}
+   {"status": "invalid", "reason": "We don't deliver outside Toronto."}
+   {"status": "suggestions", "suggestions": [{"line1": "100 Main Street", "city": "Toronto", "country": "CA"},
+                                             {"line1": "100 Main Avenue", "city": "Toronto", "country": "CA"}]}
+
+A ``valid`` result may give a ``value``, such as the address as the geocoder found it, which the record keeps in place
+of the one that the LLM sorted. An ``invalid`` one is refused, and the person reads its ``reason`` before the step is
+asked again. Suggestions, up to nine, are listed with numbers, and the person picks one by replying with its number,
+or sends a new answer. An address field's values and suggestions are addresses, and any other field's are text. The
+call takes the path of every tool call, through the Guardrails and into the thread, where the workbench shows it.
+Because an order must not go out with an address that nobody checked, a tool that is missing, blocked or answers
+anything else lets nothing through: Smarter tells the person that it couldn't check the answer, and asks again.
+
 Four more types belong to one mode each: ``cart`` to an order, ``outcome`` to a triage, ``attest`` to an attestation
 and ``check`` to a checklist, described with their modes below.
 
@@ -287,6 +318,129 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
    left off, the person's note, the unit price and the line's total. Every amount in an order's record is an exact
    decimal, written as a string, such as ``"35.50"``, which the receiving tool reads without rounding.
 
+   The price on a Catalog is rarely the price that a business customer pays. Their contract discount, the freight to
+   their dock and the sales tax of their region are worked out by the company's ERP or CRM, such as SAP S/4HANA,
+   Microsoft Dynamics 365 or Salesforce, whose pricing rules the finance team already maintains. An order hands that
+   arithmetic to those systems by naming a ``quote.tool``: one of the LLMClient's tools, usually an
+   :doc:`Extension <smarter-llmtool>` that calls the system's pricing api. Once the person has answered the last step,
+   Smarter calls the tool with the order's record, and the person confirms the price that the tool returns.
+
+   Take a distributor of industrial supplies whose customers reorder through a chat, priced and booked in SAP:
+
+   .. code-block:: yaml
+
+      spec:
+        mode: order
+        order:
+          catalog: supplies              # item ids match the ERP's material numbers
+        quote:
+          tool: price_order              # asks the ERP to price the order, before the person confirms it
+        submit:
+          tool: create_sales_order       # creates the sales order in the ERP, once the person confirms
+        steps:
+          - name: cart
+            type: cart
+            prompt: What would you like to order?
+          - name: account
+            type: field
+            prompt: What is your customer account number?
+            validator:
+              tool: check_account        # finds the account in the CRM, or refuses the number
+          - name: ship_to
+            type: field
+            format: address
+            prompt: Where should we ship it?
+
+   The tool receives the order's record as its arguments, the same record that ``submit.tool`` receives later, without
+   the charges. Each line carries the item's id in the Catalog, and each answer its typed value, so the Extension
+   passes the ERP the customer, the materials, the quantities and the ship-to address with no parsing:
+
+   .. code-block:: text
+
+      {"interview": "supplies_reorder", "mode": "order", "run": 4127, ...,
+       "answers": [{"step": "account", "other": "100482", ...},
+                   {"step": "ship_to", "value": {"line1": "40 Industrial Rd", "city": "Toronto", "region": "ON",
+                                                  "postal_code": "M9W 1A1", "country": "CA", ...}, ...}],
+       "order": {"currency": "CAD", "catalog": "supplies", "total": "1828.00",
+                 "lines": [{"item": "Nitrile gloves, case", "item_id": "MAT-20417", "quantity": 40, "price": "38.50",
+                            "total": "1540.00", ...},
+                           {"item": "Shop towels, box", "item_id": "MAT-31102", "quantity": 12, "price": "24.00",
+                            "total": "288.00", ...}],
+                 "charges": [], "grand_total": null}}
+
+   The Extension asks the ERP to price the order without booking it, then returns what the ERP added, each charge a
+   label and an amount, negative for a discount. Each of the common platforms has an api for this:
+
+   SAP S/4HANA
+      The `Sales Order Simulation api <https://api.sap.com/api/API_SALES_ORDER_SIMULATION_SRV/overview>`__
+      (``API_SALES_ORDER_SIMULATION_SRV``) runs the full sales order logic and saves nothing. The Extension posts an
+      ``A_SalesOrderSimulation`` whose sold-to party is the account, whose ship-to party is the address and whose items
+      are the lines' material numbers and quantities. The simulation answers with the order's pricing elements, the
+      condition records of the customer's pricing procedure, such as a contract discount, freight and output tax,
+      along with the customer's credit check. Each pricing element that the Catalog's price doesn't already include
+      becomes a charge, labeled with its condition type's description.
+
+   Microsoft Dynamics 365 Sales
+      The Extension creates a draft quote for the account, with a quote product for each line, then calls the
+      `RecalculatePrice action <https://learn.microsoft.com/dynamics365/sales/developer/reference/recalculateprice-action>`__
+      with ``entityLogicalName`` set to ``quote``, which applies the account's price list and discounts. It reads the
+      quote's discount, freight and tax columns back as charges. The quote stays in draft, and the submit tool turns
+      it into the sales order.
+
+   Salesforce CPQ
+      The `Calculate Quote api <https://developer.salesforce.com/docs/revenue/cpq-developer-guide/guide/cpq-quote-api-calculate-final.html>`__
+      prices a quote model without saving it: a ``PATCH`` to ``/services/apexrest/SBQQ/ServiceRouter`` with the
+      loader ``SBQQ.QuoteAPI.QuoteCalculator``. The Extension builds the quote model from the account and the lines'
+      product codes, and turns the calculated quote's discounts and additional charges into charges. Price rules and
+      discount schedules that the sales operations team maintains in CPQ apply to the chat's orders as they do to the
+      sales reps' quotes.
+
+   When the ERP refuses, because the account is on credit hold or an item can't ship to that region, the tool says
+   why:
+
+   .. code-block:: text
+
+      {"status": "quoted",
+       "charges": [{"label": "Contract discount (10%)", "amount": "-182.80"},
+                   {"label": "Freight", "amount": "95.00"},
+                   {"label": "HST (13%)", "amount": "226.23"}],
+       "message": "Ships from the Mississauga warehouse on Tuesday."}
+
+      {"status": "rejected", "reason": "Account 100482 is on credit hold. Please call accounts receivable."}
+
+   The person then reads the order, each charge, the amount due and the tool's message:
+
+   .. code-block:: text
+
+      Your order:
+
+      - 40 × Nitrile gloves, case: 1540.00 CAD
+      - 12 × Shop towels, box: 288.00 CAD
+
+      Total: 1828.00 CAD
+      Contract discount (10%): -182.80 CAD
+      Freight: 95.00 CAD
+      HST (13%): 226.23 CAD
+      Amount due: 1966.43 CAD
+
+      Ships from the Mississauga warehouse on Tuesday.
+
+      Would you like to place it?
+
+   Smarter adds the charges to the order's total itself, as exact decimals, and ignores any total in the tool's
+   result, so the amount that the person confirms is always the sum of the lines they can see. A rejected order shows
+   the tool's reason, and the person changes the order or tries again. An order is never placed without its quote:
+   when the tool is missing, blocked or fails, the confirmation says that the fees and taxes couldn't be added yet,
+   and Confirm calls the tool again rather than placing the order. Changing the order forgets its quote, and the
+   changed order is priced afresh. The record that ``submit.tool`` receives carries the charges and the amount due,
+   as ``charges`` and ``grand_total``, so the sales order that it creates matches, line for line, the price that the
+   customer accepted.
+
+   A typed account number proves nothing about who typed it. The validator only confirms that the account exists, so
+   in production the quote and submit tools also check that the person may order for it: against the record's
+   ``user``, the hash that stands for a signed-in person, once the company has linked it to the account, or against a
+   second fact that only the customer knows, such as a recent invoice number, asked in a step of its own.
+
 ``booking``
    A booking's times usually come from a ``multipleChoice`` with ``generate``, whose instructions tell the LLM to look
    up the free times with the LLMClient's tools. The person confirms the time, and ``submit.tool`` books it. A time
@@ -316,7 +470,7 @@ runs out of time sends nothing, and an Interview without ``submit`` only saves i
    name ``pass``, ``fail`` or ``na``, so that a failure can lead to a follow-up check. At the end, Smarter lists the
    failures, and ``submit.tool`` receives them with the record.
 
-``submit`` belongs to an order, a booking, an application, a triage or a checklist. ``smarter apply`` refuses a
+``submit`` belongs to an order, a booking, an application, a triage or a checklist, and ``quote`` to an order. ``smarter apply`` refuses a
 section or a step type in a mode that doesn't use it, a priced option outside an order, an order with neither priced
 options nor a Catalog, a Catalog without exactly one ``cart`` step, and a triage, an attestation or a checklist
 without the step type that it needs. Smarter keeps a Catalog for as long as an Interview takes orders from it.

@@ -563,10 +563,18 @@ class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, Completions
         """
         Answer the prompt with a response that the LLM didn't write: a cached one, or a guardrail's or a budget's.
 
+        It is the prompt's final response. After rounds of tool calls, e.g. when the LLM checked out an Interview's cart,
+        it replaces the last round's response, which :meth:`handle_completion` would otherwise return: the LLM's tool
+        calls, with no text.
+
         :param response: The response.
         """
-        self.iteration = 1
-        self.first_response = response
+        tool_rounds_ran = self.iteration >= 2
+        if tool_rounds_ran:
+            self.second_response = response
+        else:
+            self.iteration = 1
+            self.first_response = response
         self.handle_response()
         self.append_openai_response(response)
 

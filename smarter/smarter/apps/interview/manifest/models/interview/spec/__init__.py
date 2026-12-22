@@ -76,8 +76,9 @@ aren't known until it is shown: a pair's rules may name ``both`` and ``neither``
   total, asks the person to confirm it, and calls ``submit.tool`` with the order.
 - a ``booking``, usually with a ``multipleChoice`` of times that ``generate`` looks up. The person confirms the time,
   and ``submit.tool`` books it. If the tool says the time is taken, Smarter offers fresh times.
-- an ``application``, whose ``field`` steps take a typed value (``format``: text, email, phone, date, number or url),
-  which Smarter checks. ``submit.tool`` receives the record.
+- an ``application``, whose ``field`` steps take a typed value (``format``: text, email, phone, date, datetime,
+  address, number or url), which Smarter checks. A field's ``validator.tool`` may check it too, e.g. an address
+  against a geocoder. ``submit.tool`` receives the record.
 - a ``triage``, whose answers lead to an ``outcome`` step: an answer for the person, with a ``route`` for the record.
 - an ``attestation``, whose ``attest`` step is a statement that a signed-in person agrees to, and signs with their
   full name. The record keeps the statement, the name, the manifest's version and the time.
@@ -107,32 +108,23 @@ aren't known until it is shown: a pair's rules may name ``both`` and ``neither``
               maxQuantity: 5
         - name: address
           type: field
-          format: text
+          format: address       # sorted into its parts, which the record gives the submit tool
+          validator:
+            tool: check_address # one of the LLMClient's tools, which may refuse the address or suggest others
           prompt: Where should we deliver it?
 """
 
-from .base import SAMInterviewSpecPart, answer_texts
 from .interview import SAMInterviewSpec
 from .option import SAMInterviewSpecOption
-from .rules import SAMInterviewSpecGenerate, SAMInterviewSpecRule
-from .sections import (
-    SAMInterviewSpecOrder,
-    SAMInterviewSpecPoll,
-    SAMInterviewSpecQuiz,
-    SAMInterviewSpecSubmit,
-)
+from .rules import SAMInterviewSpecRule, SAMInterviewSpecValidator
+from .sections import SAMInterviewSpecQuiz
 from .step import SAMInterviewSpecStep
 
 __all__ = [
     "SAMInterviewSpec",
-    "SAMInterviewSpecGenerate",
     "SAMInterviewSpecOption",
-    "SAMInterviewSpecOrder",
-    "SAMInterviewSpecPart",
-    "SAMInterviewSpecPoll",
     "SAMInterviewSpecQuiz",
     "SAMInterviewSpecRule",
     "SAMInterviewSpecStep",
-    "SAMInterviewSpecSubmit",
-    "answer_texts",
+    "SAMInterviewSpecValidator",
 ]

@@ -117,4 +117,29 @@ class SAMInterviewSpecSubmit(SAMInterviewSpecPart):
     )
 
 
-__all__ = ["SAMInterviewSpecOrder", "SAMInterviewSpecPoll", "SAMInterviewSpecQuiz", "SAMInterviewSpecSubmit"]
+class SAMInterviewSpecQuote(SAMInterviewSpecPart):
+    """Smarter API Interview Manifest Interview.spec.quote."""
+
+    class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".quote"
+
+    tool: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH * 2,
+        description=(
+            f"{class_identifier}.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's "
+            "tool or an extension's tool, which Smarter calls with the order's record before the person confirms it. "
+            "Its result is a JSON object whose status is quoted, with the charges to add to the order, e.g. delivery "
+            "and taxes, each a label and an amount, or rejected, with a reason. Smarter adds the charges to the "
+            "order's total itself."
+        ),
+    )
+
+
+__all__ = [
+    "SAMInterviewSpecOrder",
+    "SAMInterviewSpecPoll",
+    "SAMInterviewSpecQuiz",
+    "SAMInterviewSpecQuote",
+    "SAMInterviewSpecSubmit",
+]

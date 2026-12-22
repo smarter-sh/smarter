@@ -49,12 +49,13 @@ Decision
 4. **The customer's details are typed field steps.** ``field`` steps gain the formats ``address`` (a structured
    address: lines, city, region, postal code, country) and ``datetime``, beside the existing ``email``, ``phone``,
    ``date``, ``number`` and ``url``. Smarter checks the format itself, as it does today.
-5. **Integrations are tools that a step names, never code in Smarter.** A field step may name a ``validate.tool``,
+5. **Integrations are tools that a step names, never code in Smarter.** A field step may name a ``validator.tool``,
    any of the LLMClient's tools (an Extension's, an MCP server's or an API plugin's), which Smarter calls with the
    value. Its JSON result says ``valid``, ``invalid`` with a reason, or ``suggestions`` to choose from, and may return
    a normalized value, such as the address that the geocoder found, which Smarter saves in place of what the person
    typed. An order may name a ``quote.tool``, which receives the cart and the details before the confirmation, and
-   returns the fees, taxes and total that the person confirms. Google Maps address validation is a reference
+   returns the fees and taxes. Smarter adds them to the order's total itself, and the person confirms that amount: an
+   order is never placed without its quote. Google Maps address validation is a reference
    Extension, published like any other.
 6. **``submit.tool`` receives the order, as it does today.** The run's record gains the cart's lines with their
    Catalog ids, modifiers, removals and prices, the details, and the quote. The existing rejected status, and the

@@ -1,0 +1,14 @@
+# Rows of the stackademy database's promo_codes and tax_rates tables, as the SqlConnection returns them, copied from
+# Stackademy's generated scripts/backoffice.sql (https://github.com/smarter-sh/stackademy), for the tests of the
+# enrollment Interview's endpoints, test_demo_enrollment.py.
+promo_codes:
+  - { code: EARLYBIRD, percent_off: 15, valid_from: "2025-01-01", valid_to: "2025-12-31" }
+  - { code: ALUMNI, percent_off: 20, valid_from: "2025-01-01", valid_to: "2025-12-31" }
+  - { code: WELCOME10, percent_off: 10, valid_from: "2026-01-01", valid_to: "2030-12-31" }
+  - { code: CAREER20, percent_off: 20, valid_from: "2026-01-01", valid_to: "2030-12-31" }
+  - { code: FALL24, percent_off: 15, valid_from: "2024-09-01", valid_to: "2024-12-31" }
+tax_rates:
+  - { country: CA, region: "ON", region_name: Ontario, tax_name: HST, percent: "13.00" }
+  - { country: CA, region: QC, region_name: Quebec, tax_name: GST and QST, percent: "14.98" }
+  - { country: CA, region: BC, region_name: British Columbia, tax_name: GST, percent: "5.00" }
+  - { country: GB, region: "", region_name: "", tax_name: VAT, percent: "20.00" }

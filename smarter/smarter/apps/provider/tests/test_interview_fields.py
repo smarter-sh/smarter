@@ -2,8 +2,9 @@
 Test the typed values of an Interview's fields, from the person's words to the run's record, in a chat session.
 
 This tests :class:`~smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_fields.InterviewFieldsMixin`:
-an address that the LLM sorts into its parts, and a date and time read in the step's time zone. The LLM is faked: its
-reply is the JSON that each test sets, so the tests check what Smarter does with the reply, not what the model writes.
+an address that the LLM sorts into its parts, a date and time read in the step's time zone, and a field's validator
+tool, which may accept, refuse, replace or suggest a value. The LLM and the tools are faked: their results are the JSON
+that each test sets, so the tests check what Smarter does with them, not what a model or a service writes.
 """
 
 import json
@@ -13,11 +14,25 @@ from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
-from smarter.apps.interview.formats.addresses import NOT_AN_ADDRESS_TEXT
+from smarter.apps.account.models import SmarterBudgetExceededError
+from smarter.apps.interview.formats.addresses import (
+    NOT_AN_ADDRESS_TEXT,
+    InterviewAddress,
+)
+from smarter.apps.interview.modes import (
+    SUGGESTIONS_KEY,
+    VALIDATION_FAILED_TEXT,
+    record_answers,
+)
+from smarter.apps.llmtool.plugin.base.common import SmarterPluginError
+from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
+)
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
     completions as completions_module,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
+    VALIDATE_CALL_ID_PREFIX,
     save_field_value,
     words_as_saved,
 )
@@ -148,3 +163,170 @@ class TestInterviewFields(InterviewModesTestBase):
         save_field_value(run, "card", None)
         save_field_value(run, "when", None)
         self.assertEqual(self.session_run().values, {})
+
+
+GEOCODED = {"line1": "100 Main Street", "city": "Toronto", "region": "ON", "postal_code": "M5V 1A1", "country": "CA"}
+"""The address as the fake geocoder finds it."""
+
+OTHER_STREET = {"line1": "100 Main Avenue", "city": "Toronto", "region": "ON", "country": "CA"}
+"""A second address that the fake geocoder suggests."""
+
+
+def stored(parts: dict[str, str]) -> dict:
+    """An address as the run keeps it: every part, with the missing ones empty."""
+    return InterviewAddress(**parts).model_dump(mode="json")
+
+
+class TestInterviewFieldValidators(InterviewModesTestBase):
+    """Test a field's validator tool: what it says, what Smarter keeps, and the suggestions that the person picks."""
+
+    def setUp(self):
+        super().setUp()
+        self.hold("validated_delivery.yaml")
+
+    def result(self, result: dict) -> None:
+        """Set what the fake validator answers."""
+        self.tool_result = json.dumps(result)
+
+    def answer_address(self):
+        """Answer the address step, with the LLM's sorting faked."""
+        with mock.patch.object(
+            completions_module.openai.chat.completions, "create", return_value=reply([json.dumps(ADDRESS)])
+        ):
+            return self.send(ADDRESS_WORDS, picks=[], other=ADDRESS_WORDS)
+
+    def test_a_valid_value_replaces_the_answers(self):
+        """Test that the validator receives the answer and its value, and that its value is kept."""
+        with self.submit():
+            self.send("Hello")
+            self.result({"status": "valid", "value": GEOCODED})
+            _, turn = self.answer_address()
+        self.assertIn("What is your gift code?", self.reply_text(turn))
+        arguments = self.submitted[0]
+        self.assertEqual((arguments["step"], arguments["answer"]), ("address", ADDRESS_WORDS))
+        self.assertEqual(arguments["value"]["city"], "Vancouver")
+        # the run keeps every part of the address, with the ones that the geocoder left out empty.
+        self.assertEqual(self.session_run().values["address"], stored(GEOCODED))
+        self.assertIn("The validator check_address of step address said: valid.", self.notes())
+        # the call and its result are in the thread, as the LLM's own tool calls are.
+        call_ids = [str(message.get("tool_call_id")) for message in self.thread if message.get("tool_call_id")]
+        self.assertTrue(call_ids[0].startswith(VALIDATE_CALL_ID_PREFIX))
+
+    def test_an_invalid_answer(self):
+        """Test that a refused answer isn't kept, and that the person reads the reason."""
+        with self.submit():
+            self.send("Hello")
+            self.result({"status": "invalid", "reason": "We don't deliver there."})
+            _, turn = self.answer_address()
+            text = self.reply_text(turn)
+            self.assertTrue(text.startswith("That answer wasn't accepted: We don't deliver there."))
+            self.assertIn("Where should we deliver the flowers?", text)
+            self.result({"status": "invalid"})
+            _, turn = self.answer_address()
+        self.assertTrue(self.reply_text(turn).startswith("That answer wasn't accepted. Please check it"))
+        self.assertEqual(self.session_run().values, {})
+        self.assertEqual(self.session_run().current_step, "address")
+
+    def test_picking_a_suggestion(self):
+        """Test the numbered suggestions, a reply that isn't one of their numbers, and a pick."""
+        with self.submit():
+            self.send("Hello")
+            self.result({"status": "suggestions", "suggestions": [GEOCODED, OTHER_STREET]})
+            _, turn = self.answer_address()
+            text = self.reply_text(turn)
+            self.assertIn("Did you mean one of these? Reply with its number, or send another answer.", text)
+            self.assertIn("1. 100 Main Street, Toronto, ON, M5V 1A1, CA", text)
+            self.assertIn("2. 100 Main Avenue, Toronto, ON, CA", text)
+            self.assertEqual(len(self.session_run().values[SUGGESTIONS_KEY]["address"]), 2)
+            calls = len(self.submitted)
+            # 3 is no suggestion's number: it is a new answer, which the LLM sorts and the validator checks.
+            with mock.patch.object(completions_module.openai.chat.completions, "create", return_value=reply(["{}"])):
+                _, turn = self.send("3", picks=[], other="3")
+            self.assertTrue(self.reply_text(turn).startswith(NOT_AN_ADDRESS_TEXT))
+            self.assertNotIn(SUGGESTIONS_KEY, self.session_run().values)
+            self.result({"status": "suggestions", "suggestions": [GEOCODED, OTHER_STREET]})
+            self.answer_address()
+            calls = len(self.submitted)
+            _, turn = self.send("2", picks=[], other="2")
+        # the pick is saved as it is, without calling the validator again.
+        self.assertEqual(len(self.submitted), calls)
+        self.assertIn("What is your gift code?", self.reply_text(turn))
+        values = self.session_run().values
+        self.assertEqual(values["address"], stored(OTHER_STREET))
+        self.assertNotIn(SUGGESTIONS_KEY, values)
+        self.assertIn("The person picked suggestion 2 of step address's validator.", self.notes())
+        # the answer's words are the suggestion as the person read it, which the record keeps beside its value.
+        answers = {answer.step: answer for answer in record_answers(self.session_run())}
+        self.assertEqual(answers["address"].other, "100 Main Avenue, Toronto, ON, CA")
+        self.assertEqual(answers["address"].value_text(), "100 Main Avenue, Toronto, ON, CA")
+
+    def test_a_text_fields_value(self):
+        """Test that a text field's validator may give a value, e.g. a code as the shop writes it."""
+        with self.submit():
+            self.send("Hello")
+            self.result({"status": "valid"})
+            self.answer_address()
+            self.result({"status": "valid", "value": " GIFT-1234 "})
+            _, turn = self.send("gift 1234", picks=[], other="gift 1234")
+        self.assertEqual(self.session_run().values["code"], "GIFT-1234")
+        self.assertEqual(self.session_run().status, "finished")
+
+    def test_failures(self):
+        """Test that the person is asked again when the tool is missing, blocked, or answers what Smarter can't read."""
+        with self.submit():
+            self.send("Hello")
+            for result in ("not json", '["a list"]', '{"status": "maybe"}', '{"status": "valid", "value": 7}'):
+                self.tool_result = result
+                with self.subTest(result=result):
+                    _, turn = self.answer_address()
+                    self.assertTrue(self.reply_text(turn).startswith(VALIDATION_FAILED_TEXT))
+            self.function_name = None
+            with self.assertLogs(level="WARNING"):
+                _, turn = self.answer_address()
+            self.assertTrue(self.reply_text(turn).startswith(VALIDATION_FAILED_TEXT))
+            self.assertIn(
+                "The validator check_address of step address failed: the LLMClient has no tool named check_address. "
+                "Smarter asks the step again.",
+                self.notes(),
+            )
+        self.function_name = "smarter_plugin_0000000001"
+        with self.submit(), mock.patch.object(OpenAICompatibleHarness, "screen_tool_call", return_value=None):
+            _, turn = self.answer_address()
+        self.assertTrue(self.reply_text(turn).startswith(VALIDATION_FAILED_TEXT))
+        self.assertEqual(self.session_run().values, {})
+
+    def test_a_call_is_charged_no_tokens(self):
+        """Test that a validator's call is charged no tokens, since no response of the LLM made it."""
+        with self.submit():
+            self.send("Hello")
+            self.result({"status": "valid"})
+            self.answer_address()
+        # without a response of the LLM, the counts would be None, which a charge refuses.
+        self.assertEqual(self.charged_tokens, [(0, 0, 0)])
+
+    def test_a_tool_that_raises(self):
+        """Test that a validator that raises fails the validation, answers its call in the thread, and logs no answer."""
+        with self.submit():
+            self.send("Hello")
+            with (
+                mock.patch.object(
+                    OpenAICompatibleHarness, "process_tool_call", side_effect=SmarterPluginError("bad arguments")
+                ),
+                self.assertLogs(level="WARNING") as logs,
+            ):
+                _, turn = self.answer_address()
+        self.assertTrue(self.reply_text(turn).startswith(VALIDATION_FAILED_TEXT))
+        self.assertNotIn("Main St", " ".join(logs.output))
+        self.assertIn("SmarterPluginError", " ".join(logs.output))
+        results = [message for message in self.thread if message.get("role") == "tool"]
+        self.assertEqual(results[-1].get("content"), "The tool failed: SmarterPluginError.")
+        self.assertEqual(self.session_run().values, {})
+
+    def test_a_used_up_budget_stops_the_prompt(self):
+        """Test that a budget that a validator's call used up stops the prompt, as it does for the LLM's own calls."""
+        with self.submit():
+            self.send("Hello")
+            with mock.patch.object(
+                OpenAICompatibleHarness, "process_tool_call", side_effect=SmarterBudgetExceededError("Used up.")
+            ):
+                self.assertRaises(SmarterBudgetExceededError, self.answer_address)

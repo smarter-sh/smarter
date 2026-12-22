@@ -1,16 +1,17 @@
-"""Smarter API Manifest - Interview.spec.steps[]'s next rules, and its generate."""
+"""Smarter API Manifest - Interview.spec.steps[]'s next rules, its generate, and its validator."""
 
 from typing import Any, ClassVar, Optional
 
 from pydantic import Field, field_validator
 
 from smarter.apps.interview.manifest.enum import SAMInterviewCondition
-from smarter.lib.manifest.exceptions import SAMValidationError
-
-from ..const import (
+from smarter.apps.interview.manifest.models.interview.const import (
     END,
     MAX_GENERATE_INSTRUCTIONS_LENGTH,
+    MAX_NAME_LENGTH,
 )
+from smarter.lib.manifest.exceptions import SAMValidationError
+
 from .base import MODULE_IDENTIFIER, SAMInterviewSpecPart, answer_texts
 
 
@@ -63,4 +64,23 @@ class SAMInterviewSpecGenerate(SAMInterviewSpecPart):
     )
 
 
-__all__ = ["SAMInterviewSpecGenerate", "SAMInterviewSpecRule"]
+class SAMInterviewSpecValidator(SAMInterviewSpecPart):
+    """Smarter API Interview Manifest Interview.spec.steps[].validator."""
+
+    class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".steps.validator"
+
+    tool: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_NAME_LENGTH * 2,
+        description=(
+            f"{class_identifier}.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's "
+            "tool or an extension's tool, which Smarter calls with a field's answer once it passes the format's own "
+            "checks. Its result is a JSON object whose status is valid, invalid, with a reason, or suggestions, with "
+            "the values to choose from. A valid result may give a value, e.g. the address that a geocoder found, "
+            "which Smarter keeps in place of the answer's own."
+        ),
+    )
+
+
+__all__ = ["SAMInterviewSpecGenerate", "SAMInterviewSpecRule", "SAMInterviewSpecValidator"]

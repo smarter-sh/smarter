@@ -17,8 +17,14 @@ from smarter.apps.catalog.tests.helpers import catalog_of
 from smarter.apps.interview.engine import step_named
 from smarter.apps.interview.llm.cart import ADD_LINE, CHECKOUT, TOOLS, CartToolkit
 from smarter.apps.interview.models import Interview
-from smarter.apps.interview.modes import run_record
+from smarter.apps.interview.modes import (
+    QUOTE_CALL_ID_PREFIX,
+    QUOTE_FAILED_TEXT,
+    run_record,
+    saved_quote,
+)
 from smarter.apps.llmclient.models import LLMClient
+from smarter.apps.llmtool.plugin.base.common import SmarterPluginError
 from smarter.apps.prompt.contract.models import PromptChatApiInterviewProgress
 from smarter.apps.prompt.models import ContentChoice
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness import (
@@ -28,6 +34,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
     ALREADY_VOTED_TEXT,
     SIGN_IN_TO_ATTEST_TEXT,
     SUBMIT_CALL_ID,
+    SUBMIT_TOOL_FAILED_TEXT,
 )
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
     InterviewTurn,
@@ -35,6 +42,7 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.thread import (
     tool_result_message,
 )
+from smarter.apps.provider.tests.test_interview_generation import call, calls
 from smarter.apps.provider.tests.test_interviews_prompt import InterviewPromptTestBase
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
@@ -63,6 +71,10 @@ class InterviewModesTestBase(InterviewPromptTestBase):
         super().setUp()
         self.tool_result = '{"status": "ok"}'
         self.submitted: list[SmarterDictType] = []
+        self.quote_results: list[str] = []
+        self.quoted: list[SmarterDictType] = []
+        # the token counts (prompt, completion, total) that each tool call would be charged.
+        self.charged_tokens: list[tuple[Optional[int], Optional[int], Optional[int]]] = []
         self.function_name: Optional[str] = SUBMIT_FUNCTION
         self.last_provider: Optional[OpenAICompatibleHarness] = None
 
@@ -76,16 +88,24 @@ class InterviewModesTestBase(InterviewPromptTestBase):
         return interview
 
     def run_tool(self, harness: OpenAICompatibleHarness, tool_call: ChatCompletionMessageToolCall) -> None:
-        """A fake of process_tool_call(), which answers the call with the test's result."""
-        self.submitted.append(json.loads(tool_call.function.arguments))
-        harness.append_message(tool_result_message(self.tool_result, tool_call.id, tool_call.function.name))
+        """A fake of process_tool_call(), which answers a quote with the test's next quote, and a submission with its result."""
+        arguments = json.loads(tool_call.function.arguments)
+        tokens = (harness.prompt_tokens, harness.completion_tokens, harness.total_tokens)
+        self.charged_tokens.append(tokens)
+        result = self.tool_result
+        if tool_call.id.startswith(QUOTE_CALL_ID_PREFIX):
+            self.quoted.append(arguments)
+            result = self.quote_results.pop(0)
+        else:
+            self.submitted.append(arguments)
+        harness.append_message(tool_result_message(result, tool_call.id, tool_call.function.name))
 
     def submit(self):
         """Fake the submit tool, which the LLMClient offers as SUBMIT_FUNCTION."""
         test = self
         patches = mock.patch.multiple(
             OpenAICompatibleHarness,
-            submit_function=mock.Mock(side_effect=lambda *_: test.function_name),
+            interview_tool_function=mock.Mock(side_effect=lambda *_: test.function_name),
             process_tool_call=lambda harness, tool_call: test.run_tool(harness, tool_call),
             screen_tool_call=lambda harness, tool_call: tool_call,
         )
@@ -155,6 +175,8 @@ class TestInterviewModes(InterviewModesTestBase):
                     }
                 ],
                 "total": "14.0",
+                "charges": [],
+                "grand_total": None,
             },
         )
         self.assertEqual([answer["other"] for answer in record["answers"]], ["", "2 Main St"])
@@ -242,6 +264,29 @@ class TestInterviewModes(InterviewModesTestBase):
         )
         self.assertEqual(first["modifiers"][0]["options"], ["large"])
         self.assertEqual(self.session_run().status, "finished")
+
+    def test_a_checkout_in_a_round_of_tool_calls(self):
+        """Test that the question after the LLM's checkout is the prompt's answer, not the round's tool calls."""
+        self.hold_cart_order()
+        self.send("Hello")
+        provider, _ = self.send("A cola, please, and that's all.")
+        toolkit = required(provider.cart_toolkit, "cart_toolkit")
+        toolkit.call(ADD_LINE, '{"itemId": "cola"}')
+        toolkit.call(CHECKOUT)
+        # the test's harness has no account to charge, and the charges aren't what this test is about.
+        with mock.patch.object(OpenAICompatibleHarness, "db_create_charge_record"):
+            # the LLM's round of tool calls, as run_tool_rounds() records it before it ends the cart step.
+            provider.iteration = 2
+            provider.second_response = calls(call(CHECKOUT, {}))
+            provider.handle_response()
+            # the harness answers the prompt with the Interview's turn, as harness() does.
+            with self.assertRaises(InterviewTurn) as raised:
+                provider.after_cart_calls()
+            provider.answer_without_llm(raised.exception.response)
+        completion = provider.handle_completion()
+        message = completion["choices"][0]["message"]
+        self.assertEqual(message["content"], "Where should we deliver it?")
+        self.assertIsNone(message["tool_calls"])
 
     def test_a_cart_checked_out_by_its_button(self):
         """Test the Check out button: refused while the cart is empty, and then it answers the step."""
@@ -434,8 +479,8 @@ class TestInterviewModes(InterviewModesTestBase):
         self.assertEqual(self.submitted, [])
         self.assertIsNone(self.session_run().submitted_at)
 
-    def test_the_submit_function(self):
-        """Test that a submit names a tool as its users know it."""
+    def test_the_interview_tool_function(self):
+        """Test that an Interview names a tool as its users know it."""
         provider = self.provider()
         provider.resource_tools_offered = True
         provider.plugins = []
@@ -445,9 +490,9 @@ class TestInterviewModes(InterviewModesTestBase):
             "tool_display_name",
             side_effect=lambda name: {SUBMIT_FUNCTION: "place_order"}.get(name, name),
         ):
-            self.assertEqual(provider.submit_function("place_order", "pizza_order"), SUBMIT_FUNCTION)
-            self.assertEqual(provider.submit_function("get_weather", "pizza_order"), "get_weather")
-            self.assertIsNone(provider.submit_function("book_session", "pizza_order"))
+            self.assertEqual(provider.interview_tool_function("place_order", "pizza_order"), SUBMIT_FUNCTION)
+            self.assertEqual(provider.interview_tool_function("get_weather", "pizza_order"), "get_weather")
+            self.assertIsNone(provider.interview_tool_function("book_session", "pizza_order"))
 
     def test_a_blocked_submission(self):
         """Test that a record whose call a Guardrail blocked isn't submitted."""
@@ -456,7 +501,7 @@ class TestInterviewModes(InterviewModesTestBase):
         provider = self.provider()
         provider.messages = []
         with (
-            mock.patch.object(OpenAICompatibleHarness, "submit_function", return_value=SUBMIT_FUNCTION),
+            mock.patch.object(OpenAICompatibleHarness, "interview_tool_function", return_value=SUBMIT_FUNCTION),
             mock.patch.object(OpenAICompatibleHarness, "screen_tool_call", return_value=None),
         ):
             run = self.session_run()
@@ -464,3 +509,119 @@ class TestInterviewModes(InterviewModesTestBase):
                 provider.submit_record(run, run_record(run, step_named(interview, "billing"))), "submission"
             )
         self.assertEqual((submission.status, submission.reason), ("rejected", "A Guardrail blocked it."))
+
+    def test_a_submit_tool_that_raises(self):
+        """Test that a record whose submit tool raised an error is rejected, and that its call has a result."""
+        interview = self.hold("triage.yaml")
+        self.send("Hello")
+        provider = self.provider()
+        provider.messages = []
+        with (
+            mock.patch.object(OpenAICompatibleHarness, "interview_tool_function", return_value=SUBMIT_FUNCTION),
+            mock.patch.object(OpenAICompatibleHarness, "screen_tool_call", side_effect=lambda tool_call: tool_call),
+            mock.patch.object(OpenAICompatibleHarness, "process_tool_call", side_effect=SmarterPluginError("down")),
+            self.assertLogs(level="WARNING"),
+        ):
+            run = self.session_run()
+            submission = required(
+                provider.submit_record(run, run_record(run, step_named(interview, "billing"))), "submission"
+            )
+        self.assertEqual((submission.status, submission.reason), ("rejected", SUBMIT_TOOL_FAILED_TEXT))
+        self.assertEqual(provider.tool_result_of(SUBMIT_CALL_ID), "The tool failed: SmarterPluginError.")
+
+
+class TestInterviewQuotes(InterviewModesTestBase):
+    """Test an order whose quote tool prices it before the person confirms it."""
+
+    def order_pizzas(self, address: str) -> str:
+        """Order two Margheritas and a garlic bread, delivered to an address, and return the confirmation."""
+        self.send("Margherita, Margherita, Garlic bread", picks=[1, 1, 3])
+        _, turn = self.send(address, picks=[], other=address)
+        text = self.reply_text(turn)
+        return text
+
+    def test_a_priced_order(self):
+        """Test an order that the tool refuses, then prices once changed, and its record with the charges."""
+        self.hold("quoted_order.yaml")
+        self.quote_results = [
+            '{"status": "rejected", "reason": "We don\'t deliver to the moon."}',
+            json.dumps(
+                {
+                    "status": "quoted",
+                    "charges": [{"label": "Delivery", "amount": 4.1}, {"label": "VAT", "amount": "2.90"}],
+                    "message": "It arrives at 7.",
+                    "total": 1,
+                }
+            ),
+        ]
+        with self.submit():
+            self.send("Hello")
+            text = self.order_pizzas("The moon")
+            self.assertIn("Total: 29.00 EUR", text)
+            self.assertIn(
+                "Your order can't be placed as it is: We don't deliver to the moon. Choose Change to change it", text
+            )
+            self.assertEqual(self.quoted[0]["order"]["total"], "29.0")
+            self.assertEqual((self.quoted[0]["order"]["charges"], self.quoted[0]["order"]["grand_total"]), ([], None))
+            # Change forgets the quote, and the changed order is priced again.
+            _, turn = self.send("Change", picks=[2])
+            self.assertIsNone(self.session_run().quote)
+            text = self.order_pizzas("1 Main St")
+            self.assertIn(
+                "Total: 29.00 EUR\nDelivery: 4.10 EUR\nVAT: 2.90 EUR\nAmount due: 36.00 EUR\n\nIt arrives at 7.", text
+            )
+            self.assertEqual(self.submitted, [])
+            self.last_provider, turn = self.send("Confirm", picks=[1])
+        self.assertIn("Amount due: 36.00 EUR", self.reply_text(turn))
+        order = self.submitted[0]["order"]
+        self.assertEqual(order["charges"], [{"label": "Delivery", "amount": "4.1"}, {"label": "VAT", "amount": "2.90"}])
+        self.assertEqual(order["grand_total"], "36.00")
+        self.assertEqual(len(self.quoted), 2)
+        self.assertEqual(self.session_run().status, "finished")
+        self.assertIn("The quote tool price_order said: quoted, with 2 charges.", self.notes())
+
+    def test_a_quote_that_failed(self):
+        """Test that an order isn't placed until it is priced: Confirm prices it again, and asks again."""
+        self.hold("quoted_order.yaml")
+        self.quote_results = ["not JSON", '{"status": "quoted"}']
+        with self.submit(), self.assertLogs(level="WARNING"):
+            self.send("Hello")
+            text = self.order_pizzas("1 Main St")
+            self.assertIn(QUOTE_FAILED_TEXT, text)
+            self.assertNotIn("Amount due", text)
+            _, turn = self.send("Confirm", picks=[1])
+            self.assertEqual(self.submitted, [])
+            self.assertEqual(self.last_row().step, "smarter_confirm")
+            text = self.reply_text(turn)
+            self.assertIn("Amount due: 29.00 EUR\n\nWould you like to place it?", text)
+            self.send("Confirm", picks=[1])
+        self.assertEqual(self.submitted[0]["order"]["grand_total"], "29.0")
+        self.assertIn(
+            "The quote tool price_order failed: its result isn't JSON. The person may try again.", self.notes()
+        )
+
+    def test_quote_tools_that_fail(self):
+        """Test a quote tool that the LLMClient lacks, that a Guardrail blocks, and that raises an error."""
+        self.hold("quoted_order.yaml")
+        self.send("Hello")
+        provider = self.provider()
+        provider.messages = []
+        run = self.session_run()
+        cases = {
+            "the LLMClient has no tool named price_order": {"interview_tool_function": mock.Mock(return_value=None)},
+            "a Guardrail blocked the call": {
+                "interview_tool_function": mock.Mock(return_value=SUBMIT_FUNCTION),
+                "screen_tool_call": mock.Mock(return_value=None),
+            },
+            "the tool failed: SmarterPluginError": {
+                "interview_tool_function": mock.Mock(return_value=SUBMIT_FUNCTION),
+                "screen_tool_call": mock.Mock(side_effect=lambda tool_call: tool_call),
+                "process_tool_call": mock.Mock(side_effect=SmarterPluginError("down")),
+            },
+        }
+        for reason, patches in cases.items():
+            with self.subTest(reason=reason):
+                with mock.patch.multiple(OpenAICompatibleHarness, **patches), self.assertLogs(level="WARNING"):
+                    provider.quote_order(run)
+                quote = required(saved_quote(run), "quote")
+                self.assertEqual((quote.status, quote.reason), ("failed", reason))

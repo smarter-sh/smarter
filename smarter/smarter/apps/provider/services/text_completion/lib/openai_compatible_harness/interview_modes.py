@@ -1,20 +1,17 @@
 """
 Run the parts of an Interview that its mode adds, besides a survey's and a quiz's: who may start it, what a field, a.
 
-check or a signature must be, the confirmation of an order or a booking, a poll's totals, and the submission of the
-run's record to the Interview's ``submit.tool``.
+check or a signature must be, the confirmation of an order or a booking, the quote of an order's fees and taxes by its
+``quote.tool``, a poll's totals, and the submission of the run's record to the Interview's ``submit.tool``.
 
-The record is sent as the arguments of a call of the tool, as though the LLM had made it, so that it takes the path
+The record is sent to each tool as the arguments of a call of the tool, as though the LLM had made it, so that it takes the path
 of every tool call: the arguments Guardrails screen it, the tool's charges are recorded and journaled, and the call
 and its result join the thread, where the workbench shows them and the LLM reads them. The plain logic is in
 :mod:`smarter.apps.interview.modes`.
 """
 
-import json
 from typing import Optional
-
-from openai.types.chat import ChatCompletionMessage, ChatCompletionMessageToolCall
-from openai.types.chat.chat_completion_message_tool_call import Function
+from uuid import uuid4
 
 from smarter.apps.interview.manifest.enum import (
     SAMInterviewMode,
@@ -26,6 +23,7 @@ from smarter.apps.interview.manifest.models.interview.spec import (
 )
 from smarter.apps.interview.models import Interview, InterviewSession
 from smarter.apps.interview.modes import (
+    QUOTE_CALL_ID_PREFIX,
     InterviewRecord,
     InterviewRecordSubmission,
     attest_error,
@@ -35,6 +33,10 @@ from smarter.apps.interview.modes import (
     has_voted,
     order_text,
     poll_totals_text,
+    quote_failed,
+    quote_of,
+    run_record,
+    save_quote,
     shows_totals,
     submission_message,
     submission_of,
@@ -48,13 +50,8 @@ from smarter.apps.provider.services.text_completion.lib.openai_compatible_harnes
 from smarter.apps.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
     InterviewFieldsMixin,
 )
-from smarter.apps.provider.services.text_completion.lib.thread import (
-    content_of,
-    tool_call_id_of,
-)
 from smarter.lib import logging
 from smarter.lib.logging import WaffleSwitchedLoggerWrapper
-from smarter.lib.openai.messages import assistant_message_of
 
 base_logger = logging.getSmarterLogger(__name__)
 logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
@@ -67,6 +64,9 @@ ALREADY_VOTED_TEXT = "You have voted in this poll already."
 
 SUBMIT_TOOL_MISSING_TEXT = "Smarter couldn't send it: the LLMClient has no tool named {tool}."
 """What a run says when the Interview's submit.tool isn't one of the LLMClient's tools."""
+
+SUBMIT_TOOL_FAILED_TEXT = "Smarter couldn't send it: the tool failed. Please try again later."
+"""What a run says when the Interview's submit.tool raised an error."""
 
 SUBMIT_CALL_ID = "smarter_interview_submit"
 """The id of the tool call that submits a run's record."""
@@ -138,8 +138,9 @@ class InterviewModesMixin(InterviewFieldsMixin):
         tool = run.interview.submit_tool
         if not tool:
             return None
-        function_name = self.submit_function(tool, run.interview.name)
-        if function_name is None:
+        arguments = record.model_dump(mode="json", exclude={"submission"})
+        call = self.call_interview_tool(tool, SUBMIT_CALL_ID, arguments, run.interview.name)
+        if not call.offered:
             logger.warning(
                 "prompt %s: Interview %s names a submit tool that isn't offered.",
                 prompt_id(self.prompt),
@@ -147,64 +148,53 @@ class InterviewModesMixin(InterviewFieldsMixin):
             )
             reason = SUBMIT_TOOL_MISSING_TEXT.format(tool=tool)
             return InterviewRecordSubmission(tool=tool, status="rejected", reason=reason)
-        arguments = record.model_dump(mode="json", exclude={"submission"})
-        tool_call = ChatCompletionMessageToolCall(
-            id=SUBMIT_CALL_ID,
-            type="function",
-            function=Function(name=function_name, arguments=json.dumps(arguments)),
-        )
-        # the call joins the thread as the LLM's own would, so that its result answers it.
-        message = ChatCompletionMessage(role="assistant", content=None, tool_calls=[tool_call])
-        self.append_message(assistant_message_of(message))
-        if self.serialized_tool_calls is None:
-            self.serialized_tool_calls = []
-        screened = self.screen_tool_call(tool_call)
-        if screened is None:
+        if call.blocked:
             return InterviewRecordSubmission(tool=tool, status="rejected", reason="A Guardrail blocked it.")
-        self.process_tool_call(screened)
-        result = self.tool_result_of(SUBMIT_CALL_ID)
+        if call.error:
+            return InterviewRecordSubmission(tool=tool, status="rejected", reason=SUBMIT_TOOL_FAILED_TEXT)
+        result = call.result
         submission = submission_of(tool, result)
         logger.info(
             "prompt %s: the submit tool %s the record of run %s.", prompt_id(self.prompt), submission.status, run.pk
         )
         return submission
 
-    def submit_function(self, tool: str, instructions: str) -> Optional[str]:
+    def quote_order(self, run: InterviewSession) -> None:
         """
-        Return the function name of the LLMClient's tool that a submit names.
+        Have an order's ``quote.tool`` price it, and keep the quote on the run, for its confirmation.
 
-        :param tool: The tool's name, as its users know it: a plugin's, or an MCP or extension tool's own.
-        :param instructions: The text that selects the plugins, e.g. the Interview's name.
-        :returns: The name that the tool is called by, or None if the LLMClient has no such tool.
-        """
-        if not self.resource_tools_offered:
-            self.offer_resource_tools(instructions)
-            self.resource_tools_offered = True
-        for plugin in self.plugins or []:
-            # a plugin is offered when its search terms match, which a submission's text may not do.
-            is_submit_plugin = str(plugin.name) == tool
-            if is_submit_plugin and plugin.function_calling_identifier not in self.available_functions:
-                self.handle_plugin_selected(plugin=plugin)
-        for function_name in self.available_functions:
-            if function_name == tool or self.tool_display_name(function_name) == tool:
-                return function_name
-        return None
+        The tool receives the order's record so far, without a quote's charges. A tool that is missing, blocked or
+        failed, or a result that Smarter can't read, leaves a ``failed`` quote, and the confirmation asks the person
+        to try again: see :func:`~smarter.apps.interview.modes.orders.confirmation_question`.
 
-    def tool_result_of(self, tool_call_id: str) -> str:
+        :param run: A run of an order whose last step is answered.
         """
-        Return the result of a tool call, from the thread.
-
-        :param tool_call_id: The call's id.
-        :returns: The result, as the LLM reads it, or empty if the thread has none.
-        """
-        for message in reversed(self.messages or []):
-            if tool_call_id_of(message) != tool_call_id:
-                continue
-            content = content_of(message)
-            if isinstance(content, str):
-                return content
-            return json.dumps(content)
-        return ""
+        tool = run.interview.quote_tool
+        if not tool:
+            return
+        # the record that the tool prices is the order alone: an earlier quote's charges stay out of it.
+        save_quote(run, None)
+        record = run_record(run)
+        arguments = record.model_dump(mode="json", exclude={"submission"})
+        call_id = f"{QUOTE_CALL_ID_PREFIX}{uuid4().hex[:12]}"
+        call = self.call_interview_tool(tool, call_id, arguments, run.interview.name)
+        if not call.offered:
+            quote = quote_failed(f"the LLMClient has no tool named {tool}")
+        elif call.blocked:
+            quote = quote_failed("a Guardrail blocked the call")
+        elif call.error:
+            quote = quote_failed(f"the tool failed: {call.error}")
+        else:
+            quote = quote_of(call.result)
+        save_quote(run, quote)
+        if quote.status == "failed":
+            logger.warning(
+                "prompt %s: the quote tool of run %s failed: %s.", prompt_id(self.prompt), run.pk, quote.reason
+            )
+            self.append_interview_note(f"The quote tool {tool} failed: {quote.reason}. The person may try again.")
+            return
+        logger.info("prompt %s: the quote tool of run %s said %s.", prompt_id(self.prompt), run.pk, quote.status)
+        self.append_interview_note(f"The quote tool {tool} said: {quote.status}, with {len(quote.charges)} charges.")
 
     def result_lines(self, run: InterviewSession, record: InterviewRecord) -> list[str]:
         """

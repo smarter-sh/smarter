@@ -1,0 +1,32 @@
+apiVersion: smarter.sh/v1
+kind: Interview
+metadata:
+  name: priced_pizza_order
+  description: Takes a pizza order, with its delivery fee and taxes.
+  version: 1.0.0
+  tags: [test]
+  annotations: {}
+spec:
+  mode: order
+  order:
+    currency: EUR
+  quote:
+    tool: price_order
+  submit:
+    tool: place_order
+  steps:
+    - name: pizzas
+      type: multipleChoice
+      prompt: Which pizzas would you like?
+      options:
+        - text: Margherita
+          price: 12.5
+          maxQuantity: 5
+        - text: Pepperoni
+          price: 14
+          maxQuantity: 5
+        - text: Garlic bread
+          price: 4
+    - name: address
+      type: field
+      prompt: Where should we deliver it?

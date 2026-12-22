@@ -122,7 +122,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         """
         Convert the manifest into a dict of Django ORM Interview fields.
 
-        ``quiz``, ``order``, ``poll``, ``submit`` and ``steps`` are stored with their manifest names, and only with the fields that the manifest sets, so
+        ``quiz``, ``order``, ``poll``, ``submit``, ``quote`` and ``steps`` are stored with their manifest names, and only with the fields that the manifest sets, so
         that :meth:`django_orm_to_manifest_dict` returns the manifest as it was written, and a field that was left out
         follows its default, even one that a later release changes.
 
@@ -135,7 +135,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         if spec.quiz is not None:
             quiz = spec.quiz.model_dump(mode="json", exclude_unset=True)
         sections: dict[str, Optional[SmarterDictType]] = {}
-        for name in ("order", "poll", "submit"):
+        for name in ("order", "poll", "submit", "quote"):
             section = getattr(spec, name)
             sections[name] = None
             if section is not None:
@@ -210,6 +210,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
             order=interview.order,  # type: ignore[arg-type]
             poll=interview.poll,  # type: ignore[arg-type]
             submit=interview.submit,  # type: ignore[arg-type]
+            quote=interview.quote,  # type: ignore[arg-type]
             steps=interview.steps,  # type: ignore[arg-type]
         )
         status = SAMInterviewStatus(

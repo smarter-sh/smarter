@@ -38,12 +38,22 @@ Modes
     :undoc-members:
     :show-inheritance:
 
+.. automodule:: smarter.apps.interview.modes.quotes
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 .. automodule:: smarter.apps.interview.modes.polls
     :members:
     :undoc-members:
     :show-inheritance:
 
 .. automodule:: smarter.apps.interview.modes.submissions
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+.. automodule:: smarter.apps.interview.modes.validations
     :members:
     :undoc-members:
     :show-inheritance:

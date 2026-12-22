@@ -34,6 +34,12 @@ from smarter.apps.interview.modes.models import (
     InterviewRecordOrder,
     InterviewRecordOrderLine,
 )
+from smarter.apps.interview.modes.quotes import (
+    QUOTE_FAILED_TEXT,
+    QUOTE_REJECTED_TEXT,
+    quoted_order,
+    saved_quote,
+)
 
 
 def confirm_step(question: str) -> SAMInterviewSpecStep:
@@ -146,7 +152,8 @@ def order_of(run: InterviewSession) -> InterviewRecordOrder:
     Return the order that a run's answers make.
 
     :param run: A run of an order.
-    :returns: Its lines, from its cart and from every step whose options have prices, and its total.
+    :returns: Its lines, from its cart and from every step whose options have prices, its total, and the charges
+        and amount due of the run's quote, if its quote tool priced it.
     """
     interview = run.interview
     answers = latest_answers(run)
@@ -167,7 +174,9 @@ def order_of(run: InterviewSession) -> InterviewRecordOrder:
     if interview.catalog is not None:
         catalog_name = interview.catalog.name
     order = InterviewRecordOrder(currency=interview.currency, catalog=catalog_name, lines=lines, total=total)
-    return order
+    # an order whose quote tool priced it has the tool's charges, and the amount that the person confirms.
+    priced = quoted_order(run, order)
+    return priced
 
 
 def line_description(line: InterviewRecordOrderLine) -> str:
@@ -197,7 +206,7 @@ def order_text(order: InterviewRecordOrder) -> str:
     Return an order in words, for the person.
 
     :param order: The order.
-    :returns: Its lines and total, in Markdown.
+    :returns: Its lines and total, in Markdown, then the quote's charges and the amount due, if it has them.
     """
     lines = []
     for line in order.lines:
@@ -206,6 +215,10 @@ def order_text(order: InterviewRecordOrder) -> str:
         lines.append("- Nothing")
     lines.append("")
     lines.append(f"Total: {format_money(order.total, order.currency)}")
+    if order.grand_total is not None:
+        for charge in order.charges:
+            lines.append(f"{charge.label}: {format_money(charge.amount, order.currency)}")
+        lines.append(f"Amount due: {format_money(order.grand_total, order.currency)}")
     text = "\n".join(lines)
     return text
 
@@ -215,11 +228,25 @@ def confirmation_question(run: InterviewSession) -> str:
     Return what the confirmation of an order or a booking asks.
 
     :param run: The run.
-    :returns: The question, with the order and its total, or the answers that make the booking.
+    :returns: The question, with the order and its total, or the answers that make the booking. An order with a
+        quote tool shows the quote's charges and the amount due, or, if the tool refused the order or failed, why it
+        can't be placed yet.
     """
     if run.interview.mode == SAMInterviewMode.ORDER.value:
         order = order_of(run)
-        return f"Your order:\n\n{order_text(order)}\n\nWould you like to place it?"
+        question = f"Your order:\n\n{order_text(order)}\n\nWould you like to place it?"
+        if not run.interview.quote_tool:
+            return question
+        quote = saved_quote(run)
+        if quote is None or quote.status == "failed":
+            return f"Your order:\n\n{order_text(order)}\n\n{QUOTE_FAILED_TEXT}"
+        if quote.status == "rejected":
+            reason = quote.reason or "the shop refused it."
+            refusal = QUOTE_REJECTED_TEXT.format(reason=reason)
+            return f"Your order:\n\n{order_text(order)}\n\n{refusal}"
+        if quote.message:
+            question = f"Your order:\n\n{order_text(order)}\n\n{quote.message}\n\nWould you like to place it?"
+        return question
     lines = ["Your booking:", ""]
     for answer in record_answers(run):
         value = "; ".join(answer.picks)

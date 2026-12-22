@@ -46,7 +46,11 @@ from .base import (
     answer_texts,
 )
 from .option import SAMInterviewSpecOption
-from .rules import SAMInterviewSpecGenerate, SAMInterviewSpecRule
+from .rules import (
+    SAMInterviewSpecGenerate,
+    SAMInterviewSpecRule,
+    SAMInterviewSpecValidator,
+)
 from .step_checks import (
     check_fields_of_type,
     check_options,
@@ -171,6 +175,13 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         description=(
             f"{class_identifier}.future[bool]: whether a {FIELD} whose format is datetime refuses a time that has "
             "passed, e.g. for a delivery or a pickup. Defaults to false."
+        ),
+    )
+    validator: Optional[SAMInterviewSpecValidator] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.validator[object]: the tool that checks a {FIELD}'s answer, e.g. an address against a "
+            "geocoder. Smarter asks the step again when the tool refuses the answer, or can't be reached."
         ),
     )
     route: Optional[str] = Field(

@@ -32,7 +32,7 @@ class Interview(MetaDataWithOwnershipModel):
     """
     A survey, a quiz, an order or another of the modes, that an LLMClient holds with a person in its chat.
 
-    The fields are set by the Interview manifest's ``spec``. ``quiz``, ``order``, ``poll``, ``submit`` and ``steps``
+    The fields are set by the Interview manifest's ``spec``. ``quiz``, ``order``, ``poll``, ``submit``, ``quote`` and ``steps``
     hold the manifest's sections as they were applied, with their manifest names, e.g. ``passingScore`` and ``goTo``, without the fields that were
     left out.
     """
@@ -72,6 +72,11 @@ class Interview(MetaDataWithOwnershipModel):
     submit = models.JSONField(
         blank=True, null=True, help_text="The tool that receives each run's record. Null to only save the record."
     )
+    quote = models.JSONField(
+        blank=True,
+        null=True,
+        help_text="The tool that prices an order's fees and taxes. Null for an order without one.",
+    )
     steps = models.JSONField(default=list, help_text="The steps, in the order of the manifest.")
 
     @property
@@ -103,6 +108,14 @@ class Interview(MetaDataWithOwnershipModel):
         if not isinstance(self.submit, dict):
             return ""
         tool = self.submit.get("tool") or ""
+        return str(tool)
+
+    @property
+    def quote_tool(self) -> str:
+        """The name of the tool that prices an order's fees and taxes, or empty."""
+        if not isinstance(self.quote, dict):
+            return ""
+        tool = self.quote.get("tool") or ""
         return str(tool)
 
 

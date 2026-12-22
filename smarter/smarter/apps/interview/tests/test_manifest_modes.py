@@ -16,6 +16,7 @@ from smarter.apps.interview.manifest.models.interview.spec import (
 )
 from smarter.apps.interview.tests.helpers import get_manifest
 from smarter.lib.manifest.exceptions import SAMValidationError
+from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 INVALID = (SAMValidationError, ValidationError)
@@ -146,6 +147,21 @@ class TestInterviewManifestModes(SmarterTestBase):
         manifest = get_manifest("delivery.yaml")
         self.assertEqual([each.field_format for each in manifest.spec.steps], ["address", "datetime", "datetime"])
 
+    def test_a_validator(self):
+        """Test a field's validator tool, which only a field may have, and which names a tool."""
+        address = SAMInterviewSpecStep(
+            **step("address", "field", format="address", validator={"tool": "check_address"})
+        )
+        self.assertEqual(required(address.validator, "validator").tool, "check_address")
+        self.assertStepInvalid(
+            "validator is only for field steps", **step("a", "text", validator={"tool": "check_address"})
+        )
+        self.assertStepInvalid("tool", **step("a", "field", validator={"tool": ""}))
+        self.assertStepInvalid("tool", **step("a", "field", validator={}))
+        manifest = get_manifest("validated_delivery.yaml")
+        tools = [required(each.validator, "validator").tool for each in manifest.spec.steps]
+        self.assertEqual(tools, ["check_address", "check_code"])
+
     def test_the_steps_of_a_mode(self):
         """Test that the outcome, attest and check steps belong to their modes, which need them."""
         self.assertSpecInvalid("outcome steps are only for mode: triage", "survey", step("a", "outcome"))
@@ -184,6 +200,15 @@ class TestInterviewManifestModes(SmarterTestBase):
         self.assertSpecInvalid("submit: is only for modes", "survey", step("a", "content"), submit={"tool": "x"})
         # the manifest reads an empty tool as none.
         self.assertSpecInvalid("submit.tool", "application", step("a", "field"), submit={"tool": ""})
+
+    def test_a_quote(self):
+        """Test that only an order names a quote tool, which prices it."""
+        spec = self.spec("order", items(), quote={"tool": "price_order"})
+        self.assertEqual(required(spec.quote, "quote").tool, "price_order")
+        self.assertSpecInvalid("quote: is only for mode: order", "application", step("a", "field"), quote={"tool": "x"})
+        self.assertSpecInvalid("quote.tool", "order", items(), quote={"tool": ""})
+        manifest = get_manifest("quoted_order.yaml")
+        self.assertEqual(required(manifest.spec.quote, "quote").tool, "price_order")
 
     def test_the_confirm_step_is_reserved(self):
         """Test that a step can't take the name of the step that Smarter adds to confirm an order."""

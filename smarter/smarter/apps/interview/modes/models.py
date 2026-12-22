@@ -87,6 +87,13 @@ class InterviewRecordOrderLine(InterviewRecordModel):
     note: str = Field(default="", description="What the customer asked for that no option covers.")
 
 
+class InterviewRecordCharge(InterviewRecordModel):
+    """A charge that an order's quote tool adds to its total, e.g. delivery or a tax, or a discount, which is negative."""
+
+    label: str = Field(..., min_length=1, max_length=200, description="What the charge is, as the person reads it.")
+    amount: Decimal = Field(..., description="The amount, in the order's currency: negative for a discount.")
+
+
 class InterviewRecordOrder(InterviewRecordModel):
     """An order's lines and total, in decimals, which the record's JSON writes as strings."""
 
@@ -94,6 +101,16 @@ class InterviewRecordOrder(InterviewRecordModel):
     catalog: str = Field(default="", description="The name of the Catalog that the order was taken from, or empty.")
     lines: list[InterviewRecordOrderLine] = Field(default_factory=list, description="The items.")
     total: Decimal = Field(..., description="The sum of the lines' totals.")
+    charges: list[InterviewRecordCharge] = Field(
+        default_factory=list, description="The charges that the Interview's quote tool added, e.g. delivery and taxes."
+    )
+    grand_total: Optional[Decimal] = Field(
+        default=None,
+        description=(
+            "What the person confirmed they would pay: the total plus the charges, which Smarter adds up. Null for an "
+            "order without a quote tool, whose total is what the person confirmed."
+        ),
+    )
 
 
 class InterviewRecordSignature(InterviewRecordModel):
@@ -150,6 +167,7 @@ class InterviewRecord(InterviewRecordModel):
 
 
 __all__ = [
+    "InterviewRecordCharge",
     "InterviewRecordModel",
     "InterviewRecordAnswer",
     "InterviewRecordModifier",

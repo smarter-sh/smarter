@@ -68,8 +68,13 @@ class InterviewSession(TimestampedModel):
     #: The typed values of the run's fields, by step name, beside the person's own words, which the answer keeps: a
     #: field whose format is address has :class:`~smarter.apps.interview.formats.addresses.InterviewAddress` as JSON, and one
     #: whose format is datetime has the moment as ISO 8601 with its offset from UTC. The record gives each one as
-    #: its answer's ``value``.
+    #: its answer's ``value``. Under ``smarter.suggestions``, which no step can be named, it keeps the suggestions of
+    #: a field's validator that wait for the person's pick, by step name.
     values = models.JSONField(default=dict, blank=True)
+
+    #: An order's quote, from its Interview's ``quote.tool``: :class:`~smarter.apps.interview.modes.quotes.InterviewQuote`
+    #: as JSON, whose amounts are decimal strings. Null until the order is confirmed, and again when the person changes it.
+    quote = models.JSONField(null=True, blank=True)
 
     #: When the submit tool accepted the record, or null.
     submitted_at = models.DateTimeField(null=True, blank=True)

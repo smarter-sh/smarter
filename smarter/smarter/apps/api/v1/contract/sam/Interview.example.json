@@ -23,6 +23,7 @@
       "showAnswers": "atEnd",
       "timeLimitMinutes": 20
     },
+    "quote": null,
     "sharing": null,
     "start": null,
     "steps": [
@@ -64,7 +65,8 @@
         "rubric": null,
         "scale": null,
         "timezone": null,
-        "type": "multipleChoice"
+        "type": "multipleChoice",
+        "validator": null
       },
       {
         "allowOther": false,
@@ -93,7 +95,8 @@
         "rubric": null,
         "scale": null,
         "timezone": null,
-        "type": "multipleChoice"
+        "type": "multipleChoice",
+        "validator": null
       },
       {
         "allowOther": false,
@@ -116,7 +119,8 @@
         "rubric": "Says that it repeats code once for each item.",
         "scale": null,
         "timezone": null,
-        "type": "text"
+        "type": "text",
+        "validator": null
       }
     ],
     "submit": null

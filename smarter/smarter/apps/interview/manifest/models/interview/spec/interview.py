@@ -34,6 +34,7 @@ from .sections import (
     SAMInterviewSpecOrder,
     SAMInterviewSpecPoll,
     SAMInterviewSpecQuiz,
+    SAMInterviewSpecQuote,
     SAMInterviewSpecSubmit,
 )
 from .step import SAMInterviewSpecStep
@@ -76,6 +77,13 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
             f"Only for modes {', '.join(SUBMITTING_MODES)}. Without it, the record is only saved."
         ),
     )
+    quote: Optional[SAMInterviewSpecQuote] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.quote[object]: the tool that prices an order's fees and taxes before the person "
+            "confirms it. Only for mode: order. Without it, the person confirms the order's total."
+        ),
+    )
     steps: list[SAMInterviewSpecStep] = Field(
         ...,
         min_length=1,
@@ -113,7 +121,8 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
         """
         Validate that the spec has only the sections of its mode.
 
-        :raises SAMValidationError: If it has the section of another mode, or submit in a mode that submits nothing.
+        :raises SAMValidationError: If it has the section of another mode, submit in a mode that submits nothing, or
+            quote outside an order.
         """
         if self.order is not None and self.mode != ORDER:
             raise SAMValidationError("order: is only for mode: order.")
@@ -121,6 +130,8 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
             raise SAMValidationError("poll: is only for mode: poll.")
         if self.submit is not None and self.mode not in SUBMITTING_MODES:
             raise SAMValidationError(f"submit: is only for modes {', '.join(SUBMITTING_MODES)}.")
+        if self.quote is not None and self.mode != ORDER:
+            raise SAMValidationError("quote: is only for mode: order.")
 
     def validate_step_types(self) -> None:
         """

@@ -48,6 +48,7 @@ TYPES_OF_FIELD = {
     "generate": (PAIR, MULTIPLE_CHOICE, CONTENT),
     "format": (FIELD,),
     "pattern": (FIELD,),
+    "validator": (FIELD,),
     "route": (OUTCOME,),
     "instructions": (CART,),
 }

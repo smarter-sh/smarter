@@ -905,20 +905,13 @@
             "type": "string"
           },
           "parameters": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Parameter"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "A JSON dict containing parameter names and data types. Example: {'city': {'type': 'string', 'description': 'City name'}}",
-            "title": "Parameters"
+            "description": "The values that the LLM passes to the API, at least one: each one's name, data type and description. Example: [{'name': 'city', 'type': 'string', 'description': 'City name', 'required': true}]",
+            "items": {
+              "$ref": "#/components/schemas/Parameter"
+            },
+            "minItems": 1,
+            "title": "Parameters",
+            "type": "array"
           },
           "testValues": {
             "anyOf": [
@@ -954,7 +947,8 @@
           }
         },
         "required": [
-          "endpoint"
+          "endpoint",
+          "parameters"
         ],
         "title": "ApiData",
         "type": "object"
@@ -16459,6 +16453,18 @@
             "default": null,
             "description": "Interview.spec.quiz[object]: the rules of a quiz. Only for mode: quiz."
           },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewSpecQuote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.quote[object]: the tool that prices an order's fees and taxes before the person confirms it. Only for mode: order. Without it, the person confirms the order's total."
+          },
           "sharing": {
             "anyOf": [
               {
@@ -16700,6 +16706,24 @@
           }
         },
         "title": "SAMInterviewSpecQuiz",
+        "type": "object"
+      },
+      "SAMInterviewSpecQuote": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.quote.",
+        "properties": {
+          "tool": {
+            "description": "Interview.spec.quote.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's tool or an extension's tool, which Smarter calls with the order's record before the person confirms it. Its result is a JSON object whose status is quoted, with the charges to add to the order, e.g. delivery and taxes, each a label and an amount, or rejected, with a reason. Smarter adds the charges to the order's total itself.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "SAMInterviewSpecQuote",
         "type": "object"
       },
       "SAMInterviewSpecRule": {
@@ -17022,6 +17046,18 @@
             ],
             "title": "Type",
             "type": "string"
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMInterviewSpecValidator"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Interview.spec.steps.validator[object]: the tool that checks a field's answer, e.g. an address against a geocoder. Smarter asks the step again when the tool refuses the answer, or can't be reached."
           }
         },
         "required": [
@@ -17048,6 +17084,24 @@
           "tool"
         ],
         "title": "SAMInterviewSpecSubmit",
+        "type": "object"
+      },
+      "SAMInterviewSpecValidator": {
+        "additionalProperties": false,
+        "description": "Smarter API Interview Manifest Interview.spec.steps[].validator.",
+        "properties": {
+          "tool": {
+            "description": "Interview.spec.steps.validator.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's tool or an extension's tool, which Smarter calls with a field's answer once it passes the format's own checks. Its result is a JSON object whose status is valid, invalid, with a reason, or suggestions, with the values to choose from. A valid result may give a value, e.g. the address that a geocoder found, which Smarter keeps in place of the answer's own.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "SAMInterviewSpecValidator",
         "type": "object"
       },
       "SAMInterviewStatus": {
