@@ -18,8 +18,9 @@ from smarter.apps.frontoffice.interview.modes import (
     save_quote,
     saved_quote,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
 from smarter.lib.typing import required
+
+from .helpers import ModesTestBase
 
 DELIVERY = InterviewRecordCharge(label="Delivery", amount=Decimal("4.1"))
 """A delivery fee."""

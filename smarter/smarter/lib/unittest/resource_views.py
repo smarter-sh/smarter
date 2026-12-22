@@ -31,8 +31,9 @@ from django.urls import resolve, reverse
 from smarter.lib import json
 from smarter.lib.django.models import MetaDataModel
 from smarter.lib.typing import SmarterDictType
-from smarter.lib.unittest import ReverseNamesClass
-from smarter.lib.unittest.error_responses import assert_reports_errors, raising
+
+from . import ReverseNamesClass
+from .error_responses import assert_reports_errors, raising
 
 
 def assert_console_page(testcase, url: str) -> None:

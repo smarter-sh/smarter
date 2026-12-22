@@ -4,22 +4,19 @@ import sys
 
 from rest_framework import serializers
 
-from smarter.apps.backoffice.connection.manifest.models.api_connection.const import (
-    MANIFEST_KIND as API_CONNECTION_KIND,
-)
-from smarter.apps.backoffice.connection.manifest.models.sql_connection.const import (
-    MANIFEST_KIND as SQL_CONNECTION_KIND,
-)
-from smarter.apps.backoffice.connection.models import (
-    ApiConnection,
-    ConnectionBase,
-    SqlConnection,
-)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
 )
 from smarter.apps.core.secret.models import Secret
+
+from .manifest.models.api_connection.const import MANIFEST_KIND as API_CONNECTION_KIND
+from .manifest.models.sql_connection.const import MANIFEST_KIND as SQL_CONNECTION_KIND
+from .models import (
+    ApiConnection,
+    ConnectionBase,
+    SqlConnection,
+)
 
 
 def is_sphinx_build():

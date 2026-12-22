@@ -4,14 +4,10 @@
 from django.urls import reverse
 from rest_framework import serializers
 
-from smarter.apps.backoffice.llmhost.manifest.models.llmhost.const import (
-    MANIFEST_KIND as LLMHOST_KIND,
-)
-from smarter.apps.backoffice.llmhost.manifest.models.llmhost_compute.const import (
-    MANIFEST_KIND as LLMHOST_COMPUTE_KIND,
-)
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
 
+from .manifest.models.llmhost.const import MANIFEST_KIND as LLMHOST_KIND
+from .manifest.models.llmhost_compute.const import MANIFEST_KIND as LLMHOST_COMPUTE_KIND
 from .models import LLMHost, LLMHostCompute
 
 

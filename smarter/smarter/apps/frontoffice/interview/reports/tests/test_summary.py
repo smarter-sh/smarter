@@ -17,12 +17,13 @@ from smarter.apps.frontoffice.interview.modes import (
 from smarter.apps.frontoffice.interview.reports import (
     build_report,
 )
-from smarter.apps.frontoffice.interview.reports.tests.helpers import (
-    InterviewReportsTestBase,
-)
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .helpers import (
+    InterviewReportsTestBase,
+)
 
 
 class TestSummary(InterviewReportsTestBase):

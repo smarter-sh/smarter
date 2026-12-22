@@ -16,15 +16,16 @@ function sees.
 
 from typing import Optional
 
-from smarter.lib.openai.model_quirks import known_models
-from smarter.lib.openai.model_quirks.const import (
+from smarter.lib.typing import SmarterDictType
+
+from . import known_models
+from .const import (
     REASONING_EFFORT_KEY,
     REASONING_EFFORT_NONE,
     TEMPERATURE_KEY,
     TOOL_KEYS,
     TOOLS_KEY,
 )
-from smarter.lib.typing import SmarterDictType
 
 
 def apply_model_quirks(completions_kwargs: SmarterDictType, model: Optional[str]) -> SmarterDictType:

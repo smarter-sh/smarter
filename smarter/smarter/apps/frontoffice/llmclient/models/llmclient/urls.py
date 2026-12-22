@@ -6,13 +6,14 @@ from urllib.parse import urljoin, urlparse
 
 from django.conf import settings
 
-from smarter.apps.frontoffice.llmclient.models.llmclient.hosts import LLMClientHosts
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
+
+from .hosts import LLMClientHosts
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 

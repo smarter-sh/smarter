@@ -25,10 +25,6 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
-from smarter.apps.frontoffice.interview.api.web.reports.contract import (
-    InterviewReportQuery,
-    InterviewRunsQuery,
-)
 from smarter.apps.frontoffice.interview.reports import (
     build_report,
     build_runs_page,
@@ -39,6 +35,11 @@ from smarter.apps.frontoffice.interview.reports import (
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .contract import (
+    InterviewReportQuery,
+    InterviewRunsQuery,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 

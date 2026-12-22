@@ -236,7 +236,16 @@ rather than changing only the words they quoted.
 **No parent-relative imports.** Never write `from ..module import x` or `from ...module import x`.
 Import from the absolute path instead, e.g. `from smarter.apps.backoffice.mcpserver.exceptions import
 SmarterMCPServerToolError`, not `from ..exceptions import SmarterMCPServerToolError`. A
-single-dot import of a sibling module in the same package (`from .base import ...`) is fine.
+module in the same folder is imported with a single dot (`from .base import CloudDrive`), never by its
+full path: the full path hides that the two modules sit side by side, and isort then sorts the import
+in among the project's other imports instead of in the local section below them. A module is imported once:
+never `from smarter.lib.django import waffle` beside `from smarter.lib.django.waffle import ...`. Keep
+the module and use its names through it (`waffle.switch_is_active(waffle.SmarterWaffleSwitches.X)`):
+a call through the module looks the function up when it runs, so a test's patch of
+`smarter.lib.django.waffle.switch_is_active`, or of `<module>.waffle`, reaches it. A name imported on its
+own is bound when the module loads, and neither patch reaches it; the tests then call the real
+function, which once sent a test's search to the live GitHub API. The pre-commit hook `import-style`
+(`scripts/import_style.py`) rewrites both, before isort runs.
 When you move a module into a subpackage, convert the imports that would become `..` to
 absolute ones, rather than adding dots. Older code still has some `..` imports; convert the ones
 in a module you change, and don't copy them.
@@ -365,7 +374,7 @@ and only inside functions.
   logged on hits and misses when verbose cache logging is on. The normal pattern is an
   internal function, without the sensitive data, that can be decorated: pass a
   Secret's id, or nothing, and read the API key inside it (e.g.
-  `SearchProvider.api_key(secret_id)` in `websearch_providers.py`). For the same
+  `SearchProvider.api_key(secret_id)` in `llmtool/plugin/web/providers/base.py`). For the same
   reason, never decorate a generic transport such as `safe_http.fetch()`, whose
   `headers` carry credentials.
 - **Never cache a security check.** `safe_http.validate_public_url()` must
@@ -374,10 +383,10 @@ and only inside functions.
 - **A per-object TTL** (e.g. a manifest's `cacheTtl`): decorate a function
   defined inside the method with a plain `@cache_results(timeout=<ttl>)`. A
   timeout of 0 stores nothing, so it needs no special case. See
-  `ImageSearchPlugin.brave_images()` in `apps/backoffice/llmtool/plugin/image_search.py`.
+  `ImageSearchPlugin.brave_images()` in `apps/backoffice/llmtool/plugin/image/search.py`.
 - **Don't cache failures.** Raise inside the cached function and catch outside
   it, so that an error or empty result is never stored. See
-  `get_cached_api_response` in `apps/backoffice/llmtool/plugin/api.py`. To remember a
+  `get_cached_api_response` in `apps/backoffice/llmtool/plugin/api/tool_calls.py`. To remember a
   failure for less time than a success, wrap a short-TTL function that returns
   the result or the error inside a long-TTL one that raises on the error. See
   `cached_catalog_functions()` in `apps/backoffice/mcpclient/caching.py`.

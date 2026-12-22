@@ -33,19 +33,6 @@ from django.core.management import CommandError
 from django.utils.translation import gettext as _
 from pydantic import ValidationError
 
-from smarter.apps.core.account.api.web.administered_accounts import (
-    account_choice,
-    accounts_to_add_to,
-    may_add_users,
-)
-from smarter.apps.core.account.api.web.contract import (
-    NewUser,
-    NewUserResult,
-    NewUsersOptions,
-    NewUsersRequest,
-    NewUsersResponse,
-)
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.const import MAX_NEW_USERS
 from smarter.apps.core.account.models import (
     Account,
@@ -62,9 +49,22 @@ from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
+from .administered_accounts import (
+    account_choice,
+    accounts_to_add_to,
+    may_add_users,
+)
+from .contract import (
+    NewUser,
+    NewUserResult,
+    NewUsersOptions,
+    NewUsersRequest,
+    NewUsersResponse,
+)
+from .views import errors_response
+
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 
 class NewUserRefusedError(Exception):
@@ -303,7 +303,7 @@ class NewUsersView(SmarterAuthenticatedNeverCachedWebView):
             account=account_choice(account) if account else None,
             can_choose_account=account_count > 1,
             can_add_superusers=user.is_superuser,
-            sends_password_email=waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL),
+            sends_password_email=waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL),
             max_users=MAX_NEW_USERS,
         )
         return http.JsonResponse(options.to_json(), status=HTTPStatus.OK)

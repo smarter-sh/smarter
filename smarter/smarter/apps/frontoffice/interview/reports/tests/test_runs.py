@@ -6,7 +6,8 @@ from smarter.apps.frontoffice.interview.api.web.reports.contract import (
 from smarter.apps.frontoffice.interview.reports import (
     build_runs_page,
 )
-from smarter.apps.frontoffice.interview.reports.tests.helpers import (
+
+from .helpers import (
     InterviewReportsTestBase,
 )
 

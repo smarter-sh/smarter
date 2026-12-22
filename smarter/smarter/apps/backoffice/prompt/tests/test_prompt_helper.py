@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.prompt.models import prompt_helper
 from smarter.apps.backoffice.prompt.models.prompt import Prompt
-from smarter.apps.backoffice.prompt.models.prompt_helper import PromptHelper
 from smarter.common.utils import mask_identifier
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -28,7 +27,7 @@ class TestPromptHelperExistingSessionOtherLLMClient(SmarterTestBase):
             patch(f"{MODULE}.get_cached_prompt_by_session_key", return_value=other_llmclients_prompt),
             patch.object(prompt_helper, "logger") as mock_logger,
         ):
-            PromptHelper.existing_session(helper)
+            prompt_helper.PromptHelper.existing_session(helper)
         mock_logger.warning.assert_called_once()
         logged = str(mock_logger.warning.call_args)
         self.assertNotIn(session_key, logged)
@@ -44,7 +43,7 @@ class TestPromptHelperLLMClient(SmarterTestBase):
         llmclient = MagicMock()
         with patch(f"{MODULE}.get_cached_llmclient_by_request", return_value=llmclient) as lookup:
             # mypy types a property read from its class as its getter, not as the property.
-            self.assertIs(PromptHelper.llmclient.fget(helper), llmclient)  # type: ignore[attr-defined]
+            self.assertIs(prompt_helper.PromptHelper.llmclient.fget(helper), llmclient)  # type: ignore[attr-defined]
             lookup.assert_called_once_with(request=helper.smarter_request)
         self.assertIs(helper._llmclient, llmclient)
 
@@ -53,7 +52,7 @@ class TestPromptHelperLLMClient(SmarterTestBase):
         helper = MagicMock(_llmclient=llmclient)
         with patch(f"{MODULE}.get_cached_llmclient_by_request") as lookup:
             # mypy types a property read from its class as its getter, not as the property.
-            self.assertIs(PromptHelper.llmclient.fget(helper), llmclient)  # type: ignore[attr-defined]
+            self.assertIs(prompt_helper.PromptHelper.llmclient.fget(helper), llmclient)  # type: ignore[attr-defined]
             lookup.assert_not_called()
 
 
@@ -71,9 +70,9 @@ class TestPromptHelperGetCachedChatUserAgent(SmarterTestBase):
         )
         # get_cached_chat() calls self._create_prompt() for a new session. The helper is a MagicMock, whose
         # _create_prompt() would do nothing, so it runs PromptHelper's real method on the helper instead.
-        helper._create_prompt.side_effect = lambda: PromptHelper._create_prompt(helper)
+        helper._create_prompt.side_effect = lambda: prompt_helper.PromptHelper._create_prompt(helper)
         with (patch.object(Prompt, "objects") as objects,):
-            PromptHelper.get_cached_chat(helper)
+            prompt_helper.PromptHelper.get_cached_chat(helper)
         objects.create.assert_called_once()
         return objects.create.call_args.kwargs["user_agent"]
 

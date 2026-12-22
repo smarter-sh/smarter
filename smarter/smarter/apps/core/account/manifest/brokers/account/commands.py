@@ -7,15 +7,6 @@ from typing import TYPE_CHECKING
 
 from django.core import serializers
 
-from smarter.apps.core.account.manifest.brokers.account.common import (
-    MAX_RESULTS,
-    AccountSerializer,
-    SAMAccountBrokerError,
-    logger,
-)
-from smarter.apps.core.account.manifest.brokers.account.dependencies import (
-    AccountBrokerDependencies,
-)
 from smarter.apps.core.account.manifest.models.account.metadata import (
     SAMAccountMetadata,
 )
@@ -42,6 +33,16 @@ from smarter.lib.manifest.enum import (
     SCLIResponseGetData,
 )
 from smarter.lib.typing import SmarterDictType
+
+from .common import (
+    MAX_RESULTS,
+    AccountSerializer,
+    SAMAccountBrokerError,
+    logger,
+)
+from .dependencies import (
+    AccountBrokerDependencies,
+)
 
 if TYPE_CHECKING:
     from django.http import HttpRequest

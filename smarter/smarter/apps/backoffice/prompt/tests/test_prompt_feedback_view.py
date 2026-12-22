@@ -26,7 +26,6 @@ from smarter.apps.backoffice.prompt.models import (
     Feedback,
     Prompt,
 )
-from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.prompt.views.detailviews import (
     PromptConfigView,
     PromptFeedbackView,
@@ -59,6 +58,8 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, user_message
 from smarter.lib.typing import SmarterDictType, required
+
+from .thread_rows import store_thread
 
 CONFIG_VIEW = "smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view"
 LIKE = Feedback.Votes.LIKE.value

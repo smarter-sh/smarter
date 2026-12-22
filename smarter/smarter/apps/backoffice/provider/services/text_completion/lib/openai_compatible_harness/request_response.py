@@ -21,18 +21,6 @@ from smarter.apps.backoffice.prompt.signals import (
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    OPENAI_TOOL_CHOICE,
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.messages import (
-    add_markdown_system_prompt,
-    add_to_system_prompt,
-    provider_messages,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.toolkits import (
-    ToolkitsMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
@@ -55,14 +43,26 @@ from smarter.common.exceptions import (
     SmarterValueError,
 )
 from smarter.lib import json, logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message_of
 from smarter.lib.openai.model_quirks import apply_model_quirks
 from smarter.lib.typing import SmarterDictType
 
+from .const import (
+    OPENAI_TOOL_CHOICE,
+    should_log,
+)
+from .messages import (
+    add_markdown_system_prompt,
+    add_to_system_prompt,
+    provider_messages,
+)
+from .toolkits import (
+    ToolkitsMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class RequestResponseMixin(ToolkitsMixin):

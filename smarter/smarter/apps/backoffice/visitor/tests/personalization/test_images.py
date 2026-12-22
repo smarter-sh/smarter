@@ -11,11 +11,6 @@ from smarter.apps.backoffice.visitor.personalization.context import (
     Preference,
     VisitorProfile,
 )
-from smarter.apps.backoffice.visitor.personalization.images import (
-    image_score,
-    known_traits,
-    rank_images,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 
@@ -62,17 +57,17 @@ class TestImageRanking(TestAccountMixin):
         self.profile = VisitorProfile(llmclient_id=self.llmclient.pk, visitor_id=1, preferences=preferences)
 
     def test_known_traits(self):
-        traits = known_traits(self.llmclient.pk, [LAKE, CAT, TREE])
+        traits = images.known_traits(self.llmclient.pk, [LAKE, CAT, TREE])
         self.assertEqual(traits, {LAKE: {"subject": ["landscape"], "site": ["example.com"]}})
 
     def test_image_score(self):
-        self.assertEqual(image_score(self.profile, LAKE, {"subject": ["landscape"]}), 3)
-        self.assertEqual(image_score(self.profile, CAT, None), -2)
-        self.assertEqual(image_score(self.profile, TREE, None), 0)
+        self.assertEqual(images.image_score(self.profile, LAKE, {"subject": ["landscape"]}), 3)
+        self.assertEqual(images.image_score(self.profile, CAT, None), -2)
+        self.assertEqual(images.image_score(self.profile, TREE, None), 0)
 
     def test_the_best_first_without_exploration(self):
         with patch.object(images, "EXPLORATION_RATE", 0):
-            ranked = rank_images([CAT, TREE, LAKE], lambda url: url, self.profile)
+            ranked = images.rank_images([CAT, TREE, LAKE], lambda url: url, self.profile)
         self.assertEqual(ranked, [LAKE, TREE, CAT])
 
     def test_exploration_picks_at_random(self):
@@ -81,7 +76,7 @@ class TestImageRanking(TestAccountMixin):
             patch.object(images, "EXPLORATION_RATE", 1),
             patch.object(images._random, "randrange", side_effect=lambda length: length - 1),
         ):
-            ranked = rank_images([CAT, TREE, LAKE], lambda url: url, self.profile)
+            ranked = images.rank_images([CAT, TREE, LAKE], lambda url: url, self.profile)
         self.assertEqual(ranked, [CAT, TREE, LAKE])
         no_urls: list[str] = []
-        self.assertEqual(rank_images(no_urls, lambda url: url, self.profile), [])
+        self.assertEqual(images.rank_images(no_urls, lambda url: url, self.profile), [])

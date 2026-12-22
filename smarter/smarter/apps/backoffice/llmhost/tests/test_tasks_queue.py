@@ -27,14 +27,6 @@ from smarter.apps.backoffice.llmhost.services import (
     LLMHostClusterError,
     LLMHostConfigurationError,
 )
-from smarter.apps.backoffice.llmhost.tasks import (
-    queue,
-    queue_delete,
-    queue_destroy,
-    queue_launch,
-    queue_reconcile,
-    queue_reconcile_compute_later,
-)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.queued_tasks import QueueConventionTests
 
@@ -62,7 +54,7 @@ class TestQueue(LLMHostTestBase):
     def test_queue_launch(self):
         llmhost = self.new_llmhost("test_queue_launch")
         with self.holding_queued_tasks() as queued:
-            observation = queue_launch(llmhost)
+            observation = tasks.queue_launch(llmhost)
         self.assertEqual(observation.message, SAMLLMHostQueuedMessage.LAUNCH.value)
         self.assertEqual(observation.status, llmhost.status)
         queued["launch_llmhost"].assert_called_once_with(llmhost.pk)
@@ -76,10 +68,10 @@ class TestQueue(LLMHostTestBase):
         llmhost = self.new_llmhost("test_queue_launch_refused", model={"tokenSecret": "test_llmhost_no_such_secret"})
         with self.holding_queued_tasks() as queued:
             with self.assertRaises(LLMHostConfigurationError):
-                queue_launch(llmhost)
+                tasks.queue_launch(llmhost)
             self.cluster.ready = False
             with self.assertRaises(LLMHostClusterError):
-                queue_launch(self.new_llmhost("test_queue_launch_no_cluster"))
+                tasks.queue_launch(self.new_llmhost("test_queue_launch_no_cluster"))
         queued["launch_llmhost"].assert_not_called()
         llmhost.refresh_from_db()
         self.assertNotEqual(llmhost.status_message, SAMLLMHostQueuedMessage.LAUNCH.value)
@@ -87,10 +79,10 @@ class TestQueue(LLMHostTestBase):
     def test_queue_destroy(self):
         llmhost = self.new_llmhost("test_queue_destroy")
         with self.holding_queued_tasks() as queued:
-            queue_destroy(llmhost, purge=True)
+            tasks.queue_destroy(llmhost, purge=True)
             self.cluster.ready = False
             with self.assertRaises(LLMHostClusterError):
-                queue_destroy(llmhost)
+                tasks.queue_destroy(llmhost)
         queued["destroy_llmhost"].assert_called_once_with(llmhost.pk, purge=True)
         llmhost.refresh_from_db()
         self.assertEqual(llmhost.status_message, SAMLLMHostQueuedMessage.UNDEPLOY.value)
@@ -105,9 +97,9 @@ class TestQueue(LLMHostTestBase):
         self.cluster.ready = False
         with self.holding_queued_tasks() as queued:
             # an LLMHost that isn't deployed has nothing in the cluster to destroy.
-            queue_delete(llmhost)
+            tasks.queue_delete(llmhost)
             with self.assertRaises(LLMHostClusterError):
-                queue_delete(deployed)
+                tasks.queue_delete(deployed)
         queued["delete_llmhost"].assert_called_once_with(llmhost.pk)
         llmhost.refresh_from_db()
         self.assertEqual(llmhost.status_message, SAMLLMHostQueuedMessage.DELETE.value)
@@ -115,7 +107,7 @@ class TestQueue(LLMHostTestBase):
     def test_queue_reconcile(self):
         compute = self.own_compute("test_queue_reconcile")
         with self.holding_queued_tasks() as queued:
-            queue_reconcile(compute)
+            tasks.queue_reconcile(compute)
         queued["reconcile_llmhost_compute"].assert_called_once_with(compute.pk)
         compute.refresh_from_db()
         self.assertEqual(compute.status_message, SAMLLMHostQueuedMessage.RECONCILE.value)
@@ -160,7 +152,7 @@ QUEUED_TASKS = {
 class TestLLMHostQueueConvention(SmarterTestBase, QueueConventionTests):
     """Every llmhost task is queued by queue.py, or sent by Celery Beat, and nothing else (ADR-030, rule 10)."""
 
-    queue_module = queue
+    queue_module = tasks.queue
     tasks_package = tasks
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
@@ -172,5 +164,5 @@ class TestQueueReconcileLater(LLMHostTestBase):
     """A task that waits for a node group queues the reconciliation again, after the interval, rather than sleep."""
 
     def test_reconcile_again_later(self):
-        queue_reconcile_compute_later(7, attempt=3)
+        tasks.queue_reconcile_compute_later(7, attempt=3)
         self.requeued.assert_called_once_with((7, 3), countdown=RECONCILE_INTERVAL_SECONDS)

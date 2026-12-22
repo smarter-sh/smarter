@@ -28,17 +28,18 @@ from typing import Optional
 
 from pydantic import Field, field_validator
 
-from smarter.apps.backoffice.mcpserver.protocol.tools.staff import (
-    UNTRUSTED_DATA_NOTICE,
-    StaffTool,
-    StaffToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services.helpdesk.replies import check_reply
 from smarter.apps.backoffice.mcpserver.services.helpdesk.users import (
     AccountState,
     SupportSnapshot,
     hints,
     support_snapshot,
+)
+
+from .staff import (
+    UNTRUSTED_DATA_NOTICE,
+    StaffTool,
+    StaffToolArguments,
 )
 
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"

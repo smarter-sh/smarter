@@ -85,15 +85,16 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from smarter.__version__ import __version__
-from smarter.apps.core.account.models import (
+from smarter.apps.core.platform import services
+from smarter.apps.core.platform.sam import registry
+from smarter.lib import logging
+
+from .models import (
     Account,
     MetaDataWithOwnershipModel,
     UserProfile,
     get_resolved_user,
 )
-from smarter.apps.core.platform import services
-from smarter.apps.core.platform.sam import registry
-from smarter.lib import logging
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -450,7 +451,7 @@ class SmarterModelAdminMixin(admin.ModelAdmin):
         :returns: The file, or None, to show the list again, if no resource had a manifest.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.core.account.utils.data_export import (
+        from .utils.data_export import (
             ExportResource,
             manifest_file,
             zip_files,

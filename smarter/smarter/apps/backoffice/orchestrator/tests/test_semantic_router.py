@@ -20,12 +20,6 @@ from smarter.apps.backoffice.orchestrator.models import (
 from smarter.apps.backoffice.orchestrator.models.orchestrator import (
     OrchestrationStrategy,
 )
-from smarter.apps.backoffice.orchestrator.semantic_router import (
-    MAX_ROUTED_CHARACTERS,
-    SemanticRouterError,
-    best_route,
-    choose_harness,
-)
 from smarter.apps.backoffice.provider.const import DEFAULT_EMBEDDING_MODEL
 from smarter.apps.backoffice.provider.services.semantic import (
     ProviderEmbedder,
@@ -124,13 +118,13 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
         )
         for routes, scores, expected in cases:
             with self.subTest(scores=scores):
-                self.assertEqual(best_route(routes, scores), expected)
+                self.assertEqual(semantic_router.best_route(routes, scores), expected)
 
     def test_choose_harness(self):
         """The LLMClient whose example prompts match is chosen, with the owner's Provider."""
         run = self.new_run()
         with self.embedder(FakeEmbedder()) as for_user:
-            chosen = choose_harness(run, self.harnesses)
+            chosen = semantic_router.choose_harness(run, self.harnesses)
         self.assertEqual(chosen, self.harnesses[0])
         self.assertEqual(for_user.call_args.args[1], self.admin_user.username)
 
@@ -139,7 +133,7 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
         run = self.new_run()
         embedder = FakeEmbedder()
         with self.embedder(embedder):
-            choose_harness(run, self.harnesses)
+            semantic_router.choose_harness(run, self.harnesses)
         [entry] = self.journal_entries()
         self.assertEqual(entry["thing"], SmarterJournalThings.ORCHESTRATOR.value)
         self.assertEqual(entry["command"], SmarterJournalCliCommands.PROMPT.value)
@@ -167,8 +161,8 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
     def test_no_route_matches(self):
         """An objective that matches no route fails, without a fallback, and is still journaled and charged."""
         with self.embedder(FakeEmbedder()):
-            with self.assertRaisesRegex(SemanticRouterError, "No route matches"):
-                choose_harness(self.new_run("something else"), self.harnesses)
+            with self.assertRaisesRegex(semantic_router.SemanticRouterError, "No route matches"):
+                semantic_router.choose_harness(self.new_run("something else"), self.harnesses)
         [entry] = self.journal_entries()
         self.assertIsNone(entry["response"]["chosen"])
         self.assertEqual(len(self.account_calls("create_charge")), 4)
@@ -182,7 +176,7 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
             patch.object(semantic_router, "charge_authorization", side_effect=exceeded) as authorize,
         ):
             with self.assertRaises(SmarterBudgetExceededError):
-                choose_harness(self.new_run(), self.harnesses)
+                semantic_router.choose_harness(self.new_run(), self.harnesses)
         self.assertEqual(embedder.texts, [])
         locators = authorize.call_args.args[0]
         self.assertIn(self.non_admin_user_profile.record_locator, locators)
@@ -192,11 +186,11 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
         """A missing Provider, and a failed call, fail the choice; a call that cost nothing isn't charged."""
         run = self.new_run()
         with patch.object(ProviderEmbedder, "for_user", side_effect=SemanticError("not found")):
-            with self.assertRaisesRegex(SemanticRouterError, "could not be routed"):
-                choose_harness(run, self.harnesses)
+            with self.assertRaisesRegex(semantic_router.SemanticRouterError, "could not be routed"):
+                semantic_router.choose_harness(run, self.harnesses)
         with self.embedder(FakeEmbedder(fail_after=0)):
-            with self.assertRaisesRegex(SemanticRouterError, "could not be routed"):
-                choose_harness(run, self.harnesses)
+            with self.assertRaisesRegex(semantic_router.SemanticRouterError, "could not be routed"):
+                semantic_router.choose_harness(run, self.harnesses)
             self.assertEqual(self.account_calls("create_charge"), [])
 
     def test_a_partial_failure_is_charged(self):
@@ -204,8 +198,8 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
         harness = self.harnesses[0]
         config = {"utterances": [f"billing: never embedded before {self.hash_suffix}"]}
         with self.embedder(FakeEmbedder(fail_after=1)), patch.object(harness, "config", config):
-            with self.assertRaises(SemanticRouterError):
-                choose_harness(self.new_run(), [harness])
+            with self.assertRaises(semantic_router.SemanticRouterError):
+                semantic_router.choose_harness(self.new_run(), [harness])
         [entry] = self.journal_entries()
         self.assertEqual(entry["response"]["scores"], {})
         self.assertEqual(len(self.account_calls("create_charge")), 4)
@@ -213,13 +207,13 @@ class TestSemanticRouter(TestAccountMixin, TestAccountQueuedTasksMixin, TestJour
     def test_a_long_objective_is_cut(self):
         """Only the start of a long objective is embedded."""
         embedder = FakeEmbedder()
-        objective = OBJECTIVE + "x" * MAX_ROUTED_CHARACTERS
+        objective = OBJECTIVE + "x" * semantic_router.MAX_ROUTED_CHARACTERS
         with self.embedder(embedder):
-            choose_harness(self.new_run(objective), self.harnesses)
-        self.assertEqual(embedder.texts[0], objective[:MAX_ROUTED_CHARACTERS])
+            semantic_router.choose_harness(self.new_run(objective), self.harnesses)
+        self.assertEqual(embedder.texts[0], objective[: semantic_router.MAX_ROUTED_CHARACTERS])
 
     def test_an_invalid_route(self):
         """A harness whose config became invalid after its manifest was applied fails the choice."""
         with patch.object(self.harnesses[1], "config", {}):
-            with self.assertRaisesRegex(SemanticRouterError, "config.utterances"):
-                choose_harness(self.new_run(), self.harnesses)
+            with self.assertRaisesRegex(semantic_router.SemanticRouterError, "config.utterances"):
+                semantic_router.choose_harness(self.new_run(), self.harnesses)

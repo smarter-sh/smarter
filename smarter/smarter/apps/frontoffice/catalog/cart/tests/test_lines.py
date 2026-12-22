@@ -12,13 +12,14 @@ from smarter.apps.frontoffice.catalog.cart.lines import (
     remove_line,
 )
 from smarter.apps.frontoffice.catalog.cart.models import Cart, CartLineChange, CartPick
-from smarter.apps.frontoffice.catalog.cart.tests.helpers import (
+from smarter.apps.frontoffice.catalog.tests.helpers import manifest_spec
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .helpers import (
     changed_spec,
     cola,
     margherita,
 )
-from smarter.apps.frontoffice.catalog.tests.helpers import manifest_spec
-from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestCartLines(SmarterTestBase):

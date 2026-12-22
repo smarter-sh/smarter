@@ -5,7 +5,7 @@ from typing import Any, Type, TypeVar
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 
-from smarter.apps.core.account.models import MetaDataWithOwnershipModel, User
+from .models import MetaDataWithOwnershipModel, User
 
 OwnedModel = TypeVar("OwnedModel", bound=MetaDataWithOwnershipModel)
 

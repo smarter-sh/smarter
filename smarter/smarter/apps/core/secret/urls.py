@@ -2,11 +2,11 @@
 
 from django.urls import path
 
-from smarter.apps.core.secret.views.detailview import SecretDetailView
-from smarter.apps.core.secret.views.listview.view import SecretListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import SecretDetailView
+from .views.listview.view import SecretListView
 
 
 class SecretReverseNames:

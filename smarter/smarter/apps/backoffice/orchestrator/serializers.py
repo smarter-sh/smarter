@@ -4,11 +4,9 @@
 from django.urls import reverse
 from rest_framework import serializers
 
-from smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.const import (
-    MANIFEST_KIND as ORCHESTRATOR_KIND,
-)
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
 
+from .manifest.models.orchestrator.const import MANIFEST_KIND as ORCHESTRATOR_KIND
 from .models import Orchestrator
 
 

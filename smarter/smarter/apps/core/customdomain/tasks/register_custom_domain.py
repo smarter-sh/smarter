@@ -79,9 +79,7 @@ def already_registered(account: Account, account_id: int, domain_name: str, task
     :param task_id: The task's id, for logging and the signal.
     :returns: True if the domain is already registered.
     """
-    from smarter.apps.core.customdomain.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     existing = CustomDomain.objects.filter(user_profile__account=account, domain_name=domain_name).first()
     if existing is None or not existing.aws_hosted_zone_id:
@@ -153,9 +151,7 @@ def register_custom_domain(account_id: int, domain_name: str) -> bool:
     Exception
         Any exception raised during the registration process will trigger a retry according to Celery settings.
     """
-    from smarter.apps.core.customdomain.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     if not is_taskable():
         return False

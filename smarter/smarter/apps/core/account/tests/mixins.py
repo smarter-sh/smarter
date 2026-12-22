@@ -13,10 +13,10 @@ from smarter.apps.core.account.migrations.utils.user_merge import (
     drop_unique_email_index,
 )
 from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
-from smarter.apps.core.account.tests.cleanup import purge_test_artifacts
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
+from .cleanup import purge_test_artifacts
 from .factories import admin_user_factory, mortal_user_factory
 
 DUPLICATE_USERNAME_PREFIX = "test_duplicate_user_"

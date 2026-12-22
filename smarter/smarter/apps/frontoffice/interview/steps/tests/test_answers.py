@@ -6,13 +6,14 @@ from smarter.apps.frontoffice.interview.steps import (
     answer_summary,
     check_step_answer,
 )
-from smarter.apps.frontoffice.interview.steps.tests.helpers import (
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.typing import required
+
+from .helpers import (
     MESSAGE_ID,
     StepsTestBase,
     answer,
 )
-from smarter.common.exceptions import SmarterValueError
-from smarter.lib.typing import required
 
 
 class TestAnswers(StepsTestBase):

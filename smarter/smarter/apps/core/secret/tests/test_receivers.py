@@ -10,13 +10,14 @@ from unittest.mock import MagicMock, patch
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret import receivers
 from smarter.apps.core.secret.models import Secret
-from smarter.apps.core.secret.tests.factories import (
-    factory_secret_teardown,
-    secret_factory,
-)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 from smarter.lib.unittest.receivers import ReceiversTestMixin
+
+from .factories import (
+    factory_secret_teardown,
+    secret_factory,
+)
 
 RECEIVERS = "smarter.apps.core.secret.receivers"
 

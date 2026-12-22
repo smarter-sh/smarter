@@ -35,15 +35,6 @@ from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.guardrail.reports.events import earliest_day, summary_key
 from smarter.apps.backoffice.guardrail.services import GuardrailPipeline
 from smarter.apps.backoffice.guardrail.tasks import EVENT_RETENTION_DAYS
-from smarter.apps.backoffice.guardrail.tests.base_classes import (
-    FakeGuardrailClient,
-    fake_client,
-    input_messages,
-)
-from smarter.apps.backoffice.guardrail.tests.event_fixtures import (
-    PROMPT,
-    GuardrailEventsTestBase,
-)
 from smarter.apps.core.account.models import User
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
@@ -53,6 +44,16 @@ from smarter.lib.reports.periods import today_utc
 from smarter.lib.reports.remainder import UNATTRIBUTED
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .base_classes import (
+    FakeGuardrailClient,
+    fake_client,
+    input_messages,
+)
+from .event_fixtures import (
+    PROMPT,
+    GuardrailEventsTestBase,
+)
 
 CSRF_MODULE = "smarter.lib.django.middleware.csrf"
 

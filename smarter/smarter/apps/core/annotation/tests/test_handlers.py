@@ -6,19 +6,12 @@ from unittest.mock import patch
 from smarter.apps.core.account.models import Budget
 from smarter.apps.core.annotation import handlers
 from smarter.apps.core.annotation.contract import AnnotationChange
-from smarter.apps.core.annotation.handlers import (
-    AnnotationEvent,
-    annotation_handler,
-    handlers_for_key,
-    register_annotation_handler,
-    unregister_annotation_handler,
-)
 from smarter.apps.core.annotation.signals import annotations_changed
 from smarter.apps.core.annotation.validation import SmarterAnnotationError
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
-def outside_handler(event: AnnotationEvent) -> None:
+def outside_handler(event: handlers.AnnotationEvent) -> None:
     """A handler that pretends to live outside Smarter."""
 
 
@@ -31,9 +24,9 @@ class TestAnnotationHandlers(SmarterTestBase):
     def setUp(self):
         super().setUp()
         self.domain = f"acme-{self.hash_suffix}.com"
-        self.events: list[AnnotationEvent] = []
-        register_annotation_handler(self.domain, self.events.append)
-        self.addCleanup(unregister_annotation_handler, self.domain, self.events.append)
+        self.events: list[handlers.AnnotationEvent] = []
+        handlers.register_annotation_handler(self.domain, self.events.append)
+        self.addCleanup(handlers.unregister_annotation_handler, self.domain, self.events.append)
 
     def budget(self, **annotations) -> Budget:
         """A throwaway Budget."""
@@ -71,11 +64,11 @@ class TestAnnotationHandlers(SmarterTestBase):
     def test_failing_handler_is_isolated(self):
         """Test that a handler's exception is logged, and the other handlers and the save go on."""
 
-        def broken(event: AnnotationEvent) -> None:
+        def broken(event: handlers.AnnotationEvent) -> None:
             raise RuntimeError("legacy system is down")
 
-        register_annotation_handler(self.domain, broken)
-        self.addCleanup(unregister_annotation_handler, self.domain, broken)
+        handlers.register_annotation_handler(self.domain, broken)
+        self.addCleanup(handlers.unregister_annotation_handler, self.domain, broken)
         with patch.object(handlers.logger, "exception") as logged:
             budget = self.budget(**{f"{self.domain}/a": "1"})
         logged.assert_called_once()
@@ -104,31 +97,31 @@ class TestAnnotationHandlers(SmarterTestBase):
         """Test the decorator, duplicate registrations and unregistering."""
         domain = f"crm-{self.hash_suffix}.com"
 
-        @annotation_handler(domain)
-        def handler(event: AnnotationEvent) -> None:
+        @handlers.annotation_handler(domain)
+        def handler(event: handlers.AnnotationEvent) -> None:
             pass
 
-        register_annotation_handler(domain, handler)
-        self.assertEqual(handlers_for_key(f"{domain}/x"), [handler])
-        self.assertEqual(handlers_for_key("no-prefix"), [])
-        unregister_annotation_handler(domain, handler)
-        unregister_annotation_handler(domain, handler)
-        self.assertEqual(handlers_for_key(f"{domain}/x"), [])
+        handlers.register_annotation_handler(domain, handler)
+        self.assertEqual(handlers.handlers_for_key(f"{domain}/x"), [handler])
+        self.assertEqual(handlers.handlers_for_key("no-prefix"), [])
+        handlers.unregister_annotation_handler(domain, handler)
+        handlers.unregister_annotation_handler(domain, handler)
+        self.assertEqual(handlers.handlers_for_key(f"{domain}/x"), [])
 
     def test_register_errors(self):
         """Test that a prefix must be a domain, and that only Smarter handles smarter.sh."""
         with self.assertRaises(SmarterAnnotationError):
-            register_annotation_handler("Not A Domain", outside_handler)
+            handlers.register_annotation_handler("Not A Domain", outside_handler)
         for prefix in ("smarter.sh", "llmclient.smarter.sh"):
             with self.subTest(prefix=prefix), self.assertRaises(SmarterAnnotationError):
-                register_annotation_handler(prefix, outside_handler)
+                handlers.register_annotation_handler(prefix, outside_handler)
 
-        def smarter_handler(event: AnnotationEvent) -> None:
+        def smarter_handler(event: handlers.AnnotationEvent) -> None:
             pass
 
-        register_annotation_handler("smarter.sh", smarter_handler)
-        self.addCleanup(unregister_annotation_handler, "smarter.sh", smarter_handler)
-        self.assertIn(smarter_handler, handlers_for_key("smarter.sh/x"))
+        handlers.register_annotation_handler("smarter.sh", smarter_handler)
+        self.addCleanup(handlers.unregister_annotation_handler, "smarter.sh", smarter_handler)
+        self.assertIn(smarter_handler, handlers.handlers_for_key("smarter.sh/x"))
 
     def test_no_changes_no_dispatch(self):
         """Test that nothing is sent without changes, or for an unsaved resource."""

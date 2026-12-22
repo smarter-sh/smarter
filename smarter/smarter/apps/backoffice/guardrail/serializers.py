@@ -6,11 +6,9 @@ from typing import TYPE_CHECKING
 from django.urls import reverse
 from rest_framework import serializers
 
-from smarter.apps.backoffice.guardrail.manifest.models.guardrail.const import (
-    MANIFEST_KIND as GUARDRAIL_KIND,
-)
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
 
+from .manifest.models.guardrail.const import MANIFEST_KIND as GUARDRAIL_KIND
 from .models import Guardrail, GuardrailEvent
 
 if TYPE_CHECKING:

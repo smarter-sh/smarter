@@ -10,11 +10,11 @@ The endpoints that the list page's React app calls are at ``/api/web/interview/`
 
 from django.urls import path
 
-from smarter.apps.frontoffice.interview.views.detailview import InterviewDetailView
-from smarter.apps.frontoffice.interview.views.listview.view import InterviewListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import InterviewDetailView
+from .views.listview.view import InterviewListView
 
 app_name = namespace
 

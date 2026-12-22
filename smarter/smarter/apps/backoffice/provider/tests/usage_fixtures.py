@@ -18,9 +18,6 @@ from smarter.apps.backoffice.guardrail.services.charges import charged_locators
 from smarter.apps.backoffice.guardrail.services.strategies.clients import GuardrailUsage
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.tests.base_classes import (
-    TestProviderQueuedTasksMixin,
-)
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.backoffice.proxy.services import budget_resource_locators
 from smarter.apps.backoffice.proxy.tests.base_classes import TestProxyQueuedTasksMixin
@@ -44,6 +41,10 @@ from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.tests.base_classes import (
     TestLLMClientQueuedTasksMixin,
+)
+
+from .base_classes import (
+    TestProviderQueuedTasksMixin,
 )
 
 LUNA = "gpt-6-luna"

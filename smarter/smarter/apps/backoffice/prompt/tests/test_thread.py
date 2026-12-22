@@ -8,8 +8,6 @@ from cache_results import lazy_cache
 from smarter_types.messages import SmarterThreadMessage
 
 from smarter.apps.backoffice.prompt.models import Prompt, PromptMessage
-from smarter.apps.backoffice.prompt.tests.base_classes import TestPromptQueuedTasksMixin
-from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.prompt.thread import (
     cached_thread,
     length_cache_key,
@@ -25,6 +23,9 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, user_message
+
+from .base_classes import TestPromptQueuedTasksMixin
+from .thread_rows import store_thread
 
 
 def new_message(text: str) -> SmarterThreadMessage:

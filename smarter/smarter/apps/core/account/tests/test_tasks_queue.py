@@ -5,11 +5,12 @@ from unittest.mock import patch
 from smarter.apps.core.account import tasks
 from smarter.apps.core.account.const import TASK_NAME_PREFIX
 from smarter.apps.core.account.tasks import queue
-from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.journal.context import journal_context, new_journal_key
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
+
+from .base_classes import TestAccountQueuedTasksMixin
+from .mixins import TestAccountMixin
 
 PREFIX = f"{TASK_NAME_PREFIX}."
 

@@ -73,9 +73,7 @@ def reconcile_llmhost_compute(compute_id: int, attempt: int = 1) -> Optional[Sma
                     e,
                 )
     if (state is None or not state.settled) and attempt < RECONCILE_MAX_ATTEMPTS:
-        from smarter.apps.backoffice.llmhost.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from . import queue  # pylint: disable=import-outside-toplevel
 
         queue.queue_reconcile_compute_later(compute_id, attempt=attempt + 1)
     return asdict(state) if state is not None else None

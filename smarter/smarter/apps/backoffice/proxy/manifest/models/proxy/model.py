@@ -4,10 +4,10 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.backoffice.proxy.manifest.models.proxy.const import MANIFEST_KIND
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
+from .const import MANIFEST_KIND
 from .metadata import SAMProxyMetadata
 from .spec import SAMProxySpec
 from .status import SAMProxyStatus

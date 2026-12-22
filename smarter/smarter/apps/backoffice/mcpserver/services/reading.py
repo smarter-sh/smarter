@@ -36,12 +36,13 @@ from smarter.apps.backoffice.mcpserver.models import (
     RepositoryFileKind,
     RepositoryIndex,
 )
-from smarter.apps.backoffice.mcpserver.services.indexing.indexes import (
+
+from .indexing.indexes import (
     not_indexed_error,
     require_blog_index,
     require_index,
 )
-from smarter.apps.backoffice.mcpserver.services.repositories import (
+from .repositories import (
     ProjectRepository,
     project_blog,
 )

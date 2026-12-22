@@ -3,7 +3,7 @@
 
 from django.dispatch import receiver
 
-from smarter.apps.backoffice.llmtool.plugin.static import PluginBase
+from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.llmtool.signals.file_library import (
     file_library_plugin_authenticated,
     file_library_plugin_authentication_failed,

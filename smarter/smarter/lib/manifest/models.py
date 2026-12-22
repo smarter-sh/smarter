@@ -33,8 +33,9 @@ from smarter.common.mixins import SmarterHelperMixin
 from smarter.common.utils import to_snake_case
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.manifest.enum import SAMSharing
-from smarter.lib.manifest.exceptions import SAMValidationError
+
+from .enum import SAMSharing
+from .exceptions import SAMValidationError
 
 logger = logging.getSmarterLogger(__name__)
 

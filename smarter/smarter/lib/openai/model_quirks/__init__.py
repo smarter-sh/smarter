@@ -26,7 +26,8 @@ from smarter.lib.openai.model_capabilities import (
     TOOLS_MODEL_SUGGESTION,
     TOOLS_WITH_REASONING_MODEL_SUGGESTION,
 )
-from smarter.lib.openai.model_quirks.const import (
+
+from .const import (
     PARALLEL_TOOL_CALLS_KEY,
     REASONING_EFFORT_KEY,
     REASONING_EFFORT_NONE,
@@ -35,13 +36,13 @@ from smarter.lib.openai.model_quirks.const import (
     TOOL_KEYS,
     TOOLS_KEY,
 )
-from smarter.lib.openai.model_quirks.errors import (
+from .errors import (
     error_message,
     rejected_parameter,
     rejects_tools_at_reasoning_effort,
     supported_reasoning_efforts,
 )
-from smarter.lib.openai.model_quirks.known_models import (
+from .known_models import (
     DEFAULT_TEMPERATURE_ONLY_MODELS,
     REASONING_MODEL_DEFAULT_TEMPERATURE,
     SUPPORTED_REASONING_EFFORTS,
@@ -51,7 +52,7 @@ from smarter.lib.openai.model_quirks.known_models import (
     TOOLS_UNSUPPORTED_MODELS,
     models_where,
 )
-from smarter.lib.openai.model_quirks.rules import apply_model_quirks
+from .rules import apply_model_quirks
 
 __all__ = [
     "DEFAULT_TEMPERATURE_ONLY_MODELS",

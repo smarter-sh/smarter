@@ -6,24 +6,6 @@ from typing import ClassVar, List, Optional
 
 from pydantic import Field, field_validator, model_validator
 
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
-    SAMLLMClientSpecConfigAuthentication,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
-    MANIFEST_KIND,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
-    SAMLLMClientSpecConfigExperiment,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.feedback import (
-    SAMLLMClientSpecConfigFeedback,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
-    SAMLLMClientSpecConfigProfile,
-)
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.styles import (
-    SAMLLMClientSpecConfigStyles,
-)
 from smarter.common.conf import smarter_settings
 from smarter.lib.manifest.models import (
     AbstractSAMOwnedSpecBase,
@@ -36,6 +18,25 @@ from smarter.lib.manifest.system_role import (
 )
 from smarter.lib.openai.enum import OpenAIReasoningEffort
 from smarter.lib.openai.model_capabilities import llmclient_settings_errors
+
+from .authentication import (
+    SAMLLMClientSpecConfigAuthentication,
+)
+from .const import (
+    MANIFEST_KIND,
+)
+from .experiment import (
+    SAMLLMClientSpecConfigExperiment,
+)
+from .feedback import (
+    SAMLLMClientSpecConfigFeedback,
+)
+from .profile import (
+    SAMLLMClientSpecConfigProfile,
+)
+from .styles import (
+    SAMLLMClientSpecConfigStyles,
+)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

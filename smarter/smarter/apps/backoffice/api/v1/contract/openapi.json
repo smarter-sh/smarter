@@ -3453,6 +3453,33 @@
         "title": "FileLibraryData",
         "type": "object"
       },
+      "FileLibraryDropboxSource": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.dropbox.",
+        "properties": {
+          "clientId": {
+            "description": "FileLibraryPlugin.spec.source.oauth.clientId[str]: the client id of your OAuth app at the provider.",
+            "title": "Clientid",
+            "type": "string"
+          },
+          "clientSecret": {
+            "description": "FileLibraryPlugin.spec.source.oauth.clientSecret[str]: the name of the Smarter Secret that holds your OAuth app's client secret. The secret itself is never included in the manifest.",
+            "title": "Clientsecret",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "description": "FileLibraryPlugin.spec.source.dropbox.folder[str]: the folder, with its subfolders, e.g. /Course/Slides, or empty for the whole Dropbox, or the whole app folder of an app with App folder access.",
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "clientSecret"
+        ],
+        "title": "FileLibraryDropboxSource",
+        "type": "object"
+      },
       "FileLibraryFilters": {
         "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.filters.",
         "properties": {
@@ -3490,6 +3517,86 @@
           }
         },
         "title": "FileLibraryFilters",
+        "type": "object"
+      },
+      "FileLibraryGoogleDriveSource": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.googleDrive.\n\nSmarter reads the folder as a Google Cloud service account, which the operator shares the folder with.",
+        "properties": {
+          "folderId": {
+            "description": "FileLibraryPlugin.spec.source.googleDrive.folderId[str]: the id of the folder, with its subfolders: the last part of its url, after folders/.",
+            "title": "Folderid",
+            "type": "string"
+          },
+          "serviceAccountKey": {
+            "description": "FileLibraryPlugin.spec.source.googleDrive.serviceAccountKey[str]: the name of the Smarter Secret that holds the service account's JSON key. The key itself is never included in the manifest.",
+            "title": "Serviceaccountkey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folderId",
+          "serviceAccountKey"
+        ],
+        "title": "FileLibraryGoogleDriveSource",
+        "type": "object"
+      },
+      "FileLibraryOneDriveSource": {
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.oneDrive.\n\nThe folder is a path, ``folder``, or a drive item's id, ``itemId``, in the authorizing person's own OneDrive, or in\nthe drive ``driveId``, e.g. a SharePoint document library.",
+        "properties": {
+          "clientId": {
+            "description": "FileLibraryPlugin.spec.source.oauth.clientId[str]: the client id of your OAuth app at the provider.",
+            "title": "Clientid",
+            "type": "string"
+          },
+          "clientSecret": {
+            "description": "FileLibraryPlugin.spec.source.oauth.clientSecret[str]: the name of the Smarter Secret that holds your OAuth app's client secret. The secret itself is never included in the manifest.",
+            "title": "Clientsecret",
+            "type": "string"
+          },
+          "driveId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.oneDrive.driveId[str]: optional, the id of the drive, e.g. a SharePoint document library. By default, the OneDrive of the person who authorizes the plugin.",
+            "title": "Driveid"
+          },
+          "folder": {
+            "default": "",
+            "description": "FileLibraryPlugin.spec.source.oneDrive.folder[str]: the folder's path in the drive, with its subfolders, e.g. /Course/Slides, or empty for the whole drive.",
+            "title": "Folder",
+            "type": "string"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.oneDrive.itemId[str]: optional, the folder's drive item id, in place of its path.",
+            "title": "Itemid"
+          },
+          "tenant": {
+            "default": "common",
+            "description": "FileLibraryPlugin.spec.source.oneDrive.tenant[str]: the Microsoft Entra tenant that signs people in: common (the default), organizations, consumers, or your directory's id or domain for an app of one organization.",
+            "title": "Tenant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "clientSecret"
+        ],
+        "title": "FileLibraryOneDriveSource",
         "type": "object"
       },
       "FileLibraryPlatformSource": {
@@ -3553,8 +3660,44 @@
         "type": "object"
       },
       "FileLibrarySource": {
-        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, or a folder of the platform's own bucket. Exactly one.",
+        "description": "Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.\n\nWhere the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, or a folder of a cloud\ndrive. Exactly one.",
         "properties": {
+          "dropbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryDropboxSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.dropbox[obj]: a folder of a Dropbox, read through your Dropbox app."
+          },
+          "googleDrive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryGoogleDriveSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.googleDrive[obj]: a folder of a Google Drive, shared with a Google Cloud service account."
+          },
+          "oneDrive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileLibraryOneDriveSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.spec.source.oneDrive[obj]: a folder of a OneDrive or SharePoint drive, read through your app in Microsoft Entra ID."
+          },
           "platform": {
             "anyOf": [
               {
@@ -16078,12 +16221,38 @@
         "type": "object"
       },
       "SAMFileLibraryPluginStatus": {
-        "description": "Smarter API Manifest - FileLibraryPlugin.status.\n\nAdds what the operator's IAM role needs to trust Smarter (ADR-040): the platform's AWS account, and the external id\nthat Smarter must present.",
+        "description": "Smarter API Manifest - FileLibraryPlugin.status.\n\nAdds what the operator needs to give Smarter access to the files (ADR-040). For a bucket, what the operator's IAM\nrole needs to trust Smarter: the platform's AWS account, and the external id that Smarter must present. For a cloud\ndrive that signs in with OAuth, e.g. Dropbox or OneDrive, whether the plugin is authorized, the url that authorizes\nit, and the redirect url to register with the OAuth app. For Google Drive, the service account's email address,\nwith which to share the folder.",
         "properties": {
           "accountNumber": {
             "description": "Plugin.status.account_number: The account owner of this Plugin. Read only.",
             "title": "Accountnumber",
             "type": "string"
+          },
+          "authorizeUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status.authorizeUrl[str]: for a cloud drive that signs in with OAuth, the url that authorizes this plugin: open it while signed in to Smarter, and sign in to the drive. Read only.",
+            "title": "Authorizeurl"
+          },
+          "authorized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status.authorized[bool]: for a cloud drive that signs in with OAuth, whether a person authorized this plugin to read the drive, and Smarter holds its refresh token. Read only.",
+            "title": "Authorized"
           },
           "created": {
             "description": "The date in which this resource was created. Read only.",
@@ -16143,6 +16312,32 @@
             "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
             "title": "Recordlocator",
             "type": "string"
+          },
+          "redirectUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status.redirectUrl[str]: for a cloud drive that signs in with OAuth, this platform's redirect url, which the OAuth app must list. Read only.",
+            "title": "Redirecturl"
+          },
+          "serviceAccountEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FileLibraryPlugin.status.serviceAccountEmail[str]: for Google Drive, the email address of the service account whose key the manifest names. Share the folder with it, as a Viewer. Read only.",
+            "title": "Serviceaccountemail"
           },
           "username": {
             "description": "Plugin.status.account_number: The Smarter user who created this Plugin. Read only.",

@@ -14,7 +14,10 @@ code flow with PKCE, and Smarter keeps the token fresh.
    :func:`complete_authorization` checks the ``state`` and the issuer (RFC 9207), exchanges the code for tokens, and
    stores them.
 3. :func:`current_access_token` returns the access token before each connection, and refreshes it first when it
-   expires within :data:`REFRESH_MARGIN`. A cache lock keeps two processes from spending one refresh token twice.
+   is about to expire. A cache lock keeps two processes from spending one refresh token twice.
+
+The token request, the token storage and the refresh lock are shared with the FileLibraryPlugin's cloud drives, in
+:mod:`smarter.apps.core.secret.oauth`.
 
 The tokens are Smarter Secrets of the MCPClient's owner, Fernet-encrypted like every Secret: the access token in the
 MCPClient's credentials Secret, with its expiry in the Secret's ``expires_at``, and the refresh token in a Secret that
@@ -27,17 +30,12 @@ Every request to the MCP server and its authorization server goes through the sa
 code verifier or client secret is ever logged.
 """
 
-import base64
 import secrets
-import time
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
 from typing import Optional, TypeVar
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 import httpx2
-from cache_results import lazy_cache
-from django.utils import timezone
 from mcp.client.auth import PKCEParameters
 from mcp.client.auth.oauth2 import check_registration_usable
 from mcp.client.auth.utils import (
@@ -59,9 +57,20 @@ from mcp.shared.auth import (
     ProtectedResourceMetadata,
 )
 from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_server_url
-from pydantic import AnyUrl, BaseModel, ConfigDict, ValidationError
+from pydantic import AnyUrl
 
 from smarter.apps.core.secret.models import Secret
+from smarter.apps.core.secret.oauth import (
+    PendingAuthorization as SecretPendingAuthorization,
+)
+from smarter.apps.core.secret.oauth import (
+    client_authentication,
+    expiry_of,
+    pending_expiry,
+    refreshed_secret,
+    token_from_response,
+    write_owned_secret,
+)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -84,18 +93,6 @@ CLIENT_NAME = "Smarter"
 PENDING_AUTHORIZATIONS_SESSION_KEY = "smarter.apps.backoffice.mcpclient.oauth.pending"
 """The key of the user's Django session that holds the authorizations they started, by ``state``."""
 
-PENDING_TIMEOUT = 600
-"""Seconds that the user has to approve an authorization at the authorization server."""
-
-REFRESH_MARGIN = timedelta(seconds=60)
-"""An access token that expires within this time is refreshed before it is used."""
-
-REFRESH_LOCK_TIMEOUT = 30
-"""Seconds that one process holds the lock of an MCPClient's refresh."""
-
-REFRESH_WAIT = 10.0
-"""Seconds that a process waits for another one's refresh of the same MCPClient."""
-
 HTTP_TIMEOUT = 15.0
 """Seconds to wait for the MCP server or its authorization server."""
 
@@ -106,19 +103,14 @@ CLIENT_SECRET_SECRET_SUFFIX = "_oauth_client_secret"
 """The end of the name of the Secret that Smarter creates for a client secret that registration issued."""
 
 
-class PendingAuthorization(BaseModel):
-    """An authorization that a user started, and that its callback completes.
+class PendingAuthorization(SecretPendingAuthorization):
+    """
+    An MCPClient's authorization that a user started, and that its callback completes.
 
-    It is kept in the user's session.
+    It is kept in the user's session. See :class:`smarter.apps.core.secret.oauth.PendingAuthorization`.
     """
 
-    model_config = ConfigDict(extra="forbid")
-
     mcpclient_id: int
-    state: str
-    code_verifier: str
-    redirect_uri: str
-    expires_at: float
 
 
 # ------------------------------------------------------------------------------
@@ -205,6 +197,8 @@ def write_secret(mcpclient: MCPClient, existing: Optional[Secret], name: str, va
     """
     Write a value into one of the Secrets that Smarter creates for an MCPClient: its refresh token or client secret.
 
+    See :func:`smarter.apps.core.secret.oauth.write_owned_secret`.
+
     :param mcpclient: The MCPClient, whose owner owns the Secret.
     :param existing: The Secret that holds the value already, if any.
     :param name: The Secret's name, if it must be created.
@@ -212,31 +206,16 @@ def write_secret(mcpclient: MCPClient, existing: Optional[Secret], name: str, va
     :returns: The Secret.
     :raises SmarterMCPClientOAuthError: If a Secret of that name exists that Smarter didn't create for the MCPClient.
     """
-    if existing is None:
-        taken = Secret.objects.filter(user_profile_id=mcpclient.user_profile_id, name=name).exists()
-        if taken:
-            raise SmarterMCPClientOAuthError(
-                f"A Secret named {name} already exists. Smarter needs that name for MCPClient {mcpclient.name}: "
-                "rename or delete the Secret, and authorize again."
-            )
-        existing = Secret(name=name, user_profile_id=mcpclient.user_profile_id)
-        existing.description = f"Created by Smarter for the OAuth authorization of MCPClient {mcpclient.name}."
-    existing.encrypted_value = Secret.encrypt(value)
-    existing.save()
-    return existing
-
-
-def expiry_of(token: OAuthToken) -> Optional[datetime]:
-    """
-    Return when an access token expires.
-
-    :param token: The token response.
-    :returns: Its expiry, or None if the server didn't say.
-    """
-    if token.expires_in is None:
-        return None
-    expires_at = timezone.now() + timedelta(seconds=int(token.expires_in))
-    return expires_at
+    description = f"Created by Smarter for the OAuth authorization of MCPClient {mcpclient.name}."
+    secret = write_owned_secret(
+        mcpclient.user_profile_id,
+        existing,
+        name,
+        value,
+        description,
+        error_class=SmarterMCPClientOAuthError,
+    )
+    return secret
 
 
 def store_tokens(mcpclient: MCPClient, token: OAuthToken) -> None:
@@ -263,29 +242,6 @@ def store_tokens(mcpclient: MCPClient, token: OAuthToken) -> None:
         mcpclient.oauth_refresh_token = refresh_secret
 
 
-def client_authentication(
-    server: MCPClientApiOAuthServer, client_secret: Optional[str], data: dict[str, str]
-) -> tuple[dict[str, str], dict[str, str]]:
-    """
-    Add Smarter's client authentication to a token request, as the SDK's client does.
-
-    :param server: The authorization server and Smarter's client there.
-    :param client_secret: The client secret, if the client has one.
-    :param data: The form data.
-    :returns: The form data and the headers.
-    """
-    headers = {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"}
-    method = server.token_endpoint_auth_method
-    if method == "client_secret_basic" and client_secret:
-        # RFC 6749, section 2.3.1: each part url-encoded, then base64.
-        pair = f"{quote(server.client_id, safe='')}:{quote(client_secret, safe='')}"
-        encoded = base64.b64encode(pair.encode()).decode()
-        headers["Authorization"] = f"Basic {encoded}"
-    elif method == "client_secret_post" and client_secret:
-        data["client_secret"] = client_secret
-    return data, headers
-
-
 def client_secret_of(mcpclient: MCPClient, server: MCPClientApiOAuthServer) -> Optional[str]:
     """
     Return the client secret of Smarter's client at the authorization server, if it has one.
@@ -306,6 +262,23 @@ def client_secret_of(mcpclient: MCPClient, server: MCPClientApiOAuthServer) -> O
     return value
 
 
+def token_request(
+    mcpclient: MCPClient, server: MCPClientApiOAuthServer, data: dict[str, str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """
+    Add Smarter's client authentication at the MCPClient's authorization server to a token request.
+
+    :param mcpclient: The MCPClient.
+    :param server: Its authorization server.
+    :param data: The form data.
+    :returns: The form data and the headers.
+    """
+    client_secret = client_secret_of(mcpclient, server)
+    method = server.token_endpoint_auth_method
+    data, headers = client_authentication(method, server.client_id, client_secret, data)
+    return data, headers
+
+
 async def request_tokens(client: httpx2.AsyncClient, url: str, data: dict[str, str], headers: dict[str, str]):
     """
     Send a token request, and return the token response.
@@ -319,37 +292,8 @@ async def request_tokens(client: httpx2.AsyncClient, url: str, data: dict[str, s
     :raises SmarterMCPClientOAuthError: If the authorization server refuses, or answers with no token.
     """
     response = await client.post(url, data=data, headers=headers)
-    if response.status_code != 200:
-        error = token_error_code(response)
-        raise SmarterMCPClientOAuthError(
-            f"The authorization server refused the token request: HTTP {response.status_code} {error}".rstrip()
-        )
-    try:
-        token = OAuthToken.model_validate_json(response.content)
-    except ValidationError as e:
-        raise oauth_error("The authorization server's token response isn't valid", e) from e
+    token = token_from_response(response, SmarterMCPClientOAuthError)
     return token
-
-
-def token_error_code(response: httpx2.Response) -> str:
-    """
-    Return the error code of a refused token request (RFC 6749, section 5.2), e.g. ``invalid_grant``.
-
-    Only the code, which is one of a few registered words: the description could quote anything.
-
-    :param response: The response.
-    :returns: The code, or an empty string.
-    """
-    try:
-        body = response.json()
-    except ValueError:
-        return ""
-    if not isinstance(body, dict):
-        return ""
-    error = body.get("error")
-    if not isinstance(error, str) or not error.replace("_", "").isalpha():
-        return ""
-    return error
 
 
 # ------------------------------------------------------------------------------
@@ -596,7 +540,7 @@ def start_authorization(mcpclient: MCPClient, redirect_uri: str) -> tuple[str, P
         state=state,
         code_verifier=pkce.code_verifier,
         redirect_uri=redirect_uri,
-        expires_at=time.time() + PENDING_TIMEOUT,
+        expires_at=pending_expiry(),
     )
     logger.info("%s: started its OAuth authorization at %s.", mcpclient, server.issuer)
     return authorization_url, pending
@@ -616,7 +560,7 @@ def complete_authorization(mcpclient: MCPClient, pending: PendingAuthorization, 
         fails.
     """
     require_oauth2(mcpclient)
-    if pending.expires_at < time.time():
+    if pending.expired:
         raise SmarterMCPClientOAuthError("The authorization took too long. Start it again.")
     server = MCPClientApiOAuth.of(mcpclient).server
     if server is None:
@@ -633,26 +577,11 @@ def complete_authorization(mcpclient: MCPClient, pending: PendingAuthorization, 
         "code_verifier": pending.code_verifier,
         "resource": server.resource,
     }
-    client_secret = client_secret_of(mcpclient, server)
-    data, headers = client_authentication(server, client_secret, data)
+    data, headers = token_request(mcpclient, server, data)
     token = with_http_client(lambda client: request_tokens(client, server.token_endpoint, data, headers))
     store_tokens(mcpclient, token)
     MCPClient.objects.filter(pk=mcpclient.pk).update(status=MCPConnectionStatus.UNCONFIGURED, last_error=None)
     logger.info("%s: authorized at %s.", mcpclient, server.issuer)
-
-
-def needs_refresh(credentials: Secret) -> bool:
-    """
-    Whether an access token must be refreshed before it is used.
-
-    :param credentials: The credentials Secret that holds it.
-    :returns: True if it expires within :data:`REFRESH_MARGIN`.
-    """
-    if credentials.expires_at is None:
-        return False
-    deadline = timezone.now() + REFRESH_MARGIN
-    expiring = credentials.expires_at <= deadline
-    return expiring
 
 
 def refresh_lock_key(mcpclient: MCPClient) -> str:
@@ -687,8 +616,7 @@ def refresh(mcpclient: MCPClient, server: MCPClientApiOAuthServer) -> None:
         "client_id": server.client_id,
         "resource": server.resource,
     }
-    client_secret = client_secret_of(mcpclient, server)
-    data, headers = client_authentication(server, client_secret, data)
+    data, headers = token_request(mcpclient, server, data)
     try:
         token = with_http_client(lambda client: request_tokens(client, server.token_endpoint, data, headers))
     except SmarterMCPClientOAuthError as e:
@@ -712,26 +640,11 @@ def reauthorization_needed(mcpclient: MCPClient, reason: str) -> SmarterMCPClien
     return error
 
 
-def wait_for_other_refresh(credentials: Secret) -> Secret:
-    """
-    Wait for another process's refresh of the same token, and return the credentials Secret as it left it.
-
-    :param credentials: The credentials Secret.
-    :returns: The Secret, read again.
-    """
-    deadline = time.monotonic() + REFRESH_WAIT
-    while time.monotonic() < deadline:
-        time.sleep(0.25)
-        fresh = Secret.objects.get(pk=credentials.pk)
-        if not needs_refresh(fresh):
-            return fresh
-    fresh = Secret.objects.get(pk=credentials.pk)
-    return fresh
-
-
 def current_access_token(mcpclient: MCPClient) -> Optional[str]:
     """
-    Return an authorized MCPClient's access token, refreshed first if it expires within :data:`REFRESH_MARGIN`.
+    Return an authorized MCPClient's access token, refreshed first if it is about to expire.
+
+    The refresh runs under a lock: see :func:`smarter.apps.core.secret.oauth.refreshed_secret`.
 
     An MCPClient that Smarter never authorized returns None, and sends its credentials Secret as it is, as it did
     before Smarter could authorize: a static token that its owner pasted.
@@ -745,18 +658,9 @@ def current_access_token(mcpclient: MCPClient) -> Optional[str]:
     server = MCPClientApiOAuth.of(mcpclient).server
     if server is None or mcpclient.credentials is None:
         return None
-    credentials = mcpclient.credentials
-    if needs_refresh(credentials):
-        key = refresh_lock_key(mcpclient)
-        if lazy_cache.add(key, True, timeout=REFRESH_LOCK_TIMEOUT):
-            try:
-                refresh(mcpclient, server)
-            finally:
-                lazy_cache.delete(key)
-            credentials = Secret.objects.get(pk=credentials.pk)
-        else:
-            credentials = wait_for_other_refresh(credentials)
-        mcpclient.credentials = credentials
+    key = refresh_lock_key(mcpclient)
+    credentials = refreshed_secret(mcpclient.credentials, key, lambda: refresh(mcpclient, server))
+    mcpclient.credentials = credentials
     token = credentials.get_secret()
     return token
 

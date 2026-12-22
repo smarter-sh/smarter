@@ -15,8 +15,8 @@ import json
 
 from pydantic import JsonValue
 
-from smarter.apps.frontoffice.interview.modes.const import REJECTED
-from smarter.apps.frontoffice.interview.modes.models import InterviewRecordSubmission
+from .const import REJECTED
+from .models import InterviewRecordSubmission
 
 
 def submission_of(tool: str, result: str) -> InterviewRecordSubmission:

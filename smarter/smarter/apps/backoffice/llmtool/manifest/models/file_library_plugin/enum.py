@@ -28,7 +28,12 @@ class FileLibrarySelection(SmarterEnumAbstract):
 
 
 class FileLibrarySourceType(SmarterEnumAbstract):
-    """Where a FileLibraryPlugin's files are, which is also how Smarter signs in to read them."""
+    """
+    Where a FileLibraryPlugin's files are, which is also how Smarter signs in to read them.
+
+    A cloud drive's source is also the key of its :class:`~smarter.apps.backoffice.llmtool.plugin.file.drives.base.CloudDrive`
+    in :data:`smarter.apps.backoffice.llmtool.plugin.file.drives.CLOUD_DRIVES`, which says how it signs in and opens files.
+    """
 
     S3 = "s3"
     """An S3 bucket in the operator's AWS account, read by assuming an IAM role there."""
@@ -38,3 +43,9 @@ class FileLibrarySourceType(SmarterEnumAbstract):
 
     See :mod:`smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.const`.
     """
+    DROPBOX = "dropbox"
+    """A folder of a Dropbox, read with OAuth tokens that a person with access to it authorized."""
+    ONE_DRIVE = "oneDrive"
+    """A folder of a OneDrive or SharePoint drive, read with OAuth tokens from Microsoft's identity platform."""
+    GOOGLE_DRIVE = "googleDrive"
+    """A folder of a Google Drive, shared with a service account, whose JSON key is in a Smarter Secret."""

@@ -1,12 +1,11 @@
 """Test :mod:`smarter.lib.unittest.log_capture`."""
 
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 
 
-def log_two_messages(logger: WaffleSwitchedLoggerWrapper):
+def log_two_messages(logger: logging.WaffleSwitchedLoggerWrapper):
     """Log one message at DEBUG and one at WARNING."""
     logger.debug("debug %s", 1)
     logger.warning("warning %s", 2)

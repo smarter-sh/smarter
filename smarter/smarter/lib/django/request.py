@@ -47,11 +47,11 @@ from smarter.common.utils import (
     smarter_build_absolute_uri,
 )
 from smarter.lib import json, logging
-from smarter.lib.django import waffle
-from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
+
+from . import waffle
+from .models import TimestampedModel
+from .validators import SmarterValidator
 
 extract_domain = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 """
@@ -112,7 +112,7 @@ def should_log(level: int) -> bool:
     :param level: The log level of the message. It is ignored: the switch turns every level on or off.
     :returns: True if the ``REQUEST_MIXIN_LOGGING`` waffle switch is active.
     """
-    return waffle.switch_is_active(SmarterWaffleSwitches.REQUEST_MIXIN_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.REQUEST_MIXIN_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

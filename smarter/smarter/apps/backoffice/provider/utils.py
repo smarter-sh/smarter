@@ -12,7 +12,6 @@ from smarter.apps.core.secret.models import Secret
 from smarter.common.conf.env import is_missing_value
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .const import GOOGLE_MAPS_API_KEY_SECRET_NAME, GOOGLE_SERVICE_ACCOUNT_SECRET_NAME
 from .models import (
@@ -33,8 +32,8 @@ from .signals import (
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
-        SmarterWaffleSwitches.PLUGIN_LOGGING
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
+        waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
 
 

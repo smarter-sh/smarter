@@ -8,9 +8,10 @@ from smarter.apps.backoffice.api.web.session.views import flags, sidebar
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.catalog.api.web.urls import CatalogApiWebReverseNames
 from smarter.apps.frontoffice.catalog.models import Catalog
-from smarter.apps.frontoffice.catalog.tests.helpers import catalog_of
 from smarter.apps.frontoffice.catalog.urls import CatalogReverseNames
 from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+
+from .helpers import catalog_of
 
 
 class TestCatalogViews(ResourceViewsTestMixin, TestAccountMixin):

@@ -38,26 +38,6 @@ from django.utils.translation import gettext as _
 from pydantic import ValidationError
 from pydantic.alias_generators import to_camel
 
-from smarter.apps.core.account.api.web.administered_accounts import (
-    accounts_below,
-    accounts_to_add_to,
-    accounts_to_open,
-    may_add_users,
-)
-from smarter.apps.core.account.api.web.contract import (
-    AccountDetail,
-    NewAccount,
-    SharedResourceInUse,
-    SharedResourcesInUse,
-)
-from smarter.apps.core.account.api.web.new_accounts import (
-    MAX_COMPANY_NAME_LENGTH,
-    NewAccountRefusedError,
-    check_share_scope,
-    detail_error_message,
-    find_parent,
-)
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.models import (
     Account,
     User,
@@ -79,6 +59,27 @@ from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .administered_accounts import (
+    accounts_below,
+    accounts_to_add_to,
+    accounts_to_open,
+    may_add_users,
+)
+from .contract import (
+    AccountDetail,
+    NewAccount,
+    SharedResourceInUse,
+    SharedResourcesInUse,
+)
+from .new_accounts import (
+    MAX_COMPANY_NAME_LENGTH,
+    NewAccountRefusedError,
+    check_share_scope,
+    detail_error_message,
+    find_parent,
+)
+from .views import errors_response
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

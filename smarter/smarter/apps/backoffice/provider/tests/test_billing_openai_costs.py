@@ -8,13 +8,14 @@ import httpx
 
 from smarter.apps.backoffice.provider.billing.base import ProviderBillingError
 from smarter.apps.backoffice.provider.billing.openai_costs import read_openai_billing
-from smarter.apps.backoffice.provider.tests.base_classes import (
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .base_classes import (
     FakeBillingApi,
     billing_json_response,
     fake_billing_api,
     get_billing_data,
 )
-from smarter.lib.unittest.base_classes import SmarterTestBase
 
 COSTS = "/v1/organization/costs"
 USAGE = "/v1/organization/usage/completions"

@@ -10,11 +10,12 @@ MCP server's ``validate_manifest`` tool.
 
 from pydantic import JsonValue
 
-from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.backoffice.api.v1.contract.models import CliApiValidation
 from smarter.apps.core.platform.sam.apps import kind_is_enabled
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib.typing import SmarterDictType
+
+from .brokers import Brokers
 
 
 def validate_manifest(manifest: JsonValue, external_checks: bool = True) -> CliApiValidation:

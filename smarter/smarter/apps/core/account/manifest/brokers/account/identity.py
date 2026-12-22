@@ -2,17 +2,18 @@
 
 from typing import Optional, Type
 
-from smarter.apps.core.account.manifest.brokers.account.common import (
-    AccountSerializer,
-    SAMAccountBrokerError,
-    logger,
-)
 from smarter.apps.core.account.manifest.models.account.const import MANIFEST_KIND
 from smarter.apps.core.account.manifest.models.account.model import SAMAccount
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.lib.manifest.broker import (
     AbstractBroker,
+)
+
+from .common import (
+    AccountSerializer,
+    SAMAccountBrokerError,
+    logger,
 )
 
 

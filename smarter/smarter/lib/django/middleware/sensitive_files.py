@@ -267,14 +267,13 @@ from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
 from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 GetResponseCallable = Callable[[HttpRequest], HttpResponse]
 AsyncGetResponseCallable = Callable[[HttpRequest], Awaitable[HttpResponse]]
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -492,7 +491,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return super().__call__(request)
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return super().__call__(request)
 
         response = self._inspect_request(request)
@@ -513,7 +512,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return await super().__acall__(request)
 
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return await super().__acall__(request)
 
         response = await sync_to_async(self._inspect_request)(request)
@@ -597,7 +596,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         :param request: The request that the caller rejected.
         :returns: A ``429`` if the path is sensitive and the client is throttled, otherwise None.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return None
 
         normalized_path = self.normalize_path(request.path)

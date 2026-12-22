@@ -9,7 +9,8 @@ from django.test import RequestFactory
 from smarter.apps.core.account.auth import sign_in
 from smarter.apps.core.account.auth.login_audit import LoginFailure
 from smarter.apps.core.account.models import User
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
+
+from .mixins import TestAccountMixin
 
 PASSWORD = "Correct-Horse-Battery-9"
 

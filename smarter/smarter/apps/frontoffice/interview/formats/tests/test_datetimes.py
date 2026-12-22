@@ -5,12 +5,6 @@ from unittest import mock
 
 from smarter.apps.frontoffice.interview.engine import step_named
 from smarter.apps.frontoffice.interview.formats import datetimes
-from smarter.apps.frontoffice.interview.formats.datetimes import (
-    datetime_error,
-    datetime_value,
-    moment_of,
-    zone_of,
-)
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -32,15 +26,15 @@ class TestDatetimes(SmarterTestBase):
         self.addCleanup(patcher.stop)
 
     def test_zones(self):
-        self.assertEqual(zone_of(self.when).key, "America/Toronto")
-        self.assertEqual(zone_of(self.card).key, "UTC")
+        self.assertEqual(datetimes.zone_of(self.when).key, "America/Toronto")
+        self.assertEqual(datetimes.zone_of(self.card).key, "UTC")
 
     def test_values(self):
         """Test that the same words name a different moment in each step's time zone, with a space or a T."""
-        self.assertEqual(datetime_value(self.when, "2026-12-24 18:30"), "2026-12-24T18:30:00-05:00")
-        self.assertEqual(datetime_value(self.when, " 2026-07-01T09:05 "), "2026-07-01T09:05:00-04:00")
-        self.assertEqual(datetime_value(self.card, "2026-12-24 18:30"), "2026-12-24T18:30:00+00:00")
-        self.assertEqual(datetime_value(self.card, "tomorrow"), "")
+        self.assertEqual(datetimes.datetime_value(self.when, "2026-12-24 18:30"), "2026-12-24T18:30:00-05:00")
+        self.assertEqual(datetimes.datetime_value(self.when, " 2026-07-01T09:05 "), "2026-07-01T09:05:00-04:00")
+        self.assertEqual(datetimes.datetime_value(self.card, "2026-12-24 18:30"), "2026-12-24T18:30:00+00:00")
+        self.assertEqual(datetimes.datetime_value(self.card, "tomorrow"), "")
 
     def test_answers_that_are_not_a_date_and_time(self):
         for text in (
@@ -52,16 +46,18 @@ class TestDatetimes(SmarterTestBase):
             "2026-12-24 25:00",
         ):
             with self.subTest(text=text):
-                self.assertIsNone(moment_of(self.card, text))
-                self.assertTrue(datetime_error(self.card, text).startswith("Please answer with a date and time, as"))
+                self.assertIsNone(datetimes.moment_of(self.card, text))
+                self.assertTrue(
+                    datetimes.datetime_error(self.card, text).startswith("Please answer with a date and time, as")
+                )
 
     def test_future(self):
         """Test that a step with future refuses a time that has passed, in its own time zone."""
         # 06:59 in Toronto has passed, and 07:01 is still to come.
         self.assertEqual(
-            datetime_error(self.when, "2026-12-21 06:59"),
+            datetimes.datetime_error(self.when, "2026-12-21 06:59"),
             "Please answer with a date and time that is still to come.",
         )
-        self.assertEqual(datetime_error(self.when, "2026-12-21 07:01"), "")
+        self.assertEqual(datetimes.datetime_error(self.when, "2026-12-21 07:01"), "")
         # a step without future takes any time.
-        self.assertEqual(datetime_error(self.card, "2020-01-01 00:00"), "")
+        self.assertEqual(datetimes.datetime_error(self.card, "2020-01-01 00:00"), "")

@@ -13,7 +13,8 @@ from smarter.apps.core.account.receivers import (
     account_post_delete,
     user_logged_in_receiver,
 )
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
+
+from .mixins import TestAccountMixin
 
 CACHE_INVALIDATIONS = "smarter.apps.backoffice.dashboard.context_processors.cache_invalidations"
 RECEIVERS_LOGGER = "smarter.apps.core.account.receivers.logger"
@@ -153,7 +154,7 @@ class TestUserProfileReceivers(TestAccountMixin):
     def test_joining_an_account_makes_it_the_default(self):
         """A user who joins another account moves into it at once, and back when they leave it."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.core.account.tests.factories import mortal_user_factory
+        from .factories import mortal_user_factory
 
         first = UserProfile.objects.create(name=self.user.username, user=self.user, account=self.account)
         self.addCleanup(UserProfile.objects.filter(pk=first.pk).delete)

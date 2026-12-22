@@ -16,9 +16,10 @@ Saving the Proxy then serves it on its custom host, or stops serving it on the o
 
 from typing import Optional
 
-from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.customdomain.models import CustomDomain
+
+from .models import Proxy
 
 
 class ProxyCustomDomainError(ValueError):

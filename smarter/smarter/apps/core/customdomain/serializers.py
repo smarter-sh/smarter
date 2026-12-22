@@ -7,13 +7,11 @@ from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
     UserProfileSerializer,
 )
-from smarter.apps.core.customdomain.manifest.models.custom_domain.const import (
-    MANIFEST_KIND as CUSTOM_DOMAIN_KIND,
-)
 from smarter.apps.core.platform.api.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
 
+from .manifest.models.custom_domain.const import MANIFEST_KIND as CUSTOM_DOMAIN_KIND
 from .models import CustomDomain, CustomDomainDNS
 
 

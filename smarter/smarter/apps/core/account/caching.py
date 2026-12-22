@@ -18,17 +18,18 @@ from django.db.models import Q
 from django.templatetags.static import static
 from typing_extensions import deprecated
 
-from smarter.apps.core.account.models import (
-    Account,
-    User,
-    UserProfile,
-)
-from smarter.apps.core.account.models.user_profile import DEFAULT_PROFILE_IMAGE
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .models import (
+    Account,
+    User,
+    UserProfile,
+)
+from .models.user_profile import DEFAULT_PROFILE_IMAGE
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING, SmarterWaffleSwitches.CACHE_LOGGING]

@@ -6,7 +6,8 @@ from typing import Any, Optional
 
 from smarter.apps.core.account.mixins import AccountMixin
 from smarter.apps.core.account.models.user_profile import UserProfile
-from smarter.lib.manifest.models import AbstractSAMBase
+
+from .models import AbstractSAMBase
 
 
 class AbstractController(abc.ABC, AccountMixin):

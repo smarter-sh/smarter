@@ -22,8 +22,9 @@ from smarter.apps.frontoffice.interview.modes import (
     order_text,
     price_of,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
 from smarter.lib.typing import required
+
+from .helpers import ModesTestBase
 
 
 class TestOrders(ModesTestBase):

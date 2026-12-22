@@ -3,9 +3,10 @@
 from unittest.mock import PropertyMock, patch
 
 from smarter.apps.core.account.mixins import AccountMixin
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.common.exceptions import SmarterBusinessRuleViolationError
+
+from .mixins import TestAccountMixin
 
 
 class TestAccountMixinMore(TestAccountMixin):

@@ -4,11 +4,9 @@
 from django.urls import reverse
 from rest_framework import serializers
 
-from smarter.apps.backoffice.vectorsearch.manifest.models.vectorsearch.const import (
-    MANIFEST_KIND as VECTORSEARCH_KIND,
-)
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
 
+from .manifest.models.vectorsearch.const import MANIFEST_KIND as VECTORSEARCH_KIND
 from .models import Vectorsearch
 
 

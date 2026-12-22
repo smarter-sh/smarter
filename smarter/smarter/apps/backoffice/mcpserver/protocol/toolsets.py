@@ -21,10 +21,10 @@ LLMClients may call (``allowedTools``).
     be documented.
 """
 
-from smarter.apps.backoffice.mcpserver.protocol.tools.bug_reports import (
+from .tools.bug_reports import (
     CreateBugReportTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.github import (
+from .tools.github import (
     CloseIssueTool,
     CommentOnIssueTool,
     CreateIssueTool,
@@ -32,33 +32,33 @@ from smarter.apps.backoffice.mcpserver.protocol.tools.github import (
     ReadIssueTool,
     SearchIssuesTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.helpdesk import (
+from .tools.helpdesk import (
     CheckReplyTool,
     UserSupportSnapshotTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.logs import (
+from .tools.logs import (
     ListLogSourcesTool,
     SearchLogsTool,
     SummarizeLogErrorsTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.manifests import (
+from .tools.manifests import (
     GetManifestSchemaTool,
     ValidateManifestTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.public import PublicTool
-from smarter.apps.backoffice.mcpserver.protocol.tools.reading import (
+from .tools.public import PublicTool
+from .tools.reading import (
     GetRepositoryOverviewTool,
     ListFilesTool,
     ReadBlogPostTool,
     ReadFileTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.search import (
+from .tools.search import (
     SearchBlogTool,
     SearchCodeTool,
     SearchDocumentationTool,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.staff import StaffTool
-from smarter.apps.backoffice.mcpserver.protocol.tools.status import (
+from .tools.staff import StaffTool
+from .tools.status import (
     EksStatusTool,
     PlatformStatusTool,
 )

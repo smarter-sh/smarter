@@ -2,9 +2,6 @@
 
 from typing import Optional, Type
 
-from smarter.apps.core.account.manifest.brokers.user.common import (
-    logger,
-)
 from smarter.apps.core.account.manifest.models.user.const import MANIFEST_KIND
 from smarter.apps.core.account.manifest.models.user.model import SAMUser
 from smarter.apps.core.account.models import (
@@ -15,6 +12,10 @@ from smarter.apps.core.account.models import (
 from smarter.apps.core.account.serializers import UserSerializer
 from smarter.lib.manifest.broker import (
     AbstractBroker,
+)
+
+from .common import (
+    logger,
 )
 
 

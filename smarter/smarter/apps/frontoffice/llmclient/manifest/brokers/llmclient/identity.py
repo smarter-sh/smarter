@@ -5,10 +5,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import List, Optional, Type
 
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common import (
-    LLMClientSerializer,
-    SAMLLMClientBrokerError,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
     MANIFEST_KIND,
 )
@@ -38,6 +34,11 @@ from smarter.lib.manifest.enum import (
 )
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.typing import SmarterDictType
+
+from .common import (
+    LLMClientSerializer,
+    SAMLLMClientBrokerError,
+)
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING, SmarterWaffleSwitches.MANIFEST_LOGGING]

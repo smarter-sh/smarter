@@ -8,7 +8,6 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 from rest_framework.exceptions import AuthenticationFailed
 
-from smarter.apps.core.account.caching import get_cached_account_for_user
 from smarter.apps.core.platform.api.token_authentication import (
     SmarterAnonymousUser,
     SmarterTokenAuthentication,
@@ -17,8 +16,8 @@ from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
+from .caching import get_cached_account_for_user
 from .models import Account, User, UserProfile, user_administers_account
 from .serializers import (
     AccountMiniSerializer,
@@ -34,7 +33,7 @@ ApiTokenType = Optional[bytes]
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.ACCOUNT_MIXIN_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_MIXIN_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

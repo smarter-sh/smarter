@@ -27,7 +27,8 @@ from smarter.apps.core.account.reports.budgets import (
     limit_or_none,
     percent_of,
 )
-from smarter.apps.core.account.tests.account_reports_fixtures import (
+
+from .account_reports_fixtures import (
     AccountReportsTestBase,
 )
 

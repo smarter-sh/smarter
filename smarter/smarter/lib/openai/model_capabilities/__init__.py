@@ -30,21 +30,21 @@ This package imports nothing of the apps, so that the manifest models and the ch
 both import it.
 """
 
-from smarter.lib.openai.model_capabilities.capabilities import (
+from .capabilities import (
     DEFAULT_TEMPERATURE,
     REASONING_EFFORT_NONE,
     OpenAIModelCapabilities,
     TemperatureRule,
     ToolsRule,
 )
-from smarter.lib.openai.model_capabilities.settings_errors import (
+from .settings_errors import (
     closest_reasoning_effort,
     llmclient_settings_errors,
     reasoning_effort_error,
     temperature_error,
     tools_error,
 )
-from smarter.lib.openai.model_capabilities.table import (
+from .table import (
     OPENAI_MODEL_CAPABILITIES,
     TOOLS_MODEL_SUGGESTION,
     TOOLS_WITH_REASONING_MODEL_SUGGESTION,

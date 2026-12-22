@@ -40,15 +40,6 @@ from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions import (
-    CompletionsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
-    InterviewsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.request_response import (
-    RequestResponseMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     message_id_of,
@@ -65,6 +56,16 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import system_message
 from smarter.lib.typing import SmarterDictType, required
+
+from .completions import (
+    CompletionsMixin,
+)
+from .interviews import (
+    InterviewsMixin,
+)
+from .request_response import (
+    RequestResponseMixin,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 

@@ -15,10 +15,11 @@ from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewStepType,
 )
 from smarter.apps.frontoffice.interview.models import InterviewSession
-from smarter.apps.frontoffice.interview.modes.answers import latest_answers
-from smarter.apps.frontoffice.interview.modes.checklists import step_types
-from smarter.apps.frontoffice.interview.modes.const import ATTEST_MIN_NAME_LENGTH
-from smarter.apps.frontoffice.interview.modes.models import InterviewRecordSignature
+
+from .answers import latest_answers
+from .checklists import step_types
+from .const import ATTEST_MIN_NAME_LENGTH
+from .models import InterviewRecordSignature
 
 
 def attest_error(text: str) -> str:

@@ -15,7 +15,8 @@ from smarter.apps.frontoffice.interview.api.web.reports.contract import (
     InterviewRunsQuery,
 )
 from smarter.apps.frontoffice.interview.models import Interview, InterviewSession
-from smarter.apps.frontoffice.interview.reports.scope import (
+
+from .scope import (
     in_range,
     record_of,
     report_scope,

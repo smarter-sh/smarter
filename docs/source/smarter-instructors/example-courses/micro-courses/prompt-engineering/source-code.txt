@@ -56,7 +56,7 @@ Knowledge and Tools
        one of its ``searchTerms`` exactly, with a typo, or as a synonym, or because its selector
        directive is ``ALWAYS``. Only then does the model decide, from the plugin's description,
        whether to call it. :doc:`/smarter-resources/llmtool/nlp`.
-     - `llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base.py>`__
+     - `llmtool/plugin/base/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
        (``selected()``),
        `llmtool/nlp.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/nlp.py>`__
    * - Static knowledge

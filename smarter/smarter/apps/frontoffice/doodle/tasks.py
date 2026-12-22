@@ -6,14 +6,13 @@ Celery tasks for the doodle app.
   ones. Celery Beat runs it every six hours.
 """
 
-from smarter.apps.frontoffice.doodle.const import TASK_NAME_PREFIX
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 from . import editor, planner
-from .const import PLANNING_DAYS
+from .const import PLANNING_DAYS, TASK_NAME_PREFIX
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.DOODLE_LOGGING]

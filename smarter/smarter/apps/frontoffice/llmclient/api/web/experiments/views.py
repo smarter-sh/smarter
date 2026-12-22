@@ -22,9 +22,6 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
-from smarter.apps.frontoffice.llmclient.api.web.experiments.contract import (
-    ExperimentReportQuery,
-)
 from smarter.apps.frontoffice.llmclient.experiment_report import (
     build_report,
     chosen_experiment,
@@ -36,6 +33,10 @@ from smarter.apps.frontoffice.llmclient.experiment_report import (
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .contract import (
+    ExperimentReportQuery,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 

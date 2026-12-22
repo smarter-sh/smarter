@@ -17,22 +17,22 @@ from smarter.apps.core.account.models.metadata_with_ownership import (
     SmarterQuerySetWithPermissions,
 )
 from smarter.apps.core.account.models.user_profile import UserProfile
-from smarter.apps.core.secret.signals import (
-    secret_accessed,
-    secret_created,
-    secret_edited,
-)
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .signals import (
+    secret_accessed,
+    secret_created,
+    secret_edited,
+)
 
 
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.ACCOUNT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
@@ -177,7 +177,7 @@ class Secret(MetaDataWithOwnershipModel):
             self.manifest_url  # '/plugins/static/example-plugin/manifest/'
         """
         # pylint: disable=C0415
-        from smarter.apps.core.secret.urls import SecretReverseNames
+        from .urls import SecretReverseNames
 
         return reverse(
             f"{SecretReverseNames.namespace}:{SecretReverseNames.detailview}",

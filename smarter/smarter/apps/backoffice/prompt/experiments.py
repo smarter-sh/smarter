@@ -30,17 +30,6 @@ from typing import TYPE_CHECKING, Optional
 
 from django.db import IntegrityError, transaction
 
-from smarter.apps.backoffice.prompt.content_choices import VARIANT_KEY, check_answer
-from smarter.apps.backoffice.prompt.contract.models import (
-    PromptChatApiContentChoiceAnswer,
-)
-from smarter.apps.backoffice.prompt.models import (
-    ContentChoice,
-    ContentChoiceAnswer,
-    ExperimentAssignment,
-    Prompt,
-)
-from smarter.apps.backoffice.prompt.thread import load_thread
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment import (
     CONTROL_VARIANT,
     SIDE_BY_SIDE,
@@ -52,6 +41,18 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.experiment imp
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .content_choices import VARIANT_KEY, check_answer
+from .contract.models import (
+    PromptChatApiContentChoiceAnswer,
+)
+from .models import (
+    ContentChoice,
+    ContentChoiceAnswer,
+    ExperimentAssignment,
+    Prompt,
+)
+from .thread import load_thread
 
 if TYPE_CHECKING:
     from smarter.apps.frontoffice.llmclient.models import LLMClient

@@ -23,11 +23,6 @@ from pydantic import Field
 
 from smarter.apps.backoffice.api.v1.contract.const import SAM_SCHEMA_SUFFIX
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerToolError
-from smarter.apps.backoffice.mcpserver.protocol.tools.public import (
-    MAX_READ_CHARACTERS,
-    PublicTool,
-    PublicToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services import manifests as schemas
 from smarter.apps.backoffice.mcpserver.services.repositories import (
     ProjectRepository,
@@ -36,6 +31,12 @@ from smarter.apps.backoffice.mcpserver.services.repositories import (
 from smarter.common.const import VERSION
 from smarter.lib import json
 from smarter.lib.manifest.parsing import manifest_to_yaml
+
+from .public import (
+    MAX_READ_CHARACTERS,
+    PublicTool,
+    PublicToolArguments,
+)
 
 
 # -----------------------------------------------------------------------------

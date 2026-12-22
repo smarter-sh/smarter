@@ -34,12 +34,14 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginDataSkill,
     PluginMeta,
 )
-from smarter.apps.backoffice.llmtool.plugin.skill import (
+from smarter.apps.backoffice.llmtool.plugin.skill import SkillPlugin
+from smarter.apps.backoffice.llmtool.plugin.skill.example import (
     EXAMPLE_SKILL,
     EXAMPLE_TEMPLATE,
-    SkillPlugin,
 )
-from smarter.apps.backoffice.llmtool.plugin.skill_sources import retrieve_skill
+from smarter.apps.backoffice.llmtool.plugin.skill.sources.retrieval import (
+    retrieve_skill,
+)
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse

@@ -27,13 +27,13 @@ from django.core.checks import Warning as CheckWarning
 from django.db.models import Model
 from smarter_types import SAMApp
 
-from smarter.apps.core.platform.sam.apps import (
+from .apps import (
     SAM_APPS,
     app_env_name,
     app_is_enabled,
     app_label,
 )
-from smarter.apps.core.platform.sam.registry import unregistered_kinds
+from .registry import unregistered_kinds
 
 DISABLED_DEPENDENCY_ID = "smarter.W003"
 """The id of the warning that an enabled SAM app's model refers to a disabled SAM app's model."""

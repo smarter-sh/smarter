@@ -3,9 +3,6 @@
 
 from rest_framework import serializers
 
-from smarter.apps.backoffice.provider.manifest.models.provider.const import (
-    MANIFEST_KIND as PROVIDER_KIND,
-)
 from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
     UserMiniSerializer,
@@ -17,6 +14,7 @@ from smarter.apps.core.platform.api.camel_case_serializer import (
 from smarter.apps.core.secret.serializers import SecretMiniSerializer
 from smarter.common.exceptions import SmarterException
 
+from .manifest.models.provider.const import MANIFEST_KIND as PROVIDER_KIND
 from .models import (
     Provider,
     ProviderModel,

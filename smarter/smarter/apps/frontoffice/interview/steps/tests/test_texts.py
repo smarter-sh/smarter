@@ -5,8 +5,9 @@ from smarter.apps.frontoffice.interview.steps import (
     format_hint,
     step_text,
 )
-from smarter.apps.frontoffice.interview.steps.tests.helpers import StepsTestBase
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
+
+from .helpers import StepsTestBase
 
 
 class TestTexts(StepsTestBase):

@@ -22,7 +22,7 @@ Its modules:
 Every public name is imported here too, so that callers import from ``smarter.apps.frontoffice.interview.steps``.
 """
 
-from smarter.apps.frontoffice.interview.steps.answers import (
+from .answers import (
     answer_for_llm,
     answer_from_text,
     answer_summary,
@@ -31,7 +31,7 @@ from smarter.apps.frontoffice.interview.steps.answers import (
     pair_lines,
     picks_from_words,
 )
-from smarter.apps.frontoffice.interview.steps.const import (
+from .const import (
     CART_HINT_TEXT,
     CHECK_OUT_TITLE,
     CHECK_TITLES,
@@ -41,18 +41,18 @@ from smarter.apps.frontoffice.interview.steps.const import (
     PICK_AN_OPTION_TEXT,
     WRITTEN_TYPES,
 )
-from smarter.apps.frontoffice.interview.steps.progress import (
+from .progress import (
     cart_progress,
     progress_of,
 )
-from smarter.apps.frontoffice.interview.steps.questions import (
+from .questions import (
     QuestionShape,
     content_choice_for,
     multiple_choice_shape,
     shape_of,
     step_as_shown,
 )
-from smarter.apps.frontoffice.interview.steps.results import (
+from .results import (
     answers_review,
     attempts_left,
     feedback_text,
@@ -61,7 +61,7 @@ from smarter.apps.frontoffice.interview.steps.results import (
     review_item,
     score_of,
 )
-from smarter.apps.frontoffice.interview.steps.texts import (
+from .texts import (
     answer_hints,
     field_text,
     format_hint,

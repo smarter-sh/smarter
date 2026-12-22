@@ -27,24 +27,6 @@ from django.db.models import ProtectedError
 from django.utils.translation import gettext as _
 from pydantic import ValidationError
 
-from smarter.apps.core.account.api.web.administered_accounts import (
-    accounts_to_add_to,
-    may_add_users,
-)
-from smarter.apps.core.account.api.web.contract import (
-    ChangeUserAccountRequest,
-    LeavingAccount,
-    OwnedResourceCount,
-)
-from smarter.apps.core.account.api.web.user_editor import (
-    UserRefusedError,
-    may_change,
-    may_remove_from_accounts,
-    user_detail,
-    user_not_found_response,
-    users_to_find,
-)
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.models import (
     Account,
     User,
@@ -60,6 +42,25 @@ from smarter.apps.core.account.utils.new_users import run_create_user
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .administered_accounts import (
+    accounts_to_add_to,
+    may_add_users,
+)
+from .contract import (
+    ChangeUserAccountRequest,
+    LeavingAccount,
+    OwnedResourceCount,
+)
+from .user_editor import (
+    UserRefusedError,
+    may_change,
+    may_remove_from_accounts,
+    user_detail,
+    user_not_found_response,
+    users_to_find,
+)
+from .views import errors_response
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

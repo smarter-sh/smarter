@@ -36,7 +36,6 @@ from smarter.lib.django.http.client_errors import (
     REQUEST_DATA_ERROR_TYPES,
     client_error_message,
 )
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
@@ -53,10 +52,10 @@ class PluginView(SmarterAuthenticatedAPIView):
         :param plugin_id: The plugin's id, from the url.
         :returns: The response of :func:`get_plugin`, or 405 if the switch is inactive.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ALLOW_API_GET):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ALLOW_API_GET):
             logger.error(
                 "is not allowed because %s switch is inactive.",
-                SmarterWaffleSwitches.ALLOW_API_GET,
+                waffle.SmarterWaffleSwitches.ALLOW_API_GET,
             )
             return JsonResponse(
                 {"detail": "GET method is not allowed for this endpoint."}, status=HTTPStatus.METHOD_NOT_ALLOWED

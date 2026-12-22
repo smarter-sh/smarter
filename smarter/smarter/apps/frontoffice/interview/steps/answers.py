@@ -30,8 +30,9 @@ from smarter.apps.frontoffice.interview.modes import (
     check_answer_from_words,
     check_result,
 )
-from smarter.apps.frontoffice.interview.steps.const import WRITTEN_TYPES
 from smarter.common.exceptions import SmarterValueError
+
+from .const import WRITTEN_TYPES
 
 
 def answer_from_text(

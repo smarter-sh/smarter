@@ -5,9 +5,10 @@ from typing import ClassVar
 
 from pydantic import Field
 
-# Secret Manifest
-from smarter.apps.core.secret.manifest.models.secret.const import MANIFEST_KIND
 from smarter.lib.manifest.models import AbstractSAMMetadataBase
+
+# Secret Manifest
+from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

@@ -134,7 +134,7 @@ Beyond the Twelve Factors
        interface. :doc:`ADR 024 </adr/024-broker-model>`,
        :doc:`/smarter-framework/extensibility`, :doc:`/smarter-platform/system-administration/llm-providers-and-extensions/adding-an-llm-provider`.
      - `api/v1/cli/brokers.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/api/v1/cli/brokers.py>`__,
-       `llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base.py>`__,
+       `llmtool/plugin/base/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__,
        `llmtool/extension/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__,
        `infrastructure/providers/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/base.py>`__
    * - Ports and adapters

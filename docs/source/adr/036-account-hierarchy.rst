@@ -25,7 +25,7 @@ accounts. It has three consequences:
 - **The only shared-services account is the platform operator's.** A self-hosted installation's IT department
   must work as the Smarter admin to publish anything company-wide.
 - **Plugins can't use a shared Connection at all.** ``SqlPlugin`` and ``ApiPlugin`` look up their Connection
-  by name in the plugin owner's own account only (``smarter.apps.backoffice.llmtool.plugin.sql`` and ``.api``). So
+  by name in the plugin owner's own account only (``smarter.apps.backoffice.llmtool.plugin.database`` and ``.api``). So
   ``manage.py initialize_account`` copies the whole Stackademy project, Secrets and Connections included, into
   every new account.
 

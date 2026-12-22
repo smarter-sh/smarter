@@ -12,21 +12,6 @@ from unittest import mock
 
 from smarter.apps.backoffice.llmtool import receivers, signals
 from smarter.apps.backoffice.llmtool.models import PluginMeta, PluginSelectorHistory
-from smarter.apps.backoffice.llmtool.signals import (
-    broker_ready,
-    plugin_called,
-    plugin_cloned,
-    plugin_created,
-    plugin_deleted,
-    plugin_deleting,
-    plugin_ready,
-    plugin_responded,
-    plugin_selected,
-    plugin_updated,
-    websearch_failed,
-    websearch_fetched,
-    websearch_searched,
-)
 from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
@@ -78,23 +63,23 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     # -------------------------------------------------------------------------
     def test_plugin_created(self):
         """Test the plugin_created receiver."""
-        plugin_created.send(sender=self.__class__, plugin=self.static_plugin)
+        signals.plugin_created.send(sender=self.__class__, plugin=self.static_plugin)
         self.assertIn("plugin_created", self.logged())
         self.assertIn(self.static_plugin.name, self.logged())
 
     def test_plugin_cloned(self):
         """Test the plugin_cloned receiver."""
-        plugin_cloned.send(sender=self.__class__, plugin=self.static_plugin)
+        signals.plugin_cloned.send(sender=self.__class__, plugin=self.static_plugin)
         self.assertIn("plugin_cloned", self.logged())
 
     def test_plugin_updated(self):
         """Test the plugin_updated receiver."""
-        plugin_updated.send(sender=self.__class__, plugin=self.static_plugin)
+        signals.plugin_updated.send(sender=self.__class__, plugin=self.static_plugin)
         self.assertIn("plugin_updated", self.logged())
 
     def test_plugin_deleting(self):
         """Test the plugin_deleting receiver."""
-        plugin_deleting.send(
+        signals.plugin_deleting.send(
             sender=self.__class__, plugin=self.static_plugin, plugin_meta=self.static_plugin.plugin_meta
         )
         self.assertIn("plugin_deleting", self.logged())
@@ -102,7 +87,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
 
     def test_plugin_deleted(self):
         """Test the plugin_deleted receiver."""
-        plugin_deleted.send(
+        signals.plugin_deleted.send(
             sender=self.__class__,
             plugin=self.static_plugin,
             plugin_meta=self.static_plugin.plugin_meta,
@@ -112,13 +97,13 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
 
     def test_plugin_called(self):
         """Test the plugin_called receiver."""
-        plugin_called.send(sender=self.__class__, plugin=self.static_plugin, inquiry_type="couponCodes")
+        signals.plugin_called.send(sender=self.__class__, plugin=self.static_plugin, inquiry_type="couponCodes")
         self.assertIn("couponCodes", self.logged())
 
     def test_plugin_responded(self):
         """Test that plugin_responded logs the response's length at INFO, and the response at DEBUG only."""
         response = {"name": "Willy"}
-        plugin_responded.send(
+        signals.plugin_responded.send(
             sender=self.__class__, plugin=self.static_plugin, inquiry_type="contact", response=response
         )
         self.assertIn(f"characters: {receivers.response_characters(response)}", self.logged_at_info())
@@ -128,7 +113,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     def test_plugin_responded_json_string(self):
         """Test that the plugin_responded receiver decodes a JSON string response, and logs it at DEBUG only."""
         response = '{"name": "Wonka"}'
-        plugin_responded.send(
+        signals.plugin_responded.send(
             sender=self.__class__, plugin=self.static_plugin, inquiry_type="contact", response=response
         )
         self.assertIn(f"characters: {len(response)}", self.logged_at_info())
@@ -137,7 +122,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
 
     def test_plugin_responded_plain_string(self):
         """Test that the plugin_responded receiver logs a response that is not JSON as is, at DEBUG only."""
-        plugin_responded.send(
+        signals.plugin_responded.send(
             sender=self.__class__, plugin=self.static_plugin, inquiry_type="contact", response="not json"
         )
         self.assertIn("characters: 8", self.logged_at_info())
@@ -146,7 +131,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
 
     def test_plugin_ready(self):
         """Test the plugin_ready receiver."""
-        plugin_ready.send(sender=self.__class__, plugin=self.static_plugin)
+        signals.plugin_ready.send(sender=self.__class__, plugin=self.static_plugin)
         self.assertIn("plugin_ready", self.logged())
 
     def test_broker_ready(self):
@@ -154,7 +139,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         broker = mock.MagicMock()
         broker.kind = "Plugin"
         broker.name = "a_broker"
-        broker_ready.send(sender=self.__class__, broker=broker)
+        signals.broker_ready.send(sender=self.__class__, broker=broker)
         self.assertIn("a_broker", self.logged())
         # the message names the sender, whatever its kind.
         self.assertIn(f"{self.__class__.__name__} Plugin for a_broker is ready.", self.logged())
@@ -166,7 +151,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         """Test that the plugin_selected receiver queues the selector history task, for input text."""
         kwargs = self.selector_history["input_text"]
         task = self.llmtool_tasks["create_plugin_selector_history"]
-        plugin_selected.send(
+        signals.plugin_selected.send(
             sender=self.__class__,
             plugin=self.static_plugin,
             user=self.admin_user,
@@ -185,7 +170,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         """Test that the plugin_selected receiver queues the selector history task, for messages."""
         kwargs = self.selector_history["messages"]
         task = self.llmtool_tasks["create_plugin_selector_history"]
-        plugin_selected.send(
+        signals.plugin_selected.send(
             sender=self.__class__,
             plugin=self.static_plugin,
             user=self.admin_user,
@@ -203,7 +188,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     def test_plugin_selected_without_plugin(self):
         """Test that the plugin_selected receiver does not queue the task without a plugin."""
         task = self.llmtool_tasks["create_plugin_selector_history"]
-        plugin_selected.send(sender=self.__class__, plugin=None, user=self.admin_user, input_text="hello")
+        signals.plugin_selected.send(sender=self.__class__, plugin=None, user=self.admin_user, input_text="hello")
         task.delay.assert_not_called()
         self.assertGreater(self.capture.count(logging.WARNING), 0)
 
@@ -222,7 +207,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
     # -------------------------------------------------------------------------
     def test_websearch_searched(self):
         """Test the websearch_searched receiver."""
-        websearch_searched.send(
+        signals.websearch_searched.send(
             sender=self.__class__,
             plugin=self.static_plugin,
             query="gobstoppers",
@@ -235,7 +220,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
 
     def test_websearch_fetched(self):
         """Test the websearch_fetched receiver."""
-        websearch_fetched.send(
+        signals.websearch_fetched.send(
             sender=self.__class__,
             plugin=self.static_plugin,
             url="https://example.com/a",
@@ -248,7 +233,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
 
     def test_websearch_failed(self):
         """Test that the websearch_failed receiver logs a warning."""
-        websearch_failed.send(
+        signals.websearch_failed.send(
             sender=self.__class__,
             plugin=self.static_plugin,
             operation="fetch",

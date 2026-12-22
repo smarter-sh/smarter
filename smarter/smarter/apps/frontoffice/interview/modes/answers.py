@@ -19,7 +19,8 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
 )
 from smarter.apps.frontoffice.interview.models import InterviewSession
-from smarter.apps.frontoffice.interview.modes.models import InterviewRecordAnswer
+
+from .models import InterviewRecordAnswer
 
 
 def latest_answers(run: InterviewSession) -> dict[str, ContentChoiceAnswer]:

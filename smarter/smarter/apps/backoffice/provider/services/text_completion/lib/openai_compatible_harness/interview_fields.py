@@ -36,15 +36,6 @@ from smarter.apps.backoffice.prompt.receivers import prompt_id
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions import (
-    CompletionsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_generation import (
-    InterviewGenerationMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
     tool_call_id_of,
@@ -84,12 +75,21 @@ from smarter.apps.frontoffice.interview.modes import (
 )
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.messages import assistant_message_of
 from smarter.lib.typing import SmarterDictType
 
+from .completions import (
+    CompletionsMixin,
+)
+from .const import (
+    should_log,
+)
+from .interview_generation import (
+    InterviewGenerationMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 VALIDATE_CALL_ID_PREFIX = "smarter_interview_validate_"
 """The start of the id of a tool call that validates a field's answer.

@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 from smarter.apps.frontoffice.doodle import notifications
 from smarter.apps.frontoffice.doodle.models import Doodle, DoodleSource, DoodleStatus
-from smarter.apps.frontoffice.doodle.notifications import email_drawn_doodle
 from smarter.common.conf import smarter_settings
 
 from .mixins import QUIET_DAY, DoodleTestMixin
@@ -39,7 +38,7 @@ class TestDoodleNotifications(DoodleTestMixin):
         """Email about a doodle, and return the call to the email service."""
         with patch.object(notifications, "infrastructure") as infrastructure:
             infrastructure.email.send_email.return_value = True
-            sent = email_drawn_doodle(doodle)
+            sent = notifications.email_drawn_doodle(doodle)
         self.assertTrue(sent)
         infrastructure.email.send_email.assert_called_once()
         return infrastructure.email.send_email.call_args.kwargs
@@ -73,4 +72,4 @@ class TestDoodleNotifications(DoodleTestMixin):
     def test_email_is_not_sent_without_email(self):
         with patch.object(notifications, "infrastructure") as infrastructure:
             infrastructure.email.send_email.return_value = False
-            self.assertFalse(email_drawn_doodle(self.doodle))
+            self.assertFalse(notifications.email_drawn_doodle(self.doodle))

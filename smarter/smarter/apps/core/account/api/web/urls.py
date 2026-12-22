@@ -21,30 +21,38 @@ its root element, and the app calls them with the browser's Django session and C
 
 from django.urls import path
 
-from smarter.apps.core.account.api.web.account_editor import (
+from smarter.apps.core.account.const import namespace
+from smarter.apps.core.account.views.budget.listview import (
+    BudgetListApiDeleteView,
+    BudgetListApiView,
+)
+from smarter.apps.core.platform.api.namespaces import path_namespace
+from smarter.common.utils import to_snake_case
+
+from .account_editor import (
     AccountEditorView,
     SharedInUseView,
 )
-from smarter.apps.core.account.api.web.administered_accounts import (
+from .administered_accounts import (
     AdministeredAccountsView,
 )
-from smarter.apps.core.account.api.web.data_export import (
+from .data_export import (
     DataExportDetailView,
     DataExportView,
 )
-from smarter.apps.core.account.api.web.new_accounts import NewAccountsView
-from smarter.apps.core.account.api.web.new_users import NewUsersView
-from smarter.apps.core.account.api.web.profile_image import ProfileImageView
-from smarter.apps.core.account.api.web.regions import RegionsView
-from smarter.apps.core.account.api.web.sharing_map import SharingMapView
-from smarter.apps.core.account.api.web.user_accounts import UserAccountsView
-from smarter.apps.core.account.api.web.user_editor import FindUsersView, UserEditorView
-from smarter.apps.core.account.api.web.user_permission_map import UserPermissionMapView
-from smarter.apps.core.account.api.web.user_profiles import (
+from .new_accounts import NewAccountsView
+from .new_users import NewUsersView
+from .profile_image import ProfileImageView
+from .regions import RegionsView
+from .sharing_map import SharingMapView
+from .user_accounts import UserAccountsView
+from .user_editor import FindUsersView, UserEditorView
+from .user_permission_map import UserPermissionMapView
+from .user_profiles import (
     UserProfileSelectView,
     UserProfilesView,
 )
-from smarter.apps.core.account.api.web.views import (
+from .views import (
     ActivateApiView,
     ActivationResendApiView,
     PasswordResetApiView,
@@ -53,13 +61,6 @@ from smarter.apps.core.account.api.web.views import (
     SignOutApiView,
     SignUpApiView,
 )
-from smarter.apps.core.account.const import namespace
-from smarter.apps.core.account.views.budget.listview import (
-    BudgetListApiDeleteView,
-    BudgetListApiView,
-)
-from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.common.utils import to_snake_case
 
 app_name = namespace
 

@@ -5,13 +5,6 @@ from typing import List, Optional, Set, Union
 
 from rest_framework import serializers
 
-from smarter.apps.core.account.models import (
-    Account,
-    AccountContact,
-    Budget,
-    User,
-    UserProfile,
-)
 from smarter.apps.core.platform import services
 from smarter.apps.core.platform.api.camel_case_serializer import (
     SmarterCamelCaseSerializer,
@@ -19,6 +12,14 @@ from smarter.apps.core.platform.api.camel_case_serializer import (
 from smarter.apps.core.platform.sam import registry
 from smarter.lib import logging
 from smarter.lib.django.serializers import MetaDataModelSerializer
+
+from .models import (
+    Account,
+    AccountContact,
+    Budget,
+    User,
+    UserProfile,
+)
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -166,7 +167,7 @@ class BudgetSerializer(MetaDataModelSerializer):
         # pylint: disable=C0415
         from django.urls import reverse
 
-        from smarter.apps.core.account.views.budget.urls import BudgetReverseNames
+        from .views.budget.urls import BudgetReverseNames
 
         return reverse(
             f"{BudgetReverseNames.namespace}:{BudgetReverseNames.detailview}", kwargs={"hashed_id": obj.hashed_id}

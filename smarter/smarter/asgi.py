@@ -17,10 +17,10 @@ from django.conf import settings
 from django.contrib.staticfiles.handlers import ASGIStaticFilesHandler
 from django.core.asgi import get_asgi_application
 
-from smarter.common.conf import smarter_settings
-from smarter.common.helpers.startup_banner import print_startup_banner
-from smarter.lib import logging
-from smarter.lib.django.healthz import HealthzASGIMiddleware
+from .common.conf import smarter_settings
+from .common.helpers.startup_banner import print_startup_banner
+from .lib import logging
+from .lib.django.healthz import HealthzASGIMiddleware
 
 os.environ["DJANGO_SETTINGS_MODULE"] = "smarter.settings." + smarter_settings.environment
 
@@ -30,8 +30,8 @@ os.environ["DJANGO_SETTINGS_MODULE"] = "smarter.settings." + smarter_settings.en
 django_asgi_app = get_asgi_application()
 static_asgi_app = ASGIStaticFilesHandler(django_asgi_app)
 
-from smarter import consumers  # noqa: E402  pylint: disable=wrong-import-position
-from smarter.apps.core.infrastructure.startup import (  # noqa: E402  pylint: disable=wrong-import-position
+from . import consumers  # noqa: E402  pylint: disable=wrong-import-position
+from .apps.core.infrastructure.startup import (  # noqa: E402  pylint: disable=wrong-import-position
     WEB_SERVER_CHECKS,
     run_startup_checks,
 )

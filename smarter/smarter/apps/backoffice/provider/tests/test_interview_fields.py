@@ -26,9 +26,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
     save_field_value,
     words_as_saved,
 )
-from smarter.apps.backoffice.provider.tests.test_interview_modes import (
-    InterviewModesTestBase,
-)
 from smarter.apps.core.account.models import SmarterBudgetExceededError
 from smarter.apps.frontoffice.interview.formats.addresses import (
     NOT_AN_ADDRESS_TEXT,
@@ -40,6 +37,10 @@ from smarter.apps.frontoffice.interview.modes import (
     record_answers,
 )
 from smarter.lib.openai.messages import reply
+
+from .test_interview_modes import (
+    InterviewModesTestBase,
+)
 
 ADDRESS = {
     "line1": "100 Main St",

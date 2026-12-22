@@ -3,8 +3,9 @@
 from smarter.apps.frontoffice.interview.modes import (
     shows_totals,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
+
+from .helpers import ModesTestBase
 
 
 class TestPolls(ModesTestBase):

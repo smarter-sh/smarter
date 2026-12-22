@@ -5,15 +5,6 @@ from unittest import mock
 
 from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError
 from smarter.apps.backoffice.mcpserver.services.status import feeds
-from smarter.apps.backoffice.mcpserver.services.status.feeds import (
-    STATUS_PAGES,
-    ProviderStatus,
-    aws_service_events,
-    fetch_aws_feed,
-    fetch_statuspage,
-    provider_statuses,
-    published_time,
-)
 from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -40,8 +31,8 @@ class TestProviderStatuses(SmarterTestBase):
 
     def setUp(self):
         super().setUp()
-        for url in [url for _, url in STATUS_PAGES]:
-            fetch_statuspage.invalidate(url)
+        for url in [url for _, url in feeds.STATUS_PAGES]:
+            feeds.fetch_statuspage.invalidate(url)
 
     def test_statuses(self):
         def fetch(url, **kwargs):
@@ -54,7 +45,7 @@ class TestProviderStatuses(SmarterTestBase):
             raise SafeHttpError("timed out")
 
         with mock.patch(FETCH, side_effect=fetch):
-            statuses = {status.name: status for status in provider_statuses()}
+            statuses = {status.name: status for status in feeds.provider_statuses()}
         self.assertEqual(statuses["OpenAI"].indicator, "major")
         self.assertFalse(statuses["OpenAI"].operational)
         self.assertEqual(statuses["OpenAI"].url, "https://status.openai.com/")
@@ -64,23 +55,23 @@ class TestProviderStatuses(SmarterTestBase):
 
     def test_not_a_status_page(self):
         with mock.patch(FETCH, return_value=response('{"something": "else"}')):
-            statuses = provider_statuses()
+            statuses = feeds.provider_statuses()
         self.assertEqual({status.indicator for status in statuses}, {"unknown"})
         with mock.patch(FETCH, return_value=response("<html>")):
-            self.assertEqual(provider_statuses()[0].indicator, "unknown")
+            self.assertEqual(feeds.provider_statuses()[0].indicator, "unknown")
 
     def test_failures_are_not_cached(self):
-        url = STATUS_PAGES[0][1]
+        url = feeds.STATUS_PAGES[0][1]
         with mock.patch(FETCH, side_effect=SafeHttpError("down")):
-            provider_statuses()
+            feeds.provider_statuses()
         with mock.patch(FETCH, return_value=response('{"status": {"indicator": "none"}}')) as fetch:
-            self.assertTrue(provider_statuses()[0].operational)
-            fetch_statuspage(url)
-        self.assertEqual(fetch.call_count, len(STATUS_PAGES), "the second call is cached")
+            self.assertTrue(feeds.provider_statuses()[0].operational)
+            feeds.fetch_statuspage(url)
+        self.assertEqual(fetch.call_count, len(feeds.STATUS_PAGES), "the second call is cached")
 
     def test_operational(self):
-        self.assertTrue(ProviderStatus(name="x", url="u", indicator="none").operational)
-        self.assertFalse(ProviderStatus(name="x", url="u").operational)
+        self.assertTrue(feeds.ProviderStatus(name="x", url="u", indicator="none").operational)
+        self.assertFalse(feeds.ProviderStatus(name="x", url="u").operational)
 
 
 class TestAwsServiceEvents(SmarterTestBase):
@@ -89,7 +80,7 @@ class TestAwsServiceEvents(SmarterTestBase):
     def setUp(self):
         super().setUp()
         for service, _ in feeds.AWS_SERVICES:
-            fetch_aws_feed.invalidate(service, "test-region-1")
+            feeds.fetch_aws_feed.invalidate(service, "test-region-1")
 
     def test_events(self):
         def fetch(url, **kwargs):
@@ -104,7 +95,7 @@ class TestAwsServiceEvents(SmarterTestBase):
             return response(rss())
 
         with mock.patch(FETCH, side_effect=fetch):
-            events, unread = aws_service_events("test-region-1", now=NOW)
+            events, unread = feeds.aws_service_events("test-region-1", now=NOW)
         self.assertEqual(unread, [])
         titles = [event.title for event in events]
         self.assertEqual(
@@ -124,7 +115,7 @@ class TestAwsServiceEvents(SmarterTestBase):
             return response("not xml <")
 
         with mock.patch(FETCH, side_effect=fetch):
-            events, unread = aws_service_events("test-region-1", now=NOW)
+            events, unread = feeds.aws_service_events("test-region-1", now=NOW)
         self.assertEqual(events, [])
         self.assertEqual(unread, ["EKS", "EC2"])
 
@@ -132,9 +123,9 @@ class TestAwsServiceEvents(SmarterTestBase):
         """A feed that declares entities, e.g. a billion laughs, is refused by defusedxml."""
         bomb = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><rss><channel><item><title>&a;</title></item></channel></rss>'
         with mock.patch(FETCH, return_value=response(bomb)):
-            events, unread = aws_service_events("test-region-1", now=NOW)
+            events, unread = feeds.aws_service_events("test-region-1", now=NOW)
         self.assertEqual(unread, ["EKS", "EC2"])
 
     def test_published_time(self):
-        self.assertEqual(required(published_time("Mon, 02 Nov 2026 12:47:37 PST"), "published_time").hour, 20)
-        self.assertIsNone(published_time(""))
+        self.assertEqual(required(feeds.published_time("Mon, 02 Nov 2026 12:47:37 PST"), "published_time").hour, 20)
+        self.assertIsNone(feeds.published_time(""))

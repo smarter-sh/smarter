@@ -1,12 +1,13 @@
 """Reverse names for the Terminal page."""
 
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.const import (
+from smarter.common.utils import to_snake_case
+
+from .const import (
     terminal_namespace,
 )
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.reactapp import (
+from .reactapp import (
     TerminalEmulatorView,
 )
-from smarter.common.utils import to_snake_case
 
 
 class DashboardTerminalReverseNames:

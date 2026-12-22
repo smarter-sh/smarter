@@ -24,7 +24,6 @@ from typing import Optional
 
 from django.utils import timezone
 
-from smarter.apps.core.account.models import ChargeTypes
 from smarter.apps.core.journal.context import journal_is_enabled, new_journal_key
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
@@ -36,6 +35,8 @@ from smarter.apps.core.journal.tasks.queue import queue_journal_entry
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
+
+from .models import ChargeTypes
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
@@ -140,7 +141,7 @@ def charge_model_call(
     :param journal_key: The key of the call's journal entry, or None while the journal is off.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.core.account.tasks.queue import queue_create_charge
+    from .tasks.queue import queue_create_charge
 
     for resource_locator in resource_locators:
         # pylint: disable=broad-except

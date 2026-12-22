@@ -16,13 +16,14 @@ from django.test import RequestFactory
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.account.mixins import AccountMixin
 from smarter.apps.core.account.models import Account, User, UserProfile
-from smarter.apps.core.account.tests.factories import (
-    admin_user_factory,
-    mortal_user_factory,
-)
 from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .factories import (
+    admin_user_factory,
+    mortal_user_factory,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

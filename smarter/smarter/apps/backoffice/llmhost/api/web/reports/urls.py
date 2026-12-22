@@ -14,11 +14,12 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.llmhost.api.web.reports.views import LLMHostsReportView
 from smarter.apps.backoffice.llmhost.const import namespace as llmhost_namespace
 from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.common.utils import to_snake_case
 from smarter.lib.reports.const import namespace
+
+from .views import LLMHostsReportView
 
 app_name = namespace
 

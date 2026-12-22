@@ -26,14 +26,15 @@ from smarter.apps.core.account.reports.users import (
     visible_accounts,
     visible_profiles,
 )
-from smarter.apps.core.account.tests.account_reports_fixtures import (
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.secret.models import Secret
+from smarter.lib.reports.periods import UsageQueryError
+
+from .account_reports_fixtures import (
     AUTUMN,
     LAST_LOGIN,
     AccountReportsTestBase,
 )
-from smarter.apps.core.drf.models import SmarterAuthToken
-from smarter.apps.core.secret.models import Secret
-from smarter.lib.reports.periods import UsageQueryError
 
 
 class TestVisibility(AccountReportsTestBase):

@@ -28,7 +28,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
-from smarter.apps.backoffice.mcpserver.services.status.cluster import (
+from smarter.apps.core.infrastructure.cluster_health import ClusterHealth
+from smarter.apps.core.infrastructure.services import infrastructure
+from smarter.common.conf import smarter_settings
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .cluster import (
     ClusterSnapshot,
     NodeStatus,
     PodStatus,
@@ -36,24 +42,19 @@ from smarter.apps.backoffice.mcpserver.services.status.cluster import (
     cluster_snapshot,
     percent,
 )
-from smarter.apps.backoffice.mcpserver.services.status.feeds import (
+from .feeds import (
     AwsEvent,
     ProviderStatus,
     aws_service_events,
     provider_statuses,
 )
-from smarter.apps.backoffice.mcpserver.services.status.platform import (
+from .platform import (
     DatabaseLoad,
     HealthCheckResult,
     database_load,
     health_checks,
     queue_depths,
 )
-from smarter.apps.core.infrastructure.cluster_health import ClusterHealth
-from smarter.apps.core.infrastructure.services import infrastructure
-from smarter.common.conf import smarter_settings
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPSERVER_LOGGING])
 

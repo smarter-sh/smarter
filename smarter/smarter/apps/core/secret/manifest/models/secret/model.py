@@ -4,10 +4,10 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.core.secret.manifest.models.secret.const import MANIFEST_KIND
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
+from .const import MANIFEST_KIND
 from .metadata import SAMSecretMetadata
 from .spec import SAMSecretSpec
 from .status import SAMSecretStatus

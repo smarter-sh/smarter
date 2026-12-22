@@ -3,9 +3,6 @@
 from functools import cached_property
 
 from smarter.apps.backoffice.provider.const import BUILTIN_PROVIDER_API_KEY_SECRET_NAMES
-from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.settings import (
-    ProviderSettings,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.mixins import (
     should_log,
 )
@@ -14,6 +11,10 @@ from smarter.common.conf.env import is_missing_value
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib import logging
+
+from .settings import (
+    ProviderSettings,
+)
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 

@@ -10,21 +10,6 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerServiceError
 from smarter.apps.backoffice.mcpserver.services.github import issues
-from smarter.apps.backoffice.mcpserver.services.github.issues import (
-    COMMENT_FOOTER,
-    ISSUE_FOOTER,
-    MAX_EXCERPT_LENGTH,
-    GitHubComment,
-    GitHubIssue,
-    GitHubIssueClosed,
-    GitHubIssueHit,
-    close_issue,
-    comment_on_issue,
-    create_issue,
-    read_issue,
-    search_issues,
-    search_query,
-)
 from smarter.apps.backoffice.mcpserver.services.repositories import ProjectRepository
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -58,10 +43,10 @@ class TestIssues(SmarterTestBase):
 
     def create(
         self, fake: mock.Mock, token: Optional[str] = TOKEN, body: str = "It fails.", labels: tuple[str, ...] = ()
-    ) -> GitHubIssue:
+    ) -> issues.GitHubIssue:
         with mock.patch(REQUEST, return_value=fake) as request:
             self.request = request
-            return create_issue(
+            return issues.create_issue(
                 self.repository,
                 "smarter apply fails",
                 body,
@@ -69,10 +54,10 @@ class TestIssues(SmarterTestBase):
                 labels=labels,
             )
 
-    def comment(self, fake: mock.Mock, body: str = "Me too.") -> GitHubComment:
+    def comment(self, fake: mock.Mock, body: str = "Me too.") -> issues.GitHubComment:
         with mock.patch(REQUEST, return_value=fake) as request:
             self.request = request
-            return comment_on_issue(self.repository, 42, body, SecretStr(TOKEN))
+            return issues.comment_on_issue(self.repository, 42, body, SecretStr(TOKEN))
 
     def assert_fails(self, call, expected: str) -> None:
         with self.assertRaises(SmarterMCPServerServiceError) as context:
@@ -87,12 +72,12 @@ class TestIssues(SmarterTestBase):
         """The issue is opened with the caller's token, with its footer."""
         issue = self.create(response(201, ISSUE))
         self.assertEqual(
-            issue, GitHubIssue(number=42, title=ISSUE["title"], html_url=ISSUE["html_url"], author="octocat")
+            issue, issues.GitHubIssue(number=42, title=ISSUE["title"], html_url=ISSUE["html_url"], author="octocat")
         )
         args, kwargs = self.request.call_args
         self.assertEqual(args, ("POST", "https://api.github.com/repos/smarter-sh/smarter-test/issues"))
         self.assertEqual(kwargs["headers"]["Authorization"], f"Bearer {TOKEN}")
-        self.assertEqual(kwargs["json"], {"title": "smarter apply fails", "body": "It fails." + ISSUE_FOOTER})
+        self.assertEqual(kwargs["json"], {"title": "smarter apply fails", "body": "It fails." + issues.ISSUE_FOOTER})
 
     def test_create_issue_with_labels(self):
         """Labels are sent only when there are some."""
@@ -141,10 +126,10 @@ class TestIssues(SmarterTestBase):
     def test_comment_on_issue(self):
         """The comment is added with the caller's token, with its footer."""
         comment = self.comment(response(201, COMMENT))
-        self.assertEqual(comment, GitHubComment(id=7, html_url=COMMENT["html_url"], author="octocat"))
+        self.assertEqual(comment, issues.GitHubComment(id=7, html_url=COMMENT["html_url"], author="octocat"))
         args, kwargs = self.request.call_args
         self.assertEqual(args, ("POST", "https://api.github.com/repos/smarter-sh/smarter-test/issues/42/comments"))
-        self.assertEqual(kwargs["json"], {"body": "Me too." + COMMENT_FOOTER})
+        self.assertEqual(kwargs["json"], {"body": "Me too." + issues.COMMENT_FOOTER})
 
     def test_comment_on_a_missing_issue(self):
         """A 404 means that the issue was not found."""
@@ -199,15 +184,17 @@ class TestIssueSearch(SmarterTestBase):
     def search(self, fake, repositories=None, one=False, state="all", limit=8, token=None):
         with mock.patch(REQUEST, return_value=fake) as request:
             self.request = request
-            return search_issues(repositories or (self.cli, self.docs), "apply fails", one, state, limit, token)
+            return issues.search_issues(repositories or (self.cli, self.docs), "apply fails", one, state, limit, token)
 
     def test_search_query(self):
         """One repository is searched with repo:, all of them with org:, and a state narrows the search."""
         self.assertEqual(
-            search_query("apply fails ", (self.cli,), True, "open"),
+            issues.search_query("apply fails ", (self.cli,), True, "open"),
             "apply fails is:issue repo:smarter-sh/smarter-cli state:open",
         )
-        self.assertEqual(search_query("apply", (self.cli, self.docs), False, "all"), "apply is:issue org:smarter-sh")
+        self.assertEqual(
+            issues.search_query("apply", (self.cli, self.docs), False, "all"), "apply is:issue org:smarter-sh"
+        )
 
     def test_search_all_repositories(self):
         """The organization's other repositories are dropped, and the limit is applied after."""
@@ -253,11 +240,11 @@ class TestIssueSearch(SmarterTestBase):
 
     def test_excerpt(self):
         """An issue's body is shown on one line, shortened."""
-        self.assertEqual(GitHubIssueHit.model_validate(hit("x", 1, "a\n\n b")).excerpt, "a b")
-        long = GitHubIssueHit.model_validate(hit("x", 1, "word " * 200)).excerpt
-        self.assertEqual(len(long), MAX_EXCERPT_LENGTH)
+        self.assertEqual(issues.GitHubIssueHit.model_validate(hit("x", 1, "a\n\n b")).excerpt, "a b")
+        long = issues.GitHubIssueHit.model_validate(hit("x", 1, "word " * 200)).excerpt
+        self.assertEqual(len(long), issues.MAX_EXCERPT_LENGTH)
         self.assertTrue(long.endswith("..."))
-        self.assertEqual(GitHubIssueHit.model_validate({**hit("x", 1), "body": None}).excerpt, "")
+        self.assertEqual(issues.GitHubIssueHit.model_validate({**hit("x", 1), "body": None}).excerpt, "")
 
 
 ISSUE_DETAIL: SmarterDictType = {
@@ -299,7 +286,7 @@ class TestReadIssue(SmarterTestBase):
     def read(self, *fakes: mock.Mock, token: Optional[SecretStr] = None):
         with mock.patch(REQUEST, side_effect=list(fakes)) as request:
             self.request = request
-            return read_issue(self.repository, 42, token)
+            return issues.read_issue(self.repository, 42, token)
 
     def test_issue_without_comments(self):
         """An issue without comments is read with one anonymous request."""
@@ -378,7 +365,7 @@ class TestCloseIssue(SmarterTestBase):
     def close(self, *fakes: mock.Mock, comment: str = "Fixed by #43.", pull_request_number: int = 43):
         with mock.patch(REQUEST, side_effect=list(fakes)) as request:
             self.request = request
-            return close_issue(self.repository, 42, pull_request_number, comment, SecretStr(TOKEN))
+            return issues.close_issue(self.repository, 42, pull_request_number, comment, SecretStr(TOKEN))
 
     def calls(self) -> list[tuple]:
         return [call.args for call in self.request.call_args_list]
@@ -395,7 +382,7 @@ class TestCloseIssue(SmarterTestBase):
         closed = self.close(response(200, MERGED_PULL), response(201, COMMENT), response(200, {"state": "closed"}))
         self.assertEqual(
             closed,
-            GitHubIssueClosed(
+            issues.GitHubIssueClosed(
                 number=42,
                 html_url="https://github.com/smarter-sh/smarter-test/issues/42",
                 comment_url=COMMENT["html_url"],
@@ -408,7 +395,9 @@ class TestCloseIssue(SmarterTestBase):
             self.calls(),
             [("GET", f"{api}/pulls/43"), ("POST", f"{api}/issues/42/comments"), ("PATCH", f"{api}/issues/42")],
         )
-        self.assertEqual(self.request.call_args_list[1].kwargs["json"], {"body": "Fixed by #43." + COMMENT_FOOTER})
+        self.assertEqual(
+            self.request.call_args_list[1].kwargs["json"], {"body": "Fixed by #43." + issues.COMMENT_FOOTER}
+        )
         self.assertEqual(self.request.call_args.kwargs["json"], {"state": "closed", "state_reason": "completed"})
         for call in self.request.call_args_list:
             self.assertEqual(call.kwargs["headers"]["Authorization"], f"Bearer {TOKEN}")
@@ -430,7 +419,7 @@ class TestCloseIssue(SmarterTestBase):
             mock.patch(REQUEST) as request,
             self.assertRaisesRegex(SmarterMCPServerServiceError, "personal access token"),
         ):
-            close_issue(self.repository, 42, 43, "c", None)
+            issues.close_issue(self.repository, 42, 43, "c", None)
         request.assert_not_called()
 
     def test_pull_request_not_found(self):

@@ -12,11 +12,6 @@ Admin configuration for the guardrail app.
 from django.contrib import admin
 from django.utils import timezone
 
-from smarter.apps.backoffice.guardrail.services.events import review_events
-from smarter.apps.backoffice.guardrail.services.visibility import (
-    reviewable_events,
-    visible_events,
-)
 from smarter.apps.core.account.admin_site import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
@@ -25,6 +20,11 @@ from smarter.apps.core.account.models import User, get_resolved_user
 from smarter.lib import logging
 
 from .models import Guardrail, GuardrailEvent
+from .services.events import review_events
+from .services.visibility import (
+    reviewable_events,
+    visible_events,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

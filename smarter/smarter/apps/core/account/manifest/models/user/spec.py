@@ -5,10 +5,11 @@ from typing import ClassVar, Optional
 
 from pydantic import Field, field_validator
 
-from smarter.apps.core.account.manifest.models.user.const import MANIFEST_KIND
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.models import AbstractSAMSpecBase
+
+from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

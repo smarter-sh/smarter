@@ -28,14 +28,15 @@ from typing import Optional
 
 import mcp_types
 
-from smarter.apps.backoffice.mcpserver.protocol.base import (
+from smarter.apps.core.account.models import User
+from smarter.common.conf import smarter_settings
+
+from .base import (
     SERVER_VERSION,
     MCPEndpointBase,
     MCPToolBase,
 )
-from smarter.apps.backoffice.mcpserver.protocol.toolsets import STAFF_TOOL_CLASSES
-from smarter.apps.core.account.models import User
-from smarter.common.conf import smarter_settings
+from .toolsets import STAFF_TOOL_CLASSES
 
 STAFF_ENDPOINT_NAME = "smarter-operations"
 """The endpoint's name, in its initialize result and in the logs."""

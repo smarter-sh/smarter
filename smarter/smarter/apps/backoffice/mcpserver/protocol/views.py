@@ -60,26 +60,6 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from pydantic import JsonValue
 
-from smarter.apps.backoffice.mcpserver.protocol.auth import (
-    api_key,
-    bearer_token,
-    operations_address_allowed,
-    staff_user,
-    verified_staff_user,
-)
-from smarter.apps.backoffice.mcpserver.protocol.base import MCPEndpointBase
-from smarter.apps.backoffice.mcpserver.protocol.public import PublicEndpoint
-from smarter.apps.backoffice.mcpserver.protocol.ratelimit import (
-    RATE_LIMITED,
-    Bucket,
-    RateLimitState,
-    acting_user_bucket,
-    address_bucket,
-    consume,
-    key_bucket,
-    tool_calls_in,
-)
-from smarter.apps.backoffice.mcpserver.protocol.staff import StaffEndpoint
 from smarter.apps.backoffice.mcpserver.services.acting_user import (
     ACTING_USER_HEADER,
     verify_acting_user,
@@ -91,6 +71,27 @@ from smarter.apps.backoffice.mcpserver.services.repositories import (
 from smarter.lib import json, logging
 from smarter.lib.django.views import SmarterView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .auth import (
+    api_key,
+    bearer_token,
+    operations_address_allowed,
+    staff_user,
+    verified_staff_user,
+)
+from .base import MCPEndpointBase
+from .public import PublicEndpoint
+from .ratelimit import (
+    RATE_LIMITED,
+    Bucket,
+    RateLimitState,
+    acting_user_bucket,
+    address_bucket,
+    consume,
+    key_bucket,
+    tool_calls_in,
+)
+from .staff import StaffEndpoint
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPSERVER_LOGGING])
 

@@ -3,11 +3,12 @@
 from smarter.apps.backoffice.api import tasks
 from smarter.apps.backoffice.api.const import TASK_NAME_PREFIX
 from smarter.apps.backoffice.api.tasks import queue
-from smarter.apps.backoffice.api.tests.base_classes import (
-    TestApiQueuedTasksMixin,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
+
+from .base_classes import (
+    TestApiQueuedTasksMixin,
+)
 
 PREFIX = f"{TASK_NAME_PREFIX}."
 

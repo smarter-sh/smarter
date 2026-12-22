@@ -12,13 +12,6 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginPrompt,
     PluginSelector,
 )
-from smarter.apps.backoffice.llmtool.plugin.base.caching import PluginCaching
-from smarter.apps.backoffice.llmtool.plugin.base.common import (
-    PLUGIN_KEY,
-    SmarterPluginError,
-    should_log,
-)
-from smarter.apps.backoffice.llmtool.plugin.base.readiness import PluginReadiness
 from smarter.apps.backoffice.llmtool.signals import (
     plugin_cloned,
     plugin_created,
@@ -30,6 +23,14 @@ from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.django.models.utils import assign_changed_fields, tags_changed
 from smarter.lib.typing import SmarterDictType
+
+from .caching import PluginCaching
+from .common import (
+    PLUGIN_KEY,
+    SmarterPluginError,
+    should_log,
+)
+from .readiness import PluginReadiness
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 

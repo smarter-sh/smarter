@@ -36,18 +36,6 @@ from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderUsageTotals,
 )
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.reports.usage import (
-    TOTALS_FIELDS,
-    costliest_rows,
-    periods_of_charges,
-    periods_of_days,
-    report_accounts,
-    report_sources,
-    report_users,
-    sum_periods,
-    unpriced_by_day,
-    with_siblings,
-)
 from smarter.apps.core.account.models import (
     AggregatedCharges,
     Charge,
@@ -69,6 +57,19 @@ from smarter.lib.reports.periods import range_bounds, report_range, today_utc
 from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
+
+from .usage import (
+    TOTALS_FIELDS,
+    costliest_rows,
+    periods_of_charges,
+    periods_of_days,
+    report_accounts,
+    report_sources,
+    report_users,
+    sum_periods,
+    unpriced_by_day,
+    with_siblings,
+)
 
 PROVIDER_PREFIX = "provider-"
 """How a Provider's record locator starts."""

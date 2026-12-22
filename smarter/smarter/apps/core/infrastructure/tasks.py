@@ -7,12 +7,12 @@ Celery tasks of the infrastructure app.
   :mod:`smarter.apps.core.infrastructure.services.inventory`.
 """
 
-from smarter.apps.core.infrastructure.const import TASK_NAME_PREFIX
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
+from .const import TASK_NAME_PREFIX
 from .services.inventory import sync_inventory
 
 logger = logging.getSmarterLogger(

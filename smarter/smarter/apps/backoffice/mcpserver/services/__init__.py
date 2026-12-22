@@ -44,7 +44,8 @@ from smarter.apps.backoffice.mcpserver.exceptions import (
     SmarterMCPServerNotFoundError,
     SmarterMCPServerServiceError,
 )
-from smarter.apps.backoffice.mcpserver.services.acting_user import (
+
+from .acting_user import (
     ACTING_USER_HEADER,
     acting_user,
     acting_user_headers,
@@ -54,34 +55,34 @@ from smarter.apps.backoffice.mcpserver.services.acting_user import (
     staff_endpoint_url,
     verify_acting_user,
 )
-from smarter.apps.backoffice.mcpserver.services.helpdesk.replies import check_reply
-from smarter.apps.backoffice.mcpserver.services.helpdesk.users import support_snapshot
-from smarter.apps.backoffice.mcpserver.services.indexing.blog import index_blog
-from smarter.apps.backoffice.mcpserver.services.indexing.github import index_repository
-from smarter.apps.backoffice.mcpserver.services.logs import (
+from .helpdesk.replies import check_reply
+from .helpdesk.users import support_snapshot
+from .indexing.blog import index_blog
+from .indexing.github import index_repository
+from .logs import (
     log_errors,
     log_sources,
     search_logs,
 )
-from smarter.apps.backoffice.mcpserver.services.manifests import validate_manifest_text
-from smarter.apps.backoffice.mcpserver.services.reading import (
+from .manifests import validate_manifest_text
+from .reading import (
     list_files,
     read_blog_post,
     read_file,
     repositories_state,
     repository_overview,
 )
-from smarter.apps.backoffice.mcpserver.services.repositories import (
+from .repositories import (
     get_repository,
     project_blog,
     project_repositories,
 )
-from smarter.apps.backoffice.mcpserver.services.search import (
+from .search import (
     search_blog,
     search_code,
     search_documentation,
 )
-from smarter.apps.backoffice.mcpserver.services.status.report import (
+from .status.report import (
     eks_status,
     platform_status,
 )

@@ -16,12 +16,13 @@ from fpdf.enums import XPos, YPos
 from smarter.apps.backoffice.proxy.api.web.reports.usage_contract import (
     ProxyUsageTotals,
 )
-from smarter.apps.backoffice.proxy.reports.month_end import (
+from smarter.common.conf import smarter_settings
+
+from .month_end import (
     MonthEndReport,
     format_cost,
     format_count,
 )
-from smarter.common.conf import smarter_settings
 
 MAX_ROWS = 100
 """The most rows of one table, the costliest first.

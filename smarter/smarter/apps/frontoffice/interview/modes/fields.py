@@ -23,7 +23,8 @@ from smarter.apps.frontoffice.interview.manifest.enum import (
 from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
-from smarter.apps.frontoffice.interview.modes.const import (
+
+from .const import (
     EMAIL_PATTERN,
     PHONE_PATTERN,
     SKIP_WORD,

@@ -9,9 +9,6 @@ both refuse a disabled Vectorsearch, both respect the same budgets, and both ret
 
 from typing import Optional
 
-from smarter.apps.backoffice.vectorsearch.contract.models import VectorsearchApiResults
-from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
-from smarter.apps.backoffice.vectorsearch.signals import vectorsearch_called
 from smarter.apps.backoffice.vectorstore.contract.models import (
     VectorstoreApiSearchResult,
 )
@@ -19,6 +16,10 @@ from smarter.apps.backoffice.vectorstore.service import VectorstoreService
 from smarter.apps.core.account.models.budget import charge_authorization
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.typing import SmarterDictType
+
+from .contract.models import VectorsearchApiResults
+from .models import Vectorsearch
+from .signals import vectorsearch_called
 
 
 def combined_metadata_filter(vectorsearch: Vectorsearch, run_filter: Optional[SmarterDictType]) -> SmarterDictType:

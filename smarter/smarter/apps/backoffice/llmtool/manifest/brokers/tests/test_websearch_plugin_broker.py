@@ -28,7 +28,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.websearch_plugin.spec impor
     SAMWebsearchPluginSpec,
 )
 from smarter.apps.backoffice.llmtool.models import PluginDataWebsearch, PluginMeta
-from smarter.apps.backoffice.llmtool.plugin.websearch import WebsearchPlugin
+from smarter.apps.backoffice.llmtool.plugin.web.websearch import WebsearchPlugin
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (

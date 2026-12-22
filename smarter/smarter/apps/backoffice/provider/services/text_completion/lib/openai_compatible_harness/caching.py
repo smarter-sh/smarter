@@ -8,12 +8,6 @@ from smarter.apps.backoffice.llmtool.end_user import current_end_user_key
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.prompt.content_choices import content_choices_shown
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.toolkits import (
-    ToolkitsMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache import (
     PromptCacheHit,
     PromptCacheKey,
@@ -27,14 +21,20 @@ from smarter.apps.backoffice.visitor.personalization import current_visitor_prof
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.cache.tool_results import is_error_result
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
+
+from .const import (
+    should_log,
+)
+from .toolkits import (
+    ToolkitsMixin,
+)
 
 if TYPE_CHECKING:
     from smarter.apps.frontoffice.llmclient.models import LLMClient
 
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class PromptCacheMixin(ToolkitsMixin):

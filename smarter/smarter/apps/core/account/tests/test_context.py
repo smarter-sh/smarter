@@ -7,7 +7,7 @@ from django.urls import get_urlconf, set_urlconf
 from smarter.apps.core.account.console.context_processors import base
 
 # our stuff
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from .mixins import TestAccountMixin
 
 
 class TestContext(TestAccountMixin):

@@ -7,8 +7,6 @@ from smarter.apps.backoffice.llmtool.manifest.enum import (
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
 )
 from smarter.apps.backoffice.llmtool.nlp import does_refer_to
-from smarter.apps.backoffice.llmtool.plugin.base.common import SmarterPluginError
-from smarter.apps.backoffice.llmtool.plugin.base.readiness import PluginReadiness
 from smarter.apps.backoffice.llmtool.signals import plugin_selected
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
@@ -19,9 +17,11 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.apps.core.account.models import User
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
+
+from .common import SmarterPluginError
+from .readiness import PluginReadiness
 
 
 class PluginSelection(PluginReadiness):
@@ -131,7 +131,7 @@ class PluginSelection(PluginReadiness):
         """
         if not input_text:
             return False
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_PLUGIN_THESAURUS_MATCHING):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_PLUGIN_THESAURUS_MATCHING):
             return False
         return self._selected_by_text(input_text, use_thesaurus=True)
 

@@ -4,13 +4,14 @@ from smarter.apps.backoffice.prompt.models.prompt import (
     get_cached_prompt_by_session_key,
 )
 from smarter.apps.backoffice.visitor.models import Visitor, VisitorPreference
-from smarter.apps.backoffice.visitor.tests.visitors.base import (
+from smarter.apps.backoffice.visitor.visitors.forgetting import forget_visitor
+from smarter.apps.backoffice.visitor.visitors.sessions import link_visitor
+
+from .base import (
     OTHER_VISITOR_ID,
     VisitorsTestBase,
     chat_request,
 )
-from smarter.apps.backoffice.visitor.visitors.forgetting import forget_visitor
-from smarter.apps.backoffice.visitor.visitors.sessions import link_visitor
 
 
 class TestForgetting(VisitorsTestBase):

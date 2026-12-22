@@ -22,18 +22,18 @@ from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
-from smarter.apps.core.platform.api.signals import (
-    smarter_token_authentication_failure,
-    smarter_token_authentication_request,
-    smarter_token_authentication_success,
-)
 from smarter.common.exceptions import SmarterException
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.common.mixins.middleware_mixin import trusted_client_ip
 from smarter.common.utils import mask_string
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .signals import (
+    smarter_token_authentication_failure,
+    smarter_token_authentication_request,
+    smarter_token_authentication_success,
+)
 
 if TYPE_CHECKING:
     from smarter.apps.core.drf.models import SmarterAuthToken
@@ -57,7 +57,7 @@ def should_log(level: int) -> bool:
     :param level: The log level, which is ignored.
     :returns: True if the switch is active.
     """
-    return waffle.switch_is_active(SmarterWaffleSwitches.API_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.API_LOGGING)
 
 
 RequestType = Union[HttpRequest, Request]

@@ -11,11 +11,12 @@ from smarter.apps.frontoffice.interview.steps import (
     step_as_shown,
     step_text,
 )
-from smarter.apps.frontoffice.interview.steps.tests.helpers import (
+from smarter.apps.frontoffice.interview.tests.helpers import interview_of
+
+from .helpers import (
     MESSAGE_ID,
     StepsTestBase,
 )
-from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 
 
 class TestQuestions(StepsTestBase):

@@ -13,10 +13,10 @@ The broker of Account manifests.
 Each class extends the one before it, in this order.
 """
 
-from smarter.apps.core.account.manifest.brokers.account.commands import (
+from .commands import (
     AccountBrokerCommands,
 )
-from smarter.apps.core.account.manifest.brokers.account.common import (
+from .common import (
     SAMAccountBrokerError,
 )
 

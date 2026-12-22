@@ -29,7 +29,7 @@ from openai.types.chat.chat_completion_assistant_message_param import (
 )
 from pydantic import JsonValue, TypeAdapter
 
-from smarter.lib.openai.enum import OpenAIMessageKeys
+from .enum import OpenAIMessageKeys
 
 MessageContent = Union[
     str,

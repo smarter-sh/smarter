@@ -2,14 +2,14 @@
 
 from django.urls import path
 
-from smarter.apps.backoffice.connection.views.detailview import (
-    ApiConnectionDetailView,
-    SqlConnectionDetailView,
-)
-from smarter.apps.backoffice.connection.views.listview.view import ConnectionListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import (
+    ApiConnectionDetailView,
+    SqlConnectionDetailView,
+)
+from .views.listview.view import ConnectionListView
 
 app_name = namespace
 

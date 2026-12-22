@@ -61,7 +61,6 @@ from smarter.apps.frontoffice.llmclient.tests.base_classes import (
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
@@ -630,7 +629,7 @@ class TestLLMClientApiForDeployedHosts(
         switch_is_active = waffle.switch_is_active
 
         def journal_switch(switch_name: str) -> bool:
-            if switch_name == SmarterWaffleSwitches.ENABLE_JOURNAL:
+            if switch_name == waffle.SmarterWaffleSwitches.ENABLE_JOURNAL:
                 return journal_on
             return switch_is_active(switch_name)
 

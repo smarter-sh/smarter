@@ -7,18 +7,6 @@ from django.db.models import QuerySet
 from rest_framework import serializers
 
 from smarter.apps.backoffice.connection.models import ApiConnection, SqlConnection
-from smarter.apps.backoffice.llmtool.models import (
-    PluginDataApi,
-    PluginDataFileLibrary,
-    PluginDataImageSearch,
-    PluginDataSkill,
-    PluginDataSql,
-    PluginDataStatic,
-    PluginDataWebsearch,
-    PluginMeta,
-    PluginPrompt,
-    PluginSelector,
-)
 from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
     UserProfileSerializer,
@@ -29,6 +17,18 @@ from smarter.apps.core.platform.api.camel_case_serializer import (
 
 from .manifest.enum import (
     SAMPluginCommonSpecSelectorKeyDirectiveValues,
+)
+from .models import (
+    PluginDataApi,
+    PluginDataFileLibrary,
+    PluginDataImageSearch,
+    PluginDataSkill,
+    PluginDataSql,
+    PluginDataStatic,
+    PluginDataWebsearch,
+    PluginMeta,
+    PluginPrompt,
+    PluginSelector,
 )
 
 if TYPE_CHECKING:
@@ -405,8 +405,10 @@ class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
     Serializer for the PluginDataFileLibrary model.
 
     This serializer exposes the configuration of a FileLibraryPlugin: its bucket, region, folder prefix and IAM role,
-    the external id that the role requires, its CloudFront distribution, if any, and how it chooses files. The
-    CloudFront private key is never serialized, only the name of its Secret.
+    the external id that the role requires, its CloudFront distribution, if any, or its cloud drive's folder and the
+    OAuth app or service account it reads the drive with, and how it chooses files. No credential is ever serialized:
+    not the CloudFront private key, an OAuth app's client secret, a service account's key, nor the plugin's OAuth
+    tokens, only the names of the Secrets that hold the first three.
 
     **Example usage**:
 
@@ -436,6 +438,13 @@ class PluginFileLibrarySerializer(SmarterCamelCaseSerializer):
             "cloudfront_domain",
             "cloudfront_key_pair_id",
             "cloudfront_private_key_secret_name",
+            "folder",
+            "drive_id",
+            "item_id",
+            "tenant",
+            "oauth_client_id",
+            "oauth_client_secret_secret_name",
+            "service_account_key_secret_name",
             "selection",
             "extensions",
             "content_types",

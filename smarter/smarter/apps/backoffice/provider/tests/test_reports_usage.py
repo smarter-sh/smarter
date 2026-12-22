@@ -23,17 +23,18 @@ from smarter.apps.backoffice.provider.reports.usage import (
     source_names,
     source_of,
 )
-from smarter.apps.backoffice.provider.tests.usage_fixtures import (
-    LUNA,
-    LUNA_MINI,
-    UNPRICED,
-    ProviderUsageTestBase,
-)
 from smarter.apps.core.account.models import Charge, ChargeTypes, UserProfile
 from smarter.apps.core.account.reports.charges import DayTotals
 from smarter.lib.reports.periods import UsageQueryError
 from smarter.lib.reports.remainder import UNATTRIBUTED
 from smarter.lib.reports.tests.footing import assert_foots
+
+from .usage_fixtures import (
+    LUNA,
+    LUNA_MINI,
+    UNPRICED,
+    ProviderUsageTestBase,
+)
 
 NOVEMBER_START = date(2026, 11, 1)
 NOVEMBER_END = date(2026, 11, 30)

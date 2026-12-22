@@ -28,12 +28,13 @@ from django.db import models
 from pydantic import ConfigDict, Field
 
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
-from smarter.apps.backoffice.dashboard.console_pages import (
+from smarter.apps.core.platform.sam.kinds import sam_kind_icon
+from smarter.lib.manifest.models import SmarterBasePydanticModel
+
+from .console_pages import (
     console_url,
     resource_detail_url,
 )
-from smarter.apps.core.platform.sam.kinds import sam_kind_icon
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 
 if TYPE_CHECKING:
     from smarter.lib.manifest.broker import AbstractBroker

@@ -34,7 +34,6 @@ from smarter.common.exceptions import SmarterException
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.typing import SmarterDictType
@@ -43,7 +42,7 @@ from smarter.lib.typing import SmarterDictType
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.ACCOUNT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

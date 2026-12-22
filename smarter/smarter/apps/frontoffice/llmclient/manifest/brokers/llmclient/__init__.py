@@ -13,10 +13,10 @@ The broker of LLMClient manifests.
 Each class extends the one before it, in this order.
 """
 
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.commands import (
+from .commands import (
     LLMClientBrokerCommands,
 )
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common import (
+from .common import (
     MAX_RESULTS,
     LLMClientSerializer,
     SAMLLMClientBrokerError,

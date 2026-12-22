@@ -20,9 +20,10 @@ from smarter.apps.core.account.models import (
     LLMPriceSource,
     UserProfile,
 )
-from smarter.apps.core.account.tests.factories import mortal_user_factory
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
+
+from .factories import mortal_user_factory
+from .mixins import TestAccountMixin
 
 
 class TestAccountAdmin(TestAccountMixin):

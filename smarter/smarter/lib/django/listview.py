@@ -68,7 +68,9 @@ from rest_framework import serializers
 from smarter.common.conf import smarter_settings
 from smarter.common.enum import SmarterResourceOwnershipFilterEnum
 from smarter.lib import json, logging
-from smarter.lib.django.pagination import (
+from smarter.lib.typing import SmarterDictType
+
+from .pagination import (
     DEFAULT_SEARCH_FIELDS,
     DEFAULT_SORT_FIELDS,
     MAX_LIST_ANNOTATIONS,
@@ -77,9 +79,8 @@ from smarter.lib.django.pagination import (
     has_field,
     paginate_queryset,
 )
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.typing import SmarterDictType
+from .views import SmarterAuthenticatedNeverCachedWebView
+from .waffle import SmarterWaffleSwitches
 
 if TYPE_CHECKING:
     from smarter.apps.core.account.models import UserProfile

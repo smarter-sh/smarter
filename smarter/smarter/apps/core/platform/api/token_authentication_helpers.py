@@ -11,10 +11,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from smarter.apps.core.platform.api.helpers import SmarterAuthenticatedPermissionClass
-from smarter.apps.core.platform.api.token_authentication import (
-    SmarterTokenAuthentication,
-)
 from smarter.apps.core.platform.signals import (
     api_request_completed,
     api_request_initiated,
@@ -23,6 +19,11 @@ from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
 from smarter.lib.django.request import SmarterRequestMixin
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .helpers import SmarterAuthenticatedPermissionClass
+from .token_authentication import (
+    SmarterTokenAuthentication,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])
 

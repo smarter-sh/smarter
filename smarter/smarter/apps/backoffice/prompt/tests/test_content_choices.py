@@ -36,7 +36,6 @@ from smarter.apps.backoffice.prompt.models import (
     ContentChoiceAnswer,
     Prompt,
 )
-from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.prompt.views.detailviews import PromptConfigView
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
@@ -56,6 +55,8 @@ from smarter.lib.openai.messages import (
 )
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .thread_rows import store_thread
 
 CONFIG_VIEW = "smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view"
 

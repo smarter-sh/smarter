@@ -73,9 +73,7 @@ def launch_llmhost(llmhost_id: int) -> Optional[str]:
         return llmhost.status
     create_dns_record(llmhost)
     if llmhost.compute_id:  # type: ignore[attr-defined]
-        from smarter.apps.backoffice.llmhost.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from . import queue  # pylint: disable=import-outside-toplevel
 
         queue.queue_reconcile_compute_later(llmhost.compute_id)  # type: ignore[attr-defined]
     return observation.status
@@ -102,9 +100,7 @@ def destroy_llmhost(llmhost_id: int, purge: bool = False) -> Optional[str]:
     destroy_dns_record(llmhost)
     if llmhost.compute_id:  # type: ignore[attr-defined]
         # a node that was still starting when the LLMHost was destroyed is removed once it joins.
-        from smarter.apps.backoffice.llmhost.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from . import queue  # pylint: disable=import-outside-toplevel
 
         queue.queue_reconcile_compute_later(llmhost.compute_id)  # type: ignore[attr-defined]
     return llmhost.status
@@ -135,9 +131,7 @@ def delete_llmhost(llmhost_id: int) -> bool:
         return False
     logger.info("deleted LLMHost %s", llmhost_id)
     if compute_id:
-        from smarter.apps.backoffice.llmhost.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from . import queue  # pylint: disable=import-outside-toplevel
 
         queue.queue_reconcile_compute_later(compute_id)
     return True

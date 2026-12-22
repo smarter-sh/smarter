@@ -12,7 +12,7 @@ from typing import Optional
 from django.db.models.functions import TruncDay, TruncMonth, TruncWeek, TruncYear
 from django.utils import timezone
 
-from smarter.lib.reports.contract import Granularity
+from .contract import Granularity
 
 DEFAULT_PERIODS: dict[str, int] = {"day": 30, "week": 12, "month": 12, "year": 5}
 """How many periods a report covers when it names no start."""

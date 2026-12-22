@@ -2,14 +2,15 @@
 
 from typing import List
 
-from smarter.apps.core.account.manifest.brokers.account.authority import (
-    AccountBrokerAuthority,
-)
 from smarter.apps.core.account.models import Account, UserProfile
 from smarter.lib.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+)
+
+from .authority import (
+    AccountBrokerAuthority,
 )
 
 

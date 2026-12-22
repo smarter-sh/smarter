@@ -53,23 +53,23 @@ from smarter.apps.frontoffice.llmclient.templatetags.react_llmclient_deployment 
     DEPLOYMENT_DATA_ID,
     DEPLOYMENT_ROOT_ID,
 )
-from smarter.apps.frontoffice.llmclient.views.deployment_contract import (
-    DeploymentLinks,
-    DeploymentLLMClient,
-    DeploymentSnippets,
-    LLMClientDeploymentPage,
-)
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.shortcuts import SmarterHttpResponseNotFound
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import SmarterWebHtmlView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import required
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
+from .deployment_contract import (
+    DeploymentLinks,
+    DeploymentLLMClient,
+    DeploymentSnippets,
+    LLMClientDeploymentPage,
+)
+
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 EXAMPLE_PROMPT = "hello world"
 """The prompt that the page's example ``/prompt/`` command sends, for an LLMClient without example prompts."""
@@ -462,7 +462,7 @@ class LLMClientEndpointsView(SmarterWebHtmlView):
             "deployment": page.to_json(),
             "deployment_root_id": DEPLOYMENT_ROOT_ID,
             "deployment_data_id": DEPLOYMENT_DATA_ID,
-            "react_debug_mode": waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
+            "react_debug_mode": waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
         }
         return render(request=request, template_name=self.template_path, context=context)
 
@@ -488,7 +488,7 @@ def browser_friendly(api_view: Callable[..., HttpResponseBase]) -> Callable[...,
     @wraps(api_view)
     def view(request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
         if request.method in BROWSER_METHODS and waffle.switch_is_active(
-            SmarterWaffleSwitches.ENABLE_LLMCLIENT_ENDPOINTS_PAGE
+            waffle.SmarterWaffleSwitches.ENABLE_LLMCLIENT_ENDPOINTS_PAGE
         ):
             return endpoints_view(request, *args, **kwargs)
         return api_view(request, *args, **kwargs)

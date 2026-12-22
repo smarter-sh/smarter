@@ -25,10 +25,11 @@ from smarter.apps.backoffice.api.v1.contract.sam import (
     sam_schema_path,
     write_sam_schemas,
 )
-from smarter.apps.backoffice.api.v1.contract.tests.mixins import REGENERATE, SKILL
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import json
+
+from .mixins import REGENERATE, SKILL
 
 FIX_EXAMPLE = (
     "The example manifest is not valid under its kind's schema. To fix it, change the broker's "

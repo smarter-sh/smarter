@@ -170,10 +170,9 @@ from django.http import FileResponse, HttpRequest, HttpResponseBase
 from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -239,7 +238,7 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return self.get_response(request)
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
             return self.get_response(request)
 
         response = super().__call__(request)
@@ -253,7 +252,7 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
         :param request: The incoming request.
         :returns: The response, minified or unchanged.
         """
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
             return await super().__acall__(request)
 
         response = await super().__acall__(request)

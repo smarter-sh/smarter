@@ -6,17 +6,15 @@ from typing import Optional
 from django.urls import reverse
 from rest_framework import serializers
 
-from smarter.apps.backoffice.mcpclient.contract.models import (
-    MCPClientApiMCPClient,
-    MCPClientApiOAuth,
-)
-from smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.const import (
-    MANIFEST_KIND as MCPCLIENT_KIND,
-)
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
 from smarter.apps.core.secret.models import Secret
 from smarter.lib.typing import SmarterDictType
 
+from .contract.models import (
+    MCPClientApiMCPClient,
+    MCPClientApiOAuth,
+)
+from .manifest.models.mcpclient.const import MANIFEST_KIND as MCPCLIENT_KIND
 from .models import MCPClient
 
 

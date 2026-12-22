@@ -49,15 +49,6 @@ from smarter.apps.backoffice.mcpserver.models import (
     RepositoryIndex,
     RepositoryIndexStatus,
 )
-from smarter.apps.backoffice.mcpserver.services.indexing.github import (
-    MAX_FILE_BYTES,
-    MAX_TITLE_LENGTH,
-    REQUEST_TIMEOUT,
-    ArchiveFile,
-    count_lines,
-    markdown_image,
-    store_files,
-)
 from smarter.apps.backoffice.mcpserver.services.repositories import (
     ProjectBlog,
     project_blog,
@@ -68,6 +59,16 @@ from smarter.apps.backoffice.mcpserver.signals import (
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .github import (
+    MAX_FILE_BYTES,
+    MAX_TITLE_LENGTH,
+    REQUEST_TIMEOUT,
+    ArchiveFile,
+    count_lines,
+    markdown_image,
+    store_files,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPSERVER_LOGGING])
 

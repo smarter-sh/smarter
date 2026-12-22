@@ -19,7 +19,6 @@ from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.models.metadata_with_ownership import (
     SmarterQuerySetWithPermissions,
 )
-from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.utils.hierarchy import (
     ancestor_ids,
     descendant_ids,
@@ -33,6 +32,8 @@ from smarter.apps.core.secret.models import Secret
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .factories import mortal_user_factory
 
 
 class TestAccountHierarchy(SmarterTestBase):

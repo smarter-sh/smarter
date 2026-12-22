@@ -7,11 +7,11 @@ The endpoints that the list page's React app calls are in the web console's api:
 
 from django.urls import path
 
-from smarter.apps.core.drf.views.detailview import AuthTokenDetailView
-from smarter.apps.core.drf.views.listview.view import AuthTokenListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import AuthTokenDetailView
+from .views.listview.view import AuthTokenListView
 
 
 class AuthTokenReverseNames:

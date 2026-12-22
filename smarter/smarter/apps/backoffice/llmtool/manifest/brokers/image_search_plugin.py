@@ -27,7 +27,7 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginDataImageSearch,
     PluginMeta,
 )
-from smarter.apps.backoffice.llmtool.plugin.image_search import ImageSearchPlugin
+from smarter.apps.backoffice.llmtool.plugin.image import ImageSearchPlugin
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse

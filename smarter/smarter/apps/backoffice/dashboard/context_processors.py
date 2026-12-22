@@ -76,11 +76,6 @@ from django.templatetags.static import static
 from pydantic import HttpUrl
 
 from smarter.apps.backoffice.connection.urls import ConnectionReverseNames
-from smarter.apps.backoffice.dashboard.views.dropzone.urls import DropzoneReverseNames
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.names import (
-    DashboardTerminalReverseNames,
-)
-from smarter.apps.backoffice.dashboard.views.views.urls import DashboardReverseNames
 from smarter.apps.backoffice.guardrail.urls import GuardrailReverseNames
 from smarter.apps.backoffice.llmhost.urls import LLMHostReverseNames
 from smarter.apps.backoffice.llmtool.extension.urls import ExtensionReverseNames
@@ -118,6 +113,12 @@ from smarter.common.utils import snake_case
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.typing import SmarterDictType
+
+from .views.dropzone.urls import DropzoneReverseNames
+from .views.terminal_emulator.names import (
+    DashboardTerminalReverseNames,
+)
+from .views.views.urls import DashboardReverseNames
 
 if TYPE_CHECKING:
     from django.http import HttpRequest

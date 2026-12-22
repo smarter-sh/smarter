@@ -30,7 +30,7 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginPrompt,
     PluginSelector,
 )
-from smarter.apps.backoffice.llmtool.plugin.sql import SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
 from smarter.apps.backoffice.llmtool.signals import plugin_updated
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (

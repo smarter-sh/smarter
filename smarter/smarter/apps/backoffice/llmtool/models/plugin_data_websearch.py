@@ -69,7 +69,7 @@ class PluginDataWebsearch(PluginDataBase):
     .. seealso::
 
         - :class:`PluginDataBase`
-        - :py:class:`smarter.apps.backoffice.llmtool.plugin.websearch.WebsearchPlugin`
+        - :py:class:`smarter.apps.backoffice.llmtool.plugin.web.websearch.WebsearchPlugin`
     """
 
     # pylint: disable=C0115
@@ -258,7 +258,7 @@ class PluginDataWebsearch(PluginDataBase):
         Return the configuration of the plugin, without the api key.
 
         The results of web searches and web page fetches are returned by
-        :py:meth:`smarter.apps.backoffice.llmtool.plugin.websearch.WebsearchPlugin.tool_call_fetch_plugin_response`.
+        :py:meth:`smarter.apps.backoffice.llmtool.plugin.web.websearch.WebsearchPlugin.tool_call_fetch_plugin_response`.
         """
         return self.data(params)
 

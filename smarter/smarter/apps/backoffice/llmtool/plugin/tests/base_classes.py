@@ -2,7 +2,7 @@
 Shared fixtures and helpers for the unit tests of.
 
 :py:class:`smarter.apps.backoffice.llmtool.plugin.base.PluginBase`,
-:py:class:`smarter.apps.backoffice.llmtool.plugin.sql.SqlPlugin` and
+:py:class:`smarter.apps.backoffice.llmtool.plugin.database.SqlPlugin` and
 :py:class:`smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin`.
 
 Test data lives in ``./data``:
@@ -73,12 +73,14 @@ from smarter.apps.backoffice.llmtool.manifest.models.websearch_plugin.model impo
 )
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.plugin.api import ApiPlugin
+from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
 from smarter.apps.backoffice.llmtool.plugin.request import PluginRequestSignals
 from smarter.apps.backoffice.llmtool.plugin.skill import SkillPlugin
-from smarter.apps.backoffice.llmtool.plugin.skill_sources import retrieve_skill
-from smarter.apps.backoffice.llmtool.plugin.sql import SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.skill.sources.retrieval import (
+    retrieve_skill,
+)
 from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
-from smarter.apps.backoffice.llmtool.plugin.websearch import WebsearchPlugin
+from smarter.apps.backoffice.llmtool.plugin.web.websearch import WebsearchPlugin
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
 from smarter.common.utils import get_readonly_yaml_file, to_snake_case
@@ -356,7 +358,7 @@ def mock_remote_skills():
     """
     with mock_skill_host():
         test_skill = retrieve_skill(SKILL_REMOTE_URL)
-    with mock.patch("smarter.apps.backoffice.llmtool.plugin.skill.retrieve_skill", return_value=test_skill):
+    with mock.patch("smarter.apps.backoffice.llmtool.plugin.skill.records.retrieve_skill", return_value=test_skill):
         yield test_skill
 
 

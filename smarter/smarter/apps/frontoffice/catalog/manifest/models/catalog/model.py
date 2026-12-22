@@ -4,10 +4,10 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.frontoffice.catalog.manifest.models.catalog.const import MANIFEST_KIND
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
+from .const import MANIFEST_KIND
 from .metadata import SAMCatalogMetadata
 from .spec import SAMCatalogSpec
 from .status import SAMCatalogStatus

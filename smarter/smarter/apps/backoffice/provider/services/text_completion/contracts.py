@@ -15,10 +15,11 @@ from typing import Union, cast
 from openai.types.chat import ChatCompletion, ChatCompletionToolMessageParam
 from pydantic import BaseModel, ConfigDict, Field
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+from smarter.lib.typing import SmarterDictType
+
+from .lib.thread import (
     SmarterThreadMessage,
 )
-from smarter.lib.typing import SmarterDictType
 
 GuardrailPayload = Union[SmarterDictType, list[SmarterDictType]]
 """

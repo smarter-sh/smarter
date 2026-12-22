@@ -25,7 +25,10 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.dashboard.api.web.reports.views import (
+from smarter.apps.core.platform.api.namespaces import path_namespace
+from smarter.common.utils import to_snake_case
+
+from .views import (
     AccountChoicesView,
     AccountDetailView,
     AccountSummaryView,
@@ -39,8 +42,6 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     StudentProgressView,
     UserDetailView,
 )
-from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.common.utils import to_snake_case
 
 namespace = "account_reports"
 """The url namespace of the account reports, from the web console's api: ``api:web:account_reports``."""

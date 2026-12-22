@@ -13,11 +13,12 @@ from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ModelCostDetailReport,
     ModelCostsReport,
 )
-from smarter.apps.backoffice.provider.tests.usage_fixtures import (
+from smarter.apps.core.account.models import User
+
+from .usage_fixtures import (
     LUNA,
     ProviderUsageTestBase,
 )
-from smarter.apps.core.account.models import User
 
 NOVEMBER = {"start": "2026-11-01", "end": "2026-11-30"}
 REVERSED = {"start": "2026-11-30", "end": "2026-11-01"}

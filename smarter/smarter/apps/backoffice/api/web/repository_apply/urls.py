@@ -14,12 +14,13 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.api.web.repository_apply.views import (
+from smarter.apps.core.platform.api.namespaces import path_namespace
+from smarter.common.utils import to_snake_case
+
+from .views import (
     RepositoryApplyDetailView,
     RepositoryApplyView,
 )
-from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.common.utils import to_snake_case
 
 app_name = "repository_apply"
 

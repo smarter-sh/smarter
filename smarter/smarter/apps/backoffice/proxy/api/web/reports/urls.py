@@ -15,12 +15,13 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.proxy.api.web.reports.history import ProxyHistoryView
-from smarter.apps.backoffice.proxy.api.web.reports.usage import ProxyUsageView
 from smarter.apps.backoffice.proxy.const import namespace as proxy_namespace
 from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.common.utils import to_snake_case
 from smarter.lib.reports.const import namespace
+
+from .history import ProxyHistoryView
+from .usage import ProxyUsageView
 
 app_name = namespace
 

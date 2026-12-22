@@ -26,11 +26,10 @@ from smarter.lib.django.middleware.sensitive_files import (
     SmarterBlockSensitiveFilesMiddleware,
 )
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from ..models import LLMClient, get_cached_llmclient_by_request
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 logger.debug(
     "is %s",
     SmarterHelperMixin().formatted_state_ready,
@@ -169,7 +168,7 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
         :returns: None to let the request continue, a 400 response for a rejected host, or a 500 response
             if the request has no host.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SECURITY):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SECURITY):
             return None
 
         logger.debug(

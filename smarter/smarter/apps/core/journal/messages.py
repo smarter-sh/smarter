@@ -14,7 +14,7 @@ from typing import Optional
 
 from pydantic import JsonValue
 
-from smarter.apps.core.journal.enum import (
+from .enum import (
     SmarterJournalApiResponseErrorKeys,
     SmarterJournalApiResponseKeys,
 )

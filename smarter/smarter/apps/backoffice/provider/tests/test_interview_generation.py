@@ -45,12 +45,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
     role_of,
     tool_result_message,
 )
-from smarter.apps.backoffice.provider.tests.test_extension_prompt_integration import (
-    SettingsWithMaxToolRounds,
-)
-from smarter.apps.backoffice.provider.tests.test_interviews_prompt import (
-    InterviewPromptTestBase,
-)
 from smarter.apps.frontoffice.interview.llm.generation import FILL_STEP, FilledOptions
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import json
@@ -58,6 +52,13 @@ from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, reply, reply_message
 from smarter.lib.typing import SmarterDictType, required
+
+from .test_extension_prompt_integration import (
+    SettingsWithMaxToolRounds,
+)
+from .test_interviews_prompt import (
+    InterviewPromptTestBase,
+)
 
 LOOKUP = "lookup_courses"
 """The fake tool of the LLMClient, which the LLM calls to look the courses up."""

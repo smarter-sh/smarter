@@ -11,11 +11,11 @@ endpoints that the console's React apps call are at ``/api/web/guardrail/``
 
 from django.urls import path
 
-from smarter.apps.backoffice.guardrail.views.detailview import GuardrailDetailView
-from smarter.apps.backoffice.guardrail.views.listview.view import GuardrailListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import GuardrailDetailView
+from .views.listview.view import GuardrailListView
 
 app_name = namespace
 

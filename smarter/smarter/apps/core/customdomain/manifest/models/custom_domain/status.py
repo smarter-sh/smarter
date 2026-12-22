@@ -6,10 +6,11 @@ from typing import ClassVar, List, Optional
 
 from pydantic import Field
 
-from smarter.apps.core.customdomain.manifest.models.custom_domain.const import (
+from smarter.lib.manifest.models import AbstractSAMStatusBase
+
+from .const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import AbstractSAMStatusBase
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

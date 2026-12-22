@@ -273,9 +273,7 @@ def _apply_ingress_and_continue(
     :param task_id: The id of the deploy_default_api task, for logging and signals.
     :param domain_name: The llmclient's default domain.
     """
-    from smarter.apps.frontoffice.llmclient.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     logger.info("verifying/creating ingress manifest for %s task_id: %s", domain_name, task_id)
     try:
@@ -408,9 +406,7 @@ def continue_default_api_deployment(
         return
 
     def check_again(next_stage: str, next_attempt: int, countdown: int) -> None:
-        from smarter.apps.frontoffice.llmclient.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from . import queue  # pylint: disable=import-outside-toplevel
 
         queue.queue_continue_default_api_deployment(
             llmclient_id,

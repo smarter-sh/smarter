@@ -7,8 +7,9 @@ from smarter.apps.frontoffice.interview.models import InterviewSession
 from smarter.apps.frontoffice.interview.steps import (
     cart_progress,
 )
-from smarter.apps.frontoffice.interview.steps.tests.helpers import StepsTestBase
 from smarter.lib.typing import required
+
+from .helpers import StepsTestBase
 
 
 class TestProgress(StepsTestBase):

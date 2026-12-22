@@ -26,8 +26,6 @@ finding is refused, with the findings, so that the agent can remove them and try
 """
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerServiceError
-from smarter.apps.backoffice.mcpserver.services.github import issues
-from smarter.apps.backoffice.mcpserver.services.github.issues import GitHubIssue
 from smarter.apps.backoffice.mcpserver.services.helpdesk.replies import (
     REPLY_RULES,
     ReplyFinding,
@@ -37,6 +35,8 @@ from smarter.apps.backoffice.mcpserver.services.repositories import ProjectRepos
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from . import issues
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPSERVER_LOGGING])
 
@@ -122,7 +122,7 @@ def create_bug_report(
     title: str,
     body: str,
     labels: tuple[str, ...] = DEFAULT_LABELS,
-) -> GitHubIssue:
+) -> issues.GitHubIssue:
     """
     Open a bug report in a repository of The Smarter Project, with the platform's GitHub token.
 

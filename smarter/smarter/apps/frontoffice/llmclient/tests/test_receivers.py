@@ -12,12 +12,13 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.frontoffice.llmclient import receivers
 from smarter.apps.frontoffice.llmclient.tasks import queue
-from smarter.apps.frontoffice.llmclient.tests.base_classes import (
-    TestLLMClientQueuedTasksMixin,
-)
 from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
+
+from .base_classes import (
+    TestLLMClientQueuedTasksMixin,
+)
 
 
 def signal_kwargs() -> SmarterDictType:

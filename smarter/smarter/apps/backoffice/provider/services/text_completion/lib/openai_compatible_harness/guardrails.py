@@ -20,11 +20,6 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base import (
     SmarterChatProviderBase,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    BLOCKED_MESSAGE_PLACEHOLDER,
-    BLOCKED_TOOL_RESULT_PLACEHOLDER,
-    should_log,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -33,13 +28,18 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 )
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
+from .const import (
+    BLOCKED_MESSAGE_PLACEHOLDER,
+    BLOCKED_TOOL_RESULT_PLACEHOLDER,
+    should_log,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class GuardrailsMixin(SmarterChatProviderBase):

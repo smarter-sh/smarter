@@ -143,8 +143,8 @@ Making the LLM Do Things
        (``process_tool_call()``, ``handle_extensions()``),
        `apps/backoffice/provider/services/text_completion/utils.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/provider/services/text_completion/utils.py>`__
        (``pair_tool_messages()``),
-       `apps/backoffice/llmtool/plugin/sql.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/sql.py>`__,
-       `apps/backoffice/llmtool/plugin/api.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/api.py>`__
+       `apps/backoffice/llmtool/plugin/database/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/database/>`__,
+       `apps/backoffice/llmtool/plugin/api/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/api/>`__
    * - 11. Mutating the system prompt
      - A plugin that adds its own system prompt when it is selected; a Markdown note added to the
        copy of the messages that is sent, never to the saved history; and MCP servers'
@@ -153,7 +153,7 @@ Making the LLM Do Things
        explains why the note goes into the copy.
        `Commit 86c0ecdc9 <https://github.com/smarter-sh/smarter/commit/86c0ecdc9c88d3490f1d1e3a88df584a8f9ee77a>`__
        added MCP servers.
-     - `apps/backoffice/llmtool/plugin/base.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base.py>`__
+     - `apps/backoffice/llmtool/plugin/base/ <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
        (``customize_prompt()``),
        `openai_compatible_harness/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/provider/services/text_completion/lib/openai_compatible_harness>`__
        (``openai_messages``, ``add_markdown_system_prompt()``, ``handle_plugin_selected()``,

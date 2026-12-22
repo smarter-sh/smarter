@@ -10,19 +10,20 @@ from typing import Optional
 from django.contrib.auth import authenticate, login
 from django.http import HttpRequest
 
-from smarter.apps.core.account.auth.activation import (
+from smarter.apps.core.account.models import User
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .activation import (
     can_activate_by_email,
     send_activation_email,
 )
-from smarter.apps.core.account.auth.login_audit import (
+from .login_audit import (
     LoginFailure,
     log_login_failure,
     login_identity,
     password_failure,
 )
-from smarter.apps.core.account.models import User
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING, SmarterWaffleSwitches.VIEW_LOGGING]

@@ -10,14 +10,13 @@ from django.test import override_settings
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.django import waffle
 from smarter.lib.django.middleware.cors import SmarterCorsMiddleware
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 
 class TestSmarterCorsMiddleware(TestAccountMixin):
     """Test the SmarterCorsMiddleware class."""
 
     # The middleware is tested with its waffle switch on, whatever the switch's value in the database.
-    switch = SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS
+    switch = waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS
 
     def setUp(self):
         super().setUp()

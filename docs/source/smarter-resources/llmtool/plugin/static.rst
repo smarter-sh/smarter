@@ -12,4 +12,5 @@ Technical References
 .. automodule:: smarter.apps.backoffice.llmtool.plugin.static
     :members:
     :undoc-members:
+    :inherited-members:
     :show-inheritance:

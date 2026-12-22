@@ -42,21 +42,6 @@ from smarter.apps.backoffice.prompt.receivers import prompt_id
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions import (
-    CompletionsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
-    NOTHING_WAITS,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
-    words_as_saved,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_modes import (
-    InterviewModesMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     message_id_of,
 )
@@ -135,13 +120,28 @@ from smarter.apps.frontoffice.interview.steps import (
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import reply_message, system_message
 from smarter.lib.typing import SmarterDictType, required
 
+from .completions import (
+    CompletionsMixin,
+)
+from .const import (
+    should_log,
+)
+from .content_choices import (
+    NOTHING_WAITS,
+)
+from .interview_fields import (
+    words_as_saved,
+)
+from .interview_modes import (
+    InterviewModesMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 INTERVIEW_RESPONSE_ID = "interview"
 """The id of a response that Smarter writes for an Interview."""

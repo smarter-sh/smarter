@@ -24,7 +24,12 @@ from smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.spec im
     SAMFileLibraryPluginSpec,
 )
 from smarter.apps.backoffice.llmtool.models import PluginDataFileLibrary, PluginMeta
-from smarter.apps.backoffice.llmtool.plugin.file_library import FileLibraryPlugin
+from smarter.apps.backoffice.llmtool.plugin.file.drives.tests.base_classes import (
+    drive_manifest,
+)
+from smarter.apps.backoffice.llmtool.plugin.file.file_library import (
+    FileLibraryPlugin,
+)
 from smarter.apps.core.infrastructure.providers.memory import (
     ACCOUNT_ID,
     InMemoryProvider,
@@ -213,6 +218,59 @@ class TestSmarterFileLibraryPluginBroker(PluginBrokerEdgeCasesMixin, TestSAMBrok
         assert status is not None
         self.assertIsNone(status.platformAccountId)
         self.assertIsNotNone(status.externalId)
+
+    def apply_drive_manifest(self, filename: str, name: str) -> SAMFileLibraryPluginBroker:
+        """Apply one of the drives' test manifests, and return a broker of the plugin, built by its name."""
+        data = drive_manifest(filename)
+        data["metadata"]["name"] = f"{name}_{self.hash_suffix}"
+        broker = self.SAMBrokerClass(self.request, manifest=data)
+        broker.apply(self.request, **self.kwargs)
+        self.addCleanup(PluginMeta.objects.filter(name=data["metadata"]["name"]).delete)
+        described = self.SAMBrokerClass(self.request, name=data["metadata"]["name"])
+        return described
+
+    def test_dropbox_status_and_round_trip(self):
+        """A Dropbox plugin's status says it isn't authorized, how to authorize it, and the redirect url."""
+        broker = self.apply_drive_manifest("dropbox-plugin.yaml", "test_broker_dropbox")
+        response = broker.describe(self.request, **self.kwargs)
+        data = json.loads(response.content)["data"]
+        status = data["status"]
+        self.assertFalse(status["authorized"])
+        plugin_meta = broker.plugin_meta
+        assert plugin_meta is not None
+        self.assertIn(f"/llm-tools/plugins/{plugin_meta.hashed_id}/authorize/", status["authorizeUrl"])
+        self.assertTrue(status["redirectUrl"].endswith("/llm-tools/oauth/callback/"))
+        self.assertIsNone(status["externalId"])
+        self.assertIsNone(status["platformAccountId"])
+        self.assertIsNone(status["serviceAccountEmail"])
+        dropbox = data["spec"]["fileLibraryData"]["source"]["dropbox"]
+        self.assertEqual(dropbox["folder"], "/Course/Slides")
+        self.assertEqual(dropbox["clientId"], "test-dropbox-app-key")
+        self.assertEqual(dropbox["clientSecret"], "test_file_library_oauth_client_secret")
+        self.assertIsInstance(SAMFileLibraryPlugin(**data), SAMFileLibraryPlugin)
+
+    def test_google_drive_status_and_round_trip(self):
+        """A Google Drive plugin's status has no authorization; its email is unknown until its key's Secret exists."""
+        broker = self.apply_drive_manifest("google-drive-plugin.yaml", "test_broker_google_drive")
+        response = broker.describe(self.request, **self.kwargs)
+        data = json.loads(response.content)["data"]
+        status = data["status"]
+        self.assertIsNone(status["authorized"])
+        self.assertIsNone(status["authorizeUrl"])
+        self.assertIsNone(status["serviceAccountEmail"])
+        google_drive = data["spec"]["fileLibraryData"]["source"]["googleDrive"]
+        self.assertEqual(google_drive["folderId"], "1AbCdEfGhIjKlMnOpQrStUvWxYz")
+        self.assertIsInstance(SAMFileLibraryPlugin(**data), SAMFileLibraryPlugin)
+
+    def test_onedrive_round_trip(self):
+        """A OneDrive plugin describes its folder, its OAuth app and its tenant."""
+        broker = self.apply_drive_manifest("onedrive-plugin.yaml", "test_broker_onedrive")
+        response = broker.describe(self.request, **self.kwargs)
+        data = json.loads(response.content)["data"]
+        one_drive = data["spec"]["fileLibraryData"]["source"]["oneDrive"]
+        self.assertEqual(one_drive["folder"], "/Course/Slides")
+        self.assertEqual(one_drive["tenant"], "common")
+        self.assertIsInstance(SAMFileLibraryPlugin(**data), SAMFileLibraryPlugin)
 
     def test_plugin(self):
         """Test that the plugin property returns a ready FileLibraryPlugin."""

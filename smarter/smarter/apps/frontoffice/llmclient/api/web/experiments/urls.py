@@ -16,12 +16,13 @@ These endpoints are part of Smarter's Django-React integration. See
 from django.urls import path
 
 from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.apps.frontoffice.llmclient.api.web.experiments.views import (
+from smarter.apps.frontoffice.llmclient.const import namespace as app_namespace
+from smarter.common.utils import to_snake_case
+
+from .views import (
     ExperimentCsvView,
     ExperimentReportView,
 )
-from smarter.apps.frontoffice.llmclient.const import namespace as app_namespace
-from smarter.common.utils import to_snake_case
 
 namespace = "experiments"
 app_name = namespace

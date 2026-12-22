@@ -8,9 +8,9 @@ from django.http import HttpResponse
 from django.test import RequestFactory
 
 from smarter.apps.core.account.auth import activation, email_links
-from smarter.apps.core.account.auth.email_links import EmailLinkError
 from smarter.apps.core.account.models import User
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
+
+from .mixins import TestAccountMixin
 
 PASSWORD = "Correct-Horse-Battery-9"
 
@@ -81,12 +81,12 @@ class TestActivation(TestAccountMixin):
         self.assertTrue(self.user.is_active)
         self.assertEqual(request.session["_auth_user_id"], str(self.user.pk))
         # signing in changed the user's last sign-in, which the token hashes.
-        with self.assertRaises(EmailLinkError) as raised:
+        with self.assertRaises(email_links.EmailLinkError) as raised:
             activation.activate(self.request(), uidb64, token)
         self.assertEqual(raised.exception.status, HTTPStatus.BAD_REQUEST)
 
     def test_bad_link(self):
-        with self.assertRaises(EmailLinkError):
+        with self.assertRaises(email_links.EmailLinkError):
             activation.activate(self.request(), "bm90LWEtdXNlcg", "not-a-token")
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)

@@ -14,7 +14,6 @@ from http import HTTPStatus
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, JsonResponse
 
-from smarter.apps.backoffice.dashboard.views.views.api.my_resources import get_secrets
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
 from smarter.apps.backoffice.prompt.urls import PromptReverseNames
@@ -30,6 +29,8 @@ from smarter.apps.core.secret.urls import SecretReverseNames
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import SmarterAuthenticatedWebView
+
+from .my_resources import get_secrets
 
 
 class GettingStartedView(SmarterAuthenticatedWebView):

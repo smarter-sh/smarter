@@ -12,13 +12,6 @@ from smarter.apps.backoffice.llmtool.extension.archive import ExtensionArchive
 from smarter.apps.backoffice.llmtool.extension.exceptions import (
     SmarterExtensionLoadError,
 )
-from smarter.apps.backoffice.llmtool.extension.inspection import (
-    ExtensionInspectionCall,
-    execute_inspection_call,
-    parse_tool_specs,
-    sandbox_problem,
-    tool_specs_for,
-)
 from smarter.apps.backoffice.llmtool.extension.loader import (
     load_archive,
     publish_archive_bytes,
@@ -48,7 +41,7 @@ class TestInspection(ExtensionTestMixin):
         version = self.install_echo().installed_version
         assert version is not None
         loaded = load_archive(ExtensionArchive(fixture_archive("echo")))
-        for spec in tool_specs_for(version):
+        for spec in inspection.tool_specs_for(version):
             tool = loaded.tools[spec.name]
             self.assertEqual(spec.description, tool.tool_description())
             self.assertEqual(spec.parameters, tool.parameters())
@@ -57,10 +50,10 @@ class TestInspection(ExtensionTestMixin):
     def test_saved_once(self):
         """A version without saved tools is inspected the first time, and not again."""
         version = self.version()
-        self.assertEqual(len(tool_specs_for(version)), 5)
+        self.assertEqual(len(inspection.tool_specs_for(version)), 5)
         again = ExtensionVersion.objects.get(pk=version.pk)
         with patch.object(inspection, "run_inspection") as run_inspection:
-            self.assertEqual(len(tool_specs_for(again)), 5)
+            self.assertEqual(len(inspection.tool_specs_for(again)), 5)
         run_inspection.assert_not_called()
 
     def test_failure_is_remembered(self):
@@ -69,7 +62,7 @@ class TestInspection(ExtensionTestMixin):
         with patch.object(inspection, "run_inspection", side_effect=SmarterExtensionLoadError("no worker")) as run:
             for _ in range(2):
                 with self.assertRaisesRegex(SmarterExtensionLoadError, "no worker"):
-                    tool_specs_for(version)
+                    inspection.tool_specs_for(version)
         self.assertEqual(run.call_count, 1)
 
     def test_sandbox_problem(self):
@@ -77,37 +70,39 @@ class TestInspection(ExtensionTestMixin):
         self.assertEqual(inspection.OFFICIAL_TRUST_BADGE, ExtensionTrustBadge.OFFICIAL)
         for badge in ExtensionTrustBadge.values:
             with self.subTest(badge=badge):
-                self.assertIsNone(sandbox_problem(badge))
+                self.assertIsNone(inspection.sandbox_problem(badge))
                 with patch(SANDBOXED, return_value=False):
-                    self.assertEqual(sandbox_problem(badge) is None, badge == "official")
+                    self.assertEqual(inspection.sandbox_problem(badge) is None, badge == "official")
 
     def test_not_imported_without_a_sandbox(self):
         """An installed version that isn't Official isn't imported by the app to fill in its tools."""
         version = self.version()
         with patch(SANDBOXED, return_value=False), patch.object(inspection, "get_tool_runner") as get_tool_runner:
             with self.assertRaisesRegex(SmarterExtensionLoadError, "no sandbox"):
-                tool_specs_for(version)
+                inspection.tool_specs_for(version)
         get_tool_runner.assert_not_called()
 
     def test_executor_failures(self):
         """Code that doesn't import, is too slow, or describes its tools badly is a failure, not an exception."""
         archive = ExtensionArchive(fixture_archive("broken"))
         publish_archive_bytes(archive.sha256, archive.data)
-        result = execute_inspection_call(ExtensionInspectionCall(slug="broken", sha256=archive.sha256))
+        result = inspection.execute_inspection_call(
+            inspection.ExtensionInspectionCall(slug="broken", sha256=archive.sha256)
+        )
         self.assertIn("broken on purpose", result.failure or "")
-        call = ExtensionInspectionCall(slug="echo", sha256="0" * 64, timeout=0.05)
+        call = inspection.ExtensionInspectionCall(slug="echo", sha256="0" * 64, timeout=0.05)
         with patch.object(inspection, "load_by_key", side_effect=lambda *args: time.sleep(0.5)):
-            self.assertIn("within 0.05 seconds", execute_inspection_call(call).failure or "")
+            self.assertIn("within 0.05 seconds", inspection.execute_inspection_call(call).failure or "")
         with patch.object(inspection, "load_by_key", side_effect=RuntimeError("boom")):
-            result = execute_inspection_call(call.model_copy(update={"timeout": 5}))
+            result = inspection.execute_inspection_call(call.model_copy(update={"timeout": 5}))
         self.assertIn("RuntimeError: boom", result.failure or "")
         with self.assertRaises(TypeError):
-            execute_inspection_call(ToolCall(kind="other"))
+            inspection.execute_inspection_call(ToolCall(kind="other"))
 
     def test_untrusted_answers(self):
         """An answer that isn't a valid list of the manifest's tools is refused."""
         manifest = ExtensionArchive(fixture_archive("spy")).manifest
-        self.assertEqual(len(parse_tool_specs("spy", [SPEC], manifest)), 1)
+        self.assertEqual(len(inspection.parse_tool_specs("spy", [SPEC], manifest)), 1)
         refused: dict[str, JsonValue] = {
             "no list": None,
             "no tools": [],
@@ -123,7 +118,7 @@ class TestInspection(ExtensionTestMixin):
         for label, value in refused.items():
             with self.subTest(label=label):
                 with self.assertRaises(SmarterExtensionLoadError):
-                    parse_tool_specs("spy", value, manifest)
+                    inspection.parse_tool_specs("spy", value, manifest)
 
     def test_the_app_does_not_import_the_code(self):
         """With the runner's answer given, an install and a prompt leave the extension's modules out of this process."""
@@ -132,7 +127,7 @@ class TestInspection(ExtensionTestMixin):
         with patch("smarter.apps.backoffice.llmtool.extension.installer.inspect_extension", return_value=answer):
             extension = self.installer.install(fixture_archive("spy"))
         self.installer.enable(extension)
-        self.assertEqual([spec.name for spec in tool_specs_for(extension.installed_version)], ["spy"])  # type: ignore[arg-type]
+        self.assertEqual([spec.name for spec in inspection.tool_specs_for(extension.installed_version)], ["spy"])  # type: ignore[arg-type]
         self.installer.disable(extension)
         self.installer.uninstall(extension)
         self.assertEqual([name for name in sys.modules if name.startswith("smarter_extensions.spy")], [])

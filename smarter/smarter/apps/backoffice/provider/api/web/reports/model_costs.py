@@ -24,11 +24,6 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
-from smarter.apps.backoffice.provider.api.web.reports.usage import readable_provider
-from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
-    ModelCostDetailQuery,
-    ModelCostsQuery,
-)
 from smarter.apps.backoffice.provider.reports.model_costs import (
     build_model_costs,
     build_model_detail,
@@ -37,6 +32,12 @@ from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
+
+from .usage import readable_provider
+from .usage_contract import (
+    ModelCostDetailQuery,
+    ModelCostsQuery,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 

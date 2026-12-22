@@ -11,10 +11,11 @@ from smarter.apps.core.platform.sam.checks import (
     disabled_dependency_warnings,
     sam_app_of_model,
 )
-from smarter.apps.core.platform.sam.tests.flags import disabled_sam_apps
 from smarter.apps.frontoffice.llmclient.models import LLMClientPlugin
 from smarter.common.conf import smarter_settings
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .flags import disabled_sam_apps
 
 
 class TestSamAppChecks(SmarterTestBase):

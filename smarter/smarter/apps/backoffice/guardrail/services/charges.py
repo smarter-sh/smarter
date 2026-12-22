@@ -20,7 +20,6 @@ called and its usage, never the screened text.
 from collections.abc import Iterable
 from typing import Optional
 
-from smarter.apps.backoffice.guardrail.services.strategies.clients import GuardrailUsage
 from smarter.apps.core.account.model_calls import (
     charge_model_call,
     journal_model_call,
@@ -30,6 +29,8 @@ from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import SmarterJournalThings
 from smarter.lib.typing import SmarterDictType
+
+from .strategies.clients import GuardrailUsage
 
 
 def charged_locators(

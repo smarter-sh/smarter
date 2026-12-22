@@ -35,16 +35,17 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
 )
-from smarter.apps.backoffice.provider.tests.vendor_profiles import (
-    PROFILES,
-    accepts_tools,
-    simulate,
-)
 from smarter.lib.openai import model_quirks
 from smarter.lib.openai.messages import assistant_message, content_text, user_message
 from smarter.lib.openai.model_quirks import known_models
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .vendor_profiles import (
+    PROFILES,
+    accepts_tools,
+    simulate,
+)
 
 CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"
 MODEL_SETS = (

@@ -56,9 +56,6 @@ from smarter.apps.backoffice.prompt.models import (
     Prompt,
 )
 from smarter.apps.backoffice.prompt.signals import prompt_config_invoked
-from smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view import (
-    SmarterPromptSession,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     pending_tool_calls,
@@ -101,16 +98,19 @@ from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.views import (
     SmarterOptionallyAuthenticatedApiView,
 )
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.logging.redis_log_handler import session_key_context, valid_session_key
 from smarter.lib.typing import SmarterDictType
+
+from .prompt_workbench_view import (
+    SmarterPromptSession,
+)
 
 MAX_RETURNED_PLUGINS = 10
 
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
@@ -451,7 +451,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             contract=CHAT_CONTRACT_V2,
             session_key=self.session.session_key,
             sandbox_mode=self.llmclient_helper.is_llmclient_sandbox_url,
-            debug_mode=waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
+            debug_mode=waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_REACTAPP_DEBUG_MODE),
             llmclient=PromptChatApiLLMClient(**llmclient),
             history=self.chat_history(),
             meta_data=self.meta_data(),
@@ -819,7 +819,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             return self.error_response(request, e)
         # a new chat's session key is created here, so the request's later log records carry it,
         # for the workbench's Console. dispatch() restores the log context after the request.
-        if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
+        if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
             session_key_context.set(valid_session_key(self.session.session_key))
 
         # "is not None", not truthiness: LLMClientHelper is a SmarterRequestMixin, whose __bool__ is its
@@ -959,13 +959,17 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse, HttpResponseNotAllowed]:
         """Get the llmclient configuration."""
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ALLOW_API_GET):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ALLOW_API_GET):
             # the client's error, not the platform's, and nothing an operator can act on: uptime monitors,
             # crawlers and browsers GET a deployed LLMClient's root all day, and Django's django.request
             # logger already records each 405 at WARNING. So it is INFO, not a second WARNING (#1275).
             logger.info(
-                "GET %s refused: use POST, or turn on the %s switch.", request.path, SmarterWaffleSwitches.ALLOW_API_GET
+                "GET %s refused: use POST, or turn on the %s switch.",
+                request.path,
+                waffle.SmarterWaffleSwitches.ALLOW_API_GET,
             )
             return HttpResponseNotAllowed(permitted_methods=[SmarterHttpMethods.POST])
-        logger.warning("GET %s allowed by the %s switch: use POST.", request.path, SmarterWaffleSwitches.ALLOW_API_GET)
+        logger.warning(
+            "GET %s allowed by the %s switch: use POST.", request.path, waffle.SmarterWaffleSwitches.ALLOW_API_GET
+        )
         return self.config_response(request)

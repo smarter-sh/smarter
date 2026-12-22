@@ -15,17 +15,6 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.frontoffice.llmclient import prompting
 from smarter.apps.frontoffice.llmclient.models import LLMClient
-from smarter.apps.frontoffice.llmclient.prompting import (
-    PLATFORM_IP_ADDRESS,
-    SmarterLLMClientPromptError,
-    assistant_text,
-    extract_json_object,
-    new_session,
-    prompt_in_process,
-    prompt_llmclient,
-    send_message,
-    single_use_api_key,
-)
 from smarter.common.const import SmarterEnvironments
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys
@@ -54,14 +43,14 @@ class TestPrompting(TestAccountMixin):
         return response
 
     def test_single_use_api_key_is_deleted(self):
-        with single_use_api_key(self.user_profile, "test_prompting") as key:
+        with prompting.single_use_api_key(self.user_profile, "test_prompting") as key:
             self.assertTrue(key)
             self.assertTrue(SmarterAuthToken.objects.filter(name="test_prompting").exists())
         self.assertFalse(SmarterAuthToken.objects.filter(name="test_prompting").exists())
 
     def test_single_use_api_key_is_deleted_on_error(self):
         with self.assertRaises(RuntimeError):
-            with single_use_api_key(self.user_profile, "test_prompting_error"):
+            with prompting.single_use_api_key(self.user_profile, "test_prompting_error"):
                 raise RuntimeError("boom")
         self.assertFalse(SmarterAuthToken.objects.filter(name="test_prompting_error").exists())
 
@@ -70,8 +59,8 @@ class TestPrompting(TestAccountMixin):
         answer = assistant_message("Hello.")
         prompt = self.response({"api": "smarter.sh/v1", "data": {"status": 200, "messages": [answer]}})
         api_client = self.post(config, prompt)
-        result = prompt_llmclient(LLMCLIENT, "a-key", "Hi")
-        self.assertEqual(assistant_text(result), "Hello.")
+        result = prompting.prompt_llmclient(LLMCLIENT, "a-key", "Hi")
+        self.assertEqual(prompting.assistant_text(result), "Hello.")
         calls = api_client.return_value.post.call_args_list
         self.assertEqual(
             [call.args[0] for call in calls], ["/api/v1/llm-clients/7/config/", "/api/v1/llm-clients/7/prompt/"]
@@ -87,19 +76,19 @@ class TestPrompting(TestAccountMixin):
         environment = SmarterEnvironments.aws_environments[0]
         settings = mock.Mock(environment=environment, environment_platform_domain="platform.example.com")
         with mock.patch.object(prompting, "smarter_settings", settings):
-            prompt_llmclient(LLMCLIENT, "a-key", "Hi")
+            prompting.prompt_llmclient(LLMCLIENT, "a-key", "Hi")
         headers = api_client.return_value.post.call_args_list[0].kwargs["headers"]
         self.assertEqual(headers["Host"], "platform.example.com")
 
     def test_prompt_llmclient_failures(self):
         self.post(self.response({}, status=HTTPStatus.UNAUTHORIZED))
-        with self.assertRaisesRegex(SmarterLLMClientPromptError, "failed with status 401"):
-            prompt_llmclient(LLMCLIENT, "a-key", "Hi")
+        with self.assertRaisesRegex(prompting.SmarterLLMClientPromptError, "failed with status 401"):
+            prompting.prompt_llmclient(LLMCLIENT, "a-key", "Hi")
         config = self.response({"data": {"session_key": "a-session"}})
         invalid = self.response({"data": {"messages": [{"content": "no role"}]}})
         self.post(config, invalid)
-        with self.assertRaisesRegex(SmarterLLMClientPromptError, "invalid prompt response"):
-            prompt_llmclient(LLMCLIENT, "a-key", "Hi")
+        with self.assertRaisesRegex(prompting.SmarterLLMClientPromptError, "invalid prompt response"):
+            prompting.prompt_llmclient(LLMCLIENT, "a-key", "Hi")
 
     def test_assistant_text(self):
         messages = [
@@ -111,15 +100,15 @@ class TestPrompting(TestAccountMixin):
             ),
             PromptChatApiMessage(role=OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY, content="Last."),
         ]
-        self.assertEqual(assistant_text(PromptChatApiPromptResult(status=200, messages=messages)), "Last.")
-        self.assertIsNone(assistant_text(PromptChatApiPromptResult(status=200, messages=[])))
+        self.assertEqual(prompting.assistant_text(PromptChatApiPromptResult(status=200, messages=messages)), "Last.")
+        self.assertIsNone(prompting.assistant_text(PromptChatApiPromptResult(status=200, messages=[])))
 
     def test_extract_json_object(self):
         """An LLM's JSON is found in prose or a code block; anything else is no object."""
-        self.assertEqual(extract_json_object('Sure: ```json\n{"harness": "a"}\n```'), {"harness": "a"})
+        self.assertEqual(prompting.extract_json_object('Sure: ```json\n{"harness": "a"}\n```'), {"harness": "a"})
         for text in (None, "", "no json here", "{not json}", "[1, 2]", "} backwards {"):
             with self.subTest(text=text):
-                self.assertIsNone(extract_json_object(text))
+                self.assertIsNone(prompting.extract_json_object(text))
 
 
 def lambda_response(text: str, status: int = HTTPStatus.OK.value) -> dict:
@@ -161,20 +150,20 @@ class TestPromptingInProcess(TestAccountMixin):
 
     def test_new_session(self):
         """A session belongs to the LLMClient's owner, and says where it came from."""
-        session = new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
+        session = prompting.new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
         self.assertEqual(session.user_profile, self.user_profile)
         self.assertEqual(session.llmclient, self.llmclient)
-        self.assertEqual(session.ip_address, PLATFORM_IP_ADDRESS)
+        self.assertEqual(session.ip_address, prompting.PLATFORM_IP_ADDRESS)
         self.assertEqual(session.user_agent, "smarter-test")
         self.assertEqual(len(session.session_key), 64)
 
     def test_send_message(self):
         """The message reaches the handler, as the owner, in the session, with the acting user."""
         handler = self.handler(return_value=lambda_response("Hello."))
-        session = new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
+        session = prompting.new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
         with mock.patch.object(prompting, "acting_user", wraps=prompting.acting_user) as acting:
-            result = send_message(session, "Hi", acting=self.non_admin_user)
-        self.assertEqual(assistant_text(result), "Hello.")
+            result = prompting.send_message(session, "Hi", acting=self.non_admin_user)
+        self.assertEqual(prompting.assistant_text(result), "Hello.")
         user_profile, prompt, data = handler.call_args.args
         self.assertEqual(user_profile, self.user_profile)
         self.assertEqual(prompt, session)
@@ -184,14 +173,14 @@ class TestPromptingInProcess(TestAccountMixin):
 
     def test_send_message_failures(self):
         """A provider's error, or any exception, is a prompt error, which quotes nothing of an exception."""
-        session = new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
+        session = prompting.new_session(self.llmclient, "https://platform.example.com/api/v1/x/", "smarter-test")
         self.handler(return_value=lambda_response("", status=HTTPStatus.INTERNAL_SERVER_ERROR.value))
-        with self.assertRaisesRegex(SmarterLLMClientPromptError, "500"):
-            send_message(session, "Hi")
+        with self.assertRaisesRegex(prompting.SmarterLLMClientPromptError, "500"):
+            prompting.send_message(session, "Hi")
         self.handler(side_effect=RuntimeError("provider secret"))
         with mock.patch.object(prompting, "logger"):
-            with self.assertRaises(SmarterLLMClientPromptError) as raised:
-                send_message(session, "Hi")
+            with self.assertRaises(prompting.SmarterLLMClientPromptError) as raised:
+                prompting.send_message(session, "Hi")
         self.assertNotIn("provider secret", str(raised.exception))
         self.assertIn("RuntimeError", str(raised.exception))
 
@@ -199,7 +188,9 @@ class TestPromptingInProcess(TestAccountMixin):
         """One message, in a new session."""
         handler = self.handler(return_value=lambda_response("Hello."))
         before = Prompt.objects.filter(llmclient=self.llmclient).count()
-        result = prompt_in_process(self.llmclient, "Hi", "https://platform.example.com/api/v1/x/", "smarter-test")
-        self.assertEqual(assistant_text(result), "Hello.")
+        result = prompting.prompt_in_process(
+            self.llmclient, "Hi", "https://platform.example.com/api/v1/x/", "smarter-test"
+        )
+        self.assertEqual(prompting.assistant_text(result), "Hello.")
         self.assertEqual(Prompt.objects.filter(llmclient=self.llmclient).count(), before + 1)
         handler.assert_called_once()

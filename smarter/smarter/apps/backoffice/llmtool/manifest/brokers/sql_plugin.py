@@ -18,7 +18,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.spec import (
     TestValue,
 )
 from smarter.apps.backoffice.llmtool.models import PluginDataSql, PluginMeta
-from smarter.apps.backoffice.llmtool.plugin.sql import SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.lib import json, logging

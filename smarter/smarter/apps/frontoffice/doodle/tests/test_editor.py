@@ -22,18 +22,6 @@ from smarter.apps.frontoffice.doodle.const import (
     DEFAULT_THEME_SLUG,
     EDITOR_MAX_ATTEMPTS,
 )
-from smarter.apps.frontoffice.doodle.editor import (
-    DoodleEditorDecision,
-    check_decision,
-    edit_day,
-    edit_days,
-    editor_request,
-    has_blocked_word,
-    needs_editing,
-    observances,
-    parse_answer,
-    regions_to_edit,
-)
 from smarter.apps.frontoffice.doodle.models import (
     Doodle,
     DoodleEditorRun,
@@ -145,7 +133,7 @@ class TestDoodleEditor(DoodleTestMixin):
     # ---------------------------------------------------------------------------------------------
 
     def test_editor_request(self):
-        request = editor_request(DIWALI, ["south-asia", "mx"], artwork_allowed=False)
+        request = editor.editor_request(DIWALI, ["south-asia", "mx"], artwork_allowed=False)
         self.assertEqual(request.date, DIWALI.isoformat())
         south_asia = request.region("south-asia")
         assert south_asia is not None
@@ -157,13 +145,13 @@ class TestDoodleEditor(DoodleTestMixin):
         self.assertIsNone(request.region("europe"))
 
     def test_observances(self):
-        found = observances(REVOLUTION_DAY, "mx")
+        found = editor.observances(REVOLUTION_DAY, "mx")
         self.assertEqual([(o.id, o.name, o.countries) for o in found], [(REVOLUTION_DAY_ID, "Revolution Day", ["MX"])])
-        self.assertEqual(observances(REVOLUTION_DAY, "global"), [])
+        self.assertEqual(editor.observances(REVOLUTION_DAY, "global"), [])
 
     def test_observances_leave_out_blocked_holidays(self):
         with patch.object(editor, "holidays_on", return_value=["National Day of Mourning", "Flower Day"]):
-            found = observances(QUIET_DAY, "ca")
+            found = editor.observances(QUIET_DAY, "ca")
         self.assertEqual([o.name for o in found], ["Flower Day"])
 
     def test_blocked_words(self):
@@ -176,36 +164,38 @@ class TestDoodleEditor(DoodleTestMixin):
         ]
         for text in blocked:
             with self.subTest(text=text):
-                self.assertTrue(has_blocked_word(text))
+                self.assertTrue(editor.has_blocked_word(text))
         for text in ["Edward's Award Day", "Revolution Day", "Flower Day", "Independence Day"]:
             with self.subTest(text=text):
-                self.assertFalse(has_blocked_word(text))
+                self.assertFalse(editor.has_blocked_word(text))
 
     # the answer
     # ---------------------------------------------------------------------------------------------
 
     def test_parse_answer(self):
         fenced = '```json\n{"decisions": [{"region": "mx", "choice": "default", "extra": 1}]}\n```'
-        self.assertEqual(parse_answer(fenced).decisions[0].region, "mx")
+        self.assertEqual(editor.parse_answer(fenced).decisions[0].region, "mx")
         for text in [None, "", "No.", '{"decisions": "none"}', "{not json}"]:
             with self.subTest(text=text):
                 with self.assertRaises(SmarterValueError):
-                    parse_answer(text)
+                    editor.parse_answer(text)
 
     def test_check_decision(self):
-        request = editor_request(REVOLUTION_DAY, ["mx", "south-asia"], artwork_allowed=True)
-        diwali_request = editor_request(DIWALI, ["south-asia"], artwork_allowed=True)
-        no_artwork = editor_request(REVOLUTION_DAY, ["mx"], artwork_allowed=False)
-        good = DoodleEditorDecision(**REVOLUTION_DAY_DECISION)
-        self.assertIsNone(check_decision(good, request))
-        self.assertIsNone(check_decision(DoodleEditorDecision(region="mx", choice="default"), request))
+        request = editor.editor_request(REVOLUTION_DAY, ["mx", "south-asia"], artwork_allowed=True)
+        diwali_request = editor.editor_request(DIWALI, ["south-asia"], artwork_allowed=True)
+        no_artwork = editor.editor_request(REVOLUTION_DAY, ["mx"], artwork_allowed=False)
+        good = editor.DoodleEditorDecision(**REVOLUTION_DAY_DECISION)
+        self.assertIsNone(editor.check_decision(good, request))
+        self.assertIsNone(editor.check_decision(editor.DoodleEditorDecision(region="mx", choice="default"), request))
         self.assertIsNone(
-            check_decision(DoodleEditorDecision(region="south-asia", choice="catalog", id="diwali"), diwali_request)
+            editor.check_decision(
+                editor.DoodleEditorDecision(region="south-asia", choice="catalog", id="diwali"), diwali_request
+            )
         )
 
         refused = {
-            "unknown region": (DoodleEditorDecision(region="europe", choice="default"), request),
-            "not due": (DoodleEditorDecision(region="mx", choice="catalog", id="christmas"), request),
+            "unknown region": (editor.DoodleEditorDecision(region="europe", choice="default"), request),
+            "not due": (editor.DoodleEditorDecision(region="mx", choice="catalog", id="christmas"), request),
             "artwork off": (good, no_artwork),
             "invented": (good.model_copy(update={"id": "MX:election-day"}), request),
             "category": (good.model_copy(update={"category": "politics"}), request),
@@ -217,10 +207,10 @@ class TestDoodleEditor(DoodleTestMixin):
         }
         for case, (decision, case_request) in refused.items():
             with self.subTest(case=case):
-                self.assertIsNotNone(check_decision(decision, case_request))
+                self.assertIsNotNone(editor.check_decision(decision, case_request))
 
-        catalog_first = DoodleEditorDecision(**{**REVOLUTION_DAY_DECISION, "region": "south-asia"})
-        refusal = check_decision(catalog_first, diwali_request)
+        catalog_first = editor.DoodleEditorDecision(**{**REVOLUTION_DAY_DECISION, "region": "south-asia"})
+        refusal = editor.check_decision(catalog_first, diwali_request)
         assert refusal is not None
         self.assertIn("catalog themes", refusal)
 
@@ -235,7 +225,7 @@ class TestDoodleEditor(DoodleTestMixin):
             {"region": "us", "choice": "catalog", "id": "christmas", "reason": "Wrong."},
         )
         with override_switch(ARTWORK, active=False), self.llm(result) as prompt:
-            run = edit_day(DIWALI)
+            run = editor.edit_day(DIWALI)
             assert run is not None
         prompt.assert_called_once()
         self.assertEqual(run.status, DoodleEditorRunStatus.SUCCEEDED)
@@ -254,7 +244,7 @@ class TestDoodleEditor(DoodleTestMixin):
     def test_the_artist_draws_an_observance_for_approval(self):
         with override_switch(ARTWORK, active=True), override_switch(AUTO_APPROVE, active=False):
             with self.llm(decisions(REVOLUTION_DAY_DECISION), answer(f"Here:\n{SAFE_SVG}")) as prompt:
-                run = edit_day(REVOLUTION_DAY)
+                run = editor.edit_day(REVOLUTION_DAY)
                 assert run is not None
         self.assertEqual(prompt.call_count, 2)
         artist_prompt = json.loads(prompt.call_args_list[1].args[1])
@@ -277,11 +267,11 @@ class TestDoodleEditor(DoodleTestMixin):
     def test_a_drawn_observance_is_shown_at_once_with_auto_approve(self):
         with override_switch(ARTWORK, active=True), override_switch(AUTO_APPROVE, active=True):
             with self.llm(decisions(REVOLUTION_DAY_DECISION), answer(SAFE_SVG)):
-                edit_day(REVOLUTION_DAY)
+                editor.edit_day(REVOLUTION_DAY)
             # a second region that chooses the same observance reuses the drawing
             with self.llm(decisions({**REVOLUTION_DAY_DECISION})) as prompt:
                 DoodleEditorRun.objects.filter(date=REVOLUTION_DAY).delete()
-                edit_day(REVOLUTION_DAY)
+                editor.edit_day(REVOLUTION_DAY)
         self.assertEqual(prompt.call_count, 1)
         doodle = Doodle.objects.get(date=REVOLUTION_DAY, region="mx")
         self.assertEqual(doodle.status, DoodleStatus.APPROVED)
@@ -296,7 +286,7 @@ class TestDoodleEditor(DoodleTestMixin):
                 DoodleEditorRun.objects.filter(date=REVOLUTION_DAY).delete()
                 with override_switch(ARTWORK, active=True), patch.object(editor, "logger"):
                     with self.llm(decisions(REVOLUTION_DAY_DECISION), failure):
-                        run = edit_day(REVOLUTION_DAY)
+                        run = editor.edit_day(REVOLUTION_DAY)
                         assert run is not None
                 self.assertEqual(run.status, DoodleEditorRunStatus.SUCCEEDED)
                 doodle = Doodle.objects.get(date=REVOLUTION_DAY, region="mx")
@@ -304,12 +294,12 @@ class TestDoodleEditor(DoodleTestMixin):
 
     def test_the_admin_is_not_emailed_about_catalog_themes(self):
         with self.llm(decisions({"region": "mx", "choice": "default", "reason": "Nothing to celebrate."})):
-            edit_day(REVOLUTION_DAY)
+            editor.edit_day(REVOLUTION_DAY)
         self.email.assert_not_called()
 
     def test_the_artist_must_exist(self):
-        decision = DoodleEditorDecision(**REVOLUTION_DAY_DECISION)
-        observance = observances(REVOLUTION_DAY, "mx")[0]
+        decision = editor.DoodleEditorDecision(**REVOLUTION_DAY_DECISION)
+        observance = editor.observances(REVOLUTION_DAY, "mx")[0]
         subject = editor.DoodleEditorSubject(id=observance.id, name=observance.name, link_url="")
         with patch.object(editor, "smarter_llmclient", return_value=None):
             with self.assertRaises(SmarterLLMClientPromptError):
@@ -319,40 +309,40 @@ class TestDoodleEditor(DoodleTestMixin):
         with patch.object(editor, "logger"):
             for failure in [SmarterLLMClientPromptError("down"), answer("No.")]:
                 with self.llm(failure):
-                    run = edit_day(QUIET_DAY)
+                    run = editor.edit_day(QUIET_DAY)
                     assert run is not None
                 self.assertEqual(run.status, DoodleEditorRunStatus.FAILED)
-        self.assertTrue(needs_editing(QUIET_DAY))
+        self.assertTrue(editor.needs_editing(QUIET_DAY))
         DoodleEditorRun.objects.create(date=QUIET_DAY, status=DoodleEditorRunStatus.FAILED, error="third")
         self.assertEqual(EDITOR_MAX_ATTEMPTS, 3)
-        self.assertFalse(needs_editing(QUIET_DAY))
+        self.assertFalse(editor.needs_editing(QUIET_DAY))
 
     def test_a_day_is_edited_once(self):
         DoodleEditorRun.objects.create(date=QUIET_DAY, status=DoodleEditorRunStatus.SUCCEEDED)
-        self.assertFalse(needs_editing(QUIET_DAY))
+        self.assertFalse(editor.needs_editing(QUIET_DAY))
 
     def test_regions_that_a_person_chose_are_left_alone(self):
         doodle = plan_doodle(QUIET_DAY, "ca")
         assert doodle is not None
         Doodle.objects.filter(pk=doodle.pk).update(source=DoodleSource.HUMAN)
-        regions = regions_to_edit(QUIET_DAY)
+        regions = editor.regions_to_edit(QUIET_DAY)
         self.assertNotIn("ca", regions)
         self.assertEqual(len(regions), len(DoodleRegion.values) - 1)
 
     def test_without_the_editor(self):
         with self.llm(exists=False) as prompt, patch.object(editor, "logger"):
-            self.assertIsNone(edit_day(QUIET_DAY))
+            self.assertIsNone(editor.edit_day(QUIET_DAY))
             with override_switch(EDITOR, active=True):
-                self.assertEqual(edit_days([QUIET_DAY]), 0)
+                self.assertEqual(editor.edit_days([QUIET_DAY]), 0)
         prompt.assert_not_called()
 
     def test_edit_days(self):
         result = decisions({"region": "global", "choice": "default", "reason": "Quiet."})
         with override_switch(EDITOR, active=False):
-            self.assertEqual(edit_days([QUIET_DAY]), 0)
+            self.assertEqual(editor.edit_days([QUIET_DAY]), 0)
         with override_switch(EDITOR, active=True), override_switch(ARTWORK, active=False):
             with self.llm(result):
-                self.assertEqual(edit_days([QUIET_DAY, QUIET_DAY]), 1)
+                self.assertEqual(editor.edit_days([QUIET_DAY, QUIET_DAY]), 1)
 
     def test_smarter_llmclient_and_session(self):
         self.assertIsNone(editor.smarter_llmclient("test_no_such_llmclient"))
@@ -362,7 +352,7 @@ class TestDoodleEditor(DoodleTestMixin):
         """The editor and the artist are prompted in-process, as their owner, in sessions of the doodle."""
         result = decisions({"region": "global", "choice": "default", "reason": "Quiet."})
         with override_switch(ARTWORK, active=False), self.llm(result) as prompt:
-            edit_day(QUIET_DAY)
+            editor.edit_day(QUIET_DAY)
         _, _, url, user_agent = prompt.call_args.args
         self.assertEqual(url, editor.session_url())
         self.assertEqual(user_agent, editor.USER_AGENT)
@@ -384,11 +374,11 @@ class TestDoodleEditor(DoodleTestMixin):
     def test_trends_bring_a_second_look(self):
         DoodleEditorRun.objects.create(date=TRENDING_DAY, status=DoodleEditorRunStatus.SUCCEEDED)
         with patch.object(editor, "trends_are_due", return_value=False):
-            self.assertFalse(needs_editing(TRENDING_DAY))
+            self.assertFalse(editor.needs_editing(TRENDING_DAY))
         with patch.object(editor, "trends_are_due", return_value=True):
-            self.assertTrue(needs_editing(TRENDING_DAY))
+            self.assertTrue(editor.needs_editing(TRENDING_DAY))
             DoodleEditorRun.objects.create(date=TRENDING_DAY, status=DoodleEditorRunStatus.SUCCEEDED, with_trends=True)
-            self.assertFalse(needs_editing(TRENDING_DAY))
+            self.assertFalse(editor.needs_editing(TRENDING_DAY))
 
     def test_trend_drawn_with_its_own_link(self):
         with (
@@ -398,7 +388,7 @@ class TestDoodleEditor(DoodleTestMixin):
             override_switch(AUTO_APPROVE, active=False),
         ):
             with self.llm(decisions(ECLIPSE_DECISION), answer(SAFE_SVG)) as prompt:
-                run = edit_day(TRENDING_DAY)
+                run = editor.edit_day(TRENDING_DAY)
                 assert run is not None
         self.assertTrue(run.with_trends)
         editor_prompt = json.loads(prompt.call_args_list[0].args[1])
@@ -411,30 +401,30 @@ class TestDoodleEditor(DoodleTestMixin):
         self.assertEqual(doodle.title, ECLIPSE.title)
 
     def test_trend_that_is_not_in_the_request(self):
-        request = editor_request(TRENDING_DAY, ["oceania"], artwork_allowed=True)
-        decision = DoodleEditorDecision(**ECLIPSE_DECISION)
-        refusal = check_decision(decision, request)
+        request = editor.editor_request(TRENDING_DAY, ["oceania"], artwork_allowed=True)
+        decision = editor.DoodleEditorDecision(**ECLIPSE_DECISION)
+        refusal = editor.check_decision(decision, request)
         assert refusal is not None
         self.assertIn("is not a trend", refusal)
 
     def test_trend_second_look_keeps_drawn_doodles(self):
         with override_switch(ARTWORK, active=True), override_switch(AUTO_APPROVE, active=True):
             with self.llm(decisions(REVOLUTION_DAY_DECISION), answer(SAFE_SVG)):
-                edit_day(REVOLUTION_DAY)
-        self.assertNotIn("mx", regions_to_edit(REVOLUTION_DAY, with_trends=True))
-        self.assertIn("mx", regions_to_edit(REVOLUTION_DAY, with_trends=False))
+                editor.edit_day(REVOLUTION_DAY)
+        self.assertNotIn("mx", editor.regions_to_edit(REVOLUTION_DAY, with_trends=True))
+        self.assertIn("mx", editor.regions_to_edit(REVOLUTION_DAY, with_trends=False))
 
     def test_tone_declines_what_is_not_upbeat(self):
         self.tone = "'Revolution Day' isn't upbeat enough for a doodle"
         with override_switch(ARTWORK, active=True), self.llm(decisions(REVOLUTION_DAY_DECISION)) as prompt:
-            run = edit_day(REVOLUTION_DAY)
+            run = editor.edit_day(REVOLUTION_DAY)
             assert run is not None
         prompt.assert_called_once()
         self.assertIn("isn't upbeat", run.error)
         self.assertFalse(Doodle.objects.filter(date=REVOLUTION_DAY, region="mx", source=DoodleSource.LLM).exists())
 
     def test_tone_check(self):
-        decision = DoodleEditorDecision(**ECLIPSE_DECISION)
+        decision = editor.DoodleEditorDecision(**ECLIPSE_DECISION)
         subject = editor.DoodleEditorSubject(id=ECLIPSE.id, name=ECLIPSE.title, description="eclipse", link_url="")
         guardrails = patch.object(editor.Guardrail, "get_cached_object")
         with guardrails as lookup:

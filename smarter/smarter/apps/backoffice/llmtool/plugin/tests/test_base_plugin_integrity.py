@@ -3,7 +3,7 @@
 from unittest.mock import PropertyMock, patch
 
 from smarter.apps.backoffice.llmtool.plugin.base import SmarterPluginError
-from smarter.apps.backoffice.llmtool.plugin.sql import SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
 
 from .base_classes import PluginTestBase
 

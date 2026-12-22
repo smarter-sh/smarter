@@ -11,10 +11,11 @@ from smarter.apps.core.account.models import (
 )
 from smarter.apps.core.account.utils import is_platform_staff
 from smarter.apps.core.secret.models import Secret
-from smarter.apps.frontoffice.llmclient.models.llmclient.hosts import LLMClientHosts
+
+from .hosts import LLMClientHosts
 
 if TYPE_CHECKING:
-    from smarter.apps.frontoffice.llmclient.models.llmclient import LLMClient
+    from . import LLMClient
 
 
 class LLMClientAccess(LLMClientHosts):

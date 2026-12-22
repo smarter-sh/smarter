@@ -5,10 +5,6 @@ from typing import cast
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    MARKDOWN_SYSTEM_PROMPT,
-    MAX_HISTORY_CHARACTERS,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -22,6 +18,11 @@ from smarter.apps.backoffice.provider.services.text_completion.utils import (
 )
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message
+
+from .const import (
+    MARKDOWN_SYSTEM_PROMPT,
+    MAX_HISTORY_CHARACTERS,
+)
 
 OPENAI_ROLES = frozenset({"system", "developer", "user", "assistant", "tool", "function"})
 """The roles of the OpenAI protocol's messages, :data:`~openai.types.chat.ChatCompletionRole`.

@@ -35,7 +35,6 @@ from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
@@ -58,7 +57,7 @@ from smarter.lib.typing import SmarterDictType, required
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROVIDER_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

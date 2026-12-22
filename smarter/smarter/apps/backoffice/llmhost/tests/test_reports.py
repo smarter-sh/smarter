@@ -31,7 +31,6 @@ from smarter.apps.backoffice.llmhost.manifest.enum import (
 )
 from smarter.apps.backoffice.llmhost.models import LLMHost, LLMHostCompute, LLMHostEvent
 from smarter.apps.backoffice.llmhost.reports.hosts import build_llmhosts_report
-from smarter.apps.backoffice.llmhost.tests.base_classes import LLMHostTestBase
 from smarter.apps.core.account.models import (
     Account,
     Charge,
@@ -46,6 +45,8 @@ from smarter.apps.core.account.tests.factories import (
 from smarter.lib import json
 from smarter.lib.reports.periods import UsageQueryError
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .base_classes import LLMHostTestBase
 
 START = date(2026, 4, 1)
 END = date(2026, 4, 30)

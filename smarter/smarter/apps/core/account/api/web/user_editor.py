@@ -42,22 +42,6 @@ from django.utils.translation import gettext as _
 from pydantic import ValidationError
 from pydantic.alias_generators import to_camel
 
-from smarter.apps.core.account.api.web.administered_accounts import (
-    account_choice,
-    accounts_to_add_to,
-    may_add_users,
-)
-from smarter.apps.core.account.api.web.contract import (
-    ExistingUser,
-    FindUsersRequest,
-    FoundUser,
-    FoundUsers,
-    SaveUserRequest,
-    UserAccount,
-    UserDetail,
-)
-from smarter.apps.core.account.api.web.reports.contract import MAX_FILTER_LENGTH
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.models import (
     AccountContact,
     User,
@@ -68,6 +52,23 @@ from smarter.lib import json, logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .administered_accounts import (
+    account_choice,
+    accounts_to_add_to,
+    may_add_users,
+)
+from .contract import (
+    ExistingUser,
+    FindUsersRequest,
+    FoundUser,
+    FoundUsers,
+    SaveUserRequest,
+    UserAccount,
+    UserDetail,
+)
+from .reports.contract import MAX_FILTER_LENGTH
+from .views import errors_response
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

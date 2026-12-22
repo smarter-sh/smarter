@@ -10,11 +10,11 @@ The endpoints that the console's React apps call are at ``/api/web/customdomain/
 
 from django.urls import path
 
-from smarter.apps.core.customdomain.views.detailview import CustomDomainDetailView
-from smarter.apps.core.customdomain.views.listview.view import CustomDomainListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import CustomDomainDetailView
+from .views.listview.view import CustomDomainListView
 
 app_name = namespace
 

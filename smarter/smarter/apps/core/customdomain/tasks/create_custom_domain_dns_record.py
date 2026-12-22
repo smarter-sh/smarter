@@ -122,9 +122,7 @@ def create_custom_domain_dns_record(
     Exception
         Any exception raised during the creation process will trigger a retry according to Celery settings.
     """
-    from smarter.apps.core.customdomain.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     if not is_taskable():
         return

@@ -16,12 +16,13 @@ from smarter.apps.backoffice.provider.api.web.reports.usage import (
 from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderUsageReport,
 )
-from smarter.apps.backoffice.provider.tests.usage_fixtures import ProviderUsageTestBase
 from smarter.apps.core.account.models import User
 from smarter.apps.core.account.tests.factories import (
     factory_account_teardown,
     mortal_user_factory,
 )
+
+from .usage_fixtures import ProviderUsageTestBase
 
 NOVEMBER = {"start": "2026-11-01", "end": "2026-11-30"}
 

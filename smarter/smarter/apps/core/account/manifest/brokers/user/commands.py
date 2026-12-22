@@ -6,13 +6,6 @@ from typing import TYPE_CHECKING, Optional
 
 from django.db import transaction
 
-from smarter.apps.core.account.manifest.brokers.user.common import (
-    SAMUserBrokerError,
-    logger,
-)
-from smarter.apps.core.account.manifest.brokers.user.dependencies import (
-    UserBrokerDependencies,
-)
 from smarter.apps.core.account.manifest.models.user.metadata import SAMUserMetadata
 from smarter.apps.core.account.manifest.models.user.model import SAMUser
 from smarter.apps.core.account.manifest.models.user.spec import (
@@ -39,6 +32,14 @@ from smarter.lib.manifest.enum import (
     SCLIResponseGetData,
 )
 from smarter.lib.typing import SmarterDictType
+
+from .common import (
+    SAMUserBrokerError,
+    logger,
+)
+from .dependencies import (
+    UserBrokerDependencies,
+)
 
 if TYPE_CHECKING:
     from django.http import HttpRequest

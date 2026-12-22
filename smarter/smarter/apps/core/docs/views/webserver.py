@@ -12,7 +12,6 @@ from smarter.common.conf import smarter_settings
 from smarter.lib.django import waffle
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import SmarterWebTxtView, SmarterWebXmlView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 
 def absolute_url(path: str) -> str:
@@ -49,7 +48,7 @@ def sitemap_pages() -> list[tuple[str, str]]:
         (reverse(docs, DocsReverseNames.openapi), "0.8"),
     ]
     # the sign-up page answers 404 while registration is switched off.
-    if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION):
+    if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION):
         pages.append((reverse(ConsoleReverseNames.register_view), "0.5"))
     return pages
 

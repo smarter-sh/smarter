@@ -17,16 +17,6 @@ from smarter.apps.backoffice.mcpclient.signals import (
     mcpclient_tool_responded,
 )
 from smarter.apps.backoffice.prompt import progress
-from smarter.apps.backoffice.prompt.progress import (
-    PROMPT_THREAD_NAME_PREFIX,
-    PromptProgressEvents,
-    emit,
-    progress_sink,
-    prompt_event_stream,
-    prompt_event_stream_response,
-    prompt_executor,
-    wants_event_stream,
-)
 from smarter.apps.backoffice.prompt.signals import (
     chat_plugin_called,
     chat_request,
@@ -67,28 +57,30 @@ class TestEmit(TestCase):
     """Test emit() and progress_sink()."""
 
     def test_emit_without_a_sink_does_nothing(self):
-        emit(PromptProgressEvents.LLM_REQUEST, "nobody is listening")
+        progress.emit(progress.PromptProgressEvents.LLM_REQUEST, "nobody is listening")
 
     def test_emit_sends_to_the_current_sink_only(self):
         received: list[SmarterDictType] = []
-        with progress_sink(received.append):
-            emit(PromptProgressEvents.LLM_REQUEST, "hello", iteration=1)
-        emit(PromptProgressEvents.LLM_REQUEST, "after")
+        with progress.progress_sink(received.append):
+            progress.emit(progress.PromptProgressEvents.LLM_REQUEST, "hello", iteration=1)
+        progress.emit(progress.PromptProgressEvents.LLM_REQUEST, "after")
         self.assertEqual(received, [{"type": "llm_request", "message": "hello", "iteration": 1}])
 
     def test_a_failing_sink_never_fails_the_prompt(self):
         def sink(event):
             raise ValueError("broken sink")
 
-        with progress_sink(sink), patch.object(progress, "logger") as logger:
-            emit(PromptProgressEvents.LLM_REQUEST, "hello")
+        with progress.progress_sink(sink), patch.object(progress, "logger") as logger:
+            progress.emit(progress.PromptProgressEvents.LLM_REQUEST, "hello")
         logger.exception.assert_called_once()
 
     def test_wants_event_stream(self):
         factory = RequestFactory()
-        self.assertTrue(wants_event_stream(factory.post("/", HTTP_ACCEPT="text/event-stream, application/json")))
-        self.assertFalse(wants_event_stream(factory.post("/", HTTP_ACCEPT="application/json")))
-        self.assertFalse(wants_event_stream(factory.post("/")))
+        self.assertTrue(
+            progress.wants_event_stream(factory.post("/", HTTP_ACCEPT="text/event-stream, application/json"))
+        )
+        self.assertFalse(progress.wants_event_stream(factory.post("/", HTTP_ACCEPT="application/json")))
+        self.assertFalse(progress.wants_event_stream(factory.post("/")))
 
 
 class TestReceivers(TestCase):
@@ -96,7 +88,7 @@ class TestReceivers(TestCase):
 
     def received(self, send) -> list[SmarterDictType]:
         received: list[SmarterDictType] = []
-        with progress_sink(received.append):
+        with progress.progress_sink(received.append):
             send()
         return received
 
@@ -211,11 +203,11 @@ class TestPromptEventStream(TestCase):
 
     def test_streams_the_progress_then_the_result(self):
         def complete():
-            emit(PromptProgressEvents.LLM_REQUEST, "Sending the prompt to the LLM")
+            progress.emit(progress.PromptProgressEvents.LLM_REQUEST, "Sending the prompt to the LLM")
             llm_tool_requested.send(sender=process_tool_call, tool_call=TOOL_CALL)
             return JsonResponse({"data": "done"}, status=HTTPStatus.CREATED)
 
-        frames = collect(prompt_event_stream(complete, self.on_error))
+        frames = collect(progress.prompt_event_stream(complete, self.on_error))
         self.assertEqual(frames[0], "retry: 3000\n\n")
         self.assertEqual([event["type"] for event in events(frames, "progress")], ["llm_request", "tool_requested"])
         self.assertEqual(events(frames, "result"), [{"status": 201, "response": {"data": "done"}}])
@@ -225,11 +217,11 @@ class TestPromptEventStream(TestCase):
         def complete():
             raise RuntimeError("the LLM is down")
 
-        frames = collect(prompt_event_stream(complete, self.on_error))
+        frames = collect(progress.prompt_event_stream(complete, self.on_error))
         self.assertEqual(events(frames, "result"), [{"status": 500, "response": {"error": "the LLM is down"}}])
 
     def test_a_response_that_is_not_json_is_its_text(self):
-        frames = collect(prompt_event_stream(lambda: HttpResponse("plain"), self.on_error))
+        frames = collect(progress.prompt_event_stream(lambda: HttpResponse("plain"), self.on_error))
         self.assertEqual(events(frames, "result"), [{"status": 200, "response": {"error": "plain"}}])
 
     def test_keeps_an_idle_connection_alive(self):
@@ -238,7 +230,7 @@ class TestPromptEventStream(TestCase):
             return JsonResponse({})
 
         with patch.object(progress, "KEEPALIVE_SECONDS", 0.05):
-            frames = collect(prompt_event_stream(complete, self.on_error))
+            frames = collect(progress.prompt_event_stream(complete, self.on_error))
         self.assertIn(": keepalive\n\n", frames)
 
     def test_a_client_that_disconnects_does_not_stop_the_prompt(self):
@@ -250,7 +242,7 @@ class TestPromptEventStream(TestCase):
             return JsonResponse({})
 
         async def disconnect():
-            stream = prompt_event_stream(complete, self.on_error)
+            stream = progress.prompt_event_stream(complete, self.on_error)
             assert isinstance(stream, AsyncGenerator)
             await stream.__anext__()  # retry
             await stream.__anext__()  # keepalive, while the prompt runs
@@ -263,7 +255,7 @@ class TestPromptEventStream(TestCase):
         logger.info.assert_called_once()
 
     def test_the_response_is_an_uncached_event_stream(self):
-        response = prompt_event_stream_response(lambda: JsonResponse({}), self.on_error)
+        response = progress.prompt_event_stream_response(lambda: JsonResponse({}), self.on_error)
         self.assertEqual(response["Content-Type"], "text/event-stream")
         self.assertEqual(response["Cache-Control"], "no-cache")
         self.assertEqual(response["X-Accel-Buffering"], "no")
@@ -286,7 +278,7 @@ class TestPromptEventStream(TestCase):
         user_token = user_id_context.set("User.a")
         request_token = request_id_context.set("abc123")
         try:
-            response = prompt_event_stream_response(complete, on_error)
+            response = progress.prompt_event_stream_response(complete, on_error)
         finally:
             request_id_context.reset(request_token)
             user_id_context.reset(user_token)
@@ -302,9 +294,9 @@ class TestPromptEventStream(TestCase):
             threads.append(threading.current_thread().name)
             return JsonResponse({})
 
-        collect(prompt_event_stream(complete, self.on_error))
+        collect(progress.prompt_event_stream(complete, self.on_error))
         self.assertEqual(len(threads), 1)
-        self.assertTrue(threads[0].startswith(PROMPT_THREAD_NAME_PREFIX), threads[0])
+        self.assertTrue(threads[0].startswith(progress.PROMPT_THREAD_NAME_PREFIX), threads[0])
 
 
 class TestPromptExecutor(TestCase):
@@ -316,12 +308,12 @@ class TestPromptExecutor(TestCase):
             patch.object(progress, "_prompt_executor", None),
             patch.object(progress, "smarter_settings", MagicMock(prompt_threads=3)),
         ):
-            executor = prompt_executor()
+            executor = progress.prompt_executor()
             self.addCleanup(executor.shutdown)
             self.assertEqual(executor._max_workers, 3)  # pylint: disable=protected-access
-            self.assertIs(prompt_executor(), executor)
+            self.assertIs(progress.prompt_executor(), executor)
 
     def test_its_threads_are_named(self):
         """Its threads are named smarter-prompt-<n>, so that they are recognizable in a thread dump."""
-        name = prompt_executor().submit(lambda: threading.current_thread().name).result()
-        self.assertTrue(name.startswith(PROMPT_THREAD_NAME_PREFIX), name)
+        name = progress.prompt_executor().submit(lambda: threading.current_thread().name).result()
+        self.assertTrue(name.startswith(progress.PROMPT_THREAD_NAME_PREFIX), name)

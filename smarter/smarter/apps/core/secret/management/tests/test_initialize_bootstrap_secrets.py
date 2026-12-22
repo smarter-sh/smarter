@@ -7,10 +7,6 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.management.commands import initialize_bootstrap_secrets
-from smarter.apps.core.secret.management.commands.initialize_bootstrap_secrets import (
-    Command,
-    bootstrap_files,
-)
 from smarter.apps.core.secret.models import Secret
 
 
@@ -40,7 +36,7 @@ class TestInitializeBootstrapSecrets(TestAccountMixin):
             f.write(text)
 
     def run_command(self) -> None:
-        Command(stdout=StringIO(), stderr=StringIO()).handle(folder=self.folder)
+        initialize_bootstrap_secrets.Command(stdout=StringIO(), stderr=StringIO()).handle(folder=self.folder)
 
     def secret(self) -> Secret:
         return Secret.objects.get(user_profile=self.user_profile, name=self.name)
@@ -96,8 +92,10 @@ class TestInitializeBootstrapSecrets(TestAccountMixin):
         os.mkdir(os.path.join(self.folder, "..2026_11_28_12_00_00.000"))
         self.write("..data", "not a secret")
         self.write(self.name, "value")
-        self.assertEqual(bootstrap_files(self.folder), [self.name])
+        self.assertEqual(initialize_bootstrap_secrets.bootstrap_files(self.folder), [self.name])
 
     def test_a_missing_folder_is_nothing_to_do(self):
-        self.assertEqual(bootstrap_files(os.path.join(self.folder, "no-such-folder")), [])
-        Command(stdout=StringIO(), stderr=StringIO()).handle(folder=os.path.join(self.folder, "no-such-folder"))
+        self.assertEqual(initialize_bootstrap_secrets.bootstrap_files(os.path.join(self.folder, "no-such-folder")), [])
+        initialize_bootstrap_secrets.Command(stdout=StringIO(), stderr=StringIO()).handle(
+            folder=os.path.join(self.folder, "no-such-folder")
+        )

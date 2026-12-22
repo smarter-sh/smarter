@@ -8,11 +8,6 @@ from smarter.apps.backoffice.prompt.models.prompt import (
     get_cached_prompt_by_session_key,
 )
 from smarter.apps.backoffice.visitor.models import Visitor
-from smarter.apps.backoffice.visitor.tests.visitors.base import (
-    OTHER_VISITOR_ID,
-    VisitorsTestBase,
-    chat_request,
-)
 from smarter.apps.backoffice.visitor.visitors.retention import (
     purge_expired_visitors,
     retention_days,
@@ -20,6 +15,12 @@ from smarter.apps.backoffice.visitor.visitors.retention import (
 from smarter.apps.backoffice.visitor.visitors.sessions import link_visitor
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.profile import (
     DEFAULT_RETENTION_DAYS,
+)
+
+from .base import (
+    OTHER_VISITOR_ID,
+    VisitorsTestBase,
+    chat_request,
 )
 
 

@@ -8,7 +8,8 @@ from smarter.apps.frontoffice.interview.reports import (
     report_interview,
     report_scope,
 )
-from smarter.apps.frontoffice.interview.reports.tests.helpers import (
+
+from .helpers import (
     InterviewReportsTestBase,
 )
 

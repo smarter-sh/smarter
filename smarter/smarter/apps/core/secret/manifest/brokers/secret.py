@@ -29,7 +29,6 @@ from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
@@ -55,8 +54,8 @@ if TYPE_CHECKING:
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.ACCOUNT_LOGGING) or waffle.switch_is_active(
-        SmarterWaffleSwitches.MANIFEST_LOGGING
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING) or waffle.switch_is_active(
+        waffle.SmarterWaffleSwitches.MANIFEST_LOGGING
     )
 
 

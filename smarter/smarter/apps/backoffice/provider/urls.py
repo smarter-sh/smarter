@@ -11,11 +11,11 @@ endpoints that the console's React apps call are at ``/api/web/provider/``
 
 from django.urls import path
 
-from smarter.apps.backoffice.provider.views.detailview import ProviderDetailView
-from smarter.apps.backoffice.provider.views.listview.view import ProviderListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import ProviderDetailView
+from .views.listview.view import ProviderListView
 
 app_name = namespace
 

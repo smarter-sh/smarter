@@ -19,18 +19,13 @@ from smarter.apps.backoffice.connection.manifest.models.sql_connection.enum impo
 from smarter.apps.backoffice.connection.manifest.models.sql_connection.spec import (
     Connection,
 )
-from smarter.apps.backoffice.connection.tests.test_sql_connection_model import (
-    sqlite_connection,
-)
-from smarter.apps.backoffice.connection.tls import (
-    SqlConnectionTlsError,
-    driver_options,
-    is_pem,
-    ssl_context,
-)
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .test_sql_connection_model import (
+    sqlite_connection,
+)
 
 A_PATH = "/etc/hosts"
 """A file that exists on every platform's pod: it must never be opened as a certificate."""
@@ -73,13 +68,13 @@ class TestTls(SmarterTestBase):
     def test_is_pem(self):
         """Empty, or a PEM block; never a path."""
         for value in (None, "", "  \n", self.certificate, f"\n{self.key}"):
-            self.assertTrue(is_pem(value), repr(value))
+            self.assertTrue(tls.is_pem(value), repr(value))
         for value in (A_PATH, "cert.pem", "~/.ssh/id_rsa", "BEGIN CERTIFICATE"):
-            self.assertFalse(is_pem(value), value)
+            self.assertFalse(tls.is_pem(value), value)
 
     def test_a_ca_from_memory(self):
         """The CA is loaded from its content, and the server is verified against it."""
-        context = ssl_context(self.certificate, None, None)
+        context = tls.ssl_context(self.certificate, None, None)
         self.assertIsInstance(context, ssl.SSLContext)
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
         self.assertEqual(len(context.get_ca_certs()), 1)
@@ -96,7 +91,7 @@ class TestTls(SmarterTestBase):
             return path
 
         with patch.object(tls, "write_private_file", side_effect=write):
-            context = ssl_context(None, self.certificate, self.key)
+            context = tls.ssl_context(None, self.certificate, self.key)
         self.assertIsInstance(context, ssl.SSLContext)
         self.assertEqual(len(written), 2)
         for path in written:
@@ -108,8 +103,8 @@ class TestTls(SmarterTestBase):
         for ca, cert, key in ((A_PATH, None, None), (None, A_PATH, None), (None, self.certificate, A_PATH)):
             with self.subTest(ca=ca, cert=cert, key=key):
                 with patch("builtins.open") as opened:
-                    with self.assertRaises(SqlConnectionTlsError) as raised:
-                        ssl_context(ca, cert, key)
+                    with self.assertRaises(tls.SqlConnectionTlsError) as raised:
+                        tls.ssl_context(ca, cert, key)
                 opened.assert_not_called()
                 self.assertIn("must be PEM content", str(raised.exception))
                 self.assertNotIn("Errno", str(raised.exception))
@@ -117,23 +112,23 @@ class TestTls(SmarterTestBase):
     def test_invalid_pem(self):
         """Content that is not a valid certificate, or a certificate without its key, is refused without OpenSSL's text."""
         broken = "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n"
-        with self.assertRaisesRegex(SqlConnectionTlsError, "sslCa is not a valid PEM certificate.$"):
-            ssl_context(broken, None, None)
-        with self.assertRaisesRegex(SqlConnectionTlsError, "sslCert and sslKey are not a valid"):
-            ssl_context(None, broken, self.key)
-        with self.assertRaisesRegex(SqlConnectionTlsError, "needs its certificate"):
-            ssl_context(None, None, self.key)
-        self.assertTrue(issubclass(SqlConnectionTlsError, SmarterValueError))
+        with self.assertRaisesRegex(tls.SqlConnectionTlsError, "sslCa is not a valid PEM certificate.$"):
+            tls.ssl_context(broken, None, None)
+        with self.assertRaisesRegex(tls.SqlConnectionTlsError, "sslCert and sslKey are not a valid"):
+            tls.ssl_context(None, broken, self.key)
+        with self.assertRaisesRegex(tls.SqlConnectionTlsError, "needs its certificate"):
+            tls.ssl_context(None, None, self.key)
+        self.assertTrue(issubclass(tls.SqlConnectionTlsError, SmarterValueError))
 
     def test_driver_options(self):
         """MySQL's ssl option becomes a context; other engines' options, and the input, are left as they are."""
         options = {"connect_timeout": 5, "ssl": {"ca": self.certificate, "cert": None, "key": None}}
-        mysql = driver_options(DbEngines.MYSQL.value, options)
+        mysql = tls.driver_options(DbEngines.MYSQL.value, options)
         self.assertIsInstance(mysql["ssl"], ssl.SSLContext)
         self.assertEqual(mysql["connect_timeout"], 5)
         self.assertIsInstance(options["ssl"], dict)
-        self.assertEqual(driver_options(DbEngines.POSTGRES.value, options), options)
-        self.assertEqual(driver_options(DbEngines.MYSQL.value, {"connect_timeout": 5}), {"connect_timeout": 5})
+        self.assertEqual(tls.driver_options(DbEngines.POSTGRES.value, options), options)
+        self.assertEqual(tls.driver_options(DbEngines.MYSQL.value, {"connect_timeout": 5}), {"connect_timeout": 5})
 
     def test_the_model_refuses_a_path(self):
         """Saving a SqlConnection with a path validates it first, and refuses it, before connecting."""

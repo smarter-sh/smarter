@@ -36,17 +36,18 @@ from smarter.apps.core.account.models.budget import (
     period_start,
 )
 from smarter.apps.core.account.models.charge import Actuals, get_hourly_actuals
-from smarter.apps.core.account.reports.charges import (
-    API_KEY_PREFIX,
-    USER_PREFIX,
-    resolve_users,
-)
 from smarter.lib.reports.engine.resources import (
     kind_of,
     locator_models,
     resolve_resources,
 )
 from smarter.lib.reports.scope import usage_scope
+
+from .charges import (
+    API_KEY_PREFIX,
+    USER_PREFIX,
+    resolve_users,
+)
 
 
 def visible_attachments(user_profile: UserProfile) -> list[ResourceConstraint]:

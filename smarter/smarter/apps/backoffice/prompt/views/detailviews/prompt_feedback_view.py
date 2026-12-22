@@ -33,12 +33,6 @@ from smarter.apps.backoffice.prompt.contract.models import (
 )
 from smarter.apps.backoffice.prompt.experiments import save_pick, side_by_side_choice
 from smarter.apps.backoffice.prompt.models import Feedback, Prompt
-from smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view import (
-    PromptConfigView,
-)
-from smarter.apps.backoffice.prompt.views.detailviews.prompt_workbench_view import (
-    SmarterPromptSession,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
@@ -58,6 +52,13 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
+
+from .prompt_config_view import (
+    PromptConfigView,
+)
+from .prompt_workbench_view import (
+    SmarterPromptSession,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 

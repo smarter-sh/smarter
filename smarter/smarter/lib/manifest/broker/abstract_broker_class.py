@@ -67,7 +67,6 @@ from smarter.lib.django import waffle
 from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.models.utils import assign_changed_fields, tags_changed
 from smarter.lib.django.request import SmarterRequestMixin
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.keys import unknown_keys
@@ -123,7 +122,7 @@ def should_log(level: int) -> bool:
     :param level: The log level. Not used: the switch turns every level on or off.
     :returns: Whether the switch is on.
     """
-    return waffle.switch_is_active(SmarterWaffleSwitches.MANIFEST_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.MANIFEST_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

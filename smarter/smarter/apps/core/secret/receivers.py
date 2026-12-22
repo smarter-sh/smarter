@@ -15,7 +15,6 @@ from smarter.apps.core.account.models import UserProfile
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.listview import connect_listview_cache
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .manifest.transformers.secret import SecretTransformer
@@ -34,7 +33,7 @@ from .signals import (
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.RECEIVER_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

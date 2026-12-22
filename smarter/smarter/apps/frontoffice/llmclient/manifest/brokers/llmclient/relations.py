@@ -13,12 +13,6 @@ from smarter.apps.core.account.models import User
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common import (
-    SAMLLMClientBrokerError,
-)
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.conversion import (
-    LLMClientBrokerConversion,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model import (
     SAMLLMClient,
 )
@@ -35,6 +29,13 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
+)
+
+from .common import (
+    SAMLLMClientBrokerError,
+)
+from .conversion import (
+    LLMClientBrokerConversion,
 )
 
 logger = logging.getSmarterLogger(

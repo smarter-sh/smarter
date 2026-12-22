@@ -127,7 +127,7 @@ def stored_thread_rows(prompt_id: int) -> list[SmarterThreadMessage]:
     """
     # imported here: the models module imports the prompt app's receivers, which import this module.
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.prompt.models import PromptMessage
+    from .models import PromptMessage
 
     rows = PromptMessage.objects.filter(prompt_id=prompt_id).order_by("sequence")
     thread: list[SmarterThreadMessage] = []
@@ -162,7 +162,7 @@ def save_message(prompt_id: int, sequence: int, message: SmarterThreadMessage) -
     """
     # imported here: the queue module imports the tasks, which import the models.
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.prompt.tasks.queue import queue_save_prompt_message
+    from .tasks.queue import queue_save_prompt_message
 
     stored = stored_message(message)
     lazy_cache.set(message_cache_key(prompt_id, sequence), stored, timeout=THREAD_CACHE_TIMEOUT)

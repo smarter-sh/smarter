@@ -8,7 +8,6 @@ from openai.types.chat import (
 )
 from openai.types.chat.chat_completion_message_function_tool_call_param import Function
 
-from smarter.apps.backoffice.prompt.tests.test_setup import get_test_file
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     content_of,
@@ -35,6 +34,8 @@ from smarter.lib.openai.messages import (
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import json_object
+
+from .test_setup import get_test_file
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 

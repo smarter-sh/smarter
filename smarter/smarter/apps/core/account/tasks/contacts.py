@@ -11,11 +11,10 @@ from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.ACCOUNT_LOGGING]
+    __name__, any_switches=[waffle.SmarterWaffleSwitches.TASK_LOGGING, waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING]
 )
 
 
@@ -42,10 +41,10 @@ def send_slack_invitation_emails() -> int:
 
     :returns: The number of emails sent.
     """
-    if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_SLACK_INVITATION_EMAIL):
+    if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_SLACK_INVITATION_EMAIL):
         logger.debug(
             "the %s waffle switch is not active. Sending no Slack invitation emails.",
-            SmarterWaffleSwitches.ENABLE_SLACK_INVITATION_EMAIL,
+            waffle.SmarterWaffleSwitches.ENABLE_SLACK_INVITATION_EMAIL,
         )
         return 0
     if not infrastructure.email.ready:

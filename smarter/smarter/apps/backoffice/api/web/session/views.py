@@ -23,21 +23,6 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from smarter.apps.backoffice.api.web.session.contract import (
-    ConsoleAccount,
-    ConsoleBadges,
-    ConsoleBranding,
-    ConsoleCookies,
-    ConsoleFlags,
-    ConsoleLanguage,
-    ConsoleLanguageOption,
-    ConsoleOnboarding,
-    ConsoleSession,
-    ConsoleSidebar,
-    ConsoleSignIn,
-    ConsoleUser,
-    ConsoleWelcome,
-)
 from smarter.apps.backoffice.dashboard.context_processors import sidebar_context
 from smarter.apps.backoffice.dashboard.views.terminal_emulator.enabled import (
     server_logs_enabled,
@@ -71,6 +56,22 @@ from smarter.lib import logging
 from smarter.lib.django.i18n import console_languages
 from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 from smarter.lib.typing import required
+
+from .contract import (
+    ConsoleAccount,
+    ConsoleBadges,
+    ConsoleBranding,
+    ConsoleCookies,
+    ConsoleFlags,
+    ConsoleLanguage,
+    ConsoleLanguageOption,
+    ConsoleOnboarding,
+    ConsoleSession,
+    ConsoleSidebar,
+    ConsoleSignIn,
+    ConsoleUser,
+    ConsoleWelcome,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

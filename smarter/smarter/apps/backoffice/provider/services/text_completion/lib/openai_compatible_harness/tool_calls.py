@@ -26,12 +26,6 @@ from smarter.apps.backoffice.prompt.signals import (
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.caching import (
-    PromptCacheMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.protocols import (
     SmarterChatCompletionResponseType,
 )
@@ -52,13 +46,19 @@ from smarter.common.exceptions import (
 )
 from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.logging.redis_log_handler import request_id_context
 from smarter.lib.openai.messages import tool_message
 from smarter.lib.typing import SmarterDictType
 
+from .caching import (
+    PromptCacheMixin,
+)
+from .const import (
+    should_log,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class ToolCallsMixin(PromptCacheMixin):

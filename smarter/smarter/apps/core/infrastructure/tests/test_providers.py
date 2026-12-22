@@ -8,12 +8,6 @@ from smarter.apps.core.infrastructure.exceptions import (
     InfrastructureConfigurationError,
     InfrastructureNotReadyError,
 )
-from smarter.apps.core.infrastructure.providers import (
-    configure_provider,
-    get_provider,
-    register_provider,
-    registered_providers,
-)
 from smarter.apps.core.infrastructure.providers.aws import AWSProvider
 from smarter.apps.core.infrastructure.providers.memory import InMemoryProvider
 from smarter.apps.core.infrastructure.services import infrastructure
@@ -35,42 +29,42 @@ class TestProviderRegistry(InfrastructureTestBase):
 
     def setUp(self):
         super().setUp()
-        configure_provider(None)
+        providers.configure_provider(None)
 
     def test_registered_providers(self):
-        self.assertIn(CloudProviders.AWS, registered_providers())
-        self.assertIn(CloudProviders.MEMORY, registered_providers())
+        self.assertIn(CloudProviders.AWS, providers.registered_providers())
+        self.assertIn(CloudProviders.MEMORY, providers.registered_providers())
 
     def test_selected_by_setting(self):
         with patch(f"{PROVIDERS}.smarter_settings") as settings:
             settings.platform_cloud_provider = "memory"
-            provider = get_provider()
+            provider = providers.get_provider()
             self.assertIsInstance(provider, InMemoryProvider)
-            self.assertIs(get_provider(), provider)
-        configure_provider(None)
+            self.assertIs(providers.get_provider(), provider)
+        providers.configure_provider(None)
         with patch(f"{PROVIDERS}.smarter_settings") as settings:
             settings.platform_cloud_provider = "aws"
-            self.assertIsInstance(get_provider(), AWSProvider)
+            self.assertIsInstance(providers.get_provider(), AWSProvider)
 
     def test_unsupported_provider(self):
         with patch(f"{PROVIDERS}.smarter_settings") as settings:
             settings.platform_cloud_provider = "azure"
             with self.assertRaises(InfrastructureConfigurationError) as context:
-                get_provider()
+                providers.get_provider()
         self.assertIn("azure", str(context.exception))
 
     def test_register_provider(self):
         """A new cloud is a new registered provider, not a change to the platform."""
-        register_provider("test-cloud", InMemoryProvider)
+        providers.register_provider("test-cloud", InMemoryProvider)
         self.addCleanup(providers._registry.pop, "test-cloud", None)  # pylint: disable=protected-access
         with patch(f"{PROVIDERS}.smarter_settings") as settings:
             settings.platform_cloud_provider = "test-cloud"
-            self.assertIsInstance(get_provider(), InMemoryProvider)
+            self.assertIsInstance(providers.get_provider(), InMemoryProvider)
 
     def test_configure_provider(self):
         provider = InMemoryProvider()
-        configure_provider(lambda: provider)
-        self.assertIs(get_provider(), provider)
+        providers.configure_provider(lambda: provider)
+        self.assertIs(providers.get_provider(), provider)
         self.assertIs(infrastructure.provider, provider)
 
 

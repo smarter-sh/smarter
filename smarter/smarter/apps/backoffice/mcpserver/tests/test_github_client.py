@@ -12,13 +12,6 @@ from requests.structures import CaseInsensitiveDict
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerServiceError
 from smarter.apps.backoffice.mcpserver.services.github import client
-from smarter.apps.backoffice.mcpserver.services.github.client import (
-    explain_failure,
-    github_request,
-    optional_token,
-    refuse_secrets,
-    validate_token,
-)
 from smarter.apps.backoffice.mcpserver.services.repositories import ProjectRepository
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -59,34 +52,34 @@ class TestGitHub(SmarterTestBase):
     # -------------------------------------------------------------------------
     def test_validate_token(self):
         """A classic personal access token is accepted, and returned without surrounding spaces."""
-        self.assertEqual(validate_token(SecretStr(f"  {TOKEN} ")), TOKEN)
+        self.assertEqual(client.validate_token(SecretStr(f"  {TOKEN} ")), TOKEN)
 
     def test_missing_token(self):
         """Without a token, the error says which token is needed, and where."""
         for token in (None, SecretStr(""), SecretStr("   ")):
             with self.subTest(token=token), self.assertRaises(SmarterMCPServerServiceError) as context:
-                validate_token(token)
+                client.validate_token(token)
             self.assertIn("Authorization: Bearer", context.exception.message)
 
     def test_fine_grained_token(self):
         """A fine-grained token is refused, with the reason."""
         with self.assertRaises(SmarterMCPServerServiceError) as context:
-            validate_token(SecretStr("github_pat_" + "x" * 40))
+            client.validate_token(SecretStr("github_pat_" + "x" * 40))
         self.assertIn("fine-grained", context.exception.message)
 
     def test_not_a_github_token(self):
         """Anything else, e.g. a Smarter api key, is refused."""
         for token in ("not-a-token", "ghp_short", "ghp_" + "x" * 36 + "!"):
             with self.subTest(token=token), self.assertRaises(SmarterMCPServerServiceError) as context:
-                validate_token(SecretStr(token))
+                client.validate_token(SecretStr(token))
             self.assertIn("classic personal access token", context.exception.message)
 
     def test_optional_token(self):
         """Only a classic token is sent with a request that also works anonymously."""
-        self.assertEqual(optional_token(SecretStr(TOKEN)), TOKEN)
+        self.assertEqual(client.optional_token(SecretStr(TOKEN)), TOKEN)
         for token in (None, SecretStr("smarter-api-key"), SecretStr("github_pat_" + "x" * 40)):
             with self.subTest(token=token):
-                self.assertIsNone(optional_token(token))
+                self.assertIsNone(client.optional_token(token))
 
     # -------------------------------------------------------------------------
     # github_request
@@ -94,7 +87,7 @@ class TestGitHub(SmarterTestBase):
     def test_request_with_a_token(self):
         """A request goes only to api.github.com, without redirects, with the token."""
         with mock.patch(REQUEST, return_value=response(200, {})) as request:
-            github_request("POST", "/repos/smarter-sh/x/issues", TOKEN, json={"title": "t"})
+            client.github_request("POST", "/repos/smarter-sh/x/issues", TOKEN, json={"title": "t"})
         args, kwargs = request.call_args
         self.assertEqual(args, ("POST", "https://api.github.com/repos/smarter-sh/x/issues"))
         self.assertEqual(kwargs["headers"]["Authorization"], f"Bearer {TOKEN}")
@@ -104,7 +97,7 @@ class TestGitHub(SmarterTestBase):
     def test_anonymous_request(self):
         """A request without a token has no Authorization header."""
         with mock.patch(REQUEST, return_value=response(200, {})) as request:
-            github_request("GET", "/search/issues", params={"q": "x"})
+            client.github_request("GET", "/search/issues", params={"q": "x"})
         self.assertNotIn("Authorization", request.call_args.kwargs["headers"])
         self.assertEqual(request.call_args.kwargs["params"], {"q": "x"})
 
@@ -113,7 +106,7 @@ class TestGitHub(SmarterTestBase):
         error = requests.exceptions.ConnectionError(f"failed with {TOKEN}")
         with mock.patch(REQUEST, side_effect=error), mock.patch.object(client, "logger") as logger:
             with self.assertRaises(SmarterMCPServerServiceError) as context:
-                github_request("GET", "/search/issues", TOKEN)
+                client.github_request("GET", "/search/issues", TOKEN)
         self.assertEqual(context.exception.message, "GitHub could not be reached. Try again later.")
         self.assertNotIn(TOKEN, str(logger.method_calls))
 
@@ -145,13 +138,13 @@ class TestGitHub(SmarterTestBase):
         ]
         for fake, expected in cases:
             with self.subTest(status=fake.status_code, expected=expected):
-                self.assertIn(expected, explain_failure(fake, self.repository, "open the issue"))
+                self.assertIn(expected, client.explain_failure(fake, self.repository, "open the issue"))
 
     def test_explain_not_found(self):
         """A caller may say what a 404 means."""
         fake = response(404, {"message": "Not Found"})
         self.assertEqual(
-            explain_failure(fake, self.repository, "comment", not_found="No such issue."), "No such issue."
+            client.explain_failure(fake, self.repository, "comment", not_found="No such issue."), "No such issue."
         )
 
     def test_github_message_is_shortened(self):
@@ -164,13 +157,13 @@ class TestGitHub(SmarterTestBase):
     # -------------------------------------------------------------------------
     def test_refuse_secrets_allows_ordinary_text(self):
         """Text without a credential may be written, including an empty token."""
-        refuse_secrets(TOKEN, "smarter apply fails", "It fails with HTTP 500 at 12:00, see #42.")
-        refuse_secrets("", "no token")
+        client.refuse_secrets(TOKEN, "smarter apply fails", "It fails with HTTP 500 at 12:00, see #42.")
+        client.refuse_secrets("", "no token")
 
     def test_refuse_the_callers_token(self):
         """The caller's own token is refused, and never quoted."""
         with self.assertRaises(SmarterMCPServerServiceError) as context:
-            refuse_secrets(TOKEN, "title", f"the header was Bearer {TOKEN}.")
+            client.refuse_secrets(TOKEN, "title", f"the header was Bearer {TOKEN}.")
         self.assertIn("caller's GitHub token", context.exception.message)
         self.assertNotIn(TOKEN, context.exception.message)
 
@@ -184,6 +177,6 @@ class TestGitHub(SmarterTestBase):
         }
         for label, secret in secrets.items():
             with self.subTest(label=label), self.assertRaises(SmarterMCPServerServiceError) as context:
-                refuse_secrets(TOKEN, "ok", f"the log said {secret} here")
+                client.refuse_secrets(TOKEN, "ok", f"the log said {secret} here")
             self.assertIn(label, context.exception.message)
             self.assertNotIn(secret, context.exception.message)

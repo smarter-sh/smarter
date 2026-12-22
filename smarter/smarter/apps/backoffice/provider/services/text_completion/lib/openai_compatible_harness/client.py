@@ -37,25 +37,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.exception_map
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions import (
-    CompletionsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    OPENAI_TOOL_CHOICE,
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.guardrails import (
-    GuardrailsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interviews import (
-    InterviewTurn,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.request_response import (
-    RequestResponseMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.side_by_side import (
-    SideBySideMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache import (
     PromptCacheHit,
 )
@@ -83,7 +64,6 @@ from smarter.common.exceptions import (
     SmarterValueError,
 )
 from smarter.lib import json, logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import (
     reply_message,
@@ -91,8 +71,28 @@ from smarter.lib.openai.messages import (
 )
 from smarter.lib.typing import SmarterDictType, required
 
+from .completions import (
+    CompletionsMixin,
+)
+from .const import (
+    OPENAI_TOOL_CHOICE,
+    should_log,
+)
+from .guardrails import (
+    GuardrailsMixin,
+)
+from .interviews import (
+    InterviewTurn,
+)
+from .request_response import (
+    RequestResponseMixin,
+)
+from .side_by_side import (
+    SideBySideMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class OpenAICompatibleHarness(SideBySideMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):

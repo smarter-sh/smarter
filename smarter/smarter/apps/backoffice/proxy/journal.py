@@ -41,13 +41,12 @@ from smarter.lib.django.http.serializers import (
     is_sensitive_body_key,
     serialize_body_bytes,
 )
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .exceptions import ProxyError
 from .models import Proxy
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.PROXY_LOGGING])
 
 SENSITIVE_QUERY_PARAMETERS = frozenset({"key"})
 """
@@ -195,7 +194,7 @@ def journal_proxy_request(
     :param elapsed: The seconds that the request took, to the end of the provider's response, or None if not known.
     :returns: The entry's key, or None if nothing was journaled.
     """
-    if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_JOURNAL):
+    if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_JOURNAL):
         return None
     user_id = user_profile.user_id  # type: ignore[attr-defined]
     thing = SmarterJournalThings.PROXY.value

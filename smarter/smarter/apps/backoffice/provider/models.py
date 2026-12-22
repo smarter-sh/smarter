@@ -34,7 +34,6 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .const import VERIFICATION_LEAD_TIME, VERIFICATION_LIFETIME
@@ -54,8 +53,8 @@ from .signals import (
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
-        SmarterWaffleSwitches.PLUGIN_LOGGING
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
+        waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
 
 
@@ -271,7 +270,7 @@ class Provider(MetaDataWithOwnershipModel):
             self.manifest_url  # '/plugins/static/example-plugin/manifest/'
         """
         # pylint: disable=C0415
-        from smarter.apps.backoffice.provider.urls import ProviderReverseNames
+        from .urls import ProviderReverseNames
 
         return reverse(
             f"{ProviderReverseNames.namespace}:{ProviderReverseNames.detailview}",
@@ -353,7 +352,7 @@ class Provider(MetaDataWithOwnershipModel):
         :returns: True if the API answers 200; False otherwise, including on a network error.
         """
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.backoffice.provider.egress import provider_http_client
+        from .egress import provider_http_client
 
         if not self.base_url:
             raise SmarterValueError("base_url is not set for this provider.")

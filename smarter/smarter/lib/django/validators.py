@@ -27,10 +27,9 @@ if apps.ready:
     try:
         # this resolves an import issue in collect static assets where Django apps are not yet importable
         # pylint: disable=import-outside-toplevel,C0412
-        from smarter.lib.django import waffle
-        from smarter.lib.django.waffle import SmarterWaffleSwitches
+        from . import waffle
 
-        validator_logging_is_active = waffle.switch_is_active(SmarterWaffleSwitches.VALIDATOR_LOGGING)
+        validator_logging_is_active = waffle.switch_is_active(waffle.SmarterWaffleSwitches.VALIDATOR_LOGGING)
     # pylint: disable=broad-except
     except (AppRegistryNotReady, ImportError):
         pass

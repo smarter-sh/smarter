@@ -17,13 +17,14 @@ from smarter.apps.backoffice.guardrail.models import (
     GuardrailCategory,
     GuardrailEvent,
 )
-from smarter.apps.backoffice.guardrail.services.visibility import reviewable_events
 from smarter.apps.backoffice.provider.services.text_completion.contracts import (
     GuardrailFinding,
     GuardrailStage,
 )
 from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
+
+from .visibility import reviewable_events
 
 if TYPE_CHECKING:
     from smarter.apps.backoffice.proxy.models import Proxy

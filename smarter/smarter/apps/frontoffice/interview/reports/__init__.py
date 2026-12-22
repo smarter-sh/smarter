@@ -27,28 +27,28 @@ Its modules:
 Every public name is imported here too, so that callers import from ``smarter.apps.frontoffice.interview.reports``.
 """
 
-from smarter.apps.frontoffice.interview.reports.const import (
+from .const import (
     CSV_FORMULA_PREFIXES,
     CSV_PICK_SEPARATOR,
 )
-from smarter.apps.frontoffice.interview.reports.csv_export import (
+from .csv_export import (
     answer_cell,
     csv_cell,
     csv_filename,
     runs_csv,
 )
-from smarter.apps.frontoffice.interview.reports.runs import (
+from .runs import (
     build_runs_page,
     run_row,
 )
-from smarter.apps.frontoffice.interview.reports.scope import (
+from .scope import (
     in_range,
     record_of,
     report_interview,
     report_scope,
     visible_runs,
 )
-from smarter.apps.frontoffice.interview.reports.summary import (
+from .summary import (
     build_report,
     failure_rows,
     llmclient_rows,

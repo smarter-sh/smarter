@@ -15,7 +15,6 @@ from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
     AbstractBroker,
     SAMBrokerError,
@@ -38,8 +37,8 @@ from smarter.lib.typing import SmarterDictType
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING) or waffle.switch_is_active(
-        SmarterWaffleSwitches.MANIFEST_LOGGING
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING) or waffle.switch_is_active(
+        waffle.SmarterWaffleSwitches.MANIFEST_LOGGING
     )
 
 

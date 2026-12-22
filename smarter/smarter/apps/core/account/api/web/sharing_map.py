@@ -20,34 +20,35 @@ from typing import Optional
 from django import http
 from django.utils.translation import gettext as _
 
-from smarter.apps.core.account.api.web.account_editor import (
+from smarter.apps.core.account.models import Account, User, get_resolved_user
+from smarter.apps.core.account.utils.account_tree import AccountNode, AccountTree
+from smarter.apps.core.account.utils.new_accounts import SHARE_WITH_SELF
+from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+
+from .account_editor import (
     account_detail,
     change_hierarchy,
     changed_fields,
     locked_fields,
     not_found_response,
 )
-from smarter.apps.core.account.api.web.administered_accounts import (
+from .administered_accounts import (
     accounts_to_open,
     may_add_users,
 )
-from smarter.apps.core.account.api.web.contract import (
+from .contract import (
     NewAccount,
     SharingAccount,
     SharingGroup,
     SharingMap,
     SharingSide,
 )
-from smarter.apps.core.account.api.web.new_accounts import (
+from .new_accounts import (
     NewAccountRefusedError,
     check_share_scope,
     find_parent,
 )
-from smarter.apps.core.account.api.web.views import errors_response
-from smarter.apps.core.account.models import Account, User, get_resolved_user
-from smarter.apps.core.account.utils.account_tree import AccountNode, AccountTree
-from smarter.apps.core.account.utils.new_accounts import SHARE_WITH_SELF
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from .views import errors_response
 
 NEW_ACCOUNT_ID = 0
 """The id, in the tree, of an account that doesn't exist yet.

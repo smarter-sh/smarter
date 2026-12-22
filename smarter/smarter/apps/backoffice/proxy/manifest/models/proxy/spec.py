@@ -47,12 +47,13 @@ from smarter.apps.backoffice.proxy.const import (
     MAX_TIMEOUT,
     RESERVED_HEADERS,
 )
-from smarter.apps.backoffice.proxy.manifest.models.proxy.const import MANIFEST_KIND
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
 )
+
+from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

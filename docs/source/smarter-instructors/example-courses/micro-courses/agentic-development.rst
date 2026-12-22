@@ -4,7 +4,7 @@ Agentic Software Development with Claude Code
 **Why Smarter.** Smarter's :doc:`ImageSearchPlugin </smarter-resources/llmtool/plugin/image-search>`
 was built by a coding agent during a live in-class demonstration, and the students watched how it
 was done. Claude Code wrote a complete new resource kind: the
-`plugin <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/image_search.py>`__,
+`plugin <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/image/>`__,
 its Pydantic manifest models, broker, migrations, sample manifests, documentation and tests. It
 then wrote the `commit
 <https://github.com/smarter-sh/smarter/commit/1da6bccc3847f0d06e1b801496cbb838cffb0dab>`__, whose

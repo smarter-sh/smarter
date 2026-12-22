@@ -29,30 +29,6 @@ from typing import Optional
 
 from django.utils import timezone
 
-from smarter.apps.backoffice.orchestrator.const import STEP_USER_AGENT
-from smarter.apps.backoffice.orchestrator.exceptions import SmarterOrchestratorException
-from smarter.apps.backoffice.orchestrator.models import (
-    OrchestrationRun,
-    OrchestrationStep,
-    Orchestrator,
-    OrchestratorHarness,
-)
-from smarter.apps.backoffice.orchestrator.models.orchestration_run import (
-    OrchestrationRunStatus,
-)
-from smarter.apps.backoffice.orchestrator.models.orchestrator import (
-    OrchestrationStrategy,
-)
-from smarter.apps.backoffice.orchestrator.semantic_router import (
-    SemanticRouterError,
-    choose_harness,
-    harness_routes,
-)
-from smarter.apps.backoffice.orchestrator.signals import (
-    orchestration_run_finished,
-    orchestration_run_started,
-    orchestration_step_finished,
-)
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.account.models import User
 from smarter.apps.core.account.models.budget import (
@@ -71,6 +47,31 @@ from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
+
+from .const import STEP_USER_AGENT
+from .exceptions import SmarterOrchestratorException
+from .models import (
+    OrchestrationRun,
+    OrchestrationStep,
+    Orchestrator,
+    OrchestratorHarness,
+)
+from .models.orchestration_run import (
+    OrchestrationRunStatus,
+)
+from .models.orchestrator import (
+    OrchestrationStrategy,
+)
+from .semantic_router import (
+    SemanticRouterError,
+    choose_harness,
+    harness_routes,
+)
+from .signals import (
+    orchestration_run_finished,
+    orchestration_run_started,
+    orchestration_step_finished,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])
 

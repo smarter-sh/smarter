@@ -12,10 +12,11 @@ from smarter.apps.backoffice.llmtool.manifest.enum import (
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
     SAMPluginCommonSpec,
 )
-from smarter.apps.backoffice.llmtool.manifest.models.static_plugin.const import (
+from smarter.lib.manifest.models import SmarterBasePydanticModel
+
+from .const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import SmarterBasePydanticModel
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

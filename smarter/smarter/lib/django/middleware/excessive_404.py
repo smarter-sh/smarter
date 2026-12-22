@@ -166,11 +166,10 @@ from smarter.common.utils import is_authenticated_request
 from smarter.lib import logging
 from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -229,7 +228,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         :param request: The incoming request.
         :returns: The response, or a ``403`` when the client has exceeded the throttle limit.
         """
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return await super().__acall__(request)
 
         response = await super().__acall__(request)
@@ -268,7 +267,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         :returns: The response, or a 403 response when the client has exceeded the throttle limit.
         """
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return response
 
         return self._process_response(request, response)
@@ -318,7 +317,7 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         :param request: The request that the caller rejected.
         :returns: The ``403`` if the client has exceeded the throttle limit, otherwise None.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return None
 
         if self.deserves_amnesty(request.path):

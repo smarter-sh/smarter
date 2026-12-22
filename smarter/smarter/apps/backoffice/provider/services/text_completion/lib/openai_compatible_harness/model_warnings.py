@@ -9,11 +9,7 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.model_capabilities import closest_reasoning_effort
 from smarter.lib.openai.model_quirks import (
     REASONING_EFFORT_NONE,
@@ -25,8 +21,12 @@ from smarter.lib.openai.model_quirks import (
 )
 from smarter.lib.typing import SmarterDictType
 
+from .const import (
+    should_log,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class ModelWarningsMixin(SmarterChatProviderBase):

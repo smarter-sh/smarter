@@ -16,10 +16,6 @@ from asgiref.testing import ApplicationCommunicator
 from django.contrib.auth.models import AnonymousUser
 
 from smarter.apps.backoffice.dashboard.views.terminal_emulator.api import consumers
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.consumers import (
-    TerminalConsumer,
-    query_int,
-)
 from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.shell import (
     ExitCallback,
     OutputCallback,
@@ -70,7 +66,7 @@ class Session:
     def __init__(self, user, ticket: Optional[str] = None, query: str = ""):
         if ticket is None:
             ticket = issue_ticket(user.pk) if getattr(user, "pk", None) else ""
-        self.communicator = Communicator(TerminalConsumer.as_asgi(), f"/ws/terminal/?ticket={ticket}{query}")
+        self.communicator = Communicator(consumers.TerminalConsumer.as_asgi(), f"/ws/terminal/?ticket={ticket}{query}")
         self.communicator.scope["user"] = user
         self.output = b""
         self.messages: list[dict] = []
@@ -120,7 +116,7 @@ class TestTerminalConsumer(TestAccountMixin):
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
-        TerminalConsumer.sessions.clear()
+        consumers.TerminalConsumer.sessions.clear()
 
     def assert_refused(self, session: Session, reason: str):
         async def scenario():
@@ -146,7 +142,7 @@ class TestTerminalConsumer(TestAccountMixin):
             self.assertEqual(hello["max_duration"], consumers.TERMINAL_MAX_DURATION)
             for key in ("hostname", "user"):
                 self.assertTrue(hello[key])
-            self.assertEqual(len(TerminalConsumer.sessions), 1)
+            self.assertEqual(len(consumers.TerminalConsumer.sessions), 1)
 
             await session.communicator.send_to(text_data=json.dumps({"type": "input", "data": "stty size\r"}))
             await session.wait_for(b"30 100")
@@ -164,7 +160,7 @@ class TestTerminalConsumer(TestAccountMixin):
             self.assertEqual(session.messages[-1], {"type": "exit", "reason": "exited", "code": 7})
             self.assertEqual((await session.receive())["type"], "closed")
             await session.communicator.disconnect()
-            self.assertEqual(TerminalConsumer.sessions, set())
+            self.assertEqual(consumers.TerminalConsumer.sessions, set())
 
         run(scenario)
 
@@ -173,12 +169,12 @@ class TestTerminalConsumer(TestAccountMixin):
             session = Session(self.admin_user)
             await session.communicator.connect(TIMEOUT)
             hello = await session.receive()
-            consumer = next(iter(TerminalConsumer.sessions))
+            consumer = next(iter(consumers.TerminalConsumer.sessions))
             assert consumer.shell is not None
             await session.communicator.disconnect()
             await asyncio.wait_for(consumer.shell.wait_closed(), TIMEOUT)
             self.assertFalse(consumer.shell.running)
-            self.assertEqual(TerminalConsumer.sessions, set())
+            self.assertEqual(consumers.TerminalConsumer.sessions, set())
             self.assertGreater(hello["pid"], 0)
 
         run(scenario)
@@ -224,7 +220,7 @@ class TestTerminalConsumer(TestAccountMixin):
                 connected, _ = await session.communicator.connect(TIMEOUT)
                 self.assertTrue(connected)
                 self.assertEqual(await session.receive(), {"type": "exit", "reason": "failed", "code": None})
-            self.assertEqual(TerminalConsumer.sessions, set())
+            self.assertEqual(consumers.TerminalConsumer.sessions, set())
             await session.communicator.disconnect()
 
         run(scenario)
@@ -258,8 +254,8 @@ class TestTerminalConsumer(TestAccountMixin):
         self.assert_refused(Session(self.admin_user, ticket=ticket), "used")
 
     def test_refused_past_the_most_sessions(self):
-        TerminalConsumer.sessions.update(MagicMock() for _ in range(consumers.TERMINAL_MAX_SESSIONS))
-        self.addCleanup(TerminalConsumer.sessions.clear)
+        consumers.TerminalConsumer.sessions.update(MagicMock() for _ in range(consumers.TERMINAL_MAX_SESSIONS))
+        self.addCleanup(consumers.TerminalConsumer.sessions.clear)
         self.assert_refused(Session(self.admin_user), "already runs")
 
 
@@ -267,8 +263,8 @@ class TestQueryInt(SmarterTestBase):
     """Test query_int()."""
 
     def test_values(self):
-        self.assertEqual(query_int({"cols": ["120"]}, "cols", 80), 120)
-        self.assertEqual(query_int({}, "cols", 80), 80)
-        self.assertEqual(query_int({"cols": ["wide"]}, "cols", 80), 80)
-        self.assertEqual(query_int({"cols": ["0"]}, "cols", 80), 80)
-        self.assertEqual(query_int({"cols": ["100000"]}, "cols", 80), 80)
+        self.assertEqual(consumers.query_int({"cols": ["120"]}, "cols", 80), 120)
+        self.assertEqual(consumers.query_int({}, "cols", 80), 80)
+        self.assertEqual(consumers.query_int({"cols": ["wide"]}, "cols", 80), 80)
+        self.assertEqual(consumers.query_int({"cols": ["0"]}, "cols", 80), 80)
+        self.assertEqual(consumers.query_int({"cols": ["100000"]}, "cols", 80), 80)

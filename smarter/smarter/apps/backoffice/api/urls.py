@@ -3,11 +3,10 @@
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from smarter.apps.backoffice.api.v1 import urls as api_v1_urls
-from smarter.apps.backoffice.api.web import urls as api_web_urls
-
 from .const import namespace
+from .v1 import urls as api_v1_urls
 from .v1.const import namespace as v1_namespace
+from .web import urls as api_web_urls
 from .web.const import namespace as web_namespace
 
 app_name = namespace

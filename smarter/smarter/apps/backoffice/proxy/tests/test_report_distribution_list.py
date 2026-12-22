@@ -9,10 +9,6 @@ from smarter.apps.backoffice.proxy.models import (
     ProxyReportDistributionList,
     report_distribution_list,
 )
-from smarter.apps.backoffice.proxy.models.report_distribution_list import (
-    seed_admin_distribution_list,
-    split_recipients,
-)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -22,13 +18,15 @@ class TestSplitRecipients(SmarterTestBase):
     def test_separators(self):
         text = "ann@example.com\n\nbob@example.com, cy@example.com;dee@example.com  eve@example.com\n"
         self.assertEqual(
-            split_recipients(text),
+            report_distribution_list.split_recipients(text),
             ["ann@example.com", "bob@example.com", "cy@example.com", "dee@example.com", "eve@example.com"],
         )
 
     def test_repeats_and_blanks(self):
-        self.assertEqual(split_recipients("Ann@example.com\nann@example.com"), ["Ann@example.com"])
-        self.assertEqual(split_recipients(" \n , "), [])
+        self.assertEqual(
+            report_distribution_list.split_recipients("Ann@example.com\nann@example.com"), ["Ann@example.com"]
+        )
+        self.assertEqual(report_distribution_list.split_recipients(" \n , "), [])
 
 
 class TestProxyReportDistributionList(SmarterTestBase):
@@ -75,7 +73,7 @@ class TestSeedAdminDistributionList(SmarterTestBase):
 
     def test_a_new_platform(self):
         with patch.object(ProxyReportDistributionList.objects, "exists", return_value=False):
-            created = seed_admin_distribution_list("admin@example.com")
+            created = report_distribution_list.seed_admin_distribution_list("admin@example.com")
         assert created is not None
         self.assertEqual(created.name, "test_month_end_admin")
         self.assertIsNone(created.account)
@@ -85,7 +83,7 @@ class TestSeedAdminDistributionList(SmarterTestBase):
     def test_a_platform_with_lists(self):
         """Once there is a list, nothing is created, so a list that a superuser changed or deleted stays so."""
         with patch.object(ProxyReportDistributionList.objects, "exists", return_value=True):
-            self.assertIsNone(seed_admin_distribution_list("admin@example.com"))
+            self.assertIsNone(report_distribution_list.seed_admin_distribution_list("admin@example.com"))
         self.assertFalse(ProxyReportDistributionList.objects.filter(name="test_month_end_admin").exists())
 
     def test_an_invalid_address(self):
@@ -93,5 +91,5 @@ class TestSeedAdminDistributionList(SmarterTestBase):
             patch.object(ProxyReportDistributionList.objects, "exists", return_value=False),
             self.assertRaises(ValidationError),
         ):
-            seed_admin_distribution_list("not-an-email")
+            report_distribution_list.seed_admin_distribution_list("not-an-email")
         self.assertFalse(ProxyReportDistributionList.objects.filter(name="test_month_end_admin").exists())

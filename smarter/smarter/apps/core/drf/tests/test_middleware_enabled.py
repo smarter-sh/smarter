@@ -24,7 +24,6 @@ from smarter.apps.core.platform.api.token_authentication import (
     SmarterTokenAuthentication,
 )
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest.narrowing import http_response
 
 MODULE = "smarter.apps.core.drf.middleware"
@@ -39,7 +38,7 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         original = waffle.switch_is_active
         patcher = patch(
             "smarter.lib.django.waffle.switch_is_active",
-            side_effect=lambda name: name == SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH
+            side_effect=lambda name: name == waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH
             or original(name),
         )
         patcher.start()

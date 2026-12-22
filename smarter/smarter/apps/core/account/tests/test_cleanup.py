@@ -12,7 +12,10 @@ from smarter.apps.core.account.caching import (
     get_cached_admin_user_for_account,
 )
 from smarter.apps.core.account.models import Account, User, UserProfile
-from smarter.apps.core.account.tests.cleanup import (
+from smarter.common.const import SMARTER_ACCOUNT_NUMBER
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .cleanup import (
     ACCOUNT_ADMIN_USERNAME_PATTERN,
     ADMIN_ACCOUNT_NAME_PREFIX,
     MORTAL_USERNAME_PREFIX,
@@ -20,12 +23,10 @@ from smarter.apps.core.account.tests.cleanup import (
     TEST_USERNAME_PREFIXES,
     purge_test_artifacts,
 )
-from smarter.apps.core.account.tests.factories import (
+from .factories import (
     admin_user_factory,
     mortal_user_factory,
 )
-from smarter.common.const import SMARTER_ACCOUNT_NUMBER
-from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestPurgeTestArtifacts(SmarterTestBase):

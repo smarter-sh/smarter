@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.state import (
+from .state import (
     ProviderState,
 )
 

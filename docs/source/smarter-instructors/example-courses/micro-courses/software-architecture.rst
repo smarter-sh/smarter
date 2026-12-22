@@ -38,7 +38,7 @@ Beyond the twelve factors, students find:
 - **Extensibility.** A :doc:`broker model </smarter-framework/smarter-broker-model>` with a
   `registry of resource kinds
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/sam/registry.py>`__,
-  a `PluginBase <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base.py>`__
+  a `PluginBase <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
   class for new plugin types, :doc:`Extensions </smarter-framework/extensibility>`: Python
   packages of tools that an administrator installs at run time, each version loaded beside the
   last by a `loader

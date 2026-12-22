@@ -3,7 +3,8 @@
 from smarter.apps.frontoffice.interview.modes import (
     attest_error,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
+
+from .helpers import ModesTestBase
 
 
 class TestAttestations(ModesTestBase):

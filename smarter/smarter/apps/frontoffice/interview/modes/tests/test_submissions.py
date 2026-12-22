@@ -4,7 +4,8 @@ from smarter.apps.frontoffice.interview.modes import (
     submission_message,
     submission_of,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
+
+from .helpers import ModesTestBase
 
 
 class TestSubmissions(ModesTestBase):

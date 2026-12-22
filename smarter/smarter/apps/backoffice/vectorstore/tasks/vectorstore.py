@@ -65,9 +65,7 @@ def deploy_vectorstore(vectorstore_id: int, deployment_id: str) -> Optional[str]
     service = VectorstoreService(vectorstore)
     countdown = service.deployment_step(deployment_id)
     if countdown is not None:
-        from smarter.apps.backoffice.vectorstore.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from . import queue  # pylint: disable=import-outside-toplevel
 
         queue.queue_deploy_vectorstore_check(vectorstore_id, deployment_id, countdown)
     return service.vectorstore.status
@@ -215,9 +213,7 @@ def _requeue(document_ids: list[int]) -> None:
 
     :param document_ids: The documents' ids.
     """
-    from smarter.apps.backoffice.vectorstore.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     for document in VectorstoreDocument.objects.filter(pk__in=document_ids):
         if document.status == VectorstoreDocumentStatus.DELETING:

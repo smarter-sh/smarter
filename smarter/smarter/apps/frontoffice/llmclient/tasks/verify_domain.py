@@ -225,9 +225,7 @@ def verify_domain(
     Exception
         Any exception raised during the verification process will trigger a retry according to Celery settings.
     """
-    from smarter.apps.frontoffice.llmclient.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     if not is_taskable():
         return False

@@ -82,9 +82,7 @@ def refresh_mcpclients() -> int:
     :returns: The number of MCPClients queued.
     :rtype: int
     """
-    from smarter.apps.backoffice.mcpclient.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     queued = 0
     for mcpclient in MCPClient.objects.filter(is_active=True):

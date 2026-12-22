@@ -28,7 +28,7 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginDataWebsearch,
     PluginMeta,
 )
-from smarter.apps.backoffice.llmtool.plugin.websearch import WebsearchPlugin
+from smarter.apps.backoffice.llmtool.plugin.web.websearch import WebsearchPlugin
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse

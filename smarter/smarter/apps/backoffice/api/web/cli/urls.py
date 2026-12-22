@@ -11,9 +11,10 @@ These endpoints are part of Smarter's Django-React integration. See
 from django.urls import include, path
 
 from smarter.apps.backoffice.api.v1.cli.const import namespace
-from smarter.apps.backoffice.api.web.cli.reports import urls as reports_web_urls
 from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.lib.reports.const import namespace as reports_namespace
+
+from .reports import urls as reports_web_urls
 
 app_name = namespace
 

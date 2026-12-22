@@ -52,7 +52,6 @@ from smarter.common.mixins import SmarterMiddlewareMixin
 from smarter.common.mixins.helper_mixin import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .redis_log_handler import (
     get_user_context,
@@ -68,7 +67,7 @@ REQUEST_ID_HEADER = "X-Smarter-RequestId"
 
 logger = logging.getSmarterLogger(__name__)
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
     logger.debug("SmarterRequestLogContextMiddleware is %s", SmarterHelperMixin().formatted_state_ready)
 else:
     logger.debug(
@@ -114,7 +113,7 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return super().__call__(request)
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
             return super().__call__(request)
 
         context = self.get_sync_context(request)
@@ -145,7 +144,7 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
         """
         async_get_response = cast(Callable[[HttpRequest], Awaitable[HttpResponseBase]], super().__acall__)
 
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
             return await async_get_response(request)
 
         context = await self.get_async_context(request)

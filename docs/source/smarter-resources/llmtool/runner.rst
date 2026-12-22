@@ -52,7 +52,7 @@ Smarter Secret. These go through it:
   and accepts any status, so the SDK reads the provider's own errors. A Provider's website, terms and docs
   pages, which its checks fetch, go the same way;
 - the WebsearchPlugin's fetch of a page, with ``WebFetchToolCall`` and ``execute_webfetch_call()`` in
-  :mod:`smarter.apps.backoffice.llmtool.plugin.websearch_fetch`. ``fetch``'s ``redirect_policy`` is a function,
+  :mod:`smarter.apps.backoffice.llmtool.plugin.web.fetch`. ``fetch``'s ``redirect_policy`` is a function,
   which can't travel with a call, so the call carries what it decides on, the domain policy and
   whether to obey robots.txt, and the executor builds the function where the call runs;
 - a managed vectorstore's operations, on Pinecone or a Qdrant Cloud cluster at its ApiConnection's url,

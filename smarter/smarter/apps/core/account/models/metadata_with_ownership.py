@@ -51,8 +51,6 @@ from django.db import models
 from django.db.models.expressions import Combinable
 from django.db.models.query import Prefetch
 
-# our stuff
-from smarter.apps.core.account.models.budget import charge_authorization
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
@@ -60,6 +58,9 @@ from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .account import Account
+
+# our stuff
+from .budget import charge_authorization
 from .user_profile import (
     SmarterBaseModelManager,
     SmarterBaseQuerySetWithPermissions,

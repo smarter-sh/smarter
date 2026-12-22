@@ -42,7 +42,15 @@ from smarter.apps.core.account.models.budget import is_visible, resolve_resource
 from smarter.apps.core.account.models.charge import Actuals, get_daily_actuals
 from smarter.apps.core.annotation.models import prefetch_annotations
 from smarter.apps.core.annotation.validation import SmarterAnnotationError
-from smarter.apps.core.drf.api.web.contract import (
+from smarter.apps.core.drf.caching import (
+    invalidate_all_cached_authtokens_for_user_profile,
+)
+from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.lib import json, logging
+from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .contract import (
     MAX_EXPIRY_DAYS,
     ApiKeyBudget,
     ApiKeyBudgetOption,
@@ -55,13 +63,6 @@ from smarter.apps.core.drf.api.web.contract import (
     ApiKeyUsage,
     ApiKeyUsageDay,
 )
-from smarter.apps.core.drf.caching import (
-    invalidate_all_cached_authtokens_for_user_profile,
-)
-from smarter.apps.core.drf.models import SmarterAuthToken
-from smarter.lib import json, logging
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])
 

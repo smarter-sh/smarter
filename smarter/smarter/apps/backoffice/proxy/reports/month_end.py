@@ -31,18 +31,6 @@ from smarter.apps.backoffice.proxy.api.web.reports.usage_contract import (
     ProxyUsageUser,
 )
 from smarter.apps.backoffice.proxy.models import Proxy
-from smarter.apps.backoffice.proxy.reports.usage import (
-    costliest_first,
-    merged,
-    report_accounts,
-    report_api_keys,
-    report_models,
-    report_periods,
-    report_statuses,
-    report_users,
-    sum_periods,
-    token_totals,
-)
 from smarter.apps.core.account.models import Account, Charge, ChargeTypes, UserProfile
 from smarter.apps.core.account.reports.charges import (
     ACCOUNT_COLUMN,
@@ -58,6 +46,19 @@ from smarter.apps.core.journal.models import SAMJournal
 from smarter.lib.reports.entries import entry_counts
 from smarter.lib.reports.periods import next_period_start
 from smarter.lib.typing import SmarterDictType
+
+from .usage import (
+    costliest_first,
+    merged,
+    report_accounts,
+    report_api_keys,
+    report_models,
+    report_periods,
+    report_statuses,
+    report_users,
+    sum_periods,
+    token_totals,
+)
 
 ALL_ACCOUNTS = "All accounts"
 """The name of the whole platform's report, which every account's usage is part of."""

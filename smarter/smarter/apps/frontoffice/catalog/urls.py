@@ -10,11 +10,11 @@ The endpoints that the list page's React app calls are at ``/api/web/catalog/``
 
 from django.urls import path
 
-from smarter.apps.frontoffice.catalog.views.detailview import CatalogDetailView
-from smarter.apps.frontoffice.catalog.views.listview.view import CatalogListView
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import CatalogDetailView
+from .views.listview.view import CatalogListView
 
 app_name = namespace
 

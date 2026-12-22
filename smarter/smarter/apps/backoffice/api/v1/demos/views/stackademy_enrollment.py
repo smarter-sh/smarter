@@ -31,10 +31,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from smarter.apps.backoffice.api.v1.demos.const import STACKADEMY_WEB_CONNECTION_NAME
-from smarter.apps.backoffice.api.v1.demos.views.stackademy import (
-    HasStackademyBearerToken,
-    StackademyBearerAuthentication,
-)
 from smarter.apps.backoffice.connection.models import SqlConnection
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.platform.api.helpers import SmarterUnauthenticatedAPIView
@@ -49,6 +45,11 @@ from smarter.apps.frontoffice.interview.modes import (
 )
 from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType
+
+from .stackademy import (
+    HasStackademyBearerToken,
+    StackademyBearerAuthentication,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

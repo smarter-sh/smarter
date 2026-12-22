@@ -101,9 +101,7 @@ def index_repositories(force: bool = False) -> int:
     :returns: The number of repositories queued, not counting the blog.
     :rtype: int
     """
-    from smarter.apps.backoffice.mcpserver.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     names = repository_names()
     for name in names:

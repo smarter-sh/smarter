@@ -5,13 +5,6 @@ from typing import Optional
 
 from django.core import serializers
 
-from smarter.apps.core.account.manifest.brokers.account.common import (
-    SAMAccountBrokerError,
-    logger,
-)
-from smarter.apps.core.account.manifest.brokers.account.identity import (
-    AccountBrokerIdentity,
-)
 from smarter.apps.core.account.manifest.models.account.metadata import (
     SAMAccountMetadata,
 )
@@ -30,6 +23,14 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotReadyError,
 )
 from smarter.lib.typing import SmarterDictType, required
+
+from .common import (
+    SAMAccountBrokerError,
+    logger,
+)
+from .identity import (
+    AccountBrokerIdentity,
+)
 
 
 class AccountBrokerConversion(AccountBrokerIdentity):

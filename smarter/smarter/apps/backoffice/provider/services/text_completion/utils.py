@@ -14,7 +14,6 @@ from smarter.lib import (  # library for interacting with JSON data https://www.
     logging,
 )
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
@@ -39,7 +38,7 @@ from .validators import (
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

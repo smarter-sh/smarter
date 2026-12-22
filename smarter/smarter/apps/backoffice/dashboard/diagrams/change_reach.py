@@ -16,18 +16,19 @@ from django.http import HttpRequest
 
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.backoffice.dashboard.dependency_tree import DependencyTree
-from smarter.apps.backoffice.dashboard.diagrams.accounts import NamedAccounts
-from smarter.apps.backoffice.dashboard.diagrams.contract import (
-    ChangeReach,
-    ReachedResource,
-    ReachLevel,
-)
 from smarter.apps.backoffice.dashboard.resource_detail import instance_of_kind, row_kind
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.platform.sam.kinds import kind_of_instance
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.broker import AbstractBroker
+
+from .accounts import NamedAccounts
+from .contract import (
+    ChangeReach,
+    ReachedResource,
+    ReachLevel,
+)
 
 MAX_DRAWN = 6
 """The most resources that the diagram draws at each step."""

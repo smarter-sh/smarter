@@ -4,16 +4,16 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.backoffice.connection.manifest.models.common.connection.metadata import (
-    SAMConnectionCommonMetadata,
-)
-from smarter.apps.backoffice.connection.manifest.models.common.connection.status import (
-    SAMConnectionCommonStatus,
-)
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
 from .const import MANIFEST_KIND
+from .metadata import (
+    SAMConnectionCommonMetadata,
+)
+from .status import (
+    SAMConnectionCommonStatus,
+)
 
 MODULE_IDENTIFIER = MANIFEST_KIND
 

@@ -22,19 +22,20 @@ from typing import cast
 
 from pydantic import Field, field_validator
 
-from smarter.apps.backoffice.mcpserver.protocol.tools.github import (
-    MAX_LABELS,
-    clean_labels,
-)
-from smarter.apps.backoffice.mcpserver.protocol.tools.staff import (
-    StaffTool,
-    StaffToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services.github import bug_reports, issues
 from smarter.apps.backoffice.mcpserver.services.repositories import (
     ProjectRepository,
     get_repository,
     repository_names,
+)
+
+from .github import (
+    MAX_LABELS,
+    clean_labels,
+)
+from .staff import (
+    StaffTool,
+    StaffToolArguments,
 )
 
 DEFAULT_REPOSITORY = "smarter"

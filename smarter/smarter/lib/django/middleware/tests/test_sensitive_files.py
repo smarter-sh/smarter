@@ -19,7 +19,6 @@ from smarter.lib.django.middleware.sensitive_files import (
     SmarterBlockSensitiveFilesMiddleware,
     is_sensitive_path,
 )
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest.cache_outage import cache_outage_error, unreachable_cache
 from smarter.lib.unittest.narrowing import http_response
 
@@ -28,7 +27,7 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
     """Test the SmarterBlockSensitiveFilesMiddleware class."""
 
     # The middleware is tested with its waffle switch on, whatever the switch's value in the database.
-    switch = SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES
+    switch = waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES
 
     def setUp(self):
         original = waffle.switch_is_active

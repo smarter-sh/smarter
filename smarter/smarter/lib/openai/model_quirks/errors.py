@@ -20,7 +20,7 @@ from typing import Optional
 
 import openai
 
-from smarter.lib.openai.model_quirks.const import (
+from .const import (
     ARGUMENT_REJECTED_PATTERN,
     QUOTED_VALUE_PATTERN,
     REASONING_EFFORT_KEY,

@@ -26,14 +26,15 @@ from smarter.apps.core.account.models import (
     UserProfile,
 )
 from smarter.apps.core.account.shortcuts import get_visible_or_404
-from smarter.apps.core.account.tests.factories import mortal_user_factory
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.tests.base_classes import TestJournalQueuedTasksMixin
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.enum import SAMSharing
 from smarter.lib.typing import required
+
+from .factories import mortal_user_factory
+from .mixins import TestAccountMixin
 
 PRIVATE = MetaDataWithOwnershipModel.SharingChoices.PRIVATE
 SHARED = MetaDataWithOwnershipModel.SharingChoices.SHARED

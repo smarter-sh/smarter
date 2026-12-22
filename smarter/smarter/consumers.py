@@ -5,7 +5,7 @@ WebSocket URL routing for the smarter application.
   superusers. See :mod:`smarter.apps.backoffice.dashboard.views.terminal_emulator.api.consumers`.
 """
 
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api import (
+from .apps.backoffice.dashboard.views.terminal_emulator.api import (
     consumers as terminal_consumers,
 )
 

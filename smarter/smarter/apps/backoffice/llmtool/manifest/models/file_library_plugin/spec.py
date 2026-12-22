@@ -6,7 +6,7 @@ documents. Smarter never copies the files. It lists them, chooses some by the ma
 the LLM a link to Smarter for each one, which records the open, then redirects to a url that works for a few minutes
 (ADR-040).
 
-The source is one of two:
+The source is one of these, exactly one per plugin:
 
 - ``s3``, an S3 bucket in the operator's account, which Smarter reads by assuming an IAM role there. The role's trust
   policy names the external id that Smarter generates for the plugin, which ``describe`` shows in the status. A
@@ -14,6 +14,14 @@ The source is one of two:
   own private key signs.
 - ``platform``, a folder under ``stackademy/`` of the platform's own bucket, which Smarter reads with its own
   credentials. Every platform's Stackademy example plugins use it, so they need no bucket or role of their own.
+- ``dropbox``, a folder of a Dropbox, which Smarter reads with OAuth tokens that a person with access to it
+  authorizes in the web console, through the operator's own Dropbox app.
+- ``oneDrive``, a folder of a OneDrive or SharePoint drive, read the same way, through the operator's own app in
+  Microsoft Entra ID.
+- ``googleDrive``, a folder of a Google Drive that the operator shares with a Google Cloud service account, whose JSON
+  key is in a Smarter Secret.
+
+A cloud drive's folder includes its subfolders. Dropbox, OneDrive and Google Drive are the drives so far.
 
 .. code-block:: yaml
 
@@ -28,9 +36,20 @@ The source is one of two:
             domain: files.example.com      # the distribution's domain
             keyPairId: K2JCJMDEHXQW5F      # the id of its public key
             privateKey: cloudfront_key     # the name of the Smarter Secret that holds the private key
-      # or, instead of s3:
+      # or, instead of s3, one of:
       #   platform:
       #     prefix: stackademy/syllabi/    # a folder under stackademy/ of the platform's own bucket
+      #   dropbox:
+      #     folder: /Course/Slides         # a Dropbox path, or empty for the whole Dropbox
+      #     clientId: a1b2c3d4e5f6g7h      # the Dropbox app's key
+      #     clientSecret: dropbox_secret   # the name of the Smarter Secret that holds the app's secret
+      #   oneDrive:
+      #     folder: /Course/Slides         # a path in the drive, or itemId: a folder's drive item id
+      #     clientId: 00000000-0000-0000-0000-000000000000
+      #     clientSecret: onedrive_secret
+      #   googleDrive:
+      #     folderId: 1AbCdEfGhIjKlMnOpQrStUvWxYz   # the folder's id, from its url
+      #     serviceAccountKey: google_key  # the name of the Smarter Secret that holds the JSON key
       selection: leastShown                # random, newest, oldest, mostShown, leastShown, recentlyOpened, mostOpened
       filters:
         extensions: [pdf, pptx, png]       # only files with these extensions
@@ -44,7 +63,7 @@ import os
 import re
 from typing import Any, ClassVar, Literal, Optional
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from smarter.apps.backoffice.llmtool.const import PluginCacheTtl
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
@@ -57,6 +76,7 @@ from .const import (
     DEFAULT_LIMIT,
     MANIFEST_KIND,
     MAX_FILTER_ITEMS,
+    MAX_FOLDER_LENGTH,
     MAX_LIMIT,
     MAX_PREFIX_LENGTH,
     PLATFORM_FILES_PREFIX,
@@ -80,6 +100,16 @@ EXTENSION_PATTERN = re.compile(r"^[a-z0-9]{1,16}$")
 """A file extension, without its dot, e.g. ``pdf``."""
 CONTENT_TYPE_PATTERN = re.compile(r"^[a-z]+/([a-z0-9][a-z0-9.+-]*|\*)$")
 """A content type, e.g. ``image/png``, or every type of a family, e.g. ``image/*``."""
+CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
+"""An OAuth app's client id, e.g. a Dropbox app key or a Microsoft application (client) id."""
+TENANT_PATTERN = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
+"""A Microsoft tenant: ``common``, ``organizations``, ``consumers``, a directory's id or one of its domains."""
+DRIVE_ID_PATTERN = re.compile(r"^[A-Za-z0-9!_.-]{1,256}$")
+"""The id of a OneDrive drive, or of one of its items, e.g. ``b!x3...`` or ``01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K``."""
+GOOGLE_FOLDER_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{10,256}$")
+"""The id of a Google Drive folder, the last part of its url, e.g. ``1AbCdEfGhIjKlMnOpQrStUvWxYz``."""
+SECRET_NAME_PATTERN = re.compile(r"^[^\s{}]{1,255}$")
+"""The name of a Smarter Secret: no spaces or braces, so that a pasted key or JSON document is refused."""
 
 
 def matches_pattern(value: Any, pattern: re.Pattern, what: str, lower: bool = True) -> str:
@@ -166,6 +196,47 @@ def normalize_content_types(value: Any) -> list[str]:
     return unique
 
 
+def normalize_drive_folder(value: Any) -> str:
+    """
+    Validate and normalize the folder of a Dropbox or a OneDrive, as a path.
+
+    :param value: The path, e.g. ``Course/Slides/``. A leading slash is added and a trailing one removed.
+    :returns: The path, e.g. ``/Course/Slides``, or an empty string for the drive's root.
+    :raises ValueError: If the path isn't a string, is too long, or climbs out of its folder with ``..``.
+    """
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"folder must be a string: {value}")
+    stripped = value.strip().strip("/")
+    if not stripped:
+        return ""
+    if len(stripped) >= MAX_FOLDER_LENGTH:
+        raise ValueError(f"folder may have at most {MAX_FOLDER_LENGTH} characters.")
+    for part in stripped.split("/"):
+        if part in ("", ".", ".."):
+            raise ValueError(f"folder must be a plain path, without empty, . or .. parts: {value}")
+    folder = f"/{stripped}"
+    return folder
+
+
+def secret_name(value: Any, what: str) -> str:
+    """
+    Validate the name of a Smarter Secret that a manifest names, e.g. its OAuth app's client secret.
+
+    :param value: The name.
+    :param what: What the Secret holds, for the error, e.g. ``clientSecret``.
+    :returns: The name, stripped.
+    :raises ValueError: If it isn't a name: empty, with spaces, or a key or JSON document pasted in its place.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{what} must be the name of a Smarter Secret.")
+    name = value.strip()
+    if "BEGIN" in name or not SECRET_NAME_PATTERN.match(name):
+        raise ValueError(f"{what} must be the name of a Smarter Secret, never the value itself.")
+    return name
+
+
 def content_type_of(key: str) -> str:
     """
     Return the content type of a file, from its extension.
@@ -225,13 +296,10 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @classmethod
     def validate_private_key(cls, v: str) -> str:
         """Validate that the private key is the name of a Secret, not empty."""
-        if not isinstance(v, str) or not v.strip():
-            raise SAMValidationError(f"{cls.class_identifier}.privateKey must be the name of a Smarter Secret.")
-        if "BEGIN" in v:
-            raise SAMValidationError(
-                f"{cls.class_identifier}.privateKey must be the name of a Smarter Secret, never the key itself."
-            )
-        return v.strip()
+        try:
+            return secret_name(v, "privateKey")
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}.{e}") from e
 
 
 class FileLibraryS3Source(SmarterBasePydanticModel):
@@ -329,11 +397,192 @@ class FileLibraryPlatformSource(SmarterBasePydanticModel):
         return prefix
 
 
+class FileLibraryOAuthApp(SmarterBasePydanticModel):
+    """
+    The operator's own OAuth app at a cloud drive's provider, through which a person authorizes Smarter.
+
+    The app's redirect url is the platform's ``/llm-tools/oauth/callback/``, which the plugin's status shows.
+    """
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.oauth"
+
+    clientId: str = Field(
+        ...,
+        description=f"{class_identifier}.clientId[str]: the client id of your OAuth app at the provider.",
+    )
+    clientSecret: str = Field(
+        ...,
+        description=(
+            f"{class_identifier}.clientSecret[str]: the name of the Smarter Secret that holds your OAuth app's client "
+            "secret. The secret itself is never included in the manifest."
+        ),
+    )
+
+    @field_validator("clientId")
+    @classmethod
+    def validate_client_id(cls, v: str) -> str:
+        """Validate the client id."""
+        try:
+            return matches_pattern(v, CLIENT_ID_PATTERN, "clientId", lower=False)
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+
+    @field_validator("clientSecret")
+    @classmethod
+    def validate_client_secret(cls, v: str) -> str:
+        """Validate that the client secret is the name of a Secret."""
+        try:
+            return secret_name(v, "clientSecret")
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}.{e}") from e
+
+
+class FileLibraryDropboxSource(FileLibraryOAuthApp):
+    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.dropbox."""
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.dropbox"
+
+    folder: str = Field(
+        default="",
+        description=(
+            f"{class_identifier}.folder[str]: the folder, with its subfolders, e.g. /Course/Slides, or empty for the "
+            "whole Dropbox, or the whole app folder of an app with App folder access."
+        ),
+    )
+
+    @field_validator("folder", mode="before")
+    @classmethod
+    def validate_folder(cls, v: Any) -> str:
+        """Validate and normalize the folder's path."""
+        try:
+            return normalize_drive_folder(v)
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+
+
+class FileLibraryOneDriveSource(FileLibraryOAuthApp):
+    """
+    Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.oneDrive.
+
+    The folder is a path, ``folder``, or a drive item's id, ``itemId``, in the authorizing person's own OneDrive, or in
+    the drive ``driveId``, e.g. a SharePoint document library.
+    """
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.oneDrive"
+
+    folder: str = Field(
+        default="",
+        description=(
+            f"{class_identifier}.folder[str]: the folder's path in the drive, with its subfolders, e.g. "
+            "/Course/Slides, or empty for the whole drive."
+        ),
+    )
+    itemId: Optional[str] = Field(
+        default=None,
+        description=f"{class_identifier}.itemId[str]: optional, the folder's drive item id, in place of its path.",
+    )
+    driveId: Optional[str] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.driveId[str]: optional, the id of the drive, e.g. a SharePoint document library. By "
+            "default, the OneDrive of the person who authorizes the plugin."
+        ),
+    )
+    tenant: str = Field(
+        default="common",
+        description=(
+            f"{class_identifier}.tenant[str]: the Microsoft Entra tenant that signs people in: common (the default), "
+            "organizations, consumers, or your directory's id or domain for an app of one organization."
+        ),
+    )
+
+    @field_validator("folder", mode="before")
+    @classmethod
+    def validate_folder(cls, v: Any) -> str:
+        """Validate and normalize the folder's path."""
+        try:
+            return normalize_drive_folder(v)
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+
+    @field_validator("itemId", "driveId")
+    @classmethod
+    def validate_ids(cls, v: Optional[str], info: ValidationInfo) -> Optional[str]:
+        """Validate a drive's or an item's id."""
+        if v is None:
+            return None
+        try:
+            field_name = info.field_name or "id"
+            return matches_pattern(v, DRIVE_ID_PATTERN, field_name, lower=False)
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+
+    @field_validator("tenant")
+    @classmethod
+    def validate_tenant(cls, v: str) -> str:
+        """Validate the tenant."""
+        try:
+            return matches_pattern(v, TENANT_PATTERN, "tenant")
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+
+    @model_validator(mode="after")
+    def validate_folder_or_item(self) -> "FileLibraryOneDriveSource":
+        """Refuse both a folder's path and its item id: the folder is one or the other."""
+        if self.folder and self.itemId:
+            raise SAMValidationError(f"{self.class_identifier}: give folder or itemId, not both.")
+        return self
+
+
+class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
+    """
+    Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.googleDrive.
+
+    Smarter reads the folder as a Google Cloud service account, which the operator shares the folder with.
+    """
+
+    class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.googleDrive"
+
+    folderId: str = Field(
+        ...,
+        description=(
+            f"{class_identifier}.folderId[str]: the id of the folder, with its subfolders: the last part of its url, "
+            "after folders/."
+        ),
+    )
+    serviceAccountKey: str = Field(
+        ...,
+        description=(
+            f"{class_identifier}.serviceAccountKey[str]: the name of the Smarter Secret that holds the service "
+            "account's JSON key. The key itself is never included in the manifest."
+        ),
+    )
+
+    @field_validator("folderId")
+    @classmethod
+    def validate_folder_id(cls, v: str) -> str:
+        """Validate the folder's id."""
+        try:
+            return matches_pattern(v, GOOGLE_FOLDER_ID_PATTERN, "folderId", lower=False)
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}: {e}") from e
+
+    @field_validator("serviceAccountKey")
+    @classmethod
+    def validate_service_account_key(cls, v: str) -> str:
+        """Validate that the key is the name of a Secret."""
+        try:
+            return secret_name(v, "serviceAccountKey")
+        except ValueError as e:
+            raise SAMValidationError(f"{cls.class_identifier}.{e}") from e
+
+
 class FileLibrarySource(SmarterBasePydanticModel):
     """
     Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.
 
-    Where the files are: an S3 bucket of the operator's, or a folder of the platform's own bucket. Exactly one.
+    Where the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, or a folder of a cloud
+    drive. Exactly one.
     """
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source"
@@ -349,20 +598,59 @@ class FileLibrarySource(SmarterBasePydanticModel):
             "read with the platform's own credentials."
         ),
     )
+    dropbox: Optional[FileLibraryDropboxSource] = Field(
+        default=None,
+        description=f"{class_identifier}.dropbox[obj]: a folder of a Dropbox, read through your Dropbox app.",
+    )
+    oneDrive: Optional[FileLibraryOneDriveSource] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.oneDrive[obj]: a folder of a OneDrive or SharePoint drive, read through your app in "
+            "Microsoft Entra ID."
+        ),
+    )
+    googleDrive: Optional[FileLibraryGoogleDriveSource] = Field(
+        default=None,
+        description=(
+            f"{class_identifier}.googleDrive[obj]: a folder of a Google Drive, shared with a Google Cloud service "
+            "account."
+        ),
+    )
+
+    def given_sources(self) -> list[str]:
+        """
+        Return the sources that the manifest gives.
+
+        :returns: Their names, e.g. ``["dropbox"]``.
+        """
+        sources = {
+            FileLibrarySourceType.S3.value: self.s3,
+            FileLibrarySourceType.PLATFORM.value: self.platform,
+            FileLibrarySourceType.DROPBOX.value: self.dropbox,
+            FileLibrarySourceType.ONE_DRIVE.value: self.oneDrive,
+            FileLibrarySourceType.GOOGLE_DRIVE.value: self.googleDrive,
+        }
+        given = []
+        for name, source in sources.items():
+            if source is not None:
+                given.append(name)
+        return given
 
     @model_validator(mode="after")
     def validate_one_source(self) -> "FileLibrarySource":
-        """Require exactly one of ``s3`` and ``platform``."""
-        if (self.s3 is None) == (self.platform is None):
-            raise SAMValidationError(f"{self.class_identifier}: give exactly one of s3 and platform.")
+        """Require exactly one source."""
+        if len(self.given_sources()) != 1:
+            raise SAMValidationError(
+                f"{self.class_identifier}: give exactly one of {', '.join(FileLibrarySourceType.all())}."
+            )
         return self
 
     @property
     def source_type(self) -> str:
-        """Which source this is: :attr:`FileLibrarySourceType.S3` or :attr:`FileLibrarySourceType.PLATFORM`."""
-        if self.platform is not None:
-            return FileLibrarySourceType.PLATFORM.value
-        return FileLibrarySourceType.S3.value
+        """Which source this is: one of :class:`FileLibrarySourceType`."""
+        given = self.given_sources()
+        source = given[0]
+        return source
 
 
 class FileLibraryFilters(SmarterBasePydanticModel):

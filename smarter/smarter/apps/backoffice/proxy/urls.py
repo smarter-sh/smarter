@@ -7,12 +7,12 @@ passthrough itself is at ``/api/v1/proxy/``: see :mod:`smarter.apps.backoffice.p
 
 from django.urls import path
 
-from smarter.apps.backoffice.proxy.views.detailview import ProxyDetailView
-from smarter.apps.backoffice.proxy.views.listview.view import ProxyListView
-from smarter.apps.backoffice.proxy.views.passthrough import ProxyPassthroughPageView
 from smarter.common.utils.conversion import to_snake_case
 
 from .const import namespace
+from .views.detailview import ProxyDetailView
+from .views.listview.view import ProxyListView
+from .views.passthrough import ProxyPassthroughPageView
 
 app_name = namespace
 

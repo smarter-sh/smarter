@@ -15,15 +15,16 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.vectorsearch.api.web.reports.views import (
-    VectorsearchHistoryView,
-    VectorsearchSummaryView,
-    VectorsearchUsageView,
-)
 from smarter.apps.backoffice.vectorsearch.const import namespace as app_namespace
 from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.common.utils import to_snake_case
 from smarter.lib.reports.const import namespace
+
+from .views import (
+    VectorsearchHistoryView,
+    VectorsearchSummaryView,
+    VectorsearchUsageView,
+)
 
 app_name = namespace
 

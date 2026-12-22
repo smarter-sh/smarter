@@ -24,7 +24,7 @@ An address field's sorting, which the LLM also does, lives with its format, in
 Every public name is imported here too, so that callers may import from ``smarter.apps.frontoffice.interview.llm``.
 """
 
-from smarter.apps.frontoffice.interview.llm.cart import (
+from .cart import (
     ADD_LINE,
     CHANGE_LINE,
     CHECKOUT,
@@ -38,7 +38,7 @@ from smarter.apps.frontoffice.interview.llm.cart import (
     CartToolResult,
     cart_instructions,
 )
-from smarter.apps.frontoffice.interview.llm.generation import (
+from .generation import (
     FILL_STEP,
     GENERATOR_INSTRUCTIONS,
     fallback_step,
@@ -47,7 +47,7 @@ from smarter.apps.frontoffice.interview.llm.generation import (
     generated_step,
     generation_instructions,
 )
-from smarter.apps.frontoffice.interview.llm.grading import (
+from .grading import (
     GRADER_INSTRUCTIONS,
     grading_messages,
     points_from,

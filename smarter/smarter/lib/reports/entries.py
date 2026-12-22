@@ -38,9 +38,10 @@ from smarter.apps.core.journal.enum import (
 )
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.core.journal.retention import retention_cutoff
-from smarter.lib.reports.contract import NO_API_KEY, Granularity, UsageScope
-from smarter.lib.reports.periods import UsageQueryError, as_date, report_range
 from smarter.lib.typing import SmarterDictType
+
+from .contract import NO_API_KEY, Granularity, UsageScope
+from .periods import UsageQueryError, as_date, report_range
 
 ERROR_STATUS = 400
 """The lowest HTTP status that counts as an error."""

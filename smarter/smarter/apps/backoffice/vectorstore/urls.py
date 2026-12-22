@@ -2,11 +2,11 @@
 
 from django.urls import path
 
-from smarter.apps.backoffice.vectorstore.views.detailview import VectorstoreDetailView
-from smarter.apps.backoffice.vectorstore.views.listview.view import VectorstoreListView
 from smarter.common.utils.conversion import to_snake_case
 
 from .const import namespace
+from .views.detailview import VectorstoreDetailView
+from .views.listview.view import VectorstoreListView
 
 app_name = namespace
 

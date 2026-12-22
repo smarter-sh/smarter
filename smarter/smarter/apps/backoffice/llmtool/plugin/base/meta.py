@@ -3,14 +3,15 @@
 from typing import Optional
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
-from smarter.apps.backoffice.llmtool.plugin.base.common import (
-    SmarterPluginError,
-    should_log,
-)
-from smarter.apps.backoffice.llmtool.plugin.base.state import PluginState
 from smarter.apps.backoffice.llmtool.serializers import PluginMetaSerializer
 from smarter.lib import logging
 from smarter.lib.typing import SmarterDictType
+
+from .common import (
+    SmarterPluginError,
+    should_log,
+)
+from .state import PluginState
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 

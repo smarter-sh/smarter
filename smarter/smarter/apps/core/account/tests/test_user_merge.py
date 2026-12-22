@@ -26,9 +26,10 @@ from smarter.apps.core.account.migrations.utils.user_merge import (
     merge_user_fields,
 )
 from smarter.apps.core.account.models import AccountContact, User, UserProfile
-from smarter.apps.core.account.tests.factories import admin_user_factory
-from smarter.apps.core.account.tests.mixins import DuplicateUsersMixin
 from smarter.apps.core.secret.models import Secret
+
+from .factories import admin_user_factory
+from .mixins import DuplicateUsersMixin
 
 MODULE = "smarter.apps.core.account.migrations.utils.user_merge"
 

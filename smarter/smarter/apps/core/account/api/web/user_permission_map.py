@@ -27,32 +27,6 @@ from typing import Iterable, Literal, Optional
 from django import http
 from django.utils.translation import gettext as _
 
-from smarter.apps.core.account.api.web.administered_accounts import (
-    account_choice,
-    accounts_below,
-    accounts_to_add_to,
-    accounts_to_open,
-    may_add_users,
-)
-from smarter.apps.core.account.api.web.contract import (
-    ExistingUser,
-    PermissionAccount,
-    PermissionScope,
-    UserPermission,
-    UserPermissionMap,
-)
-from smarter.apps.core.account.api.web.user_editor import (
-    UserRefusedError,
-    change_role,
-    check_superuser_remains,
-    choose_profile,
-    existing_values,
-    locked_fields,
-    user_not_found_response,
-    users_to_find,
-    visible_profiles,
-)
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.models import (
     Account,
     User,
@@ -65,6 +39,33 @@ from smarter.apps.core.account.utils.hierarchy import (
     root_account_id,
 )
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+
+from .administered_accounts import (
+    account_choice,
+    accounts_below,
+    accounts_to_add_to,
+    accounts_to_open,
+    may_add_users,
+)
+from .contract import (
+    ExistingUser,
+    PermissionAccount,
+    PermissionScope,
+    UserPermission,
+    UserPermissionMap,
+)
+from .user_editor import (
+    UserRefusedError,
+    change_role,
+    check_superuser_remains,
+    choose_profile,
+    existing_values,
+    locked_fields,
+    user_not_found_response,
+    users_to_find,
+    visible_profiles,
+)
+from .views import errors_response
 
 MAX_PERMISSION_ACCOUNTS = 5
 """The most accounts that each permission of the diagram names."""

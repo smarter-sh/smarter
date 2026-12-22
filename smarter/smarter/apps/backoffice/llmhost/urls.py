@@ -13,17 +13,17 @@ endpoints that the console's React apps call are at ``/api/web/llmhost/``
 
 from django.urls import path
 
-from smarter.apps.backoffice.llmhost.views.detailview import (
-    LLMHostComputeDetailView,
-    LLMHostDetailView,
-)
-from smarter.apps.backoffice.llmhost.views.listview.view import (
-    LLMHostComputeListView,
-    LLMHostListView,
-)
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import (
+    LLMHostComputeDetailView,
+    LLMHostDetailView,
+)
+from .views.listview.view import (
+    LLMHostComputeListView,
+    LLMHostListView,
+)
 
 app_name = namespace
 

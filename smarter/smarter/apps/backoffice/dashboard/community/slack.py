@@ -25,8 +25,6 @@ from datetime import datetime, timezone
 
 from cache_results import cache_results
 
-from smarter.apps.backoffice.dashboard.community.blog import shortened
-from smarter.apps.backoffice.dashboard.community.models import SlackActivityMessage
 from smarter.apps.backoffice.dashboard.const import (
     SLACK_ACTIVITY_CACHE_TIMEOUT,
     SLACK_ACTIVITY_TEXT_LENGTH,
@@ -40,6 +38,9 @@ from smarter.apps.core.infrastructure.services.slack import (
 )
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
+
+from .blog import shortened
+from .models import SlackActivityMessage
 
 logger = logging.getSmarterLogger(__name__)
 

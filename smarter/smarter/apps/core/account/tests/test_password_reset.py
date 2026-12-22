@@ -7,9 +7,9 @@ from django.http import HttpResponse
 from django.test import RequestFactory
 
 from smarter.apps.core.account.auth import email_links, password_reset
-from smarter.apps.core.account.auth.email_links import EmailLinkError
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.common.exceptions import SmarterValueError
+
+from .mixins import TestAccountMixin
 
 
 class TestPasswordReset(TestAccountMixin):
@@ -34,7 +34,7 @@ class TestPasswordReset(TestAccountMixin):
             password_reset.password_reset_link(self.request, "not a user")  # type: ignore[arg-type]
 
     def test_bad_link(self):
-        with self.assertRaises(EmailLinkError) as raised:
+        with self.assertRaises(email_links.EmailLinkError) as raised:
             password_reset.user_from_reset_link("bm90LWEtdXNlcg", "not-a-token")
         self.assertIn(raised.exception.status, (HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND))
 

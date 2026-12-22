@@ -5,10 +5,8 @@ from django.urls import reverse
 from rest_framework import serializers
 
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
-from smarter.apps.frontoffice.catalog.manifest.models.catalog.const import (
-    MANIFEST_KIND as CATALOG_KIND,
-)
 
+from .manifest.models.catalog.const import MANIFEST_KIND as CATALOG_KIND
 from .models import Catalog
 
 

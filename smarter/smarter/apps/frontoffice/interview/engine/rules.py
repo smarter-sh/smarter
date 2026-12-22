@@ -10,8 +10,6 @@ decides, so a manifest lists its rules from the most particular to the most gene
 
 from typing import Optional
 
-from smarter.apps.frontoffice.interview.engine.lookups import steps_of
-from smarter.apps.frontoffice.interview.engine.outcomes import Outcome
 from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
     END,
 )
@@ -20,6 +18,9 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.frontoffice.interview.models import Interview
+
+from .lookups import steps_of
+from .outcomes import Outcome
 
 
 def matching_rule(step: SAMInterviewSpecStep, outcome: Outcome) -> Optional[SAMInterviewSpecRule]:

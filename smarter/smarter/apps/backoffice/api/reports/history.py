@@ -7,12 +7,6 @@ error. A page is read with a keyset cursor (:mod:`smarter.lib.reports.entries`),
 fast as the first, and can be narrowed to a user, a key, a command, a kind, a resource, the failures, or the changes.
 """
 
-from smarter.apps.backoffice.api.reports.usage import (
-    ANONYMOUS_USERNAME,
-    CHANGE_COMMANDS,
-    filtered_entries,
-    scoped_cli_entries,
-)
 from smarter.apps.backoffice.api.web.cli.reports.contract import (
     CliHistoryEntry,
     CliHistoryPage,
@@ -25,6 +19,13 @@ from smarter.apps.core.journal.models import SAMJournal
 from smarter.lib.reports.engine.resources import resolve_resources
 from smarter.lib.reports.entries import ERROR_STATUS, first_profiles, page_of
 from smarter.lib.reports.scope import usage_scope
+
+from .usage import (
+    ANONYMOUS_USERNAME,
+    CHANGE_COMMANDS,
+    filtered_entries,
+    scoped_cli_entries,
+)
 
 
 def history_entries(rows: list[SAMJournal]) -> list[CliHistoryEntry]:

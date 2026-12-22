@@ -4,7 +4,6 @@ from typing import Optional
 
 from django.db import models
 
-from smarter.apps.frontoffice.llmclient.models.llmclient.urls import LLMClientUrls
 from smarter.apps.frontoffice.llmclient.signals import (
     llmclient_deploy,
     llmclient_deploy_failed,
@@ -18,6 +17,8 @@ from smarter.apps.frontoffice.llmclient.signals import (
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
+
+from .urls import LLMClientUrls
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 

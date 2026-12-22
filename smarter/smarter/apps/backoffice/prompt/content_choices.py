@@ -23,15 +23,16 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from smarter.apps.backoffice.prompt.contract.models import (
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib.typing import SmarterDictType
+
+from .contract.models import (
     MAX_CONTENT_CHOICE_OPTIONS,
     PromptChatApiContentChoice,
     PromptChatApiContentChoiceAnswer,
     PromptChatApiContentChoiceOption,
 )
-from smarter.apps.backoffice.prompt.models import ContentChoice
-from smarter.common.exceptions import SmarterValueError
-from smarter.lib.typing import SmarterDictType
+from .models import ContentChoice
 
 OFFER_PAIR: Final = "offer_pair"
 """The tool with which the LLM shows two things, and asks which one the person prefers."""

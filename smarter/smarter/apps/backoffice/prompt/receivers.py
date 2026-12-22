@@ -16,7 +16,6 @@ from smarter.common.utils import mask_url_query, request_to_json
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.request import SmarterRequestType
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .models import Prompt, PromptPluginUsage, PromptToolCall
@@ -42,7 +41,7 @@ from .views.detailviews import PromptConfigView, SmarterPromptSession
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.RECEIVER_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

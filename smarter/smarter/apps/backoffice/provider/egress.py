@@ -47,7 +47,8 @@ from django.apps import apps
 
 from smarter.apps.backoffice.llmtool.plugin import safe_http
 from smarter.apps.backoffice.llmtool.runner.http import fetch_with_runner
-from smarter.apps.backoffice.provider.const import BUILTIN_PROVIDER_HOSTS
+
+from .const import BUILTIN_PROVIDER_HOSTS
 
 REMOTE_MAX_BYTES = 32 * 1024 * 1024
 """

@@ -30,10 +30,6 @@ from smarter.apps.backoffice.orchestrator.signals import (
 from smarter.apps.backoffice.orchestrator.tasks.queue import (
     queue_execute_orchestration_run,
 )
-from smarter.apps.backoffice.orchestrator.tests.base_classes import (
-    FakeEmbedder,
-    TestOrchestratorQueuedTasksMixin,
-)
 from smarter.apps.backoffice.provider.services.semantic import ProviderEmbedder
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
@@ -50,6 +46,11 @@ from smarter.apps.frontoffice.llmclient import prompting
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import json
 from smarter.lib.openai.messages import assistant_message, content_text
+
+from .base_classes import (
+    FakeEmbedder,
+    TestOrchestratorQueuedTasksMixin,
+)
 
 ROLE = OrchestratorHarness.Role
 

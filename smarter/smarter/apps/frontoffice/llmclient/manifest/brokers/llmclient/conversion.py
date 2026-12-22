@@ -11,12 +11,6 @@ from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
 from smarter.apps.frontoffice.interview.models import Interview
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common import (
-    SAMLLMClientBrokerError,
-)
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.identity import (
-    LLMClientBrokerIdentity,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
@@ -62,6 +56,13 @@ from smarter.lib.manifest.enum import (
 )
 from smarter.lib.manifest.models import client_manifest_validation
 from smarter.lib.typing import SmarterDictType, required
+
+from .common import (
+    SAMLLMClientBrokerError,
+)
+from .identity import (
+    LLMClientBrokerIdentity,
+)
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING, SmarterWaffleSwitches.MANIFEST_LOGGING]

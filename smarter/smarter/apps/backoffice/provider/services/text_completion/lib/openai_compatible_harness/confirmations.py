@@ -42,13 +42,6 @@ from smarter.apps.backoffice.prompt.signals import (
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    BLOCKED_TOOL_CALL_PLACEHOLDER,
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.content_choices import (
-    ContentChoicesMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     pending_tool_calls,
     tool_calls_of,
@@ -61,11 +54,18 @@ from smarter.apps.backoffice.provider.services.text_completion.utils import (
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 
+from .const import (
+    BLOCKED_TOOL_CALL_PLACEHOLDER,
+    should_log,
+)
+from .content_choices import (
+    ContentChoicesMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 DECLINED = "declined"
 """The decision that a signal reports for a call that the user answered with a new message."""

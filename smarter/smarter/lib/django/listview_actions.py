@@ -43,12 +43,13 @@ from django.http import HttpRequest, JsonResponse
 from rest_framework import serializers
 
 from smarter.lib import logging
-from smarter.lib.django.http.client_errors import (
+from smarter.lib.typing import SmarterDictType
+
+from .http.client_errors import (
     CLIENT_ERROR_TYPES,
     client_error_message,
 )
-from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
-from smarter.lib.typing import SmarterDictType
+from .views import SmarterAuthenticatedNeverCachedWebView
 
 if TYPE_CHECKING:
     from smarter.apps.core.account.models import UserProfile

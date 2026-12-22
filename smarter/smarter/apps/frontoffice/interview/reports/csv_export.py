@@ -22,12 +22,13 @@ from smarter.apps.frontoffice.interview.api.web.reports.contract import (
     InterviewRunAnswer,
 )
 from smarter.apps.frontoffice.interview.models import Interview
-from smarter.apps.frontoffice.interview.reports.const import (
+
+from .const import (
     CSV_FORMULA_PREFIXES,
     CSV_PICK_SEPARATOR,
 )
-from smarter.apps.frontoffice.interview.reports.runs import run_row
-from smarter.apps.frontoffice.interview.reports.scope import (
+from .runs import run_row
+from .scope import (
     in_range,
     report_scope,
     visible_runs,

@@ -14,10 +14,6 @@ from smarter.apps.backoffice.api.v1.contract.models import (
     OpenApiResponse,
     OpenApiTag,
 )
-from smarter.apps.backoffice.api.v1.contract.openapi.families.llmclient import (
-    LLMCLIENT_ID_PARAMETER,
-    LLMCLIENTS,
-)
 from smarter.apps.backoffice.prompt.contract.const import (
     CHAT_CONTRACT_V2_CAPABILITY,
     CONTENT_CHOICES_CAPABILITY,
@@ -38,6 +34,10 @@ from smarter.apps.backoffice.prompt.contract.models import (
 from smarter.apps.frontoffice.llmclient.end_users import END_USER_TOKEN_HEADER
 
 from .builders import json_response, ref
+from .families.llmclient import (
+    LLMCLIENT_ID_PARAMETER,
+    LLMCLIENTS,
+)
 
 TAG_CHAT = "chat"
 """The tag of the chat api's operations, and of the cli's prompt commands."""

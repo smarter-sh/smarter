@@ -31,26 +31,16 @@ from typing import Optional, cast
 from pydantic import Field
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerToolError
-from smarter.apps.backoffice.mcpserver.protocol.tools.public import (
+from smarter.apps.backoffice.mcpserver.services.github import issues, pulls
+from smarter.apps.backoffice.mcpserver.services.repositories import ProjectRepository
+
+from .public import (
     DEFAULT_SEARCH_LIMIT,
     MAX_READ_CHARACTERS,
     MAX_SEARCH_LIMIT,
     PublicTool,
     PublicToolArguments,
 )
-from smarter.apps.backoffice.mcpserver.services.github import issues, pulls
-from smarter.apps.backoffice.mcpserver.services.github.issues import (
-    GitHubIssueComment,
-    GitHubIssueDetail,
-    GitHubIssueHit,
-    GitHubIssueThread,
-    IssueState,
-)
-from smarter.apps.backoffice.mcpserver.services.github.pulls import (
-    GitHubCommitAuthor,
-    PullRequestFile,
-)
-from smarter.apps.backoffice.mcpserver.services.repositories import ProjectRepository
 
 
 def _by(author: Optional[str]) -> str:
@@ -95,7 +85,7 @@ class SearchIssuesArguments(PublicToolArguments):
         max_length=200,
         description="Keywords, e.g. guardrail apply error. GitHub's qualifiers, e.g. label:bug, are allowed.",
     )
-    state: IssueState = Field(default="all", description="open, closed, or all.")
+    state: issues.IssueState = Field(default="all", description="open, closed, or all.")
     limit: int = Field(
         default=DEFAULT_SEARCH_LIMIT, ge=1, le=MAX_SEARCH_LIMIT, description="The maximum number of issues."
     )
@@ -163,7 +153,7 @@ class SearchIssuesTool(PublicTool):
         return f'{len(hits)} issues of {where}, for "{arguments.query}", best first.\n\n{results}'
 
     @staticmethod
-    def format_hit(number: int, hit: GitHubIssueHit) -> str:
+    def format_hit(number: int, hit: issues.GitHubIssueHit) -> str:
         """
         Return one issue of the search result, as a numbered Markdown list item.
 
@@ -241,7 +231,7 @@ class ReadIssueTool(PublicTool):
         return self.format_thread(repository, thread)
 
     @staticmethod
-    def format_comment(comment: GitHubIssueComment) -> str:
+    def format_comment(comment: issues.GitHubIssueComment) -> str:
         """
         Return one comment, as Markdown: a heading with its author and date, then its text.
 
@@ -257,7 +247,7 @@ class ReadIssueTool(PublicTool):
         return f"### {author}, {_day(comment.created_at)}\n\n{text}"
 
     @staticmethod
-    def _state(issue: GitHubIssueDetail) -> str:
+    def _state(issue: issues.GitHubIssueDetail) -> str:
         """
         Describe an issue's state, e.g. ``closed (completed)``, or ``open, not merged`` for a pull request.
 
@@ -277,7 +267,7 @@ class ReadIssueTool(PublicTool):
         return state
 
     @classmethod
-    def _heading(cls, repository: ProjectRepository, issue: GitHubIssueDetail) -> str:
+    def _heading(cls, repository: ProjectRepository, issue: issues.GitHubIssueDetail) -> str:
         """
         Return the heading of ``read_issue``'s result: what the issue is, its url, and its facts.
 
@@ -308,7 +298,7 @@ class ReadIssueTool(PublicTool):
         return heading
 
     @classmethod
-    def format_thread(cls, repository: ProjectRepository, thread: GitHubIssueThread) -> str:
+    def format_thread(cls, repository: ProjectRepository, thread: issues.GitHubIssueThread) -> str:
         """
         Return the issue and its comments, as Markdown, within :data:`MAX_READ_CHARACTERS`.
 
@@ -663,7 +653,7 @@ class CreatePullRequestArguments(PublicToolArguments):
         max_length=pulls.MAX_COMMIT_MESSAGE_LENGTH,
         description="The commit's message: a conventional-commit subject line, a blank line, and a body.",
     )
-    files: list[PullRequestFile] = Field(
+    files: list[pulls.PullRequestFile] = Field(
         min_length=1,
         max_length=pulls.MAX_FILES,
         description=(
@@ -671,7 +661,7 @@ class CreatePullRequestArguments(PublicToolArguments):
             "{path, delete: true}. Read each file first, and change only what the fix needs."
         ),
     )
-    author: Optional[GitHubCommitAuthor] = Field(
+    author: Optional[pulls.GitHubCommitAuthor] = Field(
         default=None,
         description="The commit's author and committer, {name, email}. Omit it for the owner of the GitHub token.",
     )

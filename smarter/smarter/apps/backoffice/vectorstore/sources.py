@@ -24,10 +24,11 @@ from django.core.files.uploadedfile import UploadedFile
 from django.utils.datastructures import MultiValueDict
 
 from smarter.apps.backoffice.llmtool.plugin.safe_http import fetch
-from smarter.apps.backoffice.vectorstore.extract import MAX_DOCUMENT_BYTES
-from smarter.apps.backoffice.vectorstore.models import VectorstoreDocumentSource
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
+
+from .extract import MAX_DOCUMENT_BYTES
+from .models import VectorstoreDocumentSource
 
 FILE_FIELDS = ("files", "file")
 """The multipart fields of uploaded files, in the order that they are read."""

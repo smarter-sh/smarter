@@ -14,10 +14,9 @@ from smarter.common.conf import smarter_settings
 from smarter.common.conf.env import is_missing_value
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING, SmarterWaffleSwitches.VIEW_LOGGING]
+    __name__, any_switches=[waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING, waffle.SmarterWaffleSwitches.VIEW_LOGGING]
 )
 
 GOOGLE_OAUTH_BACKENDS = [
@@ -56,11 +55,11 @@ def oauth_provider_enabled(provider: str, key: SecretStr, secret: SecretStr, bac
     :param backends: The authentication backends that sign in with the provider.
     :returns: True when the switch is active, the key and secret are set, and a backend is configured.
     """
-    if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_OAUTH2):
+    if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_OAUTH2):
         logger.debug(
             "%s: the %s switch is not active.",
             provider,
-            SmarterWaffleSwitches.ENABLE_OAUTH2,
+            waffle.SmarterWaffleSwitches.ENABLE_OAUTH2,
         )
         return False
     if not is_credential_set(key):

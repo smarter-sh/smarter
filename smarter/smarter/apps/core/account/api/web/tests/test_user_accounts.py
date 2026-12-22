@@ -16,13 +16,14 @@ from smarter.apps.backoffice.connection.models import ApiConnection
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
 from smarter.apps.core.account.api.web import user_accounts
-from smarter.apps.core.account.api.web.tests.base_classes import TestUserEditorBase
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames
 from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
 from smarter.apps.core.account.utils import leave_account
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
+
+from .base_classes import TestUserEditorBase
 
 
 class TestUserAccounts(TestUserEditorBase):

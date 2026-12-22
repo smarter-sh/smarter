@@ -55,7 +55,6 @@ from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 
 from smarter.apps.core.account.models import User
-from smarter.apps.core.drf.const import SMARTER_API_KEY_MAX_LIFETIME_DAYS
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonErrorResponse
 from smarter.apps.core.platform.api.signals import (
@@ -76,13 +75,13 @@ from smarter.common.utils import mask_string
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
+from .const import SMARTER_API_KEY_MAX_LIFETIME_DAYS
 from .models import SmarterAuthToken
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -155,7 +154,7 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
             response if the token fails.
         :raises ValueError: If the request's url can't be built.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH):
             return self.get_response(request)
 
         request = self.ensure_request_user(request)

@@ -13,10 +13,11 @@ import functools
 
 from django.http import HttpRequest, JsonResponse
 
-from smarter.apps.backoffice.api.v1.contract.const import OPENAPI_PATH
 from smarter.lib import json
 from smarter.lib.django.views import SmarterView
 from smarter.lib.typing import SmarterDictType
+
+from .const import OPENAPI_PATH
 
 
 @functools.cache

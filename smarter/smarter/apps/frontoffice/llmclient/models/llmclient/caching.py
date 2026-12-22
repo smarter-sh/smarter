@@ -15,7 +15,7 @@ from smarter.lib import logging
 from smarter.lib.django.waffle.switches import SmarterWaffleSwitches
 
 if TYPE_CHECKING:
-    from smarter.apps.frontoffice.llmclient.models.llmclient import LLMClient
+    from . import LLMClient
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 

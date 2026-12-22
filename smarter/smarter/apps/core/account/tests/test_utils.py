@@ -6,14 +6,15 @@ from django.contrib.auth.models import AnonymousUser
 
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import User, UserProfile
-from smarter.apps.core.account.tests.factories import (
-    platform_staff_profile_factory,
-)
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.account.utils import accounts
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .factories import (
+    platform_staff_profile_factory,
+)
+from .mixins import TestAccountMixin
 
 logger = logging.getSmarterLogger(__name__)
 

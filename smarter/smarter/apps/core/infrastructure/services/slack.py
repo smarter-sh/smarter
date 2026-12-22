@@ -43,11 +43,12 @@ from pydantic import BaseModel, ConfigDict
 
 from smarter.apps.core.infrastructure.const import InfrastructureServiceNames
 from smarter.apps.core.infrastructure.exceptions import SlackServiceError
-from smarter.apps.core.infrastructure.services.base import InfrastructureService
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest import running_unit_tests
+
+from .base import InfrastructureService
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
 

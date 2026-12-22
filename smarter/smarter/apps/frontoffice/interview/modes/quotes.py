@@ -28,7 +28,8 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
 from smarter.apps.frontoffice.interview.models import InterviewSession
-from smarter.apps.frontoffice.interview.modes.models import (
+
+from .models import (
     InterviewRecordCharge,
     InterviewRecordOrder,
 )

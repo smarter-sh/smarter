@@ -27,8 +27,9 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.frontoffice.interview.models import Interview, InterviewSession
-from smarter.apps.frontoffice.interview.steps.answers import answer_summary
-from smarter.apps.frontoffice.interview.steps.const import CLOSING_TEXTS
+
+from .answers import answer_summary
+from .const import CLOSING_TEXTS
 
 
 def feedback_text(step: SAMInterviewSpecStep, correct: Optional[bool], points: Optional[float]) -> str:

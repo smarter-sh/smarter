@@ -18,17 +18,18 @@ its root element, and the app calls them with the browser's Django session and C
 
 from django.urls import path
 
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.names import (
-    DashboardTerminalApiReverseNames,
-)
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.tickets import (
-    TerminalTicketApiView,
-)
 from smarter.apps.backoffice.dashboard.views.terminal_emulator.const import (
     terminal_namespace,
 )
 from smarter.apps.backoffice.dashboard.views.terminal_emulator.enabled import (
     require_terminal,
+)
+
+from .names import (
+    DashboardTerminalApiReverseNames,
+)
+from .tickets import (
+    TerminalTicketApiView,
 )
 
 app_name = terminal_namespace

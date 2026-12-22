@@ -7,9 +7,6 @@ from openai.types.chat.chat_completion_message_tool_call import (
 )
 from smarter_types.messages import SmarterNoteSource
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.state import (
-    ProviderState,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     identified,
@@ -18,6 +15,10 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 )
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys
+
+from .state import (
+    ProviderState,
+)
 
 
 class MessageNotes(ProviderState):

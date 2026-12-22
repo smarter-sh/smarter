@@ -19,15 +19,16 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.provider.api.web.reports.model_costs import (
-    ModelCostDetailView,
-    ModelCostsView,
-)
-from smarter.apps.backoffice.provider.api.web.reports.usage import ProviderUsageView
 from smarter.apps.backoffice.provider.const import namespace as provider_namespace
 from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.common.utils import to_snake_case
 from smarter.lib.reports.const import namespace
+
+from .model_costs import (
+    ModelCostDetailView,
+    ModelCostsView,
+)
+from .usage import ProviderUsageView
 
 app_name = namespace
 

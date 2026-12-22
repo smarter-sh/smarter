@@ -25,11 +25,6 @@ from typing import Literal, Optional, Union
 
 from pydantic import Field
 
-from smarter.apps.backoffice.mcpserver.protocol.tools.staff import (
-    UNTRUSTED_DATA_NOTICE,
-    StaffTool,
-    StaffToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services.logs import (
     MAX_MINUTES,
     SUMMARY_LINES,
@@ -39,6 +34,12 @@ from smarter.apps.backoffice.mcpserver.services.logs import (
     search_logs,
 )
 from smarter.apps.core.infrastructure.services.logs import LogLevel
+
+from .staff import (
+    UNTRUSTED_DATA_NOTICE,
+    StaffTool,
+    StaffToolArguments,
+)
 
 Component = Literal[
     "smarter",

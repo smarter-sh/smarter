@@ -31,23 +31,24 @@ Every public name is imported here too, so that callers import from ``smarter.ap
 from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
     CONFIRM_STEP,
 )
-from smarter.apps.frontoffice.interview.modes.answers import (
+
+from .answers import (
     latest_answers,
     record_answers,
     record_value,
 )
-from smarter.apps.frontoffice.interview.modes.attestations import (
+from .attestations import (
     attest_error,
     signature_of,
 )
-from smarter.apps.frontoffice.interview.modes.checklists import (
+from .checklists import (
     check_answer_from_words,
     check_error,
     check_result,
     failures_of,
     step_types,
 )
-from smarter.apps.frontoffice.interview.modes.const import (
+from .const import (
     ATTEST_MIN_NAME_LENGTH,
     CHANGE,
     CHECK_RESULTS,
@@ -58,7 +59,7 @@ from smarter.apps.frontoffice.interview.modes.const import (
     REJECTED,
     SKIP_WORD,
 )
-from smarter.apps.frontoffice.interview.modes.fields import (
+from .fields import (
     date_error,
     field_error,
     format_error,
@@ -67,7 +68,7 @@ from smarter.apps.frontoffice.interview.modes.fields import (
     number_error,
     url_error,
 )
-from smarter.apps.frontoffice.interview.modes.models import (
+from .models import (
     InterviewRecord,
     InterviewRecordAnswer,
     InterviewRecordCharge,
@@ -79,7 +80,7 @@ from smarter.apps.frontoffice.interview.modes.models import (
     InterviewRecordSignature,
     InterviewRecordSubmission,
 )
-from smarter.apps.frontoffice.interview.modes.orders import (
+from .orders import (
     cart_line,
     cart_of,
     confirm_step,
@@ -91,13 +92,13 @@ from smarter.apps.frontoffice.interview.modes.orders import (
     order_text,
     price_of,
 )
-from smarter.apps.frontoffice.interview.modes.polls import (
+from .polls import (
     has_voted,
     poll_totals,
     poll_totals_text,
     shows_totals,
 )
-from smarter.apps.frontoffice.interview.modes.quotes import (
+from .quotes import (
     MAX_CHARGES,
     QUOTE_CALL_ID_PREFIX,
     QUOTE_FAILED_TEXT,
@@ -114,14 +115,14 @@ from smarter.apps.frontoffice.interview.modes.quotes import (
     saved_quote,
     text_of,
 )
-from smarter.apps.frontoffice.interview.modes.record import (
+from .record import (
     run_record,
 )
-from smarter.apps.frontoffice.interview.modes.submissions import (
+from .submissions import (
     submission_message,
     submission_of,
 )
-from smarter.apps.frontoffice.interview.modes.validations import (
+from .validations import (
     FAILED,
     INVALID,
     MAX_SUGGESTIONS,

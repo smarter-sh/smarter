@@ -7,14 +7,15 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginPrompt,
     PluginSelector,
 )
-from smarter.apps.backoffice.llmtool.plugin.base.common import (
+from smarter.apps.backoffice.llmtool.signals import plugin_ready
+from smarter.lib import logging
+
+from .common import (
     SmarterPluginError,
     should_log,
 )
-from smarter.apps.backoffice.llmtool.plugin.base.prompt import PluginPromptRecord
-from smarter.apps.backoffice.llmtool.plugin.base.selector import PluginSelectorRecord
-from smarter.apps.backoffice.llmtool.signals import plugin_ready
-from smarter.lib import logging
+from .prompt import PluginPromptRecord
+from .selector import PluginSelectorRecord
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 

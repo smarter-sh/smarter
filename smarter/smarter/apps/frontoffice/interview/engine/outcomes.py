@@ -11,7 +11,6 @@ answer earns the points that the LLM gave it against the rubric (:func:`graded_o
 from dataclasses import dataclass, field
 from typing import Optional
 
-from smarter.apps.frontoffice.interview.engine.lookups import picked_options
 from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewCondition,
     SAMInterviewStepType,
@@ -23,6 +22,8 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.frontoffice.interview.models import Interview
+
+from .lookups import picked_options
 
 
 @dataclass

@@ -28,19 +28,20 @@ its root element, and the app calls them with the browser's Django session and C
 
 from django.urls import path
 
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.names import (
-    DashboardLogsApiReverseNames,
-)
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams import (
-    stream_user_logs,
-)
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.const import namespace
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.enabled import (
-    require_server_logs,
-)
 from smarter.common.conf import smarter_settings
 from smarter.common.mixins import SmarterReadyState
 from smarter.lib import logging
+
+from .api.names import (
+    DashboardLogsApiReverseNames,
+)
+from .api.streams import (
+    stream_user_logs,
+)
+from .const import namespace
+from .enabled import (
+    require_server_logs,
+)
 
 app_name = namespace
 logger = logging.getSmarterLogger(__name__)

@@ -19,14 +19,6 @@ from smarter.apps.backoffice.dashboard.dependency_tree import (
     DependencyTree,
     SAMDependencyTreeNode,
 )
-from smarter.apps.backoffice.dashboard.diagrams.contract import (
-    PromptCheck,
-    PromptModel,
-    PromptPath,
-    TriedCheck,
-    TriedText,
-    TryResult,
-)
 from smarter.apps.backoffice.dashboard.resource_detail import nodes_of_rows
 from smarter.apps.backoffice.guardrail.manifest.enum import SAMGuardrailStrategy
 from smarter.apps.backoffice.guardrail.models import (
@@ -49,6 +41,15 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardr
 from smarter.lib.manifest.broker import SAMDependents
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, reply, reply_texts, user_message
+
+from .contract import (
+    PromptCheck,
+    PromptModel,
+    PromptPath,
+    TriedCheck,
+    TriedText,
+    TryResult,
+)
 
 PromptTarget = Union[LLMClient, Proxy]
 """What a prompt is sent to."""

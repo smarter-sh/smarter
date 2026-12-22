@@ -5,9 +5,6 @@ from typing import Any, ClassVar, List, Optional, Union
 
 from pydantic import Field, field_validator, model_validator
 
-from smarter.apps.backoffice.llmtool.manifest.models.api_plugin.const import (
-    MANIFEST_KIND,
-)
 from smarter.apps.backoffice.llmtool.manifest.models.common import (
     Parameter,
     RequestHeader,
@@ -25,6 +22,10 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.models import SmarterBasePydanticModel
 from smarter.lib.typing import SmarterDictType
+
+from .const import (
+    MANIFEST_KIND,
+)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

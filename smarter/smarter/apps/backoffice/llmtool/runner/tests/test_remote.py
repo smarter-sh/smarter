@@ -62,11 +62,6 @@ from smarter.apps.backoffice.llmtool.runner.runner import (
     remote_timeout,
 )
 from smarter.apps.backoffice.llmtool.tasks import tool_calls
-from smarter.apps.backoffice.llmtool.tasks.tool_calls import (
-    describe_tool_call_label,
-    describe_tool_call_outcome,
-    run_tool_call,
-)
 from smarter.common.conf import smarter_settings
 from smarter.common.conf.settings import Settings
 from smarter.common.exceptions import SmarterConfigurationError
@@ -146,7 +141,7 @@ def run_sealed(kind: str, call_json: str, label_json: Optional[str] = None) -> T
     :returns: The result.
     """
     args, call = task_args(kind, call_json, label_json=label_json)
-    answer = run_tool_call(*args)
+    answer = tool_calls.run_tool_call(*args)
     result = opened(answer, call)
     return result
 
@@ -175,7 +170,7 @@ EXTENSIONS_QUEUE = smarter_settings.app_extensions_tasks_celery_task_queue
 
 def eager_apply_async(args, **kwargs):
     """Run the tool worker's task here, as Celery would there, and return its EagerResult."""
-    return run_tool_call.apply(args=args)
+    return tool_calls.run_tool_call.apply(args=args)
 
 
 class TestRemoteToolRunner(SmarterTestBase):
@@ -222,7 +217,9 @@ class TestRemoteToolRunner(SmarterTestBase):
 
     def test_an_extension_call_goes_to_the_extensions_queue(self):
         """The remote runner sends an Extension's call to its own queue."""
-        with mock.patch.object(run_tool_call, "apply_async", side_effect=worker_that_answers("ok")) as apply_async:
+        with mock.patch.object(
+            tool_calls.run_tool_call, "apply_async", side_effect=worker_that_answers("ok")
+        ) as apply_async:
             result = RemoteToolRunner().run(ToolCall(kind=EXTENSION_KIND))
         self.assertEqual(result.value, "ok")
         queue = apply_async.call_args.kwargs["queue"]
@@ -234,12 +231,12 @@ class TestRemoteToolRunner(SmarterTestBase):
             in_the_tool_worker_without_a_database(),
             mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger,
         ):
-            self.assertEqual(run_tool_call(EXTENSION_KIND, "{}", None, "an-id"), "")
+            self.assertEqual(tool_calls.run_tool_call(EXTENSION_KIND, "{}", None, "an-id"), "")
         template, *args = tool_worker_logger.warning.call_args.args
         self.assertIn("this worker doesn't run extension calls", template % tuple(args))
         tool_worker_logger.log.assert_called_once()
         with in_the_extension_worker():
-            self.assertEqual(run_tool_call("http", "{}", None, "an-id"), "")
+            self.assertEqual(tool_calls.run_tool_call("http", "{}", None, "an-id"), "")
 
     def test_timeouts(self):
         """A call's own timeout, or its endpoint's, is multiplied for the remote wait, with a margin and a cap."""
@@ -256,7 +253,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         host.add(URL, b'{"ok": true}', headers={"Content-Type": "application/json"})
         call = HttpToolCall(url=URL, headers={"X-Subscription-Token": "k"})
         with (
-            mock.patch.object(run_tool_call, "apply_async", side_effect=eager_apply_async) as apply_async,
+            mock.patch.object(tool_calls.run_tool_call, "apply_async", side_effect=eager_apply_async) as apply_async,
             mock_web_host(host),
         ):
             result = RemoteToolRunner().run(call)
@@ -278,7 +275,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         host.add(URL, b'{"ok": true}', headers={"Content-Type": "application/json"})
         call = HttpToolCall(url=URL, headers={"X-Subscription-Token": "the-credential"})
         with (
-            mock.patch.object(run_tool_call, "apply_async", side_effect=eager_apply_async) as apply_async,
+            mock.patch.object(tool_calls.run_tool_call, "apply_async", side_effect=eager_apply_async) as apply_async,
             mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger,
             mock_web_host(host),
             labeled_tool_calls(LABEL),
@@ -320,12 +317,12 @@ class TestRemoteToolRunner(SmarterTestBase):
 
     def test_outcome_and_label_descriptions(self):
         """Each outcome is described by its kind and status, and a label that can't be read never stops a call."""
-        self.assertEqual(describe_tool_call_outcome(ToolCallResult(value=1)), "succeeded")
-        self.assertEqual(describe_tool_call_outcome(ToolCallResult(value="no", is_error=True)), "tool error")
+        self.assertEqual(tool_calls.describe_tool_call_outcome(ToolCallResult(value=1)), "succeeded")
+        self.assertEqual(tool_calls.describe_tool_call_outcome(ToolCallResult(value="no", is_error=True)), "tool error")
         failed = ToolCallResult(failure="denied: pw=x", status_code=401)
-        self.assertEqual(describe_tool_call_outcome(failed), "failed (HTTP 401)")
-        self.assertEqual(describe_tool_call_label(None), "unlabeled")
-        self.assertEqual(describe_tool_call_label("{not json"), "unreadable label")
+        self.assertEqual(tool_calls.describe_tool_call_outcome(failed), "failed (HTTP 401)")
+        self.assertEqual(tool_calls.describe_tool_call_label(None), "unlabeled")
+        self.assertEqual(tool_calls.describe_tool_call_label("{not json"), "unreadable label")
         self.assertEqual(ToolCallLabel().describe(), "tool=- llmclient=- session=- request=-")
 
     def test_label_is_carried_into_threads(self):
@@ -344,7 +341,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         host.add(URL, b"\x00binary\xff")
         with (
             mock.patch(SETTINGS_PATCH) as settings,
-            mock.patch.object(run_tool_call, "apply_async", side_effect=eager_apply_async),
+            mock.patch.object(tool_calls.run_tool_call, "apply_async", side_effect=eager_apply_async),
             mock_web_host(host),
         ):
             settings.app_llmtool_tool_runner = "remote"
@@ -356,7 +353,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         """A worker that doesn't answer in time is a failure for the LLM, and the result is forgotten."""
         async_result = mock.MagicMock()
         async_result.get.side_effect = CeleryTimeoutError("timed out")
-        with mock.patch.object(run_tool_call, "apply_async", return_value=async_result):
+        with mock.patch.object(tool_calls.run_tool_call, "apply_async", return_value=async_result):
             result = RemoteToolRunner().run(HttpToolCall(url=URL, timeout=1))
         self.assertIn("did not answer within 19 seconds", result.failure or "")
         async_result.forget.assert_called_once()
@@ -365,7 +362,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         """Without its queue's keys, a call is a failure for the LLM, and nothing is queued."""
         with (
             mock.patch("smarter.apps.backoffice.llmtool.runner.encryption.keys_for_queue", return_value=None),
-            mock.patch.object(run_tool_call, "apply_async") as apply_async,
+            mock.patch.object(tool_calls.run_tool_call, "apply_async") as apply_async,
         ):
             result = RemoteToolRunner().run(HttpToolCall(url=URL))
         self.assertIn("could not be sent", result.failure or "")
@@ -376,7 +373,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         """A result that the app's keys don't open, e.g. from a worker with another key, is a failure for the LLM."""
         async_result = mock.MagicMock()
         async_result.get.return_value = ToolCallResult(value="in the clear").model_dump_json()
-        with mock.patch.object(run_tool_call, "apply_async", return_value=async_result):
+        with mock.patch.object(tool_calls.run_tool_call, "apply_async", return_value=async_result):
             result = RemoteToolRunner().run(HttpToolCall(url=URL))
         self.assertIn("could not be read", result.failure or "")
         self.assertIsNone(result.value)
@@ -385,12 +382,12 @@ class TestRemoteToolRunner(SmarterTestBase):
     def test_call_without_its_key(self):
         """A call whose key isn't in Redis, e.g. one pushed onto the queue by hand, is answered with nothing."""
         with mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger:
-            answer = run_tool_call("http", "{}", None, "never-sealed")
+            answer = tool_calls.run_tool_call("http", "{}", None, "never-sealed")
         self.assertEqual(answer, "")
         template, *args = tool_worker_logger.warning.call_args.args
         self.assertIn("was gone when this worker claimed it", template % tuple(args))
         self.assertIn("never-sealed", args)
-        self.assertEqual(run_tool_call("http", "{}"), "")
+        self.assertEqual(tool_calls.run_tool_call("http", "{}"), "")
 
     def test_a_call_is_claimed_once(self):
         """A call's key opens it once: a second claim, e.g. by code that took the call, finds it gone, and is logged."""
@@ -400,7 +397,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         with self.assertRaises(SmarterToolCallKeyClaimedError):
             claim_call(TOOLS_QUEUE, call.call_id, call.token)
         with mock.patch.object(tool_calls, "tool_worker_logger") as tool_worker_logger:
-            self.assertEqual(run_tool_call(*args), "")
+            self.assertEqual(tool_calls.run_tool_call(*args), "")
         template, *log_args = tool_worker_logger.warning.call_args.args
         self.assertIn(call.call_id, log_args)
         self.assertIn("something else claimed it", template)
@@ -410,7 +407,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         async_result = mock.MagicMock()
         async_result.get.return_value = ""
         with (
-            mock.patch.object(run_tool_call, "apply_async", return_value=async_result) as apply_async,
+            mock.patch.object(tool_calls.run_tool_call, "apply_async", return_value=async_result) as apply_async,
             mock.patch("smarter.apps.backoffice.llmtool.runner.runner.logger") as runner_logger,
         ):
             result = RemoteToolRunner().run(HttpToolCall(url=URL))
@@ -429,7 +426,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         self.addCleanup(discard_call, TOOLS_QUEUE, other)
         with self.assertRaises(SmarterToolCallEncryptionError):
             claim_call(TOOLS_QUEUE, call.call_id, other.token)
-        self.assertEqual(run_tool_call(*args), "")
+        self.assertEqual(tool_calls.run_tool_call(*args), "")
 
     def test_redis_failure_while_claiming(self):
         """A Redis error while the worker claims a call's key is a failure, by its type, rather than raised."""
@@ -440,7 +437,7 @@ class TestRemoteToolRunner(SmarterTestBase):
                 side_effect=ConnectionError("down"),
             ),
         ):
-            self.assertEqual(run_tool_call("http", "{}", None, "an-id"), "")
+            self.assertEqual(tool_calls.run_tool_call("http", "{}", None, "an-id"), "")
         template, *args = tool_worker_logger.warning.call_args.args
         self.assertIn("ConnectionError", template % tuple(args))
         self.assertNotIn("down", template % tuple(args))
@@ -450,7 +447,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         async_result = mock.MagicMock()
         async_result.get.side_effect = RuntimeError("worker lost")
         with (
-            mock.patch.object(run_tool_call, "apply_async", return_value=async_result),
+            mock.patch.object(tool_calls.run_tool_call, "apply_async", return_value=async_result),
             mock.patch("smarter.apps.backoffice.llmtool.runner.runner.logger") as runner_logger,
             labeled_tool_calls(LABEL),
         ):
@@ -477,7 +474,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         call = HttpToolCall(url=URL)
         with (
             mock.patch(SETTINGS_PATCH) as settings,
-            mock.patch.object(run_tool_call, "apply_async") as apply_async,
+            mock.patch.object(tool_calls.run_tool_call, "apply_async") as apply_async,
             mock_web_host(host),
         ):
             settings.app_llmtool_tool_runner = "remote"
@@ -497,7 +494,7 @@ class TestRemoteToolRunner(SmarterTestBase):
         set_result_backend(mock.MagicMock(conf=conf))
         conf.update.assert_not_called()
         self.assertTrue(APP.conf.task_ignore_result)
-        self.assertFalse(run_tool_call.ignore_result)
+        self.assertFalse(tool_calls.run_tool_call.ignore_result)
         self.assertEqual(json.loads(ToolCallResult(value=1).model_dump_json())["value"], 1)
 
     def test_switches_without_the_database(self):
@@ -579,7 +576,7 @@ def tool_worker_answers(timeout: float, kind: str = TOOL_WORKER_PROBE_KIND) -> b
     """
     queue = queue_for_kind(kind)
     args, call = task_args(kind, "{}")
-    sent = run_tool_call.apply_async(args=args, queue=queue)
+    sent = tool_calls.run_tool_call.apply_async(args=args, queue=queue)
     try:
         answer = sent.get(timeout=timeout)
     except CeleryTimeoutError:
@@ -678,7 +675,7 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
         call = HttpToolCall(url="https://example.com/", timeout=5)
         args, sealed_call = task_args(call.kind, call.model_dump_json(), EXTENSIONS_QUEUE)
         self.addCleanup(discard_call, EXTENSIONS_QUEUE, sealed_call)
-        sent = run_tool_call.apply_async(args=args, queue=EXTENSIONS_QUEUE)
+        sent = tool_calls.run_tool_call.apply_async(args=args, queue=EXTENSIONS_QUEUE)
         self.addCleanup(sent.forget)
         # refused before its key is claimed: the worker has no key to encrypt a result with, and answers nothing.
         self.assertEqual(sent.get(timeout=30), "")
@@ -693,7 +690,7 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
         admin = Redis.from_url(settings.CELERY_BROKER_URL)
         call = HttpToolCall(url="https://api.example.com/search", headers={"Authorization": "Bearer the-credential"})
         args, sealed_call = task_args(call.kind, call.model_dump_json(), probe_queue)
-        sent = run_tool_call.apply_async(args=args, queue=probe_queue)
+        sent = tool_calls.run_tool_call.apply_async(args=args, queue=probe_queue)
         self.addCleanup(sent.forget)
         self.addCleanup(discard_call, probe_queue, sealed_call)
         self.addCleanup(admin.delete, probe_queue)
@@ -712,7 +709,7 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
         admin = Redis.from_url(settings.CELERY_BROKER_URL)
         call = HttpToolCall(url="https://example.com/", headers={"X-Probe": "the-credential"}, timeout=10)
         args, sealed_call = task_args(call.kind, call.model_dump_json())
-        sent = run_tool_call.apply_async(args=args, queue=TOOLS_QUEUE)
+        sent = tool_calls.run_tool_call.apply_async(args=args, queue=TOOLS_QUEUE)
         self.addCleanup(sent.forget)
         answer = sent.get(timeout=30)
         result = opened(answer, sealed_call)
@@ -725,7 +722,9 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
     def test_a_call_in_the_clear_is_refused(self):
         """A call without a key in Redis, e.g. one pushed onto the queue by hand, isn't run, and gets no result."""
         call = HttpToolCall(url="https://example.com/", timeout=5)
-        sent = run_tool_call.apply_async(args=(call.kind, call.model_dump_json(), None, "no-key"), queue=TOOLS_QUEUE)
+        sent = tool_calls.run_tool_call.apply_async(
+            args=(call.kind, call.model_dump_json(), None, "no-key"), queue=TOOLS_QUEUE
+        )
         self.addCleanup(sent.forget)
         self.assertEqual(sent.get(timeout=30), "")
 
@@ -739,7 +738,7 @@ class TestThroughTheToolWorker(ExtensionTestMixin):
         args, sealed_call = task_args(call.kind, call.model_dump_json())
         stolen_json, _cipher = claim_call(TOOLS_QUEUE, sealed_call.call_id, sealed_call.token)
         self.assertIn("the-credential", stolen_json)
-        sent = run_tool_call.apply_async(args=args, queue=TOOLS_QUEUE)
+        sent = tool_calls.run_tool_call.apply_async(args=args, queue=TOOLS_QUEUE)
         self.addCleanup(sent.forget)
         self.assertEqual(sent.get(timeout=30), "")
 

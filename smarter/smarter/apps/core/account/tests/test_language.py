@@ -16,7 +16,8 @@ from smarter.apps.core.account.console.language import (
 )
 from smarter.apps.core.account.console.middleware import SmarterLocaleMiddleware
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
+
+from .mixins import TestAccountMixin
 
 
 class TestConsoleLanguage(TestAccountMixin):

@@ -1,16 +1,17 @@
 """Test :mod:`smarter.apps.backoffice.visitor.visitors.identity`."""
 
-from smarter.apps.backoffice.visitor.tests.visitors.base import (
-    VISITOR_ID,
-    VisitorsTestBase,
-    chat_request,
-)
 from smarter.apps.backoffice.visitor.visitors.identity import (
     consented_visitor_id,
     requested_visitor_key,
     visitor_key,
 )
 from smarter.apps.frontoffice.llmclient.end_users import end_user_key
+
+from .base import (
+    VISITOR_ID,
+    VisitorsTestBase,
+    chat_request,
+)
 
 
 class TestIdentity(VisitorsTestBase):

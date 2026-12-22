@@ -13,8 +13,8 @@ The broker of User manifests.
 Each class extends the one before it, in this order.
 """
 
-from smarter.apps.core.account.manifest.brokers.user.commands import UserBrokerCommands
-from smarter.apps.core.account.manifest.brokers.user.common import SAMUserBrokerError
+from .commands import UserBrokerCommands
+from .common import SAMUserBrokerError
 
 
 class SAMUserBroker(UserBrokerCommands):

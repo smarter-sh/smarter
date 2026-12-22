@@ -30,12 +30,6 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
-from smarter.apps.backoffice.guardrail.api.web.reports.contract import (
-    GuardrailDetailQuery,
-    GuardrailEventsQuery,
-    GuardrailReviewRequest,
-    GuardrailSummaryQuery,
-)
 from smarter.apps.backoffice.guardrail.reports.events import (
     build_detail,
     build_events_page,
@@ -49,6 +43,13 @@ from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import UsageQueryError
+
+from .contract import (
+    GuardrailDetailQuery,
+    GuardrailEventsQuery,
+    GuardrailReviewRequest,
+    GuardrailSummaryQuery,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 

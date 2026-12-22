@@ -28,23 +28,7 @@ from smarter.apps.core.account.tasks.data_exports import (
     delete_expired_data_exports as delete_expired_data_exports_task,
 )
 from smarter.apps.core.account.tasks.queue import queue_create_data_export
-from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.account.utils import data_export
-from smarter.apps.core.account.utils.data_export import (
-    DATA_EXPORT_LINK_SECONDS,
-    DATA_EXPORTS_PER_DAY,
-    REDACTED_SECRET_VALUE,
-    DataExportOverviewResponse,
-    DataExportStartRefusedError,
-    DataExportStatusResponse,
-    ExportResource,
-    delete_expired_data_exports,
-    manifest_path,
-    owned_resources,
-    redact_secret,
-    run_data_export,
-)
 from smarter.apps.core.infrastructure.providers import configure_provider
 from smarter.apps.core.infrastructure.providers.memory import InMemoryProvider
 from smarter.apps.core.infrastructure.services import (
@@ -52,6 +36,9 @@ from smarter.apps.core.infrastructure.services import (
     configure_email,
 )
 from smarter.apps.core.secret.models import Secret
+
+from .base_classes import TestAccountQueuedTasksMixin
+from .mixins import TestAccountMixin
 
 SECRET_VALUE = "sk-data-export-test-value-1234567890"
 
@@ -96,7 +83,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     # --------------------------------------------------------------------------
     def test_run_exports_zips_and_emails(self):
         """Each manifest is zipped with a README, saved to private storage, and the link is emailed."""
-        export = run_data_export(self.new_export().pk)
+        export = data_export.run_data_export(self.new_export().pk)
 
         self.assertEqual(export.status, DataExportStatus.SUCCEEDED)
         self.assertEqual(export.step, DataExportStep.DONE)
@@ -107,7 +94,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertTrue(export.object_key.startswith(f"data-exports/{self.user.pk}/{export.pk}/"))
         self.assertGreater(export.size_bytes, 0)
         link_seconds = export.link_expires_in().total_seconds()  # type: ignore[union-attr]
-        self.assertAlmostEqual(link_seconds, DATA_EXPORT_LINK_SECONDS, delta=60)
+        self.assertAlmostEqual(link_seconds, data_export.DATA_EXPORT_LINK_SECONDS, delta=60)
 
         stored = self.provider.storage.objects[export.object_key]
         self.assertEqual(stored.content_type, "application/zip")
@@ -127,20 +114,20 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertIn("storage.memory.example", sent.body)
         self.assertIn(".zip", sent.body)
         # the link is signed for one hour, and the email says so, in the singular (#1102).
-        self.assertEqual(DATA_EXPORT_LINK_SECONDS, 3600)
+        self.assertEqual(data_export.DATA_EXPORT_LINK_SECONDS, 3600)
         self.assertIn("expires_in=3600", sent.body)
         self.assertIn("The link works for 1 hour.", sent.body)
         self.assertNotIn("1 hours", sent.body)
 
     def test_secret_values_are_redacted(self):
         """A Secret's value is never in the zip file."""
-        export = run_data_export(self.new_export().pk)
+        export = data_export.run_data_export(self.new_export().pk)
         archive = self.archive(export)
         everything = b"".join(archive.read(name) for name in archive.namelist())
         self.assertNotIn(SECRET_VALUE.encode(), everything)
         secret_files = [name for name in archive.namelist() if name.endswith(f"/Secret/{self.secret_name}.yaml")]
         secret_yaml = archive.read(secret_files[0]).decode()
-        self.assertIn(REDACTED_SECRET_VALUE, secret_yaml)
+        self.assertIn(data_export.REDACTED_SECRET_VALUE, secret_yaml)
         self.assertIn(f"name: {self.secret_name}", secret_yaml)
 
     def test_resources_without_a_manifest_are_listed(self):
@@ -148,7 +135,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         with patch(
             "smarter.apps.backoffice.dashboard.resource_detail.manifest_data", return_value=(None, "it is broken")
         ):
-            export = run_data_export(self.new_export().pk)
+            export = data_export.run_data_export(self.new_export().pk)
         self.assertEqual(export.status, DataExportStatus.SUCCEEDED)
         self.assertEqual(export.manifest_count, 0)
         self.assertEqual(export.failed_count, export.resource_count)
@@ -163,14 +150,14 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
             patch.object(data_export, "MANIFEST_PROGRESS_INTERVAL", 1),
             patch.object(data_export, "update_export", wraps=data_export.update_export) as update,
         ):
-            run_data_export(self.new_export().pk)
+            data_export.run_data_export(self.new_export().pk)
         counts = [call.kwargs["manifest_count"] for call in update.call_args_list if "manifest_count" in call.kwargs]
         self.assertGreaterEqual(len(counts), 2)
 
     def test_storage_failure(self):
         """An export that can't be saved fails, says why, and sends no email."""
         self.provider.storage.fail = "the bucket is gone"
-        export = run_data_export(self.new_export().pk)
+        export = data_export.run_data_export(self.new_export().pk)
         self.assertEqual(export.status, DataExportStatus.FAILED)
         self.assertEqual(export.step, DataExportStep.UPLOAD)
         self.assertIn("the bucket is gone", export.error)
@@ -180,7 +167,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     def test_email_failure(self):
         """An export whose email can't be sent fails."""
         self.email.fail = "SMTP is down"
-        export = run_data_export(self.new_export().pk)
+        export = data_export.run_data_export(self.new_export().pk)
         self.assertEqual(export.status, DataExportStatus.FAILED)
         self.assertEqual(export.step, DataExportStep.EMAIL)
         self.assertTrue(export.error)
@@ -189,7 +176,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         """An export that already finished is left as it is."""
         export = self.new_export()
         DataExport.objects.filter(pk=export.pk).update(status=DataExportStatus.FAILED, error="earlier")
-        again = run_data_export(export.pk)
+        again = data_export.run_data_export(export.pk)
         self.assertEqual(again.error, "earlier")
         self.assertEqual(self.provider.storage.objects, {})
 
@@ -224,12 +211,12 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
 
     def test_start_is_limited_per_day(self):
         """A user may start only a few exports a day."""
-        for _ in range(DATA_EXPORTS_PER_DAY):
+        for _ in range(data_export.DATA_EXPORTS_PER_DAY):
             DataExport.objects.create(user=self.user, status=DataExportStatus.SUCCEEDED)
-        with self.assertRaises(DataExportStartRefusedError):
+        with self.assertRaises(data_export.DataExportStartRefusedError):
             queue_create_data_export(self.user)
         self.account_tasks["create_data_export"].delay.assert_not_called()
-        overview = DataExportOverviewResponse.for_user(self.user)
+        overview = data_export.DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.exports_left_today, 0)
 
     def test_start_needs_an_email_address(self):
@@ -238,20 +225,20 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         with (
             # the queue function reads the latest export, with the name it imported.
             patch("smarter.apps.core.account.tasks.queue.latest_data_export", return_value=None),
-            self.assertRaises(DataExportStartRefusedError),
+            self.assertRaises(data_export.DataExportStartRefusedError),
         ):
             queue_create_data_export(user)
 
     def test_overview(self):
         """The overview names the address, the link's lifetime, the limit, and the latest export."""
-        overview = DataExportOverviewResponse.for_user(self.user)
+        overview = data_export.DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.email, self.user.email)
         self.assertEqual(overview.link_hours, 1)
-        self.assertEqual(overview.exports_left_today, DATA_EXPORTS_PER_DAY)
+        self.assertEqual(overview.exports_left_today, data_export.DATA_EXPORTS_PER_DAY)
         self.assertIsNone(overview.latest)
 
         export = self.new_export()
-        dumped = DataExportOverviewResponse.for_user(self.user).model_dump(mode="json")
+        dumped = data_export.DataExportOverviewResponse.for_user(self.user).model_dump(mode="json")
         self.assertEqual(dumped["latest"]["id"], export.pk)
         self.assertEqual(dumped["latest"]["status"], "queued")
         self.assertIn("exportsLeftToday", dumped)
@@ -259,8 +246,8 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
 
     def test_status_response(self):
         """An export's progress is camelCase JSON."""
-        export = run_data_export(self.new_export().pk)
-        dumped = DataExportStatusResponse.from_model(export).model_dump(mode="json")
+        export = data_export.run_data_export(self.new_export().pk)
+        dumped = data_export.DataExportStatusResponse.from_model(export).model_dump(mode="json")
         self.assertEqual(dumped["status"], "succeeded")
         self.assertEqual(dumped["manifestCount"], export.manifest_count)
         self.assertEqual(dumped["email"], self.user.email)
@@ -271,8 +258,8 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     # --------------------------------------------------------------------------
     def test_delete_expired_data_exports(self):
         """The zip files of expired links are deleted, and the exports are kept as a record."""
-        export = run_data_export(self.new_export().pk)
-        self.assertEqual(delete_expired_data_exports(), 0)
+        export = data_export.run_data_export(self.new_export().pk)
+        self.assertEqual(data_export.delete_expired_data_exports(), 0)
         DataExport.objects.filter(pk=export.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         self.assertEqual(delete_expired_data_exports_task(), 1)
         export.refresh_from_db()
@@ -282,10 +269,10 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
 
     def test_delete_expired_keeps_going_after_a_failure(self):
         """A file that can't be deleted is tried again next time."""
-        export = run_data_export(self.new_export().pk)
+        export = data_export.run_data_export(self.new_export().pk)
         DataExport.objects.filter(pk=export.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         self.provider.storage.fail = "no"
-        self.assertEqual(delete_expired_data_exports(), 0)
+        self.assertEqual(data_export.delete_expired_data_exports(), 0)
         export.refresh_from_db()
         self.assertTrue(export.object_key)
 
@@ -299,42 +286,45 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     # --------------------------------------------------------------------------
     def test_owned_resources(self):
         """The user's own resources are found once each, and another user's aren't."""
-        resources = owned_resources(self.user)
+        resources = data_export.owned_resources(self.user)
         secrets = [resource for resource in resources if resource.name == self.secret_name]
         self.assertEqual(len(secrets), 1)
         self.assertEqual(secrets[0].kind, "Secret")
         self.assertEqual(secrets[0].account_number, self.non_admin_user_profile.account.account_number)
-        others = owned_resources(self.admin_user)
+        others = data_export.owned_resources(self.admin_user)
         self.assertNotIn(self.secret_name, [resource.name for resource in others])
 
     def test_owned_resources_without_a_kind(self):
         """A resource whose kind isn't known is left out."""
         with patch("smarter.apps.core.platform.sam.kinds.kind_of_instance", return_value=None):
-            self.assertEqual(owned_resources(self.user), [])
+            self.assertEqual(data_export.owned_resources(self.user), [])
 
     def test_redact_secret(self):
         """Only a Secret's spec.config.value is replaced, and a malformed manifest is left alone."""
         manifest = {"spec": {"config": {"value": "x", "description": "kept"}}}
         self.assertEqual(
-            redact_secret(manifest)["spec"]["config"], {"value": REDACTED_SECRET_VALUE, "description": "kept"}
+            data_export.redact_secret(manifest)["spec"]["config"],
+            {"value": data_export.REDACTED_SECRET_VALUE, "description": "kept"},
         )
-        self.assertEqual(redact_secret({"spec": None}), {"spec": None})
-        self.assertEqual(redact_secret({"spec": {"config": "x"}}), {"spec": {"config": "x"}})
-        self.assertEqual(redact_secret({"spec": {"config": {}}}), {"spec": {"config": {}}})
+        self.assertEqual(data_export.redact_secret({"spec": None}), {"spec": None})
+        self.assertEqual(data_export.redact_secret({"spec": {"config": "x"}}), {"spec": {"config": "x"}})
+        self.assertEqual(data_export.redact_secret({"spec": {"config": {}}}), {"spec": {"config": {}}})
 
     def test_manifest_path(self):
         """A path is unique, and safe for any file system."""
         taken: set[str] = set()
-        first = ExportResource(kind="Guardrail", instance=self.secret, account_number="1234")
-        self.assertEqual(manifest_path(first, taken), f"1234/Guardrail/{self.secret_name}.yaml")
-        self.assertEqual(manifest_path(first, taken), f"1234/Guardrail/{self.secret_name}_{self.secret.pk}.yaml")
+        first = data_export.ExportResource(kind="Guardrail", instance=self.secret, account_number="1234")
+        self.assertEqual(data_export.manifest_path(first, taken), f"1234/Guardrail/{self.secret_name}.yaml")
+        self.assertEqual(
+            data_export.manifest_path(first, taken), f"1234/Guardrail/{self.secret_name}_{self.secret.pk}.yaml"
+        )
 
         class Unnamed:
             name = "../../"
             pk = 7
 
-        unnamed = ExportResource(kind="Secret", instance=Unnamed(), account_number="1234")  # type: ignore[arg-type]
-        self.assertEqual(manifest_path(unnamed, taken), "1234/Secret/unnamed.yaml")
+        unnamed = data_export.ExportResource(kind="Secret", instance=Unnamed(), account_number="1234")  # type: ignore[arg-type]
+        self.assertEqual(data_export.manifest_path(unnamed, taken), "1234/Secret/unnamed.yaml")
 
     def test_model(self):
         """An export's state, as the dialog and the admin read it."""

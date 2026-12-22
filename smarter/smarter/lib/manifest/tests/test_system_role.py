@@ -11,16 +11,11 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec import (
     SAMLLMClientSpecConfigPrompt,
 )
 from smarter.lib.manifest import system_role
-from smarter.lib.manifest.system_role import (
-    SMARTER_LONG_SYSTEM_ROLE_LENGTH,
-    SMARTER_MAX_SYSTEM_ROLE_LENGTH,
-    warn_if_long_system_role,
-)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
-LONG = "a" * (SMARTER_LONG_SYSTEM_ROLE_LENGTH + 1)
-LONGEST = "a" * SMARTER_MAX_SYSTEM_ROLE_LENGTH
-TOO_LONG = "a" * (SMARTER_MAX_SYSTEM_ROLE_LENGTH + 1)
+LONG = "a" * (system_role.SMARTER_LONG_SYSTEM_ROLE_LENGTH + 1)
+LONGEST = "a" * system_role.SMARTER_MAX_SYSTEM_ROLE_LENGTH
+TOO_LONG = "a" * (system_role.SMARTER_MAX_SYSTEM_ROLE_LENGTH + 1)
 
 
 class TestSystemRole(SmarterTestBase):
@@ -28,9 +23,9 @@ class TestSystemRole(SmarterTestBase):
 
     def test_warning(self):
         with patch.object(system_role, "logger") as logger:
-            self.assertEqual(warn_if_long_system_role("short", "field"), "short")
+            self.assertEqual(system_role.warn_if_long_system_role("short", "field"), "short")
             logger.warning.assert_not_called()
-            self.assertEqual(warn_if_long_system_role(LONG, "field"), LONG)
+            self.assertEqual(system_role.warn_if_long_system_role(LONG, "field"), LONG)
             logger.warning.assert_called_once()
 
     def test_llmclient_default_system_role(self):
@@ -62,4 +57,4 @@ class TestSystemRole(SmarterTestBase):
             with self.subTest(model=model.__name__):
                 schema = model.model_json_schema()["properties"][field]
                 lengths = [schema.get("maxLength")] + [branch.get("maxLength") for branch in schema.get("anyOf", [])]
-                self.assertIn(SMARTER_MAX_SYSTEM_ROLE_LENGTH, lengths)
+                self.assertIn(system_role.SMARTER_MAX_SYSTEM_ROLE_LENGTH, lengths)

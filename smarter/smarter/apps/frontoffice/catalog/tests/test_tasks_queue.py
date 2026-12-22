@@ -10,11 +10,12 @@ from smarter.apps.frontoffice.catalog import tasks
 from smarter.apps.frontoffice.catalog.const import TASK_NAME_PREFIX
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.catalog.tasks import load, queue
-from smarter.apps.frontoffice.catalog.tests.base_classes import (
+from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
+
+from .base_classes import (
     TestCatalogQueuedTasksMixin,
 )
-from smarter.apps.frontoffice.catalog.tests.helpers import catalog_of
-from smarter.lib.unittest.queued_tasks import QueueConventionTests, queued_tasks_of
+from .helpers import catalog_of
 
 PREFIX = f"{TASK_NAME_PREFIX}."
 

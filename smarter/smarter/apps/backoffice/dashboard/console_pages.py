@@ -205,7 +205,7 @@ def resource_detail_url(kind: Optional[str], record_locator: Optional[str]) -> O
     :rtype: Optional[str]
     """
     # the dashboard's urls import views that import the serializers. pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.dashboard.views.views.api.urls import (
+    from .views.views.api.urls import (
         DashboardApiReverseNames,
     )
 
@@ -231,7 +231,7 @@ def budget_series_url(resource_locator: str) -> str:
     :returns: The url.
     """
     # the dashboard's urls import views that import the serializers. pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.dashboard.views.views.api.urls import (
+    from .views.views.api.urls import (
         DashboardApiReverseNames,
     )
 

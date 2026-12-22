@@ -78,7 +78,7 @@ class PluginDataImageSearch(PluginDataBase):
     .. seealso::
 
         - :class:`PluginDataBase`
-        - :py:class:`smarter.apps.backoffice.llmtool.plugin.image_search.ImageSearchPlugin`
+        - :py:class:`smarter.apps.backoffice.llmtool.plugin.image.ImageSearchPlugin`
     """
 
     # pylint: disable=C0115
@@ -275,7 +275,7 @@ class PluginDataImageSearch(PluginDataBase):
         Return the configuration of the plugin, without its api key.
 
         The image urls are returned by
-        :py:meth:`smarter.apps.backoffice.llmtool.plugin.image_search.ImageSearchPlugin.tool_call_fetch_plugin_response`.
+        :py:meth:`smarter.apps.backoffice.llmtool.plugin.image.ImageSearchPlugin.tool_call_fetch_plugin_response`.
         """
         return self.data(params)
 

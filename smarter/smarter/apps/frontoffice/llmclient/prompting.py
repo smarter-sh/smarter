@@ -44,8 +44,6 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
-from smarter.apps.frontoffice.llmclient.exceptions import SmarterLLMClientException
-from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientPlugin
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 from smarter.common.utils import hash_factory
@@ -53,6 +51,9 @@ from smarter.lib import json, logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
+
+from .exceptions import SmarterLLMClientException
+from .models import LLMClient, LLMClientPlugin
 
 logger = logging.getSmarterLogger(__name__)
 

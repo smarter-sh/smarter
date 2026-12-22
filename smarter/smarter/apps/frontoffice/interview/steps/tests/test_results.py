@@ -5,7 +5,8 @@ from smarter.apps.frontoffice.interview.steps import (
     format_points,
     review_item,
 )
-from smarter.apps.frontoffice.interview.steps.tests.helpers import StepsTestBase
+
+from .helpers import StepsTestBase
 
 
 class TestResults(StepsTestBase):

@@ -50,15 +50,16 @@ from smarter.apps.core.account.admin_site import (
     smarter_scoped_queryset,
 )
 from smarter.apps.core.account.models import Account, AccountContact, UserProfile
-from smarter.apps.core.account.tests.factories import (
-    factory_account_teardown,
-    mortal_user_factory,
-)
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.customdomain.models import CustomDomainDNS
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.infrastructure.models import InfrastructureResource
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardrails
+
+from .factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
+from .mixins import TestAccountMixin
 
 PERMISSIONS = ("has_view_permission", "has_change_permission", "has_delete_permission")
 

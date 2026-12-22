@@ -405,7 +405,7 @@ class SmarterAuthToken(AuthToken, MetaDataWithOwnershipModel):  # type: ignore[d
             self.manifest_url  # '/authtoken/d55cfbe5-89ec-4c11-90b9-3e9ec4bbbd85/'
         """
         # pylint: disable=C0415
-        from smarter.apps.core.drf.urls import AuthTokenReverseNames
+        from .urls import AuthTokenReverseNames
 
         return reverse(
             f"{AuthTokenReverseNames.namespace}:{AuthTokenReverseNames.detailview}",

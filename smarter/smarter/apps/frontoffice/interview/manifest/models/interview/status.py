@@ -5,10 +5,11 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
+from smarter.lib.manifest.models import AbstractSAMStatusBase
+
+from .const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import AbstractSAMStatusBase
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

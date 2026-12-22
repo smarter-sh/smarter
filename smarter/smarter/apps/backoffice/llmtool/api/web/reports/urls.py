@@ -18,7 +18,12 @@ These endpoints are part of Smarter's Django-React integration. See
 
 from django.urls import path
 
-from smarter.apps.backoffice.llmtool.api.web.reports.views import (
+from smarter.apps.backoffice.llmtool.const import namespace as app_namespace
+from smarter.apps.core.platform.api.namespaces import path_namespace
+from smarter.common.utils import to_snake_case
+from smarter.lib.reports.const import namespace
+
+from .views import (
     ExtensionHistoryView,
     ExtensionSummaryView,
     ExtensionUsageView,
@@ -26,10 +31,6 @@ from smarter.apps.backoffice.llmtool.api.web.reports.views import (
     PluginSummaryView,
     PluginUsageView,
 )
-from smarter.apps.backoffice.llmtool.const import namespace as app_namespace
-from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.common.utils import to_snake_case
-from smarter.lib.reports.const import namespace
 
 app_name = namespace
 

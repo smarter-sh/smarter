@@ -1,18 +1,19 @@
 """Reverse names for the server log stream and the terminal's ticket api, in the web console's api."""
 
 from smarter.apps.backoffice.dashboard.const import namespace as dashboard_namespace
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.streams import (
-    stream_user_logs,
-)
-from smarter.apps.backoffice.dashboard.views.terminal_emulator.api.tickets import (
-    TerminalTicketApiView,
-)
 from smarter.apps.backoffice.dashboard.views.terminal_emulator.const import (
     namespace,
     terminal_namespace,
 )
 from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.common.utils import to_snake_case
+
+from .streams import (
+    stream_user_logs,
+)
+from .tickets import (
+    TerminalTicketApiView,
+)
 
 
 class DashboardLogsApiReverseNames:

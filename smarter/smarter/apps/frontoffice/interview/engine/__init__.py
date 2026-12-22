@@ -18,13 +18,13 @@ The public names of the first three are imported here too, so that callers impor
 because they read :mod:`smarter.apps.frontoffice.interview.steps`, which reads this package.
 """
 
-from smarter.apps.frontoffice.interview.engine.lookups import (
+from .lookups import (
     first_step,
     picked_options,
     step_named,
     steps_of,
 )
-from smarter.apps.frontoffice.interview.engine.outcomes import (
+from .outcomes import (
     Outcome,
     add_correctness,
     choice_outcome,
@@ -32,7 +32,7 @@ from smarter.apps.frontoffice.interview.engine.outcomes import (
     passed,
     rating_outcome,
 )
-from smarter.apps.frontoffice.interview.engine.rules import (
+from .rules import (
     matching_rule,
     next_step_name,
 )

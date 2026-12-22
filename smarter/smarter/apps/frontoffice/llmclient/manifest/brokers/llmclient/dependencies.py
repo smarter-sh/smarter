@@ -10,9 +10,6 @@ from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.frontoffice.interview.models import Interview
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.relations import (
-    LLMClientBrokerRelations,
-)
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
     LLMClientAPIKey,
@@ -27,6 +24,10 @@ from smarter.lib.manifest.broker import (
     SAMDependents,
     memoized_dependencies,
     rows_with_pk,
+)
+
+from .relations import (
+    LLMClientBrokerRelations,
 )
 
 

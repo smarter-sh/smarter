@@ -77,7 +77,7 @@ class IntegrationSettings(BaseModel):
       limits them to 60 per hour per client IP address, which hosts that share an address, such as
       GitHub Actions runners, reach quickly. Any token raises the limit, with no scopes: in GitHub
       Actions, the workflow's own ``GITHUB_TOKEN`` will do. See
-      :py:func:`smarter.apps.backoffice.llmtool.plugin.skill_sources.list_github_skill_files`.
+      :py:func:`smarter.apps.backoffice.llmtool.plugin.skill.sources.github.list_github_skill_files`.
     - **Bug reports.** The MCPServer's staff-only tool ``create_bug_report`` opens a GitHub issue in a
       repository of The Smarter Project with it, when Smarter Sysadmin has diagnosed a bug and the
       staff member agrees to report it. For that, it must be a classic personal access token,

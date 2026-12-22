@@ -4,12 +4,12 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
-    MANIFEST_KIND,
-)
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
+from .const import (
+    MANIFEST_KIND,
+)
 from .metadata import SAMInterviewMetadata
 from .spec import SAMInterviewSpec
 from .status import SAMInterviewStatus

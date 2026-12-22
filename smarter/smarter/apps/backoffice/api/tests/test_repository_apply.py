@@ -43,9 +43,6 @@ from smarter.apps.backoffice.api.repositories.loader import (
 from smarter.apps.backoffice.api.repositories.owners import OWNERS_CONFIG
 from smarter.apps.backoffice.api.tasks.queue import queue_apply_repository
 from smarter.apps.backoffice.api.tasks.repositories import apply_repository
-from smarter.apps.backoffice.api.tests.base_classes import (
-    TestApiQueuedTasksMixin,
-)
 from smarter.apps.backoffice.api.web.repository_apply.urls import (
     RepositoryApplyApiWebReverseNames,
 )
@@ -59,6 +56,10 @@ from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.manifest.broker import SAMBrokerPermissionError
+
+from .base_classes import (
+    TestApiQueuedTasksMixin,
+)
 
 URL = "https://github.com/smarter-sh/no-such-repo"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"

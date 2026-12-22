@@ -20,14 +20,15 @@ from smarter.apps.core.account.models import (
     UserProfile,
 )
 from smarter.apps.core.account.tasks.billing import create_charge
-from smarter.apps.core.account.tests.factories import (
-    factory_account_teardown,
-    mortal_user_factory,
-)
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.context import new_journal_key
 from smarter.apps.core.secret.models import Secret
+
+from .factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
+from .mixins import TestAccountMixin
 
 LAST_LOGIN = datetime(2026, 11, 20, 8, 30, tzinfo=dt_timezone.utc)
 """When the non-admin user last signed in."""

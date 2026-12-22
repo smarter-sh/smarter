@@ -20,16 +20,6 @@ from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import 
     SAMPluginCommon,
 )
 from smarter.apps.backoffice.llmtool.models import PluginMeta
-from smarter.apps.backoffice.llmtool.plugin.base.common import (
-    SmarterPluginError,
-    should_log,
-)
-from smarter.apps.backoffice.llmtool.plugin.base.lifecycle import PluginLifecycle
-from smarter.apps.backoffice.llmtool.plugin.base.selection import PluginSelection
-from smarter.apps.backoffice.llmtool.plugin.base.serialization import (
-    PluginSerialization,
-)
-from smarter.apps.backoffice.llmtool.plugin.base.tools import PluginTools
 from smarter.apps.core.account.mixins import AccountMixin
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.lib import logging
@@ -37,6 +27,17 @@ from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.parsing import parse_manifest
 from smarter.lib.typing import SmarterDictType
+
+from .common import (
+    SmarterPluginError,
+    should_log,
+)
+from .lifecycle import PluginLifecycle
+from .selection import PluginSelection
+from .serialization import (
+    PluginSerialization,
+)
+from .tools import PluginTools
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 

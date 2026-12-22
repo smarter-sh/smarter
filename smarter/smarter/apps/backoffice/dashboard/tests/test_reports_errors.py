@@ -8,12 +8,6 @@ from unittest.mock import patch
 from pydantic import JsonValue
 
 from smarter.apps.backoffice.dashboard.reports import errors
-from smarter.apps.backoffice.dashboard.reports.errors import (
-    GROUP_CONDITIONS,
-    build_errors_report,
-    build_failed_requests_page,
-    group_of,
-)
 from smarter.apps.core.account.api.web.reports.contract import (
     ErrorCounts,
     ErrorsQuery,
@@ -128,12 +122,12 @@ class TestErrors(AccountReportsTestBase):
 
     def report(self, viewer: Optional[UserProfile] = None, **query) -> ErrorsReport:
         """The report, as the non-admin user sees it, or another."""
-        retval = build_errors_report(viewer or self.non_admin_user_profile, ErrorsQuery(**query))
+        retval = errors.build_errors_report(viewer or self.non_admin_user_profile, ErrorsQuery(**query))
         return retval
 
     def page(self, viewer: Optional[UserProfile] = None, **query) -> FailedRequestsPage:
         """A page of the failed requests, as the non-admin user sees it, or another."""
-        retval = build_failed_requests_page(viewer or self.non_admin_user_profile, FailedRequestsQuery(**query))
+        retval = errors.build_failed_requests_page(viewer or self.non_admin_user_profile, FailedRequestsQuery(**query))
         return retval
 
     def assert_counts(self, counts: ErrorCounts, requests: int, *groups: int) -> None:
@@ -144,17 +138,17 @@ class TestErrors(AccountReportsTestBase):
 
     def test_group_of(self):
         """Every status has the reason whose condition the database finds it by."""
-        self.assertIsNone(group_of(200))
-        self.assertIsNone(group_of(302))
+        self.assertIsNone(errors.group_of(200))
+        self.assertIsNone(errors.group_of(302))
         expected = {401: "sign_in", 403: "sign_in", 402: "limits", 429: "limits", 400: "rejected", 404: "rejected"}
         expected |= {499: "rejected", 500: "server", 504: "server"}
         for status_code, group in expected.items():
-            self.assertEqual(group_of(status_code), group, status_code)
+            self.assertEqual(errors.group_of(status_code), group, status_code)
         mine = SAMJournal.objects.filter(key__in=self.keys)
-        for group, condition in GROUP_CONDITIONS.items():
+        for group, condition in errors.GROUP_CONDITIONS.items():
             for status_code in mine.filter(condition).values_list("status_code", flat=True):
-                self.assertEqual(group_of(status_code), group)
-        found = sum(mine.filter(condition).count() for condition in GROUP_CONDITIONS.values())
+                self.assertEqual(errors.group_of(status_code), group)
+        found = sum(mine.filter(condition).count() for condition in errors.GROUP_CONDITIONS.values())
         self.assertEqual(found, mine.filter(status_code__gte=400).count())
 
     def test_the_totals(self):

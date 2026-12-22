@@ -32,10 +32,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_result_message,
 )
-from smarter.apps.backoffice.provider.tests.test_interview_generation import call, calls
-from smarter.apps.backoffice.provider.tests.test_interviews_prompt import (
-    InterviewPromptTestBase,
-)
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.catalog.tests.helpers import catalog_of
 from smarter.apps.frontoffice.interview.engine import step_named
@@ -56,6 +52,11 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.typing import SmarterDictType, required
+
+from .test_interview_generation import call, calls
+from .test_interviews_prompt import (
+    InterviewPromptTestBase,
+)
 
 LARGE_MARGHERITAS = {
     "itemId": "margherita",

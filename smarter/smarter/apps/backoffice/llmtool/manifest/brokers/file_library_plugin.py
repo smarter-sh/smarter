@@ -23,7 +23,10 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginDataFileLibrary,
     PluginMeta,
 )
-from smarter.apps.backoffice.llmtool.plugin.file_library import FileLibraryPlugin
+from smarter.apps.backoffice.llmtool.plugin.file.drives import cloud_drive
+from smarter.apps.backoffice.llmtool.plugin.file.file_library import (
+    FileLibraryPlugin,
+)
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
@@ -36,6 +39,7 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotImplementedError,
     SAMBrokerNotReadyError,
 )
+from smarter.lib.typing import SmarterDictType
 
 from . import SAMPluginBrokerError
 from .plugin_base import SAMPluginBaseBroker
@@ -485,9 +489,10 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def plugin_status_pydantic(self) -> Optional[SAMFileLibraryPluginStatus]:  # type: ignore[override]
         """
-        Get the plugin status as a Pydantic model, with what the operator's IAM role needs to trust Smarter.
+        Get the plugin status as a Pydantic model, with what the operator needs to give Smarter access to the files.
 
-        That is the external id that Smarter generated for the plugin, and the platform's own AWS account.
+        For a bucket of the operator's, that is the external id that Smarter generated for the plugin, and the
+        platform's own AWS account. For a cloud drive, see :meth:`drive_status`.
 
         :return: The status, or None if the plugin doesn't exist yet.
         :rtype: Optional[SAMFileLibraryPluginStatus]
@@ -495,7 +500,12 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
         common = super().plugin_status_pydantic()
         if common is None:
             return None
-        external_id = self.plugin_data.external_id if self.plugin_data else None
+        plugin_data = self.plugin_data
+        if plugin_data is not None and plugin_data.uses_drive:
+            drive_fields = self.drive_status(plugin_data)
+            status = SAMFileLibraryPluginStatus(**common.model_dump(), **drive_fields)
+            return status
+        external_id = plugin_data.external_id if plugin_data else None
         # the account that the operator's role trusts: the platform's own, as its AWS credentials report it.
         platform_account_id = infrastructure.provider.account_id
         status = SAMFileLibraryPluginStatus(
@@ -504,6 +514,34 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
             platformAccountId=platform_account_id,
         )
         return status
+
+    def drive_status(self, plugin_data: PluginDataFileLibrary) -> SmarterDictType:
+        """
+        Return the status fields of a cloud drive's plugin.
+
+        A drive that signs in with OAuth reports whether the plugin is authorized, read fresh from the database, the
+        url that authorizes it, and the redirect url to register with the OAuth app. Google Drive reports the service
+        account's email address, with which the folder is shared.
+
+        :param plugin_data: The plugin's configuration.
+        :returns: The fields, by their names in the status.
+        """
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.llmtool.views.drive_oauth import (
+            authorize_url,
+            callback_url,
+        )
+
+        fields: SmarterDictType = {}
+        drive = cloud_drive(plugin_data)
+        if drive.authorizes_with_oauth:
+            fresh = PluginDataFileLibrary.objects.filter(pk=plugin_data.pk).first()
+            source_of_truth = fresh if fresh is not None else plugin_data
+            fields["authorized"] = source_of_truth.authorized
+            fields["authorizeUrl"] = authorize_url(plugin_data.plugin)
+            fields["redirectUrl"] = callback_url()
+        fields["serviceAccountEmail"] = drive.service_account_email()
+        return fields
 
     def plugin_file_library_spec_data_orm2pydantic(self) -> Optional[FileLibraryData]:
         """

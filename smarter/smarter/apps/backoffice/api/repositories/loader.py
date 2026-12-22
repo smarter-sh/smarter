@@ -29,17 +29,6 @@ import yaml
 from django.core.management import call_command
 from django.db import transaction
 
-from smarter.apps.backoffice.api.repositories.owners import (
-    OWNERS_CONFIG,
-    RepositoryOwnersConfig,
-)
-from smarter.apps.backoffice.api.repositories.scripts import (
-    SCRIPTS_FOLDER,
-    RepositoryScriptsConfig,
-    ScriptStage,
-    run_script,
-    script_environment,
-)
 from smarter.apps.backoffice.llmtool.models import Extension
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import Budget, UserProfile
@@ -64,6 +53,18 @@ from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.manifest.broker import SAMBrokerNotFoundError
 from smarter.lib.manifest.template import TEMPLATE_EXTENSION, render_manifest_template
 from smarter.lib.typing import SmarterDictType
+
+from .owners import (
+    OWNERS_CONFIG,
+    RepositoryOwnersConfig,
+)
+from .scripts import (
+    SCRIPTS_FOLDER,
+    RepositoryScriptsConfig,
+    ScriptStage,
+    run_script,
+    script_environment,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

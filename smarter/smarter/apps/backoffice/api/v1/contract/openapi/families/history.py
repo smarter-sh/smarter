@@ -7,14 +7,15 @@ from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
     plural,
     rest_read,
 )
-from smarter.apps.backoffice.api.v1.contract.openapi.families.llmclient import (
-    LLMCLIENTS,
-)
 from smarter.apps.backoffice.prompt.const import namespace as prompt_namespace
 from smarter.apps.backoffice.prompt.contract.history import (
     PromptHistoryApiPluginUsage,
     PromptHistoryApiSession,
     PromptHistoryApiToolCall,
+)
+
+from .llmclient import (
+    LLMCLIENTS,
 )
 
 HISTORY = ApiFamily(

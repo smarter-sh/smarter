@@ -17,14 +17,15 @@ from django.http import HttpRequest, HttpResponseBase
 from django.middleware.locale import LocaleMiddleware
 from django.utils import translation
 
-from smarter.apps.core.account.console.language import chosen_console_language
-from smarter.apps.core.account.console.profile_selection import (
-    SELECTED_USER_PROFILE_SESSION_KEY,
-    selected_user_profile_id,
-)
 from smarter.common.mixins import SmarterMiddlewareMixin
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .language import chosen_console_language
+from .profile_selection import (
+    SELECTED_USER_PROFILE_SESSION_KEY,
+    selected_user_profile_id,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

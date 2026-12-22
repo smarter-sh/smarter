@@ -41,18 +41,17 @@ from rest_framework.request import Request
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.provider.models import Provider, get_providers
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
-    OpenAICompatibleHarness,
-)
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.common.exceptions import SmarterValueError
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
+from .lib.openai_compatible_harness import (
+    OpenAICompatibleHarness,
+)
 from .lib.protocols import (
     SmarterChatCompletionResponseType,
     SmarterChatHarnessProtocol,
@@ -64,7 +63,7 @@ ProviderRequestType = Union[ASGIRequest, Request, HttpRequest]
 # pylint: disable=W0613
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

@@ -16,12 +16,12 @@ from typing import Optional
 
 from django.dispatch import receiver
 
-from smarter.apps.core.infrastructure.services.email import masked_recipients
 from smarter.common.utils import mask_identifier
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import InfrastructureResource
+from .services.email import masked_recipients
 from .signals import (
     billable_resource_created,
     billable_resource_creating,

@@ -15,11 +15,11 @@ from pydantic import Field
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import (
     SAMPluginCommon,
 )
-from smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.const import (
-    MANIFEST_KIND,
-)
 from smarter.lib.manifest.enum import SAMKeys
 
+from .const import (
+    MANIFEST_KIND,
+)
 from .spec import SAMSkillPluginSpec
 
 MODULE_IDENTIFIER = MANIFEST_KIND

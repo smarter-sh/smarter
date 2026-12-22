@@ -1,12 +1,5 @@
 """Who may change a User and its memberships, and how the User broker applies them: accounts, fields and password."""
 
-from smarter.apps.core.account.manifest.brokers.user.common import (
-    SAMUserBrokerError,
-    logger,
-)
-from smarter.apps.core.account.manifest.brokers.user.conversion import (
-    UserBrokerConversion,
-)
 from smarter.apps.core.account.manifest.models.user.spec import (
     SAMUserAccountMembership,
 )
@@ -22,6 +15,14 @@ from smarter.lib.manifest.broker import (
     SAMBrokerNotFoundError,
 )
 from smarter.lib.typing import required
+
+from .common import (
+    SAMUserBrokerError,
+    logger,
+)
+from .conversion import (
+    UserBrokerConversion,
+)
 
 
 class UserBrokerAuthority(UserBrokerConversion):

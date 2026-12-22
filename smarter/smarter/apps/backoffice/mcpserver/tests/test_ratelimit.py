@@ -8,23 +8,6 @@ from django.urls import reverse
 from pydantic import JsonValue
 
 from smarter.apps.backoffice.mcpserver.protocol import ratelimit
-from smarter.apps.backoffice.mcpserver.protocol.ratelimit import (
-    RATE_LIMITED,
-    RATELIMIT_HEADER,
-    RATELIMIT_POLICY_HEADER,
-    TOOLS_CALL_METHOD,
-    WINDOW_SECONDS,
-    Bucket,
-    BucketKind,
-    acting_user_bucket,
-    address_bucket,
-    client_ip,
-    consume,
-    key_bucket,
-    rate_limit_key,
-    retry_after,
-    tool_calls_in,
-)
 from smarter.apps.backoffice.mcpserver.services.acting_user import (
     ACTING_USER_HEADER,
     ActingUser,
@@ -92,43 +75,53 @@ class TestBuckets(RateLimitMixin, MCPServerTestBase):
         """A request with a public address counts against it, and one without against the unknown addresses."""
         factory = RequestFactory()
         self.assertEqual(
-            address_bucket(factory.post("/", HTTP_X_FORWARDED_FOR=self.ip)), Bucket(BucketKind.ADDRESS, self.ip)
+            ratelimit.address_bucket(factory.post("/", HTTP_X_FORWARDED_FOR=self.ip)),
+            ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip),
         )
-        self.assertEqual(address_bucket(factory.post("/", REMOTE_ADDR="10.0.0.1")), Bucket(BucketKind.UNKNOWN))
+        self.assertEqual(
+            ratelimit.address_bucket(factory.post("/", REMOTE_ADDR="10.0.0.1")),
+            ratelimit.Bucket(ratelimit.BucketKind.UNKNOWN),
+        )
 
     def test_acting_user_bucket(self):
         """A signed request counts against its user, or the platform's one bucket for nobody."""
-        self.assertEqual(acting_user_bucket(ActingUser(user_id=7)), Bucket(BucketKind.USER, "7"))
-        self.assertEqual(acting_user_bucket(ActingUser(user_id=None)), Bucket(BucketKind.PLATFORM))
+        self.assertEqual(
+            ratelimit.acting_user_bucket(ActingUser(user_id=7)), ratelimit.Bucket(ratelimit.BucketKind.USER, "7")
+        )
+        self.assertEqual(
+            ratelimit.acting_user_bucket(ActingUser(user_id=None)), ratelimit.Bucket(ratelimit.BucketKind.PLATFORM)
+        )
 
     def test_limits(self):
         """An address has the per-address limit, the unknown addresses their own, and the rest the per-key limit."""
-        self.assertEqual(Bucket(BucketKind.ADDRESS, self.ip).request_limit(), 3)
-        self.assertEqual(Bucket(BucketKind.UNKNOWN).request_limit(), 2)
-        for kind in (BucketKind.KEY, BucketKind.USER, BucketKind.PLATFORM):
-            self.assertEqual(Bucket(kind, "x").request_limit(), 4)
-        self.assertEqual(Bucket(BucketKind.ADDRESS, self.ip).tool_call_limit(), 2)
+        self.assertEqual(ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip).request_limit(), 3)
+        self.assertEqual(ratelimit.Bucket(ratelimit.BucketKind.UNKNOWN).request_limit(), 2)
+        for kind in (ratelimit.BucketKind.KEY, ratelimit.BucketKind.USER, ratelimit.BucketKind.PLATFORM):
+            self.assertEqual(ratelimit.Bucket(kind, "x").request_limit(), 4)
+        self.assertEqual(ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip).tool_call_limit(), 2)
 
     def test_identity_is_never_kept(self):
         """Neither the cache key nor the repr holds the address or key, and the digest differs by kind."""
-        bucket = key_bucket("a-very-secret-api-key")
-        key = rate_limit_key("requests", bucket, self.window)
+        bucket = ratelimit.key_bucket("a-very-secret-api-key")
+        key = ratelimit.rate_limit_key("requests", bucket, self.window)
         self.assertNotIn("a-very-secret-api-key", key)
         self.assertNotIn("a-very-secret-api-key", repr(bucket))
         self.assertEqual(repr(bucket), "Bucket(key)")
         self.assertEqual(len(bucket.digest()), ratelimit.DIGEST_LENGTH)
-        self.assertEqual(bucket.digest(), key_bucket("a-very-secret-api-key").digest())
-        self.assertNotEqual(bucket.digest(), Bucket(BucketKind.USER, "a-very-secret-api-key").digest())
-        address = Bucket(BucketKind.ADDRESS, self.ip)
-        self.assertNotIn(self.ip, rate_limit_key("requests", address, self.window))
+        self.assertEqual(bucket.digest(), ratelimit.key_bucket("a-very-secret-api-key").digest())
+        self.assertNotEqual(
+            bucket.digest(), ratelimit.Bucket(ratelimit.BucketKind.USER, "a-very-secret-api-key").digest()
+        )
+        address = ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip)
+        self.assertNotIn(self.ip, ratelimit.rate_limit_key("requests", address, self.window))
 
     def test_tool_calls_in(self):
         """Each tools/call message counts, in a batch too, and nothing else does."""
-        self.assertEqual(TOOLS_CALL_METHOD, "tools/call")
-        self.assertEqual(tool_calls_in(tool_call(1)), 1)
-        self.assertEqual(tool_calls_in([tool_call(1), PING, tool_call(2), "junk"]), 2)
-        self.assertEqual(tool_calls_in(PING), 0)
-        self.assertEqual(tool_calls_in(None), 0)
+        self.assertEqual(ratelimit.TOOLS_CALL_METHOD, "tools/call")
+        self.assertEqual(ratelimit.tool_calls_in(tool_call(1)), 1)
+        self.assertEqual(ratelimit.tool_calls_in([tool_call(1), PING, tool_call(2), "junk"]), 2)
+        self.assertEqual(ratelimit.tool_calls_in(PING), 0)
+        self.assertEqual(ratelimit.tool_calls_in(None), 0)
 
 
 class TestConsume(RateLimitMixin, MCPServerTestBase):
@@ -136,29 +129,29 @@ class TestConsume(RateLimitMixin, MCPServerTestBase):
 
     def test_request_limit(self):
         """A bucket may send its limit's number of requests in a window, and no more."""
-        bucket = Bucket(BucketKind.ADDRESS, self.ip)
-        self.assertEqual([consume(bucket).is_over for _ in range(5)], [False, False, False, True, True])
+        bucket = ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip)
+        self.assertEqual([ratelimit.consume(bucket).is_over for _ in range(5)], [False, False, False, True, True])
 
     def test_buckets_are_separate(self):
         """One bucket's requests don't count against another's, even for the same identity."""
-        address = Bucket(BucketKind.ADDRESS, self.ip)
+        address = ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip)
         for _ in range(3):
-            consume(address)
-        self.assertTrue(consume(address).is_over)
-        self.assertFalse(consume(Bucket(BucketKind.ADDRESS, "9.9.9.9")).is_over)
-        self.assertFalse(consume(Bucket(BucketKind.USER, self.ip)).is_over)
+            ratelimit.consume(address)
+        self.assertTrue(ratelimit.consume(address).is_over)
+        self.assertFalse(ratelimit.consume(ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, "9.9.9.9")).is_over)
+        self.assertFalse(ratelimit.consume(ratelimit.Bucket(ratelimit.BucketKind.USER, self.ip)).is_over)
 
     def test_tool_call_limit(self):
         """Tool calls have a limit of their own, which a batch's calls use up together."""
-        bucket = Bucket(BucketKind.ADDRESS, self.ip)
-        first = consume(bucket, tool_calls=2)
+        bucket = ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip)
+        first = ratelimit.consume(bucket, tool_calls=2)
         self.assertFalse(first.is_over)
         self.assertEqual(first.tool_calls.available, 0)
-        refused = consume(bucket, tool_calls=1)
+        refused = ratelimit.consume(bucket, tool_calls=1)
         self.assertTrue(refused.is_over)
         self.assertFalse(refused.requests.is_over)
         self.assertIn("too many tool calls", refused.refusal_message())
-        listed = consume(bucket)
+        listed = ratelimit.consume(bucket)
         self.assertFalse(listed.is_over)
         self.assertEqual(listed.tool_calls.count, 3)
         self.assertEqual(listed.tool_calls.available, 0)
@@ -167,25 +160,26 @@ class TestConsume(RateLimitMixin, MCPServerTestBase):
         """A limit of 0 turns its policy off: nothing is counted, and the headers leave it out."""
         self.settings.app_mcpserver_rate_limit = 0
         self.settings.app_mcpserver_rate_limit_tool_calls = 0
-        bucket = Bucket(BucketKind.ADDRESS, self.ip)
-        states = [consume(bucket, tool_calls=5) for _ in range(10)]
+        bucket = ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip)
+        states = [ratelimit.consume(bucket, tool_calls=5) for _ in range(10)]
         self.assertFalse(any(state.is_over for state in states))
         self.assertEqual(states[-1].headers(), {})
 
     def test_headers(self):
         """The headers list each policy's quota and window, and what is left of it."""
-        bucket = Bucket(BucketKind.ADDRESS, self.ip)
+        bucket = ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip)
         with mock.patch.object(ratelimit, "retry_after", return_value=27):
-            state = consume(bucket, tool_calls=1)
+            state = ratelimit.consume(bucket, tool_calls=1)
         headers = state.headers()
         self.assertEqual(
-            headers[RATELIMIT_POLICY_HEADER], f'"requests";q=3;w={WINDOW_SECONDS}, "tool-calls";q=2;w={WINDOW_SECONDS}'
+            headers[ratelimit.RATELIMIT_POLICY_HEADER],
+            f'"requests";q=3;w={ratelimit.WINDOW_SECONDS}, "tool-calls";q=2;w={ratelimit.WINDOW_SECONDS}',
         )
-        self.assertEqual(headers[RATELIMIT_HEADER], '"requests";a=2;w=27, "tool-calls";a=1;w=27')
+        self.assertEqual(headers[ratelimit.RATELIMIT_HEADER], '"requests";a=2;w=27, "tool-calls";a=1;w=27')
         self.settings.app_mcpserver_rate_limit_tool_calls = 0
         with mock.patch.object(ratelimit, "retry_after", return_value=27):
-            only_requests = consume(bucket).headers()
-        self.assertEqual(only_requests[RATELIMIT_HEADER], '"requests";a=1;w=27')
+            only_requests = ratelimit.consume(bucket).headers()
+        self.assertEqual(only_requests[ratelimit.RATELIMIT_HEADER], '"requests";a=1;w=27')
 
     def test_expired_between_add_and_incr(self):
         """A count that expires between add() and incr() starts again."""
@@ -199,21 +193,21 @@ class TestConsume(RateLimitMixin, MCPServerTestBase):
 
     def test_retry_after(self):
         """Retry-After is the rest of the window, at least one second."""
-        self.assertTrue(1 <= retry_after() <= WINDOW_SECONDS)
-        with mock.patch.object(ratelimit.time, "time", return_value=WINDOW_SECONDS * 100 + 59.5):
-            self.assertEqual(retry_after(), 1)
+        self.assertTrue(1 <= ratelimit.retry_after() <= ratelimit.WINDOW_SECONDS)
+        with mock.patch.object(ratelimit.time, "time", return_value=ratelimit.WINDOW_SECONDS * 100 + 59.5):
+            self.assertEqual(ratelimit.retry_after(), 1)
 
     def test_current_window(self):
         """Windows are numbered from the epoch."""
-        with mock.patch.object(ratelimit.time, "time", return_value=WINDOW_SECONDS * 100 + 30):
+        with mock.patch.object(ratelimit.time, "time", return_value=ratelimit.WINDOW_SECONDS * 100 + 30):
             self.assertEqual(UNPATCHED_CURRENT_WINDOW(), 100)
 
     def test_client_ip(self):
         """The client's public address comes from the proxies' headers, and a private address is unknown."""
         factory = RequestFactory()
-        self.assertEqual(client_ip(factory.post("/", HTTP_X_FORWARDED_FOR=f"{self.ip}, 10.0.0.1")), self.ip)
-        self.assertEqual(client_ip(factory.post("/", REMOTE_ADDR=self.ip)), self.ip)
-        self.assertIsNone(client_ip(factory.post("/", REMOTE_ADDR="10.0.0.1")))
+        self.assertEqual(ratelimit.client_ip(factory.post("/", HTTP_X_FORWARDED_FOR=f"{self.ip}, 10.0.0.1")), self.ip)
+        self.assertEqual(ratelimit.client_ip(factory.post("/", REMOTE_ADDR=self.ip)), self.ip)
+        self.assertIsNone(ratelimit.client_ip(factory.post("/", REMOTE_ADDR="10.0.0.1")))
 
 
 class TestPublicEndpointRateLimit(RateLimitMixin, MCPServerTestBase):
@@ -231,13 +225,15 @@ class TestPublicEndpointRateLimit(RateLimitMixin, MCPServerTestBase):
         """A client over its limit is answered 429, with Retry-After, the RateLimit headers and a JSON-RPC error."""
         responses = [self.post(PING, HTTP_X_FORWARDED_FOR=self.ip) for _ in range(3)]
         self.assertEqual([response.status_code for response in responses], [200, 200, 200])
-        self.assertEqual([response[RATELIMIT_HEADER].split(";")[1] for response in responses], ["a=2", "a=1", "a=0"])
-        self.assertIn(RATELIMIT_POLICY_HEADER, responses[0])
+        self.assertEqual(
+            [response[ratelimit.RATELIMIT_HEADER].split(";")[1] for response in responses], ["a=2", "a=1", "a=0"]
+        )
+        self.assertIn(ratelimit.RATELIMIT_POLICY_HEADER, responses[0])
         limited = self.post(PING, HTTP_X_FORWARDED_FOR=self.ip)
         self.assertEqual(limited.status_code, 429)
-        self.assertTrue(1 <= int(limited["Retry-After"]) <= WINDOW_SECONDS)
-        self.assertIn('"requests";a=0', limited[RATELIMIT_HEADER])
-        self.assertEqual(limited.json()["error"]["code"], RATE_LIMITED)
+        self.assertTrue(1 <= int(limited["Retry-After"]) <= ratelimit.WINDOW_SECONDS)
+        self.assertIn('"requests";a=0', limited[ratelimit.RATELIMIT_HEADER])
+        self.assertEqual(limited.json()["error"]["code"], ratelimit.RATE_LIMITED)
         self.assertIsNone(limited.json()["id"])
 
     def test_unknown_addresses_share_a_bucket(self):
@@ -251,7 +247,7 @@ class TestPublicEndpointRateLimit(RateLimitMixin, MCPServerTestBase):
         """A batch's tool calls count together, and a client over the tool call limit may still ping."""
         batch = self.post([tool_call(1), tool_call(2)], HTTP_X_FORWARDED_FOR=self.ip)
         self.assertEqual(batch.status_code, 200)
-        self.assertIn('"tool-calls";a=0', batch[RATELIMIT_HEADER])
+        self.assertIn('"tool-calls";a=0', batch[ratelimit.RATELIMIT_HEADER])
         refused = self.post(tool_call(3), HTTP_X_FORWARDED_FOR=self.ip)
         self.assertEqual(refused.status_code, 429)
         self.assertIn("too many tool calls", refused.json()["error"]["message"])
@@ -261,7 +257,7 @@ class TestPublicEndpointRateLimit(RateLimitMixin, MCPServerTestBase):
         """A body that is not JSON counts, and its 400 carries the headers."""
         response = self.client.post(self.url, data="{", content_type="application/json", HTTP_X_FORWARDED_FOR=self.ip)
         self.assertEqual(response.status_code, 400)
-        self.assertIn(RATELIMIT_HEADER, response)
+        self.assertIn(ratelimit.RATELIMIT_HEADER, response)
 
     def test_unknown_repository(self):
         """A repository that doesn't exist counts, and its 404 carries the headers."""
@@ -273,7 +269,7 @@ class TestPublicEndpointRateLimit(RateLimitMixin, MCPServerTestBase):
             url, data=json.dumps(PING), content_type="application/json", HTTP_X_FORWARDED_FOR=self.ip
         )
         self.assertEqual(response.status_code, 404)
-        self.assertIn(RATELIMIT_HEADER, response)
+        self.assertIn(ratelimit.RATELIMIT_HEADER, response)
 
     def test_signed_requests_count_against_their_user(self):
         """The platform's own requests count against the acting user, not the egress address they share."""
@@ -338,22 +334,24 @@ class TestStaffEndpointRateLimit(RateLimitMixin, OperationsTestBase):
         self.assertEqual(statuses, [200, 200, 200, 200])
         limited = self.post(PING, key=self.staff_key, HTTP_X_FORWARDED_FOR=self.ip)
         self.assertEqual(limited.status_code, 429)
-        self.assertIn(RATELIMIT_HEADER, limited)
-        address_key = rate_limit_key("requests", Bucket(BucketKind.ADDRESS, self.ip), self.window)
+        self.assertIn(ratelimit.RATELIMIT_HEADER, limited)
+        address_key = ratelimit.rate_limit_key(
+            "requests", ratelimit.Bucket(ratelimit.BucketKind.ADDRESS, self.ip), self.window
+        )
         self.assertEqual(ratelimit.current_count(address_key), 0)
 
     def test_no_credential_counts_against_the_address(self):
         """A request without a credential is 401 without the headers, and counts against its address."""
         refused = [self.post(PING, HTTP_X_FORWARDED_FOR=self.ip) for _ in range(4)]
         self.assertEqual([response.status_code for response in refused], [401, 401, 401, 429])
-        self.assertNotIn(RATELIMIT_HEADER, refused[0])
+        self.assertNotIn(ratelimit.RATELIMIT_HEADER, refused[0])
         self.assertIn("Retry-After", refused[3])
 
     def test_forbidden_has_no_headers(self):
         """A signed user who isn't platform staff is 403, which tells them nothing about the limits."""
         response = self.post(PING, **{ACTING_USER_META: sign_acting_user(self.non_admin_user)})
         self.assertEqual(response.status_code, 403)
-        self.assertNotIn(RATELIMIT_HEADER, response)
+        self.assertNotIn(ratelimit.RATELIMIT_HEADER, response)
 
     def test_tool_calls(self):
         """A staff key's tool calls have their own limit too."""

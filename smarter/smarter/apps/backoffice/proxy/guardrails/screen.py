@@ -38,7 +38,18 @@ from smarter.apps.backoffice.provider.services.text_completion.contracts import 
     TextSegment,
 )
 from smarter.apps.backoffice.proxy.exceptions import ProxyGuardrailBlockedError
-from smarter.apps.backoffice.proxy.guardrails.formats import (
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.openai.enum import OpenAIMessageKeys
+from smarter.lib.openai.messages import (
+    content_texts,
+    reply,
+    reply_texts,
+    user_message_of_parts,
+)
+from smarter.lib.typing import SmarterDictType
+
+from .formats import (
     ApiFamily,
     SSEEvent,
     StreamSlot,
@@ -52,16 +63,6 @@ from smarter.apps.backoffice.proxy.guardrails.formats import (
     stream_slots,
     vendor_error,
 )
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.openai.enum import OpenAIMessageKeys
-from smarter.lib.openai.messages import (
-    content_texts,
-    reply,
-    reply_texts,
-    user_message_of_parts,
-)
-from smarter.lib.typing import SmarterDictType
 
 if TYPE_CHECKING:
     from smarter.apps.backoffice.proxy.models import Proxy

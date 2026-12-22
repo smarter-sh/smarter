@@ -8,7 +8,6 @@ from django.test import Client
 
 from smarter.apps.backoffice.prompt.contract.const import CHAT_CONTRACT_V2_CAPABILITY
 from smarter.apps.backoffice.prompt.models import Prompt
-from smarter.apps.backoffice.prompt.tests.thread_rows import store_thread
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     marked,
     note_message,
@@ -23,6 +22,8 @@ from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
+
+from .thread_rows import store_thread
 
 MESSAGES = [
     marked(system_message("You are a test."), False),

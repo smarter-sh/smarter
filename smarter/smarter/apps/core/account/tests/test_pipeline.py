@@ -18,8 +18,9 @@ from social_core.exceptions import AuthAlreadyAssociated
 from smarter.apps.core.account.auth import pipeline
 from smarter.apps.core.account.caching import get_cached_avatar_url
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib.unittest.narrowing import http_response
+
+from .mixins import TestAccountMixin
 
 MODULE = "smarter.apps.core.account.auth.pipeline"
 IMAGE = "https://example.com/picture.png"

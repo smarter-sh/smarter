@@ -20,11 +20,12 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.frontoffice.interview.models import InterviewSession
-from smarter.apps.frontoffice.interview.modes.answers import record_answers
-from smarter.apps.frontoffice.interview.modes.attestations import signature_of
-from smarter.apps.frontoffice.interview.modes.checklists import failures_of
-from smarter.apps.frontoffice.interview.modes.models import InterviewRecord
-from smarter.apps.frontoffice.interview.modes.orders import order_of
+
+from .answers import record_answers
+from .attestations import signature_of
+from .checklists import failures_of
+from .models import InterviewRecord
+from .orders import order_of
 
 
 def run_record(run: InterviewSession, outcome: Optional[SAMInterviewSpecStep] = None) -> InterviewRecord:

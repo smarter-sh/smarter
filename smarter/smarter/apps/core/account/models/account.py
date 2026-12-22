@@ -56,7 +56,6 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.models import MetaDataModel
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType, required
 
 if TYPE_CHECKING:
@@ -77,10 +76,10 @@ def should_log_verbose(level) -> bool:
     return smarter_settings.verbose_logging
 
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING])
 verbose_logger = logging.getSmarterLogger(
     __name__,
-    any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING],
+    any_switches=[waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING],
     condition_func=should_log_verbose,
 )
 
@@ -105,7 +104,7 @@ def welcome_email_context(first_name: str, password_emailed: Optional[bool] = No
     retval["first_name"] = first_name
     retval["environment_platform_domain"] = smarter_settings.environment_url.rstrip("/")
     if password_emailed is None:
-        password_emailed = waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
+        password_emailed = waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_NEW_USER_PASSWORD_EMAIL)
     retval["send_password_email"] = password_emailed
     return retval
 

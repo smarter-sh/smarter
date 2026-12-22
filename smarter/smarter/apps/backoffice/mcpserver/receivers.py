@@ -21,13 +21,13 @@ when :meth:`smarter.apps.backoffice.mcpserver.apps.MCPServerConfig.ready` import
 
 from django.dispatch import receiver
 
-from smarter.apps.backoffice.mcpserver.protocol.caching import (
-    invalidate_cached_tool_results,
-)
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import RepositoryIndex
+from .protocol.caching import (
+    invalidate_cached_tool_results,
+)
 from .signals import (
     mcpserver_called,
     mcpserver_repository_index_failed,

@@ -22,11 +22,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
-from smarter.apps.backoffice.dashboard.console_pages import console_url
-from smarter.apps.backoffice.dashboard.dependency_tree import (
-    DependencyTree,
-    SAMDependencyTreeNode,
-)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.platform.sam.kinds import kind_of_instance
 from smarter.lib import json, logging
@@ -38,6 +33,12 @@ from smarter.lib.manifest.record_locator import (
     parse_record_locator,
 )
 from smarter.lib.typing import SmarterDictType
+
+from .console_pages import console_url
+from .dependency_tree import (
+    DependencyTree,
+    SAMDependencyTreeNode,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

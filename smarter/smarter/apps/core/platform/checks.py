@@ -10,7 +10,7 @@ from typing import Any
 from django.core.checks import CheckMessage, register
 from django.core.checks import Error as CheckError
 
-from smarter.apps.core.platform.services import missing_services
+from .services import missing_services
 
 MISSING_SERVICE_ID = "smarter.E002"
 """The id of the error that a platform service has no provider."""

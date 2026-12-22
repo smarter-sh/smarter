@@ -21,7 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderBilledApiKey,
 )
-from smarter.apps.backoffice.provider.billing.base import (
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
+
+from .base import (
     MAX_PAGES,
     TIMEOUT,
     BilledUsage,
@@ -32,9 +36,6 @@ from smarter.apps.backoffice.provider.billing.base import (
     range_start,
     sorted_by_tokens,
 )
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 

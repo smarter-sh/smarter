@@ -4,10 +4,9 @@ from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
     UserProfileSerializer,
 )
-from smarter.apps.core.secret.manifest.models.secret.const import (
-    MANIFEST_KIND as SECRET_KIND,
-)
-from smarter.apps.core.secret.models import Secret
+
+from .manifest.models.secret.const import MANIFEST_KIND as SECRET_KIND
+from .models import Secret
 
 
 class SecretSerializer(MetaDataWithOwnershipModelSerializer):

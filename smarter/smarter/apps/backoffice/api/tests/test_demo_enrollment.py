@@ -18,15 +18,6 @@ from django.urls import reverse
 
 from smarter.apps.backoffice.api.v1.demos.urls import ApiV1DemoUrls
 from smarter.apps.backoffice.api.v1.demos.views import stackademy_enrollment
-from smarter.apps.backoffice.api.v1.demos.views.stackademy_enrollment import (
-    StackademyPromoCode,
-    StackademyTaxRate,
-    StackademyUnavailableError,
-    check_promo_code,
-    quote_enrollment,
-    submit_enrollment,
-    tax_rate_of,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.interview.formats import InterviewAddress
 from smarter.apps.frontoffice.interview.modes import (
@@ -45,8 +36,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "data", "stackademy_web_rows.yaml"), encoding="utf-8") as rows_file:
     ROWS = yaml.safe_load(rows_file)
 
-CODES = [StackademyPromoCode.model_validate(row) for row in ROWS["promo_codes"]]
-RATES = [StackademyTaxRate.model_validate(row) for row in ROWS["tax_rates"]]
+CODES = [stackademy_enrollment.StackademyPromoCode.model_validate(row) for row in ROWS["promo_codes"]]
+RATES = [stackademy_enrollment.StackademyTaxRate.model_validate(row) for row in ROWS["tax_rates"]]
 
 
 def enrollment(
@@ -91,29 +82,29 @@ class TestPromoCodes(TestAccountMixin):
 
     def test_a_valid_code(self):
         """A code in use is valid, written as Stackademy writes it, whatever its case and spaces."""
-        validation = check_promo_code(" welcome 10 ", CODES, TODAY)
+        validation = stackademy_enrollment.check_promo_code(" welcome 10 ", CODES, TODAY)
         self.assertEqual(validation.status, "valid")
         self.assertEqual(validation.value, "WELCOME10")
 
     def test_an_expired_code(self):
-        validation = check_promo_code("FALL24", CODES, TODAY)
+        validation = stackademy_enrollment.check_promo_code("FALL24", CODES, TODAY)
         self.assertEqual(validation.status, "invalid")
         self.assertEqual(validation.reason, "The promo code FALL24 expired on 2024-12-31.")
 
     def test_a_code_that_has_not_started(self):
-        validation = check_promo_code("WELCOME10", CODES, date(2025, 6, 1))
+        validation = stackademy_enrollment.check_promo_code("WELCOME10", CODES, date(2025, 6, 1))
         self.assertEqual(validation.status, "invalid")
         self.assertEqual(validation.reason, "The promo code WELCOME10 starts on 2026-01-01.")
 
     def test_a_code_that_is_nearly_one(self):
         """A misspelt code gets the codes in use that are like it, and never an expired one."""
-        validation = check_promo_code("CAREER2O", CODES, TODAY)
+        validation = stackademy_enrollment.check_promo_code("CAREER2O", CODES, TODAY)
         self.assertEqual(validation.status, "suggestions")
         self.assertEqual(validation.suggestions, ["CAREER20"])
-        self.assertEqual(check_promo_code("FALL42", CODES, TODAY).status, "invalid")
+        self.assertEqual(stackademy_enrollment.check_promo_code("FALL42", CODES, TODAY).status, "invalid")
 
     def test_an_unknown_code(self):
-        validation = check_promo_code("FREESTUFF", CODES, TODAY)
+        validation = stackademy_enrollment.check_promo_code("FREESTUFF", CODES, TODAY)
         self.assertEqual(validation.status, "invalid")
         self.assertEqual(validation.reason, "There is no promo code FREESTUFF.")
 
@@ -127,18 +118,18 @@ class TestTaxRates(TestAccountMixin):
     def test_by_code_and_by_name(self):
         for region in ("ON", "on", "Ontario", " ontario "):
             with self.subTest(region=region):
-                rate = tax_rate_of(self.address(region, "CA"), RATES)
+                rate = stackademy_enrollment.tax_rate_of(self.address(region, "CA"), RATES)
                 self.assertIsNotNone(rate)
                 self.assertEqual(rate.tax_name if rate else None, "HST")
 
     def test_a_country_s_tax(self):
-        rate = tax_rate_of(self.address("Greater London", "gb"), RATES)
+        rate = stackademy_enrollment.tax_rate_of(self.address("Greater London", "gb"), RATES)
         self.assertEqual(rate.tax_name if rate else None, "VAT")
 
     def test_no_tax(self):
         """A region that isn't listed, in a country without a national rate, pays none."""
-        self.assertIsNone(tax_rate_of(self.address("MB", "CA"), RATES))
-        self.assertIsNone(tax_rate_of(self.address("", "JP"), RATES))
+        self.assertIsNone(stackademy_enrollment.tax_rate_of(self.address("MB", "CA"), RATES))
+        self.assertIsNone(stackademy_enrollment.tax_rate_of(self.address("", "JP"), RATES))
 
 
 class TestQuotes(TestAccountMixin):
@@ -146,7 +137,7 @@ class TestQuotes(TestAccountMixin):
 
     def test_a_discount_and_a_tax(self):
         """CAREER20 takes 290.00 off 1,450.00, and Ontario's HST is 13% of the 1,160.00 left."""
-        quote = quote_enrollment(enrollment("career20"), CODES, RATES, TODAY)
+        quote = stackademy_enrollment.quote_enrollment(enrollment("career20"), CODES, RATES, TODAY)
         self.assertEqual(quote.status, "quoted")
         charges = [(charge.label, charge.amount) for charge in quote.charges]
         self.assertEqual(
@@ -157,14 +148,14 @@ class TestQuotes(TestAccountMixin):
 
     def test_a_rate_with_a_fraction(self):
         """Quebec's 14.98% is written as is, and rounded to the cent."""
-        quote = quote_enrollment(enrollment(region="QC"), CODES, RATES, TODAY)
+        quote = stackademy_enrollment.quote_enrollment(enrollment(region="QC"), CODES, RATES, TODAY)
         self.assertEqual(quote.charges[0].label, "GST and QST 14.98% (Quebec)")
         self.assertEqual(quote.charges[0].amount, Decimal("217.21"))
 
     def test_a_country_s_tax_and_no_tax(self):
-        quote = quote_enrollment(enrollment(region="", country="GB"), CODES, RATES, TODAY)
+        quote = stackademy_enrollment.quote_enrollment(enrollment(region="", country="GB"), CODES, RATES, TODAY)
         self.assertEqual(quote.charges[0].label, "VAT 20% (GB)")
-        untaxed = quote_enrollment(enrollment(region="", country="JP"), CODES, RATES, TODAY)
+        untaxed = stackademy_enrollment.quote_enrollment(enrollment(region="", country="JP"), CODES, RATES, TODAY)
         self.assertEqual(untaxed.status, "quoted")
         self.assertEqual(untaxed.charges, [])
 
@@ -177,13 +168,13 @@ class TestQuotes(TestAccountMixin):
         )
         for record, reason in cases:
             with self.subTest(reason=reason):
-                quote = quote_enrollment(record, CODES, RATES, TODAY)
+                quote = stackademy_enrollment.quote_enrollment(record, CODES, RATES, TODAY)
                 self.assertEqual(quote.status, "rejected")
                 self.assertEqual(quote.reason, reason)
 
     def test_a_skipped_code(self):
         """A promo code field that the person skipped keeps the word skip, and the quote has no discount."""
-        quote = quote_enrollment(enrollment("skip"), CODES, RATES, TODAY)
+        quote = stackademy_enrollment.quote_enrollment(enrollment("skip"), CODES, RATES, TODAY)
         self.assertEqual(quote.status, "quoted")
         self.assertEqual([charge.label for charge in quote.charges], ["HST 13% (Ontario)"])
 
@@ -193,7 +184,7 @@ class TestQuotes(TestAccountMixin):
         record.answers.append(
             InterviewRecordAnswer(step="promo_code", question="Promo code?", other="x", value="WELCOME10")
         )
-        quote = quote_enrollment(record, CODES, RATES, TODAY)
+        quote = stackademy_enrollment.quote_enrollment(record, CODES, RATES, TODAY)
         self.assertEqual(quote.charges[0].label, "Promo code WELCOME10, 10% off")
 
 
@@ -201,15 +192,17 @@ class TestSubmissions(TestAccountMixin):
     """Submit_enrollment() accepts an enrollment with a confirmation number, and writes nothing."""
 
     def test_accepted(self):
-        submission = submit_enrollment(enrollment())
+        submission = stackademy_enrollment.submit_enrollment(enrollment())
         self.assertEqual(submission.status, "accepted")
         self.assertRegex(submission.confirmation, r"^STK-[0-9A-F]{8}$")
         self.assertIn(submission.confirmation, submission.message)
-        self.assertEqual(submit_enrollment(enrollment()).confirmation, submission.confirmation)
-        self.assertNotEqual(submit_enrollment(enrollment("WELCOME10")).confirmation, submission.confirmation)
+        self.assertEqual(stackademy_enrollment.submit_enrollment(enrollment()).confirmation, submission.confirmation)
+        self.assertNotEqual(
+            stackademy_enrollment.submit_enrollment(enrollment("WELCOME10")).confirmation, submission.confirmation
+        )
 
     def test_an_empty_cart(self):
-        submission = submit_enrollment(enrollment(lines=0))
+        submission = stackademy_enrollment.submit_enrollment(enrollment(lines=0))
         self.assertEqual(submission.status, "rejected")
 
 
@@ -227,7 +220,7 @@ class TestStackademyRows(TestAccountMixin):
     def test_no_connection(self):
         """Without the connection, the database is unavailable."""
         with mock.patch(f"{MODULE}.STACKADEMY_WEB_CONNECTION_NAME", f"stackademy_{self.hash_suffix}".lower()):
-            with self.assertRaises(StackademyUnavailableError):
+            with self.assertRaises(stackademy_enrollment.StackademyUnavailableError):
                 stackademy_enrollment.stackademy_connection()
 
     def test_rows(self):
@@ -243,7 +236,7 @@ class TestStackademyRows(TestAccountMixin):
     def test_a_failed_query(self):
         connection = mock.Mock(execute_query=mock.Mock(return_value=False))
         with mock.patch(f"{MODULE}.stackademy_connection", return_value=connection):
-            with self.assertRaises(StackademyUnavailableError):
+            with self.assertRaises(stackademy_enrollment.StackademyUnavailableError):
                 stackademy_enrollment.stackademy_rows("promo_codes")
 
 
@@ -323,6 +316,6 @@ class TestEnrollmentViews(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED)
 
     def test_database_unavailable(self):
-        with mock.patch(f"{MODULE}.stackademy_rows", side_effect=StackademyUnavailableError()):
+        with mock.patch(f"{MODULE}.stackademy_rows", side_effect=stackademy_enrollment.StackademyUnavailableError()):
             response = self.post(ApiV1DemoUrls.STACKADEMY_PROMO_CODE_CHECK, {"answer": "WELCOME10"})
         self.assertEqual(response.status_code, HTTPStatus.SERVICE_UNAVAILABLE)

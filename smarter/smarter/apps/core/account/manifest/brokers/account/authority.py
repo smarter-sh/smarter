@@ -1,13 +1,14 @@
 """How the Account broker applies an account's number, which only a superuser may choose."""
 
-from smarter.apps.core.account.manifest.brokers.account.common import (
-    SAMAccountBrokerError,
-)
-from smarter.apps.core.account.manifest.brokers.account.conversion import (
-    AccountBrokerConversion,
-)
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
+
+from .common import (
+    SAMAccountBrokerError,
+)
+from .conversion import (
+    AccountBrokerConversion,
+)
 
 
 class AccountBrokerAuthority(AccountBrokerConversion):

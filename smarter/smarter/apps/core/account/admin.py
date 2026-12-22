@@ -9,7 +9,9 @@ from django.core.exceptions import FieldError
 from django.db.models import QuerySet
 from django.http.request import HttpRequest
 
-from smarter.apps.core.account.admin_site import (
+from smarter.lib import logging
+
+from .admin_site import (
     SmarterStaffOnlyModelAdmin,
     SmarterSuperUserOnlyModelAdmin,
     smarter_admin_account_ids,
@@ -17,9 +19,6 @@ from smarter.apps.core.account.admin_site import (
     smarter_is_staff,
     smarter_restricted_admin_site,
 )
-from smarter.apps.core.account.models import User, get_resolved_user
-from smarter.lib import logging
-
 from .models import (
     Account,
     AccountContact,
@@ -31,7 +30,9 @@ from .models import (
     LLMPriceSource,
     ResourceConstraint,
     ResourceLock,
+    User,
     UserProfile,
+    get_resolved_user,
 )
 
 logger = logging.getSmarterLogger(__name__)

@@ -31,10 +31,12 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginPrompt,
     PluginSelector,
 )
-from smarter.apps.backoffice.llmtool.plugin.api import ApiPlugin, SmarterApiPluginError
+from smarter.apps.backoffice.llmtool.plugin.api import ApiPlugin
+from smarter.apps.backoffice.llmtool.plugin.api.common import SmarterApiPluginError
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase, SmarterPluginError
 from smarter.apps.backoffice.llmtool.plugin.base.lifecycle import name_of_copy
-from smarter.apps.backoffice.llmtool.plugin.sql import SmarterSqlPluginError, SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.database.common import SmarterSqlPluginError
 from smarter.apps.backoffice.llmtool.serializers import (
     PluginMetaSerializer,
     PluginPromptSerializer,

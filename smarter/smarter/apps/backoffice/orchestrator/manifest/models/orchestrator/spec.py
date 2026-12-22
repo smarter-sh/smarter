@@ -16,14 +16,15 @@ from pydantic import (
 )
 
 from smarter.apps.backoffice.orchestrator.enum import HarnessRole, OrchestrationStrategy
-from smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.const import (
+from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase
+from smarter.lib.typing import SmarterDictType
+
+from .const import (
     DEFAULT_ROUTE_THRESHOLD,
     MANIFEST_KIND,
     MAX_UTTERANCE_LENGTH,
     MAX_UTTERANCES,
 )
-from smarter.lib.manifest.models import AbstractSAMOwnedSpecBase
-from smarter.lib.typing import SmarterDictType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

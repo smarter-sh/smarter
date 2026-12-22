@@ -48,10 +48,11 @@ from smarter.apps.core.account.admin_site import (
     smarter_admin_user,
     smarter_restricted_admin_site,
 )
-from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
-from smarter.apps.core.journal.models import DOCUMENT_FIELDS, SAMJournal
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys
+
+from .enum import SmarterJournalApiResponseKeys
+from .models import DOCUMENT_FIELDS, SAMJournal
 
 
 class ChatCompletionRequestBody(BaseModel):

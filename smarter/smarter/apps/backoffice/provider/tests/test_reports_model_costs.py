@@ -21,16 +21,17 @@ from smarter.apps.backoffice.provider.reports.model_costs import (
     providers_of,
 )
 from smarter.apps.backoffice.provider.reports.usage import TOTALS_FIELDS
-from smarter.apps.backoffice.provider.tests.usage_fixtures import (
+from smarter.apps.core.account.models import ChargeTypes, LLMPrices, UserProfile
+from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.reports.remainder import UNATTRIBUTED
+from smarter.lib.reports.tests.footing import assert_foots
+
+from .usage_fixtures import (
     LUNA,
     LUNA_MINI,
     UNPRICED,
     ProviderUsageTestBase,
 )
-from smarter.apps.core.account.models import ChargeTypes, LLMPrices, UserProfile
-from smarter.lib.reports.periods import UsageQueryError
-from smarter.lib.reports.remainder import UNATTRIBUTED
-from smarter.lib.reports.tests.footing import assert_foots
 
 NOVEMBER = {"start": date(2026, 11, 1), "end": date(2026, 11, 30)}
 

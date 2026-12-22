@@ -10,14 +10,6 @@ from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.utils import is_platform_staff
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common import (
-    MAX_RESULTS,
-    LLMClientSerializer,
-    SAMLLMClientBrokerError,
-)
-from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.dependencies import (
-    LLMClientBrokerDependencies,
-)
 from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.authentication import (
     SAMLLMClientSpecConfigAuthentication,
 )
@@ -62,6 +54,15 @@ from smarter.lib.manifest.enum import (
     SCLIResponseGetData,
 )
 from smarter.lib.typing import SmarterDictType, required
+
+from .common import (
+    MAX_RESULTS,
+    LLMClientSerializer,
+    SAMLLMClientBrokerError,
+)
+from .dependencies import (
+    LLMClientBrokerDependencies,
+)
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING, SmarterWaffleSwitches.MANIFEST_LOGGING]

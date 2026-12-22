@@ -11,16 +11,6 @@ from pydantic import SecretStr
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerServiceError
 from smarter.apps.backoffice.mcpserver.services.github import pulls
-from smarter.apps.backoffice.mcpserver.services.github.pulls import (
-    MAX_FILES,
-    PULL_REQUEST_FOOTER,
-    GitHubCommitAuthor,
-    GitHubPullRequest,
-    PullRequestFile,
-    create_pull_request,
-    validate_branch,
-    validate_files,
-)
 from smarter.apps.backoffice.mcpserver.services.repositories import ProjectRepository
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -98,22 +88,22 @@ class TestPullRequests(SmarterTestBase):
 
     def create(
         self,
-        files: Optional[list[PullRequestFile]] = None,
+        files: Optional[list[pulls.PullRequestFile]] = None,
         overrides: Optional[dict[tuple[str, str], mock.Mock]] = None,
         **kwargs,
-    ) -> GitHubPullRequest:
+    ) -> pulls.GitHubPullRequest:
         arguments = {
             "branch": "claude/fix",
             "title": "fix: the plugin timeout",
             "body": "Fixes #42.",
             "commit_message": "fix: the plugin timeout",
-            "files": files or [PullRequestFile(path="README.md", content="new\n")],
+            "files": files or [pulls.PullRequestFile(path="README.md", content="new\n")],
             "token": SecretStr(TOKEN),
             **kwargs,
         }
         with mock.patch(REQUEST, side_effect=fake_github(overrides)) as request:
             self.request = request
-            return create_pull_request(self.repository, **arguments)
+            return pulls.create_pull_request(self.repository, **arguments)
 
     def sent(self, method: str, path: str) -> SmarterDictType:
         """Return the JSON body of the request that was sent to a path."""
@@ -136,35 +126,38 @@ class TestPullRequests(SmarterTestBase):
         """Branch names that git accepts are accepted, and others refused."""
         for name in ("claude/fix-plugin-timeout", "alpha", "fix_1.2", "a"):
             with self.subTest(name=name):
-                self.assertEqual(validate_branch(name), name)
+                self.assertEqual(pulls.validate_branch(name), name)
         bad = ("", "-x", "/x", "x/", "x..y", "x//y", "x.lock", "x.", "x/.y", "x y", "x~1", "x" * 101, ".x")
         for name in bad:
             with self.subTest(name=name), self.assertRaisesRegex(SmarterMCPServerServiceError, "not a valid branch"):
-                validate_branch(name)
+                pulls.validate_branch(name)
 
     def test_validate_files(self):
         """A change must be plain relative paths outside .github/ and .git/, each listed once, with content or delete."""
-        good = [PullRequestFile(path="a/b.py", content=""), PullRequestFile(path="c.md", delete=True)]
-        self.assertEqual(validate_files(good), good)
-        many = [PullRequestFile(path=f"f{n}", content="x") for n in range(MAX_FILES + 1)]
+        good = [pulls.PullRequestFile(path="a/b.py", content=""), pulls.PullRequestFile(path="c.md", delete=True)]
+        self.assertEqual(pulls.validate_files(good), good)
+        many = [pulls.PullRequestFile(path=f"f{n}", content="x") for n in range(pulls.MAX_FILES + 1)]
         cases = [
             ([], "at least one file"),
-            (many, f"at most {MAX_FILES} files"),
-            ([PullRequestFile(path="/etc/passwd", content="x")], "not a path"),
-            ([PullRequestFile(path="a/../b", content="x")], "not a path"),
-            ([PullRequestFile(path="a/./b", content="x")], "not a path"),
-            ([PullRequestFile(path="a//b", content="x")], "not a path"),
-            ([PullRequestFile(path="a\\b", content="x")], "not a path"),
-            ([PullRequestFile(path=".github/workflows/test.yml", content="x")], "never changes"),
-            ([PullRequestFile(path=".git/config", content="x")], "never changes"),
-            ([PullRequestFile(path="a", content="x"), PullRequestFile(path="a", content="y")], "listed twice"),
-            ([PullRequestFile(path="a")], "either its whole new content"),
-            ([PullRequestFile(path="a", content="x", delete=True)], "either its whole new content"),
+            (many, f"at most {pulls.MAX_FILES} files"),
+            ([pulls.PullRequestFile(path="/etc/passwd", content="x")], "not a path"),
+            ([pulls.PullRequestFile(path="a/../b", content="x")], "not a path"),
+            ([pulls.PullRequestFile(path="a/./b", content="x")], "not a path"),
+            ([pulls.PullRequestFile(path="a//b", content="x")], "not a path"),
+            ([pulls.PullRequestFile(path="a\\b", content="x")], "not a path"),
+            ([pulls.PullRequestFile(path=".github/workflows/test.yml", content="x")], "never changes"),
+            ([pulls.PullRequestFile(path=".git/config", content="x")], "never changes"),
+            (
+                [pulls.PullRequestFile(path="a", content="x"), pulls.PullRequestFile(path="a", content="y")],
+                "listed twice",
+            ),
+            ([pulls.PullRequestFile(path="a")], "either its whole new content"),
+            ([pulls.PullRequestFile(path="a", content="x", delete=True)], "either its whole new content"),
         ]
         for files, expected in cases:
             with self.subTest(expected=expected, paths=[f.path for f in files][:2]):
                 with self.assertRaisesRegex(SmarterMCPServerServiceError, expected):
-                    validate_files(files)
+                    pulls.validate_files(files)
 
     def test_invalid_change_is_refused_before_github_is_contacted(self):
         """A bad token, branch, base, file or a credential is refused without a request."""
@@ -173,8 +166,8 @@ class TestPullRequests(SmarterTestBase):
             ({"token": None}, "personal access token"),
             ({"branch": "x..y"}, "not a valid branch"),
             ({"base": "x y"}, "not a valid branch"),
-            ({"files": [PullRequestFile(path=".github/x.yml", content="x")]}, "never changes"),
-            ({"files": [PullRequestFile(path="a.py", content=f"KEY = '{api_key}'")]}, "credential"),
+            ({"files": [pulls.PullRequestFile(path=".github/x.yml", content="x")]}, "never changes"),
+            ({"files": [pulls.PullRequestFile(path="a.py", content=f"KEY = '{api_key}'")]}, "credential"),
             ({"body": f"token {TOKEN}"}, "caller's GitHub token"),
         ]
         for arguments, expected in cases:
@@ -189,16 +182,16 @@ class TestPullRequests(SmarterTestBase):
     def test_create_pull_request(self):
         """The change is one commit on a new branch from base, by its author, and the pull request is opened."""
         files = [
-            PullRequestFile(path="README.md", content="new readme\n"),
-            PullRequestFile(path="scripts/run.sh", content="#!/bin/sh\n"),
-            PullRequestFile(path="docs/new/page.rst", content="Page\n"),
-            PullRequestFile(path="scripts/old.sh", content="x"),
+            pulls.PullRequestFile(path="README.md", content="new readme\n"),
+            pulls.PullRequestFile(path="scripts/run.sh", content="#!/bin/sh\n"),
+            pulls.PullRequestFile(path="docs/new/page.rst", content="Page\n"),
+            pulls.PullRequestFile(path="scripts/old.sh", content="x"),
         ]
-        author = GitHubCommitAuthor(name="Claude", email="noreply@anthropic.com")
+        author = pulls.GitHubCommitAuthor(name="Claude", email="noreply@anthropic.com")
         pull_request = self.create(files, base="alpha", author=author, draft=True)
         self.assertEqual(
             pull_request,
-            GitHubPullRequest(
+            pulls.GitHubPullRequest(
                 number=7,
                 title=PULL["title"],
                 html_url=PULL["html_url"],
@@ -233,7 +226,7 @@ class TestPullRequests(SmarterTestBase):
                 "title": "fix: the plugin timeout",
                 "head": "claude/fix",
                 "base": "alpha",
-                "body": "Fixes #42." + PULL_REQUEST_FOOTER,
+                "body": "Fixes #42." + pulls.PULL_REQUEST_FOOTER,
                 "draft": True,
             },
         )
@@ -255,7 +248,7 @@ class TestPullRequests(SmarterTestBase):
 
     def test_delete_a_file(self):
         """A deleted file keeps its mode, with no blob."""
-        self.create([PullRequestFile(path="scripts/run.sh", delete=True)])
+        self.create([pulls.PullRequestFile(path="scripts/run.sh", delete=True)])
         self.assertEqual(
             self.sent("POST", "/git/trees")["tree"],
             [{"path": "scripts/run.sh", "mode": "100755", "type": "blob", "sha": None}],
@@ -264,10 +257,10 @@ class TestPullRequests(SmarterTestBase):
     def test_refused_changes(self):
         """A folder, a symbolic link, and the deletion of a file that does not exist are refused."""
         cases = [
-            (PullRequestFile(path="docs", content="x"), "is a folder"),
-            (PullRequestFile(path="link", content="x"), "symbolic link"),
-            (PullRequestFile(path="nothing.md", delete=True), "does not exist"),
-            (PullRequestFile(path="README.md/x", delete=True), "does not exist"),
+            (pulls.PullRequestFile(path="docs", content="x"), "is a folder"),
+            (pulls.PullRequestFile(path="link", content="x"), "symbolic link"),
+            (pulls.PullRequestFile(path="nothing.md", delete=True), "does not exist"),
+            (pulls.PullRequestFile(path="README.md/x", delete=True), "does not exist"),
         ]
         for file, expected in cases:
             with self.subTest(path=file.path):

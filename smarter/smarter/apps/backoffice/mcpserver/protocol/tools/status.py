@@ -27,11 +27,6 @@ from typing import Optional
 
 from pydantic import Field
 
-from smarter.apps.backoffice.mcpserver.protocol.tools.staff import (
-    UNTRUSTED_DATA_NOTICE,
-    StaffTool,
-    StaffToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services.status.cluster import (
     ClusterSnapshot,
     NodeStatus,
@@ -53,6 +48,12 @@ from smarter.apps.backoffice.mcpserver.services.status.report import (
     utc,
 )
 from smarter.apps.core.infrastructure.cluster_health import ClusterHealth
+
+from .staff import (
+    UNTRUSTED_DATA_NOTICE,
+    StaffTool,
+    StaffToolArguments,
+)
 
 MAX_EVENTS = 15
 """The most Kubernetes warning events that ``platform_status`` lists.

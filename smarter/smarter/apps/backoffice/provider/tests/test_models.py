@@ -21,12 +21,13 @@ from smarter.apps.backoffice.provider.models import (
     ProviderVerification,
     ProviderVerificationTypes,
 )
-from smarter.apps.backoffice.provider.tests.base_classes import (
-    TestProviderQueuedTasksMixin,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
+
+from .base_classes import (
+    TestProviderQueuedTasksMixin,
+)
 
 
 class ProviderTestBase(TestAccountMixin, TestProviderQueuedTasksMixin):

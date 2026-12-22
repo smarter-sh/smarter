@@ -8,7 +8,6 @@ from urllib.parse import urlparse
 from pydantic import Field, model_validator
 
 from smarter.common.conf.const import THE_EMPTY_SET
-from smarter.common.conf.settings.platform import PlatformSettings
 from smarter.common.conf.util import (
     before_field_validator,
     comma_separated,
@@ -22,6 +21,8 @@ from smarter.common.const import (
 )
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.django.validators import SmarterValidator
+
+from .platform import PlatformSettings
 
 
 class DomainSettings(PlatformSettings):

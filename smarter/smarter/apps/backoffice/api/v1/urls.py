@@ -37,10 +37,6 @@ API components logically separated.
 
 from django.urls import include, path
 
-from smarter.apps.backoffice.api.v1.cli import urls as cli_urls
-from smarter.apps.backoffice.api.v1.contract.views import ApiV1OpenApiJsonView
-from smarter.apps.backoffice.api.v1.demos import urls as demos_urls
-from smarter.apps.backoffice.api.v1.tests import urls as tests_urls
 from smarter.apps.backoffice.connection.api.v1 import urls as connection_urls
 from smarter.apps.backoffice.connection.const import namespace as connnection_namespace
 from smarter.apps.backoffice.guardrail.api.v1 import urls as guardrail_urls
@@ -86,9 +82,13 @@ from smarter.apps.frontoffice.llmclient.const import namespace as llmclient_name
 from smarter.common.conf import smarter_settings
 from smarter.common.utils import to_snake_case
 
+from .cli import urls as cli_urls
 from .cli.const import namespace as cli_namespace
 from .const import namespace
+from .contract.views import ApiV1OpenApiJsonView
+from .demos import urls as demos_urls
 from .demos.const import namespace as demos_namespace
+from .tests import urls as tests_urls
 
 app_name = namespace
 

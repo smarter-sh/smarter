@@ -16,7 +16,8 @@ from rest_framework.request import Request
 
 from smarter.apps.core.account.models import User
 from smarter.common.exceptions import SmarterException
-from smarter.lib.django.shortcuts import reverse
+
+from .shortcuts import reverse
 
 DEFAULT_LINK_EXPIRATION = 86400
 """How many seconds a link stays valid, unless the generator is given another expiration: one day."""

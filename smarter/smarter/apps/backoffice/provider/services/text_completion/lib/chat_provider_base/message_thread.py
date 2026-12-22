@@ -2,14 +2,6 @@
 
 from typing import Optional
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.introduction import (
-    introduction_messages,
-    llmclient_example_prompts,
-    llmclient_welcome_message,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.state import (
-    ProviderState,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.mixins import (
     should_log,
 )
@@ -29,6 +21,15 @@ from smarter.lib import logging
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
+
+from .introduction import (
+    introduction_messages,
+    llmclient_example_prompts,
+    llmclient_welcome_message,
+)
+from .state import (
+    ProviderState,
+)
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 

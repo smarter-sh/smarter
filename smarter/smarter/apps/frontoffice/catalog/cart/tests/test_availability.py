@@ -1,10 +1,6 @@
 """Test :mod:`smarter.apps.frontoffice.catalog.cart.availability`: whether an item or an option can be ordered now."""
 
 from smarter.apps.frontoffice.catalog.cart import availability
-from smarter.apps.frontoffice.catalog.cart.availability import (
-    item_is_available,
-    option_is_available,
-)
 from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
     SAMCatalogSpecItem,
     SAMCatalogSpecModifierOption,
@@ -19,16 +15,16 @@ class TestAvailability(SmarterTestBase):
         """An item is available as its flag says, in any quantity."""
         offered = SAMCatalogSpecItem(id="cola", name="Cola", price=2)  # type: ignore[arg-type]
         off_the_menu = SAMCatalogSpecItem(id="cola", name="Cola", price=2, available=False)  # type: ignore[arg-type]
-        self.assertTrue(item_is_available(offered))
-        self.assertTrue(item_is_available(offered, quantity=50))
-        self.assertFalse(item_is_available(off_the_menu))
+        self.assertTrue(availability.item_is_available(offered))
+        self.assertTrue(availability.item_is_available(offered, quantity=50))
+        self.assertFalse(availability.item_is_available(off_the_menu))
 
     def test_option(self):
         """An option is available as its flag says."""
         offered = SAMCatalogSpecModifierOption(id="olives", name="Olives")
         ran_out = SAMCatalogSpecModifierOption(id="olives", name="Olives", available=False)
-        self.assertTrue(option_is_available(offered))
-        self.assertFalse(option_is_available(ran_out))
+        self.assertTrue(availability.option_is_available(offered))
+        self.assertFalse(availability.option_is_available(ran_out))
 
     def test_the_cart_asks_here(self):
         """Pricing, lookups and search all import the module's functions, so an inventory answers for all of them."""

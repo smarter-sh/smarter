@@ -27,17 +27,18 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
 from smarter.apps.frontoffice.interview.models import InterviewSession
-from smarter.apps.frontoffice.interview.modes.answers import (
+
+from .answers import (
     latest_answers,
     record_answers,
 )
-from smarter.apps.frontoffice.interview.modes.const import CHANGE, CONFIRM
-from smarter.apps.frontoffice.interview.modes.models import (
+from .const import CHANGE, CONFIRM
+from .models import (
     InterviewRecordModifier,
     InterviewRecordOrder,
     InterviewRecordOrderLine,
 )
-from smarter.apps.frontoffice.interview.modes.quotes import (
+from .quotes import (
     QUOTE_FAILED_TEXT,
     QUOTE_REJECTED_TEXT,
     quoted_order,

@@ -15,23 +15,6 @@ from django.test import Client
 from django.urls import reverse
 
 from smarter.apps.backoffice.dashboard.community import blog, slack
-from smarter.apps.backoffice.dashboard.community.blog import (
-    BLOG_EXCERPT_LENGTH,
-    blog_category_id,
-    blog_posts,
-    latest_announcements,
-    latest_blog_posts,
-    plain_text,
-    shortened,
-)
-from smarter.apps.backoffice.dashboard.community.slack import (
-    activity_channel_name,
-    latest_slack_activity,
-    posted_at,
-    refresh_slack_activity,
-    slack_activity,
-    slack_channel_id,
-)
 from smarter.apps.backoffice.dashboard.tasks.community import (
     refresh_slack_activity as refresh_slack_activity_task,
 )
@@ -127,10 +110,10 @@ class BlogTestBase(SmarterTestBase):
 
     def invalidate(self):
         """Forget the cached category and posts."""
-        blog_category_id.invalidate(self.blog.url, "announcements")
+        blog.blog_category_id.invalidate(self.blog.url, "announcements")
         for category_id in (ANNOUNCEMENTS_ID, None):
             for in_category in (True, False):
-                blog_posts.invalidate(self.blog.posts_api_url, 4, category_id, in_category)
+                blog.blog_posts.invalidate(self.blog.posts_api_url, 4, category_id, in_category)
 
 
 class TestBlogFeed(BlogTestBase):
@@ -138,19 +121,19 @@ class TestBlogFeed(BlogTestBase):
 
     def test_latest_blog_posts(self):
         """The newest posts outside the announcements category, as plain text."""
-        posts = latest_blog_posts(4)
+        posts = blog.latest_blog_posts(4)
         self.assertEqual(len(posts), 4)
         expected = saved("wordpress_posts.json")
         assert isinstance(expected, list)
         first = posts[0]
         self.assertEqual(first.url, expected[0]["link"])
-        self.assertEqual(first.title, plain_text(expected[0]["title"]["rendered"]))
+        self.assertEqual(first.title, blog.plain_text(expected[0]["title"]["rendered"]))
         self.assertTrue(first.published_at.startswith(expected[0]["date_gmt"]))
         self.assertTrue(first.published_at.endswith("Z"))
         for post in posts:
             self.assertNotIn("<", post.title)
             self.assertNotIn("<p>", post.excerpt)
-            self.assertLessEqual(len(post.excerpt), BLOG_EXCERPT_LENGTH)
+            self.assertLessEqual(len(post.excerpt), blog.BLOG_EXCERPT_LENGTH)
         self.assertEqual(self.wordpress.posts_params()[0]["categories_exclude"], str(ANNOUNCEMENTS_ID))
         self.assertNotIn("categories", self.wordpress.posts_params()[0])
         url, params = self.wordpress.calls[0]
@@ -159,7 +142,7 @@ class TestBlogFeed(BlogTestBase):
 
     def test_latest_announcements(self):
         """The newest posts of the announcements category."""
-        posts = latest_announcements(4)
+        posts = blog.latest_announcements(4)
         self.assertEqual(len(posts), 4)
         params = self.wordpress.posts_params()[0]
         self.assertEqual(params["categories"], str(ANNOUNCEMENTS_ID))
@@ -169,16 +152,16 @@ class TestBlogFeed(BlogTestBase):
 
     def test_cached(self):
         """The blog is asked once: the category's id and the posts are cached."""
-        latest_blog_posts(4)
-        latest_blog_posts(4)
-        latest_announcements(4)
+        blog.latest_blog_posts(4)
+        blog.latest_blog_posts(4)
+        blog.latest_announcements(4)
         self.assertEqual(len(self.wordpress.calls), 3, "the category once, and each list of posts once")
 
     def test_no_announcements_category(self):
         """A blog without the category: every post is a blog post, and there are no announcements."""
         self.wordpress.categories = []
-        self.assertEqual(latest_announcements(4), [])
-        self.assertEqual(len(latest_blog_posts(4)), 4)
+        self.assertEqual(blog.latest_announcements(4), [])
+        self.assertEqual(len(blog.latest_blog_posts(4)), 4)
         params = self.wordpress.posts_params()
         self.assertEqual(len(params), 1, "announcements are not requested")
         self.assertNotIn("categories_exclude", params[0])
@@ -195,19 +178,19 @@ class TestBlogFeed(BlogTestBase):
                 self.invalidate()
                 self.get.side_effect = [side_effect]
                 with patch(f"{BLOG_MODULE}.logger") as logger:
-                    self.assertEqual(latest_blog_posts(4), [])
+                    self.assertEqual(blog.latest_blog_posts(4), [])
                 self.assertIn(error, str(logger.warning.call_args))
         self.get.side_effect = self.wordpress
-        self.assertEqual(len(latest_blog_posts(4)), 4)
+        self.assertEqual(len(blog.latest_blog_posts(4)), 4)
 
     def test_posts_that_are_not_posts(self):
         self.wordpress.posts = [{"id": "not an id"}]
         with patch(f"{BLOG_MODULE}.logger") as logger:
-            self.assertEqual(latest_blog_posts(4), [])
+            self.assertEqual(blog.latest_blog_posts(4), [])
         self.assertIn("did not answer a list of posts", str(logger.warning.call_args))
 
     def test_user_agent_and_timeout(self):
-        latest_blog_posts(4)
+        blog.latest_blog_posts(4)
         call = self.get.call_args
         self.assertTrue(call.kwargs["headers"]["User-Agent"].startswith("Smarter/"))
         self.assertEqual(call.kwargs["timeout"], blog.BLOG_REQUEST_TIMEOUT)
@@ -217,15 +200,15 @@ class TestBlogText(SmarterTestBase):
     """Test plain_text() and shortened()."""
 
     def test_plain_text(self):
-        self.assertEqual(plain_text("<p>Smarter&#8217;s  new\n release&hellip;</p>"), "Smarter’s new release…")
-        self.assertEqual(plain_text("Tom &amp; Jerry"), "Tom & Jerry")
-        self.assertEqual(plain_text(""), "")
+        self.assertEqual(blog.plain_text("<p>Smarter&#8217;s  new\n release&hellip;</p>"), "Smarter’s new release…")
+        self.assertEqual(blog.plain_text("Tom &amp; Jerry"), "Tom & Jerry")
+        self.assertEqual(blog.plain_text(""), "")
 
     def test_shortened(self):
-        self.assertEqual(shortened("short", 10), "short")
-        self.assertEqual(shortened("one two three four", 12), "one two…")
-        self.assertEqual(shortened("one, two three", 9), "one…")
-        self.assertEqual(shortened("abcdefghijkl", 6), "abcde…")
+        self.assertEqual(blog.shortened("short", 10), "short")
+        self.assertEqual(blog.shortened("one two three four", 12), "one two…")
+        self.assertEqual(blog.shortened("one, two three", 9), "one…")
+        self.assertEqual(blog.shortened("abcdefghijkl", 6), "abcde…")
 
 
 class SlackTestBase(SmarterTestBase):
@@ -242,8 +225,8 @@ class SlackTestBase(SmarterTestBase):
 
     def invalidate(self):
         """Forget the cached channel id and messages."""
-        slack_channel_id.invalidate("smarter")
-        slack_activity.invalidate("smarter", 4)
+        slack.slack_channel_id.invalidate("smarter")
+        slack.slack_activity.invalidate("smarter", 4)
 
     def post(self, *texts: str) -> None:
         """Post messages to #smarter, the oldest first."""
@@ -257,8 +240,8 @@ class TestSlackActivity(SlackTestBase):
     def test_refresh_then_read(self):
         """The worker caches the newest messages, as plain text with their permalinks, and the app reads them."""
         self.post("first", ":x: *Tests failed*", ":white_check_mark: *Deployed* <https://example.com/run|v1.2.3>")
-        self.assertEqual(refresh_slack_activity(4), 3)
-        messages = latest_slack_activity(4)
+        self.assertEqual(slack.refresh_slack_activity(4), 3)
+        messages = slack.latest_slack_activity(4)
         self.assertEqual([m.text for m in messages], ["✅ Deployed v1.2.3", "❌ Tests failed", "first"])
         self.assertEqual(messages[0].url, "https://example.slack.com/archives/CSMARTER/p1700000000000003")
         self.assertEqual(messages[0].posted_at, "2023-11-14T22:13:20Z")
@@ -268,26 +251,26 @@ class TestSlackActivity(SlackTestBase):
         app_slack = InMemorySlackService(ready=False)
         configure_slack(lambda: app_slack)
         with patch(f"{SLACK_MODULE}.logger") as logger:
-            self.assertEqual(latest_slack_activity(4), [])
+            self.assertEqual(slack.latest_slack_activity(4), [])
         self.assertIn("not cached", str(logger.debug.call_args))
         self.post("hello")
         configure_slack(lambda: self.slack)
-        refresh_slack_activity(4)
+        slack.refresh_slack_activity(4)
         configure_slack(lambda: app_slack)
-        self.assertEqual([m.text for m in latest_slack_activity(4)], ["hello"])
+        self.assertEqual([m.text for m in slack.latest_slack_activity(4)], ["hello"])
 
     def test_refresh_replaces_the_cached_messages(self):
         self.post("first")
-        refresh_slack_activity(4)
+        slack.refresh_slack_activity(4)
         self.post("second")
-        self.assertEqual([m.text for m in latest_slack_activity(4)], ["first"], "cached")
-        refresh_slack_activity(4)
-        self.assertEqual([m.text for m in latest_slack_activity(4)], ["second", "first"])
+        self.assertEqual([m.text for m in slack.latest_slack_activity(4)], ["first"], "cached")
+        slack.refresh_slack_activity(4)
+        self.assertEqual([m.text for m in slack.latest_slack_activity(4)], ["second", "first"])
 
     def test_at_most_count(self):
         self.post("1", "2", "3", "4", "5", "6")
-        self.assertEqual(refresh_slack_activity(4), 4)
-        self.assertEqual([m.text for m in latest_slack_activity(4)], ["6", "5", "4", "3"])
+        self.assertEqual(slack.refresh_slack_activity(4), 4)
+        self.assertEqual([m.text for m in slack.latest_slack_activity(4)], ["6", "5", "4", "3"])
 
     def test_changes_to_the_channel_are_left_out(self):
         """Joins, topics and empty messages aren't shown."""
@@ -299,20 +282,20 @@ class TestSlackActivity(SlackTestBase):
         ]
         self.post("so that #smarter exists")
         with patch.object(self.slack, "channel_history", return_value=history) as channel_history:
-            self.assertEqual(refresh_slack_activity(4), 1)
+            self.assertEqual(slack.refresh_slack_activity(4), 1)
         channel_history.assert_called_once_with("CSMARTER", 12)
-        self.assertEqual([m.text for m in latest_slack_activity(4)], ["Released v2"])
+        self.assertEqual([m.text for m in slack.latest_slack_activity(4)], ["Released v2"])
 
     def test_no_channel(self):
         with settings_with(subsystem_slack_activity_channel=None):
-            self.assertEqual(refresh_slack_activity(4), 0)
-            self.assertEqual(latest_slack_activity(4), [])
-            self.assertEqual(activity_channel_name(), "")
+            self.assertEqual(slack.refresh_slack_activity(4), 0)
+            self.assertEqual(slack.latest_slack_activity(4), [])
+            self.assertEqual(slack.activity_channel_name(), "")
 
     def test_channel_name(self):
-        self.assertEqual(activity_channel_name(), "smarter")
+        self.assertEqual(slack.activity_channel_name(), "smarter")
         with settings_with(subsystem_slack_activity_channel="C0123456789"):
-            self.assertEqual(activity_channel_name(), "", "an id is not shown")
+            self.assertEqual(slack.activity_channel_name(), "", "an id is not shown")
 
 
 class TestRefreshSlackActivityTask(SlackTestBase):
@@ -329,7 +312,7 @@ class TestRefreshSlackActivityTask(SlackTestBase):
         with patch("smarter.apps.backoffice.dashboard.tasks.community.logger") as logger:
             self.assertEqual(refresh_slack_activity_task(), 0)
         self.assertIn("conversations.list failed: missing_scope", str(logger.warning.call_args))
-        self.assertEqual(latest_slack_activity(4), [])
+        self.assertEqual(slack.latest_slack_activity(4), [])
 
 
 class TestSlackText(SmarterTestBase):
@@ -355,7 +338,7 @@ class TestSlackText(SmarterTestBase):
         self.assertTrue(text.endswith("…"))
 
     def test_posted_at(self):
-        self.assertEqual(posted_at("1700000000.000100"), "2023-11-14T22:13:20Z")
+        self.assertEqual(slack.posted_at("1700000000.000100"), "2023-11-14T22:13:20Z")
 
 
 class TestCommunityApiViews(TestAccountMixin):
@@ -379,11 +362,11 @@ class TestCommunityApiViews(TestAccountMixin):
         self.addCleanup(self.invalidate)
 
     def invalidate(self):
-        blog_category_id.invalidate(self.blog.url, "announcements")
+        blog.blog_category_id.invalidate(self.blog.url, "announcements")
         for in_category in (True, False):
-            blog_posts.invalidate(self.blog.posts_api_url, 4, ANNOUNCEMENTS_ID, in_category)
-        slack_channel_id.invalidate("smarter")
-        slack_activity.invalidate("smarter", 4)
+            blog.blog_posts.invalidate(self.blog.posts_api_url, 4, ANNOUNCEMENTS_ID, in_category)
+        slack.slack_channel_id.invalidate("smarter")
+        slack.slack_activity.invalidate("smarter", 4)
 
     def url(self, name: str) -> str:
         return reverse(f"{DashboardApiReverseNames.namespace}:{name}")
@@ -409,7 +392,7 @@ class TestCommunityApiViews(TestAccountMixin):
 
     def test_slack_activity(self):
         self.slack.post_message("smarter", ":white_check_mark: *Deployed*")
-        refresh_slack_activity(4)
+        slack.refresh_slack_activity(4)
         response = self.client.post(
             self.url(DashboardApiReverseNames.slack_activity), "{}", content_type="application/json"
         )

@@ -35,9 +35,9 @@ from smarter.lib.manifest.broker import (
 from smarter.lib.manifest.broker.abstract_broker_class import BrokerNotImplemented
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.manifest.models import AbstractSAMBase
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 
 from .test_abstract_broker import GUARDRAIL_DATA
+from .test_broker_base import TestSAMBrokerBaseClass
 
 # the getter of the name property: mypy types AbstractBroker.name, read from the class, as the getter itself
 NAME_GETTER: Callable[[AbstractBroker], Optional[str]] = AbstractBroker.__dict__["name"].fget

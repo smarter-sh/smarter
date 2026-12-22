@@ -87,13 +87,14 @@ an empty list, and logs why.
 Technical References
 --------------------
 
-- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.image_search.ImageSearchPlugin`
+- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.image.ImageSearchPlugin`
 - Django ORM Model: :py:class:`smarter.apps.backoffice.llmtool.models.PluginDataImageSearch`
 - Safe HTTP requests: :py:mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`
 - :doc:`SAM Broker <../sam/brokers/image-search-plugin>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/image-search-plugin>`
 
-.. automodule:: smarter.apps.backoffice.llmtool.plugin.image_search
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.image
     :members:
     :undoc-members:
+    :inherited-members:
     :show-inheritance:

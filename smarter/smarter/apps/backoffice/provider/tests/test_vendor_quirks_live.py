@@ -32,7 +32,6 @@ from smarter.apps.backoffice.provider.services.text_completion.const import (
 from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
     OpenAICompatibleHarness,
 )
-from smarter.apps.backoffice.provider.tests.vendor_profiles import simulate
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.secret.models import Secret
 from smarter.lib.openai.messages import user_message
@@ -40,6 +39,8 @@ from smarter.lib.openai.model_quirks import rejected_parameter
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.runner import VENDOR
+
+from .vendor_profiles import simulate
 
 API_KEY_SECRET_NAME = BUILTIN_PROVIDER_API_KEY_SECRET_NAMES["openai"]
 MAX_COMPLETION_TOKENS = 32

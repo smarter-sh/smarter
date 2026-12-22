@@ -4,12 +4,12 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.backoffice.vectorsearch.manifest.models.vectorsearch.const import (
-    MANIFEST_KIND,
-)
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
+from .const import (
+    MANIFEST_KIND,
+)
 from .metadata import SAMVectorsearchMetadata
 from .spec import SAMVectorsearchSpec
 from .status import SAMVectorsearchStatus

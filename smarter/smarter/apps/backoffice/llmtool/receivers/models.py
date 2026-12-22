@@ -1,15 +1,12 @@
 # pylint: disable=W0613
 """Django signal receivers of the llmtool Django models."""
 
-from django.db.models.signals import post_save, pre_delete
+from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
-from smarter.common.helpers.console_helpers import SmarterFormattedText
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-
-from ..models import (
+from smarter.apps.backoffice.llmtool.models import (
     PluginDataApi,
+    PluginDataFileLibrary,
     PluginDataSql,
     PluginDataStatic,
     PluginDataWebsearch,
@@ -18,6 +15,10 @@ from ..models import (
     PluginSelector,
     PluginSelectorHistory,
 )
+from smarter.apps.core.secret.models import Secret
+from smarter.common.helpers.console_helpers import SmarterFormattedText
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.RECEIVER_LOGGING])
 
@@ -288,3 +289,24 @@ def handle_plugin_data_websearch_pre_delete(sender, instance, **kwargs):
         "PluginDataWebsearch %s deleting.",
         instance,
     )
+
+
+@receiver(post_delete, sender=PluginDataFileLibrary)
+def file_library_oauth_tokens_deleted(sender, instance: PluginDataFileLibrary, **kwargs):
+    """
+    Delete the Secrets of a deleted FileLibraryPlugin's OAuth tokens, which Smarter created for it (ADR-040).
+
+    The Secrets that the manifest names, e.g. the OAuth app's client secret, stay: the manifest's author created them,
+    and may use them elsewhere.
+
+    :param sender: The model class.
+    :param instance: The deleted configuration.
+    """
+    secret_ids = []
+    for secret_id in (instance.oauth_access_token_id, instance.oauth_refresh_token_id):
+        if secret_id is not None:
+            secret_ids.append(secret_id)
+    if not secret_ids:
+        return
+    Secret.objects.filter(pk__in=secret_ids).delete()
+    logger.info("deleted the OAuth token Secrets of FileLibraryPlugin configuration %s", instance.pk)

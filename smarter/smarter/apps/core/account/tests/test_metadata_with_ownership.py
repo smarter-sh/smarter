@@ -13,10 +13,11 @@ from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.account.models.metadata_with_ownership import (
     SmarterQuerySetWithPermissions,
 )
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret, SecretQuerySet
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.exceptions import SmarterValueError
+
+from .mixins import TestAccountMixin
 
 
 class TestMetaDataWithOwnership(TestAccountMixin):
@@ -55,7 +56,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
     def test_account_admin_manages_their_account_only(self):
         """A profile's is_account_admin gives management of that account's resources, and of no other account's."""
         # pylint: disable=import-outside-toplevel
-        from smarter.apps.core.account.tests.factories import mortal_user_factory
+        from .factories import mortal_user_factory
 
         generic: SmarterQuerySetWithPermissions[Secret] = SmarterQuerySetWithPermissions(Secret)
         user = self.non_admin_user

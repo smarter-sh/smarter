@@ -17,10 +17,11 @@ from dateutil.relativedelta import relativedelta
 from django.apps import apps
 from django.utils import timezone
 
-from smarter.apps.core.journal.models import SAMJournal
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .models import SAMJournal
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 

@@ -24,13 +24,14 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
 )
 from smarter.apps.core.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.core.account.models.budget import get_resource_lock_message
-from smarter.apps.core.account.tests.base_classes import TestAccountQueuedTasksMixin
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.openai.messages import system_message, user_message
 from smarter.lib.typing import SmarterDictType
+
+from .base_classes import TestAccountQueuedTasksMixin
+from .mixins import TestAccountMixin
 
 SYSTEM_ROLE = "You are a helpful assistant."
 CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions.openai.chat.completions.create"

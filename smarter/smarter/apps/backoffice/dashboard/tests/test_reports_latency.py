@@ -6,11 +6,6 @@ from typing import Optional
 from unittest.mock import patch
 
 from smarter.apps.backoffice.dashboard.reports import latency
-from smarter.apps.backoffice.dashboard.reports.latency import (
-    PERCENTILES,
-    build_latency_report,
-    nearest_rank,
-)
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.account.api.web.reports.contract import (
     MAX_SLOWEST_REQUESTS,
@@ -40,10 +35,18 @@ class TestNearestRank(SmarterTestBase):
     """The rank of a percentile."""
 
     def test_nearest_rank(self):
-        self.assertEqual([nearest_rank(percentile, 1) for percentile in PERCENTILES.values()], [1, 1, 1])
-        self.assertEqual([nearest_rank(percentile, 3) for percentile in PERCENTILES.values()], [2, 3, 3])
-        self.assertEqual([nearest_rank(percentile, 20) for percentile in PERCENTILES.values()], [10, 19, 20])
-        self.assertEqual([nearest_rank(percentile, 1000) for percentile in PERCENTILES.values()], [500, 950, 990])
+        self.assertEqual(
+            [latency.nearest_rank(percentile, 1) for percentile in latency.PERCENTILES.values()], [1, 1, 1]
+        )
+        self.assertEqual(
+            [latency.nearest_rank(percentile, 3) for percentile in latency.PERCENTILES.values()], [2, 3, 3]
+        )
+        self.assertEqual(
+            [latency.nearest_rank(percentile, 20) for percentile in latency.PERCENTILES.values()], [10, 19, 20]
+        )
+        self.assertEqual(
+            [latency.nearest_rank(percentile, 1000) for percentile in latency.PERCENTILES.values()], [500, 950, 990]
+        )
 
 
 class TestLatency(AccountReportsTestBase):
@@ -146,7 +149,7 @@ class TestLatency(AccountReportsTestBase):
 
     def report(self, viewer: Optional[UserProfile] = None, **query) -> LatencyReport:
         """The report, as the non-admin user sees it, or another."""
-        retval = build_latency_report(viewer or self.non_admin_user_profile, LatencyQuery(**query))
+        retval = latency.build_latency_report(viewer or self.non_admin_user_profile, LatencyQuery(**query))
         return retval
 
     def assert_times(self, times: LatencyTimes, counts: tuple, percentiles: tuple) -> None:

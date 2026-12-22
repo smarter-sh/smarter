@@ -4,13 +4,14 @@ from decimal import Decimal
 
 from smarter.apps.frontoffice.catalog.cart.models import CartLineRequest, CartPick
 from smarter.apps.frontoffice.catalog.cart.pricing import priced_line, request_of
-from smarter.apps.frontoffice.catalog.cart.tests.helpers import (
+from smarter.apps.frontoffice.catalog.tests.helpers import manifest_spec
+from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .helpers import (
     changed_spec,
     cola,
     margherita,
 )
-from smarter.apps.frontoffice.catalog.tests.helpers import manifest_spec
-from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestPricedLine(SmarterTestBase):

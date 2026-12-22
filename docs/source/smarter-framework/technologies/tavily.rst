@@ -60,7 +60,7 @@ query and its parameters. A repeated question does not call Tavily again until t
 expires.
 
 The implementation is
-:py:class:`smarter.apps.backoffice.llmtool.plugin.websearch_providers.TavilySearchProvider`.
+:py:class:`smarter.apps.backoffice.llmtool.plugin.web.providers.tavily.TavilySearchProvider`.
 
 **The sample WebsearchPlugin.** ``smarter_project_websearch`` uses Tavily to find current
 information about The Smarter Project on the web, from reputable sources. It is an example to

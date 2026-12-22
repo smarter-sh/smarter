@@ -29,18 +29,6 @@ from smarter.apps.backoffice.prompt.receivers import prompt_id
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.completions import (
-    CompletionsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.confirmations import (
-    ConfirmationsMixin,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.messages import (
-    provider_messages,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     tool_result_message,
 )
@@ -59,13 +47,25 @@ from smarter.apps.frontoffice.interview.steps import content_choice_for
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.openai.messages import assistant_message_of, system_message
 from smarter.lib.typing import SmarterDictType, required
 
+from .completions import (
+    CompletionsMixin,
+)
+from .confirmations import (
+    ConfirmationsMixin,
+)
+from .const import (
+    should_log,
+)
+from .messages import (
+    provider_messages,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 FILLED_TEXT = "Smarter shows the step to the user."
 """The result of the LLM's call of FILL_STEP, which every tool call needs."""

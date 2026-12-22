@@ -9,7 +9,6 @@ from smarter.apps.core.account.caching import get_cached_smarter_admin_user_prof
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .base import PluginBase
@@ -17,7 +16,7 @@ from .base import PluginBase
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PLUGIN_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PLUGIN_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

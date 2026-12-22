@@ -22,7 +22,6 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.common.utils import rfc1034_compliant_str
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 
 from .timestamped_model import TimestampedModel, should_log_verbose
 
@@ -30,7 +29,7 @@ logger = logging.getSmarterLogger(__name__)
 cache_prefix = f"{__name__}."
 
 
-verbose_logger = WaffleSwitchedLoggerWrapper(logger, should_log_verbose)
+verbose_logger = logging.WaffleSwitchedLoggerWrapper(logger, should_log_verbose)
 
 
 @cache_results(timeout=smarter_settings.subsystem_cache_expiration)

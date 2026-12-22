@@ -22,10 +22,10 @@ from smarter.apps.core.account.models import User
 from smarter.apps.core.platform.api.throttling import throttle_wait
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
-from smarter.lib.django import waffle
-from smarter.lib.django.request import SmarterRequestMixin
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
+
+from . import waffle
+from .request import SmarterRequestMixin
 
 
 # pylint: disable=W0613
@@ -36,7 +36,7 @@ def should_log(level: int) -> bool:
     :param level: The log level of the message. It is ignored: the switch turns every level on or off.
     :returns: True if the ``VIEW_LOGGING`` waffle switch is active.
     """
-    return waffle.switch_is_active(SmarterWaffleSwitches.VIEW_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.VIEW_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
@@ -88,7 +88,7 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
 
         @wraps(view_func)
         def wrapper(request, *args, **kwargs):
-            if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_SMARTER_PAGE_CACHING):
+            if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_SMARTER_PAGE_CACHING):
                 return view_func(request, *args, **kwargs)
             path = str(request.path).replace("/", ".").strip(".")
             if hasattr(request, "user") and isinstance(request.user, User) and request.user.is_authenticated:
@@ -98,7 +98,7 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
             return cache_page(timeout, key_prefix=key_prefix)(view_func)(request, *args, **kwargs)
 
         def invalidate(request: HttpRequest, *args, **kwargs):
-            if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_SMARTER_PAGE_CACHING):
+            if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_SMARTER_PAGE_CACHING):
                 return
             if request:
                 path = str(request.path).replace("/", ".").strip(".")

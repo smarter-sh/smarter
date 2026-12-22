@@ -18,21 +18,6 @@ from typing import Literal, Optional
 from django.http import HttpRequest
 from django.utils import timezone
 
-from smarter.apps.backoffice.dashboard.diagrams.accounts import NamedAccounts
-from smarter.apps.backoffice.dashboard.diagrams.contract import (
-    BudgetCheck,
-    BudgetChecks,
-    BudgetedRole,
-    BudgetGauge,
-    BudgetRef,
-)
-from smarter.apps.backoffice.dashboard.diagrams.prompt_path import (
-    NOT_TOOLS,
-    PromptTarget,
-    reference_nodes,
-    references_of,
-    target_kind,
-)
 from smarter.apps.backoffice.dashboard.resource_detail import row_kind
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.services.text_completion.lib.budgets import (
@@ -55,6 +40,22 @@ from smarter.apps.core.account.models.budget import (
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.django.models import TimestampedModel
+
+from .accounts import NamedAccounts
+from .contract import (
+    BudgetCheck,
+    BudgetChecks,
+    BudgetedRole,
+    BudgetGauge,
+    BudgetRef,
+)
+from .prompt_path import (
+    NOT_TOOLS,
+    PromptTarget,
+    reference_nodes,
+    references_of,
+    target_kind,
+)
 
 Payer = Literal["you", "owner"]
 

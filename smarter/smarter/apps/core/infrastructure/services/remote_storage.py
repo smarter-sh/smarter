@@ -34,9 +34,10 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from smarter.apps.core.infrastructure.const import InfrastructureServiceNames
 from smarter.apps.core.infrastructure.exceptions import RemoteStorageServiceError
-from smarter.apps.core.infrastructure.services.base import InfrastructureService
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .base import InfrastructureService
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
 
@@ -79,13 +80,27 @@ class RemoteBucket(BaseModel):
 
 
 class RemoteFile(BaseModel):
-    """A file in an operator's bucket, as a listing describes it."""
+    """
+    A file in an operator's storage, as a listing describes it.
+
+    A bucket's file is known by its key alone. A cloud drive's file also has the drive's own id, by which Smarter opens
+    it, and the content type that the drive reports.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    key: str = Field(..., description="The file's key, e.g. slides/week-1.pdf.")
-    size: int = Field(..., description="The file's size, in bytes.")
+    key: str = Field(
+        ..., description="The file's key, e.g. slides/week-1.pdf: in a cloud drive, its path in the folder."
+    )
+    size: int = Field(..., description="The file's size, in bytes, or 0 when the storage doesn't say.")
     last_modified: datetime = Field(..., description="When the file was last written.")
+    id: Optional[str] = Field(
+        default=None, description="The cloud drive's id of the file, by which Smarter opens it, or None in a bucket."
+    )
+    content_type: Optional[str] = Field(
+        default=None,
+        description="The content type that the storage reports, e.g. application/pdf, or None to go by the extension.",
+    )
 
 
 class RemoteCdn(BaseModel):

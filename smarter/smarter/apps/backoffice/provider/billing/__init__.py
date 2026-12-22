@@ -26,20 +26,21 @@ from cache_results import cache_results
 from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderBilling,
 )
-from smarter.apps.backoffice.provider.billing.anthropic_costs import (
-    read_anthropic_billing,
-)
-from smarter.apps.backoffice.provider.billing.base import (
-    BilledUsage,
-    ProviderBillingError,
-)
-from smarter.apps.backoffice.provider.billing.openai_costs import read_openai_billing
 from smarter.apps.backoffice.provider.const import ADMIN_API_KEY_SECRET_SUFFIX
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .anthropic_costs import (
+    read_anthropic_billing,
+)
+from .base import (
+    BilledUsage,
+    ProviderBillingError,
+)
+from .openai_costs import read_openai_billing
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 

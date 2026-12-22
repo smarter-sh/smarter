@@ -44,19 +44,20 @@ from smarter.apps.backoffice.mcpclient.connection import MCPServerConnection
 from smarter.apps.backoffice.mcpclient.execution import call_tool
 from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.core.account.utils.hierarchy import resolve_by_name_or_none
-from smarter.apps.frontoffice.catalog.cart.lookups import row_fields_of
-from smarter.apps.frontoffice.catalog.manifest.models.catalog.const import (
-    MAX_SOURCE_BYTES,
-)
-from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
-    SAMCatalogSpec,
-    SAMCatalogSpecSource,
-)
-from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.typing import SmarterDictType
+
+from .cart.lookups import row_fields_of
+from .manifest.models.catalog.const import (
+    MAX_SOURCE_BYTES,
+)
+from .manifest.models.catalog.spec import (
+    SAMCatalogSpec,
+    SAMCatalogSpecSource,
+)
+from .models import Catalog
 
 logger = logging.getSmarterLogger(__name__)
 

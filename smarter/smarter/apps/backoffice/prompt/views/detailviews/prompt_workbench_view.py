@@ -26,7 +26,6 @@ from smarter.common.helpers.url_helpers import clean_url
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 MAX_RETURNED_PLUGINS = 10
 PROMPT_LIST_CACHE_TIMEOUT = smarter_settings.subsystem_cache_expiration
@@ -35,7 +34,7 @@ WORKBENCH_CACHE_TIMEOUT = 10  # 10 seconds. keeps the workbench snappy while avo
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

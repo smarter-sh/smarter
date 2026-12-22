@@ -14,10 +14,11 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecOption,
     SAMInterviewSpecStep,
 )
-from smarter.apps.frontoffice.interview.tests.helpers import get_manifest
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.typing import required
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .helpers import get_manifest
 
 INVALID = (SAMValidationError, ValidationError)
 

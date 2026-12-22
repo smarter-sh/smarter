@@ -38,12 +38,6 @@ from smarter.apps.backoffice.api.v1.contract.openapi import (
     openapi_json,
 )
 from smarter.apps.backoffice.api.v1.contract.sam import sam_models
-from smarter.apps.backoffice.api.v1.contract.tests.mixins import (
-    REGENERATE,
-    SKILL,
-    OpenApiResponseMixin,
-    committed_document,
-)
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
 from smarter.apps.backoffice.llmtool.models import Extension, PluginMeta
@@ -70,6 +64,13 @@ from smarter.lib import json
 from smarter.lib.openai.messages import user_message
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.narrowing import json_list, json_object
+
+from .mixins import (
+    REGENERATE,
+    SKILL,
+    OpenApiResponseMixin,
+    committed_document,
+)
 
 if TYPE_CHECKING:
     from rest_framework.response import _MonkeyPatchedResponse

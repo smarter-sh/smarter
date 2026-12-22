@@ -35,6 +35,18 @@ repos:
     rev: 7.5.0
     hooks:
       - id: flake8
+  # Rewrites an import of the file's own package, by full path, as a single-dot import, and a module that is
+  # imported twice, as a module and for its names, as one import: see scripts/import_style.py. It runs before
+  # isort, which then sorts what it rewrote.
+  - repo: local
+    hooks:
+      - id: import-style
+        name: import style
+        entry: python3 -I scripts/import_style.py --fix
+        language: system
+        types: [python]
+        files: ^smarter/smarter/
+        exclude: /migrations/
   - repo: https://github.com/PyCQA/isort
     rev: 10.0.0b3
     hooks:

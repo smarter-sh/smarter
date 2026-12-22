@@ -5,9 +5,6 @@ from typing import ClassVar, Optional
 
 from pydantic import Field, ValidationInfo, field_validator
 
-from smarter.apps.backoffice.connection.manifest.models.sql_connection.const import (
-    MANIFEST_KIND,
-)
 from smarter.apps.backoffice.connection.models import SqlConnection as SqlConnectionORM
 from smarter.apps.backoffice.connection.tls import is_pem, pem_error
 from smarter.lib.django.validators import SmarterValidator
@@ -17,6 +14,9 @@ from smarter.lib.manifest.models import (
     SmarterBasePydanticModel,
 )
 
+from .const import (
+    MANIFEST_KIND,
+)
 from .enum import DbEngines, DBMSAuthenticationMethods
 
 filename = os.path.splitext(os.path.basename(__file__))[0]

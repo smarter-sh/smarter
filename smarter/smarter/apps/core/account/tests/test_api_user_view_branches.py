@@ -8,7 +8,8 @@ from rest_framework.response import Response
 
 from smarter.apps.core.account.api.v1.views import user as user_views
 from smarter.apps.core.account.api.v1.views.user import UserListView, UserView
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
+
+from .mixins import TestAccountMixin
 
 MODULE = "smarter.apps.core.account.api.v1.views.user"
 

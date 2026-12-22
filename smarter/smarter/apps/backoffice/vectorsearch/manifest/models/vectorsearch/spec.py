@@ -5,15 +5,16 @@ from typing import ClassVar, Optional
 
 from pydantic import Field, field_validator, model_validator
 
-from smarter.apps.backoffice.vectorsearch.manifest.models.vectorsearch.const import (
-    MANIFEST_KIND,
-)
 from smarter.apps.backoffice.vectorsearch.models import VectorsearchSearchType
 
 # from smarter.common.conf import smarter_settings
 from smarter.lib.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
+)
+
+from .const import (
+    MANIFEST_KIND,
 )
 
 filename = os.path.splitext(os.path.basename(__file__))[0]

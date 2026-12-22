@@ -342,7 +342,7 @@ def connect(mcpclient: MCPClient) -> MCPServerCatalog:
     record_connection(mcpclient, catalog)
     # a changed or new tool definition waits for approval from the moment Smarter reads it.
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.backoffice.mcpclient.pins import sync_pins
+    from .pins import sync_pins
 
     sync_pins(mcpclient, catalog)
     mcpclient_connected.send(sender=get_cached_catalog, mcpclient=mcpclient, catalog=catalog)

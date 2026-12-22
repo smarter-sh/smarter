@@ -14,7 +14,8 @@ from smarter.apps.frontoffice.interview.reports import (
     csv_filename,
     runs_csv,
 )
-from smarter.apps.frontoffice.interview.reports.tests.helpers import (
+
+from .helpers import (
     InterviewReportsTestBase,
 )
 

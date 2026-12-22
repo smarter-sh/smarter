@@ -35,7 +35,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.spec import (
     SAMSqlPluginSpec,
 )
 from smarter.apps.backoffice.llmtool.models import PluginMeta
-from smarter.apps.backoffice.llmtool.plugin.sql import SqlPlugin
+from smarter.apps.backoffice.llmtool.plugin.database import SqlPlugin
 from smarter.apps.backoffice.llmtool.tests.base_classes import (
     ManifestTestsMixin,
     TestPluginBase,

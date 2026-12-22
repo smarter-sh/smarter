@@ -31,16 +31,17 @@ from redis import Redis
 from redis.exceptions import NoPermissionError, RedisError
 
 from smarter.apps.backoffice.llmtool.runner.encryption import call_key_name
-from smarter.apps.core.infrastructure.services import infrastructure
-from smarter.apps.core.infrastructure.services.kubernetes import (
-    KubectlKubernetesService,
-    in_cluster_server,
-)
 from smarter.common.conf import smarter_settings
 from smarter.common.helpers.processes import is_first_worker
 from smarter.common.helpers.startup_banner import mask_url
 from smarter.lib import logging
 from smarter.lib.unittest import running_unit_tests
+
+from .services import infrastructure
+from .services.kubernetes import (
+    KubectlKubernetesService,
+    in_cluster_server,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

@@ -31,10 +31,11 @@ from django.utils.crypto import salted_hmac
 from smarter.apps.backoffice.llmtool.end_user import EndUser
 from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError, fetch
 from smarter.apps.backoffice.prompt.contract.builders import PromptChatApiError
-from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
+
+from .models import LLMClient
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 

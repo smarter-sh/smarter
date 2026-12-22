@@ -25,6 +25,11 @@ deleted.
 DOWNLOAD_SECONDS = 5 * 60
 """How long the url to which a link redirects works: five minutes, long enough for the browser to follow it."""
 
+MAX_DRIVE_FOLDERS = 1000
+"""The most folders that the listing of a cloud drive walks, the library's folder and its subfolders together."""
+MAX_FOLDER_LENGTH = 1024
+"""The longest folder of a cloud drive, in characters: a Dropbox or OneDrive path, or a Google Drive folder's id."""
+
 PLATFORM_FILES_PREFIX = "stackademy/"
 """
 The one folder of the platform's own bucket that a FileLibraryPlugin may read, with the platform's own credentials.

@@ -19,12 +19,6 @@ from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.receivers import (
     llm_tool_presented,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.guardrails import (
-    GuardrailsMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     content_of,
     role_of,
@@ -40,13 +34,19 @@ from smarter.common.exceptions import (
     SmarterValueError,
 )
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.enum import OpenAIMessageKeys
 from smarter.lib.openai.messages import content_text, system_message
 from smarter.lib.typing import required
 
+from .const import (
+    should_log,
+)
+from .guardrails import (
+    GuardrailsMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class ToolkitsMixin(GuardrailsMixin):

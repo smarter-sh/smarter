@@ -21,16 +21,6 @@ from typing import Optional, Sequence, cast
 from pydantic import Field
 
 from smarter.apps.backoffice.mcpserver.models import RepositoryFileKind
-from smarter.apps.backoffice.mcpserver.protocol.tools.markdown import (
-    code_fence_language,
-    numbered_excerpt,
-)
-from smarter.apps.backoffice.mcpserver.protocol.tools.public import (
-    DEFAULT_SEARCH_LIMIT,
-    MAX_SEARCH_LIMIT,
-    PublicTool,
-    PublicToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services.repositories import (
     ProjectRepository,
     project_blog,
@@ -41,6 +31,17 @@ from smarter.apps.backoffice.mcpserver.services.search import (
     search_blog,
     search_code,
     search_documentation,
+)
+
+from .markdown import (
+    code_fence_language,
+    numbered_excerpt,
+)
+from .public import (
+    DEFAULT_SEARCH_LIMIT,
+    MAX_SEARCH_LIMIT,
+    PublicTool,
+    PublicToolArguments,
 )
 
 

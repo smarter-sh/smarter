@@ -2,18 +2,19 @@
 
 from typing import Any, cast
 
-from smarter.apps.backoffice.provider.services.text_completion.const import (
+from smarter.common.exceptions import SmarterValueError
+from smarter.lib import json
+from smarter.lib.openai.enum import OpenAIMessageKeys
+
+from .const import (
     OpenAIEndPoint,
     OpenAIObjectTypes,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
+from .lib.thread import (
     SmarterThreadMessage,
     role_of,
     tool_calls_of,
 )
-from smarter.common.exceptions import SmarterValueError
-from smarter.lib import json
-from smarter.lib.openai.enum import OpenAIMessageKeys
 
 ####################################################################################################
 # Legacy openai validators

@@ -26,7 +26,8 @@ from smarter.apps.frontoffice.interview.modes import (
     format_money,
     price_of,
 )
-from smarter.apps.frontoffice.interview.steps.const import (
+
+from .const import (
     CART_HINT_TEXT,
     CHECK_TITLES,
     FORMAT_HINTS,

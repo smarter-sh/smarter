@@ -27,8 +27,6 @@ from smarter.lib.django.http.serializers import (
     HttpAnonymousRequestSerializer,
     HttpAuthenticatedRequestSerializer,
 )
-from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.json import SmarterJSONEncoder
 from smarter.lib.typing import SmarterDictType
 
 from .context import (
@@ -205,7 +203,7 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         self,
         request: HttpRequest,
         data: Any,
-        encoder: type[JSONEncoder] = SmarterJSONEncoder,
+        encoder: type[JSONEncoder] = json.SmarterJSONEncoder,
         safe: bool = True,
         thing: Optional[Union[SmarterJournalThings, str]] = None,
         command: Optional[SmarterJournalCliCommands] = None,
@@ -220,7 +218,7 @@ class SmarterJournaledJsonResponse(JsonResponse, SmarterHelperMixin):
         if isinstance(data, dict):
             data.update(envelope.dump())
 
-        if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_JOURNAL):
+        if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_JOURNAL):
             key = self.journal(request, data, thing, command, status)
             if key is not None and isinstance(data, dict):
                 # add the journal's key to the metadata, which keeps its command and thing.
@@ -386,7 +384,7 @@ class SmarterJournaledJsonErrorResponse(SmarterJournaledJsonResponse):
         self,
         request: HttpRequest,
         e: Optional[Exception],
-        encoder: type[JSONEncoder] = SmarterJSONEncoder,
+        encoder: type[JSONEncoder] = json.SmarterJSONEncoder,
         safe: bool = True,
         thing: Optional[Union[SmarterJournalThings, str]] = None,
         command: Optional[SmarterJournalCliCommands] = None,

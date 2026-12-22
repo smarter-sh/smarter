@@ -12,7 +12,7 @@ logger = logging.getSmarterLogger(__name__)
 @receiver(cache_invalidate)
 def cache_invalidation_receiver(sender, *args, **kwargs):
     """Signal receiver for cache invalidation."""
-    from smarter.apps.backoffice.dashboard.context_processors import cache_invalidations
+    from .context_processors import cache_invalidations
 
     user_profile = kwargs.get("user_profile")
     logger.debug(

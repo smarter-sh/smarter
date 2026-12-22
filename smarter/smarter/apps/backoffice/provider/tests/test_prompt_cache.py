@@ -19,16 +19,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compat
 from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness import (
     caching as provider_module,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.prompt_cache import (
-    CACHED_RESPONSE_ID_PREFIX,
-    PromptCacheHit,
-    PromptCacheKey,
-    cache_prompt_response,
-    claim_first_message,
-    get_cached_prompt_response,
-    message_digest,
-    normalize_message,
-)
 from smarter.apps.backoffice.visitor.personalization.context import (
     Preference,
     VisitorProfile,
@@ -69,7 +59,7 @@ def chat_completion(content: str = "Sunny, 21 degrees.", finish_reason: str = "s
 class TestPromptCache(SmarterTestBase):
     """Test the cache of the LLM's answers to the first message of a conversation."""
 
-    def key(self, message: str = "What's the weather in Paris?", **fields) -> PromptCacheKey:
+    def key(self, message: str = "What's the weather in Paris?", **fields) -> prompt_cache.PromptCacheKey:
         values: SmarterDictType = {
             "llmclient_id": 1,
             "llmclient_updated_at": "2026-10-28T00:00:00+00:00",
@@ -77,10 +67,10 @@ class TestPromptCache(SmarterTestBase):
             "model": "gpt-test",
             "temperature": 0.5,
             "max_completion_tokens": 256,
-            "message": message_digest(message),
+            "message": prompt_cache.message_digest(message),
         }
         values.update(fields)
-        return PromptCacheKey(**values)
+        return prompt_cache.PromptCacheKey(**values)
 
     def setUp(self):
         super().setUp()
@@ -89,38 +79,47 @@ class TestPromptCache(SmarterTestBase):
 
     def test_normalize_message(self):
         """Case, whitespace and trailing punctuation don't change a message."""
-        self.assertEqual(normalize_message("  What's the   Weather in PARIS?! "), "what's the weather in paris")
-        self.assertEqual(message_digest("What's the weather in Paris?"), message_digest("what's the weather in paris"))
-        self.assertNotEqual(message_digest("weather in Paris"), message_digest("weather in London"))
-        self.assertEqual(len(message_digest("hello")), 64)
+        self.assertEqual(
+            prompt_cache.normalize_message("  What's the   Weather in PARIS?! "), "what's the weather in paris"
+        )
+        self.assertEqual(
+            prompt_cache.message_digest("What's the weather in Paris?"),
+            prompt_cache.message_digest("what's the weather in paris"),
+        )
+        self.assertNotEqual(
+            prompt_cache.message_digest("weather in Paris"), prompt_cache.message_digest("weather in London")
+        )
+        self.assertEqual(len(prompt_cache.message_digest("hello")), 64)
 
     def test_a_miss_returns_none(self):
         """A message whose answer is not cached returns None, and stores nothing."""
         key = self.key(llmclient_id=self.llmclient_id)
-        self.assertIsNone(get_cached_prompt_response(key))
-        self.assertIsNone(get_cached_prompt_response(key))
+        self.assertIsNone(prompt_cache.get_cached_prompt_response(key))
+        self.assertIsNone(prompt_cache.get_cached_prompt_response(key))
 
     def test_a_cached_answer_costs_no_tokens(self):
         """A cached answer is returned with zero tokens, and an id that says it was cached."""
         key = self.key(llmclient_id=self.llmclient_id)
-        cache_prompt_response(key, chat_completion())
-        cached = get_cached_prompt_response(self.key("what's the weather in paris", llmclient_id=self.llmclient_id))
+        prompt_cache.cache_prompt_response(key, chat_completion())
+        cached = prompt_cache.get_cached_prompt_response(
+            self.key("what's the weather in paris", llmclient_id=self.llmclient_id)
+        )
         self.assertIsNotNone(cached)
         self.assertEqual(cached.choices[0].message.content, "Sunny, 21 degrees.")  # type: ignore[union-attr]
-        self.assertEqual(cached.id, f"{CACHED_RESPONSE_ID_PREFIX}chatcmpl-test")  # type: ignore[union-attr]
+        self.assertEqual(cached.id, f"{prompt_cache.CACHED_RESPONSE_ID_PREFIX}chatcmpl-test")  # type: ignore[union-attr]
         self.assertEqual(cached.usage.total_tokens, 0)  # type: ignore[union-attr]
         self.assertEqual(cached.usage.prompt_tokens, 0)  # type: ignore[union-attr]
 
     def test_an_answer_without_usage(self):
         """An answer that reports no usage is returned without usage."""
         key = self.key(llmclient_id=self.llmclient_id)
-        cache_prompt_response(key, chat_completion().model_copy(update={"usage": None}))
-        self.assertIsNone(get_cached_prompt_response(key).usage)  # type: ignore[union-attr]
+        prompt_cache.cache_prompt_response(key, chat_completion().model_copy(update={"usage": None}))
+        self.assertIsNone(prompt_cache.get_cached_prompt_response(key).usage)  # type: ignore[union-attr]
 
     def test_the_key_includes_everything_that_changes_the_answer(self):
         """Another LLMClient, version of it, model, temperature or message has its own answer."""
         key = self.key(llmclient_id=self.llmclient_id)
-        cache_prompt_response(key, chat_completion())
+        prompt_cache.cache_prompt_response(key, chat_completion())
         for other in (
             self.key(llmclient_id=self.llmclient_id + 1),
             self.key(llmclient_id=self.llmclient_id, llmclient_updated_at="2026-10-29T00:00:00+00:00"),
@@ -130,33 +129,33 @@ class TestPromptCache(SmarterTestBase):
             self.key("What's the weather in London?", llmclient_id=self.llmclient_id),
         ):
             with self.subTest(other=other):
-                self.assertIsNone(get_cached_prompt_response(other))
+                self.assertIsNone(prompt_cache.get_cached_prompt_response(other))
 
     def test_a_newer_answer_replaces_the_cached_one(self):
         """Caching an answer again replaces the cached answer."""
         key = self.key(llmclient_id=self.llmclient_id)
-        cache_prompt_response(key, chat_completion("first"))
-        cache_prompt_response(key, chat_completion("second"))
-        self.assertEqual(get_cached_prompt_response(key).choices[0].message.content, "second")  # type: ignore[union-attr]
+        prompt_cache.cache_prompt_response(key, chat_completion("first"))
+        prompt_cache.cache_prompt_response(key, chat_completion("second"))
+        self.assertEqual(prompt_cache.get_cached_prompt_response(key).choices[0].message.content, "second")  # type: ignore[union-attr]
 
     def test_expiration_zero_disables_the_cache(self):
         """With cache_prompt_response_expiration 0, nothing is cached or returned."""
         key = self.key(llmclient_id=self.llmclient_id)
         with patch.object(prompt_cache, "smarter_settings", MagicMock(subsystem_cache_prompt_response_expiration=0)):
-            cache_prompt_response(key, chat_completion())
-            self.assertIsNone(get_cached_prompt_response(key))
-        self.assertIsNone(get_cached_prompt_response(key))
+            prompt_cache.cache_prompt_response(key, chat_completion())
+            self.assertIsNone(prompt_cache.get_cached_prompt_response(key))
+        self.assertIsNone(prompt_cache.get_cached_prompt_response(key))
 
     def test_claim_first_message(self):
         """A conversation's first message is claimed once, so a later message sent before its history is saved is not."""
-        self.assertTrue(claim_first_message(self.llmclient_id))
-        self.assertFalse(claim_first_message(self.llmclient_id))
-        self.assertTrue(claim_first_message(self.llmclient_id + 1))
+        self.assertTrue(prompt_cache.claim_first_message(self.llmclient_id))
+        self.assertFalse(prompt_cache.claim_first_message(self.llmclient_id))
+        self.assertTrue(prompt_cache.claim_first_message(self.llmclient_id + 1))
 
     def test_prompt_cache_hit(self):
         """PromptCacheHit carries the cached answer."""
         response = chat_completion()
-        self.assertIs(PromptCacheHit(response).response, response)
+        self.assertIs(prompt_cache.PromptCacheHit(response).response, response)
 
 
 class TestHandlerPromptCache(TestAccountMixin, TestPromptQueuedTasksMixin):
@@ -217,7 +216,7 @@ class TestHandlerPromptCache(TestAccountMixin, TestPromptQueuedTasksMixin):
         self.assertEqual(first["statusCode"], HTTPStatus.OK)
         self.assertEqual(second["statusCode"], HTTPStatus.OK)
         self.assertIn("Sunny, 21 degrees.", second["body"])
-        self.assertIn(CACHED_RESPONSE_ID_PREFIX, second["body"])
+        self.assertIn(prompt_cache.CACHED_RESPONSE_ID_PREFIX, second["body"])
 
     def test_users_never_share_an_answer_that_may_be_about_them(self):
         """When a tool may know who the user is, two users who open with the same message each get their own answer."""
@@ -300,7 +299,7 @@ class TestProviderPromptCache(SmarterTestBase):
         key = self.client.first_message_cache_key()
         self.assertEqual(key.llmclient_id, self.llmclient.pk)  # type: ignore[union-attr]
         self.assertEqual(key.provider, "openai")  # type: ignore[union-attr]
-        self.assertEqual(key.message, message_digest("what's the weather in paris"))  # type: ignore[union-attr]
+        self.assertEqual(key.message, prompt_cache.message_digest("what's the weather in paris"))  # type: ignore[union-attr]
 
     def test_the_key_names_the_user_only_when_a_tool_may_know_them(self):
         """A plugin that uses the id, an MCPClient that sends it, or any Extension makes the answer the user's own."""
@@ -357,7 +356,7 @@ class TestProviderPromptCache(SmarterTestBase):
         self.client.handle_prompt_cache_lookup()
         self.assertTrue(self.client.prompt_cacheable)
         self.client.handle_prompt_cache_store(chat_completion())
-        with self.assertRaises(PromptCacheHit) as hit:
+        with self.assertRaises(prompt_cache.PromptCacheHit) as hit:
             self.client.handle_prompt_cache_lookup()
         self.assertEqual(hit.exception.response.choices[0].message.content, "Sunny, 21 degrees.")
 
@@ -376,7 +375,7 @@ class TestProviderPromptCache(SmarterTestBase):
         self.client.handle_prompt_cache_store(None)
         self.client.prompt_cacheable = False
         self.client.handle_prompt_cache_store(chat_completion())
-        self.assertIsNone(get_cached_prompt_response(self.client.prompt_cache_key))  # type: ignore[arg-type]
+        self.assertIsNone(prompt_cache.get_cached_prompt_response(self.client.prompt_cache_key))  # type: ignore[arg-type]
 
     def test_tool_call_is_cacheable(self):
         """Cacheable MCP tools, extension tools with cache_ttl and GET plugins keep the answer cacheable."""

@@ -146,9 +146,8 @@ from smarter.common.mixins.helper_mixin import SmarterHelperMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.request import SmarterRequestMixin
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
 CSRF_SAFE_METHODS = frozenset(("GET", "HEAD", "OPTIONS", "TRACE"))
 """The methods whose requests Django's CSRF check always accepts."""
@@ -157,7 +156,7 @@ LLMCLIENT_REQUEST_KIND_ATTRIBUTE = "_smarter_csrf_llmclient_request_kind"
 """The request attribute that holds :meth:`SmarterCsrfViewMiddleware.llmclient_request_kind`."""
 
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CSRF):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CSRF):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -390,7 +389,7 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
         # LLMClient bypass
         #
         is_llmclient, _ = self.llmclient_request_kind(request)
-        if is_llmclient and waffle.switch_is_active(SmarterWaffleSwitches.CSRF_SUPPRESS_FOR_LLM_CLIENTS):
+        if is_llmclient and waffle.switch_is_active(waffle.SmarterWaffleSwitches.CSRF_SUPPRESS_FOR_LLM_CLIENTS):
             logger.info(
                 "llmclient CSRF bypass: %s",
                 request.path,
@@ -418,7 +417,7 @@ class SmarterCsrfViewMiddleware(CsrfViewMiddleware, SmarterRequestMixin):
         if self.deserves_amnesty(request.path):
             return True
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CSRF):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CSRF):
             return True
 
         if smarter_settings.environment == SmarterEnvironments.LOCAL:

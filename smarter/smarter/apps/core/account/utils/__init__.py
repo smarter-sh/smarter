@@ -17,7 +17,7 @@ Patch a name where it is looked up: a test that changes how ``accounts`` behaves
 :mod:`smarter.apps.core.account.utils.accounts`, not this package.
 """
 
-from smarter.apps.core.account.utils.accounts import (
+from .accounts import (
     account_number_from_url,
     delete_created_admin_user,
     get_user_profiles_for_account,

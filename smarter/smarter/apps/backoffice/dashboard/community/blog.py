@@ -27,7 +27,6 @@ from bs4 import BeautifulSoup
 from cache_results import cache_results
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from smarter.apps.backoffice.dashboard.community.models import BlogPost
 from smarter.apps.backoffice.dashboard.const import (
     BLOG_ANNOUNCEMENTS_CATEGORY,
     BLOG_CATEGORY_CACHE_TIMEOUT,
@@ -40,6 +39,8 @@ from smarter.apps.backoffice.mcpserver.services.indexing.blog import WordPressRe
 from smarter.apps.backoffice.mcpserver.services.repositories import project_blog
 from smarter.common.exceptions import SmarterException
 from smarter.lib import logging
+
+from .models import BlogPost
 
 logger = logging.getSmarterLogger(__name__)
 

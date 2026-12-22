@@ -16,7 +16,6 @@ from typing import Optional
 from django.http import HttpRequest, JsonResponse
 from pydantic import ValidationError
 
-from smarter.apps.backoffice.proxy.api.web.reports.usage_contract import ProxyUsageQuery
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.backoffice.proxy.reports.usage import (
     ProxyUsageQueryError,
@@ -28,6 +27,8 @@ from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
+
+from .usage_contract import ProxyUsageQuery
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 

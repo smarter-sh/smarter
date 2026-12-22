@@ -10,7 +10,6 @@ from django.dispatch import receiver
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.listview import connect_listview_cache
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import (
     Provider,
@@ -41,7 +40,7 @@ from .signals import (
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.RECEIVER_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
@@ -61,7 +60,7 @@ def handle_model_verification_requested(sender, instance: ProviderModel, **kwarg
     logger.info("Model verification requested for model: %s", instance.name)
 
     # pylint: disable=C0415
-    from smarter.apps.backoffice.provider.tasks.queue import queue_verify_provider_model
+    from .tasks.queue import queue_verify_provider_model
 
     queue_verify_provider_model(instance)
 
@@ -151,7 +150,7 @@ def handle_provider_verification_requested(sender, instance: Provider, **kwargs)
     logger.info("Test requested for provider: %s", instance.name)
 
     # pylint: disable=C0415
-    from smarter.apps.backoffice.provider.tasks.queue import queue_verify_provider
+    from .tasks.queue import queue_verify_provider
 
     queue_verify_provider(instance)
 

@@ -4,14 +4,14 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from smarter.apps.backoffice.llmtool.manifest.models.api_plugin.const import (
-    MANIFEST_KIND,
-)
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import (
     SAMPluginCommon,
 )
 from smarter.lib.manifest.enum import SAMKeys
 
+from .const import (
+    MANIFEST_KIND,
+)
 from .spec import SAMApiPluginSpec
 
 MODULE_IDENTIFIER = MANIFEST_KIND

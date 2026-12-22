@@ -22,14 +22,14 @@ from uuid import uuid4
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
-from smarter.apps.backoffice.vectorstore.manifest.models.vectorstore.status import (
+from .manifest.models.vectorstore.status import (
     SAMVectorstoreCondition,
     VectorstoreConditionStatusValue,
     VectorstoreConditionTypeValue,
 )
 
 if TYPE_CHECKING:
-    from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
+    from .models import VectorstoreMeta
 
 CREDENTIALS: VectorstoreConditionTypeValue = "Credentials"
 VOLUME: VectorstoreConditionTypeValue = "Volume"

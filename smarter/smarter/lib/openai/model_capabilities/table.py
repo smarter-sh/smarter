@@ -19,7 +19,7 @@ suggest in place of one that can't do what an LLMClient asks of it. They are her
 suggestion is always a model that the table says can do it.
 """
 
-from smarter.lib.openai.model_capabilities.capabilities import OpenAIModelCapabilities
+from .capabilities import OpenAIModelCapabilities
 
 TOOLS_MODEL_SUGGESTION = "gpt-6-luna"
 """A model that can use function tools in /v1/chat/completions, which messages suggest in place of one that can't."""

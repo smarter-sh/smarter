@@ -18,18 +18,12 @@ from smarter.apps.frontoffice.catalog.manifest.models.catalog.spec import (
     SAMCatalogSpecSource,
 )
 from smarter.apps.frontoffice.catalog.models import Catalog
-from smarter.apps.frontoffice.catalog.sources import (
-    CatalogSourceError,
-    contents_of,
-    load_catalog,
-    parse_text,
-    unwrap,
-)
-from smarter.apps.frontoffice.catalog.tests.base_classes import (
+from smarter.lib.typing import SmarterDictType
+
+from .base_classes import (
     TestCatalogQueuedTasksMixin,
 )
-from smarter.apps.frontoffice.catalog.tests.helpers import catalog_of, manifest_spec
-from smarter.lib.typing import SmarterDictType
+from .helpers import catalog_of, manifest_spec
 
 URL = "https://example.com/menu.json"
 
@@ -54,23 +48,23 @@ class TestCatalogSourceContents(TestAccountMixin):
 
     def test_parse_text(self):
         """JSON and YAML are both read, and anything else is refused."""
-        self.assertEqual(parse_text('{"currency": "EUR"}'), {"currency": "EUR"})
-        self.assertEqual(parse_text("currency: EUR\n"), {"currency": "EUR"})
-        with self.assertRaises(CatalogSourceError):
-            parse_text("currency: [EUR\n")
+        self.assertEqual(sources.parse_text('{"currency": "EUR"}'), {"currency": "EUR"})
+        self.assertEqual(sources.parse_text("currency: EUR\n"), {"currency": "EUR"})
+        with self.assertRaises(sources.CatalogSourceError):
+            sources.parse_text("currency: [EUR\n")
 
     def test_unwrap(self):
         """Text is parsed, and a SQL result of one row with one column is that column's value."""
         menu = contents()
-        self.assertEqual(unwrap(json.dumps(menu)), menu)
-        self.assertEqual(unwrap([{"menu_json": json.dumps(menu)}]), menu)
-        self.assertEqual(unwrap([{"menu_json": menu}]), menu)
+        self.assertEqual(sources.unwrap(json.dumps(menu)), menu)
+        self.assertEqual(sources.unwrap([{"menu_json": json.dumps(menu)}]), menu)
+        self.assertEqual(sources.unwrap([{"menu_json": menu}]), menu)
         two_rows: JsonValue = [{"a": 1}, {"a": 2}]
-        self.assertEqual(unwrap(two_rows), two_rows)
+        self.assertEqual(sources.unwrap(two_rows), two_rows)
 
     def test_contents_of(self):
         """Valid contents become a spec, with decimal prices."""
-        spec = contents_of(contents())
+        spec = sources.contents_of(contents())
         self.assertEqual(spec.currency, "CAD")
         self.assertEqual(len(spec.items), len(manifest_spec().items))
         self.assertIsNone(spec.source)
@@ -87,8 +81,8 @@ class TestCatalogSourceContents(TestAccountMixin):
         }
         for name, value in cases.items():
             with self.subTest(case=name):
-                with self.assertRaises(CatalogSourceError):
-                    contents_of(value)
+                with self.assertRaises(sources.CatalogSourceError):
+                    sources.contents_of(value)
 
 
 class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
@@ -105,10 +99,10 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
         """A url's JSON body is the contents, read through the guarded http client."""
         catalog = self.new_catalog("test_catalog_source_url", {"url": URL})
         with patch.object(sources.safe_http, "fetch", return_value=response_of(json.dumps(contents()))) as fetch:
-            self.assertTrue(load_catalog(catalog))
+            self.assertTrue(sources.load_catalog(catalog))
         self.assertEqual(fetch.call_args.args[0], URL)
         catalog.refresh_from_db()
-        self.assertEqual(catalog.items, row_fields_of(contents_of(contents()))["items"])
+        self.assertEqual(catalog.items, row_fields_of(sources.contents_of(contents()))["items"])
         self.assertEqual(catalog.currency, "CAD")
         self.assertIsNotNone(catalog.loaded_at)
         self.assertIsNotNone(catalog.next_load_at)
@@ -128,7 +122,7 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
                 else:
                     fetch = MagicMock(return_value=outcome)
                 with patch.object(sources.safe_http, "fetch", fetch):
-                    with self.assertRaises(CatalogSourceError):
+                    with self.assertRaises(sources.CatalogSourceError):
                         sources.fetch_url(URL)
 
     def test_plugin(self):
@@ -141,7 +135,7 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
             patch.object(sources, "resolve_by_name_or_none", return_value=plugin_meta) as resolve,
             patch.object(sources.Plugins, "load_plugin", return_value=plugin) as load_plugin,
         ):
-            self.assertTrue(load_catalog(catalog))
+            self.assertTrue(sources.load_catalog(catalog))
         self.assertEqual(resolve.call_args.args[1], "menu_query")
         load_plugin.assert_called_once_with(plugin_meta, catalog.user_profile)
         plugin.tool_call_fetch_plugin_response.assert_called_once_with({"shop": 1})
@@ -151,13 +145,13 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
         catalog = self.new_catalog("test_catalog_source_no_plugin", {"plugin": "menu_query"})
         source = SAMCatalogSpecSource.model_validate(catalog.source)
         with patch.object(sources, "resolve_by_name_or_none", return_value=None):
-            with self.assertRaises(CatalogSourceError):
+            with self.assertRaises(sources.CatalogSourceError):
                 sources.call_plugin(catalog, source)
         with (
             patch.object(sources, "resolve_by_name_or_none", return_value=MagicMock()),
             patch.object(sources.Plugins, "load_plugin", return_value=None),
         ):
-            with self.assertRaises(CatalogSourceError):
+            with self.assertRaises(sources.CatalogSourceError):
                 sources.call_plugin(catalog, source)
 
     def test_mcp_tool(self):
@@ -171,7 +165,7 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
             patch.object(sources, "MCPServerConnection") as connection,
             patch.object(sources, "call_tool", return_value=result) as call_tool,
         ):
-            self.assertTrue(load_catalog(catalog))
+            self.assertTrue(sources.load_catalog(catalog))
         connection.assert_called_once_with(mcpclient)
         call_tool.assert_called_once_with(connection.return_value, "get_menu", {"store": "main"})
 
@@ -180,28 +174,28 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
         catalog = self.new_catalog("test_catalog_source_mcp_error", {"mcpClient": "pos", "tool": "get_menu"})
         source = SAMCatalogSpecSource.model_validate(catalog.source)
         with patch.object(sources, "resolve_by_name_or_none", return_value=None):
-            with self.assertRaises(CatalogSourceError):
+            with self.assertRaises(sources.CatalogSourceError):
                 sources.call_mcp_tool(catalog, source)
         with (
             patch.object(sources, "resolve_by_name_or_none", return_value=MagicMock()),
             patch.object(sources, "MCPServerConnection"),
             patch.object(sources, "call_tool", return_value=MCPToolResult(text="no such store", is_error=True)),
         ):
-            with self.assertRaises(CatalogSourceError):
+            with self.assertRaises(sources.CatalogSourceError):
                 sources.call_mcp_tool(catalog, source)
 
     def test_a_failed_load_keeps_the_last_good_contents(self):
         """A load that fails records why, schedules the next load, and leaves the contents as they were."""
         catalog = self.new_catalog("test_catalog_source_keeps", {"url": URL})
         with patch.object(sources.safe_http, "fetch", return_value=response_of(json.dumps(contents()))):
-            load_catalog(catalog)
+            sources.load_catalog(catalog)
         loaded_items = catalog.items
         broken = dict(contents(), items=[{"id": "cola", "name": "Cola"}])
         with (
             patch.object(sources.safe_http, "fetch", return_value=response_of(json.dumps(broken))),
             patch.object(sources, "logger") as logger,
         ):
-            self.assertFalse(load_catalog(catalog))
+            self.assertFalse(sources.load_catalog(catalog))
         logger.warning.assert_called_once()
         catalog.refresh_from_db()
         self.assertEqual(catalog.items, loaded_items)
@@ -218,4 +212,4 @@ class TestCatalogSources(TestAccountMixin, TestCatalogQueuedTasksMixin):
         """A Catalog whose manifest lists its contents is loaded already, and has nothing to load."""
         catalog = catalog_of("test_catalog_source_none")
         self.assertTrue(catalog.is_loaded)
-        self.assertFalse(load_catalog(catalog))
+        self.assertFalse(sources.load_catalog(catalog))

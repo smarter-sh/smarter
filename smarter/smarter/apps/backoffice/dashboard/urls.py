@@ -23,11 +23,12 @@ Example:
 
 from django.urls import include, path
 
-from smarter.apps.backoffice.dashboard.const import namespace
-from smarter.apps.backoffice.dashboard.views.dropzone import urls as dropzone_urls
-from smarter.apps.backoffice.dashboard.views.terminal_emulator import terminal_urls
-from smarter.apps.backoffice.dashboard.views.views import urls as dashboard_urls
 from smarter.lib import logging
+
+from .const import namespace
+from .views.dropzone import urls as dropzone_urls
+from .views.terminal_emulator import terminal_urls
+from .views.views import urls as dashboard_urls
 
 logger = logging.getSmarterLogger(__name__)
 

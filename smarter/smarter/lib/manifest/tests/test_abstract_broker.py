@@ -51,8 +51,9 @@ from smarter.lib.manifest.broker import (
     SAMDependencyReference,
     dependents_exist,
 )
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import required
+
+from .test_broker_base import TestSAMBrokerBaseClass
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 GUARDRAIL_DATA = os.path.join(

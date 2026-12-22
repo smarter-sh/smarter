@@ -6,9 +6,10 @@ from smarter.apps.frontoffice.interview.modes import (
     check_error,
     check_result,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
 from smarter.apps.frontoffice.interview.steps import content_choice_for
 from smarter.apps.frontoffice.interview.tests.helpers import interview_of
+
+from .helpers import ModesTestBase
 
 
 class TestChecklists(ModesTestBase):

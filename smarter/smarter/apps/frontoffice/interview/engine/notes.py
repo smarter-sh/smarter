@@ -10,7 +10,6 @@ from typing import Final, Optional
 
 from smarter_types.messages import SmarterNoteSource
 
-from smarter.apps.frontoffice.interview.engine.outcomes import Outcome
 from smarter.apps.frontoffice.interview.manifest.models.interview.const import END
 from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecRule,
@@ -18,6 +17,8 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
 )
 from smarter.apps.frontoffice.interview.models import Interview, InterviewSession
 from smarter.apps.frontoffice.interview.steps import format_points
+
+from .outcomes import Outcome
 
 NOTE_SOURCE: Final[SmarterNoteSource] = "interview"
 """The ``smarter_source`` of an Interview's notes, which Smarter Chat displays in a style of their own."""

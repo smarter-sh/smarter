@@ -5,12 +5,13 @@ from functools import cached_property
 from typing import Any, Optional, Union
 
 from smarter.apps.backoffice.llmtool.end_user import EndUser, current_end_user
-from smarter.apps.backoffice.llmtool.plugin.base.common import SmarterPluginError
-from smarter.apps.backoffice.llmtool.plugin.base.readiness import PluginReadiness
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.openai.enum import OpenAIToolCall, OpenAIToolTypes
 from smarter.lib.typing import SmarterDictType
+
+from .common import SmarterPluginError
+from .readiness import PluginReadiness
 
 
 class PluginTools(PluginReadiness):

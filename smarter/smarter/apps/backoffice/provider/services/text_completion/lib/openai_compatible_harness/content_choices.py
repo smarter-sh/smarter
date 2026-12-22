@@ -48,13 +48,6 @@ from smarter.apps.backoffice.prompt.receivers import llm_tool_presented, prompt_
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    BLOCKED_TOOL_CALL_PLACEHOLDER,
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.tool_calls import (
-    ToolCallsMixin,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     calling_message_id,
     pending_tool_calls,
@@ -65,7 +58,6 @@ from smarter.apps.backoffice.provider.services.text_completion.utils import (
 )
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json, logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.messages import reply, reply_texts
 from smarter.lib.openai.model_quirks import (
     REASONING_EFFORT_NONE,
@@ -75,8 +67,16 @@ from smarter.lib.openai.model_quirks import (
 )
 from smarter.lib.typing import required
 
+from .const import (
+    BLOCKED_TOOL_CALL_PLACEHOLDER,
+    should_log,
+)
+from .tool_calls import (
+    ToolCallsMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 NOTHING_WAITS = "No question waits for this answer in this session."
 """The error of an answer to a question that was answered or skipped already, e.g. in another browser tab."""

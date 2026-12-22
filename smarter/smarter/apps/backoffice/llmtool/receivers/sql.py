@@ -3,10 +3,10 @@
 
 from django.dispatch import receiver
 
+from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-from ..plugin.static import PluginBase
 from ..signals.sql import (
     sql_plugin_authenticated,
     sql_plugin_authentication_failed,

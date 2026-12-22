@@ -35,10 +35,8 @@ from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from smarter.apps.backoffice.llmtool.plugin import safe_http
-from smarter.apps.backoffice.llmtool.plugin.websearch_fetch import (
-    html_to_markdown,
-    truncate,
-)
+from smarter.apps.backoffice.llmtool.plugin.web.fetch.markdown import html_to_markdown
+from smarter.apps.backoffice.llmtool.plugin.web.fetch.page import truncate
 from smarter.apps.core.account.const import (
     LLM_PRICE_CHECKER_LLMCLIENT,
     LLM_PRICE_CHECKER_MAX_CHANGE,

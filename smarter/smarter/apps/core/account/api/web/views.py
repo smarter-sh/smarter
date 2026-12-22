@@ -26,15 +26,6 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from pydantic import ValidationError
 
-from smarter.apps.core.account.api.web.contract import (
-    AccountErrors,
-    AccountMessage,
-    ActivationResendRequest,
-    NewPasswordRequest,
-    PasswordResetRequest,
-    SignInRequest,
-    SignUpRequest,
-)
 from smarter.apps.core.account.auth.activation import activate, resend_activation_email
 from smarter.apps.core.account.auth.email_links import EmailLinkError
 from smarter.apps.core.account.auth.password_reset import (
@@ -54,10 +45,19 @@ from smarter.apps.core.platform.console.contract import ConsoleSessionModel
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.views import SmarterView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .contract import (
+    AccountErrors,
+    AccountMessage,
+    ActivationResendRequest,
+    NewPasswordRequest,
+    PasswordResetRequest,
+    SignInRequest,
+    SignUpRequest,
+)
 
 logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING, SmarterWaffleSwitches.VIEW_LOGGING]
+    __name__, any_switches=[waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING, waffle.SmarterWaffleSwitches.VIEW_LOGGING]
 )
 
 RequestModel = TypeVar("RequestModel", bound=ConsoleSessionModel)
@@ -269,7 +269,7 @@ class SignUpApiView(AccountApiView):
             email's and password's errors; 404 while sign-up is switched off; 429; or 500 if the email
             can't be rendered.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION):
             return errors_response(_("Registration is closed."), status=HTTPStatus.NOT_FOUND)
         throttled = self.throttle_credentials(request)
         if throttled is not None:

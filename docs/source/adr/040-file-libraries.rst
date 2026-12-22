@@ -48,10 +48,34 @@ Decision
 5. **Smarter records what it showed and what was opened.** Each file in a tool's result is a "shown" event, and each
    redirect an "opened" event, rows keyed by the plugin, the file's key and the chat session, beside the chat's other
    events (votes, answers to questions). The selection rules count them, and the plugin's reports show them.
-6. **Google Drive, OneDrive and Dropbox follow, with OAuth.** They are further values of ``source``, built in a
-   second step. A person with access connects their account in the web console, with the authorization code flow and
-   PKCE that MCPClient already uses: the access and refresh tokens are kept in Secrets that Smarter creates, and
-   refreshed under a lock. The same flow is written once, so that later connectors reuse it.
+6. **Cloud drives are further values of** ``source``, Dropbox, OneDrive and Google Drive so far, and more can
+   follow, each a module of its own. A drive names one folder, and the plugin lists it with its subfolders, up to
+   the same cap on files as a bucket. Filters, selection rules, ``limit``, ``cacheTtl`` and the shown and opened
+   events work as for S3. Each drive signs in the way its provider suits best, and opens a file either by
+   redirecting to a temporary url or by streaming it, as below.
+
+   - **A drive that signs in with OAuth**, Dropbox and OneDrive so far, does so through an app that the operator registers with the provider: the
+     manifest names its client id and the Smarter Secret that holds its client secret. A person with access to the
+     folder authorizes the plugin from the console, with the authorization code flow and PKCE that MCPClient uses.
+     The provider's endpoints are fixed and well known, so there is no discovery and no dynamic registration. The
+     access and refresh tokens are Secrets of the plugin's owner that Smarter creates, refreshed under a lock. The
+     token storage, the refresh lock and the code exchange are written once, in the secret app, and MCPClient and
+     every drive that signs in with OAuth use them. Dropbox asks for ``files.metadata.read files.content.read`` and an offline refresh
+     token; OneDrive asks Microsoft's identity platform for ``Files.Read.All offline_access``.
+   - **Google Drive signs in with a service account**, not OAuth, and a later drive may do the same. The operator shares the folder with the service
+     account's email, and keeps its JSON key in a Smarter Secret that the manifest names, as CloudFront's private key
+     is named. Smarter signs a token request with the key, for ``drive.readonly``. A person's OAuth consent would need
+     that scope too, and Google classes it as restricted: an app that asks people for it must pass Google's
+     verification and a CASA security assessment, and an unverified app in testing mode gets refresh tokens that
+     expire after seven days, which would stop every plugin within a week.
+   - **Opening a Dropbox file redirects**, as S3 does, to a temporary link that Dropbox makes for four hours.
+     **Opening a OneDrive or Google Drive file streams it through Smarter**, with the provider's content type, up to
+     50 MB a file; a larger file answers with an error that says so. OneDrive's pre-authenticated download urls are
+     retired on 2027-04-01, after which a download needs the bearer token, which must never reach the browser.
+     Google has no unauthenticated download url for a private file, and exports a Google Doc, Sheet or Slides file
+     on request, to PDF, or a Sheet to Excel's ``.xlsx``. The cap keeps one link from tying up an application process,
+     and its memory, for long. Streaming runs only in the app's ``/files/<token>/`` view, which already reads the
+     database; the listing runs where the S3 listing runs, in the app's tool call.
 
 Alternatives Considered
 -----------------------
@@ -74,7 +98,11 @@ Consequences
   making them public.
 - Smarter never holds the files, so deleting a file in the operator's storage removes it from every chat.
 - Every open is recorded, so operators see which files people use, and the selection rules can act on it.
-- The OAuth flow, written once for the cloud drives, serves the connectors that come after them.
+- The OAuth token storage, refresh lock and code exchange, shared with MCPClient, serve the connectors that come
+  after the drives.
+- Google Drive needs no consent screen, no Google verification and no refresh token that expires: sharing a folder
+  with the service account's email is the whole grant, and removing it withdraws it.
+- A new drive is a module of its own, registered by its source, on top of what every drive shares.
 
 **Negative:**
 
@@ -85,6 +113,12 @@ Consequences
 - A presigned URL is a credential, so neither it nor a CloudFront signature may appear in a log entry.
 - Listings are cached, so a new file appears only when the cache expires, at most ``cacheTtl`` later.
 - A file link works only while its chat session lasts, so a link saved from an old conversation no longer opens.
+- Files of a drive that streams, OneDrive and Google Drive so far, pass through the application, which spends its bandwidth and a process for the
+  length of each download, and refuses files over 50 MB, which those readers open in the drive itself.
+- A plugin of a drive that signs in with OAuth reads what the person who authorized it may read, and stops working when that person
+  revokes the app or leaves the organization, until somebody authorizes it again.
+- A Google service account's JSON key is a long-lived credential. It lives only in a Smarter Secret, and the
+  operator rotates it in Google Cloud.
 
 Related ADRs
 ------------

@@ -20,19 +20,20 @@ from smarter.apps.backoffice.guardrail.urls import GuardrailReverseNames
 from smarter.apps.backoffice.llmtool.extension.urls import ExtensionReverseNames
 from smarter.apps.backoffice.llmtool.urls import PluginReverseNames
 from smarter.apps.backoffice.mcpclient.urls import MCPClientReverseNames
-from smarter.apps.backoffice.prompt.views.detailviews.architecture_contract import (
-    LLMClientArchitecture,
-    LLMClientArchitectureLinks,
-)
-from smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view import (
-    readable_llmclient,
-)
 from smarter.apps.core.drf.urls import AuthTokenReverseNames
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .architecture_contract import (
+    LLMClientArchitecture,
+    LLMClientArchitectureLinks,
+)
+from .prompt_deployment_view import (
+    readable_llmclient,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 

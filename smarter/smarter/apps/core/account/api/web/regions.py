@@ -17,11 +17,12 @@ import pycountry
 from django import http
 from django.utils.translation import gettext as _
 
-from smarter.apps.core.account.api.web.administered_accounts import may_add_users
-from smarter.apps.core.account.api.web.contract import Region, Regions
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.models import get_resolved_user
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+
+from .administered_accounts import may_add_users
+from .contract import Region, Regions
+from .views import errors_response
 
 NAME_NOTE = re.compile(r"\s*[\[*†].*$")
 """What follows some names in ``pycountry``: the name in another language, in brackets, or a footnote's mark."""

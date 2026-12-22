@@ -32,7 +32,7 @@ def verified_custom_domain_patterns() -> list[str]:
     if not apps.ready:
         return []
     # pylint: disable=import-outside-toplevel
-    from smarter.apps.core.customdomain.models import get_cached_verified_domains
+    from .models import get_cached_verified_domains
 
     try:
         domains = get_cached_verified_domains()

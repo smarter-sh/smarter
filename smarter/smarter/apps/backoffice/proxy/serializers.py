@@ -2,15 +2,14 @@
 
 from rest_framework import serializers
 
-from smarter.apps.backoffice.proxy.manifest.models.proxy.const import (
-    MANIFEST_KIND as PROXY_KIND,
-)
-from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
 from smarter.lib.openai.model_quirks import (
     REASONING_EFFORT_NONE,
     TOOLS_REQUIRE_NO_REASONING_MODELS,
 )
+
+from .manifest.models.proxy.const import MANIFEST_KIND as PROXY_KIND
+from .models import Proxy
 
 
 class ProxySerializer(MetaDataWithOwnershipModelSerializer):

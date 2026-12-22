@@ -18,12 +18,6 @@ from smarter.apps.backoffice.prompt.contract.models import (
 )
 from smarter.apps.backoffice.prompt.models import Prompt
 from smarter.apps.backoffice.prompt.receivers import prompt_id
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.interview_fields import (
-    InterviewFieldsMixin,
-)
 from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewMode,
     SAMInterviewShowResults,
@@ -53,10 +47,16 @@ from smarter.apps.frontoffice.interview.modes import (
     submission_of,
 )
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
+
+from .const import (
+    should_log,
+)
+from .interview_fields import (
+    InterviewFieldsMixin,
+)
 
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 SIGN_IN_TO_ATTEST_TEXT = "Please sign in to sign this attestation: it records who agreed to it."
 """What an attestation says to a person in an anonymous session."""

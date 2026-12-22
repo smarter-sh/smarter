@@ -19,48 +19,49 @@ from smarter.apps.backoffice.dashboard.diagrams.views import (
     ChangeReachView,
     PromptPathView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.activity import (
+from smarter.apps.core.platform.api.namespaces import path_namespace
+from smarter.common.utils import to_snake_case
+from smarter.lib import logging
+
+from .activity import (
     ActivityDetailView,
     ActivityView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.budgets import (
+from .budgets import (
     BudgetChartView,
     BudgetSeriesView,
     BudgetsView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.charges import ChargesView
-from smarter.apps.backoffice.dashboard.views.views.api.community import (
+from .charges import ChargesView
+from .community import (
     BlogAnnouncementsView,
     BlogPostsView,
     SlackActivityView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.doodles import NewestDoodlesView
-from smarter.apps.backoffice.dashboard.views.views.api.getting_started import (
+from .doodles import NewestDoodlesView
+from .getting_started import (
     GettingStartedView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.my_resources import (
+from .my_resources import (
     MyResourcesView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.onboarding import (
+from .onboarding import (
     OnboardingSeenView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.quick_actions import (
+from .quick_actions import (
     QuickActionsView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.resource_detail import (
+from .resource_detail import (
     ResourceDetailView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.search import GlobalSearchView
-from smarter.apps.backoffice.dashboard.views.views.api.service_health import (
+from .search import GlobalSearchView
+from .service_health import (
     ServiceHealthView,
 )
-from smarter.apps.backoffice.dashboard.views.views.api.welcome import (
+from .welcome import (
     WelcomeDismissView,
     WelcomeView,
 )
-from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.common.utils import to_snake_case
-from smarter.lib import logging
 
 logger = logging.getSmarterLogger(__name__)
 

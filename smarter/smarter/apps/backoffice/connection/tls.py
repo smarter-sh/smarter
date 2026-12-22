@@ -19,11 +19,12 @@ import ssl
 import tempfile
 from typing import Optional
 
-from smarter.apps.backoffice.connection.manifest.models.sql_connection.enum import (
-    DbEngines,
-)
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.typing import SmarterDictType
+
+from .manifest.models.sql_connection.enum import (
+    DbEngines,
+)
 
 PEM_PREFIX = "-----BEGIN "
 """How a PEM block starts, e.g. ``-----BEGIN CERTIFICATE-----``."""

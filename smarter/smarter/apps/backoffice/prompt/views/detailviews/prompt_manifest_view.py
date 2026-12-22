@@ -9,20 +9,20 @@ from http import HTTPStatus
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
-from smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view import (
-    readable_llmclient,
-)
 from smarter.apps.core.platform.console.app import ConsoleAppView
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
-from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .prompt_deployment_view import (
+    readable_llmclient,
+)
 
 
 def should_log(level):
     """Check if logging should be done based on the waffle switch."""
-    return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

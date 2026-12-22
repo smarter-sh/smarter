@@ -26,11 +26,12 @@ from smarter.apps.frontoffice.llmclient.models import (
     LLMClientMCPClients,
     LLMClientPlugin,
 )
-from smarter.apps.frontoffice.llmclient.tests.base_classes import (
-    TestLLMClientQueuedTasksMixin,
-)
 from smarter.common.conf import smarter_settings
 from smarter.lib.django.validators import SmarterValidator
+
+from .base_classes import (
+    TestLLMClientQueuedTasksMixin,
+)
 
 
 class TestLLMClientModel(TestAccountMixin):

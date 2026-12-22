@@ -13,7 +13,6 @@ from smarter.apps.core.platform.api.signals import (
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.listview import connect_listview_cache
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import SmarterAuthToken, invalidate_cached_auth_tokens
 
@@ -25,7 +24,7 @@ def should_log(level: int) -> bool:
     :param level: The log level, which is ignored.
     :returns: True if the switch is active.
     """
-    return waffle.switch_is_active(SmarterWaffleSwitches.RECEIVER_LOGGING)
+    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)

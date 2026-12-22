@@ -6,7 +6,6 @@ from django.http import HttpResponseNotAllowed
 from smarter.common.const import SmarterHttpMethods
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .base import CliBaseApiView
 
@@ -70,10 +69,10 @@ class ApiV1CliManifestApiView(CliBaseApiView):
             args,
             kwargs,
         )
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ALLOW_API_GET):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ALLOW_API_GET):
             logger.error(
                 "is not allowed because %s switch is inactive.",
-                SmarterWaffleSwitches.ALLOW_API_GET,
+                waffle.SmarterWaffleSwitches.ALLOW_API_GET,
             )
             return HttpResponseNotAllowed(permitted_methods=[SmarterHttpMethods.POST])
 

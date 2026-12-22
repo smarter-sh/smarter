@@ -5,10 +5,8 @@ from django.urls import reverse
 from rest_framework import serializers
 
 from smarter.apps.core.account.serializers import MetaDataWithOwnershipModelSerializer
-from smarter.apps.frontoffice.interview.manifest.models.interview.const import (
-    MANIFEST_KIND as INTERVIEW_KIND,
-)
 
+from .manifest.models.interview.const import MANIFEST_KIND as INTERVIEW_KIND
 from .models import Interview
 
 

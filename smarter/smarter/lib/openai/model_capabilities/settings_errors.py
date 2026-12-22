@@ -25,12 +25,13 @@ asked, the higher on a tie, so that 'minimal' on a model that supports 'none' an
 from typing import Optional
 
 from smarter.lib.openai.enum import OPENAI_REASONING_EFFORTS
-from smarter.lib.openai.model_capabilities.capabilities import (
+
+from .capabilities import (
     DEFAULT_TEMPERATURE,
     REASONING_EFFORT_NONE,
     OpenAIModelCapabilities,
 )
-from smarter.lib.openai.model_capabilities.table import (
+from .table import (
     OPENAI_MODEL_CAPABILITIES,
     TOOLS_MODEL_SUGGESTION,
     TOOLS_WITH_REASONING_MODEL_SUGGESTION,

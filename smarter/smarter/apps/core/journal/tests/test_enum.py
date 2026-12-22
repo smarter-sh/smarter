@@ -1,8 +1,9 @@
 """Test :class:`smarter.apps.core.journal.enum.SmarterJournalCliCommands`, for the 'validate' command."""
 
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
-from smarter.apps.core.journal.tests.choices import field_choices
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .choices import field_choices
 
 
 class TestSmarterJournalCliCommandsValidate(SmarterTestBase):

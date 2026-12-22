@@ -21,11 +21,9 @@ from smarter.apps.core.customdomain.serializers import CustomDomainSerializer
 from smarter.apps.core.platform.api.camel_case_serializer import (
     SmarterCamelCaseSerializer,
 )
-from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
-    MANIFEST_KIND as LLMCLIENT_KIND,
-)
 from smarter.lib.django.serializers import related_rows
 
+from .manifest.models.llmclient.const import MANIFEST_KIND as LLMCLIENT_KIND
 from .models import (
     LLMClient,
     LLMClientAPIKey,

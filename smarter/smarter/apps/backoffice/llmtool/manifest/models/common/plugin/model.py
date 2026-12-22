@@ -4,19 +4,19 @@ from typing import ClassVar, Optional
 
 from pydantic import Field
 
-from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.metadata import (
-    SAMPluginCommonMetadata,
-)
-from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
-    SAMPluginCommonSpec,
-)
-from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.status import (
-    SAMPluginCommonStatus,
-)
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.models import AbstractSAMBase
 
 from .const import MANIFEST_KIND
+from .metadata import (
+    SAMPluginCommonMetadata,
+)
+from .spec import (
+    SAMPluginCommonSpec,
+)
+from .status import (
+    SAMPluginCommonStatus,
+)
 
 MODULE_IDENTIFIER = MANIFEST_KIND
 

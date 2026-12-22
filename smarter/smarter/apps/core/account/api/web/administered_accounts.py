@@ -22,16 +22,6 @@ from django import http
 from django.db.models import Q, QuerySet
 from django.utils.translation import gettext as _
 
-from smarter.apps.core.account.api.web.contract import (
-    AdministeredAccount,
-    AdministeredAccounts,
-    NewUserAccount,
-)
-from smarter.apps.core.account.api.web.reports.contract import (
-    MAX_ACCOUNT_CHOICES,
-    MAX_FILTER_LENGTH,
-)
-from smarter.apps.core.account.api.web.views import errors_response
 from smarter.apps.core.account.models import (
     Account,
     User,
@@ -41,6 +31,17 @@ from smarter.apps.core.account.models import (
 from smarter.apps.core.account.utils.hierarchy import descendant_ids
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+
+from .contract import (
+    AdministeredAccount,
+    AdministeredAccounts,
+    NewUserAccount,
+)
+from .reports.contract import (
+    MAX_ACCOUNT_CHOICES,
+    MAX_FILTER_LENGTH,
+)
+from .views import errors_response
 
 
 def may_add_users(user: object) -> bool:

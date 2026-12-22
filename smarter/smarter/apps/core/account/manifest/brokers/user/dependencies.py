@@ -3,9 +3,6 @@
 from typing import List
 
 from smarter.apps.core.account.manifest.brokers.owned import owned_models
-from smarter.apps.core.account.manifest.brokers.user.authority import (
-    UserBrokerAuthority,
-)
 from smarter.apps.core.account.models import (
     User,
 )
@@ -13,6 +10,10 @@ from smarter.lib.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+)
+
+from .authority import (
+    UserBrokerAuthority,
 )
 
 

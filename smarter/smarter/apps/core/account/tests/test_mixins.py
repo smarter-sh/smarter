@@ -6,16 +6,17 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from smarter.apps.core.account.mixins import AccountMixin
 from smarter.apps.core.account.models import Account, UserProfile
-from smarter.apps.core.account.tests.factories import (
-    mortal_user_factory,
-)
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.platform.api.token_authentication import (
     SmarterAnonymousUser,
     SmarterTokenAuthentication,
 )
 from smarter.common.exceptions import SmarterBusinessRuleViolationError
 from smarter.lib import logging
+
+from .factories import (
+    mortal_user_factory,
+)
+from .mixins import TestAccountMixin
 
 logger = logging.getSmarterLogger(__name__)
 

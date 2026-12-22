@@ -23,16 +23,17 @@ from django.apps import apps
 from django.db import models
 
 from smarter.apps.core.account.models import Account, MetaDataWithOwnershipModel
-from smarter.apps.core.account.utils.hierarchy import (
-    descendant_ids,
-    readable_account_ids,
-    root_account_id,
-)
 from smarter.apps.core.platform.sam import registry
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .hierarchy import (
+    descendant_ids,
+    readable_account_ids,
+    root_account_id,
+)
 
 if TYPE_CHECKING:
     # the brokers import the account app.

@@ -11,7 +11,6 @@ Both need the user's session, which holds the authorizations they started, by ``
 :mod:`smarter.apps.backoffice.mcpclient.oauth`.
 """
 
-import time
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -26,12 +25,12 @@ from smarter.apps.backoffice.mcpclient.oauth import (
     complete_authorization,
     start_authorization,
 )
+from smarter.apps.core.secret.oauth import remember_authorization, take_authorization
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
@@ -76,22 +75,6 @@ def manifest_page(mcpclient: Optional[MCPClient], outcome: str) -> HttpResponseR
     return response
 
 
-def pending_authorizations(request: HttpRequest) -> SmarterDictType:
-    """
-    Return the authorizations that the user started and that haven't expired, by ``state``.
-
-    :param request: The request.
-    :returns: Each pending authorization, as a dict.
-    """
-    stored = request.session.get(PENDING_AUTHORIZATIONS_SESSION_KEY) or {}
-    now = time.time()
-    pending = {}
-    for state, value in stored.items():
-        if isinstance(value, dict) and value.get("expires_at", 0) > now:
-            pending[state] = value
-    return pending
-
-
 class MCPClientOAuthAuthorizeView(SmarterAuthenticatedNeverCachedWebView):
     """Start an oauth2 MCPClient's authorization, and send the browser to its authorization server."""
 
@@ -113,9 +96,7 @@ class MCPClientOAuthAuthorizeView(SmarterAuthenticatedNeverCachedWebView):
             MCPClient.objects.filter(pk=mcpclient.pk).update(last_error=str(e))
             logger.warning("%s: its authorization couldn't start: %s", mcpclient, e)
             return manifest_page(mcpclient, FAILED)
-        stored = pending_authorizations(request)
-        stored[pending.state] = pending.model_dump(mode="json")
-        request.session[PENDING_AUTHORIZATIONS_SESSION_KEY] = stored
+        remember_authorization(request, PENDING_AUTHORIZATIONS_SESSION_KEY, pending)
         response = HttpResponseRedirect(authorization_url)
         return response
 
@@ -151,9 +132,7 @@ class MCPClientOAuthCallbackView(SmarterAuthenticatedNeverCachedWebView):
         :returns: A redirect to the MCPClient's manifest page.
         """
         state = request.GET.get("state", "")
-        stored = pending_authorizations(request)
-        value = stored.pop(state, None)
-        request.session[PENDING_AUTHORIZATIONS_SESSION_KEY] = stored
+        value = take_authorization(request, PENDING_AUTHORIZATIONS_SESSION_KEY, state)
         if value is None:
             logger.warning("an OAuth callback for an authorization that user %s didn't start.", request.user.pk)
             return manifest_page(None, FAILED)

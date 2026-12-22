@@ -6,9 +6,6 @@ from unittest.mock import MagicMock, patch
 from smarter.apps.backoffice.llmtool.management.commands import (
     initialize_llmtool_api_keys,
 )
-from smarter.apps.backoffice.llmtool.management.commands.initialize_llmtool_api_keys import (
-    Command,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
 
@@ -18,7 +15,7 @@ class TestInitializeLLMToolApiKeys(TestAccountMixin):
 
     def setUp(self):
         super().setUp()
-        self.command = Command(stdout=StringIO(), stderr=StringIO())
+        self.command = initialize_llmtool_api_keys.Command(stdout=StringIO(), stderr=StringIO())
         # the test account's user stands in for the Smarter admin, whose Secrets the command checks.
         patcher = patch.object(
             initialize_llmtool_api_keys,

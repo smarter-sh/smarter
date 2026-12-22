@@ -11,11 +11,6 @@ from django.utils import timezone
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailEvent
 from smarter.apps.backoffice.guardrail.services import GuardrailPipeline
-from smarter.apps.backoffice.guardrail.tests.base_classes import (
-    GuardrailTestBase,
-    fake_client,
-    input_messages,
-)
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.models import Account, User, UserProfile
@@ -24,6 +19,12 @@ from smarter.apps.core.account.tests.factories import (
     mortal_user_factory,
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient
+
+from .base_classes import (
+    GuardrailTestBase,
+    fake_client,
+    input_messages,
+)
 
 PROMPT = "My forbidden plan is to leave on Friday."
 """A prompt that triggers the judge, whose event's excerpt is the whole prompt."""

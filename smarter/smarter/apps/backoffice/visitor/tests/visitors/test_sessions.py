@@ -6,13 +6,6 @@ from smarter.apps.backoffice.prompt.models.prompt import (
     get_cached_prompt_by_session_key,
 )
 from smarter.apps.backoffice.visitor.models import Visitor
-from smarter.apps.backoffice.visitor.tests.visitors.base import (
-    OTHER_VISITOR_ID,
-    VISITOR_ID,
-    VisitorsTestBase,
-    chat_request,
-    required_pk,
-)
 from smarter.apps.backoffice.visitor.visitors.identity import visitor_key
 from smarter.apps.backoffice.visitor.visitors.sessions import (
     LAST_SEEN_PRECISION,
@@ -20,6 +13,14 @@ from smarter.apps.backoffice.visitor.visitors.sessions import (
 )
 from smarter.apps.frontoffice.llmclient.end_users import end_user_key
 from smarter.apps.frontoffice.llmclient.models import LLMClient
+
+from .base import (
+    OTHER_VISITOR_ID,
+    VISITOR_ID,
+    VisitorsTestBase,
+    chat_request,
+    required_pk,
+)
 
 
 class TestSessions(VisitorsTestBase):

@@ -6,13 +6,14 @@ from typing import Optional
 import yaml
 
 from smarter.apps.backoffice.llmtool.manifest.enum import SAMPluginSpecKeys
-from smarter.apps.backoffice.llmtool.plugin.base.common import SmarterPluginError
-from smarter.apps.backoffice.llmtool.plugin.base.readiness import PluginReadiness
 from smarter.apps.core.account.models import UserProfile
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.typing import SmarterDictType
+
+from .common import SmarterPluginError
+from .readiness import PluginReadiness
 
 
 class PluginSerialization(PluginReadiness):

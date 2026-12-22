@@ -5,6 +5,7 @@ from typing import Optional, Union
 
 from django.dispatch import receiver
 
+from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
 from smarter.apps.backoffice.llmtool.tasks.queue import (
     queue_create_plugin_selector_history,
 )
@@ -17,7 +18,6 @@ from smarter.lib.typing import SmarterDictType
 from ..models import (
     PluginMeta,
 )
-from ..plugin.static import PluginBase
 from ..signals.plugin import (
     broker_ready,
     plugin_called,

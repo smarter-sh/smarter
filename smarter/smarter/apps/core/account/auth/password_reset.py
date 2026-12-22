@@ -9,15 +9,16 @@ functions. Emails that were sent before the console served it keep working: the 
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
-from smarter.apps.core.account.auth.email_links import (
-    email_link,
-    render_email,
-    user_from_email_link,
-)
 from smarter.apps.core.account.models import User
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .email_links import (
+    email_link,
+    render_email,
+    user_from_email_link,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 

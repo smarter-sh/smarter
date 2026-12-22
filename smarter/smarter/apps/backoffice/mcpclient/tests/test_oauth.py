@@ -368,9 +368,9 @@ class TestRefresh(OAuthTestBase):
             self.expire()
             later = timezone.now() + timedelta(hours=1)
             Secret.objects.filter(pk=self.credentials.pk).update(expires_at=later)
-            with mock.patch("smarter.apps.backoffice.mcpclient.oauth.lazy_cache") as cache:
+            with mock.patch("smarter.apps.core.secret.oauth.lazy_cache") as cache:
                 cache.add.return_value = False
-                with mock.patch("smarter.apps.backoffice.mcpclient.oauth.time.sleep"):
+                with mock.patch("smarter.apps.core.secret.oauth.time.sleep"):
                     token = current_access_token(self.oauth_mcpclient)
         self.assertEqual(token, "access-token-1")
         self.assertEqual(len(server.token_requests()), 1)

@@ -13,15 +13,15 @@ endpoints that the console's React apps call are at ``/api/web/mcpclient/``
 
 from django.urls import path
 
-from smarter.apps.backoffice.mcpclient.views.detailview import MCPClientDetailView
-from smarter.apps.backoffice.mcpclient.views.listview.view import MCPClientListView
-from smarter.apps.backoffice.mcpclient.views.oauth import (
-    MCPClientOAuthAuthorizeView,
-    MCPClientOAuthCallbackView,
-)
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import MCPClientDetailView
+from .views.listview.view import MCPClientListView
+from .views.oauth import (
+    MCPClientOAuthAuthorizeView,
+    MCPClientOAuthCallbackView,
+)
 
 app_name = namespace
 

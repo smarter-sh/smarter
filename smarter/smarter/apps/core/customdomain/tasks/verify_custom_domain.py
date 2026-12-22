@@ -132,9 +132,7 @@ def verify_custom_domain(
         True if the domain is verified, False if it is not after max_attempts checks, and None
         if it will be checked again.
     """
-    from smarter.apps.core.customdomain.tasks import (
-        queue,  # pylint: disable=import-outside-toplevel
-    )
+    from . import queue  # pylint: disable=import-outside-toplevel
 
     task_id = task_id or verify_custom_domain.request.id
     if not hosted_zone_id:

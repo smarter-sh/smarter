@@ -15,16 +15,17 @@ from http import HTTPStatus
 from django.http import HttpRequest, JsonResponse
 from pydantic import ValidationError
 
-from smarter.apps.backoffice.proxy.api.web.reports.usage import readable_proxy
-from smarter.apps.backoffice.proxy.api.web.reports.usage_contract import (
-    ProxyHistoryQuery,
-)
 from smarter.apps.backoffice.proxy.reports.history import build_history_page
 from smarter.apps.backoffice.proxy.reports.usage import ProxyUsageQueryError
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
+
+from .usage import readable_proxy
+from .usage_contract import (
+    ProxyHistoryQuery,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 

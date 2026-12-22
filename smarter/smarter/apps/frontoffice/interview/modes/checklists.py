@@ -19,9 +19,10 @@ from smarter.apps.frontoffice.interview.manifest.enum import (
     SAMInterviewStepType,
 )
 from smarter.apps.frontoffice.interview.models import Interview, InterviewSession
-from smarter.apps.frontoffice.interview.modes.answers import latest_answers
-from smarter.apps.frontoffice.interview.modes.const import CHECK_RESULTS, CHECK_WORDS
-from smarter.apps.frontoffice.interview.modes.models import InterviewRecordFailure
+
+from .answers import latest_answers
+from .const import CHECK_RESULTS, CHECK_WORDS
+from .models import InterviewRecordFailure
 
 
 def check_result(picks: list[int]) -> str:

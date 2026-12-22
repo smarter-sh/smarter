@@ -5,9 +5,6 @@ from typing import ClassVar, Optional
 
 from pydantic import Field, field_validator
 
-from smarter.apps.backoffice.connection.manifest.models.api_connection.const import (
-    MANIFEST_KIND,
-)
 from smarter.lib import logging
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -17,6 +14,9 @@ from smarter.lib.manifest.models import (
     SmarterBasePydanticModel,
 )
 
+from .const import (
+    MANIFEST_KIND,
+)
 from .enum import AuthMethods
 
 filename = os.path.splitext(os.path.basename(__file__))[0]

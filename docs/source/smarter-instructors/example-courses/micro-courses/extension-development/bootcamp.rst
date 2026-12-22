@@ -336,7 +336,7 @@ each, and compare the two on effort, behavior, error handling, security and who 
 
 - The Plugin manifests and the Extension's repository.
 - A table of the ten prompts, with each version's tool calls, answers and tokens.
-- A three-page recommendation, citing ``llmtool/plugin/api.py`` and the Extension framework,
+- A three-page recommendation, citing ``llmtool/plugin/api/`` and the Extension framework,
   with the cases where each choice is right.
 
 **How it is graded (100 points):**

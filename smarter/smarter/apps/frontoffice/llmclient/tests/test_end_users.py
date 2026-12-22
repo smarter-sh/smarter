@@ -16,13 +16,6 @@ from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.tests.factories import secret_factory
 from smarter.apps.frontoffice.llmclient import end_users
-from smarter.apps.frontoffice.llmclient.end_users import (
-    END_USER_TOKEN_HEADER,
-    PromptChatApiUnauthorizedError,
-    authenticate_end_user,
-    end_user_key,
-    verify_end_user_token,
-)
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.typing import SmarterDictType
 
@@ -92,8 +85,8 @@ class EndUserTestCase(TestAccountMixin):
     def assert_refused(self, token: str, log_level: str = "warning"):
         """The token is refused, and neither it nor its user is in the log."""
         with patch(f"{MODULE}.logger") as logger:
-            with self.assertRaises(PromptChatApiUnauthorizedError) as context:
-                verify_end_user_token(self.llmclient, token)
+            with self.assertRaises(end_users.PromptChatApiUnauthorizedError) as context:
+                end_users.verify_end_user_token(self.llmclient, token)
         self.assertEqual(context.exception.status, HTTPStatus.UNAUTHORIZED)
         getattr(logger, log_level).assert_called_once()
         logged = str(logger.mock_calls)
@@ -105,13 +98,13 @@ class TestEndUserKey(EndUserTestCase):
     """Test the hash that stands for a user."""
 
     def test_the_key_is_stable_and_does_not_hold_the_id(self):
-        key = end_user_key(1, USER_ID)
-        self.assertEqual(key, end_user_key(1, USER_ID))
+        key = end_users.end_user_key(1, USER_ID)
+        self.assertEqual(key, end_users.end_user_key(1, USER_ID))
         self.assertRegex(key, r"^[0-9a-f]{64}$")
 
     def test_the_key_differs_by_user_and_by_llmclient(self):
-        self.assertNotEqual(end_user_key(1, USER_ID), end_user_key(1, "somebody-else"))
-        self.assertNotEqual(end_user_key(1, USER_ID), end_user_key(2, USER_ID))
+        self.assertNotEqual(end_users.end_user_key(1, USER_ID), end_users.end_user_key(1, "somebody-else"))
+        self.assertNotEqual(end_users.end_user_key(1, USER_ID), end_users.end_user_key(2, USER_ID))
 
 
 class TestSecretTokens(EndUserTestCase):
@@ -119,9 +112,9 @@ class TestSecretTokens(EndUserTestCase):
 
     def test_a_valid_token(self):
         # names, email addresses and other claims are ignored.
-        end_user = verify_end_user_token(self.llmclient, self.token(email="ada@example.com"))
+        end_user = end_users.verify_end_user_token(self.llmclient, self.token(email="ada@example.com"))
         self.assertEqual(end_user.user_id, USER_ID)
-        self.assertEqual(end_user.key, end_user_key(self.llmclient.pk, USER_ID))
+        self.assertEqual(end_user.key, end_users.end_user_key(self.llmclient.pk, USER_ID))
         self.assertNotIn(USER_ID, repr(end_user))
 
     def test_an_expired_token(self):
@@ -129,7 +122,7 @@ class TestSecretTokens(EndUserTestCase):
 
     def test_a_token_that_expired_within_the_clocks_leeway(self):
         token = self.token(exp=int(time.time()) - 10)
-        self.assertEqual(verify_end_user_token(self.llmclient, token).user_id, USER_ID)
+        self.assertEqual(end_users.verify_end_user_token(self.llmclient, token).user_id, USER_ID)
 
     def test_invalid_tokens(self):
         header = "eyJhbGciOiJub25lIn0"
@@ -152,7 +145,7 @@ class TestSecretTokens(EndUserTestCase):
 
     def test_the_audience(self):
         self.configure(authentication_secret=self.secret, authentication_audience=AUDIENCE)
-        self.assertEqual(verify_end_user_token(self.llmclient, self.token(aud=AUDIENCE)).user_id, USER_ID)
+        self.assertEqual(end_users.verify_end_user_token(self.llmclient, self.token(aud=AUDIENCE)).user_id, USER_ID)
         self.assert_refused(self.token(aud="another-application"))
         self.assert_refused(self.token())
 
@@ -207,18 +200,18 @@ class TestIssuerTokens(EndUserTestCase):
     def test_a_valid_token(self):
         # a provider chooses its tokens' lifetimes.
         token = self.issuer_token(exp=int(time.time()) + 7200)
-        self.assertEqual(verify_end_user_token(self.llmclient, token).user_id, USER_ID)
+        self.assertEqual(end_users.verify_end_user_token(self.llmclient, token).user_id, USER_ID)
         self.assertEqual(len(self.fetched), 2)
 
     def test_the_keys_are_cached(self):
-        verify_end_user_token(self.llmclient, self.issuer_token())
-        verify_end_user_token(self.llmclient, self.issuer_token())
+        end_users.verify_end_user_token(self.llmclient, self.issuer_token())
+        end_users.verify_end_user_token(self.llmclient, self.issuer_token())
         self.assertEqual(len(self.fetched), 2)
 
     def test_replaced_keys_are_read_again(self):
-        verify_end_user_token(self.llmclient, self.issuer_token())
+        end_users.verify_end_user_token(self.llmclient, self.issuer_token())
         self.key_set = {"keys": [self.public_key("key-2")]}
-        self.assertEqual(verify_end_user_token(self.llmclient, self.issuer_token("key-2")).user_id, USER_ID)
+        self.assertEqual(end_users.verify_end_user_token(self.llmclient, self.issuer_token("key-2")).user_id, USER_ID)
         self.assertEqual(len(self.fetched), 4)
 
     def test_unknown_keys_do_not_call_the_provider_each_time(self):
@@ -232,7 +225,7 @@ class TestIssuerTokens(EndUserTestCase):
         token = jwt.encode(claims, self.private_key, algorithm="RS256")
         self.key_set["keys"].append(self.public_key("key-for-encryption", use="enc"))
         self.key_set["keys"].append("not a key")
-        self.assertEqual(verify_end_user_token(self.llmclient, token).user_id, USER_ID)
+        self.assertEqual(end_users.verify_end_user_token(self.llmclient, token).user_id, USER_ID)
         self.assertIsNone(
             end_users.find_signing_key({"keys": [self.public_key("key-1"), self.public_key("key-2")]}, None)
         )
@@ -274,7 +267,7 @@ class TestIssuerTokens(EndUserTestCase):
         with patch(f"{MODULE}.fetch", side_effect=SafeHttpError("timed out")):
             self.assert_refused(self.issuer_token(), log_level="error")
         self.status = HTTPStatus.OK.value
-        self.assertEqual(verify_end_user_token(self.llmclient, self.issuer_token()).user_id, USER_ID)
+        self.assertEqual(end_users.verify_end_user_token(self.llmclient, self.issuer_token()).user_id, USER_ID)
 
     def test_an_issuer_without_an_audience(self):
         self.configure(authentication_issuer=self.issuer)
@@ -286,9 +279,9 @@ class TestAuthenticateEndUser(EndUserTestCase):
 
     def authenticate(self, mode: str, token: str = "", is_platform_request: bool = False):
         self.configure(authentication_mode=mode, authentication_secret=self.secret)
-        headers = {END_USER_TOKEN_HEADER: token} if token else {}
+        headers = {end_users.END_USER_TOKEN_HEADER: token} if token else {}
         request = RequestFactory().post("/prompt/", headers=headers)
-        return authenticate_end_user(request, self.llmclient, is_platform_request=is_platform_request)
+        return end_users.authenticate_end_user(request, self.llmclient, is_platform_request=is_platform_request)
 
     def test_anonymous_ignores_the_token(self):
         self.assertIsNone(self.authenticate("anonymous"))
@@ -299,19 +292,19 @@ class TestAuthenticateEndUser(EndUserTestCase):
         end_user = self.authenticate("optional", self.token())
         assert end_user is not None
         self.assertEqual(end_user.user_id, USER_ID)
-        with self.assertRaises(PromptChatApiUnauthorizedError):
+        with self.assertRaises(end_users.PromptChatApiUnauthorizedError):
             self.authenticate("optional", "not-a-token")
 
     def test_required(self):
         self.assertIsNotNone(self.authenticate("required", self.token()))
-        with self.assertRaises(PromptChatApiUnauthorizedError):
+        with self.assertRaises(end_users.PromptChatApiUnauthorizedError):
             self.authenticate("required")
-        with self.assertRaises(PromptChatApiUnauthorizedError):
+        with self.assertRaises(end_users.PromptChatApiUnauthorizedError):
             self.authenticate("required", "not-a-token")
 
     def test_a_platform_user_needs_no_token(self):
         """But one that is sent must be valid."""
         self.assertIsNone(self.authenticate("required", is_platform_request=True))
         self.assertIsNotNone(self.authenticate("required", self.token(), is_platform_request=True))
-        with self.assertRaises(PromptChatApiUnauthorizedError):
+        with self.assertRaises(end_users.PromptChatApiUnauthorizedError):
             self.authenticate("required", "not-a-token", is_platform_request=True)

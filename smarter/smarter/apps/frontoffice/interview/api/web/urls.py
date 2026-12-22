@@ -14,7 +14,6 @@ its root element, and the app calls them with the browser's Django session and C
 from django.urls import include, path, re_path
 
 from smarter.apps.core.platform.api.namespaces import path_namespace
-from smarter.apps.frontoffice.interview.api.web.reports import urls as reports_web_urls
 from smarter.apps.frontoffice.interview.const import namespace
 from smarter.apps.frontoffice.interview.views.listview.api import (
     InterviewListApiCloneView,
@@ -24,6 +23,8 @@ from smarter.apps.frontoffice.interview.views.listview.api import (
 )
 from smarter.common.utils import to_snake_case
 from smarter.lib.reports.const import namespace as reports_namespace
+
+from .reports import urls as reports_web_urls
 
 app_name = namespace
 

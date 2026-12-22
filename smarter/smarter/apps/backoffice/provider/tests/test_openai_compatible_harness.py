@@ -40,7 +40,6 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import json
 from smarter.lib.openai import model_quirks
 from smarter.lib.openai.messages import content_text, user_message
-from smarter.lib.openai.model_quirks import REASONING_EFFORT_NONE, known_models
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -85,7 +84,7 @@ def patch_model_set(test: SmarterTestBase, name: str, models) -> None:
     The chat provider's modules and apply_model_quirks() share one set, which each module imports by name,
     so the same set replaces it in every module that has it.
     """
-    for target in (module, model_warnings, known_models):
+    for target in (module, model_warnings, model_quirks.known_models):
         if not hasattr(target, name):
             continue
         patcher = patch.object(target, name, models)
@@ -119,7 +118,7 @@ class TestCreateFirstCompletion(SmarterTestBase):
         with patch(CREATE_PATCH) as create:
             self.client.create_first_completion(self.kwargs("gpt-6-luna"))
         create.assert_called_once()
-        self.assertEqual(create.call_args.kwargs["reasoning_effort"], REASONING_EFFORT_NONE)
+        self.assertEqual(create.call_args.kwargs["reasoning_effort"], model_quirks.REASONING_EFFORT_NONE)
 
     def test_known_model_without_tools_keeps_default(self):
         with patch(CREATE_PATCH) as create:
@@ -137,14 +136,14 @@ class TestCreateFirstCompletion(SmarterTestBase):
             result = self.client.create_first_completion(self.kwargs(UNKNOWN_MODEL))
         self.assertIs(result, response)
         self.assertEqual(create.call_count, 2)
-        self.assertEqual(create.call_args.kwargs["reasoning_effort"], REASONING_EFFORT_NONE)
+        self.assertEqual(create.call_args.kwargs["reasoning_effort"], model_quirks.REASONING_EFFORT_NONE)
         self.assertIn(UNKNOWN_MODEL, module.TOOLS_REQUIRE_NO_REASONING_MODELS)
 
         # the next request sends 'none' up front
         with patch(CREATE_PATCH) as create:
             self.client.create_first_completion(self.kwargs(UNKNOWN_MODEL))
         create.assert_called_once()
-        self.assertEqual(create.call_args.kwargs["reasoning_effort"], REASONING_EFFORT_NONE)
+        self.assertEqual(create.call_args.kwargs["reasoning_effort"], model_quirks.REASONING_EFFORT_NONE)
 
     def test_other_bad_request_is_not_retried(self):
         with patch(CREATE_PATCH, side_effect=bad_request("max_completion_tokens")) as create:
@@ -231,7 +230,7 @@ class TestCreateFirstCompletion(SmarterTestBase):
         with patch(CREATE_PATCH, side_effect=[tools_at_effort(), response]) as create:
             result = self.client.create_first_completion(kwargs)
         self.assertIs(result, response)
-        self.assertEqual(create.call_args.kwargs["reasoning_effort"], REASONING_EFFORT_NONE)
+        self.assertEqual(create.call_args.kwargs["reasoning_effort"], model_quirks.REASONING_EFFORT_NONE)
         self.assertIn(UNKNOWN_MODEL, module.TOOLS_REJECT_REASONING_EFFORT_MODELS)
         self.assertNotIn(UNKNOWN_MODEL, module.TOOLS_REQUIRE_NO_REASONING_MODELS)
 
@@ -306,7 +305,7 @@ class TestCreateCompletion(SmarterTestBase):
         self.client.model = model
         kwargs = {"model": model, "messages": [user_message("hi")], "temperature": 0.2}
         if reasoning_effort:
-            kwargs["reasoning_effort"] = REASONING_EFFORT_NONE
+            kwargs["reasoning_effort"] = model_quirks.REASONING_EFFORT_NONE
         return kwargs
 
     def test_known_model_omits_temperature(self):

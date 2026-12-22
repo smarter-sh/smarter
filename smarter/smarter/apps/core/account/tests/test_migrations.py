@@ -54,8 +54,9 @@ class TestMigrations(SmarterTestBase):
         from django.contrib.auth.models import User
 
         from smarter.apps.core.account.models import Account, UserProfile
-        from smarter.apps.core.account.tests.factories import mortal_user_factory
         from smarter.common.const import SMARTER_ACCOUNT_NUMBER
+
+        from .factories import mortal_user_factory
 
         migration = importlib.import_module(f"{PACKAGE}.0017_demote_account_superusers")
         customer, _, customer_profile = mortal_user_factory()

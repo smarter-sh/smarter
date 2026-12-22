@@ -378,9 +378,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             return self.check_again(str(e))
         if status == VectorstoreStatus.READY:
             self.finish_deployment()
-            from smarter.apps.backoffice.vectorstore.tasks import (
-                queue,  # pylint: disable=import-outside-toplevel
-            )
+            from .tasks import queue  # pylint: disable=import-outside-toplevel
 
             queue.queue_pending_documents(self.vectorstore)
             return None
@@ -436,9 +434,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             status = self.advance_deployment(provision=provision)
             if status == VectorstoreStatus.READY and state.in_progress:
                 self.finish_deployment()
-                from smarter.apps.backoffice.vectorstore.tasks import (
-                    queue,  # pylint: disable=import-outside-toplevel
-                )
+                from .tasks import queue  # pylint: disable=import-outside-toplevel
 
                 queue.queue_pending_documents(self.vectorstore)
         except Exception as e:  # pylint: disable=broad-exception-caught
@@ -678,9 +674,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
                 added.append(document)
             else:
                 duplicates.append(document)
-        from smarter.apps.backoffice.vectorstore.tasks import (
-            queue,  # pylint: disable=import-outside-toplevel
-        )
+        from .tasks import queue  # pylint: disable=import-outside-toplevel
 
         # each load is queued only while the vectorstore is ready, which queue_load_vectorstore_document checks.
         queued = self.vectorstore.status == VectorstoreStatus.READY

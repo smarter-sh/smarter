@@ -21,18 +21,6 @@ from django.http import HttpRequest, JsonResponse
 from django.utils.translation import gettext as _
 from pydantic import ValidationError
 
-from smarter.apps.backoffice.dashboard.diagrams.budget_checks import budget_checks
-from smarter.apps.backoffice.dashboard.diagrams.change_reach import change_reach
-from smarter.apps.backoffice.dashboard.diagrams.contract import (
-    MAX_TRIED_TEXT,
-    DiagramModel,
-    TriedText,
-)
-from smarter.apps.backoffice.dashboard.diagrams.prompt_path import (
-    PromptTarget,
-    prompt_path,
-    try_text,
-)
 from smarter.apps.backoffice.dashboard.resource_detail import readable_instance
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.account.models import (
@@ -43,6 +31,19 @@ from smarter.apps.core.account.models import (
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
+
+from .budget_checks import budget_checks
+from .change_reach import change_reach
+from .contract import (
+    MAX_TRIED_TEXT,
+    DiagramModel,
+    TriedText,
+)
+from .prompt_path import (
+    PromptTarget,
+    prompt_path,
+    try_text,
+)
 
 logger = logging.getSmarterLogger(__name__)
 

@@ -5,13 +5,6 @@ from datetime import timezone as dt_timezone
 from unittest.mock import patch
 
 from smarter.apps.backoffice.dashboard.reports import progress
-from smarter.apps.backoffice.dashboard.reports.progress import (
-    build_class_progress,
-    build_student_progress,
-    class_account,
-    progress_range,
-    progress_status,
-)
 from smarter.apps.core.account.api.web.reports.contract import (
     ClassProgressQuery,
     ClassProgressReport,
@@ -31,7 +24,6 @@ from smarter.apps.core.account.tests.factories import (
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.reports import entries
-from smarter.lib.reports.entries import earliest_day
 from smarter.lib.reports.periods import UsageQueryError, period_start, today_utc
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -46,22 +38,22 @@ class TestHelpers(SmarterTestBase):
         now = datetime(2026, 12, 11, 12, tzinfo=dt_timezone.utc)
         yesterday = now - timedelta(days=1)
         last_month = now - timedelta(days=30)
-        self.assertEqual(progress_status(yesterday, False, True, now), "active")
-        self.assertEqual(progress_status(now - timedelta(days=7), False, True, now), "active")
-        self.assertEqual(progress_status(last_month, True, True, now), "inactive")
-        self.assertEqual(progress_status(None, True, True, now), "inactive")
-        self.assertEqual(progress_status(None, False, True, now), "not_started")
-        self.assertEqual(progress_status(None, False, False, now), "unknown")
+        self.assertEqual(progress.progress_status(yesterday, False, True, now), "active")
+        self.assertEqual(progress.progress_status(now - timedelta(days=7), False, True, now), "active")
+        self.assertEqual(progress.progress_status(last_month, True, True, now), "inactive")
+        self.assertEqual(progress.progress_status(None, True, True, now), "inactive")
+        self.assertEqual(progress.progress_status(None, False, True, now), "not_started")
+        self.assertEqual(progress.progress_status(None, False, False, now), "unknown")
 
     def test_a_range_starts_no_earlier_than_the_journal(self):
         today = today_utc()
-        earliest = earliest_day(today)
-        start, end = progress_range(StudentProgressQuery(start=date(2001, 1, 1)), today)
+        earliest = entries.earliest_day(today)
+        start, end = progress.progress_range(StudentProgressQuery(start=date(2001, 1, 1)), today)
         self.assertEqual((start, end), (earliest, today))
         with self.assertRaises(UsageQueryError):
-            progress_range(StudentProgressQuery(start=date(2001, 1, 1), end=date(2001, 2, 1)), today)
+            progress.progress_range(StudentProgressQuery(start=date(2001, 1, 1), end=date(2001, 2, 1)), today)
         with self.assertRaises(UsageQueryError):
-            progress_range(StudentProgressQuery(start=today, end=today - timedelta(days=1)), today)
+            progress.progress_range(StudentProgressQuery(start=today, end=today - timedelta(days=1)), today)
 
 
 class TestProgress(AccountReportsTestBase):
@@ -155,11 +147,11 @@ class TestProgress(AccountReportsTestBase):
 
     def class_report(self, viewer: UserProfile, **query) -> ClassProgressReport:
         """The progress of the test account's class, as a user sees it."""
-        return build_class_progress(viewer, self.account, ClassProgressQuery(**query))
+        return progress.build_class_progress(viewer, self.account, ClassProgressQuery(**query))
 
     def student_report(self, profile: UserProfile, **query) -> StudentProgressReport:
         """A student's progress, as the account's administrator sees it."""
-        return build_student_progress(self.staff_user_profile, profile, StudentProgressQuery(**query))
+        return progress.build_student_progress(self.staff_user_profile, profile, StudentProgressQuery(**query))
 
     def row_of(self, report: ClassProgressReport, profile: UserProfile) -> StudentProgress:
         """The report's row of a student."""
@@ -285,11 +277,11 @@ class TestProgress(AccountReportsTestBase):
         self.assertEqual(sum(period.active_students for period in idle.periods), 0)
 
     def test_which_class_a_user_may_see(self):
-        self.assertEqual(class_account(self.user_profile, self.other_account.pk), self.other_account)
-        self.assertEqual(class_account(self.staff_user_profile, None), self.account)
-        self.assertEqual(class_account(self.staff_user_profile, self.account.pk), self.account)
-        self.assertIsNone(class_account(self.staff_user_profile, self.other_account.pk))
-        self.assertIsNone(class_account(self.non_admin_user_profile, self.other_account.pk))
+        self.assertEqual(progress.class_account(self.user_profile, self.other_account.pk), self.other_account)
+        self.assertEqual(progress.class_account(self.staff_user_profile, None), self.account)
+        self.assertEqual(progress.class_account(self.staff_user_profile, self.account.pk), self.account)
+        self.assertIsNone(progress.class_account(self.staff_user_profile, self.other_account.pk))
+        self.assertIsNone(progress.class_account(self.non_admin_user_profile, self.other_account.pk))
 
     def test_without_the_journal(self):
         """A student of whom nothing is recorded isn't reported as not started."""

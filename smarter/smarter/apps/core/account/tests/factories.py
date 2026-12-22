@@ -9,15 +9,16 @@ from smarter.apps.core.account.models import (
     User,
     UserProfile,
 )
-from smarter.apps.core.account.tests.cleanup import (
+from smarter.common.utils import hash_factory, to_snake_case
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .cleanup import (
     ADMIN_ACCOUNT_NAME_PREFIX,
     ADMIN_USERNAME_PREFIX,
     MORTAL_ACCOUNT_NAME_PREFIX,
     MORTAL_USERNAME_PREFIX,
 )
-from smarter.common.utils import hash_factory, to_snake_case
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 COMMON_VERSION = "0.0.1"
 

@@ -26,13 +26,6 @@ from smarter.apps.backoffice.mcpserver.exceptions import (
     SmarterMCPServerNotFoundError,
     SmarterMCPServerToolError,
 )
-from smarter.apps.backoffice.mcpserver.protocol.tools.markdown import (
-    code_fence_language,
-)
-from smarter.apps.backoffice.mcpserver.protocol.tools.public import (
-    PublicTool,
-    PublicToolArguments,
-)
 from smarter.apps.backoffice.mcpserver.services.reading import (
     MAX_READ_LINES,
     FolderEntry,
@@ -47,6 +40,14 @@ from smarter.apps.backoffice.mcpserver.services.repositories import (
     SMARTER_PROJECT_DOCS_ROOT_URL,
     ProjectRepository,
     project_blog,
+)
+
+from .markdown import (
+    code_fence_language,
+)
+from .public import (
+    PublicTool,
+    PublicToolArguments,
 )
 
 

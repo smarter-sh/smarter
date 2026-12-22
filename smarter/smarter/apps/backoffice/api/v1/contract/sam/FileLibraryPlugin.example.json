@@ -28,6 +28,9 @@
       "limit": 5,
       "selection": "newest",
       "source": {
+        "dropbox": null,
+        "googleDrive": null,
+        "oneDrive": null,
         "platform": null,
         "s3": {
           "bucket": "example-course-files",

@@ -20,7 +20,6 @@ from smarter.apps.backoffice.orchestrator.models import (
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames
 from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.account.utils.shared_in_use import (
     shared_in_use,
     stops_when_not_shared,
@@ -31,6 +30,8 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientGuardr
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
+
+from .mixins import TestAccountMixin
 
 
 class TestSharedInUse(TestAccountMixin):

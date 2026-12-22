@@ -17,9 +17,6 @@ from typing import Optional
 from django.http import HttpRequest, JsonResponse
 from pydantic import ValidationError
 
-from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
-    ProviderUsageQuery,
-)
 from smarter.apps.backoffice.provider.models import Provider
 from smarter.apps.backoffice.provider.reports.usage import build_report
 from smarter.apps.core.account.models import UserProfile
@@ -28,6 +25,10 @@ from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import UsageQueryError
 from smarter.lib.typing import SmarterDictType
+
+from .usage_contract import (
+    ProviderUsageQuery,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 

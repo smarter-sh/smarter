@@ -34,7 +34,8 @@ from smarter.apps.frontoffice.interview.models import (
     InterviewSession,
 )
 from smarter.apps.frontoffice.interview.modes import InterviewRecord
-from smarter.apps.frontoffice.interview.reports.scope import (
+
+from .scope import (
     in_range,
     record_of,
     report_scope,

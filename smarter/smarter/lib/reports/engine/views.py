@@ -28,19 +28,20 @@ from pydantic import BaseModel, ValidationError
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
-from smarter.lib.reports.engine.contract import (
+from smarter.lib.reports.periods import UsageQueryError
+from smarter.lib.typing import SmarterDictType
+
+from .contract import (
     ResourceHistoryQuery,
     ResourceSummaryQuery,
     ResourceUsageQuery,
 )
-from smarter.lib.reports.engine.usage import (
+from .usage import (
     ResourceReportKind,
     build_history_page,
     build_summary,
     build_usage_report,
 )
-from smarter.lib.reports.periods import UsageQueryError
-from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
 

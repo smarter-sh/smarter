@@ -7,11 +7,12 @@ The API app's model admins, on the Smarter admin site.
 
 from django.contrib import admin
 
-from smarter.apps.backoffice.api.models import RepositoryApply, RepositoryApplyManifest
 from smarter.apps.core.account.admin_site import (
     SmarterSuperUserOnlyModelAdmin,
     smarter_restricted_admin_site,
 )
+
+from .models import RepositoryApply, RepositoryApplyManifest
 
 
 class RepositoryApplyManifestInline(admin.TabularInline):

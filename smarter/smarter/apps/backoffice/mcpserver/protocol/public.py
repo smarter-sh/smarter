@@ -21,14 +21,6 @@ from typing import Optional
 import mcp_types
 from pydantic import SecretStr
 
-from smarter.apps.backoffice.mcpserver.protocol.base import (
-    SERVER_VERSION,
-    MCPEndpointBase,
-    MCPToolBase,
-)
-from smarter.apps.backoffice.mcpserver.protocol.tools.github import CreateIssueTool
-from smarter.apps.backoffice.mcpserver.protocol.tools.public import RepositoryScope
-from smarter.apps.backoffice.mcpserver.protocol.toolsets import PUBLIC_TOOL_CLASSES
 from smarter.apps.backoffice.mcpserver.services.repositories import (
     SMARTER_PROJECT_DOCS_ROOT_URL,
     ProjectRepository,
@@ -36,6 +28,15 @@ from smarter.apps.backoffice.mcpserver.services.repositories import (
     project_repositories,
 )
 from smarter.common.conf import smarter_settings
+
+from .base import (
+    SERVER_VERSION,
+    MCPEndpointBase,
+    MCPToolBase,
+)
+from .tools.github import CreateIssueTool
+from .tools.public import RepositoryScope
+from .toolsets import PUBLIC_TOOL_CLASSES
 
 PUBLIC_ENDPOINT_NAME = "smarter-project"
 """

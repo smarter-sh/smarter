@@ -48,17 +48,18 @@ from smarter.apps.backoffice.api.models import (
     RepositoryApplyManifestStatus,
     RepositoryApplyStatus,
 )
-from smarter.apps.backoffice.api.repositories.loader import (
-    RepositoryLoader,
-    RepositoryManifest,
-)
-from smarter.apps.backoffice.api.repositories.owners import (
-    load_owners_config,
-)
 from smarter.apps.core.account.models import UserProfile
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .loader import (
+    RepositoryLoader,
+    RepositoryManifest,
+)
+from .owners import (
+    load_owners_config,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MANIFEST_LOGGING])
 

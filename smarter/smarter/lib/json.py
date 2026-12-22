@@ -54,7 +54,7 @@ def _logger():
     :returns: The module's :class:`~smarter.lib.logging.waffle_switched_logger.WaffleSwitchedLoggerWrapper`.
     """
     # pylint: disable=import-outside-toplevel
-    from smarter.lib.logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper
+    from .logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper
 
     return WaffleSwitchedLoggerWrapper(std_logging.getLogger(__name__))
 

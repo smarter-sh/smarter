@@ -67,28 +67,6 @@ from smarter.apps.core.account.reports.charges import (
 from smarter.apps.core.journal.enum import SmarterJournalThings
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.lib.reports.contract import Granularity, UsageScope
-from smarter.lib.reports.engine.contract import (
-    Breakdown,
-    ReportKind,
-    ResourceHistoryEntry,
-    ResourceHistoryPage,
-    ResourceHistoryQuery,
-    ResourceSummaryQuery,
-    ResourceSummaryRow,
-    ResourceUsageAccount,
-    ResourceUsageApiKey,
-    ResourceUsageCommand,
-    ResourceUsageLlmModel,
-    ResourceUsagePeriod,
-    ResourceUsageQuery,
-    ResourceUsageRelated,
-    ResourceUsageReport,
-    ResourceUsageStatus,
-    ResourceUsageSummary,
-    ResourceUsageTotals,
-    ResourceUsageUser,
-)
-from smarter.lib.reports.engine.resources import TOOL_KINDS, resolve_resources
 from smarter.lib.reports.entries import (
     ERROR_STATUS,
     entries_of_api_key,
@@ -113,6 +91,29 @@ from smarter.lib.reports.periods import (
 from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
+
+from .contract import (
+    Breakdown,
+    ReportKind,
+    ResourceHistoryEntry,
+    ResourceHistoryPage,
+    ResourceHistoryQuery,
+    ResourceSummaryQuery,
+    ResourceSummaryRow,
+    ResourceUsageAccount,
+    ResourceUsageApiKey,
+    ResourceUsageCommand,
+    ResourceUsageLlmModel,
+    ResourceUsagePeriod,
+    ResourceUsageQuery,
+    ResourceUsageRelated,
+    ResourceUsageReport,
+    ResourceUsageStatus,
+    ResourceUsageSummary,
+    ResourceUsageTotals,
+    ResourceUsageUser,
+)
+from .resources import TOOL_KINDS, resolve_resources
 
 Key = TypeVar("Key", bound=Hashable)
 Row = TypeVar("Row", bound=ResourceUsageTotals)

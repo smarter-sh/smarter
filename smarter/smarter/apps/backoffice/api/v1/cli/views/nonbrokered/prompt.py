@@ -49,7 +49,6 @@ from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import json, logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMMetadataKeys, SCLIResponseGet
 from smarter.lib.openai.messages import assistant_message, system_message, user_message
 from smarter.lib.typing import SmarterDictType
@@ -61,7 +60,7 @@ from ..base import APIV1CLIViewError, CliBaseApiView
 CACHE_EXPIRATION = 24 * 60 * 60  # 24 hours
 
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.API_LOGGING])
 
 
 class APIV1CLIChatViewError(APIV1CLIViewError):
@@ -208,7 +207,7 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
             )
             self._session_key = self.generate_session_key()
             cache.delete(self.required_cache_key)
-            if waffle.switch_is_active(SmarterWaffleSwitches.CACHE_LOGGING):
+            if waffle.switch_is_active(waffle.SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug("deleted cache_key: %s", self.cache_key)
 
         # 1.) attempt to retrieve a session_key from the cache. if we get a hit
@@ -226,7 +225,7 @@ class ApiV1CliPromptBaseApiView(CliBaseApiView):
         # 3.) at this point we either have a session_key from the cache, or from the request body
         #     or from SmarterRequestMixin(). Otherwise, this will raise a SmarterValueError.
         if self.session_key:
-            if waffle.switch_is_active(SmarterWaffleSwitches.CACHE_LOGGING):
+            if waffle.switch_is_active(waffle.SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug(
                     "caching session_key for prompt config: %s",
                     self.session_key,
@@ -484,7 +483,7 @@ class ApiV1CliPromptApiView(ApiV1CliPromptBaseApiView):
                     self.session_key,
                 )
             cache.set(key=self.required_cache_key, value=self.session_key, timeout=CACHE_EXPIRATION)
-            if waffle.switch_is_active(SmarterWaffleSwitches.CACHE_LOGGING):
+            if waffle.switch_is_active(waffle.SmarterWaffleSwitches.CACHE_LOGGING):
                 logger.debug(
                     "caching session_key for prompt config: %s",
                     self.session_key,

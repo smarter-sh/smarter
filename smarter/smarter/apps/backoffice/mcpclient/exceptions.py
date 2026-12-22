@@ -1,5 +1,6 @@
 """MCPClient exceptions."""
 
+from smarter.apps.core.secret.oauth import SmarterOAuthError
 from smarter.common.exceptions import SmarterException
 
 
@@ -48,8 +49,13 @@ class SmarterMCPClientPermissionError(SmarterMCPClientException):
         return "Smarter MCPClient permission error"
 
 
-class SmarterMCPClientOAuthError(SmarterMCPClientConfigurationError):
-    """An oauth2 MCPClient can't be authorized, or its access token can't be refreshed (issue #1289)."""
+class SmarterMCPClientOAuthError(SmarterMCPClientConfigurationError, SmarterOAuthError):
+    """
+    An oauth2 MCPClient can't be authorized, or its access token can't be refreshed (issue #1289).
+
+    It is also a :class:`~smarter.apps.core.secret.oauth.SmarterOAuthError`, the error of the OAuth helpers that it
+    shares with the FileLibraryPlugin's cloud drives.
+    """
 
     @property
     def get_formatted_err_message(self):

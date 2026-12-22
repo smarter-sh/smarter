@@ -7,14 +7,6 @@ to run an LLMClient's guardrails on the user's message and the LLM's reply. Ever
 implementation.
 """
 
-from smarter.apps.backoffice.guardrail.services.exceptions import (
-    GuardrailBlockedError,
-    GuardrailConfigError,
-    GuardrailProviderError,
-    GuardrailServiceError,
-    GuardrailStrategyNotImplementedError,
-)
-from smarter.apps.backoffice.guardrail.services.pipeline import GuardrailPipeline
 from smarter.apps.backoffice.provider.services.text_completion.contracts import (
     GuardrailFinding,
     GuardrailMatch,
@@ -23,6 +15,15 @@ from smarter.apps.backoffice.provider.services.text_completion.contracts import 
     PipelineDisposition,
     PipelineResult,
 )
+
+from .exceptions import (
+    GuardrailBlockedError,
+    GuardrailConfigError,
+    GuardrailProviderError,
+    GuardrailServiceError,
+    GuardrailStrategyNotImplementedError,
+)
+from .pipeline import GuardrailPipeline
 
 __all__ = [
     "GuardrailPipeline",

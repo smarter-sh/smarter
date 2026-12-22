@@ -7,12 +7,13 @@ from django.test import Client
 from django.urls import resolve
 from django.urls import reverse as django_reverse
 
-# our stuff
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.apps.core.platform.console.app import ConsoleAppView
 from smarter.lib.django.shortcuts import reverse
 from smarter.urls.console import ConsoleReverseNames
+
+# our stuff
+from .mixins import TestAccountMixin
 
 
 class TestUrls(TestAccountMixin):

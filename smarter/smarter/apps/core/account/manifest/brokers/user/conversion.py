@@ -5,12 +5,6 @@ from typing import Optional
 
 from django.core import serializers
 
-from smarter.apps.core.account.manifest.brokers.user.common import (
-    LOGGED_FIELDS,
-    SAMUserBrokerError,
-    logger,
-)
-from smarter.apps.core.account.manifest.brokers.user.identity import UserBrokerIdentity
 from smarter.apps.core.account.manifest.models.user.metadata import SAMUserMetadata
 from smarter.apps.core.account.manifest.models.user.model import SAMUser
 from smarter.apps.core.account.manifest.models.user.spec import (
@@ -27,6 +21,13 @@ from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.common.utils.decorators import camel_case
 from smarter.lib import json, logging
 from smarter.lib.typing import SmarterDictType, required
+
+from .common import (
+    LOGGED_FIELDS,
+    SAMUserBrokerError,
+    logger,
+)
+from .identity import UserBrokerIdentity
 
 
 class UserBrokerConversion(UserBrokerIdentity):

@@ -4,7 +4,8 @@ from smarter.apps.frontoffice.interview.modes import (
     field_error,
     is_skipped,
 )
-from smarter.apps.frontoffice.interview.modes.tests.helpers import ModesTestBase
+
+from .helpers import ModesTestBase
 
 
 class TestFields(ModesTestBase):

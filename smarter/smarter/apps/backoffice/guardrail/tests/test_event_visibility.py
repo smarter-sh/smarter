@@ -13,13 +13,14 @@ from smarter.apps.backoffice.guardrail.services.visibility import (
     reviewable_events,
     visible_events,
 )
-from smarter.apps.backoffice.guardrail.tests.event_fixtures import (
-    PROMPT,
-    GuardrailEventsTestBase,
-)
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.typing import SmarterDictType
+
+from .event_fixtures import (
+    PROMPT,
+    GuardrailEventsTestBase,
+)
 
 
 class TestEventVisibility(GuardrailEventsTestBase):

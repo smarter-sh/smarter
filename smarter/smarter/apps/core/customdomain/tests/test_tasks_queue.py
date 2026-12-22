@@ -5,12 +5,13 @@ from unittest.mock import patch
 from smarter.apps.core.customdomain import tasks
 from smarter.apps.core.customdomain.const import TASK_NAME_PREFIX
 from smarter.apps.core.customdomain.tasks import queue
-from smarter.apps.core.customdomain.tests.base_classes import (
+from smarter.lib.unittest.base_classes import SmarterTestBase
+from smarter.lib.unittest.queued_tasks import QueueConventionTests
+
+from .base_classes import (
     TestCustomDomainQueuedTasksMixin,
     queued_customdomain_tasks,
 )
-from smarter.lib.unittest.base_classes import SmarterTestBase
-from smarter.lib.unittest.queued_tasks import QueueConventionTests
 
 TASK_PREFIX = f"{TASK_NAME_PREFIX}."
 """The start of the Celery name of every customdomain task."""

@@ -20,10 +20,6 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginPrompt,
     PluginSelector,
 )
-from smarter.apps.backoffice.llmtool.plugin.base.common import (
-    SMARTER_API_MANIFEST_COMPATIBILITY,
-    SMARTER_API_MANIFEST_DEFAULT_VERSION,
-)
 from smarter.apps.backoffice.llmtool.serializers import (
     PluginMetaSerializer,
     PluginPromptSerializer,
@@ -35,6 +31,11 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib.manifest.exceptions import SAMValidationError
 from smarter.lib.typing import SmarterDictType
+
+from .common import (
+    SMARTER_API_MANIFEST_COMPATIBILITY,
+    SMARTER_API_MANIFEST_DEFAULT_VERSION,
+)
 
 
 class PluginState(ABC, AccountMixin):

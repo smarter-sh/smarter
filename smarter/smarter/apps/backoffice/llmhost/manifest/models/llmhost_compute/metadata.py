@@ -3,10 +3,11 @@
 import os
 from typing import ClassVar
 
-from smarter.apps.backoffice.llmhost.manifest.models.llmhost_compute.const import (
+from smarter.lib.manifest.models import AbstractSAMMetadataBase
+
+from .const import (
     MANIFEST_KIND,
 )
-from smarter.lib.manifest.models import AbstractSAMMetadataBase
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"

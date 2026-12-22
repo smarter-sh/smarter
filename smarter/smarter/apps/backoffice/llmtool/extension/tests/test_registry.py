@@ -11,10 +11,6 @@ from smarter.apps.backoffice.llmtool.extension import registry
 from smarter.apps.backoffice.llmtool.extension.exceptions import (
     SmarterExtensionRegistryError,
 )
-from smarter.apps.backoffice.llmtool.extension.registry import (
-    RegistryIndex,
-    RegistryVersion,
-)
 from smarter.apps.backoffice.llmtool.models import (
     Extension,
     ExtensionSource,
@@ -178,13 +174,17 @@ class TestRegistryIndex(RegistryTestMixin):
 
     def test_version_compatibility(self):
         """A version without requires_smarter, or on an unreleased build, is compatible; an invalid one sorts first."""
-        version = RegistryVersion(version="x", archive_url="https://x", sha256="0" * 64, requires_smarter="nonsense")
+        version = registry.RegistryVersion(
+            version="x", archive_url="https://x", sha256="0" * 64, requires_smarter="nonsense"
+        )
         self.assertFalse(version.is_compatible("1.0.0"))
         self.assertTrue(version.is_compatible("9999.0.0"))
         self.assertFalse(version.is_compatible())
-        self.assertTrue(RegistryVersion(version="1", archive_url="https://x", sha256="0" * 64).is_compatible("1.0.0"))
+        self.assertTrue(
+            registry.RegistryVersion(version="1", archive_url="https://x", sha256="0" * 64).is_compatible("1.0.0")
+        )
         self.assertEqual(str(version.sort_key()), "0")
-        self.assertEqual(RegistryIndex(schema_version=1).badge_of(SimpleNamespace(publisher="x")), "community")  # type: ignore[arg-type]
+        self.assertEqual(registry.RegistryIndex(schema_version=1).badge_of(SimpleNamespace(publisher="x")), "community")  # type: ignore[arg-type]
 
 
 class TestRegistryInstall(RegistryTestMixin):
@@ -237,7 +237,9 @@ class TestRegistryInstall(RegistryTestMixin):
 
     def test_download_failure(self):
         """An archive that cannot be downloaded is reported."""
-        version = RegistryVersion(version="1", archive_url="https://registry.example.com/missing.zip", sha256="0" * 64)
+        version = registry.RegistryVersion(
+            version="1", archive_url="https://registry.example.com/missing.zip", sha256="0" * 64
+        )
         with self.assertRaisesRegex(SmarterExtensionRegistryError, "cannot be downloaded"):
             registry.download(version)
 

@@ -11,13 +11,13 @@ endpoints that the console's React apps call are at ``/api/web/orchestrator/``
 
 from django.urls import path
 
-from smarter.apps.backoffice.orchestrator.views.detailview import OrchestratorDetailView
-from smarter.apps.backoffice.orchestrator.views.listview.view import (
-    OrchestratorListView,
-)
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
+from .views.detailview import OrchestratorDetailView
+from .views.listview.view import (
+    OrchestratorListView,
+)
 
 app_name = namespace
 

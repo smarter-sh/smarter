@@ -9,15 +9,7 @@ from smarter.apps.backoffice.prompt.content_choices import CONTENT_CHOICE_FUNCTI
 from smarter.apps.backoffice.provider.services.text_completion.lib.internal_keys import (
     _InternalKeys,
 )
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.const import (
-    MAX_REQUEST_ATTEMPTS,
-    should_log,
-)
-from smarter.apps.backoffice.provider.services.text_completion.lib.openai_compatible_harness.model_warnings import (
-    ModelWarningsMixin,
-)
 from smarter.lib import logging
-from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 from smarter.lib.openai.model_quirks import (
     DEFAULT_TEMPERATURE_ONLY_MODELS,
     REASONING_EFFORT_NONE,
@@ -32,8 +24,16 @@ from smarter.lib.openai.model_quirks import (
 )
 from smarter.lib.typing import SmarterDictType
 
+from .const import (
+    MAX_REQUEST_ATTEMPTS,
+    should_log,
+)
+from .model_warnings import (
+    ModelWarningsMixin,
+)
+
 base_logger = logging.getSmarterLogger(__name__)
-logger = WaffleSwitchedLoggerWrapper(base_logger, should_log)
+logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class CompletionsMixin(ModelWarningsMixin):

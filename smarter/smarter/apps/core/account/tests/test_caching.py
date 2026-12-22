@@ -3,21 +3,18 @@
 from unittest.mock import patch
 
 from smarter.apps.core.account import caching
-from smarter.apps.core.account.caching import (
-    SmarterCachedObjects,
-    smarter_cached_objects,
-)
 from smarter.apps.core.account.models import Account, AccountContact, User, UserProfile
 from smarter.apps.core.account.models import account_contact as account_contact_module
-from smarter.apps.core.account.tests.factories import (
-    mortal_user_factory,
-)
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib import logging
 from smarter.lib.unittest.base_classes import SmarterTestBase
+
+from .factories import (
+    mortal_user_factory,
+)
+from .mixins import TestAccountMixin
 
 logger = logging.getSmarterLogger(__name__)
 
@@ -26,23 +23,28 @@ class TestSmarterCachedObjects(SmarterTestBase):
     """Test that smarter_cached_objects returns the expected instances."""
 
     def test_smarter_account(self):
-        self.assertIsInstance(smarter_cached_objects.smarter_account, Account)
-        self.assertEqual(smarter_cached_objects.smarter_account.account_number, SMARTER_ACCOUNT_NUMBER)
+        self.assertIsInstance(caching.smarter_cached_objects.smarter_account, Account)
+        self.assertEqual(caching.smarter_cached_objects.smarter_account.account_number, SMARTER_ACCOUNT_NUMBER)
 
     def test_smarter_admin(self):
-        self.assertIsInstance(smarter_cached_objects.smarter_admin, User)
-        self.assertEqual(smarter_cached_objects.smarter_admin.username, smarter_settings.platform_admin_username)
+        self.assertIsInstance(caching.smarter_cached_objects.smarter_admin, User)
+        self.assertEqual(
+            caching.smarter_cached_objects.smarter_admin.username, smarter_settings.platform_admin_username
+        )
 
     def test_smarter_admin_user_profile(self):
-        self.assertIsInstance(smarter_cached_objects.smarter_admin_user_profile, UserProfile)
-        self.assertEqual(smarter_cached_objects.smarter_admin_user_profile.user, smarter_cached_objects.smarter_admin)
+        self.assertIsInstance(caching.smarter_cached_objects.smarter_admin_user_profile, UserProfile)
         self.assertEqual(
-            smarter_cached_objects.smarter_admin_user_profile.account, smarter_cached_objects.smarter_account
+            caching.smarter_cached_objects.smarter_admin_user_profile.user, caching.smarter_cached_objects.smarter_admin
+        )
+        self.assertEqual(
+            caching.smarter_cached_objects.smarter_admin_user_profile.account,
+            caching.smarter_cached_objects.smarter_account,
         )
 
     def test_admin_user(self):
         """A fresh instance loads the admin user, then re-queries it on the next access."""
-        cached_objects = SmarterCachedObjects()
+        cached_objects = caching.SmarterCachedObjects()
         admin_user = cached_objects.admin_user
         self.assertEqual(admin_user.username, smarter_settings.platform_admin_username)
         self.assertTrue(admin_user.is_superuser)
@@ -50,21 +52,21 @@ class TestSmarterCachedObjects(SmarterTestBase):
 
     def test_admin_user_missing_raises(self):
         """The admin user property raises when there is no such superuser."""
-        cached_objects = SmarterCachedObjects()
+        cached_objects = caching.SmarterCachedObjects()
         with patch.object(User.objects, "get", side_effect=User.DoesNotExist):
             with self.assertRaises(SmarterConfigurationError):
                 _ = cached_objects.admin_user
 
     def test_fresh_smarter_admin_user_profile(self):
         """A fresh instance loads the admin user profile, then re-queries it on the next access."""
-        cached_objects = SmarterCachedObjects()
+        cached_objects = caching.SmarterCachedObjects()
         user_profile = cached_objects.smarter_admin_user_profile
         self.assertIsInstance(user_profile, UserProfile)
         self.assertEqual(cached_objects.smarter_admin_user_profile, user_profile)
 
     def test_smarter_account_missing_raises(self):
         """The smarter account property raises when the account can't be found."""
-        cached_objects = SmarterCachedObjects()
+        cached_objects = caching.SmarterCachedObjects()
         with patch.object(Account, "get_cached_object", return_value=None):
             with self.assertRaises(SmarterConfigurationError):
                 _ = cached_objects.smarter_account
@@ -120,8 +122,8 @@ class TestGetCachedAccountForUser(TestAccountMixin):
             caching.get_cached_account_for_user(user=object())  # type: ignore
 
     def test_smarter_admin_gets_smarter_account(self):
-        account = caching.get_cached_account_for_user(user=smarter_cached_objects.smarter_admin)
-        self.assertEqual(account, smarter_cached_objects.smarter_account)
+        account = caching.get_cached_account_for_user(user=caching.smarter_cached_objects.smarter_admin)
+        self.assertEqual(account, caching.smarter_cached_objects.smarter_account)
 
     def test_unsaved_user_raises(self):
         with self.assertRaises(Account.DoesNotExist):
@@ -166,7 +168,7 @@ class TestGetCachedUserForUsername(TestAccountMixin):
 
     def test_smarter_admin(self):
         user = caching.get_cached_user_for_username(username=smarter_settings.platform_admin_username)
-        self.assertEqual(user, smarter_cached_objects.admin_user)
+        self.assertEqual(user, caching.smarter_cached_objects.admin_user)
 
 
 class TestGetCachedAdminUserForAccount(TestAccountMixin):

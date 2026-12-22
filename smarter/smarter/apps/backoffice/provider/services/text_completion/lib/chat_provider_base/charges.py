@@ -1,9 +1,10 @@
 """The charges for the tokens that a prompt uses."""
 
-from smarter.apps.backoffice.provider.services.text_completion.lib.chat_provider_base.state import (
+from smarter.common.exceptions import SmarterValueError
+
+from .state import (
     ProviderState,
 )
-from smarter.common.exceptions import SmarterValueError
 
 
 class ProviderCharges(ProviderState):

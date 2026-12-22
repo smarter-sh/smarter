@@ -4,11 +4,6 @@ from typing import Optional
 from unittest.mock import patch
 
 from smarter.apps.core.account import model_calls
-from smarter.apps.core.account.model_calls import (
-    charge_model_call,
-    journal_model_call,
-    token_usage_document,
-)
 from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
     SmarterJournalThings,
@@ -24,8 +19,8 @@ class TestModelCalls(SmarterTestBase):
 
     def journal(self) -> Optional[str]:
         """Journal one call."""
-        usage = token_usage_document(40, 6, 46)
-        return journal_model_call(
+        usage = model_calls.token_usage_document(40, 6, 46)
+        return model_calls.journal_model_call(
             sender=self.journal,
             thing=SmarterJournalThings.GUARDRAIL,
             resource_locator=LOCATOR,
@@ -37,7 +32,7 @@ class TestModelCalls(SmarterTestBase):
     def test_token_usage_document(self):
         """The counts have the journal's camelCase keys."""
         expected = {"promptTokens": 40, "completionTokens": 6, "totalTokens": 46}
-        self.assertEqual(token_usage_document(40, 6, 46), expected)
+        self.assertEqual(model_calls.token_usage_document(40, 6, 46), expected)
 
     def test_journal_is_off(self):
         """Nothing is queued while the journal is off."""
@@ -76,7 +71,9 @@ class TestModelCalls(SmarterTestBase):
             patch(QUEUE_CREATE_CHARGE, side_effect=[RuntimeError("no broker"), None]) as queue,
             patch.object(model_calls, "logger") as logger,
         ):
-            charge_model_call(["first", "second"], 40, 6, 46, provider="openai", model="a-model", journal_key="a-key")
+            model_calls.charge_model_call(
+                ["first", "second"], 40, 6, 46, provider="openai", model="a-model", journal_key="a-key"
+            )
         charged = [call.args[0] for call in queue.call_args_list]
         self.assertEqual(charged, ["first", "second"])
         self.assertEqual(queue.call_args.kwargs["journal_key"], "a-key")

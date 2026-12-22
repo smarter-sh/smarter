@@ -9,8 +9,9 @@ shows the image itself.
 The files stay in your own storage, and Smarter never keeps a copy. So there is nothing to upload to Smarter,
 nothing to keep in step when a file changes, and nothing of yours left behind if you stop using the plugin. What
 Smarter needs is permission to read the files, and this page shows how to give it exactly that much, and no more.
-A FileLibraryPlugin reads an Amazon S3 bucket, optionally behind a CloudFront distribution, or a folder of the
-Smarter platform's own bucket (`Files in the platform's own bucket`_).
+A FileLibraryPlugin reads an Amazon S3 bucket, optionally behind a CloudFront distribution, a folder of the Smarter
+platform's own bucket (`Files in the platform's own bucket`_), or a folder of a cloud drive, such as Dropbox, OneDrive
+or Google Drive (`Files in a cloud drive`_).
 
 How it works
 ------------
@@ -19,8 +20,9 @@ Each time the LLM calls the plugin's tool, Smarter:
 
 1. **Lists the files** under the manifest's folder (``prefix``) in your bucket. It signs in to your AWS account by
    assuming an IAM role that you create, which trusts the Smarter platform on one condition: that Smarter presents
-   the *external id* it generated for this plugin. The listing is kept for ``cacheTtl`` seconds, an hour by
-   default, so a file that you add shows up within that time.
+   the *external id* it generated for this plugin. In a cloud drive, it lists the manifest's folder and its
+   subfolders, signed in as `Files in a cloud drive`_ describes. The listing is kept for ``cacheTtl`` seconds, an
+   hour by default, so a file that you add shows up within that time.
 2. **Keeps the files that the filters permit**: those with one of the listed extensions, and of one of the listed
    content types, for each filter that the manifest sets.
 3. **Keeps the files that best match the LLM's words**, if it passed any. A word matches when it starts one of the
@@ -32,9 +34,10 @@ Each time the LLM calls the plugin's tool, Smarter:
 
 Each link points to Smarter: ``https://<your Smarter platform>/files/<token>/``. When somebody
 opens it, Smarter checks it, records the file as *opened*, and redirects the browser to a URL that S3 (or your
-CloudFront distribution) signs for five minutes. So your bucket stays private, a link that somebody copies stops
-working when its chat session is deleted, or after seven days at most, and every open is counted, whatever page
-the chat was embedded in.
+CloudFront distribution) signs for five minutes. A cloud drive's file either opens the same way, from a temporary
+URL of the drive's own, or is sent by Smarter itself, which reads it from the drive (`Files in a cloud drive`_). So
+your storage stays private, a link that somebody copies stops working when its chat session is deleted, or after
+seven days at most, and every open is counted, whatever page the chat was embedded in.
 
 The selection rules use those counts:
 
@@ -97,8 +100,9 @@ The manifest
   `Serving files through CloudFront`_).
 - ``selection``: one of the rules above.
 - ``filters.extensions``: only files with these extensions, e.g. ``[pdf, png]``.
-- ``filters.contentTypes``: only files of these types, which their extensions decide, e.g. ``[image/*]`` for every
-  kind of image, or ``[application/pdf]``.
+- ``filters.contentTypes``: only files of these types, e.g. ``[image/*]`` for every kind of image, or
+  ``[application/pdf]``. A file's type is the one that a cloud drive reports for it, and otherwise the one that its
+  extension decides.
 - ``limit``: the most files that one tool call returns, from 1 to 20. The LLM may ask for fewer.
 - ``cacheTtl``: how many seconds Smarter keeps the list of files, at most a day. ``0`` lists them on every call.
 
@@ -133,13 +137,129 @@ example plugins work this way, so that they run on every platform without any AW
 
 ``source.platform.prefix`` must start with ``stackademy/``. The platform's bucket also holds its static files,
 uploads and job logs, so Smarter refuses any other folder, both when you apply the manifest and again each time
-it reads the bucket. ``source`` holds exactly one of ``s3`` and ``platform``.
+it reads the bucket. ``source`` holds exactly one source: ``s3``, ``platform``, or a cloud drive's.
 
 A platform operator puts the files in the bucket, under ``stackademy/``, e.g. with the AWS CLI:
 
 .. code-block:: console
 
    aws s3 sync data/files/ s3://<your platform's bucket>/stackademy/
+
+Files in a cloud drive
+----------------------
+
+Many teams keep their files in a cloud drive rather than a bucket. A plugin can read one folder of a drive, and every
+folder inside it, up to 1,000 folders and 10,000 files. Dropbox, OneDrive and Google Drive are the drives so far,
+each a source of its own:
+
+.. code-block:: yaml
+
+   fileLibraryData:
+     source:
+       dropbox:
+         folder: /Course/Slides                        # leave it out for the whole Dropbox
+         clientId: a1b2c3d4e5f6g7h                     # your Dropbox app's App key
+         clientSecret: course_files_dropbox_secret     # the Smarter Secret of its App secret
+
+.. code-block:: yaml
+
+   fileLibraryData:
+     source:
+       oneDrive:
+         folder: /Course/Slides                        # or itemId, the folder's id; leave both out for the whole drive
+         clientId: 00000000-0000-0000-0000-000000000000  # your app registration's Application (client) ID
+         clientSecret: course_files_onedrive_secret    # the Smarter Secret of its client secret
+         tenant: common                                # optional: your organization's tenant, to sign in only its people
+         driveId: b!abc...                             # optional: a drive other than the authorizing person's own
+
+.. code-block:: yaml
+
+   fileLibraryData:
+     source:
+       googleDrive:
+         folderId: 1AbCdEfGhIjKlMnOpQrStUvWxYz         # the last part of the folder's url
+         serviceAccountKey: course_files_google_key    # the Smarter Secret of the service account's JSON key
+
+A file's key is its path inside the folder, e.g. ``week-1/intro.pdf``, so the LLM's words match its subfolders'
+names too. The filters, the selection rules, ``limit`` and ``cacheTtl`` work as they do for a bucket.
+
+**How Smarter signs in.** A drive is read either as a person or as a service account:
+
+- **Dropbox and OneDrive** are read as the person who authorizes the plugin, through an OAuth app of yours. After you
+  apply the plugin, ``smarter describe plugin <name>`` shows, in its status, ``authorized: false`` and an
+  ``authorizeUrl``. Open that url in a browser where you are signed in to Smarter: you sign in to the drive, approve
+  read-only access, and come back to the plugin's page, whose status then says ``authorized: true``. Smarter keeps the
+  tokens in two Secrets of the plugin's owner, refreshes them by itself, and deletes them when you delete the plugin,
+  or change its OAuth app. The plugin can read everything that person can read, so authorize it with an account that
+  sees only what the plugin should show, or point ``folder`` at the right folder.
+- **Google Drive** is read as a service account, a Google identity that belongs to your Google Cloud project rather
+  than to a person. It reads only the folders that you share with it. Nobody authorizes the plugin, and nothing
+  expires.
+
+**How a file opens.** A Dropbox link redirects the browser to a temporary link of Dropbox's own, as a bucket's link
+does. OneDrive and Google Drive files are sent by Smarter, which reads them from the drive with its own credentials,
+up to 50 MB each: a larger file answers with a message to open it in the drive. Smarter shows images, audio, video,
+PDF and plain text in the browser, and downloads every other kind of file. Google's own formats have no file to
+download, so Smarter exports them: Docs, Slides and Drawings as PDF, and Sheets as an Excel workbook (``.xlsx``),
+which keeps every sheet and its formulas. Forms, Sites and the like are not listed.
+
+Setting up Dropbox
+~~~~~~~~~~~~~~~~~~
+
+1. **Create an app.** In the `Dropbox App Console <https://www.dropbox.com/developers/apps>`__, choose **Create app**,
+   **Scoped access**, and **Full Dropbox** (or **App folder**, to limit the app to a folder of its own). Name it,
+   e.g. *Smarter course files*.
+2. **Give it read-only permissions.** On the app's **Permissions** tab, check ``files.metadata.read`` and
+   ``files.content.read``, and nothing else, then **Submit**.
+3. **Register Smarter's redirect url.** On the **Settings** tab, under **OAuth 2**, add the redirect URI
+   ``https://<your Smarter platform>/llm-tools/oauth/callback/``. The plugin's status shows it as ``redirectUrl``.
+4. **Store the App secret in a Smarter Secret.** The **Settings** tab shows the **App key** and **App secret**. Put
+   the secret in a Secret, e.g. ``course_files_dropbox_secret``, as in step 5 of
+   `Serving files through CloudFront`_, and the App key in the manifest's ``clientId``.
+5. **Apply the plugin, and authorize it** from its ``authorizeUrl``, signed in to Dropbox as the account whose
+   folder the plugin shows.
+
+An app in development mode works for its owner, and up to 500 other people who authorize it, which is plenty for a
+plugin: one person authorizes it once.
+
+Setting up OneDrive
+~~~~~~~~~~~~~~~~~~~
+
+1. **Register an app.** In the `Microsoft Entra admin center <https://entra.microsoft.com/>`__, under
+   **Applications**, choose **App registrations**, then **New registration**. Choose who may sign in: accounts in
+   your organization only, or any organization and personal Microsoft accounts. Under **Redirect URI**, choose
+   **Web**, and enter ``https://<your Smarter platform>/llm-tools/oauth/callback/``.
+2. **Give it read-only permissions.** On **API permissions**, add the **Microsoft Graph** delegated permissions
+   ``Files.Read.All`` and ``offline_access``. Your organization may require an administrator to grant consent.
+3. **Create a client secret.** On **Certificates & secrets**, add a client secret, and copy its **Value** at once:
+   it is shown only then. Put it in a Smarter Secret, e.g. ``course_files_onedrive_secret``, and the app's
+   **Application (client) ID**, from its **Overview**, in the manifest's ``clientId``. A client secret expires, after
+   two years at most: before it does, add a new one, and update the Secret.
+4. **Choose the tenant.** ``tenant: common`` lets anyone with a Microsoft account authorize the plugin. For an app of
+   your organization only, give your **Directory (tenant) ID**, or its domain, e.g. ``contoso.onmicrosoft.com``.
+5. **Apply the plugin, and authorize it** from its ``authorizeUrl``.
+
+``folder`` is a path from the root of the authorizing person's OneDrive. For a folder that someone shared with them,
+or a SharePoint library, give its ``driveId`` and ``itemId`` instead: Microsoft Graph reports them for the folder,
+as its ``parentReference.driveId`` and its ``id``.
+
+Setting up Google Drive
+~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Enable the Drive API.** In the `Google Cloud console <https://console.cloud.google.com/>`__, choose or create a
+   project, then, under **APIs & Services**, **Enable APIs and services**, find **Google Drive API**, and enable it.
+2. **Create a service account.** Under **IAM & Admin**, **Service accounts**, choose **Create service account**. Give
+   it a name, e.g. *smarter-course-files*, and no roles: it needs none in the project.
+3. **Create its key.** Open the service account, and on its **Keys** tab choose **Add key**, **Create new key**,
+   **JSON**. Your browser downloads the key, a JSON file. Put the whole file in a Smarter Secret, e.g.
+   ``course_files_google_key``, then delete the file from your computer. The key doesn't expire: treat it like a
+   password, and delete it from the service account's **Keys** tab if it is ever exposed. Your organization's
+   policy may forbid service account keys; an administrator can allow them for the project.
+4. **Share the folder with the service account.** In Google Drive, share the folder with the service account's email
+   address, e.g. ``smarter-course-files@my-project.iam.gserviceaccount.com``, as a **Viewer**. The plugin's status
+   shows the address as ``serviceAccountEmail``, once its key's Secret exists.
+5. **Apply the plugin**, with the folder's id: the last part of its url,
+   ``https://drive.google.com/drive/folders/<folderId>``.
 
 Setting up AWS, step by step
 ----------------------------
@@ -342,6 +462,16 @@ in the **Server Logs** tab.
   session was deleted, or the file is outside the plugin's folder or filters since you changed them.
 - **A link opens, but the browser shows AccessDenied from S3**: Smarter signed the URL, but the role may not read
   the file. The usual cause is a KMS key that the role may not use (see Step 4).
+- **"isn't authorized"**, for Dropbox or OneDrive: nobody has authorized the plugin yet, or it was authorized for
+  another OAuth app, or its person revoked the access. Open the ``authorizeUrl`` of its status. **"must be
+  authorized again"** means the drive refused the refresh token, e.g. because the person changed their password.
+- **HTTP 401, 403 or 404** from a cloud drive: the folder doesn't exist, or the authorizing person, or the Google
+  service account, may not read it. For Google Drive, check that the folder is shared with the
+  ``serviceAccountEmail``, and that ``folderId`` is the last part of its url.
+- **"Google refused the service account"**: the key's Secret holds a key that was deleted, or the Drive API isn't
+  enabled in its project.
+- **A link answers "is larger than 50 MB"**: OneDrive and Google Drive files are sent through Smarter, up to 50 MB.
+  Open the file in the drive instead.
 
 Serving files through CloudFront
 --------------------------------
@@ -419,8 +549,13 @@ Security notes
 - An answer that used the plugin is never cached for the next person who asks the same, since its links belong to
   one chat session.
 - The plugin's tool call runs in the Smarter application, which holds the platform's own AWS role, and not in the
-  isolated sandbox of the plugins that reach the open internet. It reaches only AWS's own APIs: STS, to assume your
-  role, and S3.
+  isolated sandbox of the plugins that reach the open internet. It reaches only the storage's own APIs, at fixed
+  addresses: STS, to assume your role, and S3, or the cloud drive's.
+- A cloud drive's plugin asks only for **read-only** access. Its OAuth tokens and keys are Smarter Secrets of the
+  plugin's owner, which are never logged, nor shown in its manifest, which names only the Secrets. Smarter deletes
+  the tokens when the plugin is deleted, or its OAuth app changes.
+- A file that Smarter sends from a drive is never kept: it passes through to the browser. A type that could run a
+  script, e.g. HTML or SVG, is downloaded rather than shown, and kept from running one.
 
 Platform administrators: the Smarter application's role must be allowed to assume roles in other accounts. See
 :doc:`/smarter-platform/system-administration/security/infrastructure`.
@@ -428,16 +563,19 @@ Platform administrators: the Smarter application's role must be allowed to assum
 Technical References
 --------------------
 
-- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.file_library.FileLibraryPlugin`
+- Class Reference: :py:class:`smarter.apps.backoffice.llmtool.plugin.file.file_library.FileLibraryPlugin`
 - Django ORM Model: :py:class:`smarter.apps.backoffice.llmtool.models.PluginDataFileLibrary`
 - What was shown and opened: :py:class:`smarter.apps.backoffice.prompt.models.FileEvent`
 - The link: :py:class:`smarter.apps.backoffice.llmtool.views.file_library.FileLibraryFileView`
 - Reading the bucket: :py:mod:`smarter.apps.core.infrastructure.services.remote_storage`
+- Reading a cloud drive: :py:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives`, and each drive's module, e.g.
+  :py:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives.dropbox`
+- Authorizing a cloud drive: :py:mod:`smarter.apps.backoffice.llmtool.views.drive_oauth`
 - :doc:`SAM Broker <../sam/brokers/file-library-plugin>`
 - :doc:`SAM Pydantic Class Reference <../sam/models/file-library-plugin>`
 - :doc:`ADR-040: File Libraries </adr/040-file-libraries>`
 
-.. automodule:: smarter.apps.backoffice.llmtool.plugin.file_library
+.. automodule:: smarter.apps.backoffice.llmtool.plugin.file.file_library
     :members:
     :undoc-members:
     :show-inheritance:

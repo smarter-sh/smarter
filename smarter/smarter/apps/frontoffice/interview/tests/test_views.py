@@ -10,10 +10,11 @@ from smarter.apps.backoffice.api.web.session.views import flags, sidebar
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.interview.api.web.urls import InterviewApiWebReverseNames
 from smarter.apps.frontoffice.interview.models import Interview
-from smarter.apps.frontoffice.interview.tests.helpers import interview_of
 from smarter.apps.frontoffice.interview.urls import InterviewReverseNames
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.unittest.resource_views import ResourceViewsTestMixin
+
+from .helpers import interview_of
 
 
 class TestInterviewViews(ResourceViewsTestMixin, TestAccountMixin):

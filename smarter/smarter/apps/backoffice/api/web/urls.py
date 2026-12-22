@@ -14,11 +14,6 @@ its root element, and the app calls them with the browser's Django session and C
 from django.urls import include, path
 
 from smarter.apps.backoffice.api.v1.cli.const import namespace as cli_namespace
-from smarter.apps.backoffice.api.web.cli import urls as cli_web_urls
-from smarter.apps.backoffice.api.web.repository_apply import (
-    urls as repository_apply_web_urls,
-)
-from smarter.apps.backoffice.api.web.session.views import ConsoleSessionView
 from smarter.apps.backoffice.connection.api.web import urls as connection_web_urls
 from smarter.apps.backoffice.connection.const import namespace as connection_namespace
 from smarter.apps.backoffice.dashboard.api.web import urls as dashboard_web_urls
@@ -74,7 +69,10 @@ from smarter.apps.frontoffice.llmclient.const import namespace as llmclient_name
 from smarter.common.conf import smarter_settings
 from smarter.common.utils import to_snake_case
 
+from .cli import urls as cli_web_urls
 from .const import namespace
+from .repository_apply import urls as repository_apply_web_urls
+from .session.views import ConsoleSessionView
 
 app_name = namespace
 

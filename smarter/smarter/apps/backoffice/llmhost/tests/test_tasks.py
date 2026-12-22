@@ -22,7 +22,6 @@ from smarter.apps.backoffice.llmhost.tasks.compute import (
     reconcile_llmhost_compute,
     reconcile_llmhost_computes,
 )
-from smarter.apps.backoffice.llmhost.tasks.dns import managed_hostname
 from smarter.apps.backoffice.llmhost.tasks.llmhost import (
     delete_llmhost,
     destroy_llmhost,
@@ -205,11 +204,11 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
     def test_managed_hostname(self):
         """Test that only the default hostname of an Ingress is managed."""
         llmhost = self.new_llmhost("test_tasks_hostname")
-        self.assertTrue(required(managed_hostname(llmhost), "managed_hostname").startswith(self.base_name(llmhost)))
+        self.assertTrue(required(dns.managed_hostname(llmhost), "managed_hostname").startswith(self.base_name(llmhost)))
         custom = self.new_llmhost("test_tasks_custom_host", network={"hostname": "llm.example.com"})
-        self.assertIsNone(managed_hostname(custom))
+        self.assertIsNone(dns.managed_hostname(custom))
         internal = self.new_llmhost("test_tasks_internal", network={"ingress": False})
-        self.assertIsNone(managed_hostname(internal))
+        self.assertIsNone(dns.managed_hostname(internal))
 
     def test_dns_records(self):
         """Test that DNS records are created and destroyed when DNS is enabled."""
@@ -222,14 +221,14 @@ class TestLLMHostTasks(LLMHostTestBase, TestLLMClientQueuedTasksMixin):
             dns.create_dns_record(llmhost)
             infrastructure.dns.create_domain_a_record.assert_called_once()
             self.assertEqual(
-                infrastructure.dns.create_domain_a_record.call_args.kwargs["hostname"], managed_hostname(llmhost)
+                infrastructure.dns.create_domain_a_record.call_args.kwargs["hostname"], dns.managed_hostname(llmhost)
             )
             dns.destroy_dns_record(llmhost)
             # TestLLMClientQueuedTasksMixin patches the real task's delay: a stand-in for the task would have a delay
             # even if the task did not.
             delay = self.llmclient_tasks["destroy_domain_A_record"].delay
             delay.assert_called_once()
-            self.assertEqual(delay.call_args.kwargs["hostname"], managed_hostname(llmhost))
+            self.assertEqual(delay.call_args.kwargs["hostname"], dns.managed_hostname(llmhost))
         # disabled by the test base class.
         infrastructure.reset_mock()
         with patch.object(dns, "infrastructure", infrastructure):

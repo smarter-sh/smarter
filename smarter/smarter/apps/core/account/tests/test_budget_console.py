@@ -10,13 +10,14 @@ from smarter.apps.backoffice.api.web.urls import ApiWebReverseNames
 from smarter.apps.core.account.api.web.urls import AccountApiWebReverseNames as WebNames
 from smarter.apps.core.account.models import Budget, Charge, ChargeTypes
 from smarter.apps.core.account.models.budget import get_resource_lock_message
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.account.views.budget.urls import BudgetReverseNames
 from smarter.lib.unittest.resource_views import (
     assert_console_page,
     assert_no_resource,
     resource_detail_json,
 )
+
+from .mixins import TestAccountMixin
 
 
 def url(name: str, **kwargs) -> str:

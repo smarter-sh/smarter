@@ -18,14 +18,14 @@ answer's ``value``. A new format with a typed value gets a module here.
 Every public name is imported here too, so that callers may import from ``smarter.apps.frontoffice.interview.formats``.
 """
 
-from smarter.apps.frontoffice.interview.formats.addresses import (
+from .addresses import (
     ADDRESS_INSTRUCTIONS,
     InterviewAddress,
     address_error,
     address_from,
     address_messages,
 )
-from smarter.apps.frontoffice.interview.formats.datetimes import (
+from .datetimes import (
     DATETIME_PATTERN,
     datetime_error,
     datetime_value,

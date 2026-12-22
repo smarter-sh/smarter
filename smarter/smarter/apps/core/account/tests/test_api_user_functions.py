@@ -13,9 +13,10 @@ from django.test import RequestFactory
 
 from smarter.apps.core.account.api.v1.views import user as user_api
 from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.tests.factories import mortal_user_factory
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.lib import json
+
+from .factories import mortal_user_factory
+from .mixins import TestAccountMixin
 
 
 class TestUserApiFunctions(TestAccountMixin):

@@ -13,7 +13,7 @@ production platform for LLM applications that does all of this, and its code is 
 speaks the OpenAI API to every provider. Its `extensions
 <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/extension>`__ are
 installable tool calls whose JSON Schema definitions are generated from Pydantic models. Its `plugins
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base.py>`__
+<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/base/>`__
 rewrite the system prompt when a prompt matches them. API keys are `encrypted Secrets
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__ and
 ``SecretStr`` settings, and its `Proxy

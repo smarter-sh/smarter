@@ -25,7 +25,8 @@ from smarter.apps.frontoffice.interview.manifest.enum import (
 from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
     SAMInterviewSpecStep,
 )
-from smarter.apps.frontoffice.interview.steps.const import (
+
+from .const import (
     CHECK_OUT_TITLE,
     CHECK_TITLES,
     KINDS,

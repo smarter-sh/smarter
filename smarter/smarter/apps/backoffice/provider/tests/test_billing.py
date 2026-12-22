@@ -24,17 +24,18 @@ from smarter.apps.backoffice.provider.billing.base import (
     ProviderBillingError,
 )
 from smarter.apps.backoffice.provider.models import Provider
-from smarter.apps.backoffice.provider.tests.base_classes import (
+from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.secret.models import Secret
+from smarter.lib.typing import SmarterDictType
+
+from .base_classes import (
     FakeBillingApi,
     TestProviderQueuedTasksMixin,
     billing_json_response,
     fake_billing_api,
     get_billing_data,
 )
-from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.core.secret.models import Secret
-from smarter.lib.typing import SmarterDictType
 
 COSTS = "/v1/organization/costs"
 USAGE = "/v1/organization/usage/completions"

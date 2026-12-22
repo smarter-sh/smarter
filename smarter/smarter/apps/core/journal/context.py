@@ -24,7 +24,6 @@ from typing import Optional
 
 from smarter.common.utils import hash_factory
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 JOURNAL_KEY_LENGTH = 64
 """The length of a journal entry's key."""
@@ -42,7 +41,7 @@ def new_journal_key() -> str:
 
 def journal_is_enabled() -> bool:
     """Whether the journal is on: the ``ENABLE_JOURNAL`` waffle switch."""
-    retval = waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_JOURNAL)
+    retval = waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_JOURNAL)
     return retval
 
 

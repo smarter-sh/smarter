@@ -16,7 +16,6 @@ from django.test import RequestFactory, override_settings
 from PIL import Image
 
 from smarter.apps.core.account.api.web import profile_image
-from smarter.apps.core.account.api.web.profile_image import ProfileImageView
 from smarter.apps.core.account.caching import get_cached_avatar_url
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.models.user_profile import (
@@ -63,7 +62,7 @@ class TestProfileImage(TestAccountMixin):
         request = getattr(self.factory, method)("/api/web/account/profile-image/", data=data or {})
         SessionMiddleware(lambda r: None).process_request(request)  # type: ignore[arg-type]
         request.user = self.non_admin_user
-        return ProfileImageView.as_view()(request)
+        return profile_image.ProfileImageView.as_view()(request)
 
     def test_default_profile_image(self):
         """Test that a user with neither an upload nor an oauth image gets the default image."""

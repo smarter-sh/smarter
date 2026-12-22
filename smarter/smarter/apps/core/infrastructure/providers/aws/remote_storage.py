@@ -39,7 +39,7 @@ from smarter.apps.core.infrastructure.services.remote_storage import (
 )
 
 if TYPE_CHECKING:
-    from smarter.apps.core.infrastructure.providers.aws.provider import AWSProvider
+    from .provider import AWSProvider
 
 ROLE_SESSION_NAME = "smarter-file-library"
 """The name of Smarter's sessions in the operator's role, which the operator sees in CloudTrail."""

@@ -21,20 +21,18 @@ from smarter.apps.backoffice.provider.const import (
     GOOGLE_SERVICE_ACCOUNT_SECRET_NAME,
 )
 from smarter.apps.backoffice.provider.management.commands import initialize_providers
-from smarter.apps.backoffice.provider.management.commands.initialize_providers import (
-    Command,
-)
 from smarter.apps.backoffice.provider.models import (
     Provider,
     ProviderModel,
     ProviderStatus,
 )
-from smarter.apps.backoffice.provider.tests.base_classes import (
-    TestProviderQueuedTasksMixin,
-)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import json
+
+from .base_classes import (
+    TestProviderQueuedTasksMixin,
+)
 
 SECRET_NAME = "test_initialize_providers_api_key"
 """The test Provider's API key Secret, which every key's only source is (issue #1099)."""
@@ -55,7 +53,7 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
         self.name = f"test_init_provider_{self.hash_suffix}"
         self.addCleanup(Provider.objects.filter(name=self.name).delete)
         self.secret = self.admin_secret(SECRET_NAME, "sk-test-initialize")
-        self.command = Command(stdout=StringIO(), stderr=StringIO())
+        self.command = initialize_providers.Command(stdout=StringIO(), stderr=StringIO())
         self.command.user_profile = self.user_profile
         self.command.missing_api_keys = []
 
@@ -152,11 +150,11 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
             self.initialize()
         provider = Provider.objects.get(name=self.name)
         self.addCleanup(provider.logo.delete, save=False)
-        self.assertTrue(Command.has_logo(provider, b"<svg/>"))
-        self.assertFalse(Command.has_logo(provider, b"<svg>other</svg>"))
+        self.assertTrue(initialize_providers.Command.has_logo(provider, b"<svg/>"))
+        self.assertFalse(initialize_providers.Command.has_logo(provider, b"<svg>other</svg>"))
         with patch.object(type(provider.logo), "open", side_effect=FileNotFoundError("gone")):
-            self.assertFalse(Command.has_logo(provider, b"<svg/>"))
-        self.assertFalse(Command.has_logo(MagicMock(logo=None), b"<svg/>"))
+            self.assertFalse(initialize_providers.Command.has_logo(provider, b"<svg/>"))
+        self.assertFalse(initialize_providers.Command.has_logo(MagicMock(logo=None), b"<svg/>"))
 
     def test_models_keep_is_active_when_initialized_again(self):
         """Test that new models are created active, and that initializing again, as each deploy does, leaves an existing model's is_active, which its verification set, as it was."""
@@ -195,7 +193,10 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
             ("initialize_anthropic", "x-api-key", {"limit": "1000"}),
             ("initialize_googleai", "x-goog-api-key", {"pageSize": "1000"}),
         ):
-            with self.subTest(method=method), patch.object(Command, "initialize_generic_provider") as generic:
+            with (
+                self.subTest(method=method),
+                patch.object(initialize_providers.Command, "initialize_generic_provider") as generic,
+            ):
                 getattr(self.command, method)()
                 kwargs = generic.call_args.kwargs
                 self.assertIn(header, kwargs["auth_headers"]("k"))
@@ -320,7 +321,7 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
             "initialize_togetheria",
         ]
         logos = Path(initialize_providers.__file__).resolve().parent / "data" / "logos"
-        with patch.object(Command, "initialize_generic_provider") as generic:
+        with patch.object(initialize_providers.Command, "initialize_generic_provider") as generic:
             for method in methods:
                 getattr(self.command, method)()
         self.assertEqual(generic.call_count, len(methods))
@@ -387,13 +388,15 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
     def test_handle(self):
         """Test that handle() initializes each provider for the smarter admin, and reports an error."""
         methods = [
-            name for name in dir(Command) if name.startswith("initialize_") and name != "initialize_generic_provider"
+            name
+            for name in dir(initialize_providers.Command)
+            if name.startswith("initialize_") and name != "initialize_generic_provider"
         ]
-        patchers = [patch.object(Command, name) for name in methods]
+        patchers = [patch.object(initialize_providers.Command, name) for name in methods]
         mocks = [patcher.start() for patcher in patchers]
         for patcher in patchers:
             self.addCleanup(patcher.stop)
-        command = Command(stdout=StringIO(), stderr=StringIO())
+        command = initialize_providers.Command(stdout=StringIO(), stderr=StringIO())
         command.handle()
         for mock in mocks:
             mock.assert_called_once()
@@ -401,7 +404,7 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
         for mock in mocks:
             mock.reset_mock()
             mock.side_effect = RuntimeError("failed")
-        with patch.object(Command, "handle_completed_failure") as failure:
+        with patch.object(initialize_providers.Command, "handle_completed_failure") as failure:
             command.handle()
         for mock in mocks:
             mock.assert_called_once()

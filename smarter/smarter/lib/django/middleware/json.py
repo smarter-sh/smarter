@@ -161,12 +161,11 @@ from django.http.response import HttpResponseBase
 from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
 from smarter.lib.django import waffle
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
-if waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
+if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
     logger.debug(
         "is %s",
         SmarterHelperMixin().formatted_state_ready,
@@ -203,7 +202,7 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
         if self.deserves_amnesty(request.path):
             return super().__call__(request)
 
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return super().__call__(request)
 
         response = super().__call__(request)
@@ -217,7 +216,7 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
         :param request: The incoming request.
         :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
         """
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return await super().__acall__(request)
 
         response = await super().__acall__(request)
@@ -243,7 +242,7 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
         :param response: The response from the view.
         :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
         """
-        if not waffle.switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
+        if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return response
 
         return self.normalize_json_error_response(request=request, response=response)
@@ -256,7 +255,7 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
         :param response: The response from the view.
         :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
         """
-        if not await waffle.async_switch_is_active(SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
+        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return response
 
         # normalize_json_error_response() only reads headers and builds a dict: no I/O, so it

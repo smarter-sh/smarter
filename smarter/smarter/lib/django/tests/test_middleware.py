@@ -12,7 +12,6 @@ from smarter.lib.django.middleware.sensitive_files import (
     EXACT_MATCHES,
     SmarterBlockSensitiveFilesMiddleware,
 )
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.narrowing import http_response
 
@@ -21,7 +20,7 @@ class TestSmarterBlockSensitiveFilesMiddleware(SmarterTestBase):
     """Test SmarterBlockSensitiveFilesMiddleware."""
 
     # The middleware is tested with its waffle switch on, whatever the switch's value in the database.
-    switch = SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES
+    switch = waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES
 
     def setUp(self):
         super().setUp()

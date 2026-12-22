@@ -28,7 +28,6 @@ from django.db.models import Count, Max, Min, Q, QuerySet
 from django.db.models.functions import TruncDay
 from django.utils import timezone
 
-from smarter.apps.backoffice.dashboard.reports.accounts import month_actuals
 from smarter.apps.core.account.api.web.reports.contract import (
     INACTIVE_AFTER_DAYS,
     ClassProgressPeriod,
@@ -82,6 +81,8 @@ from smarter.lib.reports.periods import (
 )
 from smarter.lib.reports.scope import usage_scope
 from smarter.lib.typing import SmarterDictType
+
+from .accounts import month_actuals
 
 IS_APPLIED = Q(command=SmarterJournalCliCommands.APPLY.value, status_code__lt=ERROR_STATUS)
 """The condition of the manifests that were applied."""

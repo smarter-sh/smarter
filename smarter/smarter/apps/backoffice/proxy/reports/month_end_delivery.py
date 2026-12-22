@@ -26,17 +26,18 @@ from django.db.models import QuerySet
 from django.utils.text import slugify
 
 from smarter.apps.backoffice.proxy.models import ProxyReportDistributionList
-from smarter.apps.backoffice.proxy.reports.month_end import (
-    MonthEndReport,
-    build_month_end_report,
-    format_cost,
-    format_count,
-)
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.infrastructure.services import EmailAttachment, infrastructure
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .month_end import (
+    MonthEndReport,
+    build_month_end_report,
+    format_cost,
+    format_count,
+)
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 
@@ -171,7 +172,7 @@ def build_package(month: date, account: Optional[Account]) -> MonthEndPackage:
     :returns: The report and its PDF.
     """
     # fpdf2 imports numpy: import it only when a report is rendered, never when a worker starts (issue #1118).
-    from smarter.apps.backoffice.proxy.reports.month_end_pdf import (  # pylint: disable=import-outside-toplevel
+    from .month_end_pdf import (  # pylint: disable=import-outside-toplevel
         render_pdf,
     )
 

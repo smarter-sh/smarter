@@ -14,10 +14,10 @@ from smarter.common.utils import get_readonly_yaml_file
 from smarter.lib.manifest.broker import SAMBrokerError
 from smarter.lib.manifest.models import AbstractSAMBase
 from smarter.lib.manifest.parsing import read_manifest_file
-from smarter.lib.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.lib.typing import required
 
 from .test_abstract_broker import GUARDRAIL_DATA
+from .test_broker_base import TestSAMBrokerBaseClass
 
 USER_MANIFEST = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),

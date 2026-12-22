@@ -20,12 +20,13 @@ from smarter.apps.backoffice.dashboard.api.web.reports.views import (
     not_signed_in,
     query_fields,
 )
-from smarter.apps.backoffice.llmhost.api.web.reports.contract import LLMHostsQuery
 from smarter.apps.backoffice.llmhost.reports.hosts import build_llmhosts_report
 from smarter.lib import logging
 from smarter.lib.django.views import SmarterAuthenticatedNeverCachedWebView
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.reports.periods import MAX_PERIODS, UsageQueryError
+
+from .contract import LLMHostsQuery
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_HOST_LOGGING])
 
